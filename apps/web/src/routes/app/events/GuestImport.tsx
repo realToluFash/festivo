@@ -941,7 +941,12 @@ function useFixWords() {
       .join(', ');
 
   return (fix: ImportFix, words: 'fix' | 'done'): string => {
-    const value = fix.key === 'allergy' ? allergens(String(fix.value ?? '')) : fix.value;
+    const value =
+      fix.key === 'allergy'
+        ? allergens(String(fix.value ?? ''))
+        : words === 'done'
+          ? (fix.done ?? fix.value)
+          : fix.value;
     if (fix.key === 'companions')
       return t(`guestImport.${words}.companions`, { count: Number(fix.value) });
 

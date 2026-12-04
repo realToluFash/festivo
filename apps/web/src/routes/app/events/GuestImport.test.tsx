@@ -290,6 +290,25 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     expect(router?.state.location.state).toEqual({ write: 'chosen', ids: ['g_ada', 'g_tomas'] });
   });
 
+  it('shows a phone as typed in the file, and the whole number once a code is added', async () => {
+    onImport({});
+    await choose(
+      'Guests.csv',
+      [
+        'Name,Email,Mobile',
+        'Adaeze Okafor,ada@mail.com,+44 7400 123456',
+        'Bisi Adeyemi,,07700 900456',
+        ',mystery@mail.com,+44 7400 100014',
+      ].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 2 rows' }));
+    await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
+
+    expect(screen.getByText('mystery@mail.com · +44 7400 100014')).toBeTruthy();
+    fireEvent.click(within(rowOf('Bisi Adeyemi')).getByRole('button', { name: 'Add +44' }));
+    expect(within(rowOf('Bisi Adeyemi')).getByText('Phone: +44 7700 900456')).toBeTruthy();
+  });
+
   it('with rows still open, sends nothing and puts focus on the first open row', async () => {
     const sent = onImport();
     await toFixRows();

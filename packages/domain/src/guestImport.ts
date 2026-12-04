@@ -266,10 +266,11 @@ export interface Draft {
   update: string | null;
 }
 
-/** One fix: `key` names its words, `value` fills them, `patch` is what it changes on the row. */
+/** One fix: `key` names its words, `value` fills them, `done` fills them once decided when it differs, `patch` is what it changes on the row. */
 export interface ImportFix {
   key: string;
   value?: string | number;
+  done?: string;
   outcome: FixOutcome;
   patch?: Partial<Omit<Draft, 'row'>>;
 }
@@ -742,6 +743,8 @@ export function analyse(
                 {
                   key: 'addCode',
                   value: callingCodeOf(common),
+                  done:
+                    parsePhoneNumberFromString(added.number)?.formatInternational() ?? added.number,
                   outcome: 'create' as const,
                   patch: { mobile: added },
                 },
@@ -766,7 +769,7 @@ export function analyse(
       found.unshift({
         kind: 'noName',
         detail: {},
-        inFile: [emailCell, phone.kind === 'none' ? '' : (phoneText ?? '')]
+        inFile: [emailCell, (cellsOf(row, columns, 'phone')[0] ?? '').trim()]
           .filter((one) => one !== '')
           .join(' · '),
         fixes: [
