@@ -20,7 +20,9 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'next.carryOn'
 - extendedWaitUntil:
-    visible:
-      id: 'next.inHand'
+    notVisible:
+      id: 'next.paused'
     timeout: 20000
+- assertVisible:
+    id: 'next.inHand'
 - takeScreenshot: carried-on

@@ -1,4 +1,5 @@
 # sc-124902: Next of ${EV} in whatever state the tray is in, top then each screen further down. Needs ${METRO_URL} and ${EV} with the Next tab loaded.
+# The assertions on service.tab.next only say the screen is still Next; the screenshots are the check.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
