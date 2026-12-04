@@ -1164,12 +1164,13 @@ final class SeatingPrintTest extends ApiTestCase
             $this->assertKeyBesideThePlan($html);
             $this->assertNamedAboveThePlan($html, 'Cake table', 1900, 230, 400, 200, $paper);
             $this->assertNamedAboveThePlan($html, 'Photo booth', 4100, 230, 400, 200, $paper);
+            $this->assertNoChipOverFurniture($html, $paper);
             $this->assertPdfUa($bytes, $paper);
         }
     }
 
     #[Test]
-    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintInUnderTenSecondsWithEveryLineApartFromTheOthersOrCrossingStraightOver(): void
+    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridAreRefusedOnA4WithinTenSecondsAndPrintOnLetterWithNoNameOverAChair(): void
     {
         $this->startPlan(7800, 4900);
         foreach (Vec\range(0, 119) as $i) {
@@ -1181,17 +1182,28 @@ final class SeatingPrintTest extends ApiTestCase
         $this->twentyFeatures();
         self::service(ScriptedRenderMaker::class)->real();
 
-        foreach (['a4', 'letter'] as $paper) {
+        foreach (['', '&format=png'] as $format) {
+            self::service(ScriptedRenderMaker::class)->html = null;
             $started = \microtime(true);
-            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
-            self::assertSame(1, $this->pageCount($bytes), $paper);
-            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
-            self::assertCount(120, $this->assertReferencesClear(self::service(ScriptedRenderMaker::class)->html ?? ''), $paper);
-            $this->assertLinesApartOrCrossingStraightOver(self::service(ScriptedRenderMaker::class)->html ?? '');
-            $this->assertEveryLineReachesItsDot(self::service(ScriptedRenderMaker::class)->html ?? '');
+            self::assertLessThan(10.0, \microtime(true) - $started, 'a4' . $format);
+            self::assertSame(409, $this->statusCode(), 'a4' . $format);
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'a4' . $format);
+            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made a4' . $format);
         }
+
+        $started = \microtime(true);
+        $bytes = $this->pdf('floor-plan', '?paper=letter');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+
+        self::assertLessThan(10.0, \microtime(true) - $started, 'letter');
+        self::assertSame(1, $this->pageCount($bytes), 'letter');
+        self::assertSame(20, \substr_count($html, '<div class="chip'), 'letter');
+        self::assertCount(120, $this->assertReferencesClear($html), 'letter');
+        $this->assertNoChipOverFurniture($html, 'letter');
+        $this->assertLinesApartOrCrossingStraightOver($html);
+        $this->assertEveryLineReachesItsDot($html);
     }
 
     #[Test]
@@ -1862,6 +1874,33 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     /** Every table's name and count as the font sets it, in points from the room's inside top-left: no chip covers one, and no drawn line runs through one. */
+    /** On a keyed sheet no feature's name covers a table's top or a chair (sc-111738, 'Decided, 4 Dec (a feature's name over a chair)'). */
+    private function assertNoChipOverFurniture(string $html, string $what): void
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $clear = static fn (Box $box, Point $c, float $r): bool => Math\sqrt(Math\maxva($box->x0 - $c->x, 0.0, $c->x - $box->x1) ** 2 + Math\maxva($box->y0 - $c->y, 0.0, $c->y - $box->y1) ** 2) >= $r;
+        $tables = Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [];
+        self::assertNotSame([], $tables, $what . ': no table');
+        $chips = Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [];
+        self::assertNotSame([], $chips, $what . ': no feature\'s name');
+
+        foreach ($chips as $chip) {
+            $box = new Box($f($chip[1]) * $pt, $f($chip[2]) * $pt, ($f($chip[1]) + $f($chip[3])) * $pt, ($f($chip[2]) + $f($chip[4])) * $pt);
+            $text = \strip_tags($chip[5]);
+            foreach ($tables as $table) {
+                $x = $f($table[1]) * $pt;
+                $y = $f($table[2]) * $pt;
+                $name = \html_entity_decode($table[5], \ENT_QUOTES);
+                self::assertTrue($clear($box, new Point($x + $f($table[3]) / 2 * $pt, $y + $f($table[4]) / 2 * $pt), $f($table[3]) / 2 * $pt), Str\format('%s: %s covers %s\'s top', $what, $text, $name));
+                foreach (Regex\every_match($table[6], '~<span class="(?:chair|space)[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [] as $chair) {
+                    $centre = new Point($x + ($f($chair[1]) + $f($chair[3]) / 2) * $pt, $y + ($f($chair[2]) + $f($chair[3]) / 2) * $pt);
+                    self::assertTrue($clear($box, $centre, $f($chair[3]) / 2 * $pt), Str\format('%s: %s covers a chair of %s', $what, $text, $name));
+                }
+            }
+        }
+    }
+
     private function assertNoNameUnderAChipOrALine(string $html): void
     {
         $pt = 72 / 25.4;

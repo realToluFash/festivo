@@ -72,6 +72,7 @@ final readonly class FeatureChips
         private Sheet $sheet,
         private ?Bands $bands = null,
         private ChipMemo $memo = new ChipMemo(),
+        private bool $keyed = false,
     ) {
         $this->scene = ChipMemo::key($features, $labels, $furniture, $sheet);
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
@@ -107,7 +108,7 @@ final readonly class FeatureChips
         return $over;
     }
 
-    /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature, then the margin's, each taking the first clear line that leaves every later margin name one */
+    /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature (over furniture only when no clear spot is there and the sheet is not keyed), then the margin's, each taking the first clear line that leaves every later margin name one */
     public function place(): array
     {
         $sizes = Vec\map($this->features, fn (FeatureMark $feature): array => [$this->width($feature), Iter\count($feature->lines) * self::LINE + 3]);
@@ -150,7 +151,10 @@ final readonly class FeatureChips
     {
         $on = RoomFeatureKind::Exit === $feature->kind ? [] : $this->onFeature($feature, $w, $h);
         $rings = Vec\map(self::RINGS, fn (float $gap): array => $this->beside($feature, $w, $h, $gap));
-        $tiers = [[$on, true, 'on'], ...Vec\map($rings, static fn (array $spots): array => [$spots, true, 'beside']), [$on, false, 'on'], ...Vec\map($rings, static fn (array $spots): array => [$spots, false, 'beside'])];
+        $tiers = [[$on, true, 'on'], ...Vec\map($rings, static fn (array $spots): array => [$spots, true, 'beside'])];
+        if (!$this->keyed) {
+            $tiers = [...$tiers, [$on, false, 'on'], ...Vec\map($rings, static fn (array $spots): array => [$spots, false, 'beside'])];
+        }
 
         foreach ($tiers as [$spots, $strict, $where]) {
             foreach ($spots as $at) {
