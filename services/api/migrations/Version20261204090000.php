@@ -87,11 +87,16 @@ final class Version20261204090000 extends AbstractMigration
         $this->addSql('CREATE INDEX idx_verification_challenge_cue_text_number ON verification_challenges (cue_text_number_id)');
         $this->addSql('CREATE UNIQUE INDEX uniq_live_challenge_per_cue_text_number ON verification_challenges (cue_text_number_id) WHERE (revoked_at IS NULL)');
         $this->addSql('ALTER TABLE verification_challenges ADD CONSTRAINT FK_9C222DEE71501BAD FOREIGN KEY (cue_text_number_id) REFERENCES cue_text_numbers (id) ON DELETE CASCADE NOT DEFERRABLE');
+        $this->addSql('ALTER TABLE verification_challenges DROP CONSTRAINT verification_challenge_one_subject');
+        $this->addSql('ALTER TABLE verification_challenges ADD CONSTRAINT verification_challenge_one_subject CHECK (num_nonnulls(email_address_id, phone_number_id, phone_sign_in_id, cue_text_number_id) = 1)');
     }
 
     public function down(Schema $schema): void
     {
+        $this->addSql('DELETE FROM verification_challenges WHERE cue_text_number_id IS NOT NULL');
+        $this->addSql('ALTER TABLE verification_challenges DROP CONSTRAINT verification_challenge_one_subject');
         $this->addSql('ALTER TABLE verification_challenges DROP COLUMN cue_text_number_id');
+        $this->addSql('ALTER TABLE verification_challenges ADD CONSTRAINT verification_challenge_one_subject CHECK (num_nonnulls(email_address_id, phone_number_id, phone_sign_in_id) = 1)');
         $this->addSql('DROP TABLE cue_texts');
         $this->addSql('DROP TABLE cue_text_codes');
         $this->addSql('DROP TABLE cue_text_numbers');

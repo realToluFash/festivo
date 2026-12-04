@@ -93,7 +93,7 @@ final class CueLinkTest extends ApiTestCase
         $page = $this->page($this->tokenFor('Tunde'));
         $raw = (string) $this->client->getResponse()->getContent();
 
-        self::assertSame(['kind', 'eventId', 'name', 'locale', 'at', 'role', 'place', 'left', 'on', 'later'], Vec\keys($page));
+        self::assertSame(['kind', 'eventId', 'name', 'locale', 'at', 'role', 'place', 'left', 'on', 'later', 'texts'], Vec\keys($page));
         self::assertSame(['cues', 'Tunde', 'en', 'MC', 'Garden', 3], [$page['kind'], $page['name'], $page['locale'], $page['role'], $page['place'], $page['left']]);
         self::assertSame(['id' => $this->items['Welcome'], 'title' => 'Welcome', 'place' => 'Garden', 'note' => 'Smile', 'startsAt' => '2027-03-06T14:00:00+01:00'], $page['on']);
         self::assertSame([

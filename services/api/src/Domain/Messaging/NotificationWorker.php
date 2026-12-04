@@ -472,7 +472,7 @@ final class NotificationWorker
             default => null,
         };
         $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
-            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress)
+            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage())
             : null;
 
         if (null !== $refused) {

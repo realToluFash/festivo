@@ -130,7 +130,7 @@ final readonly class CueTexts
         $organisation = $link->getEvent()->getOrganisation()->getId();
 
         if (null !== $this->guestSuppressions->since($organisation, $channel, $phone->number)) {
-            throw ApiException::conflict('cue_texts.number_stopped');
+            throw self::refused('number_stopped');
         }
 
         $this->refuseUncovered($link, $channel, $phone->countryCode, $locale, $on);
@@ -138,8 +138,7 @@ final readonly class CueTexts
         $pending = $this->cueTextNumberRepository->findPendingFor($link);
 
         if (null !== $pending) {
-            $this->entityManager->remove($pending);
-            $this->entityManager->flush();
+            $this->erase($pending);
         }
 
         $number = new CueTextNumber($link, $phone->number, $phone->countryCode, $locale);
@@ -167,11 +166,11 @@ final readonly class CueTexts
     public function prove(EventLink $link, #[SensitiveParameter] string $code): void
     {
         $number = $this->cueTextNumberRepository->findPendingFor($link) ?? throw new ApiException(ErrorCode::VerificationCodeExpired, 'code.expired');
-        $refusal = $this->contactVerifier->attempt($number, $code);
-
-        if (null !== $refusal) {
-            throw $refusal;
-        }
+        $challenge = $this->verificationChallengeRepository->findLiveFor($number) ?? throw new ApiException(ErrorCode::VerificationCodeInvalid, 'code.mismatch');
+        // Checked here and not by ContactVerifier::attempt, which would mark the number proved while the one on still holds the link's place.
+        $this->contactVerifier->check($challenge, $code);
+        $challenge->setRevokedAt($this->clock->now());
+        $this->entityManager->flush();
 
         $sent = $this->cueTextCodeRepository->findOneBy(['number' => $number], ['id' => 'DESC']);
         $channel = null === $sent || $sent->wentBySms() || null === $sent->getWhatsAppMessageId() ? GuestChannel::Texts : GuestChannel::WhatsApp;
@@ -193,7 +192,7 @@ final readonly class CueTexts
             $this->erase($number);
             $this->signal($link);
 
-            throw ApiException::conflict(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw self::refused(null === $on ? 'no_credits' : 'cannot_move');
         }
 
         $this->entityManager->wrapInTransaction(function () use ($on, $number, $channel, $cues, $holds): void {
@@ -252,6 +251,16 @@ final readonly class CueTexts
 
         foreach ($this->cueTextCodeRepository->findBy(['number' => $number]) as $code) {
             $code->forgetNumber();
+        }
+
+        $this->forget($number);
+    }
+
+    /** Through the unit of work, not the foreign keys alone: its challenge and texts are managed too, and would reach it again at the next flush. */
+    private function forget(CueTextNumber $number): void
+    {
+        foreach ([...$this->verificationChallengeRepository->findBy(['cueTextNumber' => $number]), ...$this->cueTextRepository->findFor($number)] as $held) {
+            $this->entityManager->remove($held);
         }
 
         $this->entityManager->remove($number);
@@ -313,10 +322,9 @@ final readonly class CueTexts
         try {
             $this->cueCodeCharges->holdCode($code, $channel, $number->getLocale());
         } catch (ReservationRefused|Unpriced) {
-            $this->entityManager->remove($number);
-            $this->entityManager->flush();
+            $this->forget($number);
 
-            throw ApiException::conflict(null === $this->cueTextNumberRepository->findOnFor($link) ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+            throw self::refused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'no_credits' : 'cannot_move');
         }
 
         $this->entityManager->persist($code);
@@ -332,7 +340,7 @@ final readonly class CueTexts
         $sent = $this->cueTextCodeRepository->sentFor($link);
 
         if (Iter\count($sent) >= self::CODES_A_LINK) {
-            throw new ApiException(ErrorCode::TooManyAttempts, 'cue_texts.link_codes_spent');
+            throw self::refused('link_codes_spent', ErrorCode::TooManyAttempts);
         }
 
         $since = $this->clock->now()->modify('-24 hours');
@@ -343,7 +351,7 @@ final readonly class CueTexts
             $frees = $today[$count - self::CODES_A_DAY]->modify('+24 hours');
             $seconds = Math\maxva(1, $frees->getTimestamp() - $this->clock->now()->getTimestamp());
 
-            throw new ApiException(ErrorCode::TooManyAttempts, 'cue_texts.codes_today', [], null, ['Retry-After' => (string) $seconds]);
+            throw self::refused('codes_today', ErrorCode::TooManyAttempts, ['Retry-After' => (string) $seconds]);
         }
     }
 
@@ -352,7 +360,7 @@ final readonly class CueTexts
         $cues = OwnerCues::textable($this->ownerCues->of($link, $this->clock->now()), $this->clock->now(), self::LEAD_MINUTES);
 
         if ([] === $cues) {
-            throw ApiException::conflict('cue_texts.too_close');
+            throw self::refused('too_close');
         }
 
         $uses = [$this->cueTextUses->code($channel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
@@ -366,7 +374,7 @@ final readonly class CueTexts
             return;
         }
 
-        throw ApiException::conflict(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
+        throw self::refused(null === $on ? 'no_credits' : 'cannot_move');
     }
 
     /** @param list<MeteredUse> $uses */
@@ -498,5 +506,11 @@ final readonly class CueTexts
             $text->isUncovered() => 'uncovered',
             default => 'none',
         };
+    }
+
+    /** @param array<string, string> $headers */
+    private static function refused(string $reason, ErrorCode $code = ErrorCode::Conflict, array $headers = []): ApiException
+    {
+        return new ApiException($code, 'cue_texts.' . $reason, [], null, $headers, ['reason' => $reason]);
     }
 }

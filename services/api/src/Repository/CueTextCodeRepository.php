@@ -11,6 +11,7 @@ use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\Persistence\ManagerRegistry;
 use Psl\Type;
+use Psl\Vec;
 
 /** @extends ServiceEntityRepository<CueTextCode> */
 final class CueTextCodeRepository extends ServiceEntityRepository
@@ -23,10 +24,10 @@ final class CueTextCodeRepository extends ServiceEntityRepository
     /** @return list<DateTimeImmutable> when each code for the link was sent, oldest first */
     public function sentFor(EventLink $link): array
     {
-        return Type\vec(Type\instance_of(DateTimeImmutable::class))->coerce($this->getEntityManager()
-            ->createQuery('SELECT c.sentAt FROM App\Entity\CueTextCode c WHERE c.link = :link ORDER BY c.sentAt ASC')
-            ->setParameter('link', $link)
-            ->getSingleColumnResult());
+        return Vec\map(
+            $this->findBy(['link' => $link], ['sentAt' => 'ASC']),
+            static fn (CueTextCode $code): DateTimeImmutable => $code->getSentAt(),
+        );
     }
 
     public function findNewestFor(EventLink $link): ?CueTextCode

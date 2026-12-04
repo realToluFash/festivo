@@ -99,10 +99,9 @@ final readonly class CueTextRun
     /** A number whose code was never entered goes when the code expires, or when its code could not go for credits. */
     private function erasePendingIfLapsed(CueTextNumber $number): bool
     {
-        $now = $this->clock->now();
         $newest = $this->verificationChallengeRepository->findNewestFor($number);
         $code = $this->cueTextCodeRepository->findOneBy(['number' => $number], ['id' => 'DESC']);
-        $lapsed = null === $newest || $newest->getExpiresAt() <= $now || (null !== $code && $code->isCreditsRefused()) || !$this->stillNamed($number);
+        $lapsed = null === $newest || $newest->isExpired() || (null !== $code && $code->isCreditsRefused()) || !$this->stillNamed($number);
 
         if ($lapsed) {
             $link = $number->getLink();
