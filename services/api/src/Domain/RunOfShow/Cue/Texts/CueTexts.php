@@ -26,6 +26,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Http\Exception\ApiException;
+use App\Locale\SupportedLocales;
 use App\Repository\CueTextCodeRepository;
 use App\Repository\CueTextNumberRepository;
 use App\Repository\CueTextRepository;
@@ -106,7 +107,7 @@ final readonly class CueTexts
             'host' => $event->getOrganisation()->getName(),
             'on' => null === $on ? null : ['number' => $on->masked(), 'channel' => $on->getChannel()?->value],
             'code' => null === $pending ? null : $this->codeState($pending, $newest, null !== $on),
-            'refused' => null !== $newest && $newest->isCreditsRefused() && null === $pending ? 'credits' : null,
+            'refused' => null !== $newest && $newest->isCreditsRefused() && null === $pending && !$this->coveredAgain($link, $newest->getCountry()) ? 'credits' : null,
         ];
     }
 
@@ -459,6 +460,17 @@ final readonly class CueTexts
     private function firstChannel(string $country): GuestChannel
     {
         return $this->phoneCodeChannels->whatsAppFirst($country) ? GuestChannel::WhatsApp : GuestChannel::Texts;
+    }
+
+    /** Once the host tops up, a code refused for credits stops holding Text me back: its SMS and a text per cue are covered again. */
+    private function coveredAgain(EventLink $link, string $country): bool
+    {
+        $now = $this->clock->now();
+        $channel = $this->firstChannel($country);
+        $cues = OwnerCues::textable($this->ownerCues->of($link, $now), $now, self::LEAD_MINUTES);
+        $uses = [$this->cueTextUses->code(GuestChannel::Texts, $country, SupportedLocales::DEFAULT), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
+
+        return !Iter\contains($this->usageMeter->forecast($link->getEvent()->getOrganisation()->getId(), $uses)->covered, false);
     }
 
     private function clearRefusal(EventLink $link): void
