@@ -13,6 +13,7 @@ import {
   grown,
   hits,
   labelsOf,
+  overrun,
   printLayout,
   rightOf,
   segmentsOf,
@@ -565,9 +566,8 @@ export function refused(layout: SheetLayout): boolean {
   return (
     !layout.key.fits ||
     layout.refs.some((ref) => !ref.fits) ||
-    layout.chips.some(
-      (chip) => !chip.fits || chip.x - chip.w / 2 < PRINTABLE || chip.x + chip.w / 2 > rightOf(fit),
-    )
+    layout.chips.some((chip) => !chip.fits) ||
+    overrun(layout.chips, fit) > 0
   );
 }
 

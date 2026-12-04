@@ -35,6 +35,7 @@ import {
   featuredHall,
   longHall,
   mixedHall,
+  namedGrid,
   numberedHall,
   renamedHall,
   smallHall,
@@ -167,6 +168,10 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         refused({ ...plain, chips: plain.chips.map((chip) => ({ ...chip, fits: false })) }),
       ).toBe(false);
     }
+  });
+
+  it('refuses the plan the crowdedNamesRefused state draws, on A4', { timeout: 180000 }, () => {
+    expect(refused(sheetLayout(namedGrid(), A4))).toBe(true);
   });
 
   it.each(LINED)(
