@@ -2133,6 +2133,11 @@ export const SEATING_STATES = [
     group: PRINT_CROWDED,
   },
   {
+    key: 'crowdedNamesRefused',
+    name: 'sc-110753’s named grid: Print refuses the floor plan, feature names with no place',
+    group: PRINT_CROWDED,
+  },
+  {
     key: 'partsA4',
     name: '200 tables of 40 cm in 60 × 40 m, A4: the overview and 4 parts',
     group: PRINT_PARTS,
