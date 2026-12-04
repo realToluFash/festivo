@@ -31,6 +31,7 @@ import { GATED, SIGNED_OUT, api } from './api.ts';
 import { followAccountScheme, schemeIn } from './colourScheme.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetKept } from './tabKept.ts';
+import { forgetImportsKept } from './guestImportKept.ts';
 import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
@@ -389,6 +390,7 @@ export function forgetSession(ended = false, why?: Problem): void {
 
   generation += 1;
   forgetKept();
+  forgetImportsKept();
   set({
     status: 'signedOut',
     ended,

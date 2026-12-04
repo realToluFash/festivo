@@ -97,6 +97,12 @@ final readonly class GuestAdder
         return $auditor->record(self::ADDED, 'Guest', $guest->getId(), Actor::User, $by->getId(), $by->getName(), null === $source ? [] : ['source' => [null, $source->value]]);
     }
 
+    /** One guest and their companions inside the caller's transaction, which holds the event's lock and has checked the plan (sc-3781); the caller publishes the list. */
+    public function listWithin(Event $event, NewGuest $new, User $by, GuestSource $source): Guest
+    {
+        return $this->list($event, $new, $by, $source);
+    }
+
     private function list(Event $event, NewGuest $new, User $by, GuestSource $source): Guest
     {
         $guest = Guest::listed($event, $new->fullName, $new->nameKey, $new->email, $new->mobile, $by, InvitationLinks::token(), InvitationLinks::token());

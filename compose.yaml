@@ -89,6 +89,7 @@ services:
       EVENT_STATES_FILE: /event-states.json
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
+      GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
       ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
       ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
@@ -190,6 +191,8 @@ services:
       - ./quiet-hours.json:/quiet-hours.json:ro
       # Which language a guest reads in, whose cases the clients test against too (sc-3790).
       - ./guest-language.json:/guest-language.json:ro
+      # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
+      - ./guest-import-rows.json:/guest-import-rows.json:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:
