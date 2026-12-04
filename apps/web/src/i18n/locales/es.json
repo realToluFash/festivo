@@ -7257,7 +7257,7 @@
     "preparing": "Preparando {{document}}…",
     "downloaded": "Descargado: {{file}}",
     "failed": "{{document}}: no se ha podido generar el archivo. No ha cambiado nada en el plano.",
-    "tooDense": "{{document}} could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.",
+    "tooDense": "{{document}}: no se ha podido generar el archivo. El plano tiene demasiadas mesas, filas y asientos, y están demasiado juntos para identificar cada uno con claridad en una sola página. No ha cambiado nada en el plano.",
     "floor": "Plano de la sala",
     "floorLine": "La sala en una página",
     "downloadImage": "Descargar {{document}} como imagen",
