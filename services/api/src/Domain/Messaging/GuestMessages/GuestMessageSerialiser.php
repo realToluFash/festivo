@@ -116,7 +116,7 @@ final readonly class GuestMessageSerialiser
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
-                ORDER BY g.full_name NULLS LAST, d.recipient_id, d.channel
+                ORDER BY g.full_name NULLS LAST, d.recipient_id, d.created_at, d.id
                 SQL,
             [
                 'type' => $type,

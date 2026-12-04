@@ -4,21 +4,29 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Reminder;
 
+use App\Domain\Event\Model\ReplyDeadline;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
+use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Domain\Messaging\Sms\FirstTexts;
+use App\Domain\Messaging\Sms\PlainPunctuation;
+use App\Domain\Messaging\Sms\SmsNoticeText;
+use App\Domain\Messaging\Sms\SmsSenders;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\AnswerDue;
+use App\Enum\GuestChannel;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Locale\ListJoiner;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use DateInterval;
@@ -37,8 +45,8 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** G3, "We still need your answer" (sc-3974): one email a guest a day, listing what they still owe that day as it stands when it goes, and never more than four for an event. */
-final readonly class AnswerReminder implements NotificationTypeInterface
+/** G3, "We still need your answer" (sc-3974): one a guest a day, on their invitation's channels (sc-112821), listing what they still owe that day as it stands when it goes, and never more than four days' for an event. */
+final readonly class AnswerReminder implements NotificationTypeInterface, ClosesForGuestsInterface
 {
     public const string NAME = 'guests.answer_reminder';
 
@@ -52,6 +60,10 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         private AnswersOwed $answersOwed,
         private GuestEmailUnsubscribe $guestEmailUnsubscribe,
         private GuestReplyWording $guestReplyWording,
+        private SmsNoticeText $smsNoticeText,
+        private SmsSenders $smsSenders,
+        private FirstTexts $firstTexts,
+        private ListJoiner $listJoiner,
         private Connection $connection,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -87,7 +99,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface
 
     public function channels(): array
     {
-        return [NotificationChannel::Email];
+        return [NotificationChannel::Email, NotificationChannel::Sms];
     }
 
     /** Waits while paused, and none goes once the event is Finished or deleted (epic 36, §9). */
@@ -133,7 +145,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         return null;
     }
 
-    /** Read again when it goes: the switch still on, the guest still owing one of the day's answers, and fewer than four sent to them for this event. Whether their address is reached is GuestReach's, as it fans out. */
+    /** Read again when it goes: the switch still on, the guest still owing one of the day's answers, and fewer than four other days' sent to them for this event. Whether their address or number is reached is GuestReach's, as it fans out. */
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         $event = $this->event($payload);
@@ -150,12 +162,43 @@ final readonly class AnswerReminder implements NotificationTypeInterface
 
         return null !== $guest
             && [] !== $this->owedOn($event, $guest, $payload)
-            && $this->sentTo($event, $recipient) < self::AT_MOST_PER_EVENT;
+            && $this->sentTo($event, $recipient, self::sourceOf($payload)) < self::AT_MOST_PER_EVENT;
     }
 
     public function thread(array $payload): ?string
     {
         return null;
+    }
+
+    /** A reply, a Not sure yet answer and names close with replies, or at the event's start with no reply-by date; meals with the soonest course still open that the guest's party owes. */
+    public function closesFor(array $payload, array $recipients): array
+    {
+        $event = $this->event($payload);
+
+        if (null === $event) {
+            return [];
+        }
+
+        $now = $this->clock->now();
+        $asked = self::dues($payload);
+        $owed = $this->answersOwed->owed($event, $now);
+        $meals = $this->answersOwed->mealsBy($event, $now);
+        $replies = ReplyDeadline::of($event)?->closesAt() ?? $event->getStartsAt();
+        $closes = [];
+
+        foreach ($recipients as $recipient) {
+            $id = $recipient->toRfc4122();
+            $last = Iter\last(Vec\sort(Vec\map(
+                Vec\filter($owed[$id] ?? [], static fn (AnswerDue $due): bool => Iter\contains($asked, $due)),
+                static fn (AnswerDue $due): DateTimeImmutable => AnswerDue::Meals === $due ? $meals[$id] ?? $event->getStartsAt() : $replies,
+            )));
+
+            if (null !== $last) {
+                $closes[$id] = $last;
+            }
+        }
+
+        return $closes;
     }
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
@@ -164,11 +207,16 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         $guest = $this->guestRepository->findOneInEvent($event->getId(), $recipient->id) ?? throw new LogicException('Its guest went after they were found still due.');
         $owed = $this->owedOn($event, $guest, $payloads[0]);
         $locale = $recipient->locale;
-        $replyBy = $event->getReplyBy();
+
+        if (NotificationChannel::Sms === $channel) {
+            return $this->text($event, $guest, $owed, $recipient, self::sourceOf($payloads[0]));
+        }
+
+        $replyBy = self::replyDay($event);
         $words = [
             'event' => $event->getName(),
             'date' => $this->day($event->getStartsAt(), $event, $locale),
-            'replyBy' => null === $replyBy ? '' : $this->day(new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone())), $event, $locale),
+            'replyBy' => null === $replyBy ? '' : $this->day($replyBy, $event, $locale),
             'picksClose' => $this->picksClose($event, $guest, $locale),
         ];
         $noDate = null === $replyBy;
@@ -208,23 +256,87 @@ final readonly class AnswerReminder implements NotificationTypeInterface
     }
 
     /**
+     * The reminder as a text (sc-112821): the line for what is owed, after the hosts as every text opens, its dates with no weekday so a Saturday stays GSM-7, and on the organisation's first text to the number how to stop them (sc-3946).
+     *
+     * @param list<AnswerDue> $owed
+     */
+    private function text(Event $event, Guest $guest, array $owed, Recipient $recipient, string $source): RenderedNotification
+    {
+        $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
+        $locale = $recipient->locale;
+        $organisation = $event->getOrganisation();
+        $from = $this->smsSenders->to($number);
+        $origin = Str\trim_right($this->webOrigin, '/');
+        $replyDay = self::replyDay($event);
+        $replyBy = null === $replyDay ? null : $this->day($replyDay, $event, $locale, 'yMMMMd');
+        $words = [
+            'hosts' => PlainPunctuation::of([] === $event->getHosts() ? $organisation->getName() : $this->guestReplyWording->names(Vec\values($event->getHosts()), $locale)),
+            'greeting' => PlainPunctuation::of($guest->greeting()),
+            'event' => PlainPunctuation::of($event->getName()),
+            'date' => $this->day($event->getStartsAt(), $event, $locale, 'yMMMMd'),
+            'replyBy' => $replyBy ?? '',
+            'link' => $origin . Guest::PAGE_PATH . ($guest->getLinkToken() ?? throw new LogicException('A text needs the guest\'s page.')),
+        ];
+        $text = match (true) {
+            [AnswerDue::Reply] === $owed && null !== $replyBy => $this->trans('answer_reminder.sms.reply', $words, $locale),
+            [AnswerDue::NotSure] === $owed => $this->trans(null === $replyBy ? 'answer_reminder.sms.not_sure_no_date' : 'answer_reminder.sms.not_sure', $words, $locale),
+            default => $this->trans('answer_reminder.sms.many', [
+                ...$words,
+                'list' => $this->listJoiner->join(
+                    Vec\unique(Vec\map($owed, fn (AnswerDue $due): string => $this->trans('answer_reminder.sms.item.' . self::keyOf(AnswerDue::NotSure === $due ? AnswerDue::Reply : $due), [], $locale))),
+                    'and',
+                    $locale,
+                ),
+            ], $locale),
+        };
+        $first = $this->firstTexts->isFirst($organisation->getId(), $number, self::NAME, $source, $recipient->id);
+        $stopLink = $origin . GuestEmailUnsubscribe::TEXTS_PAGE . $this->guestEmailUnsubscribe->token($guest->getId(), $organisation->getId(), GuestChannel::Texts);
+
+        return new RenderedNotification('', $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink), senderName: $from->sender);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<AnswerDue> what the day asks for
+     */
+    private static function dues(array $payload): array
+    {
+        return Vec\map(Type\vec(Type\string())->coerce($payload['dues'] ?? []), AnswerDue::from(...));
+    }
+
+    /** @param array<string, mixed> $payload */
+    private static function sourceOf(array $payload): string
+    {
+        return Type\string()->coerce($payload['eventId'] ?? '') . ':' . Type\string()->coerce($payload['day'] ?? '');
+    }
+
+    private static function replyDay(Event $event): ?DateTimeImmutable
+    {
+        $replyBy = $event->getReplyBy();
+
+        return null === $replyBy ? null : new DateTimeImmutable($replyBy->format('Y-m-d'), new DateTimeZone($event->getTimeZone()));
+    }
+
+    /**
      * @param array<string, mixed> $payload
      *
      * @return list<AnswerDue> what the guest owes now of what the day asks for
      */
     private function owedOn(Event $event, Guest $guest, array $payload): array
     {
-        $asked = Vec\map(Type\vec(Type\string())->coerce($payload['dues'] ?? []), AnswerDue::from(...));
+        $asked = self::dues($payload);
         $owed = $this->answersOwed->owed($event, $this->clock->now())[$guest->getId()->toRfc4122()] ?? [];
 
         return Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due));
     }
 
-    private function sentTo(Event $event, Uuid $recipient): int
+    /** Days, not deliveries: a day's email and text are one reminder, and the day itself is not counted against its own text. */
+    private function sentTo(Event $event, Uuid $recipient, string $source): int
     {
         return Type\int()->coerce($this->connection->fetchOne(
             <<<'SQL'
-                SELECT COUNT(*)
+                SELECT COUNT(DISTINCT source_id)
                 FROM notification_deliveries
                 WHERE type = :type
                   AND event_id = :event
@@ -232,6 +344,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface
                   AND recipient_id = :recipient
                   AND status = :sent
                   AND collapsed_into IS NULL
+                  AND source_id <> :source
                 SQL,
             [
                 'type' => self::NAME,
@@ -239,6 +352,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface
                 'kind' => NotificationAudienceKind::Guest->value,
                 'recipient' => $recipient->toRfc4122(),
                 'sent' => NotificationDeliveryStatus::Sent->value,
+                'source' => $source,
             ],
         ));
     }
@@ -251,9 +365,10 @@ final readonly class AnswerReminder implements NotificationTypeInterface
         return null === $by ? '' : $this->day($by, $event, $locale);
     }
 
-    private function day(DateTimeImmutable $at, Event $event, string $locale): string
+    /** @param string $skeleton the email's dates carry the weekday, a text's do not (sc-112821) */
+    private function day(DateTimeImmutable $at, Event $event, string $locale, string $skeleton = 'EEEEdMMMMy'): string
     {
-        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern('EEEEdMMMMy') ?: 'EEEE d MMMM y';
+        $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'EEEE d MMMM y';
         $formatter = IntlDateFormatter::create($locale, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone($event->getTimeZone()), null, $pattern);
 
         return $formatter?->format($at) ?: $at->format('l j F Y');

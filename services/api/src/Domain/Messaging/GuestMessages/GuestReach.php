@@ -14,11 +14,17 @@ use App\Entity\Guest;
 use App\Enum\DeliveryNotSentReason;
 use App\Enum\EventPhase;
 use App\Enum\GuestChannel;
+use App\Enum\GuestMessageKind;
+use App\Enum\MailProviderReport;
+use App\Enum\NotificationChannel;
+use App\Enum\NotificationDeliveryStatus;
 use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Connection;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Type;
@@ -37,6 +43,7 @@ final readonly class GuestReach
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
         private EventRepository $eventRepository,
+        private Connection $connection,
         private ClockInterface $clock,
     ) {
     }
@@ -90,6 +97,49 @@ final readonly class GuestReach
 
             return new PlannedDelivery($id, $guest->getFullName() ?? '', '' === $address ? null : $address, $reason);
         }));
+    }
+
+    /**
+     * An automatic message's deliveries (epic 36, §9; sc-112821): on each offered channel the guest's invitation was delivered on, a channel they have stopped since recorded Not sent with why, and by email when none of those is left, as to a guest Soirely delivered no invitation to. Texts follow the invitation, never a number given later.
+     *
+     * @param list<Uuid>                $ids
+     * @param list<NotificationChannel> $offered
+     *
+     * @return list<array{NotificationChannel, PlannedDelivery}> in the order given, each guest's invitation's channels first, then the email it falls back to
+     */
+    public function automatic(Uuid $event, array $ids, array $offered): array
+    {
+        $found = $this->eventRepository->find($event);
+
+        if (null === $found || [] === $ids) {
+            return [];
+        }
+
+        $emails = $this->deliveries($found->getOrganisation()->getId(), $ids);
+        $texts = !Iter\contains($offered, NotificationChannel::Sms) ? [] : Dict\from_entries(Vec\map(
+            $this->texts($found, $emails),
+            static fn (PlannedDelivery $text): array => [$text->recipientId->toRfc4122(), $text],
+        ));
+        $invited = $this->invitedBy($event, $ids);
+        $rows = [];
+
+        foreach ($emails as $email) {
+            $id = $email->recipientId->toRfc4122();
+            $went = $invited[$id] ?? [];
+            $text = $texts[$id] ?? null;
+            $byInvitation = Vec\filter_nulls([
+                Iter\contains($went, NotificationChannel::Email) ? [NotificationChannel::Email, $email] : null,
+                null !== $text && Iter\contains($went, NotificationChannel::Sms) ? [NotificationChannel::Sms, $text] : null,
+            ]);
+
+            if (!Iter\contains($went, NotificationChannel::Email) && !Iter\any($byInvitation, static fn (array $row): bool => $row[1]->isQueued())) {
+                $byInvitation[] = [NotificationChannel::Email, $email];
+            }
+
+            $rows = [...$rows, ...$byInvitation];
+        }
+
+        return $rows;
     }
 
     /**
@@ -160,6 +210,46 @@ final readonly class GuestReach
         $found = $this->eventRepository->find($event);
 
         return null === $found ? null : $this->quietHours($found)($number);
+    }
+
+    /**
+     * The channels each guest's invitation was delivered on (sc-3971), or sent on where the channel has not reported: a text or an email that bounced is not one.
+     *
+     * @param list<Uuid> $ids
+     *
+     * @return array<string, list<NotificationChannel>> by guest id
+     */
+    private function invitedBy(Uuid $event, array $ids): array
+    {
+        $rows = Type\vec(Type\shape(['recipient_id' => Type\string(), 'channel' => Type\string()]))->coerce($this->connection->fetchAllAssociative(
+            <<<'SQL'
+                SELECT DISTINCT d.recipient_id, d.channel
+                FROM notification_deliveries d
+                WHERE d.type = :type
+                  AND d.source_id IN (SELECT id::text FROM guest_messages WHERE event_id = :event AND kind = :invitation)
+                  AND d.recipient_id IN (:ids)
+                  AND d.channel IN (:channels)
+                  AND d.status = :sent
+                  AND (d.provider_report IS NULL OR d.provider_report <> :bounced)
+                SQL,
+            [
+                'type' => GuestMessageNotice::NAME,
+                'event' => $event->toRfc4122(),
+                'invitation' => GuestMessageKind::Invitation->value,
+                'ids' => Vec\map($ids, static fn (Uuid $id): string => $id->toRfc4122()),
+                'channels' => [NotificationChannel::Email->value, NotificationChannel::Sms->value],
+                'sent' => NotificationDeliveryStatus::Sent->value,
+                'bounced' => MailProviderReport::Bounced->value,
+            ],
+            ['ids' => ArrayParameterType::STRING, 'channels' => ArrayParameterType::STRING],
+        ));
+        $invited = [];
+
+        foreach ($rows as $row) {
+            $invited[$row['recipient_id']][] = NotificationChannel::from($row['channel']);
+        }
+
+        return $invited;
     }
 
     /**
