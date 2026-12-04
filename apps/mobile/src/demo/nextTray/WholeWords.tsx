@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet } from 'react-native';
+import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
 
 import { Text } from '../../components/Text.tsx';
 import { NAME_MIN, wordsOf } from './wordBreaks.ts';
 
-/** A name column never narrower than its longest word (nor NAME_MIN), and never wider than its row: when the two cannot sit side by side, what is beside the name wraps under it (sc-125245). */
+/** One line a name column may hold: its words, their size, and what sits before them (a glyph and its gap). */
+export type ProbeLine = { words: string; size: number; lead?: number };
+
+/** A name column never narrower than the longest word of any line it may hold (nor NAME_MIN), and never wider than its row: when the two cannot sit side by side, what is beside the name wraps under it (sc-125245). */
 export function useWholeWords() {
   const [row, setRow] = useState(0);
   const [word, setWord] = useState(0);
@@ -16,19 +19,16 @@ export function useWholeWords() {
   };
 }
 
+/** Lays every word of every line out one per line, unseen, so its width is the widest word the column has to keep whole. */
 export function WordProbe({
-  name,
-  size,
+  lines,
   onLayout,
 }: {
-  name: string;
-  size: number;
+  lines: readonly ProbeLine[];
   onLayout: (e: LayoutChangeEvent) => void;
 }) {
   return (
-    <Text
-      size={size}
-      weight="semibold"
+    <View
       style={styles.probe}
       onLayout={onLayout}
       pointerEvents="none"
@@ -36,11 +36,21 @@ export function WordProbe({
       importantForAccessibility="no-hide-descendants"
       accessible={false}
     >
-      {wordsOf(name)}
-    </Text>
+      {lines.map((l) => (
+        <Text
+          key={l.words}
+          size={l.size}
+          weight="semibold"
+          style={{ paddingLeft: l.lead ?? 0 }}
+          accessible={false}
+        >
+          {wordsOf(l.words)}
+        </Text>
+      ))}
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
-  probe: { position: 'absolute', top: 0, left: 0, opacity: 0 },
+  probe: { position: 'absolute', top: 0, left: 0, opacity: 0, alignItems: 'flex-start' },
 });

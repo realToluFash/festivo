@@ -64,6 +64,8 @@ const SPANISH_WORD: Readonly<Record<string, string>> = {
   'Not on': 'No puesto',
   'Still to settle': 'Por ver',
   'Bring after': 'Llevar después',
+  'Take off the tray': 'Quitar de la bandeja',
+  [NOTHING_ELSE]: 'Nada más en el plato',
   'To follow': 'A continuación',
   'Waiting to send': 'Pendiente de enviar',
   'On its way': 'En camino',
@@ -92,11 +94,13 @@ export function Kicker({ children }: { children: string }) {
   );
 }
 
+const WAITING_GLYPH = 14;
+
 export function Waiting({ on, z }: { on: boolean; z?: Z }) {
   if (!on) return null;
   return (
     <View style={styles.waiting}>
-      <Glyph paths={PATHS.clock} ink={tokens.colorAttentionText} side={14} circle />
+      <Glyph paths={PATHS.clock} ink={tokens.colorAttentionText} side={WAITING_GLYPH} circle />
       <Text size={13} weight="semibold" style={styles.attention}>
         {z == null ? 'Waiting to send' : wordFor(z, 'Waiting to send')}
       </Text>
@@ -132,7 +136,8 @@ function dishOf(z: Z, p: Plate): string {
   return p.items
     .map((i) => {
       const n = dishName(z, i.name);
-      return i.follow || i.mark === 'bringAfter' ? `${n} to follow` : n;
+      if (!(i.follow || i.mark === 'bringAfter')) return n;
+      return z.words === 'es' ? `${n} a continuación` : `${n} to follow`;
     })
     .join(', ');
 }
@@ -312,7 +317,7 @@ function ItemRow({
   if (item.follow) {
     return (
       <View style={styles.item} onLayout={whole.onRow}>
-        <WordProbe name={name} size={16} onLayout={whole.onWord} />
+        <WordProbe lines={[{ words: name, size: 16 }]} onLayout={whole.onWord} />
         <Text size={16} weight="semibold" style={[styles.name, { minWidth: whole.minWidth }]}>
           {name}
         </Text>
@@ -328,7 +333,18 @@ function ItemRow({
   return (
     <View style={[styles.itemBox, left && styles.itemLeft]}>
       <View style={styles.item} onLayout={whole.onRow}>
-        <WordProbe name={name} size={16} onLayout={whole.onWord} />
+        <WordProbe
+          lines={[
+            { words: name, size: 16 },
+            { words: wordFor(z, 'Still to settle'), size: 14 },
+            {
+              words: wordFor(z, 'Waiting to send'),
+              size: 13,
+              lead: WAITING_GLYPH + tokens.spaceXxs,
+            },
+          ]}
+          onLayout={whole.onWord}
+        />
         <View style={[styles.name, { minWidth: whole.minWidth }]}>
           <Text size={16} weight="semibold">
             {name}
@@ -393,7 +409,7 @@ function ItemRow({
         <View style={styles.resolve}>
           {canAfter ? (
             <SecondaryButton
-              label="Bring after"
+              label={wordFor(z, 'Bring after')}
               paired={z.phone}
               onPress={() => setS(bringAfter(s, plate.id, item.name))}
               accessibilityLabel={`Bring ${name} after, Seat ${g.seat}`}
@@ -401,11 +417,11 @@ function ItemRow({
             />
           ) : (
             <Text size={14} weight="semibold" style={styles.nothingElse}>
-              {NOTHING_ELSE}
+              {wordFor(z, NOTHING_ELSE)}
             </Text>
           )}
           <SecondaryButton
-            label="Take off the tray"
+            label={wordFor(z, 'Take off the tray')}
             paired={z.phone}
             onPress={() => setS(takeOff(s, plate.id))}
             accessibilityLabel={`Take Seat ${g.seat} off the tray`}
@@ -490,7 +506,7 @@ function Beside({ name, children }: { name: string; children: ReactNode }) {
   const whole = useWholeWords();
   return (
     <View style={styles.beside} onLayout={whole.onRow}>
-      <WordProbe name={name} size={16} onLayout={whole.onWord} />
+      <WordProbe lines={[{ words: name, size: 16 }]} onLayout={whole.onWord} />
       <Text size={16} weight="semibold" style={[styles.name, { minWidth: whole.minWidth }]}>
         {name}
       </Text>
