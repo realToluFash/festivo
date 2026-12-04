@@ -2801,6 +2801,12 @@
     "reopenNotSaved": "No se ha guardado. Compruebe su conexión e inténtelo de nuevo.",
     "askedBy": "{{reply}} · plazo hasta el {{date}}",
     "askedByOn": "plazo hasta el {{date}}",
+    "willBeAskedAgain": "will be asked again {{date}}",
+    "askedAgain": "asked again {{date}}",
+    "wontBeAskedAgain": "won’t be asked again",
+    "willBeAskedAgainRow": "{{reply}} · will be asked again {{date}}",
+    "askedAgainRow": "{{reply}} · asked again {{date}}",
+    "wontBeAskedAgainRow": "{{reply}} · won’t be asked again",
     "companionStays": "{{name}} ya ha llegado, así que se queda en la lista.",
     "changed": {
       "filter": "Cambios desde su última visita",
