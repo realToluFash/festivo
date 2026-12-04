@@ -244,8 +244,10 @@ final readonly class FeatureChips
         $drawn = Vec\flat_map($placed, static fn (Chip $one): array => $one->segments());
         $solids = Vec\map(Vec\filter($this->furniture, static fn (Solid $one): bool => !$one->box->crosses($feature->box)), static fn (Solid $one): Box => $one->box);
         $walls = self::filed([...$this->labels, ...$taken, ...$solids, ...$this->middlesBut($index)]);
-        $apart = static fn (Point ...$path): bool => Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($drawn, static fn (Segment $one): bool => !$line->near($one, MarginLine::APART)));
+        $drawnNear = self::filedLines($drawn);
+        $apart = static fn (Point ...$path): bool => Iter\all(Segment::path(Vec\values($path)), static fn (Segment $line): bool => Iter\all($drawnNear->near(ReferenceLines::boxOf($line, 0.0)), static fn (Segment $one): bool => !$line->near($one, MarginLine::APART)));
         $inRoom = [];
+        $crowded = [];
         $left = Sheet::PRINTABLE - $this->sheet->left + $w / 2;
         $right = $this->sheet->rightEdge() - $this->sheet->left - $w / 2;
         if ($left > $right) {
@@ -291,8 +293,9 @@ final readonly class FeatureChips
                         : [[$from, $turn, new Point($dot->x, $turnAt), $dot], [$from, new Point($x, $dot->y), $dot]];
                     $noWay[$end] = true;
                     foreach ($paths as $route => $leader) {
-                        $inRoom[$route . ' ' . $end] ??= self::cutsNone($walls, $turn, ...Vec\slice($leader, 4 === Iter\count($leader) ? 2 : 1)) && $apart(...Vec\slice($leader, 1));
-                        if (!$inRoom[$route . ' ' . $end]) {
+                        $way = $route . ' ' . $end;
+                        $inRoom[$way] ??= self::cutsNone($walls, $turn, ...Vec\slice($leader, 4 === Iter\count($leader) ? 2 : 1)) && $apart(...Vec\slice($leader, 1));
+                        if (!$inRoom[$way] || isset($crowded[$way])) {
                             continue;
                         }
                         unset($noWay[$end]);
@@ -306,6 +309,7 @@ final readonly class FeatureChips
                         if ($apart($leader[0], $leader[1])) {
                             return new Chip($feature->kind, $feature->lines, $x, $y, $w, $h, 'band', $leader, true);
                         }
+                        $crowded[$way] = true;
                     }
                 }
             }
@@ -326,6 +330,22 @@ final readonly class FeatureChips
         }
 
         return true;
+    }
+
+    /**
+     * @param list<Segment> $drawn
+     *
+     * @return Grid<Segment> filed as far out as a line keeps from another
+     */
+    private static function filedLines(array $drawn): Grid
+    {
+        /** @var Grid<Segment> $grid */
+        $grid = new Grid();
+        foreach ($drawn as $one) {
+            $grid->add(ReferenceLines::boxOf($one, MarginLine::APART), $one);
+        }
+
+        return $grid;
     }
 
     /**
@@ -600,13 +620,16 @@ final readonly class FeatureChips
         $sides = Vec\map([$nearLeft, !$nearLeft], fn (bool $left): array => $this->spots($left, $w, $h, $feature, ...$placed));
         $dots = Vec\values($this->dots($feature, $boxes));
         $walls = [...$boxes, ...$this->middlesBut($index)];
-        $clear = static function (Segment $line) use ($walls, $drawn): bool {
-            foreach ($walls as $one) {
+        $filed = self::filed($walls);
+        $drawnNear = self::filedLines($drawn);
+        $clear = static function (Segment $line) use ($filed, $drawnNear): bool {
+            $reach = ReferenceLines::boxOf($line, 0.0);
+            foreach ($filed->near($reach) as $one) {
                 if ($line->cuts($one)) {
                     return false;
                 }
             }
-            foreach ($drawn as $one) {
+            foreach ($drawnNear->near($reach) as $one) {
                 if ($line->near($one, MarginLine::APART)) {
                     return false;
                 }
