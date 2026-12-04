@@ -64,6 +64,7 @@ const AMOUNTS = { email: 2500, assistantDrafts: 5, storageBytes: 2_000_000_000, 
 const COMPARISON = {
   current: 'free',
   currency: 'USD',
+  tax: { name: 'sales_tax', shown: 'plus' },
   features: ['audit_log'],
   plans: [
     {
@@ -169,9 +170,22 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     open('?plans=compare');
 
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
-    expect(await within(dialog).findByText('From $249 a month')).toBeTruthy();
+    expect(await within(dialog).findByText('From $249 plus sales tax a month')).toBeTruthy();
+    expect(within(dialog).queryByText(/^Prices include/u)).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Talk to us' })).toBeTruthy();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
+  });
+
+  it('names the tax under the table where the prices include it', async () => {
+    signedIn();
+    answering(FREE, {
+      'GET plans': () => json({ ...COMPARISON, tax: { name: 'vat', shown: 'included' } }),
+    });
+    open('?plans=compare');
+
+    const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    const line = await within(dialog).findByText('Prices include VAT.');
+    expect(within(dialog).getByRole('table').getAttribute('aria-describedby')).toBe(line.id);
   });
 
   it.each([
@@ -270,6 +284,7 @@ describe('Plan and billing › changing plan (sc-3935)', () => {
     expect(await screen.findByText(/Nothing was charged, and Ìrè Events stays on/u)).toBeTruthy();
     expect(button('Update payment method')).toBeTruthy();
     expect(button('Keep monthly')).toBeTruthy();
+    expect(button('Update payment method')?.parentElement?.classList).toContain('is-fit');
   });
 
   it('keeps the tab’s waiting line across a reload, with no plan buttons', async () => {

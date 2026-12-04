@@ -26,8 +26,10 @@ import {
   toWords,
 } from './guestMessages.ts';
 
-const t = ((key: string, values?: Record<string, unknown>) =>
-  values == null ? key : `${key} ${Object.values(values).join(' ')}`) as unknown as TFunction;
+const t = ((key: string, values: Record<string, unknown> = {}) =>
+  [key, ...Object.values(values).filter((value) => value != null)].join(
+    ' ',
+  )) as unknown as TFunction;
 
 const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
   new ApiError({
@@ -126,7 +128,8 @@ describe('the head of an opened message (sc-117928)', () => {
   const words = ((key: string, values?: Record<string, unknown>) =>
     ({
       'eventMessages.toAll': 'To all guests',
-      'eventMessages.email': 'Email',
+      'eventMessages.email': 'Email in a label',
+      'eventMessages.headEmail': 'Email',
       'eventMessages.sms': 'SMS',
       'eventMessages.whatsApp': 'WhatsApp',
       'eventMessages.headOnTheirPage': 'on their page',
@@ -194,6 +197,7 @@ describe('the head of an opened message (sc-117928)', () => {
 describe('a sent message in the list (sc-32077)', () => {
   const row: GuestMessageRow = {
     id: 'm1',
+    kind: 'message',
     subject: null,
     firstLine: `${TOKEN_OPEN}date${TOKEN_CLOSE} {as typed}`,
     audience: 'conditions',

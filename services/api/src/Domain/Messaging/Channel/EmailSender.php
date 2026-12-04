@@ -6,8 +6,10 @@ namespace App\Domain\Messaging\Channel;
 
 use App\Domain\Messaging\Exception\Unreachable;
 use App\Domain\Messaging\Interfaces\ChannelSenderInterface;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
+use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use Psl\Str;
@@ -23,6 +25,7 @@ final readonly class EmailSender implements ChannelSenderInterface
     public function __construct(
         private MailerInterface $mailer,
         private string $mailFrom,
+        private MemberEmailHtml $memberEmailHtml,
     ) {
     }
 
@@ -40,6 +43,14 @@ final readonly class EmailSender implements ChannelSenderInterface
             ->to($address)
             ->subject($notification->subject)
             ->text($notification->body);
+
+        // A guest's email other than the invitation stays plain text until a design draws it (sc-99470).
+        $html = $notification->html ?? (NotificationAudienceKind::Guest === $recipient->kind ? null : $this->memberEmailHtml->of($notification, $recipient->locale));
+
+        if (null !== $html) {
+            $email->html($html);
+        }
+
         $email->getHeaders()->addIdHeader('Message-ID', $messageId);
         // Postmark returns X-PM-Metadata-* in its webhooks, which is how a report finds its delivery (MailWebhook).
         $email->getHeaders()->addTextHeader('X-PM-Metadata-delivery', $deliveryId->toRfc4122());

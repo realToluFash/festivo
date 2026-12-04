@@ -4,9 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print;
 
+use Normalizer;
+use Psl\Html;
 use Psl\Str;
+use Psl\Type;
 
-/** How wide the render service sets a line of Instrument Sans SemiBold, from the font's own advance widths in em; the Floor plan's names and counts are set in it, at 600 or at 500, which is narrower. */
+/** How wide the render service sets a line of Instrument Sans SemiBold, from the font's own advance widths in em; the Floor plan's names and counts are set in it, at 600 or at 500, which is narrower. Its characters are the keys of ADVANCE. */
 final class InstrumentSans
 {
     /** A letter the font lacks comes from Noto, at most this wide, and an East Asian one at a whole em. */
@@ -42,10 +45,41 @@ final class InstrumentSans
     public static function width(string $text, float $size): float
     {
         $em = 0.0;
-        foreach (Str\chunk($text) as $one) {
-            $em += self::ADVANCE[$one] ?? (2 === Str\width($one) ? 1.0 : self::OTHER);
+        foreach (self::characters($text) as $one) {
+            $em += self::ADVANCE[$one] ?? (2 === Str\width(Str\slice($one, 0, 1)) ? 1.0 : self::OTHER);
         }
 
         return $em * $size;
+    }
+
+    /** The text as HTML, each run of characters the font lacks in a span of class "noto": the renderer falls back one code point at a time, so "ẹ́" would take its letter from Noto and its accent from Instrument Sans, set apart (sc-5032). */
+    public static function html(string $text): string
+    {
+        $html = '';
+        $run = '';
+        foreach (self::characters($text) as $one) {
+            if (isset(self::ADVANCE[$one])) {
+                $html .= self::noto($run) . Html\encode_special_characters($one);
+                $run = '';
+            } else {
+                $run .= $one;
+            }
+        }
+
+        return $html . self::noto($run);
+    }
+
+    /** @return list<string> each character as a reader sees it, composed where Unicode can */
+    private static function characters(string $text): array
+    {
+        $composed = \normalizer_normalize($text, Normalizer::FORM_C);
+        $characters = \grapheme_str_split(false === $composed ? $text : $composed);
+
+        return false === $characters ? Str\chunk($text) : Type\vec(Type\string())->coerce($characters);
+    }
+
+    private static function noto(string $run): string
+    {
+        return '' === $run ? '' : '<span class="noto">' . Html\encode_special_characters($run) . '</span>';
     }
 }

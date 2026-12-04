@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -394,6 +395,55 @@ describe('Messages at a desk (sc-3942)', () => {
     });
   });
 
+  it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-11-11T10:00:00Z'));
+    const follow = (id: string, sentAt: string, words: string) => ({
+      ...SENT,
+      id,
+      firstLine: words,
+      message: words,
+      sentAt,
+      follows: 'm_1',
+    });
+    const thread = [
+      { ...SENT, follows: null },
+      follow('m_2', '2030-11-10T20:05:00+01:00', 'Parking is behind the hall'),
+      follow('m_3', '2030-11-10T23:30:00Z', 'Gates open at six'),
+    ];
+    const row = ({ message: _body, deliveries, ...summary }: (typeof thread)[number]) => ({
+      ...summary,
+      deliveries: deliveries.length,
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: thread.map(row).reverse() }),
+      ...Object.fromEntries(
+        thread.map((one) => [
+          `GET /api/events/ev_1/messages/${one.id}`,
+          () => json({ message: one }),
+        ]),
+      ),
+    });
+
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      expect(await screen.findByText('Gates open at six')).toBeTruthy();
+
+      const stream = screen.getByRole('log');
+      const lines = [...stream.querySelectorAll('li.mg-day')];
+      expect(lines.map((line) => line.textContent)).toEqual(['Sun, Nov 10', 'Today']);
+      expect(lines.every((line) => line.getAttribute('aria-hidden') == null)).toBe(true);
+      const items = [...stream.children];
+      expect(items.indexOf(lines[0] as Element)).toBe(0);
+      expect(
+        items.indexOf(lines[1] as Element) <
+          items.findIndex((item) => item.textContent?.includes('Gates open at six')),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('checks, then sends to all guests, and opens what went', async () => {
     const sent = onMessages({
       'POST /api/events/ev_1/messages/check': () =>
@@ -487,6 +537,32 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe(
       'Dinner starts at seven',
     );
+  });
+
+  it('counts down on its row, and the follow-up line under it counts the check, not the deliveries (sc-3963)', async () => {
+    const sendsAt = new Date(Date.now() + 8_500).toISOString();
+    const counting = {
+      ...SENT,
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      people: 10,
+      reached: 0,
+      follows: null,
+    };
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: [{ ...counting, deliveries: 0 }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...counting, deliveries: [] } }),
+    });
+
+    const row = await screen.findByRole('button', { name: /Dinner starts at seven/ });
+    expect(row.querySelector('.desk-row-line')?.textContent).toMatch(/^Sending in (9|8)…$/u);
+
+    fireEvent.click(row);
+
+    expect(
+      await screen.findByText(/^A follow-up goes to the same 10 guests, under the first message/),
+    ).toBeTruthy();
   });
 
   it('schedules for Later in the event’s zone with no countdown, and refuses a time too soon (sc-3963)', async () => {
@@ -1422,6 +1498,67 @@ describe('Write it once (sc-3960)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Hello');
   });
 
+  it('names the guest the host asked for when a run of 404s ends on someone left (sc-124548)', async () => {
+    const bayo = { ...GUESTS[1], id: 'g_bayo', name: 'Bayo Ade', email: 'bayo@example.test' };
+    const gone = () => json({ error: { code: 'not_found' } }, 404);
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: [...GUESTS, bayo] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': gone,
+      'GET /api/events/ev_1/messages/preview/g_bayo': gone,
+      'GET /api/events/ev_1/messages/preview/g_kwame': () =>
+        json({
+          guest: {
+            id: 'g_kwame',
+            name: 'Kwame Mensah',
+            greetAs: null,
+            language: 'fr',
+            languageFrom: 'chose',
+          },
+          notices: [],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+    await previewOn();
+
+    expect(
+      await screen.findByText('In French, the language they chose on their page.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Ada Obi is no longer a guest, so it is filled in for Kwame Mensah instead.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Preview as/ }));
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([
+      'Kwame Mensah · French',
+    ]);
+  });
+
+  it('names the guest the host asked for when a run of 404s ends with nobody left (sc-124548)', async () => {
+    const bayo = { ...GUESTS[1], id: 'g_bayo', name: 'Bayo Ade', email: 'bayo@example.test' };
+    const gone = () => json({ error: { code: 'not_found' } }, 404);
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: [...GUESTS, bayo] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': gone,
+      'GET /api/events/ev_1/messages/preview/g_bayo': gone,
+      'GET /api/events/ev_1/messages/preview/g_kwame': gone,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+    await previewOn();
+
+    expect(
+      await screen.findByText('Ada Obi is no longer a guest, so there is nobody to preview it as.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /will see it$/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+  });
+
   it('offers no preview while nobody is in To, and says why', async () => {
     onMessages({ 'GET /api/events/ev_1/messages/guests': () => json({ guests: [] }) });
 
@@ -2073,6 +2210,15 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (30008)',
     ],
     ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['tried with no answer', 'bounced', null, null, 'SMS · Failed · No reason given'],
+    ['never handed over', 'not_sent', 'failed', null, 'SMS · Failed · No reason given'],
+    [
+      'refused on hand-over',
+      'not_sent',
+      'provider_blocked',
+      '21610',
+      'SMS · Failed · No reason given (21610)',
+    ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
     ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
@@ -2773,8 +2919,23 @@ describe('A sent message’s head (sc-117928)', () => {
     ).toBe('To all guests · 96 · on their page · told by Email');
   });
 
+  it('names email mid-sentence in lower case where the language writes it so', async () => {
+    await act(() => i18next.changeLanguage('fr'));
+
+    try {
+      expect(await headOf({ channels: ['email', 'sms'] })).toMatch(
+        /· sur leur page · prévenus par e-mail et SMS$/u,
+      );
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  });
+
+  it('carries no count on a Scheduled message even when the API counts who matches now', async () => {
+    expect(await headOf({ ...SCHEDULED, people: 13 })).toBe('To all guests · Scheduled');
+  });
+
   it.each([
-    ['Scheduled', { state: 'scheduled' }, 'To all guests · Scheduled'],
     [
       'Cancelled',
       { state: 'cancelled', cancelledBy: 'Folake Adeyemi' },

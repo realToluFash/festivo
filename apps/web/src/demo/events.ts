@@ -1048,7 +1048,8 @@ export type ListState =
   | 'noGuestsRead'
   | 'draftsReader'
   | 'tileInvited'
-  | 'tileReplied';
+  | 'tileReplied'
+  | 'tileRepliedNone';
 
 const LIST_STATES: readonly ListState[] = [
   'loading',
@@ -1077,6 +1078,7 @@ const LIST_STATES: readonly ListState[] = [
   'draftsReader',
   'tileInvited',
   'tileReplied',
+  'tileRepliedNone',
 ];
 
 /** guests-a-spec §15 names Events' first run and its 0 for both demos; `first` and `noGuests` are this page's own. */
@@ -1097,6 +1099,8 @@ export interface ListStart {
   menu: 'top' | 'type' | null;
   look: EventsLook | null;
   noGuests: boolean;
+  /** sc-23284: every guest on the counted events has answered, so Replies in reads 0 haven't replied. */
+  allReplied: boolean;
   /** sc-3786: a reply lands on the wedding a moment after the page opens. */
   replyLands: boolean;
   /** Without guests.read, no guest numbers anywhere (sc-3786). */
@@ -1131,6 +1135,7 @@ export function listStart(state: ListState | null): ListStart {
     menu: null,
     look: null,
     noGuests: false,
+    allReplied: false,
     replyLands: false,
     readsGuests: true,
     reads: false,
@@ -1201,6 +1206,8 @@ export function listStart(state: ListState | null): ListStart {
       return { ...rest, tile: 'invited' };
     case 'tileReplied':
       return { ...rest, tile: 'replied' };
+    case 'tileRepliedNone':
+      return { ...rest, tile: 'replied', allReplied: true };
   }
 }
 
@@ -1637,6 +1644,10 @@ export const EVENTS_PAGES: readonly { name: string; states: readonly DemoLink[] 
       list('replyLands', 'A reply lands: 97 coming, 24 haven’t replied, in place'),
       list('tileInvited', 'Guests invited chosen: the events with invited guests, and Clear'),
       list('tileReplied', 'Replies in chosen: the events with guests who haven’t replied'),
+      list(
+        'tileRepliedNone',
+        'Replies in chosen when everyone has replied: no event left, and why',
+      ),
       list('noGuestsRead', 'Without guests.read: no guest numbers anywhere'),
     ],
   },

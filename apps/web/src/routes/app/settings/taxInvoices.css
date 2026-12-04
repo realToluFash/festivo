@@ -119,6 +119,7 @@
 }
 
 .ti-scroll {
+  position: relative;
   align-self: stretch;
   overflow-x: auto;
   border-radius: var(--radiusInset);
@@ -160,6 +161,18 @@
 
 .ti-table tr.ti-row-line td {
   padding-top: 0;
+}
+
+.ti-stack {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+.ti-under {
+  color: var(--colorInkSecondary);
+  font: 500 13px/1.3 var(--fontFamily);
 }
 
 .ti-status {
@@ -234,4 +247,13 @@
   .ti-pair > button {
     width: 100%;
   }
+}
+
+.ti-more-failed {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+  margin: 0;
+  color: var(--colorBrokenText);
+  font: var(--typeBody);
 }

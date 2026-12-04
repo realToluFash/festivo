@@ -3,12 +3,14 @@ import {
   currencyChoices as offeredCurrencies,
   timezoneLabel,
   withCurrent,
+  zoneCity,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 
 export interface Choice {
   value: string;
   label: string;
+  words?: string;
 }
 
 /** The lists Settings > General offers, so an event starts from the same ones; an empty field offers its placeholder until something is chosen. */
@@ -44,10 +46,11 @@ export function currencyCodeChoices(
   return [...kept, ...offered];
 }
 
-/** Every zone the browser knows, and each held one it does not, such as a venue's in the spelling the API gave it. */
-export function timeZoneChoices(...held: string[]): Choice[] {
+/** Every zone the browser knows, and each held one it does not, such as a venue's in the spelling the API gave it; named by `city`, and found by IANA's city too. */
+export function timeZoneChoices(held: readonly string[], city = zoneCity): Choice[] {
   return held.reduce(withCurrent, Intl.supportedValuesOf('timeZone')).map((zone) => ({
     value: zone,
-    label: timezoneLabel(zone),
+    label: timezoneLabel(zone, city(zone)),
+    words: zoneCity(zone),
   }));
 }

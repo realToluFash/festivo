@@ -29,9 +29,18 @@ export function headerWords(t: TFunction, table: FloorTable): string {
   });
 }
 
-/** People by name as one list in the shown language: "Ada and Bisi". */
+/** People by name as the short unit list in the shown language: "Ada, Bisi" in English as the demos have it, "Ada y Bisi" in Spanish. */
 export function peopleOf(people: readonly { name: string }[], locale: string): string {
-  return listFormat(locale, { type: 'conjunction' }).format(people.map((one) => one.name));
+  return listFormat(locale, { type: 'unit', style: 'short' }).format(people.map((one) => one.name));
+}
+
+/** An item holding a guest by its name, Chef's choice for one with none, or its key when the course no longer lists it. */
+export function heldItem(
+  t: TFunction,
+  item: { name: string | null } | undefined,
+  key: string,
+): string {
+  return item == null ? key : (item.name ?? t('service.floor.chefsChoice'));
 }
 
 /** The open table's foot: its section and who is on it, or Nobody on it. Floor and Service's room read the same. */

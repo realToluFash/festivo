@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   type FloorRead,
   type FloorTable,
-  type FloorWord,
   type GuestRequestRead,
   type RoomAlertRead,
   type RoomSection,
@@ -32,22 +31,25 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
   headerWords,
+  heldItem,
   onItWords,
   peopleOf,
   sectionName,
 } from '../kit/floorRequestWords.ts';
+import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
 import {
   FlagWords,
+  HatchPattern,
   Part,
   SHAPE_OF_WORD,
   type Shape,
@@ -67,16 +69,6 @@ import { blockName } from '../kit/blockName.ts';
 const VIEW_KEY = 'soirely.serviceRoom.view';
 
 const REREAD_MS = 30_000;
-
-const KEY_WORDS: readonly FloorWord[] = [
-  'behind',
-  'toServe',
-  'onATray',
-  'waitingOnTheKitchen',
-  'notHereYet',
-  'notFiredYet',
-  'served',
-];
 
 const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
   request: 'request',
@@ -594,20 +586,20 @@ function Plan({
             <View key={word} style={styles.wrap}>
               <ShapeMark shape={SHAPE_OF_WORD[word]} />
               <Text size={13} accessible={false}>
-                {word === 'behind' ? t('service.room.key.behind') : t(`service.floor.word.${word}`)}
+                {keyLine(t, word, read.room?.behindAfter)}
               </Text>
             </View>
           ))}
           <View style={styles.wrap}>
             <Glyph name="request" ink={tokens.colorInk} size={14} />
             <Text size={13} accessible={false}>
-              {t('service.room.key.request')}
+              {t(KEY_REQUEST)}
             </Text>
           </View>
           <View style={styles.wrap}>
             <Glyph name="flag" ink={tokens.colorBrokenText} size={14} />
             <Text size={13} style={styles.broken} accessible={false}>
-              {t('service.room.key.flagged')}
+              {t(KEY_FLAGGED)}
             </Text>
           </View>
         </View>
@@ -933,7 +925,12 @@ function Panel({
                     ? t('service.floor.seat', { seat: guest.seat })
                     : t('service.room.seatNamed', { seat: guest.seat, name: guest.name })}
                 </Text>
-                <WordLine shape={stage.shape} said={stage.said} size={13} />
+                <View style={styles.wrap}>
+                  <ShapeMark shape={stage.shape} />
+                  <Text size={13} weight="semibold">
+                    {stage.said}
+                  </Text>
+                </View>
               </View>
               <FlagWords guest={guest} />
               {guest.order != null && (
@@ -945,7 +942,13 @@ function Panel({
                 <Text size={14} style={styles.secondary}>
                   {[
                     held.holding
-                      .map((key) => course?.items.find((one) => one.key === key)?.name ?? key)
+                      .map((key) =>
+                        heldItem(
+                          t,
+                          course?.items.find((one) => one.key === key),
+                          key,
+                        ),
+                      )
                       .join(', '),
                     ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
                     ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),
@@ -990,16 +993,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
     <View style={styles.ring} {...hidden}>
       <Svg width={220} height={220}>
         <Defs>
-          <Pattern
-            id="roomHatch"
-            width={4}
-            height={4}
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <Rect width={4} height={4} fill={tokens.colorCard} />
-            <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
-          </Pattern>
+          <HatchPattern id="roomHatch" ground={tokens.colorCard} />
         </Defs>
         <Circle cx={c} cy={c} r={52} fill={tokens.colorInset} stroke={tokens.colorBorder} />
         {guests.map((guest, i) => {

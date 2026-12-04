@@ -1585,13 +1585,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/members?state=handoverLongNames',
       },
       {
-        title: 'Removing · the work list loading',
-        what: 'Keep Priya only: nothing to confirm yet',
-        href: '/demo/settings/members?state=handoverLoading',
+        title: 'Removing · checking what Priya leads',
+        what: 'On the Remove row, no Ask yet; then the Ask whole',
+        href: '/demo/settings/members?state=removeChecking',
       },
       {
         title: 'Removing · the work list failed',
-        what: 'Try again, no Remove',
+        what: 'Try again in the body, Keep Priya alone, no Remove',
         href: '/demo/settings/members?state=handoverLoadFailed',
       },
       {
@@ -1665,13 +1665,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/organisation?state=leaveOne&as=member',
       },
       {
-        title: 'Leaving · the work list loading',
-        what: 'Stay only: nothing to confirm yet',
-        href: '/demo/settings/organisation?state=leaveLoading&as=member',
+        title: 'Leaving · checking what you lead',
+        what: 'On the Leave row, no Ask yet; then the Ask whole',
+        href: '/demo/settings/organisation?state=leaveChecking&as=member',
       },
       {
         title: 'Leaving · the work list failed',
-        what: 'Try again, no Leave',
+        what: 'Try again in the body, Stay alone, no Leave',
         href: '/demo/settings/organisation?state=leaveLoadFailed&as=member',
       },
       {
@@ -1832,6 +1832,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Events · Replies in chosen',
         what: 'The events with guests who haven’t replied, and Clear',
         href: '/demo/events?state=tileReplied',
+      },
+      {
+        title: 'Events · Replies in chosen, everyone replied',
+        what: '0 events left, and the line that says everyone has replied',
+        href: '/demo/events?state=tileRepliedNone',
       },
       {
         title: 'Events · without guests.read',

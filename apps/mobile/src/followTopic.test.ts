@@ -1,4 +1,5 @@
 import { realtimeTopic } from '@soirely/api-client';
+import { NO_ANSWER_MS } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Listener = () => void;
@@ -20,7 +21,7 @@ vi.mock('react-native-sse', () => ({
   },
 }));
 
-const { followReadingAgain } = await import('./followTopic.ts');
+const { followReadingAgain, followTopic } = await import('./followTopic.ts');
 
 const EVERY_MS = 10_000;
 const subscribe = async () => ({
@@ -90,5 +91,122 @@ describe('reading again while the hub is down', () => {
       'http://hub.test/.well-known/mercure?topic=events%2Fe1%2Fheadcount&topic=events%2Fe2%2Fheadcount',
     );
     stop();
+  });
+});
+
+describe('opening a line again (sc-106642)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('drops the line it holds, says so, and opens a fresh one at once', async () => {
+    const onDrop = vi.fn();
+    const line = followTopic('topic', { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(1);
+
+    line.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(onDrop).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(2);
+
+    line.stop();
+    line.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(2);
+  });
+  it('gives up on a subscription unanswered for 20 seconds, aborts it, and asks again (sc-106642)', async () => {
+    let hung: AbortSignal | undefined;
+    const asked = vi.fn(subscribe).mockImplementationOnce((signal?: AbortSignal) => {
+      hung = signal;
+
+      return new Promise<never>(() => {});
+    });
+    const line = followTopic('topic', { subscribe: asked, onData: vi.fn(), onGap: vi.fn() });
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(hung?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hung?.aborted).toBe(true);
+    expect(sources).toHaveLength(0);
+
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(sources).toHaveLength(1);
+
+    line.stop();
+  });
+});
+
+const SERVICE = realtimeTopic('EventService', 'e1');
+
+describe('one line for views following the same topics (sc-106642)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('opens one line, tells every view each message, and closes it with the last view', async () => {
+    const floor = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
+    const station = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
+    const close = vi.fn();
+    const first = followTopic(SERVICE, floor);
+    const second = followTopic(SERVICE, station);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(1);
+    (sources[0] as unknown as { close: () => void }).close = close;
+
+    sources[0]!.listeners.get('open')!();
+    (sources[0]!.listeners.get('message') as unknown as (m: { data: string }) => void)({
+      data: '{"type":"heartbeat"}',
+    });
+    expect(floor.onGap).toHaveBeenCalledTimes(1);
+    expect(station.onData).toHaveBeenCalledWith('{"type":"heartbeat"}');
+
+    const room = { subscribe, onData: vi.fn(), onGap: vi.fn() };
+    const third = followTopic(SERVICE, room);
+    expect(room.onGap).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(1);
+
+    first.stop();
+    second.stop();
+    expect(close).not.toHaveBeenCalled();
+    third.stop();
+    expect(close).toHaveBeenCalledTimes(1);
+
+    followTopic(SERVICE, floor).stop();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(sources).toHaveLength(1);
+  });
+
+  it('opens the shared line again for every view when one of them finds it silent', async () => {
+    const floor = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
+    const station = { subscribe, onData: vi.fn(), onGap: vi.fn(), onDrop: vi.fn() };
+    const first = followTopic(SERVICE, floor);
+    const second = followTopic(SERVICE, station);
+    await vi.advanceTimersByTimeAsync(0);
+
+    second.reconnect();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(floor.onDrop).toHaveBeenCalledTimes(1);
+    expect(sources).toHaveLength(2);
+
+    sources[1]!.listeners.get('open')!();
+    expect(floor.onGap).toHaveBeenCalledTimes(1);
+    expect(station.onGap).toHaveBeenCalledTimes(1);
+
+    first.stop();
+    second.stop();
   });
 });

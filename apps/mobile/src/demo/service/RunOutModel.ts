@@ -32,7 +32,7 @@ export interface Flag {
 export const FLAGS = {
   fish: { kind: 'allergen', code: 'fish', words: 'Fish allergy' },
   sesame: { kind: 'allergen', code: 'sesame', words: 'Sesame allergy' },
-  halal: { kind: 'diet', code: 'halal', words: 'Halal' },
+  halal: { kind: 'diet', code: 'halal', words: 'Halal meal' },
   kiwi: { kind: 'other', code: 'other', words: 'Other allergy · kiwi' },
 } as const satisfies Record<string, Flag>;
 

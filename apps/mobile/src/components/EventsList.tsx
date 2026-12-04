@@ -171,18 +171,37 @@ const EMPTY: Record<ListTab, { title: string; line: string }> = {
   past: { title: 'eventsScreen.emptyPastTitle', line: 'eventsScreen.emptyPast' },
 };
 
+/** Where Events' list would be, a title and its line, with no illustration and no button. */
+export function EmptyNote({
+  title,
+  line,
+  testID,
+}: {
+  title: string;
+  line: string;
+  testID: string;
+}) {
+  return (
+    <View style={styles.empty} testID={testID}>
+      <Text size={18} weight="bold" accessibilityRole="header" style={styles.emptyTitle}>
+        {title}
+      </Text>
+      <Text size={15} weight="medium" style={styles.emptyLine}>
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 export function EventsEmptyTab({ tab }: { tab: ListTab }) {
   const { t } = useTranslation();
 
   return (
-    <View style={styles.empty} testID={`events.empty.${tab}`}>
-      <Text size={18} weight="bold" accessibilityRole="header" style={styles.emptyTitle}>
-        {t(EMPTY[tab].title)}
-      </Text>
-      <Text size={15} weight="medium" style={styles.emptyLine}>
-        {t(EMPTY[tab].line)}
-      </Text>
-    </View>
+    <EmptyNote
+      title={t(EMPTY[tab].title)}
+      line={t(EMPTY[tab].line)}
+      testID={`events.empty.${tab}`}
+    />
   );
 }
 

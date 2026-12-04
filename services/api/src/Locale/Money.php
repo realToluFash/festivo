@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Locale;
 
 use BcMath\Number;
+use MessageFormatter;
 use NumberFormatter;
 use Psl\Math;
 use Psl\Regex;
@@ -63,11 +64,18 @@ final readonly class Money
         return $this->localeNumbers->decimal(0 === $digits ? 12 : 12.5, $digits);
     }
 
-    /** "£1,234.50" in the reader's locale (CLDR currency format), at the currency's minor unit, for a refusal to name an amount. */
+    /** "£1,234.50" in the reader's locale, for a refusal to name an amount. */
     public function shown(int|Number $minor, string $currency): string
     {
-        $formatter = new NumberFormatter($this->translator->getLocale() . '@currency=' . $currency, NumberFormatter::CURRENCY);
+        return self::inLocale($minor, $currency, $this->translator->getLocale());
+    }
 
-        return (string) $formatter->formatCurrency(Type\float()->coerce(self::written($minor, $currency)), $currency);
+    /** A skeleton, as NumberFormatter drops CLDR's minimum grouping digits and writes es «1.234,50 €». */
+    public static function inLocale(int|Number $minor, string $currency, string $locale): string
+    {
+        $written = self::written($minor, $currency);
+        $formatted = MessageFormatter::formatMessage(SupportedLocales::plurals(SupportedLocales::narrow($locale)), '{0,number,::currency/' . $currency . '}', [Type\float()->coerce($written)]);
+
+        return false === $formatted ? $written . ' ' . $currency : $formatted;
     }
 }

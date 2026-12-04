@@ -1,3 +1,5 @@
+import type { GuestInvitationMethod } from './guests.ts';
+
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
 export type GuestMessageAudience = 'all' | 'chosen' | 'conditions';
 
@@ -86,7 +88,7 @@ export interface GuestMessageSummary {
   goesAt: string | null;
   sendsAt: string | null;
   wentAt: string | null;
-  /** How many guests it is on the page of: its check's count in its ten seconds, the guests it went to once it has gone, null before then or when it never went; null on a list's row, where nothing shows it (sc-117928). */
+  /** How many guests it is on the page of: its check's count in its ten seconds, who matches now while Scheduled, the guests it went to once it has gone, null when it never went; null on a list's row, where nothing shows it (sc-117928, sc-3963). */
   people: number | null;
   paused: boolean;
   /** How long after its time a Later message waits for its event before it is Not sent: too late. */
@@ -95,6 +97,8 @@ export interface GuestMessageSummary {
   reason: 'event_finished' | null;
   endedAt: string | null;
   version: number;
+  /** Soirely's invitation, whose conversation is named Invitation (sc-3971), or the hosts' own message. */
+  kind: GuestMessageKind;
 }
 
 export type GuestMessageState =
@@ -180,7 +184,23 @@ export interface GuestMessageCheck {
   /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
   peopleWaiting: number;
   credits: { used: number; after: number } | null;
+  /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
+  alreadyInvited?: AlreadyInvited[];
+  /** Whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody. */
+  alreadyInvitedChoice?: boolean;
 }
+
+/** One guest of an invitation's audience who already has theirs: `how` is how they were marked invited, or `reply` when they answered first; `at` in the event's time zone. */
+export interface AlreadyInvited {
+  guestId: string;
+  name: string;
+  how: GuestInvitationMethod | null;
+  by: string | null;
+  at: string | null;
+}
+
+/** What a guest message is: the hosts' own words, or Soirely's invitation with the hosts' optional note (sc-3971). */
+export type GuestMessageKind = 'message' | 'invitation';
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
 export interface PickableGuest {
@@ -205,7 +225,7 @@ export interface GuestMessagePreview {
     languageFrom: LanguageFrom;
   };
   notices: (
-    | { channel: 'email'; subject: string; text: string }
+    | { channel: 'email'; subject: string; text: string; from?: string }
     | {
         channel: 'sms';
         subject: null;
@@ -233,6 +253,11 @@ export interface GuestMessageInput {
   channels?: GuestMessageChannel[];
   /** Send without (sc-114844): ticked paid channels left out, whose people are told on no other instead. */
   without?: GuestMessageChannel[];
+  /** An invitation goes by email and SMS only, never later, with `note` in place of `message` (sc-3971). */
+  kind?: GuestMessageKind;
+  /** An invitation that goes to the guests already invited too: Send again, not Leave them out. */
+  again?: boolean;
+  note?: string | null;
 }
 
 export interface GuestMessageSent {

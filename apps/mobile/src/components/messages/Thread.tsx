@@ -3,7 +3,7 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, initials, numberFormat } from '@soirely/domain';
+import { byGuest, dayLineWords, initials, messageDayAt, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -38,6 +38,30 @@ export function whenWords(at: string): string {
     minute: '2-digit',
     hourCycle: 'h23',
   }).format(new Date(at));
+}
+
+/** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone; the rules are drawn, the words are read. */
+export function DayRule({
+  message,
+  now,
+  timeZone,
+}: {
+  message: Pick<GuestMessageDetails, 'state' | 'goesAt' | 'wentAt' | 'sentAt'>;
+  now: Date;
+  timeZone: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.day}>
+      <View style={styles.rule} />
+      <Text size={12.5} weight="semibold" style={styles.secondary}>
+        {dayLineWords(messageDayAt(message), now, currentLocale(), timeZone) ??
+          t('eventMessages.dayToday')}
+      </Text>
+      <View style={styles.rule} />
+    </View>
+  );
 }
 
 /** The words as they are on the guest's page; a token shows as its word. */
@@ -466,6 +490,8 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   secondary: { color: INK2 },
+  day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  rule: { flex: 1, height: 1, backgroundColor: tokens.colorBorder },
   onAccent: { color: tokens.colorInkOnDark },
   ink: { color: tokens.colorInk },
   dashed: {

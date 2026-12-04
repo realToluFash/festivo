@@ -15,6 +15,7 @@ use App\Domain\Staff\Station\ServiceTables;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\MenuCourse;
+use App\Entity\PlatesPerTrip;
 use App\Entity\ServiceItem;
 use App\Entity\ServicePlate;
 use App\Entity\ServiceTray;
@@ -32,6 +33,7 @@ use App\Enum\ServicePhase;
 use App\Enum\ServicePlace;
 use App\Http\Access\Grants;
 use App\Http\Exception\ApiException;
+use App\Repository\PlatesPerTripRepository;
 use App\Repository\ServiceFiringRepository;
 use App\Repository\ServiceItemRepository;
 use App\Repository\ServicePlateRepository;
@@ -68,6 +70,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         private ServiceExpectations $serviceExpectations,
         private ServiceWrites $serviceWrites,
         private ServicePhases $servicePhases,
+        private PlatesPerTripRepository $platesPerTripRepository,
     ) {
     }
 
@@ -155,7 +158,7 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
 
         return $this->write($course->getEvent(), [], function (DateTimeImmutable $now) use ($course, $table, $by): ServiceTray {
             $states = $this->serviceRead->states($course);
-            $plates = Vec\take($this->serviceRead->waiting($course, $table, $states), ServiceRules::PLATES_PER_TRIP);
+            $plates = Vec\take($this->serviceRead->waiting($course, $table, $states), $this->platesPerTrip($course->getEvent(), $by));
 
             if ([] === $plates) {
                 throw new ApiException(ErrorCode::TableNothingToServe, 'service.table_nothing_to_serve');
@@ -173,6 +176,56 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
             $this->serviceUndo->recorded($course->getEvent(), 'start', $before, [...ServiceUndo::none(), 'trays' => [$tray->getId()->toRfc4122()]], $by, $now);
 
             return $tray;
+        });
+    }
+
+    /** The tray stays its waiter's with every mark it has; while paused, nothing on it moves until Carry on. */
+    public function pause(ServiceTray $tray, bool $paused, Expected $expected, Grants $grants, User $by): void
+    {
+        $this->requireTray($tray, $grants, $by, whilePaused: true);
+        $this->write($tray->getEvent(), [$tray], function (DateTimeImmutable $now) use ($tray, $paused, $expected, $by): void {
+            $plates = $this->servicePlateRepository->findOnTray($tray);
+            $this->serviceExpectations->plates($tray->getEvent(), $expected, $plates, $tray);
+
+            if ($paused === (null !== $tray->pausedSince()) || [] === $plates || Iter\all($plates, static fn (ServicePlate $plate): bool => PlateStage::Served === $plate->getStage())) {
+                throw self::stageInvalid();
+            }
+
+            $before = ServiceUndo::before(trays: [$tray]);
+            $paused ? $tray->pause($now, $by) : $tray->carryOn($now, $by);
+            $this->serviceUndo->recorded($tray->getEvent(), $paused ? 'pause' : 'carryOn', $before, ServiceUndo::none(), $by, $now);
+        });
+    }
+
+    /** @return positive-int */
+    public function platesPerTrip(Event $event, User $waiter): int
+    {
+        $plates = $this->platesPerTripRepository->findOf($event, $waiter)?->getPlates() ?? ServiceRules::PLATES_PER_TRIP;
+
+        return $plates > 0 ? $plates : ServiceRules::PLATES_PER_TRIP;
+    }
+
+    /** Only the waiter sets their own number, service.manage included; it changes their next tray, never one already started. */
+    public function setPlatesPerTrip(Event $event, string $waiterId, int $plates, Grants $grants, User $by): void
+    {
+        $grants->require(Permission::ServiceWork);
+
+        if ($waiterId !== $by->getId()->toRfc4122()) {
+            throw ApiException::forbidden('service.plates_per_trip_yours');
+        }
+
+        if ($plates < ServiceRules::PLATES_PER_TRIP_MIN || $plates > ServiceRules::PLATES_PER_TRIP_MAX) {
+            throw $this->invalid('plates', 'service.plates_per_trip_invalid');
+        }
+
+        $this->write($event, [], function () use ($event, $by, $plates): void {
+            $kept = $this->platesPerTripRepository->findOf($event, $by);
+
+            if (null === $kept) {
+                $this->entityManager->persist(new PlatesPerTrip($event, $by, $plates));
+            } else {
+                $kept->set($plates);
+            }
         });
     }
 
@@ -381,9 +434,13 @@ final readonly class ServiceSteps implements ArrivalFollowerInterface
         $this->serviceTables->requireYours($grants, $by, $this->servingTables->find($plate->getEvent(), $plate->getTableKey())?->section);
     }
 
-    private function requireTray(ServiceTray $tray, Grants $grants, User $by): void
+    private function requireTray(ServiceTray $tray, Grants $grants, User $by, bool $whilePaused = false): void
     {
         $grants->require(Permission::ServiceWork);
+
+        if (!$whilePaused && null !== $tray->pausedSince()) {
+            throw new ApiException(ErrorCode::PlateStageInvalid, 'service.tray_paused');
+        }
 
         if (!$tray->getWaiter()->getId()->equals($by->getId()) && !$grants->holds(Permission::ServiceManage)) {
             $name = $this->rosterNames->of($tray->getEvent())($tray->getWaiter());

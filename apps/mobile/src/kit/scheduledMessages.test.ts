@@ -1,10 +1,15 @@
 import { ApiError } from '@soirely/api-client';
+import { createInstance } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
+import fr from '../i18n/locales/fr.json';
+import pt from '../i18n/locales/pt.json';
 import {
   audienceOf,
+  cityTime,
   laterAllowed,
   laterFirst,
+  laterWhen,
   rowMoment,
   saveRefusalOf,
   secondsLeft,
@@ -138,5 +143,69 @@ describe("a Scheduled message's Preview, by who it was written to (sc-3963)", ()
     expect(audienceOf({ audience: 'all', conditions: null, guestIds: [] })).toEqual({
       kind: 'all',
     });
+  });
+});
+
+describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
+  async function french() {
+    const instance = createInstance();
+    await instance.init({
+      lng: 'fr',
+      resources: { fr: { translation: fr } },
+      interpolation: { escapeValue: false },
+    });
+
+    return instance.t;
+  }
+
+  it('reads the city the list gives in French, in French words', async () => {
+    const t = await french();
+
+    expect(laterWhen(t, '2026-11-05T09:00:00Z', 'Europe/Lisbon', 'Lisbonne', 'fr')).toMatch(
+      / heure de Lisbonne$/u,
+    );
+  });
+
+  it('elides before a vowel and a mute h, and reads « du » for a city with « Le »', async () => {
+    const t = await french();
+
+    expect(cityTime(t, 'Amsterdam', 'Europe/Amsterdam', 'fr')).toBe('heure d’Amsterdam');
+    expect(cityTime(t, 'Helsinki', 'Europe/Helsinki', 'fr')).toBe('heure d’Helsinki');
+    expect(cityTime(t, 'Hong Kong', 'Asia/Hong_Kong', 'fr')).toBe('heure de Hong Kong');
+    expect(cityTime(t, 'Le Caire', 'Africa/Cairo', 'fr')).toBe('heure du Caire');
+  });
+
+  it('reads « de » with the article each zone takes in French (sc-124580)', async () => {
+    const t = await french();
+
+    expect(cityTime(t, 'Belize', 'America/Belize', 'fr')).toBe('heure du Belize');
+    expect(cityTime(t, 'La Barbade', 'America/Barbados', 'fr')).toBe('heure de la Barbade');
+    expect(cityTime(t, 'Géorgie du Sud', 'Atlantic/South_Georgia', 'fr')).toBe(
+      'heure de la Géorgie du Sud',
+    );
+    expect(cityTime(t, 'Île de Man', 'Europe/Isle_of_Man', 'fr')).toBe('heure de l’Île de Man');
+    expect(cityTime(t, 'Açores', 'Atlantic/Azores', 'fr')).toBe('heure des Açores');
+    expect(cityTime(t, 'Lisbonne', 'Europe/Lisbon', 'fr')).toBe('heure de Lisbonne');
+    expect(cityTime(t, 'La Réunion', 'Indian/Reunion', 'fr')).toBe('heure de La Réunion');
+  });
+
+  it('reads « de » with the article each zone takes in Portuguese (sc-122847)', async () => {
+    const instance = createInstance();
+    await instance.init({
+      lng: 'pt',
+      resources: { pt: { translation: pt } },
+      interpolation: { escapeValue: false },
+    });
+    const t = instance.t;
+
+    expect(cityTime(t, 'Cairo', 'Africa/Cairo', 'pt')).toBe('hora do Cairo');
+    expect(cityTime(t, 'Madeira', 'Atlantic/Madeira', 'pt')).toBe('hora da Madeira');
+    expect(cityTime(t, 'Canárias', 'Atlantic/Canary', 'pt')).toBe('hora das Canárias');
+    expect(cityTime(t, 'Açores', 'Atlantic/Azores', 'pt')).toBe('hora dos Açores');
+    expect(cityTime(t, 'Lisboa', 'Europe/Lisbon', 'pt')).toBe('hora de Lisboa');
+    expect(cityTime(t, 'Mónaco', 'Europe/Monaco', 'pt')).toBe('hora do Mónaco');
+    expect(cityTime(t, 'Maurícia', 'Indian/Mauritius', 'pt')).toBe('hora da Maurícia');
+    expect(cityTime(t, 'Faroé', 'Atlantic/Faroe', 'pt')).toBe('hora das Faroé');
+    expect(cityTime(t, 'Amesterdão', 'Europe/Amsterdam', 'pt')).toBe('hora de Amesterdão');
   });
 });

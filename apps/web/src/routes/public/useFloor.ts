@@ -1,11 +1,14 @@
 import {
   ApiError,
   type KeptServiceTap,
+  answeredTaps,
   type FloorTapStep,
+  createKeptSender,
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
   sendServiceTaps,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type FloorRead,
@@ -15,10 +18,12 @@ import {
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
+  SERVICE_SILENCE_MS,
   createServiceFreshness,
   declineAttempt,
   takeAttempt,
   tapNow,
+  withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -53,12 +58,23 @@ export function useFloor(eventId: string) {
     waiting: 0,
   });
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
+  const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
+  const keptSender = useMemo(() => createKeptSender(), []);
+  const readFloor = useMemo(
+    () =>
+      sentAfterRead(async () => {
+        await restoreSession();
+
+        return answers.read(() => api.serviceFloor(eventId));
+      }, keptSender.send),
+    [answers, eventId, keptSender],
+  );
   const read = useCallback(async (): Promise<ServicePhase> => {
     try {
-      await restoreSession();
-      const floor = await api.serviceFloor(eventId);
+      const floor = await readFloor();
       setSeen({ kind: 'shown', floor });
 
       return floor.courses[0]?.phase ?? 'on';
@@ -67,28 +83,46 @@ export function useFloor(eventId: string) {
       else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
       throw error;
     }
-  }, [eventId]);
+  }, [readFloor]);
   const readAgain = useCallback(() => void read().catch(() => undefined), [read]);
+
+  // A first read with no answer says so after sc-4028's silence; one answering later still shows the room (sc-123011).
+  useEffect(() => {
+    if (seen.kind !== 'loading') return;
+    const timer = setTimeout(
+      () => setSeen((was) => (was.kind === 'loading' ? { kind: 'failed' } : was)),
+      SERVICE_SILENCE_MS,
+    );
+
+    return () => clearTimeout(timer);
+  }, [seen.kind]);
+
+  const retry = useCallback(() => {
+    setSeen((was) => (was.kind === 'failed' ? { kind: 'loading' } : was));
+    readAgain();
+  }, [readAgain]);
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
-  const flush = useCallback(async () => {
+  const send = useCallback(async () => {
     const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
       freshness: fresh,
     });
     setKept(sent.left);
+    answers.answered(sent.accepted);
     fresh.waiting(sent.left.length);
     if (sent.refused.length > 0)
       setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
     if (sent.refetch) readAgain();
-  }, [fresh, readAgain, store]);
+  }, [answers, fresh, readAgain, store]);
 
   useEffect(() => {
+    keptSender.use(send);
     const off = fresh.subscribe(setFreshness);
     const dropped = () => fresh.deviceOffline();
     const back = () => {
       readAgain();
-      void flush();
+      void keptSender.send();
     };
     fresh.start();
     void store.load().then((taps) => {
@@ -104,12 +138,13 @@ export function useFloor(eventId: string) {
       off();
       fresh.stop();
     };
-  }, [flush, fresh, readAgain, store]);
+  }, [fresh, keptSender, readAgain, send, store]);
 
   useHubTopics(
     [realtimeTopic('EventService', eventId)],
     () => api.serviceSubscription(eventId),
     (data) => {
+      void keptSender.send();
       if ((data as { type?: string } | null)?.type === 'heartbeat') {
         fresh.message('heartbeat');
         return;
@@ -120,7 +155,7 @@ export function useFloor(eventId: string) {
     },
     () => {
       readAgain();
-      void flush();
+      void keptSender.send();
     },
   );
 
@@ -134,11 +169,11 @@ export function useFloor(eventId: string) {
       );
       setKept(taps);
       fresh.waiting(taps.length);
-      if (now === 'send') await flush();
+      if (now === 'send') await keptSender.send();
 
       return true;
     },
-    [eventId, flush, fresh, store],
+    [eventId, fresh, keptSender, store],
   );
 
   const wroteRequests = useCallback(
@@ -210,8 +245,11 @@ export function useFloor(eventId: string) {
   );
 
   const shown = useMemo<FloorSeen>(
-    () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
-    [seen, kept],
+    () =>
+      seen.kind === 'shown'
+        ? { ...seen, floor: withKeptTaps(withAnsweredTaps(seen.floor, answered), kept) }
+        : seen,
+    [seen, answered, kept],
   );
 
   return {
@@ -224,6 +262,6 @@ export function useFloor(eventId: string) {
     takeRequest,
     finishRequest,
     declineRequest,
-    retry: readAgain,
+    retry,
   };
 }

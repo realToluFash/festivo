@@ -195,6 +195,17 @@ Test the guard where it can be seen: `GuardedAttemptTest` for the order and the 
 `SignInConcurrencyTest` for real concurrency, real processes started at one instant against
 one shared Redis, failing if any started late, and `pg_locks` for what a waiting attempt holds.
 
+## Idempotency keys
+
+A write that takes an `Idempotency-Key` reads it through **`IdempotencyKey::sent()`**
+(`App\Http`, sc-121133): the header trimmed, refused `IdempotencyKeyRequired` when blank or
+longer than the store's column, and the request fingerprinted as the sha256 of its method,
+path and body. Never read the header yourself: contract saves and service taps each had
+their own copy, and a fix to one would not have reached the other. Each store keeps its
+own table, its own hold and its own window; only the reading is shared. Night-screen
+presses (a fingerprint of chosen fields) and guest messages (an optional key) still read
+the header their own way: move each over when it is next touched.
+
 ## Emails sent after the response
 
 A send deferred with `AfterResponse::defer()` reads `$request->getLocale()` **before**

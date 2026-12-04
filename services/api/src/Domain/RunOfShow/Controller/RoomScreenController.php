@@ -4,9 +4,10 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Controller;
 
+use App\Domain\RunOfShow\EventLinks;
 use App\Domain\RunOfShow\Screen\RoomScreen;
-use App\Domain\RunOfShow\Screen\ScreenLinks;
-use App\Entity\ScreenLink;
+use App\Entity\EventLink;
+use App\Enum\LinkPurpose;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -20,7 +21,7 @@ use Symfony\Component\Routing\Attribute\Route;
 final readonly class RoomScreenController
 {
     public function __construct(
-        private ScreenLinks $screenLinks,
+        private EventLinks $eventLinks,
         private RoomScreen $roomScreen,
         private SubscriberTokenIssuer $subscriberTokenIssuer,
     ) {
@@ -53,10 +54,10 @@ final readonly class RoomScreenController
         ]);
     }
 
-    private function link(Request $request): ScreenLink
+    private function link(Request $request): EventLink
     {
         $token = Input::body($request, Type\shape(['token' => Type\string()]))['token'];
 
-        return $this->screenLinks->find($token) ?? throw ApiException::notFound('access.not_found');
+        return $this->eventLinks->find(LinkPurpose::RoomScreen, $token) ?? throw ApiException::notFound('access.not_found');
     }
 }

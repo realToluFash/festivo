@@ -21,7 +21,8 @@ import {
   notSentKey,
   overLimits,
   shortTitle,
-  smsFailureKey,
+  smsFailed,
+  smsFailureLine,
   byGuest,
   untoldKeys,
 } from '@soirely/domain';
@@ -183,6 +184,11 @@ const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
   whatsapp: 'eventMessages.whatsApp',
 };
 
+const HEAD_CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  ...CHANNEL_WORD,
+  email: 'eventMessages.headEmail',
+};
+
 const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
   scheduled: 'eventMessages.scheduled',
   cancelled: 'eventMessages.cancelledTag',
@@ -206,7 +212,7 @@ export function headLine(
       ? t('eventMessages.headOnTheirPage')
       : t('eventMessages.headToldBy', {
           channels: listFormat(locale, { type: 'conjunction' }).format(
-            message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+            message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
         });
 
@@ -266,22 +272,9 @@ export function smsFailureWords(
   reason: NotSentReason | null,
   code: string | null,
 ): string {
-  if (code == null) return t('eventMessages.smsNoReasonGiven');
+  const line = smsFailureLine(reason, code);
 
-  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
-}
-
-/** On a text, Not sent is only Soirely's choice not to send; any other unsent text was tried and failed (sc-105367, after sc-3946). */
-function smsFailed(delivery: GuestMessageDelivery): boolean {
-  if (delivery.channel !== 'sms') return false;
-  if (delivery.state === 'bounced') return true;
-
-  return (
-    delivery.state === 'not_sent' &&
-    delivery.reason !== 'opted_out' &&
-    delivery.reason !== 'no_address' &&
-    delivery.reason !== 'too_late'
-  );
+  return t(`eventMessages.${line.key}`, { code: line.code });
 }
 
 /** A text to a guest with no number was never tried, so it has no state and no time, only the number it lacks beside its channel (sc-105367). */

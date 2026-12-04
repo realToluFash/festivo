@@ -9,6 +9,7 @@ import {
   SAMPLE_INVOICES,
   TI_PAGES,
   TI_STATES,
+  amount,
   filtered,
   invoiceDate,
   rowOf,
@@ -70,6 +71,11 @@ describe('Tax and invoices (sc-3940): the sample', () => {
 
   it('writes the date with its year', () => {
     expect(invoiceDate('2025-07-02', 'en-US')).toBe('Jul 2, 2025');
+  });
+
+  it('writes an amount in the shown language’s number tag, never the browser’s region (sc-39398)', () => {
+    expect(amount(273.9, 'USD', 'en-GB')).toBe('$273.90');
+    expect(amount(49, 'AUD', 'en-GB')).toBe('A$49.00');
   });
 });
 
@@ -170,7 +176,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     render(<RouterProvider router={router} />);
     await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-    expect(router.state.location.search).toBe('?state=compare');
+    expect(router.state.location.search).toBe('?state=compare_enterprise');
 
     await router.navigate('/demo/settings/plan-and-billing?state=tax-form');
     await screen.findByRole('heading', { level: 2, name: 'Tax and invoices' }, FIRST_LOAD);
@@ -180,7 +186,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     fireEvent.click(within(taxCard()).getByRole('button', { name: 'Add tax ID' }));
     await within(taxCard()).findByRole('button', { name: 'Remove…' }, ANSWER);
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
-    expect(router.state.location.search).toBe('?state=compare&taxid=1');
+    expect(router.state.location.search).toBe('?state=compare_enterprise&taxid=1');
   });
 
   it('asks before removing, holds Keep it and Escape while it removes, then reads No tax ID added', async () => {
@@ -244,7 +250,7 @@ describe('Tax and invoices (sc-3940): the card', () => {
     await waitFor(() => expect(rows()).toHaveLength(SAMPLE_INVOICES.length), ANSWER);
     expect(within(taxCard()).getByText('Refunded')).toBeDefined();
     expect(within(taxCard()).queryByRole('button', { name: 'Show more' })).toBeNull();
-    expect(document.activeElement).toBe(rows()[20]);
+    await waitFor(() => expect(document.activeElement).toBe(rows()[20]), ANSWER);
     expect(within(taxCard()).getByRole('status', { name: '' }).textContent).toBe(
       `${SAMPLE_INVOICES.length - 20} more invoices shown.`,
     );
@@ -327,6 +333,41 @@ describe('Tax and invoices (sc-3940): the card', () => {
     expect(
       within(taxCard()).getByRole('button', { name: 'Pay now, invoice SOI-2026-0149' }),
     ).toBeDefined();
+  });
+
+  it('keeps five columns at 1280: Number under Date, Pay now under Status (sc-118807)', async () => {
+    await billing('?state=invoices-kinds');
+
+    const table = within(taxCard()).getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    const failed = within(table).getByText('SOI-2026-0149').closest('tr');
+    if (failed == null) throw new Error('no row for SOI-2026-0149');
+    const cells = within(failed).getAllByRole('cell');
+    expect(cells[0]?.textContent).toContain('SOI-2026-0149');
+    expect(
+      within(cells[3] as HTMLElement).getByRole('button', {
+        name: 'Pay now, invoice SOI-2026-0149',
+      }),
+    ).toBeDefined();
+  });
+
+  it('reads the product’s French, Payer under Échouée (sc-118807)', async () => {
+    const router = createMemoryRouter(routes, {
+      initialEntries: ['/demo/settings/plan-and-billing?state=invoices-kinds&lang=fr'],
+    });
+    render(<RouterProvider router={router} />);
+    const heading = await screen.findByRole(
+      'heading',
+      { level: 2, name: 'Taxes et factures' },
+      FIRST_LOAD,
+    );
+    const card = heading.closest('section') as HTMLElement;
+
+    const pay = within(card).getByRole('button', {
+      name: 'Payer maintenant la facture SOI-2026-0149',
+    });
+    expect(pay.textContent).toBe('Payer');
+    expect(within(card).getByRole('columnheader', { name: 'Objet' })).toBeDefined();
   });
 
   it('shows no control on the card that did not load, and Try again loads it', async () => {

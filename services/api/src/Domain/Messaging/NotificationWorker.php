@@ -916,7 +916,7 @@ final class NotificationWorker
                     finished_at = :now,
                     claimed_until = NULL
                 WHERE id = :id
-                RETURNING type, event_id, scheduled_notification_id
+                RETURNING type, event_id, scheduled_notification_id, recipient_id
                 SQL,
             [
                 'status' => $status->value,
@@ -938,7 +938,8 @@ final class NotificationWorker
             $type = $this->notificationRegistry->has($typeName) ? $this->notificationRegistry->type($typeName) : null;
 
             if ($type instanceof FollowsDeliveryInterface) {
-                $type->finished(self::dict($this->connection->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $finished['scheduled_notification_id']])), $status);
+                $recipient = Type\nullable(Type\string())->coerce($finished['recipient_id']);
+                $type->finished(self::dict($this->connection->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $finished['scheduled_notification_id']])), $status, null === $recipient ? null : Uuid::fromString($recipient));
             }
         }
 

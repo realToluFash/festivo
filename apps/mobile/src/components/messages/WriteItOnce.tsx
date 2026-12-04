@@ -501,7 +501,8 @@ export function MessagePreview({
   columns: boolean;
   phone: boolean;
   onChoose: (who: string) => void;
-  onRetry: () => void;
+  /** The alert's own Try again; null while the offline band is up, whose Try again is then the screen's one (sc-124562). */
+  onRetry: (() => void) | null;
   onAnswer: (who: string, answer: PreviewAnswer) => void;
 }) {
   const { t } = useTranslation();
@@ -555,11 +556,15 @@ export function MessagePreview({
         mark={tokens.marks.broken.glyph}
         title={t('eventMessages.previewFailed', { name: person.name })}
         body={t('eventMessages.previewFailedLine')}
-        action={{
-          label: t('eventMessages.tryAgain'),
-          onPress: onRetry,
-          testID: 'messages.preview.tryAgain',
-        }}
+        action={
+          onRetry == null
+            ? undefined
+            : {
+                label: t('eventMessages.tryAgain'),
+                onPress: onRetry,
+                testID: 'messages.preview.tryAgain',
+              }
+        }
         announce
       />
     );

@@ -3,6 +3,7 @@ import type { ViewInstance } from 'react-native';
 
 const keys = vi.hoisted(() => ({ top: null as number | null }));
 const brought = vi.hoisted(() => vi.fn());
+const listedIn = vi.hoisted(() => vi.fn());
 const cleanups = vi.hoisted(() => [] as (() => void)[]);
 const keyboard = vi.hoisted(() => new Map<string, () => void>());
 
@@ -28,9 +29,13 @@ vi.mock('./keyboardWatch.ts', async (importActual) => ({
   ...(await importActual<typeof import('./keyboardWatch.ts')>()),
   keyboardTopNow: () => keys.top,
 }));
-vi.mock('./intoView.ts', () => ({ SETTLED_MS: 500, bringIntoView: brought }));
+vi.mock('./intoView.ts', () => ({
+  SETTLED_MS: 500,
+  bringIntoView: brought,
+  bringListIntoView: listedIn,
+}));
 
-const { fieldFocused, fieldReshaped, fieldTyped } = await import('./focusedField.ts');
+const { fieldFocused, fieldListed, fieldReshaped, fieldTyped } = await import('./focusedField.ts');
 const { useFocusedFieldInSight } = await import('./focusedFieldInSight.ts');
 
 const field = { name: 'title' } as unknown as ViewInstance;
@@ -165,5 +170,48 @@ describe('a screen in its own window (sc-111447)', () => {
     fieldReshaped(field);
 
     expect(brought.mock.calls[0]?.[0]).toMatchObject({ origin: { current: 24 } });
+  });
+});
+
+describe('suggestions arriving under the focused field (sc-123666)', () => {
+  const first = { name: 'first suggestion' } as unknown as ViewInstance;
+  const offset = { current: 0 };
+
+  beforeEach(() => {
+    keys.top = 600;
+    useFocusedFieldInSight({ current: null }, offset);
+    fieldFocused(field);
+    brought.mockClear();
+    listedIn.mockClear();
+  });
+
+  afterEach(() => {
+    cleanups.splice(0).forEach((cleanup) => cleanup());
+    fieldFocused(null);
+  });
+
+  it('brings the field and its first suggestion into view, saying whether the list is new', () => {
+    fieldListed(first, true);
+
+    expect(listedIn).toHaveBeenCalledOnce();
+    expect(listedIn.mock.calls[0]?.[0]).toMatchObject({ offset });
+    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, first, true]);
+  });
+
+  it('holds that scroll against the field reshaping as its hint gives way to the list', () => {
+    fieldListed(first, true);
+    fieldReshaped(field);
+
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('is left be with the keys down, or with no field focused', () => {
+    keys.top = null;
+    fieldListed(first, true);
+    keys.top = 600;
+    fieldFocused(null);
+    fieldListed(first, true);
+
+    expect(listedIn).not.toHaveBeenCalled();
   });
 });

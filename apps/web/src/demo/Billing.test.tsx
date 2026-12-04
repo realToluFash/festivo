@@ -19,6 +19,11 @@ function card(name: string): HTMLElement {
   return screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement;
 }
 
+/** Your plan on sc-3934's card, which names it in a label rather than a heading. */
+function yourPlan(): HTMLElement {
+  return screen.getByText('Your plan', { selector: '.pb-label' }).closest('section') as HTMLElement;
+}
+
 describe('Plan and billing › the hosted checkout at a desk (sc-3933)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
 
@@ -130,7 +135,7 @@ describe('Plan and billing › the hosted checkout at a desk (sc-3933)', () => {
 
   it('confirms a plan change with no plan buttons while it waits', async () => {
     await billing('?state=confirming_plan');
-    const plan = card('Your plan');
+    const plan = yourPlan();
     expect(within(plan).getByText('Confirming your payment…')).toBeDefined();
     expect(screen.queryByRole('button', { name: 'Change plan' })).toBeNull();
 

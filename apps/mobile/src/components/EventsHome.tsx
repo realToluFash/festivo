@@ -3,10 +3,15 @@ import {
   type Choice,
   type EventsFilters,
   type EventsTab,
+  type GuestTile,
   eventsHome,
+  eventsOfTile,
+  guestTilesOf,
+  numberFormat,
   shownPhase,
+  tileNoneOf,
 } from '@soirely/domain';
-import { StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
@@ -27,7 +32,16 @@ import { tokens } from '../theme/tokens.ts';
 import { EventCard } from './EventCard.tsx';
 import { EventGuestLine } from './EventGuestLine.tsx';
 import { EventThumb } from './EventThumb.tsx';
-import { EventsEmptyTab, EventsSummaryLine, EventsTabs, Said, SaidLine } from './EventsList.tsx';
+import { Glyph } from './Glyph.tsx';
+import { Text } from './Text.tsx';
+import {
+  EmptyNote,
+  EventsEmptyTab,
+  EventsSummaryLine,
+  EventsTabs,
+  Said,
+  SaidLine,
+} from './EventsList.tsx';
 import { EventsResults } from './EventsSearch.tsx';
 import { Notice } from './Notice.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
@@ -50,6 +64,7 @@ function useEventsHome(load: HomeLoad) {
   return {
     now,
     grouped,
+    counted: shown(load.unfinished),
     tabs: {
       upcoming: shown([...grouped.happeningNow, ...grouped.upcoming]),
       drafts: shown(grouped.drafts),
@@ -78,6 +93,98 @@ export function EventsSummary({ load }: { load: HomeLoad }) {
   return summary == null ? null : <EventsSummaryLine words={summary} />;
 }
 
+const TILE_WORDS: Record<GuestTile, { name: string; reads: string; shown: string }> = {
+  invited: {
+    name: 'eventsScreen.tileInvited',
+    reads: 'eventsScreen.tileInvitedReads',
+    shown: 'eventsScreen.tileInvitedShown',
+  },
+  replied: {
+    name: 'eventsScreen.tileReplied',
+    reads: 'eventsScreen.tileRepliedReads',
+    shown: 'eventsScreen.tileRepliedShown',
+  },
+};
+
+/** Why a chosen tile shows no event (sc-124053). */
+const TILE_NONE: Record<GuestTile, { title: string; line: string }> = {
+  invited: {
+    title: 'eventsScreen.tileNoneInvitedTitle',
+    line: 'eventsScreen.tileNoneInvitedLine',
+  },
+  replied: {
+    title: 'eventsScreen.tileNoneRepliedTitle',
+    line: 'eventsScreen.tileNoneRepliedLine',
+  },
+};
+
+/** Events' two tiles (sc-23284): the organisation's counted events, whatever the tab, search or filter; each a toggle that narrows Events to the events it counts. */
+export function EventsGuestTiles({
+  load,
+  chosen,
+  onTile,
+}: {
+  load: HomeLoad;
+  chosen: GuestTile | null;
+  onTile: (tile: GuestTile) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const { counted } = useEventsHome(load);
+  if (!counted.some((event) => event.guests != null)) return null;
+
+  const tiles = guestTilesOf(counted);
+  const figure = numberFormat(i18n.language);
+  const shown = [
+    {
+      id: 'invited',
+      figure: figure.format(tiles.invited),
+      line: t('guestList.countComing', { count: tiles.coming }),
+    },
+    {
+      id: 'replied',
+      figure: figure.format(tiles.replied),
+      line: t('guestList.havent', { count: tiles.notReplied }),
+    },
+  ] as const;
+
+  return (
+    <View style={styles.tiles} testID="events.guests">
+      {shown.map((one) => {
+        const on = chosen === one.id;
+
+        return (
+          <Pressable
+            key={one.id}
+            style={({ pressed }) => [styles.tile, on && styles.tileOn, pressed && styles.pressed]}
+            onPress={() => onTile(one.id)}
+            accessibilityRole="togglebutton"
+            accessibilityState={{ checked: on }}
+            accessibilityLabel={t(TILE_WORDS[one.id].reads, { figure: one.figure, line: one.line })}
+            testID={`events.guests.${one.id}`}
+          >
+            <View style={styles.tileName}>
+              <Text size={14} weight="semibold" style={[styles.secondary, styles.grow]}>
+                {t(TILE_WORDS[one.id].name)}
+              </Text>
+              {on && <Glyph name="tick" size={16} ink={tokens.colorAccentText} weight={2.6} />}
+            </View>
+            <Text size={28} weight="bold" style={[styles.figures, styles.tileFigure]}>
+              {one.figure}
+            </Text>
+            <Text
+              size={14}
+              weight="medium"
+              style={[styles.secondary, styles.figures, styles.tileLine]}
+            >
+              {one.line}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 /** Events as its demo draws it (sc-30413): the tabs, the soonest event as the card, then its rows; Past ten at a time. */
 export function EventsHome({
   kind,
@@ -91,6 +198,8 @@ export function EventsHome({
   more,
   shown,
   onShowMore,
+  tile,
+  onClearTile,
 }: {
   kind: LayoutKind;
   load: HomeLoad;
@@ -106,10 +215,13 @@ export function EventsHome({
   more: 'idle' | 'loading' | 'failed';
   shown: string | null;
   onShowMore: () => void;
+  /** The chosen tile, whose events show in the tabs' place (sc-23284). */
+  tile: GuestTile | null;
+  onClearTile: () => void;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
-  const { grouped, tabs, now } = useEventsHome(load);
+  const { grouped, tabs, counted, now } = useEventsHome(load);
   const wide = kind !== 'phone';
   const counts: Record<EventsTab, number> = {
     upcoming: tabs.upcoming.length,
@@ -120,6 +232,63 @@ export function EventsHome({
   const card = tab === 'past' ? null : (events[0] ?? null);
   const rows = tab === 'past' ? events : events.slice(1);
   const open = (event: Shown) => onOpen(event.id, event.phase === 'happening_now');
+  const row = (event: Shown) => ({
+    key: event.id,
+    inset: 60,
+    row: (
+      <View>
+        <Row
+          title={event.name}
+          line={rowLine(event, now, locale, t)}
+          lead={<EventThumb event={event} />}
+          tag={rowTag(event, false, t)}
+          value={wide ? (howSoon(event, now, t) ?? undefined) : undefined}
+          opens
+          onPress={() => open(event)}
+          testID={eventTestID(event)}
+        />
+        <EventGuestLine event={event} inset={60} onOpen={(filter) => onFigure(event.id, filter)} />
+      </View>
+    ),
+  });
+
+  if (tile != null) {
+    const tileEvents = eventsOfTile(tile, tabs.upcoming);
+    const tiles = guestTilesOf(counted);
+    const none = tileNoneOf(tile, tileEvents.length, tiles.invited);
+
+    return (
+      <View style={styles.blocks}>
+        <View style={styles.tileShown}>
+          <Text
+            size={14}
+            weight="medium"
+            style={[styles.secondary, styles.figures, styles.grow]}
+            testID="events.guests.shown"
+          >
+            {t(TILE_WORDS[tile].shown, {
+              shown: tileEvents.length,
+              total: tiles.events,
+            })}
+          </Text>
+          <TextAction
+            label={t('eventsScreen.tileClear')}
+            onPress={onClearTile}
+            testID="events.guests.clear"
+          />
+        </View>
+        {none != null ? (
+          <EmptyNote
+            title={t(TILE_NONE[none].title)}
+            line={t(TILE_NONE[none].line)}
+            testID="events.guests.none"
+          />
+        ) : (
+          <RowList items={tileEvents.map(row)} />
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={styles.blocks}>
@@ -141,33 +310,7 @@ export function EventsHome({
           <EventGuestLine event={card} inset={0} onOpen={(filter) => onFigure(card.id, filter)} />
         </View>
       )}
-      {rows.length > 0 && (
-        <RowList
-          items={rows.map((event) => ({
-            key: event.id,
-            inset: 60,
-            row: (
-              <View>
-                <Row
-                  title={event.name}
-                  line={rowLine(event, now, locale, t)}
-                  lead={<EventThumb event={event} />}
-                  tag={rowTag(event, false, t)}
-                  value={wide ? (howSoon(event, now, t) ?? undefined) : undefined}
-                  opens
-                  onPress={() => open(event)}
-                  testID={eventTestID(event)}
-                />
-                <EventGuestLine
-                  event={event}
-                  inset={60}
-                  onOpen={(filter) => onFigure(event.id, filter)}
-                />
-              </View>
-            ),
-          }))}
-        />
-      )}
+      {rows.length > 0 && <RowList items={rows.map(row)} />}
       {tab === 'past' && grouped.past.length < grouped.pastCount && (
         <TextAction
           label={more === 'loading' ? t('eventsScreen.showingMore') : t('eventsScreen.showMore')}
@@ -266,4 +409,25 @@ export function EventsFound({
 
 const styles = StyleSheet.create({
   blocks: { gap: 18 },
+  grow: { flex: 1, minWidth: 0 },
+  secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
+  pressed: { opacity: 0.6 },
+  tiles: { flexDirection: 'row', gap: tokens.spaceMd },
+  tile: {
+    flex: 1,
+    minWidth: 0,
+    gap: tokens.spaceHair,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+  },
+  tileOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
+  tileName: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  tileFigure: { lineHeight: 28 * 1.15 },
+  tileLine: { lineHeight: 14 * 1.45 },
+  tileShown: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
 });

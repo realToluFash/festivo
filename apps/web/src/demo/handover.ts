@@ -173,8 +173,8 @@ export function ledByLine(handed: Handed, name: string, viewer: string): string 
   return H.ledBy(handed.count, handed.to === viewer ? null : name);
 }
 
-/** `checking` and `notLoaded` are the work list on its way and failing to come; `refused` is the server's handover.choose_recipient. */
-export type HandPhase = 'checking' | 'notLoaded' | 'asking' | 'held' | 'failed' | 'refused';
+/** `notLoaded` is the work list failing to come, its own Ask with no verb (sc-120407); `refused` is the server's handover.choose_recipient. */
+export type HandPhase = 'notLoaded' | 'asking' | 'held' | 'failed' | 'refused';
 
 /** Where a handover's confirm starts: who is picked, the menu, what is typed, and an answer held on its way or failed. */
 export interface HandStart {

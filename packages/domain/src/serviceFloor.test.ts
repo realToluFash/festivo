@@ -14,6 +14,7 @@ import {
   owesSentBack,
   sectionsMoved,
   stageLeftBy,
+  withAnsweredTaps,
   withKeptTaps,
 } from './serviceFloor.ts';
 import type { PlateStage } from './serviceStages.ts';
@@ -370,6 +371,54 @@ describe('withKeptTaps', () => {
       at(withKeptTaps(sent, [undo('p2', { kind: 'sendBack', was: 'toFollow' })])).owed,
     ).toMatchObject([{ id: 'p2', stage: 'served', owedReason: 'toFollow', sentBack: [] }]);
     expect(at(withKeptTaps(sent, [undo('p1', { kind: 'choice', was: null })])).choice).toBeNull();
+  });
+});
+
+describe('withAnsweredTaps', () => {
+  const read = floor([
+    course('Mains', [table('Table 1', [guest(1, order('served', { id: 'p1' }))])]),
+  ]);
+  const at = (f: FloorRead) => f.courses[0]!.tables[0]!.guests[0]!.order!;
+  const back = {
+    key: 'back',
+    kind: 'sendBack',
+    path: '/plates/p1/sent-back',
+    body: { reason: 'dropped' },
+    expected: { plates: { p1: 'served' as PlateStage } },
+    tappedAt: '2027-03-06T19:00:00Z',
+  };
+  const undo = {
+    key: 'undo',
+    kind: 'undo',
+    path: '/undo',
+    body: { subject: 'p1' },
+    reverses: { kind: 'sendBack' as const, was: null },
+    expected: { plates: { p1: 'toServe' as PlateStage } },
+    tappedAt: '2027-03-06T19:00:05Z',
+  };
+
+  it('shows an accepted send-back as made over a read from before it', () => {
+    expect(at(withAnsweredTaps(read, [back]))).toMatchObject({
+      stage: 'toServe',
+      sentBack: [{ reason: 'dropped' }],
+    });
+  });
+
+  it('leaves a read that already has the send-back as it is, so the plate is not sent back twice', () => {
+    const sent = withAnsweredTaps(read, [back]);
+
+    expect(withAnsweredTaps(sent, [back])).toEqual(sent);
+  });
+
+  it('shows an accepted Undo of it as Served, over a read from before either or from between them', () => {
+    expect(at(withAnsweredTaps(read, [back, undo]))).toMatchObject({
+      stage: 'served',
+      sentBack: [],
+    });
+    expect(at(withAnsweredTaps(withAnsweredTaps(read, [back]), [back, undo]))).toMatchObject({
+      stage: 'served',
+      sentBack: [],
+    });
   });
 });
 

@@ -3,10 +3,12 @@ import { TOKEN_CLOSE, TOKEN_OPEN } from '@soirely/domain';
 import { describe, expect, it } from 'vitest';
 
 import {
+  type PreviewPerson,
   type Previewing,
   peopleAmong,
   peopleInTo,
   previewAnswered,
+  previewBandGone,
   previewChosen,
   previewLines,
   previewOpens,
@@ -36,7 +38,12 @@ const PREVIEW: GuestMessagePreview = {
   notices: [{ channel: 'email', subject: 'A message', text: 'Read it on your page.' }],
 };
 const token = (name: string) => `${TOKEN_OPEN}${name}${TOKEN_CLOSE}`;
-const filling = (who: string): Previewing => ({ who, load: { kind: 'filling' }, goneSaid: null });
+const filling = (who: string): Previewing => ({
+  who,
+  load: { kind: 'filling' },
+  goneSaid: null,
+  askedFor: null,
+});
 
 describe('Preview as', () => {
   it('lists everyone To reaches, A to Z', () => {
@@ -66,6 +73,7 @@ describe('Preview as', () => {
       who: 'g2',
       load: { kind: 'filled', preview: PREVIEW },
       goneSaid: null,
+      askedFor: null,
     };
 
     expect(previewChosen(shown, 'g1').load.kind).toBe('filling');
@@ -92,7 +100,12 @@ describe('the preview filled in', () => {
 
     expect(after).toEqual({
       kind: 'shown',
-      previewing: { who: 'g2', load: { kind: 'filled', preview: PREVIEW }, goneSaid: null },
+      previewing: {
+        who: 'g2',
+        load: { kind: 'filled', preview: PREVIEW },
+        goneSaid: null,
+        askedFor: null,
+      },
       gone: null,
     });
   });
@@ -106,9 +119,56 @@ describe('the preview filled in', () => {
         who: 'g1',
         load: { kind: 'filling' },
         goneSaid: { name: 'Amaka Obi', next: 'Camille Dubois' },
+        askedFor: 'Amaka Obi',
       },
       gone: 'g2',
     });
+  });
+
+  it('names the guest the host asked for when a run of 404s ends on someone left (sc-124548)', () => {
+    const first = previewAnswered(filling('g2'), PEOPLE, { kind: 'gone' });
+    if (first.kind !== 'shown') throw new Error('expected the preview to move on');
+    const left = PEOPLE.filter((one) => one.id !== 'g2');
+
+    expect(previewAnswered(first.previewing, left, { kind: 'gone' })).toEqual({
+      kind: 'shown',
+      previewing: {
+        who: 'g3',
+        load: { kind: 'filling' },
+        goneSaid: { name: 'Amaka Obi', next: 'Kwame Mensah' },
+        askedFor: 'Amaka Obi',
+      },
+      gone: 'g1',
+    });
+  });
+
+  it('names the guest the host asked for when a run of 404s ends with nobody left (sc-124548)', () => {
+    let now = filling('g2');
+    let left: readonly PreviewPerson[] = PEOPLE;
+    for (const id of ['g2', 'g1']) {
+      const after = previewAnswered(now, left, { kind: 'gone' });
+      if (after.kind !== 'shown') throw new Error('expected the preview to move on');
+      now = after.previewing;
+      left = left.filter((one) => one.id !== id);
+    }
+
+    expect(previewAnswered(now, left, { kind: 'gone' })).toEqual({
+      kind: 'nobodyLeft',
+      name: 'Amaka Obi',
+      gone: 'g3',
+    });
+  });
+
+  it('names the guest Try again was for, not one asked for before it (sc-124548)', () => {
+    const moved = previewAnswered(filling('g2'), PEOPLE, { kind: 'gone' });
+    if (moved.kind !== 'shown') throw new Error('expected the preview to move on');
+    const left = PEOPLE.filter((one) => one.id !== 'g2');
+    const failed = previewAnswered(moved.previewing, left, { kind: 'failed' });
+    if (failed.kind !== 'shown') throw new Error('expected the preview to stay');
+    const after = previewAnswered(previewRetried(failed.previewing), left, { kind: 'gone' });
+    if (after.kind !== 'shown') throw new Error('expected the preview to move on');
+
+    expect(after.previewing.goneSaid).toEqual({ name: 'Camille Dubois', next: 'Kwame Mensah' });
   });
 
   it('closes with nobody left when the last person is no longer a guest', () => {
@@ -128,6 +188,27 @@ describe('the preview filled in', () => {
     expect(after.previewing.load.kind).toBe('failed');
     expect(previewRetried(after.previewing)).toEqual(filling('g1'));
     expect(previewChosen(after.previewing, 'g1').load.kind).toBe('filling');
+  });
+});
+
+describe('a preview failed under the offline band (sc-124562)', () => {
+  const failed: Previewing = { ...filling('g1'), load: { kind: 'failed' } };
+
+  it('fills in again for the same person once the band goes', () => {
+    expect(previewBandGone(failed)).toEqual(filling('g1'));
+  });
+
+  it('leaves a preview that did not fail as it was', () => {
+    const filled: Previewing = { ...filling('g2'), load: { kind: 'filled', preview: PREVIEW } };
+
+    expect(previewBandGone(filled)).toBe(filled);
+    expect(previewBandGone(filling('g2'))).toEqual(filling('g2'));
+  });
+
+  it('fails again with the connection up as sc-93683 has it, its own Try again back', () => {
+    const after = previewAnswered(previewBandGone(failed), PEOPLE, { kind: 'failed' });
+
+    expect(after).toEqual({ kind: 'shown', previewing: failed, gone: null });
   });
 });
 

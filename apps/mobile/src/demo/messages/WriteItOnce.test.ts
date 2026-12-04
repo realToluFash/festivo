@@ -18,7 +18,12 @@ import { W } from './MessagesWords.ts';
 import {
   FIRST_PREVIEW,
   PREVIEW_AS,
+  alertTriesAgain,
+  bandTried,
   chosen,
+  connectionBack,
+  connectionDropped,
+  connectionFoundNext,
   coverFor,
   fieldHint,
   filledAs,
@@ -43,6 +48,7 @@ const SC_3960 = [
   'previewChose',
   'previewLoading',
   'previewFailed',
+  'previewFailedNoBand',
   'previewGone',
   'previewGoneLast',
   'previewNobody',
@@ -182,10 +188,12 @@ describe('Preview as (sc-3960)', () => {
     expect(previewOf(actions.reduce(reduce, m)).who).toBe('camille');
   });
 
-  it('says it could not fill it in for Camille Dubois, and Try again fills it in for her', () => {
-    const { as } = opened('previewFailed');
+  it('says it could not fill it in for Camille Dubois, and with no band its Try again fills it in for her', () => {
+    const { as } = opened('previewFailedNoBand');
 
     expect(as).toMatchObject({ who: 'camille', failed: true, filling: false });
+    expect(as.offline).toBeUndefined();
+    expect(alertTriesAgain(as)).toBe(true);
     expect(sayPreview.failed('Camille Dubois')).toBe('We could not fill it in for Camille Dubois.');
     expect(PW.failedLine).toBe('Check your connection and try again.');
     expect(W.tryAgain).toBe('Try again');
@@ -193,6 +201,51 @@ describe('Preview as (sc-3960)', () => {
     expect(retried(as).failed).toBeUndefined();
     expect(chosen(as, 'camille')).toMatchObject({ who: 'camille', filling: true });
     expect(chosen(as, 'bisi').failed).toBeUndefined();
+  });
+
+  it('offline, has one Try again, the band’s, and the alert none (sc-124562)', () => {
+    const { as } = opened('previewFailed');
+
+    expect(as).toMatchObject({ who: 'camille', failed: true, filling: false });
+    expect(as.offline).toEqual({ unanswered: 0, back: false });
+    expect(alertTriesAgain(as)).toBe(false);
+    expect(alertTriesAgain(connectionDropped(opened('previewFailedNoBand').as))).toBe(false);
+  });
+
+  it('pressed while still offline, the band’s Try again changes nothing but its read-out', () => {
+    const { as } = opened('previewFailed');
+    const pressed = bandTried(as);
+
+    expect(pressed).toEqual({ ...as, offline: { unanswered: 1, back: false } });
+    expect(bandTried(pressed).offline?.unanswered).toBe(2);
+  });
+
+  it('with the connection back, one press of the band’s Try again clears it and fills it in for the same guest', () => {
+    const pressed = bandTried(connectionFoundNext(opened('previewFailed').as));
+
+    expect(pressed.offline).toBeUndefined();
+    expect(pressed).toMatchObject({ who: 'camille', filling: true });
+    expect(pressed.failed).toBeUndefined();
+    expect(filledIn(pressed)).toMatchObject({ who: 'camille', filling: false });
+    expect(filledIn(pressed).failed).toBeUndefined();
+  });
+
+  it('fills it in for the same guest when the connection comes back by itself', () => {
+    const back = connectionBack(opened('previewFailed').as);
+
+    expect(back.offline).toBeUndefined();
+    expect(back).toMatchObject({ who: 'camille', filling: true });
+    expect(filledIn(back)).toMatchObject({ who: 'camille', filling: false });
+  });
+
+  it('names whoever Preview as shows, a guest chosen while offline included', () => {
+    const bisi = chosen(opened('previewFailed').as, 'bisi');
+
+    expect(bisi).toMatchObject({ who: 'bisi', filling: true, offline: { back: false } });
+    expect(filledIn(bisi)).toMatchObject({ who: 'bisi', failed: true, filling: false });
+    expect(sayPreview.failed(PREVIEW_PEOPLE.bisi.name)).toBe(
+      'We could not fill it in for Bisi Adewale.',
+    );
   });
 
   it('drops someone no longer a guest from Preview as and fills it in for the first left, A to Z', () => {

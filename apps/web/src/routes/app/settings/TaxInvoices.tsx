@@ -14,12 +14,12 @@ import { Ask, Head, TextAction } from '../../../components/SettingsParts.tsx';
 import { offButton } from '../../../offButton.ts';
 import { offField } from '../../../offField.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
-import { money } from './planAndBilling.ts';
+import { exactMoney } from './planAndBilling.ts';
 import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
 
-/** The AC's 10 seconds; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
+/** The AC's 10 seconds, for a tax ID and for a Download; the API gives the provider 9 of them across every call, so an answer that lands is what happened. */
 const BOUND_MS = 10_000;
 /** A new invoice, or a changed status, shows within a minute of the provider's webhook. */
 const REFRESH_MS = 60_000;
@@ -426,18 +426,24 @@ function InvoicesPart({
   const [page, setPage] = useState(first);
   const [failedOn, setFailedOn] = useState<string | null>(null);
   const [payFailedOn, setPayFailedOn] = useState<string | null>(null);
+  const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
+  const [said, setSaid] = useState('');
   const shown = useRef(first.invoices.length);
+  const list = useRef<HTMLDivElement>(null);
   const asked = useRef(0);
 
   const fetchPage = useCallback(
     (which: InvoiceFilter, offset: number, limit: number) => {
       const ask = ++asked.current;
 
-      return api.invoices(organisationId, which, offset, limit).then((next) => {
-        if (ask !== asked.current) return null;
+      return api.invoices(organisationId, which, offset, limit).then(
+        (next) => (ask === asked.current ? next : null),
+        (error: unknown) => {
+          if (ask !== asked.current) return null;
 
-        return next;
-      });
+          throw error;
+        },
+      );
     },
     [organisationId],
   );
@@ -459,6 +465,8 @@ function InvoicesPart({
   }, [fetchPage, filter]);
 
   const choose = (which: InvoiceFilter) => {
+    setMore('idle');
+    setSaid('');
     fetchPage(which, 0, PAGE_SIZE).then(
       (next) => {
         if (next == null) return;
@@ -470,21 +478,41 @@ function InvoicesPart({
     );
   };
 
-  const more = () => {
-    fetchPage(filter, page.invoices.length, PAGE_SIZE).then(
+  const showMore = () => {
+    if (more === 'loading') return;
+
+    const before = page.invoices.length;
+
+    setMore('loading');
+    fetchPage(filter, before, PAGE_SIZE).then(
       (next) => {
+        setMore('idle');
         if (next == null) return;
         setPage({ ...next, invoices: [...page.invoices, ...next.invoices] });
-        shown.current = page.invoices.length + next.invoices.length;
+        shown.current = before + next.invoices.length;
+        setSaid(t('planAndBilling.taxInvoices.moreShown', { count: next.invoices.length }));
+        window.requestAnimationFrame(() =>
+          list.current?.querySelectorAll<HTMLElement>('.ti-download')[before]?.focus(),
+        );
       },
-      () => undefined,
+      () => setMore('failed'),
     );
   };
 
   const download = (invoice: Invoice) => {
     const tab = window.open('', '_blank');
+    let over = false;
+    const fail = () => {
+      over = true;
+      window.clearTimeout(bound);
+      tab?.close();
+      setFailedOn(invoice.id);
+    };
+    const bound = window.setTimeout(fail, BOUND_MS);
     api.invoicePdf(organisationId, invoice.id).then(
       (url) => {
+        if (over) return;
+        window.clearTimeout(bound);
         if (failedOn === invoice.id) setFailedOn(null);
         if (tab == null) window.location.assign(url);
         else {
@@ -493,8 +521,7 @@ function InvoicesPart({
         }
       },
       () => {
-        tab?.close();
-        setFailedOn(invoice.id);
+        if (!over) fail();
       },
     );
   };
@@ -537,6 +564,7 @@ function InvoicesPart({
             </p>
           ) : (
             <div
+              ref={list}
               className="ti-scroll"
               role="region"
               aria-label={t('planAndBilling.taxInvoices.invoices')}
@@ -546,8 +574,14 @@ function InvoicesPart({
               <table className="ti-table">
                 <thead>
                   <tr>
-                    <th scope="col">{t('planAndBilling.taxInvoices.columns.date')}</th>
-                    <th scope="col">{t('planAndBilling.taxInvoices.columns.number')}</th>
+                    <th scope="col">
+                      <span className="ti-stack">
+                        {t('planAndBilling.taxInvoices.columns.date')}
+                        <span className="ti-under">
+                          {t('planAndBilling.taxInvoices.columns.number')}
+                        </span>
+                      </span>
+                    </th>
                     <th scope="col">{t('planAndBilling.taxInvoices.columns.what')}</th>
                     <th scope="col" className="is-end">
                       {t('planAndBilling.taxInvoices.columns.amount')}
@@ -582,8 +616,25 @@ function InvoicesPart({
               </table>
             </div>
           )}
+          <p className="visually-hidden" role="status">
+            {said}
+          </p>
+          {more === 'failed' && (
+            <p className="ti-more-failed" role="alert">
+              <Glyph name="alert" size={16} weight={2.2} />
+              {t('planAndBilling.taxInvoices.moreFailed')}
+            </p>
+          )}
           {page.more && (
-            <TextAction label={t('planAndBilling.taxInvoices.showMore')} onClick={more} />
+            <button
+              type="button"
+              className="desk-text"
+              aria-disabled={more === 'loading'}
+              aria-busy={more === 'loading'}
+              onClick={showMore}
+            >
+              {t('planAndBilling.taxInvoices.showMore')}
+            </button>
           )}
         </>
       )}
@@ -634,28 +685,30 @@ function InvoiceRows({
   return (
     <>
       <tr className={line == null ? undefined : 'has-line'}>
-        <td className="is-nowrap">{invoiceDate(invoice.issuedAt, locale)}</td>
-        <td className="is-nowrap">{invoice.number}</td>
+        <td className="is-nowrap">
+          <span className="ti-stack">
+            {invoiceDate(invoice.issuedAt, locale)}
+            <span className="ti-under">{invoice.number}</span>
+          </span>
+        </td>
         <td>
           <WhatFor whatFor={invoice.whatFor} />
         </td>
         <td className="is-end is-nowrap">
-          {money(invoice.total.amount, invoice.total.currency, locale)}
+          {exactMoney(invoice.total.amount, invoice.total.currency, locale)}
         </td>
         <td>
-          <span className={`ti-status is-${invoice.status}`}>
-            {invoice.status === 'paid' ? (
-              <span className="ti-tick" aria-hidden="true">
-                <Glyph name="tick" size={11} weight={3} />
-              </span>
-            ) : (
-              <Glyph name={STATUS_GLYPH[invoice.status]} size={16} weight={2.3} />
-            )}
-            {t(`planAndBilling.taxInvoices.statuses.${invoice.status}`)}
-          </span>
-        </td>
-        <td>
-          <span className="ti-actions">
+          <span className="ti-stack">
+            <span className={`ti-status is-${invoice.status}`}>
+              {invoice.status === 'paid' ? (
+                <span className="ti-tick" aria-hidden="true">
+                  <Glyph name="tick" size={11} weight={3} />
+                </span>
+              ) : (
+                <Glyph name={STATUS_GLYPH[invoice.status]} size={16} weight={2.3} />
+              )}
+              {t(`planAndBilling.taxInvoices.statuses.${invoice.status}`)}
+            </span>
             {manages && open && (
               <button
                 type="button"
@@ -666,6 +719,10 @@ function InvoiceRows({
                 {t('planAndBilling.taxInvoices.payNow')}
               </button>
             )}
+          </span>
+        </td>
+        <td>
+          <span className="ti-actions">
             <button
               type="button"
               className="ti-download"
@@ -679,7 +736,7 @@ function InvoiceRows({
       </tr>
       {line != null && (
         <tr className="ti-row-line">
-          <td colSpan={6}>
+          <td colSpan={5}>
             <div className="pb-failed-in" role="alert">
               <span className="pb-diamond" aria-hidden="true" />
               <p className="desk-line is-ink">{line}</p>

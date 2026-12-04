@@ -66,7 +66,7 @@ export interface PriceLines {
   under: string | null;
 }
 
-/** A contract plan's list price shows only when the catalogue publishes it; a self-serve plan's always does. With `tax.shown` "plus", each price is before tax and followed by "plus" the tax's name (sc-3940). */
+/** A contract plan's list price shows only when the catalogue publishes it; a self-serve plan's always does. With `tax.shown` "plus", each price is before tax and followed by "plus" the tax's name, except 0, which has nothing to add tax to (sc-3940). */
 export function priceLines(
   plan: ComparedPlan,
   currency: string,
@@ -78,7 +78,7 @@ export function priceLines(
   const shown = (amount: number) => {
     const written = money(amount, currency, locale);
 
-    return tax?.shown === 'plus'
+    return tax?.shown === 'plus' && amount !== 0
       ? t('planAndBilling.compare.plusTax', {
           price: written,
           tax: t(`planAndBilling.taxNames.${tax.name}`),
@@ -102,6 +102,11 @@ export function priceLines(
     main,
     under: t('planAndBilling.compare.orYear', { price: shown(price.year) }),
   };
+}
+
+/** The line under Compare plans' table: only where its prices include tax, since a price before tax already says "plus" the tax (sc-3940). */
+export function taxLine(tax: PlanComparison['tax'], t: TFunction): string | null {
+  return tax.shown === 'included' ? t(`planAndBilling.compare.taxIncluded.${tax.name}`) : null;
 }
 
 function list(items: readonly string[], locale: string): string {

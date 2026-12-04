@@ -3,26 +3,45 @@ import { describe, expect, it } from 'vitest';
 import {
   crosses,
   cuts,
+  featureBox,
+  densePlan,
+  edgePillar,
   furnitureOf,
   grown,
+  hemmedPillar,
   hits,
+  longNames,
   printLayout,
+  printedRoom,
   rightOf,
   segmentsOf,
+  wallsOf,
 } from './printFeatures.ts';
-import { KEY_FOOT, LEAST_PT, crowdedAt, referencesOf, sheetLayout, topHolds } from './printKey.ts';
 import {
+  KEY_FOOT,
+  LEAST_PT,
+  crowdedAt,
+  keyedFit,
+  referencesOf,
+  refused,
+  sheetLayout,
+  topHolds,
+} from './printKey.ts';
+import {
+  HALL,
   LONG_TABLE,
+  addAll,
   crowdedHall,
   featuredHall,
   longHall,
   mixedHall,
+  namedGrid,
   numberedHall,
   renamedHall,
   smallHall,
 } from './printKeyPlans.ts';
 import { LINE_PT, apart, partsOf, toSegment } from './printLines.ts';
-import { type Plan, isTable, samplePlan } from './seating.ts';
+import { type Item, type Plan, isTable, keepsClear, samplePlan } from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
 const LETTER: readonly [number, number] = [792, 612];
@@ -32,14 +51,15 @@ const SHEETS: readonly (readonly [string, () => Plan, readonly [number, number]]
   ['crowdedNumbers', numberedHall, A4],
   ['crowdedRenamed', renamedHall, A4],
   ['crowdedLong', longHall, A4],
-  ['crowdedLongLetter', longHall, LETTER],
   ['crowdedFeatures', featuredHall, A4],
+  ['crowdedFeaturesLetter', featuredHall, LETTER],
   ['crowdedMixed', mixedHall, A4],
 ];
-/** Sheets where some reference is off its item, with how many: AC bullet 5's Letter plan with named bars on both side walls (Table 100 to Table 120), 40 cm tables on A4, and a row and two single seats. */
+/** Sheets with their references off their items, how many, and every line on them: the Letter plan with sc-110753's 20 features (none, once the Cake table and the Photo booth go above the plan, but the features' own lines), 40 cm tables on A4, the long name on Letter ("100", whose top is too narrow beside the wider key), and a row and two single seats. */
 const LINED: readonly (readonly [string, () => Plan, readonly [number, number], number])[] = [
-  ['crowdedFeaturesLetter', featuredHall, LETTER, 21],
+  ['crowdedFeaturesLetter', featuredHall, LETTER, 0],
   ['crowdedSmall', smallHall, A4, 120],
+  ['crowdedLongLetter', longHall, LETTER, 1],
   ['crowdedMixed', mixedHall, A4, 3],
 ];
 
@@ -85,7 +105,9 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
 
   it.each([
     ...SHEETS,
-    ...LINED.slice(0, 2).map(([name, make, size]) => [name, make, size] as const),
+    ...LINED.filter(([name]) => SHEETS.every(([one]) => one !== name)).map(
+      ([name, make, size]) => [name, make, size] as const,
+    ),
   ])('%s overlaps nothing: references, furniture, feature names and the key', (_, make, size) => {
     const { plan, fit, refs, chips, key } = keyed(make, size);
     const solids = furnitureOf(plan, fit);
@@ -116,6 +138,40 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         expect(crosses(grown(row.box, -0.01), other.box), `${row.ref} ${other.ref}`).toBe(false);
     });
     expect(key.x0 + key.w).toBeLessThanOrEqual(size[0] - 36 + 1e-6);
+    expect(refused({ fit, chips, refs, key })).toBe(false);
+  });
+
+  it('refuses a keyed sheet on which a feature’s name finds no place, as one whose reference finds none, and never a sheet that is not keyed', () => {
+    const { fit, chips, refs, key } = keyed(featuredHall, A4);
+    const layout = { fit, chips, refs, key };
+    const name = chips.findIndex((chip) => chip.where === 'band');
+    const without = (index: number) =>
+      chips.map((chip, at) => (at === index ? { ...chip, fits: false } : chip));
+
+    expect(name).toBeGreaterThanOrEqual(0);
+    expect(refused({ ...layout, chips: without(name) })).toBe(true);
+    expect(refused({ ...layout, chips: without(chips.length - 1) })).toBe(true);
+    expect(
+      refused({
+        ...layout,
+        chips: chips.map((chip, at) => (at === name ? { ...chip, x: rightOf(fit) } : chip)),
+      }),
+    ).toBe(true);
+    expect(refused({ ...layout, refs: refs.map((ref, at) => ({ ...ref, fits: at > 0 })) })).toBe(
+      true,
+    );
+    expect(refused({ ...layout, key: { ...key, fits: false } })).toBe(true);
+    for (const size of [A4, LETTER]) {
+      const plain = sheetLayout(samplePlan(), size);
+
+      expect(
+        refused({ ...plain, chips: plain.chips.map((chip) => ({ ...chip, fits: false })) }),
+      ).toBe(false);
+    }
+  });
+
+  it('refuses the plan the crowdedNamesRefused state draws, on A4', { timeout: 180000 }, () => {
+    expect(refused(sheetLayout(namedGrid(), A4))).toBe(true);
   });
 
   it.each(LINED)(
@@ -187,6 +243,73 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
       });
     },
   );
+
+  it(
+    'sends a feature’s name above the plan, with its line and dot, before drawing the plan smaller for it',
+    { timeout: 20000 },
+    () => {
+      const plan = featuredHall();
+      const { fit, chips, key } = keyed(featuredHall, LETTER);
+      const walls = wallsOf(plan.room!, fit);
+      const banded = chips.filter((chip) => chip.where === 'band');
+
+      expect(fit.s).toBeCloseTo(keyedFit(plan, LETTER, key).s, 9);
+      expect(banded.map((chip) => chip.id).sort()).toEqual(['k19', 'k20']);
+      for (const chip of banded) {
+        const own = featureBox(
+          plan.features!.find((one) => one.id === chip.id)!,
+          fit,
+        );
+        const leader = chip.leader!;
+        const [dx, dy] = leader.at(-1)!;
+
+        expect(chip.lines).toEqual([chip.id === 'k19' ? 'Cake table' : 'Photo booth']);
+        expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
+        expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
+        expect(chip.x - chip.w / 2).toBeGreaterThanOrEqual(12);
+        expect(leader.length - 2).toBeLessThanOrEqual(4);
+        for (const [[ax, ay], [bx, by]] of segmentsOf(leader))
+          expect(ax === bx || ay === by).toBe(true);
+        expect(dx >= own.x0 && dx <= own.x1 && dy >= own.y0 && dy <= own.y1, chip.id).toBe(true);
+      }
+    },
+  );
+
+  it('leaves sc-110753’s unkeyed sheets as it draws them, margin names included, never above or below the plan', () => {
+    for (const make of [printedRoom, longNames, edgePillar, hemmedPillar, densePlan])
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const layout = sheetLayout(plan, size);
+
+        expect(layout.key).toBeNull();
+        expect(layout.chips.some((chip) => chip.where === 'band')).toBe(false);
+      }
+  });
+
+  it('places a row longer than a 4 m cell clear of the tables near its ends, as FloorGeometry::nearestFree does', () => {
+    const tables = crowdedHall()
+      .items.slice(0, 2)
+      .map((table, index) => ({
+        ...table,
+        x: HALL.w / 2 + (index === 0 ? -800 : 800),
+        y: HALL.l / 2,
+      }));
+    const row: Item = {
+      id: 'qlong',
+      kind: 'row',
+      name: 'Row L',
+      label: 'L',
+      x: 0,
+      y: 0,
+      spacing: 50,
+      rot: 0,
+      sec: null,
+      chairs: Array.from({ length: 32 }, () => ({ state: 'empty' as const })),
+    };
+    const [placed] = addAll(HALL, [], [row], tables);
+
+    expect(keepsClear(placed!, tables)).toBe(true);
+  });
 
   it('lists every table, row and single seat once, with taken of seats', () => {
     const { plan, key } = keyed(mixedHall, A4);

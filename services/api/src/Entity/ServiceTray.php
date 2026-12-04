@@ -8,6 +8,7 @@ use App\Enum\PlateStep;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /** Whole plates for one table, carried by one waiter (sc-4005). Made when it starts; a started tray is its waiter's. */
@@ -16,6 +17,11 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_service_tray_event', columns: ['event_id'])]
 class ServiceTray
 {
+    /** Kept among the tray's steps beside sc-4005's, so an undo of either puts the pause back as it was (sc-1361). */
+    public const string PAUSE = 'pause';
+
+    public const string CARRY_ON = 'carryOn';
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -84,6 +90,32 @@ class ServiceTray
     public function stepped(PlateStep $step, DateTimeImmutable $at, User $by): void
     {
         $this->steps[] = self::step($step, $at, $by);
+    }
+
+    public function pause(DateTimeImmutable $at, User $by): void
+    {
+        $this->steps[] = ['step' => self::PAUSE, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
+    }
+
+    public function carryOn(DateTimeImmutable $at, User $by): void
+    {
+        $this->steps[] = ['step' => self::CARRY_ON, 'at' => $at->format(\DATE_RFC3339_EXTENDED), 'by' => $by->getId()->toRfc4122()];
+    }
+
+    /** @return array{step: string, at: string, by: string}|null the pause it is under, until Carry on */
+    public function pausedSince(): ?array
+    {
+        foreach (Vec\reverse($this->steps) as $step) {
+            if (self::CARRY_ON === $step['step']) {
+                return null;
+            }
+
+            if (self::PAUSE === $step['step']) {
+                return $step;
+            }
+        }
+
+        return null;
     }
 
     /** @return list<array{step: string, at: string, by: string}> what undo puts back */

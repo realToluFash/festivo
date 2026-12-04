@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-type Listener = (event: { endCoordinates: { screenY: number } }) => void;
+type Listener = (event: { endCoordinates: { screenY: number; height?: number } }) => void;
 
 const native = vi.hoisted(() => {
   const listeners = new Map<string, Set<Listener>>();
@@ -42,10 +42,14 @@ vi.mock('react', () => ({
 vi.mock('react-native', () => ({
   Platform: { OS: 'ios' },
   Keyboard: native.keyboard,
+  Dimensions: { get: () => ({ height: SCREEN }) },
   codegenNativeCommands: () => native.commands,
 }));
 
-const { inertUnderAsk, useKeysCover, watchKeyboardTop } = await import('./keyboardWatch.ts');
+const { inertUnderAsk, letGoInert, useKeysCover, useOnScreenKeysUp, watchKeyboardTop } =
+  await import('./keyboardWatch.ts');
+
+const SCREEN = 667;
 
 const SHEET_FOOT = 812;
 const KEYS_TOP = 648;
@@ -189,5 +193,95 @@ describe('inertUnderAsk (sc-117893)', () => {
 
     expect(native.commands.blur).toHaveBeenCalledOnce();
     expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
+  });
+});
+
+describe('letGoInert (sc-104924)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    native.commands.blur.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function field() {
+    return { setNativeProps: vi.fn(), isConnected: true };
+  }
+
+  it('blurs the field once it takes no typing, and makes it editable once the blur has landed and it is gone', () => {
+    const under = field();
+    const gone = letGoInert(under as never);
+
+    expect(under.setNativeProps).toHaveBeenCalledExactlyOnceWith({ editable: false });
+    vi.advanceTimersByTime(99);
+    expect(native.commands.blur).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(native.commands.blur).toHaveBeenCalledExactlyOnceWith(under);
+
+    vi.advanceTimersByTime(1000);
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+    gone();
+    expect(under.setNativeProps).toHaveBeenLastCalledWith({ editable: true });
+  });
+
+  it('still blurs a field gone before the blur, and makes it editable only after the blur has landed', () => {
+    const under = field();
+    letGoInert(under as never)();
+
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(100);
+    expect(native.commands.blur).toHaveBeenCalledOnce();
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(100);
+    expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
+  });
+
+  it('leaves a field that has left the screen alone', () => {
+    const under = field();
+    letGoInert(under as never)();
+    under.isConnected = false;
+    vi.advanceTimersByTime(1000);
+
+    expect(native.commands.blur).not.toHaveBeenCalled();
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+  });
+});
+
+describe('useOnScreenKeysUp (sc-121298)', () => {
+  const frame = (name: string, height: number) =>
+    native.listeners
+      .get(name)
+      ?.forEach((listener) => listener({ endCoordinates: { screenY: SCREEN - height, height } }));
+
+  beforeEach(() => {
+    native.listeners.clear();
+    react.values.length = 0;
+    react.effects.length = 0;
+    useOnScreenKeysUp();
+    react.effects.forEach((effect) => effect());
+  });
+
+  it('hears the bar iOS 26 floats over a hardware keyboard as no keys', () => {
+    frame('keyboardWillShow', 55);
+
+    expect(react.values[0]).toBe(false);
+  });
+
+  it('hears on-screen keys as up, and the bar they toggle down to as gone', () => {
+    frame('keyboardWillShow', 260);
+    expect(react.values[0]).toBe(true);
+
+    frame('keyboardWillChangeFrame', 55);
+    expect(react.values[0]).toBe(false);
+  });
+
+  it('hears the keys go down', () => {
+    frame('keyboardWillShow', 260);
+    send('keyboardWillHide');
+
+    expect(react.values[0]).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\EmailSuppressions;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
@@ -496,7 +497,7 @@ final class AnswerRemindersTest extends ApiTestCase
             {
                 throw new TransportException('Expected response code "250" but got code "406", with message "406 You tried to send to a recipient that has been marked as inactive."', 406);
             }
-        }, 'notices@soirely.test');
+        }, 'notices@soirely.test', self::service(MemberEmailHtml::class));
 
         self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
         $this->work();

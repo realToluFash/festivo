@@ -22,6 +22,7 @@ import { loadBoldText } from '../src/theme/boldText.ts';
 import { FONT_FACES, facesLoaded } from '../src/theme/fonts.ts';
 import { tokens } from '../src/theme/tokens.ts';
 import { useLayout } from '../src/layout/useLayout.ts';
+import { startZoneCities } from '../src/zoneCities.ts';
 
 void SplashScreen.preventAutoHideAsync();
 showPushInForeground();
@@ -46,7 +47,7 @@ export default function RootLayout() {
     let live = true;
 
     Promise.all([
-      initI18n(),
+      initI18n().then(startZoneCities),
       loadInstallId().then((newInstall) => startAfresh(newInstall)),
       loadAsync(FONT_FACES).then(facesLoaded, () => {}),
       loadBoldText().catch(() => {}),

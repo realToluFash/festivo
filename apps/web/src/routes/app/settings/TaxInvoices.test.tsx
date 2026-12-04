@@ -217,7 +217,7 @@ describe('Tax and invoices (sc-3940)', () => {
 
     const checking = await screen.findByRole('button', { name: 'Checking…' });
     expect(checking).toBe(document.activeElement);
-    expect(screen.getByRole('status').textContent).toBe('Checking…');
+    expect(within(checking.closest('form')!).getByRole('status').textContent).toBe('Checking…');
     expect(screen.getByLabelText('Country').getAttribute('aria-disabled')).toBe('true');
     expect(screen.getByLabelText('Tax ID').getAttribute('aria-disabled')).toBe('true');
     const cancel = screen.getByRole('button', { name: 'Cancel' });
@@ -362,6 +362,7 @@ describe('Tax and invoices (sc-3940)', () => {
     const table = await screen.findByRole('table');
     expect(within(table).getAllByRole('row')).toHaveLength(PAGE_SIZE + 1);
     expect(within(table).getAllByText('Enterprise, monthly')).toHaveLength(PAGE_SIZE);
+    expect(within(table).getAllByText('$49.00')).toHaveLength(PAGE_SIZE);
 
     fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
     expect(await screen.findByText('INV-99')).toBeTruthy();
@@ -370,6 +371,97 @@ describe('Tax and invoices (sc-3940)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
     expect(await screen.findByText('No invoices match this filter.')).toBeTruthy();
     expect(sent.at(-1)?.search).toContain('filter=paid');
+  });
+
+  it('says when the next page did not load, keeps the rows, and loads it on a retry', async () => {
+    let fails = 1;
+    answering({
+      invoices: (one) => {
+        const query = new URLSearchParams(one.search);
+        if (query.get('offset') === String(PAGE_SIZE)) {
+          if (fails-- > 0) return problem(503, { detail: 'Down' });
+
+          return json({ invoices: [invoice(99)], more: false, any: true });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(
+      'More invoices did not load. Try again in a moment.',
+    );
+    expect(within(screen.getByRole('table')).getAllByRole('row')).toHaveLength(PAGE_SIZE + 1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(await screen.findByText('INV-99')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByText('1 more invoice shown.')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('button', { name: 'Download invoice INV-99' }),
+      ),
+    );
+  });
+
+  it('clears the failed line when the filter changes', async () => {
+    answering({
+      invoices: (one) => {
+        if (new URLSearchParams(one.search).get('offset') === String(PAGE_SIZE)) {
+          return problem(503, { detail: 'Down' });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    await screen.findByRole('alert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('says nothing for a next page that fails after the filter changed', async () => {
+    let fail: () => void = () => undefined;
+    answering({
+      invoices: (one) => {
+        if (new URLSearchParams(one.search).get('offset') === String(PAGE_SIZE)) {
+          return new Promise((settle) => {
+            fail = () => settle(problem(503, { detail: 'Down' }));
+          });
+        }
+
+        return json({
+          invoices: Array.from({ length: PAGE_SIZE }, (_, n) => invoice(n + 1)),
+          more: true,
+          any: true,
+        });
+      },
+    });
+    show();
+
+    await screen.findByRole('table');
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Paid' }));
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalledTimes(4));
+    await act(async () => fail());
+
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy();
   });
 
   it('says there are no invoices yet, with no filters', async () => {
@@ -407,6 +499,52 @@ describe('Tax and invoices (sc-3940)', () => {
     expect(screen.queryByText('This invoice could not be downloaded. Try again.')).toBeNull();
   });
 
+  it('closes the tab and says so on the row when no PDF comes within 10 seconds, and ignores a late one', async () => {
+    const tab = { opener: {}, location: { href: '' }, close: vi.fn() };
+    vi.spyOn(window, 'open').mockImplementation(() => tab as unknown as Window);
+    let answer: (response: Response) => void = () => undefined;
+    answering({ pdf: () => new Promise<Response>((done) => (answer = done)) });
+    show();
+    const download = await screen.findByRole('button', { name: 'Download invoice INV-1' });
+    vi.useFakeTimers();
+    fireEvent.click(download);
+
+    act(() => vi.advanceTimersByTime(9_999));
+    expect(tab.close).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(tab.close).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('This invoice could not be downloaded. Try again.')).toBeTruthy();
+
+    vi.useRealTimers();
+    answer(json({ url: 'https://files.example/1.pdf' }));
+    await act(async () => undefined);
+    expect(tab.location.href).toBe('');
+    expect(screen.getByText('This invoice could not be downloaded. Try again.')).toBeTruthy();
+  });
+
+  it('opens nothing in its own tab when the tab was refused and no PDF comes within 10 seconds', async () => {
+    vi.spyOn(window, 'open').mockImplementation(() => null);
+    const assign = vi.fn();
+    vi.spyOn(window, 'location', 'get').mockReturnValue({
+      ...window.location,
+      assign,
+    } as Location);
+    let answer: (response: Response) => void = () => undefined;
+    answering({ pdf: () => new Promise<Response>((done) => (answer = done)) });
+    show();
+    const download = await screen.findByRole('button', { name: 'Download invoice INV-1' });
+    vi.useFakeTimers();
+    fireEvent.click(download);
+
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(screen.getByText('This invoice could not be downloaded. Try again.')).toBeTruthy();
+
+    vi.useRealTimers();
+    answer(json({ url: 'https://files.example/1.pdf' }));
+    await act(async () => undefined);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it('keeps the filter it showed when the filtered page does not load', async () => {
     answering({
       invoices: (one) =>
@@ -440,6 +578,20 @@ describe('Tax and invoices (sc-3940)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Pay now, invoice INV-1' }));
 
     await waitFor(() => expect(vi.mocked(openHostedCheckout).mock.calls[0]?.[0]).toBe('txn_9'));
+  });
+
+  it('keeps five columns: Number under Date, Pay now under Status (sc-118807)', async () => {
+    answering({
+      invoices: () => json({ invoices: [invoice(1, 'failed')], more: false, any: true }),
+    });
+    show();
+
+    const pay = await screen.findByRole('button', { name: 'Pay now, invoice INV-1' });
+    const table = screen.getByRole('table');
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(5);
+    const cells = within(pay.closest('tr')!).getAllByRole('cell');
+    expect(cells[0]?.textContent).toContain('INV-1');
+    expect(cells[3]?.contains(pay)).toBe(true);
   });
 
   it('says so under the row when Pay now cannot open the payment, leaving its status, and clears it on the next press', async () => {
@@ -499,7 +651,7 @@ describe('Tax and invoices (sc-3940)', () => {
       within(table)
         .getAllByRole('row')
         .slice(1)
-        .map((row) => row.querySelectorAll('td')[2]?.textContent),
+        .map((row) => row.querySelectorAll('td')[1]?.textContent),
     ).toEqual([
       'Enterprise contract',
       'Enterprise, monthly',

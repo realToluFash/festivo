@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
+import { LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -26,21 +26,24 @@ export function Legend({ text, line }: { text: string; line?: string | null }) {
   );
 }
 
-/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. */
+/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. With `scrolls` false the child gets the bounded box and scrolls its own lines, so a heading and a way back stay put. */
 export function SheetLayer({
   onClose,
   label,
   alert = false,
+  scrolls = true,
   onDrawn,
   children,
 }: {
   onClose: () => void;
   label: string;
   alert?: boolean;
+  scrolls?: boolean;
   onDrawn?: () => void;
   children: ReactNode;
 }) {
   const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={[StyleSheet.absoluteFill, !phone && styles.centred]}>
@@ -51,15 +54,21 @@ export function SheetLayer({
         accessibilityLabel={label}
       />
       <View
-        style={phone ? styles.layerPhone : styles.layerWide}
+        style={
+          phone ? [styles.layerPhone, { left: insets.left, right: insets.right }] : styles.layerWide
+        }
         onLayout={onDrawn}
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
         accessibilityRole={alert ? 'alert' : undefined}
       >
-        <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
+        {scrolls ? (
+          <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        ) : (
+          children
+        )}
       </View>
     </View>
   );
@@ -134,8 +143,6 @@ const styles = StyleSheet.create({
   scrim: { backgroundColor: tokens.scrimSheet },
   layerPhone: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     bottom: 0,
     maxHeight: '88%',
     borderTopLeftRadius: 30,
@@ -143,7 +150,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   layerWide: {
-    width: 540,
+    width: LAYER_WIDTH,
     maxWidth: '92%',
     maxHeight: '88%',
     borderRadius: tokens.space3xl,

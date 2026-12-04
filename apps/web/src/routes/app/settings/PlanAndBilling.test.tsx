@@ -189,6 +189,40 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.queryByText('Visa ending 5556 · Expires 03/2030')).toBeNull();
   });
 
+  it('says nothing was deleted once a downgrade or cancellation has moved the plan to Free', async () => {
+    signedIn();
+    answering({
+      plan: () =>
+        json({
+          ...PLAN,
+          plan: 'free',
+          status: 'cancelled',
+          interval: null,
+          price: null,
+          periodEnd: null,
+        }),
+    });
+    open();
+
+    expect(
+      await screen.findByText(
+        'Nothing was deleted. Everything over Free’s limits is kept and reads as it did.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Change plan' })).toBeTruthy();
+  });
+
+  it('adds no line to a Free plan that was never paid for', async () => {
+    signedIn();
+    answering({
+      plan: () => json({ ...PLAN, plan: 'free', interval: null, price: null, periodEnd: null }),
+    });
+    open();
+
+    expect(await screen.findByRole('button', { name: 'Change plan' })).toBeTruthy();
+    expect(screen.queryByText(/Nothing was deleted/u)).toBeNull();
+  });
+
   it('says Full on a hard limit and All used on an allowance, from the exact count', async () => {
     signedIn();
     answering({
