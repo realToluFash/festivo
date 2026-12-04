@@ -213,11 +213,9 @@ final readonly class GuestReach
     }
 
     /**
-     * The channels each guest's invitation was delivered on (sc-3971), or sent on where the channel has not reported: a text or an email that bounced is not one.
-     *
      * @param list<Uuid> $ids
      *
-     * @return array<string, list<NotificationChannel>> by guest id
+     * @return array<string, list<NotificationChannel>> by guest id, each channel their invitation was not reported bounced on (sc-3971)
      */
     private function invitedBy(Uuid $event, array $ids): array
     {

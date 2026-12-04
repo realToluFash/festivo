@@ -27,14 +27,19 @@ export const RECEIPT_GROUP_KEY = {
   reached: 'reached',
 } as const satisfies Record<ReceiptGroup, string>;
 
-type Delivered = { state: DeliveryState; reason: NotSentReason | null; held?: string | null };
+type Delivered = {
+  state: DeliveryState;
+  reason: NotSentReason | null;
+  held?: string | null;
+  channel?: string;
+};
 
 export function receiptGroupOf(delivery: Delivered): ReceiptGroup {
   switch (delivery.state) {
     case 'queued':
       return delivery.held === 'credits' ? 'held' : 'inProgress';
     case 'bounced':
-      return 'bounced';
+      return delivery.channel === 'sms' ? 'failed' : 'bounced';
     case 'not_sent':
       switch (delivery.reason) {
         case 'no_address':

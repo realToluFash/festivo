@@ -255,11 +255,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         );
     }
 
-    /**
-     * The reminder as a text (sc-112821): the line for what is owed, after the hosts as every text opens, its dates with no weekday so a Saturday stays GSM-7, and on the organisation's first text to the number how to stop them (sc-3946).
-     *
-     * @param list<AnswerDue> $owed
-     */
+    /** @param list<AnswerDue> $owed its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821) */
     private function text(Event $event, Guest $guest, array $owed, Recipient $recipient, string $source): RenderedNotification
     {
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
@@ -331,7 +327,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         return Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due));
     }
 
-    /** Days, not deliveries: a day's email and text are one reminder, and the day itself is not counted against its own text. */
+    /** Days, not deliveries: a day's email and text are one reminder, and its text never counts its own day. */
     private function sentTo(Event $event, Uuid $recipient, string $source): int
     {
         return Type\int()->coerce($this->connection->fetchOne(
@@ -365,7 +361,6 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         return null === $by ? '' : $this->day($by, $event, $locale);
     }
 
-    /** @param string $skeleton the email's dates carry the weekday, a text's do not (sc-112821) */
     private function day(DateTimeImmutable $at, Event $event, string $locale, string $skeleton = 'EEEEdMMMMy'): string
     {
         $pattern = IntlDatePatternGenerator::create($locale)?->getBestPattern($skeleton) ?: 'EEEE d MMMM y';

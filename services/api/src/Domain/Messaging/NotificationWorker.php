@@ -358,8 +358,6 @@ final class NotificationWorker
     }
 
     /**
-     * Each delivery to write: a guest's from GuestReach, anyone else's on the channels the selector gives them.
-     *
      * @param list<Uuid>           $recipients
      * @param array<string, mixed> $payload
      *
@@ -997,11 +995,7 @@ final class NotificationWorker
         );
     }
 
-    /**
-     * An event's guest audience names no organisation, so a text to one is metered and checked against STOP by its event's (sc-112821).
-     *
-     * @return array<string, mixed>
-     */
+    /** @return array<string, mixed> its organisation's from the event when an event's guest audience names none, so a text is metered (sc-112821) */
     private function delivery(string $id): array
     {
         $row = $this->connection->fetchAssociative(
