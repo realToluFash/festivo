@@ -9290,7 +9290,7 @@
     },
     "inFile": "In the file",
     "inFileGroup": "Group {{name}}",
-    "inFileTwice": "{{value}}, in rows {{first}} and {{row}}",
+    "inFileTwice": "{{value}}, in rows {{first, number}} and {{row, number}}",
     "undo": "Undo",
     "undone": "Row {{row, number}} is back to decide.",
     "nextCreate": "Next · check and create",
