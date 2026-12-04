@@ -180,8 +180,11 @@ final readonly class CueTexts
         $cues = OwnerCues::textable($this->ownerCues->of($link, $this->clock->now()), $this->clock->now(), self::LEAD_MINUTES);
         $holds = $this->holdTexts($link, $channel, $number->getCountryCode(), Iter\count($cues));
 
-        if (null === $holds && null !== $on) {
-            // The credits the number on has set aside count as available for the new one.
+        $organisation = $link->getEvent()->getOrganisation()->getId();
+        $uses = Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $number->getCountryCode()));
+
+        // The credits the number on has set aside count as available for the new one, and are given back only once they are known to cover it.
+        if (null === $holds && null !== $on && [] !== $uses && $this->coveredWithHeld($on, $organisation, $uses)) {
             $this->borrowTexts($on);
             $holds = $this->holdTexts($link, $channel, $number->getCountryCode(), Iter\count($cues));
 
@@ -382,13 +385,23 @@ final readonly class CueTexts
     /** @param list<MeteredUse> $uses */
     private function coveredWithHeld(CueTextNumber $on, Uuid $organisation, array $uses): bool
     {
-        $this->borrowTexts($on);
+        return !Iter\contains($this->usageMeter->forecast($organisation, $uses, $this->heldFor($on))->covered, false);
+    }
 
-        try {
-            return !Iter\contains($this->usageMeter->forecast($organisation, $uses)->covered, false);
-        } finally {
-            $this->holdAgain($on);
+    /** @return list<Uuid> */
+    private function heldFor(CueTextNumber $number): array
+    {
+        $holds = [];
+
+        foreach ($this->cueTextRepository->findFor($number) as $text) {
+            $hold = $text->getHold();
+
+            if (null !== $hold && $text->isOpen()) {
+                $holds[] = $hold;
+            }
         }
+
+        return $holds;
     }
 
     /** @return list<Uuid>|null one hold per text, or null with none kept when they do not all fit */
