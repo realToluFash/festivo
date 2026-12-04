@@ -505,7 +505,7 @@ export function EventSeating({
         </View>
         {listed.length === 0 ? (
           <Text size={15} weight="medium" style={styles.secondary}>
-            {t(shownTab === 'full' ? 'seating.nothingFull' : 'seating.nothingWithSpace')}
+            {t(shownTab === 'full' ? 'seating.nothingFull' : 'seating.everyFull')}
           </Text>
         ) : (
           <RowList items={listed.map((row) => ({ key: row.id, row: listRow(row) }))} />
