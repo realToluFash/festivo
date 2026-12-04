@@ -664,6 +664,7 @@ export const IW = {
     open: (count: number) => `${rowsOf(count)} still to decide`,
     openLine: 'Decide them first, or keep them for later.',
     openLineNone: 'Decide them first.',
+    openLineDone: 'Every row is decided.',
   },
   nothingToAdd: 'Nothing in this file will be added.',
   nobodyInvited:

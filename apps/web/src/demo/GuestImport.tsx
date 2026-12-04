@@ -801,7 +801,12 @@ function CreateStep({
     {
       key: 'open',
       title: IW.summary.open(s.open),
-      line: s.created === 0 ? IW.summary.openLineNone : IW.summary.openLine,
+      line:
+        s.open === 0
+          ? IW.summary.openLineDone
+          : s.created === 0
+            ? IW.summary.openLineNone
+            : IW.summary.openLine,
       rows: shown(on.problems, decisions, 'open'),
       filter: 'open' as const,
     },

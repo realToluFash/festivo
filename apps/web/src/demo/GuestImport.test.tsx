@@ -157,6 +157,8 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     await opened('createNothing');
 
     expect(screen.getByText('Nothing in this file will be added.')).toBeDefined();
+    expect(screen.getByText('Every row is decided.')).toBeDefined();
+    expect(screen.queryByText('Decide them first.')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Create|Update) \d/u })).toBeNull();
     expect(screen.getByRole('link', { name: 'See them in Guests' })).toBeDefined();
     expect(
