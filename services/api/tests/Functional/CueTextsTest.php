@@ -419,7 +419,10 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(0, $this->numbers());
 
         $this->setCredits(50);
-        self::assertNull($this->texts($token)['refused'], 'a top-up that covers a WhatsApp code and its texts offers Text me again, though not an SMS of the code');
+        self::assertSame('credits', $this->texts($token)['refused'], 'a top-up that covers a WhatsApp code and its texts does not cover the code again by SMS');
+
+        $this->setCredits(80);
+        self::assertNull($this->texts($token)['refused'], 'a top-up that covers the code by SMS and its texts offers Text me again');
     }
 
     #[Test]

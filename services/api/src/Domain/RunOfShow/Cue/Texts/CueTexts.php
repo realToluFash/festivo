@@ -475,13 +475,13 @@ final readonly class CueTexts
         return $this->phoneCodeChannels->whatsAppFirst($country) ? GuestChannel::WhatsApp : GuestChannel::Texts;
     }
 
-    /** Once the host tops up, a code refused for credits stops holding Text me back as soon as a press of Send code would go through. */
+    /** Once the host tops up, a code refused for credits stops holding Text me back: its SMS and a text per cue are covered again. */
     private function coveredAgain(EventLink $link, string $country): bool
     {
         $now = $this->clock->now();
         $channel = $this->firstChannel($country);
         $cues = OwnerCues::textable($this->ownerCues->of($link, $now), $now, self::LEAD_MINUTES);
-        $uses = [$this->cueTextUses->code($channel, $country, SupportedLocales::DEFAULT), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
+        $uses = [$this->cueTextUses->code(GuestChannel::Texts, $country, SupportedLocales::DEFAULT), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
 
         return !Iter\contains($this->usageMeter->forecast($link->getEvent()->getOrganisation()->getId(), $uses)->covered, false);
     }
