@@ -102,6 +102,7 @@ import {
   renamedHall,
   smallHall,
   denseHall,
+  namedGrid,
   LONG_ROOM,
   SMALL_ROOM,
   addedTables,
@@ -1584,6 +1585,12 @@ export function seedOf(state: SeatingState | null): Ui {
       return {
         ...ui,
         plan: denseHall(),
+        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
+    case 'crowdedNamesRefused':
+      return {
+        ...ui,
+        plan: namedGrid(),
         print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
       };
     case 'partsA4':

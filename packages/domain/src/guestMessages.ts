@@ -104,6 +104,23 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
+/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, or too late. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
+export function smsFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'sms') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late'
+  );
+}
+
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
 export function smsFailureKey(reason: NotSentReason | null) {
   switch (reason) {
@@ -118,6 +135,13 @@ export function smsFailureKey(reason: NotSentReason | null) {
     default:
       return null;
   }
+}
+
+/** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
+export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
+
+  return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };
 }
 
 /** A bounce's enhanced status code (RFC 3463) in plain words; any other state's code stands alone. */

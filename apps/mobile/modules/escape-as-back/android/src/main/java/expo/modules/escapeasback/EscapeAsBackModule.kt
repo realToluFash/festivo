@@ -3,7 +3,7 @@ package expo.modules.escapeasback
 import android.content.Context
 import android.view.KeyEvent
 import android.view.Window
-import android.view.WindowManager.LayoutParams
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
@@ -54,7 +54,7 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun leaving() {
     val window = dialog?.window ?: return
-    val passThrough = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE
+    val passThrough = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
     if (backBeneath) window.addFlags(passThrough) else window.clearFlags(passThrough)
   }
 

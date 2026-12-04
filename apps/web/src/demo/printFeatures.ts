@@ -740,7 +740,7 @@ function touches([a, b]: Segment, [c, d]: Segment): boolean {
   return crosses(box(a, b), box(c, d)) && (a[0] === b[0]) === (c[0] === d[0]);
 }
 
-function overrun(chips: readonly Chip[], fit: Fit): number {
+export function overrun(chips: readonly Chip[], fit: Fit): number {
   return Math.max(
     0,
     ...chips.map((one) =>
