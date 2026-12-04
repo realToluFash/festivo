@@ -10,6 +10,7 @@ type Opener = Parameters<PickerFocusBack['opening']>[0];
 const device = vi.hoisted(() => ({
   os: 'android',
   readerOn: true,
+  keysUp: false,
   focused: null as object | null,
   blurred: [] as object[],
   asked: [] as { answer: unknown; target: { current: unknown } }[],
@@ -21,6 +22,7 @@ vi.mock('react-native', () => ({
       return device.os;
     },
   },
+  Keyboard: { isVisible: () => device.keysUp },
   TextInput: { State: { currentlyFocusedInput: () => device.focused } },
 }));
 vi.mock('./keyboardWatch.ts', () => ({
@@ -48,9 +50,9 @@ vi.mock('react', () => {
 
 const { usePickerFocusBack: hooked } = await import('./pickerFocusBack.ts');
 
-function render(away: boolean, byItself = false) {
+function render(away: boolean, byItself = false, ownWindow = false) {
   hook.at = 0;
-  const back = hooked(away, byItself);
+  const back = hooked(away, byItself, ownWindow);
   const asked = device.asked.at(-1);
   if (asked == null) throw new Error('useFocusOnAnswer was not called');
 
@@ -63,7 +65,14 @@ const typedIn = { name: 'Event name' };
 describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-103322)', () => {
   beforeEach(() => {
     hook.slots = [];
-    Object.assign(device, { os: 'android', readerOn: true, focused: null, blurred: [], asked: [] });
+    Object.assign(device, {
+      os: 'android',
+      readerOn: true,
+      keysUp: false,
+      focused: null,
+      blurred: [],
+      asked: [],
+    });
   });
 
   it('asks for the move to the picker that was tapped once it is closed and gone, not before', () => {
@@ -116,6 +125,25 @@ describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-10332
     device.focused = typedIn;
     render(true).back.opening(picker);
     render(false).back.closing();
+
+    expect(device.blurred).toEqual([]);
+  });
+
+  it('blurs, at the close of a menu in its own window, the field focused with its keys down, TalkBack off (sc-104924)', () => {
+    device.readerOn = false;
+    device.focused = typedIn;
+    render(true, false, true).back.opening(picker);
+    render(false, false, true).back.closing();
+
+    expect(device.blurred).toEqual([typedIn]);
+  });
+
+  it('leaves a field whose keys were up at the tap focused, TalkBack off', () => {
+    device.readerOn = false;
+    device.keysUp = true;
+    device.focused = typedIn;
+    render(true, false, true).back.opening(picker);
+    render(false, false, true).back.closing();
 
     expect(device.blurred).toEqual([]);
   });
