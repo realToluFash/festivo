@@ -186,6 +186,19 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aShortenedFieldEndsInAWordBeforeItsEllipsisNeverInPunctuation(): void
+    {
+        $notice = self::service(CueTextNotice::class);
+
+        foreach (Vec\range(0, 20) as $pad) {
+            $place = Str\repeat('x', $pad) . Str\repeat('Cibeles, north wing; ', 12);
+            $body = $notice->sms('Ìrè Events', 'Tunde', 'First dance', $place, '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
+
+            self::assertDoesNotMatchRegularExpression('/[ ,;:\-–—]…/u', $body, $body);
+        }
+    }
+
+    #[Test]
     public function aLongHostNameAndPlaceGiveWayAfterTheTitleToStayWithinThreeParts(): void
     {
         $notice = self::service(CueTextNotice::class);

@@ -45,6 +45,9 @@ final readonly class CueTextNotice implements NotificationTypeInterface
 
     private const string ELLIPSIS = '…';
 
+    /** What a shortened field drops before its ellipsis, so a cut never reads "Cibeles,…". */
+    private const string CUT_AT = " \t\n\r,;:-–—";
+
     private const string PLAIN_ELLIPSIS = '...';
 
     public function __construct(
@@ -178,7 +181,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface
             $whole = $shown[$field] ?? '';
 
             for ($kept = Str\length($whole) - 1; $kept > 0 && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$kept) {
-                $shown[$field] = Str\trim_right(Str\slice($whole, 0, $kept)) . $ellipsis;
+                $shown[$field] = Str\trim_right(Str\slice($whole, 0, $kept), self::CUT_AT) . $ellipsis;
             }
         }
 
