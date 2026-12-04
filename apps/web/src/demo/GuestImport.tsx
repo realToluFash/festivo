@@ -835,10 +835,12 @@ function CreateStep({
           </li>
         ))}
       </ul>
-      <p className="gi-note">
-        <Glyph name="info" size={16} weight={2.2} />
-        {verb === 'nothing' ? IW.nothingAdded : IW.nobodyInvited}
-      </p>
+      {verb !== 'update' && (
+        <p className="gi-note">
+          <Glyph name="info" size={16} weight={2.2} />
+          {verb === 'nothing' ? IW.nothingAdded : IW.nobodyInvited}
+        </p>
+      )}
       <div className="gi-foot">
         {s.open > 0 && s.created > 0 && (
           <button

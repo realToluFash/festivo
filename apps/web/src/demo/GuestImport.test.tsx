@@ -184,6 +184,7 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     await opened('createUpdates');
     vi.useFakeTimers();
     expect(screen.queryByRole('button', { name: /^Create \d/u })).toBeNull();
+    expect(screen.queryByText(/^Nobody is invited by importing/u)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Update 3 guests' }));
     await act(async () => {
       await vi.runAllTimersAsync();
@@ -199,6 +200,7 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     await opened('createUpdatesOpen');
     expect(screen.queryByRole('button', { name: /keep .* for later/u })).toBeNull();
     expect(screen.getByText('Decide them first.')).toBeDefined();
+    expect(screen.queryByText(/^Nobody is invited by importing/u)).toBeNull();
     fireEvent.click(
       screen.getByRole('button', { name: 'Update 2 guests · 3 rows still to decide' }),
     );
