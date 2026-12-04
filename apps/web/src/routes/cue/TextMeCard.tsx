@@ -444,7 +444,7 @@ export function TextMeCard({
   return (
     <section className="tm-card" aria-labelledby="tm-h">
       <p className="tm-said" role="status">
-        {local.said}
+        {texts.code?.unreachable === true ? '' : local.said}
       </p>
       {body}
     </section>
