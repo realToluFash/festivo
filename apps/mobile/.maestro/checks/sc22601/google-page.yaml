@@ -1,0 +1,16 @@
+# sc-22601: from iOS's "Wants to Use" prompt, through the QA Google page as ${SUBJECT}, back to the app; screenshots the button while the page is up. A step of the trip checks.
+appId: host.exp.Exponent
+---
+- extendedWaitUntil:
+    visible: '.*Wants to Use.*'
+    timeout: 15000
+- takeScreenshot: prompt
+- tapOn: 'Continue'
+- extendedWaitUntil:
+    visible: '.*Each name is its own account.*'
+    timeout: 20000
+- takeScreenshot: google-page
+- tapOn:
+    text: '.*Each name is its own account.*'
+- inputText: ${SUBJECT}
+- pressKey: Enter

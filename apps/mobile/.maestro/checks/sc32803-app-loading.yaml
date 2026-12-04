@@ -1,0 +1,54 @@
+# sc-32803: in the app, with GET /api/orgs/<id>/events held (scripts/qa-slow-proxy.mjs --delay 40000, android started with QA_API_URL), Show on SHOW (all, events or needs), then switch to ORG: while the new organisation's calendar loads, Month, a day's list and Agenda show no empty line. Needs ORIENT, SHOW, ORG; run on a signed-in phone (the app's start waits on the same read).
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- tapOn:
+    id: 'tab-calendar|frame\.calendar'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show'
+    timeout: 60000
+- tapOn:
+    id: 'calendar.view.month'
+- tapOn:
+    id: 'calendar.show'
+- extendedWaitUntil:
+    visible:
+      id: 'calendar.show.${SHOW}'
+    timeout: 10000
+- tapOn:
+    id: 'calendar.show.${SHOW}'
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      true: ${SHOW == 'events'}
+    commands:
+      - assertVisible:
+          id: 'calendar.show'
+          label: '.*Events only.*'
+      - takeScreenshot: picked
+- tapOn:
+    id: 'frame.organisation'
+- extendedWaitUntil:
+    visible:
+      id: 'switcher.tile.${ORG}'
+    timeout: 20000
+- tapOn:
+    id: 'switcher.tile.${ORG}'
+- takeScreenshot: month
+- assertNotVisible:
+    id: 'calendar.emptyMonth'
+- tapOn:
+    id: 'calendar.day.2026-11-27'
+    optional: true
+- takeScreenshot: day
+- assertNotVisible:
+    id: 'calendar.emptyDay'
+- tapOn:
+    id: 'calendar.dayList.close'
+    optional: true
+- tapOn:
+    id: 'calendar.view.agenda'
+- extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 3000, optional: true }
+- takeScreenshot: agenda
+- assertNotVisible: '(Nothing needs you in|Nothing on the calendar in) .*'

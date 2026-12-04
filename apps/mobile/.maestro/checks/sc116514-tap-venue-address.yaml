@@ -1,0 +1,28 @@
+# sc-116514: New event, keys down: scroll until venueAddress shows, tap it, pictures at once, 3 s later, and with one letter typed.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=before
+- tapOn: { id: 'eventForm.venue.address' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=t0
+- evalScript: ${(function(){var t=Date.now()+3000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=t3
+- inputText: 'C'
+- evalScript: ${(function(){var t=Date.now()+800;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=typed
+- assertVisible: { id: 'eventForm.venue.address', text: 'C' }

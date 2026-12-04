@@ -1,0 +1,23 @@
+# sc-124596: the app's Messages demo, an opened conversation with its day line. Needs ${METRO_URL}, ${ORIENT} (PORTRAIT or LANDSCAPE), ${OPEN} the conversation's title (scheduled or sent: the title picks it, the demo's Messages screen does not read ${STATE}, which only rides on the link), ${STATE} (scheduled for a scheduled one, sent for a sent one) and ${DAY} the day line it must show.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=${STATE}
+- extendedWaitUntil:
+    visible:
+      text: '${OPEN}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      text: '${OPEN}'
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    text: '${OPEN}'
+    index: 0
+- extendedWaitUntil:
+    visible:
+      text: '${DAY}'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: opened
