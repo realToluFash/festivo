@@ -107,6 +107,21 @@ describe('an early Back goes to the opening picker, not what is beneath (sc-4448
     expect(windowTookBack()).toBe(false);
   });
 
+  it('passes a second Back handed over before the release of the picker the first one closed (qa2 #126354)', () => {
+    const close = vi.fn();
+    const { opened, release } = holdBack(close);
+    opened();
+    const pressedAt = Date.now();
+
+    expect(press(pressedAt)).toEqual([true]);
+    expect(press(pressedAt + NEXT_BACK_MS - 1)).toEqual([true]);
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(listeners.size).toBe(0);
+    release();
+    expect(windowTookBack()).toBe(false);
+  });
+
   it('drops a second delivery, however late it is handed over', () => {
     const { release } = holdBack(vi.fn());
     const pressedAt = Date.now();
@@ -239,8 +254,13 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
     );
   });
 
-  it('has its leaving window pass a Back to the screen natively, as JS may have let go of it (sc-104924)', () => {
-    expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath={!open} />');
+  it('has its window pass every Back to the screen natively, as JS may have let go of it before reading it (qa2 #126354)', () => {
+    expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath leaving={!open} />');
+    expect(
+      source(
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+      ),
+    ).toContain('if (!passes() || event.keyCode != KeyEvent.KEYCODE_BACK) {');
   });
 
   it('has its leaving window give up focus, so no Back is handed to it as it is torn down (qa2 #126023)', () => {
@@ -248,9 +268,9 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
       '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
     );
     expect(module).toContain(
-      'if (backBeneath) window.addFlags(passThrough) else window.clearFlags(passThrough)',
+      'if (leaving) window.addFlags(passThrough) else window.clearFlags(passThrough)',
     );
-    expect(module).toMatch(/passing\.isEnabled = value\s*leaving\(\)/);
+    expect(module).toMatch(/passing\.isEnabled = passes\(\)\s*passThrough\(\)/);
   });
 
   it('gets the Back a window under the picker is given', () => {

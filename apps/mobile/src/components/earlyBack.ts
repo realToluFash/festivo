@@ -16,19 +16,25 @@ export function backBeneath(at: number): void {
 // Android can deliver one early Back twice, the second copy to the window beneath, seen 0.3 s after the first had shut the picker. Measured between Android's own stamps: a busy JS thread is handed a Back late (sc-44486).
 export const NEXT_BACK_MS = 500;
 
-/** `close` answers Back, on the screen beneath and in a window under it. If a Back was pressed before `opened`, a Back pressed `NEXT_BACK_MS` or more after the first such one ends the hold and passes, released or not, and the released hold still takes and drops each sooner one; any other release ends the hold at once. */
+/** `close` answers Back, on the screen beneath and in a window under it. If a Back was pressed before `opened`, a Back pressed `NEXT_BACK_MS` or more after the first such one ends the hold and passes, released or not, and the released hold still takes and drops each sooner one; any other release ends the hold at once. A Back pressed `NEXT_BACK_MS` or more after the one that closed the opened picker passes too, though the release has not come yet: a busy JS thread can hand it over first (qa2 #126354). */
 export function holdBack(close: () => void): { opened: () => void; release: () => void } {
   let released = false;
   let openedAt: number | null = null;
   let earlyAt: number | null = null;
+  let closedAt: number | null = null;
   const take = (at: number) => {
-    if (earlyAt == null ? released : at - earlyAt >= NEXT_BACK_MS) {
+    const passes =
+      earlyAt == null
+        ? released || (closedAt != null && at - closedAt >= NEXT_BACK_MS)
+        : at - earlyAt >= NEXT_BACK_MS;
+    if (passes) {
       end();
       return false;
     }
     if (!released) {
       // Judged by when it was pressed: a busy JS thread can hear of the opening before a Back pressed ahead of it.
       if (openedAt == null || at < openedAt) earlyAt ??= at;
+      else closedAt ??= at;
       close();
     }
     return true;

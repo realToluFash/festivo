@@ -245,7 +245,7 @@ export function countWords(n: number, one: string, many: string): string {
 }
 
 export function stripLine(s: NextState): string {
-  if (s.online) return `Connected · up to date ${NOW}`;
+  if (s.online) return `Connected · up to date at ${NOW}`;
   const n = s.kept.length;
   return n === 0
     ? `No connection · as of ${AS_OF}`
