@@ -30,6 +30,15 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: { id: 'members.restore.limit.title' }
 - assertVisible: { id: 'members.restore.limit.back' }
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- swipe: { start: '50%, 60%', end: '50%, 25%', duration: 600 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'members.restore.limit.ask' }
 - takeScreenshot: scrolled-end
 - assertVisible: { id: 'members.restore.limit.ask' }
 - assertVisible: { id: 'members.restore.limit.back' }
