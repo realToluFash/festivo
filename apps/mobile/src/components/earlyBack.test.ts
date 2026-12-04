@@ -239,6 +239,10 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
     );
   });
 
+  it('has its leaving window pass a Back to the screen natively, as JS may have let go of it (sc-104924)', () => {
+    expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath={!open} />');
+  });
+
   it('gets the Back a window under the picker is given', () => {
     expect(source('SummaryOverlays.tsx')).toMatch(
       /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onClose\(\);/,

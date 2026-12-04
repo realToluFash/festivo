@@ -385,6 +385,9 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
   it('notices a Modal without it', () => {
     expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
     expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
+    expect(
+      escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack backBeneath={!open} />\n</Modal>'),
+    ).toBe(1);
   });
 });
 
@@ -1713,7 +1716,7 @@ function modalsOpened(text: string): number {
 }
 
 function escapesAsBack(text: string): number {
-  return [...text.matchAll(/(?<![\w.])<EscapeAsBack \/>/gu)].length;
+  return [...text.matchAll(/(?<![\w.])<EscapeAsBack(?: [^<>]*)? \/>/gu)].length;
 }
 
 /** How many Modals take their visible from somewhere other than useModalOpen, or have none. */
