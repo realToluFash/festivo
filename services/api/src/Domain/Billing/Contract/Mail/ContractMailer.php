@@ -11,11 +11,11 @@ use App\Domain\User\Mail\UserMailer;
 use App\Entity\Contract;
 use App\Entity\ContractInvoice;
 use App\Enum\AccountMail;
+use App\Locale\Money;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
-use NumberFormatter;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -65,7 +65,7 @@ final readonly class ContractMailer
             Str\join(Vec\filter_nulls([
                 $this->userMailer->line('contract.fact.term', $locale, ['start' => self::shortDate($contract->getStartsOn(), $locale), 'end' => self::shortDate($contract->getEndsOn(), $locale)]),
                 $this->purchaseOrder($contract, $locale),
-                $this->userMailer->line('contract.fact.price', $locale, ['price' => self::money(ContractPrice::charged($contract->getPrice(), $contract->getDiscountBasisPoints()), $contract->getCurrency(), $locale)]),
+                $this->userMailer->line('contract.fact.price', $locale, ['price' => Money::inLocale(ContractPrice::charged($contract->getPrice(), $contract->getDiscountBasisPoints()), $contract->getCurrency(), $locale)]),
             ]), "\n"),
         ];
 
@@ -91,7 +91,7 @@ final readonly class ContractMailer
         $attachment = new MailAttachment(Str\format('%s.pdf', $invoice->getProviderRef()), 'application/pdf', $pdf);
         $contract = $invoice->getContract();
         $locale = self::localeOf($contract);
-        $subjectParameters = ['amount' => self::money($invoice->getOwed(), $invoice->getCurrency(), $locale), 'organisation' => $contract->getOrganisation()->getName(), 'count' => (string) $days];
+        $subjectParameters = ['amount' => Money::inLocale($invoice->getOwed(), $invoice->getCurrency(), $locale), 'organisation' => $contract->getOrganisation()->getName(), 'count' => (string) $days];
         $paragraphs = [
             ...$lines,
             $this->userMailer->line('contract.howToPay', $locale),
@@ -137,13 +137,6 @@ final readonly class ContractMailer
     private static function localeOf(Contract $contract): string
     {
         return SupportedLocales::narrow($contract->getOrganisation()->getLocale());
-    }
-
-    private static function money(int $minor, string $currency, string $locale): string
-    {
-        $formatted = new NumberFormatter(SupportedLocales::dates($locale), NumberFormatter::CURRENCY)->formatCurrency($minor / 100, $currency);
-
-        return false === $formatted ? Str\format('%s %.2f', $currency, $minor / 100) : $formatted;
     }
 
     private static function shortDate(DateTimeImmutable $day, string $locale): string

@@ -34,6 +34,7 @@ import {
 } from 'react';
 import {
   DELIVERY_STATE_KEY,
+  hostsLine,
   MESSAGE_MAXIMUM,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
@@ -41,7 +42,9 @@ import {
   bounceKey,
   byGuest,
   closedOf,
+  dayLineWords,
   listFormat,
+  messageDayAt,
   messageSegments,
   messageWire,
   notSentKey,
@@ -51,6 +54,7 @@ import {
   formatEventDate,
   formatEventMoment,
   numberFormat,
+  opensDay,
   receiptGroupOf,
   receiptGroups,
   serverClock,
@@ -91,13 +95,16 @@ import {
   conversationsOf,
   fieldOfPath,
   firstRefused,
+  invitationTo,
   listSection,
   matching,
   newestFirst,
+  noteTooLong,
   refusalsOf,
   unsent,
   writesToNotReplied,
 } from './messagesArea.ts';
+import { opensMessage } from './makeLiveOffer.ts';
 import {
   type Counted,
   type Groups,
@@ -133,6 +140,8 @@ import { Countdown, secondsLeft, useNow } from './MessagesCountdown.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
+import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import './messages.css';
 
 const CHIPS_SHOWN = 6;
@@ -148,15 +157,21 @@ type Draft = {
   channels?: GuestMessageChannel[];
   /** Back in the box after Cancel in its ten seconds, with nothing sent. */
   cancelled?: boolean;
+  /** Soirely's invitation, `body` being the hosts' note (sc-3971). */
+  invite?: boolean;
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
-type Sent = Omit<Draft, 'openTo' | 'cancelled'> & { id: string };
+type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
+  id: string;
+  /** On an invitation, the guest whose words the composer showed, kept for its card in the ten seconds. */
+  greets?: string | null;
+};
 
 type Pane =
   | { kind: 'idle' }
   | ({ kind: 'compose' } & Draft)
-  | { kind: 'message'; id: string }
+  | { kind: 'message'; id: string; greets?: string | null }
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow };
 
@@ -187,11 +202,28 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const addresses = canOn(event, 'guests.manage');
   const { state: arriving } = useLocation();
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
-  const [pane, setPane] = useState<Pane>(() =>
-    writesToNotReplied(arriving) && manage && closed == null
+  const [pane, setPane] = useState<Pane>(() => {
+    const opens = opensMessage(arriving);
+
+    if (opens != null) return { kind: 'message', id: opens };
+    if (!manage || closed != null) return { kind: 'idle' };
+
+    const inviting = invitationTo(arriving);
+
+    if (inviting != null)
+      return {
+        kind: 'compose',
+        who: inviting,
+        openTo: false,
+        body: '',
+        follows: null,
+        invite: true,
+      };
+
+    return writesToNotReplied(arriving)
       ? { kind: 'compose', who: NOT_REPLIED, openTo: false, body: '', follows: null }
-      : { kind: 'idle' },
-  );
+      : { kind: 'idle' };
+  });
   const [draftTo, setDraftTo] = useState<Who>({ kind: 'all' });
   const [draftBook, setDraftBook] = useState<AudienceBook>(NO_BOOK);
   const [ask, setAsk] = useState(0);
@@ -339,6 +371,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const draft =
     pane.kind === 'compose' && pane.follows == null && !automatic
       ? {
+          title: pane.invite ? t('eventMessages.invite.title') : t('eventMessages.newMessage'),
           line: `${
             draftTo.kind === 'conditions'
               ? t('eventMessages.toAudience', {
@@ -441,6 +474,20 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 }}
                 onAgain={again}
               />
+            ) : pane.kind === 'compose' && pane.invite === true ? (
+              <InviteCompose
+                key="invite"
+                desk={desk}
+                first={pane}
+                onWho={setDraftTo}
+                onSent={(draft) => {
+                  sent.current = draft;
+                  say(t('eventMessages.sendingIn', { count: 10 }));
+                  setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
+                  again();
+                  focus('cancel');
+                }}
+              />
             ) : pane.kind === 'compose' ? (
               <ComposePane
                 key="compose"
@@ -477,6 +524,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                     ?.messages.map((one) => one.id) ?? [pane.id]
                 }
                 ask={ask}
+                greets={pane.greets ?? null}
                 onWho={(id) => {
                   setPane({ kind: 'reached', id, of: pane.id });
                   focus('heading');
@@ -493,6 +541,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                     channels: draft?.channels ?? message.channels,
                     follows: draft?.follows ?? null,
                     cancelled: true,
+                    invite: draft?.invite ?? message.kind === 'invitation',
                   });
                   again();
                   focus('body');
@@ -623,9 +672,11 @@ function audienceWords(
 }
 
 function titleOf(
-  message: Pick<GuestMessageSummary, 'subject' | 'firstLine'>,
+  message: Pick<GuestMessageSummary, 'subject' | 'firstLine' | 'kind'>,
   t: TFunction,
 ): string {
+  if (message.kind === 'invitation') return t('eventMessages.invite.title');
+
   return message.subject?.trim()
     ? guestMessageTitle(message)
     : shortTitle(plainWords(t, message.firstLine));
@@ -699,7 +750,7 @@ function RowTag({ tag }: { tag: EndedTag }) {
 }
 
 /** The new message being written, at the top of the list and lit, as the demo has it until it is sent. */
-type DraftRow = { line: string; when: string };
+type DraftRow = { title: string; line: string; when: string };
 
 function Rows({
   eventId,
@@ -829,8 +880,6 @@ function Rows({
     );
   };
 
-  const title = t('eventMessages.newMessage');
-
   return (
     <>
       {draft != null && (
@@ -839,14 +888,14 @@ function Rows({
             <button
               type="button"
               className="mg-row is-on"
-              aria-label={[title, draft.line, draft.when].join(', ')}
+              aria-label={[draft.title, draft.line, draft.when].join(', ')}
               aria-current="true"
               onClick={onDraft}
             >
               <GroupMark />
               <span className="desk-row-words">
                 <span className="desk-row-title">
-                  <span className="desk-row-name">{title}</span>
+                  <span className="desk-row-name">{draft.title}</span>
                 </span>
                 <span className="desk-row-line">{draft.line}</span>
               </span>
@@ -1287,10 +1336,10 @@ function ComposePane({
             wire={message}
             channels={channels}
             now={now}
-            onGone={(person) => {
-              setGone((was) => [...was, person.id]);
-              if (people.every((one) => one.id === person.id)) {
-                setNobodyLeft({ name: person.name, who });
+            onGone={(id, asked) => {
+              setGone((was) => [...was, id]);
+              if (people.every((one) => one.id === id)) {
+                setNobodyLeft({ name: asked, who });
                 preview(false);
               }
             }}
@@ -1581,6 +1630,406 @@ function ComposePane({
   );
 }
 
+/** Send invitations and Send invitation open New message on the invitation (sc-3971, Messaging-B-Web-Invite): To and Let them know by, Email and SMS only, at the head, Soirely's words for the first guest, the check as a card, and the hosts' note at the foot. */
+function InviteCompose({
+  desk,
+  first,
+  onWho,
+  onSent,
+}: {
+  desk: Desk;
+  first: Draft;
+  onWho: (who: Who) => void;
+  onSent: (sent: Sent) => void;
+}) {
+  const { t } = useTranslation();
+  const readOnly = useReadOnlyRefusal('message', () => desk.focus('send'));
+  const [who, setWho] = useState<Who>(first.who);
+  useEffect(() => onWho(who), [who, onWho]);
+  const [note, setNote] = useState(first.body);
+  const [noteWrong, setNoteWrong] = useState<string | null>(null);
+  const [pressed, setPressed] = useState(false);
+  const [again, setAgain] = useState(false);
+  const [toOpen, setToOpen] = useState(first.openTo);
+  const [choosing, setChoosing] = useState(false);
+  const [whoWrong, setWhoWrong] = useState<string | null>(null);
+  const [refused, setRefused] = useState<string | null>(null);
+  const [step, setStep] = useState<InviteStep | null>(null);
+  const [channels, setChannels] = useState<GuestMessageChannel[]>(
+    (first.channels ?? INVITE_CHANNELS).filter((one) => INVITE_CHANNELS.includes(one)),
+  );
+  const [cancelled, setCancelled] = useState(first.cancelled === true);
+  const [previewing, setPreviewing] = useState(false);
+  const [book, setBook] = useState<AudienceBook>(NO_BOOK);
+  const checked = useRef(0);
+  const chip = useRef<HTMLButtonElement>(null);
+  const ids = useId();
+  const guests = desk.guests;
+  const off = desk.whyOff != null;
+  const now = useServerNow();
+  const counted = useAudienceMatch(
+    desk.event.id,
+    who.kind === 'conditions' ? who.conditions : null,
+  );
+  const groups = groupsOf(book, counted.match?.conditions ?? []);
+  const tooLong = t('eventMessages.invite.noteTooLong', { count: MESSAGE_MAXIMUM });
+
+  useEffect(() => {
+    let current = true;
+
+    api.audienceBook(desk.event.id).then(
+      (found) => current && setBook(found),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [desk.event.id]);
+
+  const chosen = who.kind === 'chosen' ? who.ids : [];
+  const matched = (counted.match?.guests ?? []).map((guest) => guest.id);
+  const people = (guests ?? [])
+    .filter(
+      (guest) =>
+        who.kind === 'all' || (who.kind === 'conditions' ? matched : chosen).includes(guest.id),
+    )
+    .sort((a, b) => a.name.localeCompare(b.name, currentLocale()));
+  const firstGuest = people[0] ?? null;
+  const previewOff = people.length === 0 ? t('eventMessages.nobodyToPreview') : null;
+
+  function fromApi(error: unknown): void {
+    if (readOnly.refuse(error)) {
+      setStep(null);
+      return;
+    }
+
+    const unreachable = unreachableOf(error);
+
+    if (unreachable != null) {
+      setStep({ kind: 'refused', refusal: unreachable, seeAll: false });
+      desk.focus('check');
+      return;
+    }
+
+    const audience = audienceRefusalOf(error);
+
+    if (audience != null) {
+      setStep(null);
+      setRefused(refusalLine(audience, t));
+      desk.focus('refused');
+      return;
+    }
+    if (error instanceof ApiError && error.status === 422) {
+      const said = error.fieldErrors();
+
+      setStep(null);
+      if (said.note != null) {
+        setNoteWrong(said.note);
+        desk.focus('body');
+        return;
+      }
+      if (said.guestIds != null || said.audience != null) {
+        setWhoWrong(said.guestIds ?? said.audience ?? null);
+        desk.focus('to-chip');
+        return;
+      }
+    }
+    setStep(null);
+    setRefused(failureWords(error, t));
+    desk.focus('refused');
+  }
+
+  /** Only the last count asked for is shown, so a slow one never puts older ticks or an older choice back. */
+  function count(ticked: GuestMessageChannel[], sendAgain: boolean, shown?: () => void): void {
+    const ask = ++checked.current;
+
+    api
+      .guestMessageCheck(desk.event.id, {
+        ...audienceOf(who),
+        channels: ticked,
+        kind: 'invitation',
+        again: sendAgain,
+      })
+      .then((check) => {
+        if (ask !== checked.current) return;
+
+        setStep({ kind: 'check', check, seeAll: null });
+        shown?.();
+      })
+      .catch((error: unknown) => ask === checked.current && fromApi(error));
+  }
+
+  function send(): void {
+    if (off) return;
+
+    const why = audienceRefusal(
+      who,
+      deletedGroups(who, groups),
+      counted.counting ? null : (counted.match?.count ?? null),
+    );
+
+    setPressed(true);
+    if (who.kind === 'chosen' && who.ids.length === 0) {
+      setWhoWrong(t('eventMessages.chooseOne'));
+      desk.focus('to-chip');
+      return;
+    }
+    setRefused(why == null ? null : refusalLine(why, t));
+    if (why != null) {
+      desk.focus('refused');
+      return;
+    }
+    if (noteTooLong(note)) {
+      setNoteWrong(tooLong);
+      desk.focus('body');
+      return;
+    }
+    setNoteWrong(null);
+    setCancelled(false);
+    setStep({ kind: 'checking' });
+    desk.focus('check');
+    count(channels, again, () => desk.focus('check'));
+  }
+
+  function go(check: GuestMessageCheck): void {
+    setStep({ kind: 'sending', check });
+    api
+      .sendGuestMessage(desk.event.id, {
+        ...audienceOf(who),
+        message: '',
+        note: note.trim() === '' ? null : note,
+        channels,
+        goes: 'countdown',
+        kind: 'invitation',
+        again,
+      })
+      .then((sent) =>
+        onSent({
+          id: sent.id,
+          who,
+          body: note,
+          channels,
+          follows: null,
+          invite: true,
+          greets: firstGuest?.id ?? null,
+        }),
+      )
+      .catch(fromApi);
+  }
+
+  function tick(next: GuestMessageChannel[]): void {
+    setChannels(next);
+    if (step?.kind === 'check' || step?.kind === 'refused') count(next, again);
+    if (step?.kind === 'checking') count(next, again, () => desk.focus('check'));
+  }
+
+  function back(): void {
+    checked.current++;
+    setStep(null);
+    desk.focus('send');
+  }
+
+  function preview(on: boolean): void {
+    setPreviewing(on);
+    desk.focus(on ? 'preview-heading' : 'preview');
+  }
+
+  if (previewing)
+    return (
+      <div className="mg-in is-compose">
+        <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
+        <div className="mg-compose-body is-top">
+          <MessagePreview
+            event={desk.event}
+            people={people}
+            subject=""
+            wire=""
+            channels={channels}
+            now={now}
+            invitation={{ note }}
+            onGone={() => undefined}
+          />
+        </div>
+        <div className="mg-preview-bar">
+          <button type="button" className="desk-text" onClick={() => preview(false)}>
+            <Glyph name="pen" size={17} weight={2.2} />
+            {t('eventMessages.edit')}
+          </button>
+          <button
+            type="button"
+            className="desk-text"
+            aria-pressed="true"
+            data-focus="preview-on"
+            onClick={() => preview(false)}
+          >
+            <Glyph name="eye" size={17} weight={2.2} />
+            {t('eventMessages.previewOn')}
+          </button>
+          <span className="today-grow" />
+          <button
+            type="button"
+            className="mg-send"
+            aria-label={t('eventMessages.send')}
+            onClick={() => {
+              setPreviewing(false);
+              send();
+            }}
+          >
+            <Glyph name="send" size={20} weight={2.4} />
+          </button>
+        </div>
+      </div>
+    );
+
+  const chipWords =
+    who.kind === 'conditions'
+      ? conditionsChip(who, book.audiences, counted, t)
+      : who.kind === 'all'
+        ? allGuestsChip(t, desk.guestsFailed ? null : guests)
+        : chosen.length === 0
+          ? t('eventMessages.chooseGuests')
+          : chosen.length === 1
+            ? (guests?.find((one) => one.id === chosen[0])?.name ?? t('eventMessages.chooseGuests'))
+            : `${t('eventMessages.chooseGuests')} · ${numberFormat(currentLocale()).format(chosen.length)}`;
+
+  return (
+    <div className="mg-in is-compose">
+      <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
+      <header className="mg-to-head">
+        <div className="mg-to-row">
+          <span className="mg-to-label">{t('eventMessages.to')}</span>
+          <div className="mg-to-at">
+            <button
+              ref={chip}
+              type="button"
+              className={whoWrong == null ? 'mg-to-chip' : 'mg-to-chip is-wrong'}
+              aria-haspopup="dialog"
+              aria-expanded={toOpen}
+              aria-describedby={whoWrong == null ? desk.whyOff : `${ids}-who`}
+              data-focus="to-chip"
+              onClick={() => {
+                setChoosing(false);
+                setToOpen((open) => !open);
+              }}
+              {...offButton(off)}
+            >
+              {chipWords}
+              <Glyph name="chevdown" size={14} weight={2.6} />
+            </button>
+            {toOpen && (
+              <ToPopover
+                who={who}
+                guests={guests}
+                addresses={desk.addresses}
+                chip={chip}
+                choosingFirst={choosing}
+                eventId={desk.event.id}
+                book={book}
+                setBook={setBook}
+                counted={counted}
+                groups={groups}
+                say={desk.say}
+                invite
+                onPick={(next) => {
+                  setWho(next);
+                  setRefused(null);
+                  setWhoWrong(null);
+                }}
+                onClose={(toChip) => {
+                  setToOpen(false);
+                  if (toChip) desk.focus('to-chip');
+                }}
+                onNobody={() => {
+                  setToOpen(false);
+                  setWhoWrong(t('eventMessages.chooseOne'));
+                  desk.focus('to-chip');
+                }}
+              />
+            )}
+          </div>
+        </div>
+        {chosen.length > 1 && (
+          <ChosenChips
+            ids={chosen}
+            guests={guests}
+            onPick={(next) => setWho({ kind: 'chosen', ids: next })}
+            onMore={() => {
+              setChoosing(true);
+              setToOpen(true);
+            }}
+          />
+        )}
+        {whoWrong != null && (
+          <p id={`${ids}-who`} className="desk-error mg-field-error">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {whoWrong}
+          </p>
+        )}
+        <LetThemKnowBy
+          channels={channels}
+          onChange={tick}
+          disabled={off || step?.kind === 'sending'}
+          offered={INVITE_CHANNELS}
+          labelled
+        />
+      </header>
+      <div className="mg-compose-body">
+        <InviteInset eventId={desk.event.id} guest={firstGuest} />
+        {step == null && cancelled && (
+          <p className="mg-status" role="status">
+            <Glyph name="info" size={15} weight={2.2} />
+            {t('eventMessages.invite.cancelled')}
+          </p>
+        )}
+        {step != null && (
+          <InviteCard
+            step={step}
+            again={again}
+            channels={channels}
+            timeZone={desk.event.timeZone}
+            untold={(one) => untoldWords(one, t)}
+            onAgain={(next) => {
+              setAgain(next);
+              count(channels, next);
+            }}
+            onSeeAll={(open) => {
+              if (step.kind === 'check') setStep({ ...step, seeAll: open });
+              if (step.kind === 'refused') setStep({ ...step, seeAll: open != null });
+              desk.focus(
+                open == null
+                  ? `see-all-${step.kind === 'check' ? (step.seeAll ?? 'already') : 'cant'}`
+                  : 'see-all',
+              );
+            }}
+            onChannels={tick}
+            onGo={go}
+            onChange={back}
+          />
+        )}
+      </div>
+      <NoteBox
+        note={note}
+        wrong={noteWrong}
+        held={step != null}
+        off={desk.whyOff}
+        refused={refused}
+        previewOff={guests == null ? null : previewOff}
+        onNote={(typed) => {
+          setNote(typed);
+          if (noteWrong != null && !noteTooLong(typed)) setNoteWrong(null);
+        }}
+        onBlur={() => {
+          if (pressed && step == null) setNoteWrong(noteTooLong(note) ? tooLong : null);
+        }}
+        onSend={send}
+        onPreview={() => preview(true)}
+      />
+      {readOnly.dialog}
+    </div>
+  );
+}
+
 /** What SMS and WhatsApp reach for the audience as it stands, asked again a moment after it or the ticks change; nothing unless one is ticked on a first message with someone in To. */
 const COUNT_WAIT_MS = 300;
 
@@ -1650,8 +2099,12 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
 }
 
 /** "Email and SMS", the ways a message went; nothing when nothing was ticked. */
-function channelsWords(channels: readonly GuestMessageChannel[], t: TFunction): string[] {
-  const words = channels.map((channel) => t(`eventMessages.${CHANNEL_KEY[channel]}`));
+function channelsWords(
+  channels: readonly GuestMessageChannel[],
+  t: TFunction,
+  keys: Record<GuestMessageChannel, string> = CHANNEL_KEY,
+): string[] {
+  const words = channels.map((channel) => t(`eventMessages.${keys[channel]}`));
 
   return words.length === 0
     ? []
@@ -1916,6 +2369,7 @@ function ToPopover({
   onPick,
   onClose,
   onNobody,
+  invite = false,
 }: {
   who: Who;
   guests: PickableGuest[] | null;
@@ -1931,8 +2385,11 @@ function ToPopover({
   onPick: (who: Who) => void;
   onClose: (toChip: boolean) => void;
   onNobody: () => void;
+  /** On an invitation, Not yet invited is a quick pick after All guests (sc-3971). */
+  invite?: boolean;
 }) {
   const { t } = useTranslation();
+  const notInvited = useAudienceMatch(eventId, invite ? NOT_INVITED : null);
   const [choosing, setChoosing] = useState(
     choosingFirst || (who.kind === 'chosen' && who.ids.length === 0),
   );
@@ -2053,6 +2510,21 @@ function ToPopover({
               <span className="mg-radio-count">{number.format(guests.length)}</span>
             )}
           </label>
+          {invite && (
+            <label className="mg-radio-row">
+              <input
+                type="radio"
+                name={name}
+                className="desk-radio"
+                checked={pick === 'notInvited'}
+                onChange={() => conditions(NOT_INVITED, 'notInvited')}
+              />
+              <span className="today-grow">{t('eventMessages.notYetInvited')}</span>
+              {notInvited.match != null && (
+                <span className="mg-radio-count">{number.format(notInvited.match.count)}</span>
+              )}
+            </label>
+          )}
           {QUICKS.map((quick) => {
             const count = quickCounts[quick].match?.count;
 
@@ -2124,6 +2596,8 @@ function ToPopover({
     </div>
   );
 }
+
+const NOT_INVITED: GuestCondition[] = [{ type: 'notInvited' }];
 
 const QUICK_CONDITIONS: Record<Quick, GuestCondition[]> = {
   coming: [{ type: 'coming' }],
@@ -2400,6 +2874,51 @@ function useMessage(
   return message;
 }
 
+/** A conversation's messages, each as it loads, in the order given. */
+function useMessages(
+  eventId: string,
+  ids: readonly string[],
+  ask: number,
+): (GuestMessageDetails | null | 'failed')[] {
+  const [loaded, setLoaded] = useState<Readonly<Record<string, GuestMessageDetails | 'failed'>>>(
+    {},
+  );
+  const key = ids.join(' ');
+
+  useEffect(() => {
+    let current = true;
+
+    for (const id of key.split(' ')) {
+      api.guestMessage(eventId, id).then(
+        (found) => current && setLoaded((was) => ({ ...was, [id]: found })),
+        () =>
+          current &&
+          setLoaded((was) =>
+            was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
+          ),
+      );
+    }
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, key, ask]);
+
+  return ids.map((id) => loaded[id] ?? null);
+}
+
+/** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone. */
+function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
+  const { t } = useTranslation();
+  const now = useServerNow();
+
+  return (
+    <li className="mg-day">
+      <span>{dayLineWords(at, now, currentLocale(), timeZone) ?? t('eventMessages.dayToday')}</span>
+    </li>
+  );
+}
+
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
   return { reached: message.reached, of: byGuest(message.deliveries).length };
 }
@@ -2408,6 +2927,7 @@ function MessagePane({
   desk,
   ids,
   ask,
+  greets,
   onWho,
   onCancelled,
   onFollow,
@@ -2415,15 +2935,16 @@ function MessagePane({
   desk: Desk;
   ids: readonly string[];
   ask: number;
+  greets: string | null;
   onWho: (id: string) => void;
   onCancelled: (message: GuestMessageDetails) => void;
   onFollow: (who: Who, body: string, count: number) => void;
 }) {
   const { t } = useTranslation();
-  const [firstId = '', ...rest] = ids;
   const [over, setOver] = useState(0);
-  const message = useMessage(desk.event.id, firstId, ask + over);
-  const counting = useMessage(desk.event.id, ids.at(-1) ?? '', ask + over);
+  const loaded = useMessages(desk.event.id, ids, ask + over);
+  const [message = null, ...rest] = loaded;
+  const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -2447,7 +2968,15 @@ function MessagePane({
   useEffect(() => {
     if (last == null) return;
     if (was.current === 'countdown' && last.state === 'sent')
-      desk.say(t('eventMessages.queued', { count: byGuest(last.deliveries).length }));
+      desk.say(
+        last.kind === 'invitation'
+          ? t('eventMessages.invite.queued', {
+              count: byGuest(last.deliveries).filter((guest) =>
+                guest.some((one) => one.state !== 'not_sent'),
+              ).length,
+            })
+          : t('eventMessages.queued', { count: byGuest(last.deliveries).length }),
+      );
     was.current = last.state;
   }, [last, desk, t]);
 
@@ -2502,6 +3031,12 @@ function MessagePane({
 
   const title = titleOf(message, t);
   const people = message.people ?? reachedOf(message).of;
+  const shown = [message, ...rest.filter((one) => one != null && one !== 'failed')];
+  const opens = opensDay(shown, desk.event.timeZone);
+  const dayRule = (one: GuestMessageDetails) =>
+    opens[shown.indexOf(one)] === true ? (
+      <DayRule at={messageDayAt(one)} timeZone={desk.event.timeZone} />
+    ) : null;
 
   return (
     <div className="mg-in">
@@ -2515,24 +3050,37 @@ function MessagePane({
         </div>
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
-        <Said
-          message={message}
-          countdown={counted === message.id ? countdown : null}
-          held={held}
-          onWho={() => onWho(message.id)}
-        />
-        {rest.map((id) => (
-          <FollowUp
-            key={id}
+        {dayRule(message)}
+        {message.kind === 'invitation' ? (
+          <InvitationSaid
+            message={message}
             eventId={desk.event.id}
-            id={id}
-            ask={ask + over}
-            count={people}
-            countdown={counted === id ? countdown : null}
-            held={held}
-            onWho={() => onWho(id)}
+            hosts={desk.event.hosts}
+            greets={greets}
+            countdown={counted === message.id ? countdown : null}
+            onWho={() => onWho(message.id)}
           />
-        ))}
+        ) : (
+          <Said
+            message={message}
+            countdown={counted === message.id ? countdown : null}
+            held={held}
+            onWho={() => onWho(message.id)}
+          />
+        )}
+        {rest.map((one) =>
+          one == null || one === 'failed' ? null : (
+            <FollowUp
+              key={one.id}
+              message={one}
+              count={people}
+              dayRule={dayRule(one)}
+              countdown={counted === one.id ? countdown : null}
+              held={held}
+              onWho={() => onWho(one.id)}
+            />
+          ),
+        )}
       </ol>
       {editing != null && message.id === editing.id && (
         <EditBox
@@ -2570,23 +3118,26 @@ function MessagePane({
   );
 }
 
-/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; a Scheduled one counts who matches now ("To all guests · 96 · Scheduled"), and one that never went says only where it stands (sc-117928, sc-3963). */
+/** "To all guests · 96 · on their page · told by Email": who it went to, how many, and how they were told; one that has not gone says only where it stands, with no count, even where the API counts who matches now (sc-117928). */
 function headWords(message: GuestMessageDetails, t: TFunction): string {
   const to = audienceWords(message, t);
   const status = statusWord(message.state, t);
 
-  if (status != null && message.people != null)
-    return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${status}`;
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
-  const [channels] = channelsWords(message.channels, t);
+  const count = numberFormat(currentLocale()).format(message.people);
+
+  if (message.kind === 'invitation' && message.goes === 'now')
+    return [to, count, ...channelsWords(message.channels, t)].join(' · ');
+
+  const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
       ? t('eventMessages.headOnTheirPage')
       : t('eventMessages.headToldBy', { channels });
 
-  return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${page}`;
+  return `${to} · ${count} · ${page}`;
 }
 
 function statusWord(state: GuestMessageState, t: TFunction): string | null {
@@ -2604,34 +3155,127 @@ function statusWord(state: GuestMessageState, t: TFunction): string | null {
 
 /** A follow-up in its conversation, under the line saying who it went to (Messaging-B-Web, MessagesStream). */
 function FollowUp({
-  eventId,
-  id,
-  ask,
+  message,
   count,
+  dayRule,
   countdown,
   held,
   onWho,
 }: {
-  eventId: string;
-  id: string;
-  ask: number;
+  message: GuestMessageDetails;
   count: number;
+  dayRule: ReactNode;
   countdown: ReactNode;
   held: Held;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const message = useMessage(eventId, id, ask);
-
-  if (message == null || message === 'failed') return null;
 
   return (
     <>
+      {dayRule}
       <li className="mg-system">
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
       <Said message={message} countdown={countdown} held={held} onWho={onWho} />
+    </>
+  );
+}
+
+/** Soirely's invitation in its conversation (Messaging-B-Web, `invited`, `inviteCountdown`, `inviteSent`): Make live's send under the line saying so, with no bubble; the composer's with the hosts' note as their own bubble, none when it had no note; then who it reached and who is now Invited. */
+function InvitationSaid({
+  message,
+  eventId,
+  hosts,
+  greets,
+  countdown,
+  onWho,
+}: {
+  message: GuestMessageDetails;
+  eventId: string;
+  hosts: readonly string[];
+  greets: string | null;
+  countdown: ReactNode;
+  onWho: () => void;
+}) {
+  const { t } = useTranslation();
+  const { reached, of } = reachedOf(message);
+  const fromMakeLive = message.goes === 'now';
+  const note = message.message.trim();
+  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt)}`;
+  const guestId =
+    message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
+    message.guestIds[0] ??
+    greets;
+  const counting = message.state === 'countdown';
+
+  return (
+    <>
+      {fromMakeLive && (
+        <li className="mg-system">
+          <Glyph name="events" size={15} weight={2.1} />
+          <p>{t('eventMessages.invite.sentWhenLive', { name: message.sentBy })}</p>
+        </li>
+      )}
+      <InvitationCard eventId={eventId} guestId={guestId} />
+      <li className="mg-said is-host">
+        {note !== '' && (
+          <div className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}>
+            <p className="mg-subject-line">
+              {t('eventMessages.invite.noteFrom', { hosts: hostsLine(hosts, currentLocale()) })}
+            </p>
+            <p>
+              <MessageWords wire={message.message} />
+            </p>
+          </div>
+        )}
+        {note !== '' && (
+          <p className="mg-meta is-end">
+            {counting ? (
+              <span className="mg-bit">{whenWords(message.sentAt)}</span>
+            ) : (
+              <>
+                <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+                <span aria-hidden="true">·</span>
+                <span className="mg-bit">{sentAt}</span>
+              </>
+            )}
+          </p>
+        )}
+        {countdown}
+        {!counting &&
+          (message.sending ? (
+            <div className="mg-receipt">
+              <p className="mg-sending">
+                <span className="mg-spin" aria-hidden="true" />
+                {t('eventMessages.sending')} ·{' '}
+                {t('eventMessages.reached', { count: reached, total: of })}
+              </p>
+              <button type="button" className="desk-text mg-who" onClick={onWho}>
+                {t('eventMessages.whoItReached')}
+                <Glyph name="chevron" size={15} weight={2.4} />
+              </button>
+            </div>
+          ) : (
+            <div className="mg-receipt">
+              <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+              <p className="mg-receipt-words">
+                {t('eventMessages.reached', { count: reached, total: of })}
+              </p>
+              <button type="button" className="desk-text mg-who" onClick={onWho}>
+                {t('eventMessages.whoItReached')}
+                <Glyph name="chevron" size={15} weight={2.4} />
+              </button>
+            </div>
+          ))}
+      </li>
+      {!counting && !message.sending && (
+        <li className="mg-system">
+          <Glyph name="tick" size={15} weight={2.1} />
+          <p>{t('eventMessages.invite.nowInvited', { count: reached })}</p>
+        </li>
+      )}
     </>
   );
 }
@@ -2788,6 +3432,7 @@ function ReachBar({
 }
 
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+const HEAD_CHANNEL_KEY = { ...CHANNEL_KEY, email: 'headEmail' } as const;
 
 type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
 

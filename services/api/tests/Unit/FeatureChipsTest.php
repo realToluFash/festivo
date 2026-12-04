@@ -139,6 +139,21 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aNameWhoseMarginBesideTheWallTablesNamesRunPastSitsBeyondTheFurthestOfThemOnTheNearestSide(): void
+    {
+        $labels = Vec\map(Vec\range(0, 16), static fn (int $i): Box => new Box(2.0, $i * 24.0, 620.0, $i * 24.0 + 16.0));
+
+        [$chip] = $this->place([$this->feature(RoomFeatureKind::Bar, 500, 212, 40, 3)], $labels);
+
+        self::assertSame('margin', $chip->where);
+        self::assertTrue($chip->fits);
+        self::assertFalse($chip->full);
+        self::assertGreaterThanOrEqual(620.0, $chip->box()->x0, 'beyond the names past the right wall');
+        $this->assertLineClear($chip, $labels);
+        self::assertEquals(new Point(500.0, 212.0), Iter\last($chip->leader ?? []), 'ends on the feature');
+    }
+
+    #[Test]
     public function aFeatureWhollyUnderATablesNameHasItsDotJustBesideItWithALineClearOfEveryName(): void
     {
         $labels = $this->wallOfLabels();
@@ -269,10 +284,68 @@ final class FeatureChipsTest extends TestCase
         self::assertEqualsWithDelta(113.0, $chips[0]->segments()[1]->from->x, 0.01, '3 pt beyond it');
         foreach ($chips[0]->route() as $line) {
             foreach ($chips[1]->route() as $other) {
-                self::assertFalse($line->meets($other), 'two lines cross');
+                self::assertFalse($line->near($other, MarginLine::APART), 'two lines cross or touch');
             }
         }
         self::assertSame(0.0, FeatureChips::overrun($chips, $sheet));
+    }
+
+    #[Test]
+    public function aDotItsBrokenLineCouldReachOnlyWithUnder3PtPastTheBreakMovesToTheNextPointAndTheLineRunsAtLeast3PtToIt(): void
+    {
+        $labels = [...$this->wallOfLabels(), new Box(100.0, 211.0, 110.0, 213.0), new Box(490.0, 211.0, 500.0, 213.0)];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 114, 212, 2, 2, FeatureShape::Oval);
+
+        [$chip] = $this->place([$pillar], $labels);
+        $runs = $chip->runs();
+        $dot = Iter\last($chip->leader ?? []) ?? self::fail('no line');
+        $last = Iter\last($runs) ?? self::fail('no line');
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($dot->is(new Point(114.0, 212.0)), 'the middle, 1 pt past the break, gives way');
+        self::assertTrue(Iter\last($last)?->is($dot) ?? false, 'the line reaches its dot');
+        self::assertGreaterThan(1, Iter\count($runs), 'the line still breaks at the name it passes');
+        $length = Math\sum_floats(Vec\map(Segment::path($last), static fn (Segment $one): float => Math\abs($one->to->x - $one->from->x) + Math\abs($one->to->y - $one->from->y)));
+        self::assertGreaterThanOrEqual(3.0, $length, 'at least 3 pt from its last break to the dot');
+    }
+
+    #[Test]
+    public function aClosedInLineBreaksOnlyWhereItCrossesANameAndStillReachesADotJustBesideAnother(): void
+    {
+        $crossed = new Box(90.0, 100.0, 110.0, 118.0);
+        $chip = new Chip(RoomFeatureKind::Pillar, ['Pillar'], -30.0, 50.0, 44.0, 16.0, 'margin', [new Point(-8.0, 50.0), new Point(100.0, 50.0), new Point(100.0, 118.5), new Point(200.0, 118.5)], false, false, [$crossed]);
+
+        $runs = $chip->runs();
+
+        self::assertCount(2, $runs, 'one break, at the name the line crosses');
+        self::assertEquals(new Point(100.0, 99.0), Iter\last($runs[0]), 'stops a point short of the name');
+        self::assertEquals([new Point(100.0, 118.5), new Point(200.0, 118.5)], $runs[1], 'the run beside the name is drawn whole, to the dot');
+    }
+
+    #[Test]
+    public function aPillarClosedInOnlyByOtherFeaturesNamesHasALineThatBreaks3PtShortOfAndBeyondTheNameItPassesAndReachesItsDot(): void
+    {
+        $stages = [
+            $this->feature(RoomFeatureKind::Stage, 300, 180, 50, 22),
+            $this->feature(RoomFeatureKind::Stage, 300, 214, 50, 22),
+            $this->feature(RoomFeatureKind::Stage, 264, 197, 22, 70, rotation: 90),
+            $this->feature(RoomFeatureKind::Stage, 336, 197, 22, 70, rotation: 90),
+        ];
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 197, 4, 4, FeatureShape::Oval);
+
+        $chips = $this->place([...$stages, $pillar]);
+        $chip = $chips[4];
+
+        self::assertSame('margin', $chip->where);
+        self::assertFalse($chip->fits);
+        self::assertNotSame([], $chip->gaps, 'it passes another feature\'s name');
+        foreach ($chip->segments() as $line) {
+            foreach (Vec\take($chips, 4) as $other) {
+                self::assertFalse($line->cuts($other->box()->grown(3.0)), 'the line touches another name\'s words');
+            }
+        }
+        self::assertTrue(Iter\last($chip->segments())?->to->is(Iter\last($chip->leader ?? []) ?? self::fail('no line')) ?? false, 'the line ends in its dot');
+        self::assertTrue($pillar->covers(Iter\last($chip->leader ?? []) ?? self::fail('no line')), 'the dot is on the pillar');
     }
 
     #[Test]
@@ -299,9 +372,9 @@ final class FeatureChipsTest extends TestCase
     {
         $names = [new Box(100.0, -10.0, 110.0, 410.0), new Box(200.0, -10.0, 210.0, 145.0), new Box(200.0, 150.0, 210.0, 250.0), new Box(200.0, 255.0, 210.0, 410.0)];
 
-        $found = new MarginLine([], [], -8.0, [200.0], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 200.0), $names);
+        $found = new MarginLine([], [], new Box(0.0, 0.0, 600.0, 400.0))->past(new Point(300.0, 200.0), $names, [[200.0, -8.0]]);
 
-        [$leader, $passed] = $found[MarginLine::key(200.0)];
+        [$leader, $passed] = $found[0];
         self::assertSame(1, $passed, 'only the name no route goes round');
         self::assertEquals(new Point(-8.0, 200.0), $leader[0]);
         self::assertEquals(new Point(300.0, 200.0), Iter\last($leader));
@@ -386,7 +459,7 @@ final class FeatureChipsTest extends TestCase
                 foreach ($one->segments() as $line) {
                     self::assertFalse($line->cuts($other->box()), 'a line runs through another name');
                     foreach ($other->segments() as $crossing) {
-                        self::assertFalse($line->meets($crossing), 'two lines cross');
+                        self::assertFalse($line->near($crossing, MarginLine::APART), 'two lines cross or touch');
                     }
                 }
             }

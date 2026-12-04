@@ -315,6 +315,25 @@ final class HeadcountTest extends ApiTestCase
     }
 
     #[Test]
+    public function eventsTilesReadNothingOfALiveEventTheMemberHoldsNoRoleOn(): void
+    {
+        $this->answer($this->add('Adaeze', ['Obi']), 'coming');
+        $theirs = $this->eventId;
+        $other = $this->live('Kemi & Seun');
+        $this->eventId = $other;
+        $this->answer($this->add('Kemi Adebayo'), 'coming');
+        $this->markInvited($this->add('Seun Okafor'));
+        $this->eventId = $theirs;
+        $member = $this->member('ada@ire.events', EventRole::CanView);
+
+        self::assertSame([$theirs => ['invited' => 2, 'coming' => 2, 'notReplied' => 0, 'attended' => 0, 'expected' => 2]], $this->listedFigures($member));
+        $said = Json\encode($this->last());
+        foreach ([$other, 'Kemi', 'Seun'] as $leaked) {
+            self::assertStringNotContainsString($leaked, $said);
+        }
+    }
+
+    #[Test]
     public function anotherOrganisationsEventsAreLeftOutOfTheHeadcountsSubscription(): void
     {
         $stranger = $this->account('stranger@else.where');

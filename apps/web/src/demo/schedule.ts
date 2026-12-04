@@ -690,7 +690,8 @@ export interface ScheduleStart {
 }
 
 /** Where Cue links opens (sc-3896). */
-export type CuesStart = 'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed';
+export type CuesStart =
+  'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed' | 'replaceFailed';
 
 /** Where Show on a screen opens (sc-3897). */
 export type ScreensStart =
@@ -976,6 +977,8 @@ const STATES = {
     start({ name: 'Copy refused by the browser: the link selected', cues: 'refused' }),
   cuesLoading: () => start({ name: 'The cue links loading', cues: 'loading' }),
   cuesFailed: () => start({ name: 'The cue links did not load, with Try again', cues: 'failed' }),
+  cuesReplaceFailed: () =>
+    start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
   noOwners: () =>
     start({
       name: 'No item has an owner: no Cue links offered',
@@ -1092,6 +1095,7 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'cuesRefused',
           'cuesLoading',
           'cuesFailed',
+          'cuesReplaceFailed',
           'noOwners',
         ] as const
       ).map(link),

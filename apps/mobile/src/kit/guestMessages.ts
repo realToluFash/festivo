@@ -184,6 +184,11 @@ const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
   whatsapp: 'eventMessages.whatsApp',
 };
 
+const HEAD_CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  ...CHANNEL_WORD,
+  email: 'eventMessages.headEmail',
+};
+
 const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
   scheduled: 'eventMessages.scheduled',
   cancelled: 'eventMessages.cancelledTag',
@@ -207,7 +212,7 @@ export function headLine(
       ? t('eventMessages.headOnTheirPage')
       : t('eventMessages.headToldBy', {
           channels: listFormat(locale, { type: 'conjunction' }).format(
-            message.channels.map((channel) => t(CHANNEL_WORD[channel])),
+            message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
           ),
         });
 

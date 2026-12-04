@@ -53,6 +53,12 @@ import {
   dishesOnOpen,
   dishesUnread,
 } from '../kit/plateDishes.ts';
+import {
+  type QuickWords,
+  quickWordChosen,
+  quickWordsShown,
+  takeQuickWord,
+} from '../kit/quickWords.ts';
 import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
@@ -247,7 +253,7 @@ export function RequestsPart({
                       dish: plateName(t, request.plate.next),
                     })}
                   </Text>
-                  <FlagLines words={flagWords(t, request.plate.flags)} />
+                  <FlagLines words={flagWords(t, request.plate.flags, 'meal')} />
                 </View>
               )}
               <Text size={14} weight="medium" style={styles.secondary}>
@@ -482,6 +488,7 @@ export function AddRequestForm({
   docked,
   form,
   onForm,
+  quick,
 }: {
   read: FloorRead;
   table: FloorTable;
@@ -498,6 +505,8 @@ export function AddRequestForm({
   /** Held by the screen, so a turn between the docked panel and the sheet keeps what was typed. */
   form: RequestForm;
   onForm: (form: RequestForm) => void;
+  /** As of when the form opened, held by the screen beside the draft. */
+  quick: QuickWords;
 }) {
   const { t, i18n } = useTranslation();
   const [wrong, setWrong] = useState<RequestField[]>([]);
@@ -519,6 +528,7 @@ export function AddRequestForm({
   };
   const chosen = plate ? plates?.find((one) => one.seat === form.seat) : undefined;
   const chosenOk = chosen != null && seatWhy(chosen.seat) == null;
+  const quickShown = quickWordsShown(form.kind, quick);
   const head = useRef<TextHandle | null>(null);
   useEffect(() => {
     if (!docked) return;
@@ -704,6 +714,24 @@ export function AddRequestForm({
           testID="floor.requests.words"
         />
       </Field>
+      {quickShown.length > 0 && (
+        <Field label={t('service.floor.requests.quick')}>
+          <View style={styles.choices} testID="floor.requests.quick">
+            {quickShown.map((words, at) => (
+              <Choice
+                key={words}
+                word={words}
+                name={t('service.floor.requests.useQuick', { words })}
+                role="button"
+                on={quickWordChosen(form, words)}
+                phone={phone}
+                onPress={() => set(takeQuickWord(form, words))}
+                testID={`floor.requests.quick.${at}`}
+              />
+            ))}
+          </View>
+        </Field>
+      )}
       <Text size={14} style={styles.secondary} testID="floor.requests.route">
         {routeWords(t, read, table, form, i18n.language)}
       </Text>
@@ -760,7 +788,7 @@ function DishChoices({
 
   return (
     <View style={styles.dishes}>
-      <FlagLines words={flagWords(t, seat.flags)} />
+      <FlagLines words={flagWords(t, seat.flags, 'meal')} />
       {other != null && (
         <Text size={14} style={styles.secondary}>
           {other}
@@ -844,6 +872,8 @@ function FlagLines({ words }: { words: readonly string[] }) {
 
 function Choice({
   word,
+  name,
+  role = 'radio',
   on,
   off = false,
   phone,
@@ -853,6 +883,9 @@ function Choice({
 }: {
   ref?: RefObject<ViewInstance | null> | undefined;
   word: string;
+  /** The screen reader's name, when it says more than the words. */
+  name?: string;
+  role?: 'radio' | 'button';
   on: boolean;
   off?: boolean;
   phone: boolean;
@@ -863,13 +896,16 @@ function Choice({
     <Pressable
       ref={ref}
       onPress={off ? undefined : onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on, disabled: off }}
+      accessibilityRole={role}
+      accessibilityLabel={name}
+      accessibilityState={
+        role === 'radio' ? { checked: on, disabled: off } : { selected: on, disabled: off }
+      }
       style={[styles.choice, phone && styles.phoneHit, on && styles.choiceOn, off && styles.off]}
       testID={testID}
     >
       {on && <Glyph name="tick" size={14} ink={tokens.colorAccentText} />}
-      <Text size={15} weight="semibold" style={off ? styles.secondary : undefined}>
+      <Text size={15} weight="semibold" style={[styles.word, off && styles.secondary]}>
         {word}
       </Text>
     </Pressable>
@@ -921,7 +957,9 @@ const styles = StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
     minHeight: tokens.sizeHit,
+    maxWidth: '100%',
     paddingHorizontal: 16,
+    paddingVertical: tokens.spaceSm,
     borderRadius: tokens.radiusPill,
     borderWidth: 1,
     borderColor: tokens.colorControlBorder,
@@ -930,6 +968,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  word: { flexShrink: 1 },
   choiceOn: {
     borderColor: tokens.colorAccent,
     borderWidth: 2,

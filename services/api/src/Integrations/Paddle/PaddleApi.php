@@ -6,8 +6,11 @@ namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
+use App\Domain\Billing\Contract\Exception\InvoiceUnread;
 use App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface;
 use App\Domain\Billing\Contract\Model\IssuedInvoice;
+use App\Domain\Billing\Contract\Model\ProviderInvoice;
+use App\Domain\Billing\Contract\Model\ProviderInvoiceState;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
@@ -20,6 +23,7 @@ use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Exception;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -38,6 +42,15 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
     /** A tax ID's add or remove, every Paddle call in it together, is waited on this long at most: a second inside the screen's 10, so an answer the screen believes is the one that happened (sc-3940). */
     private const int TAX_ID_SECONDS = 9;
+
+    /** Paddle's largest page of transactions: a larger `per_page` is answered with 30, not refused (List transactions). */
+    private const int TRANSACTIONS_PAGE = 30;
+
+    /** A customer with more than 10,020 invoices, this many pages, is a loop in Paddle's pagination, not a customer. */
+    private const int TRANSACTIONS_PAGES = 334;
+
+    /** An invoice's PDF is waited on this long at most, its answer included: a second inside the 10 the screen gives Download before it closes the tab (sc-3940). */
+    private const int INVOICE_PDF_SECONDS = 9;
 
     public function __construct(
         private HttpClientInterface $http,
@@ -96,18 +109,70 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                 ],
             ]],
         ], refusable: true);
-        $transaction = Type\shape([
-            'id' => Type\string(),
-            'billed_at' => Type\nullable(Type\string()),
-            'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
-        ], true)->coerce($issued);
+        $ref = Type\shape(['id' => Type\string()], true)->coerce($issued)['id'];
 
-        return new IssuedInvoice(
-            $transaction['id'],
-            Type\int()->coerce($transaction['details']['totals']['grand_total']),
-            null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
-            $issued,
-        );
+        try {
+            $transaction = Type\shape([
+                'billed_at' => Type\nullable(Type\string()),
+                'details' => Type\shape(['totals' => Type\shape(['grand_total' => Type\string()], true)], true),
+            ], true)->coerce($issued);
+
+            return new IssuedInvoice(
+                $ref,
+                Type\int()->coerce($transaction['details']['totals']['grand_total']),
+                null === $transaction['billed_at'] ? $this->clock->now() : new DateTimeImmutable($transaction['billed_at']),
+                $issued,
+            );
+        } catch (Exception $unread) {
+            throw new InvoiceUnread($ref, $unread);
+        }
+    }
+
+    /** Paddle's "Cancel an invoice": a billed, manually collected transaction set to `canceled`. */
+    public function cancel(string $invoiceRef): void
+    {
+        $this->call('PATCH', '/transactions/' . \rawurlencode($invoiceRef), ['status' => 'canceled']);
+    }
+
+    /** Paddle's "List transactions" for the customer, page by page; it filters on no `custom_data`, so the contract id is read from each. */
+    public function invoicesOf(BillingAccount $account): array
+    {
+        $customer = $account->getProviderCustomerRef();
+
+        if (null === $customer) {
+            return [];
+        }
+
+        $page = Type\shape([
+            'data' => Type\vec(Type\shape([
+                'id' => Type\string(),
+                'status' => Type\string(),
+                'custom_data' => Type\optional(Type\nullable(Type\dict(Type\array_key(), Type\mixed()))),
+            ], true)),
+            'meta' => Type\optional(Type\shape([
+                'pagination' => Type\optional(Type\shape(['next' => Type\optional(Type\nullable(Type\string())), 'has_more' => Type\optional(Type\bool())], true)),
+            ], true)),
+        ], true);
+        $query = Str\format('customer_id=%s&collection_mode=manual&per_page=%d', \rawurlencode($customer), self::TRANSACTIONS_PAGE);
+        $invoices = [];
+
+        for ($pages = 1; '' !== $query; ++$pages) {
+            if ($pages > self::TRANSACTIONS_PAGES) {
+                throw new RuntimeException('Paddle listed more than ' . self::TRANSACTIONS_PAGES . ' pages of transactions for one customer.');
+            }
+
+            $answer = $page->coerce($this->request('GET', '/transactions?' . $query));
+
+            foreach ($answer['data'] as $transaction) {
+                $contractId = $transaction['custom_data']['contract_id'] ?? null;
+                $invoices[] = new ProviderInvoice($transaction['id'], \is_string($contractId) ? $contractId : null, self::invoiceState($transaction['status']), $transaction['status']);
+            }
+
+            $pagination = $answer['meta']['pagination'] ?? [];
+            $query = true === ($pagination['has_more'] ?? false) ? Str\after($pagination['next'] ?? '', '?') ?? '' : '';
+        }
+
+        return $invoices;
     }
 
     public function list(Contract $contract, IssuedInvoice $issued): void
@@ -316,7 +381,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     public function invoicePdf(string $invoiceRef): string
     {
         return Type\shape(['url' => Type\non_empty_string()], true)->coerce(
-            $this->call('GET', '/transactions/' . \rawurlencode($invoiceRef) . '/invoice'),
+            $this->call('GET', '/transactions/' . \rawurlencode($invoiceRef) . '/invoice', within: self::INVOICE_PDF_SECONDS),
         )['url'];
     }
 
@@ -349,6 +414,17 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         }
 
         return Vec\map($lines, static fn (array $line): int => (int) $line['totals']['total']);
+    }
+
+    /** Paddle's transaction statuses (developer.paddle.com, Transaction entity): only a paid one is past cancelling. */
+    private static function invoiceState(string $status): ProviderInvoiceState
+    {
+        return match ($status) {
+            'draft', 'ready', 'billed', 'past_due' => ProviderInvoiceState::Unpaid,
+            'canceled' => ProviderInvoiceState::Cancelled,
+            'paid', 'completed' => ProviderInvoiceState::Paid,
+            default => ProviderInvoiceState::Unknown,
+        };
     }
 
     private function subscriptionPath(Subscription $subscription): string
@@ -498,10 +574,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
      * @param ?array<string, mixed> $body
      * @param bool                  $refusable a request Paddle may turn down for a reason staff can act on, thrown as InvoiceRefused
      * @param ?DateTimeImmutable    $until     a tax ID's budget: the call gets what is left of it, and none left or no answer in it is TaxIdUnchecked
+     * @param ?float                $within    the seconds the whole call may take, its answer included, where the idle timeout alone would let a trickling answer run on
      */
-    private function call(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null): mixed
+    private function call(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null, ?float $within = null): mixed
     {
-        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable, $until))['data'];
+        return Type\shape(['data' => Type\mixed()], true)->coerce($this->request($method, $path, $body, $refusable, $until, $within))['data'];
     }
 
     /**
@@ -509,7 +586,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
      *
      * @return array<array-key, mixed>
      */
-    private function request(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null): array
+    private function request(string $method, string $path, ?array $body = null, bool $refusable = false, ?DateTimeImmutable $until = null, ?float $within = null): array
     {
         if ('' === $this->apiKey) {
             throw new RuntimeException('PADDLE_API_KEY is not set.');
@@ -517,10 +594,11 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
 
         $options = ['auth_bearer' => $this->apiKey, 'timeout' => 10];
 
-        if (null !== $until) {
-            $left = $this->left($until);
-            $options['timeout'] = $left;
-            $options['max_duration'] = $left;
+        $within = null === $until ? $within : $this->left($until);
+
+        if (null !== $within) {
+            $options['timeout'] = $within;
+            $options['max_duration'] = $within;
         }
 
         if (null !== $body) {

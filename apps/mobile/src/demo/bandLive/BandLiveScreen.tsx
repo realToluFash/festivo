@@ -9,8 +9,8 @@ import { EventMesh } from '../../components/EventMesh.tsx';
 import { Text } from '../../components/Text.tsx';
 import { BandLiveLine } from '../../components/BandLiveLine.tsx';
 import {
-  BellButton,
   OrgButton,
+  SearchAndBell,
   TABS,
   type Tab,
   TabCapsule,
@@ -43,7 +43,6 @@ import {
 } from '../filterSize/filterSizeRules.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
-import { SearchGlass } from '../SearchGlass.tsx';
 import { momentOf, sayIn } from '../today.ts';
 import { LIVE_EVENTS, type LiveEvent, capsuleRoomHeight, liveEventName } from './bandLiveRules.ts';
 
@@ -176,9 +175,8 @@ function Band({
           {measure}
           <OrgButton compact />
           <View style={styles.grow} />
-          <View style={styles.ends} onLayout={(layout) => setEnd(layout.nativeEvent.layout.width)}>
-            <SearchGlass />
-            <BellButton />
+          <View onLayout={(layout) => setEnd(layout.nativeEvent.layout.width)}>
+            <SearchAndBell />
           </View>
           <View style={styles.capsuleAt} pointerEvents="box-none">
             <View
@@ -237,7 +235,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.space3xl,
   },
   grow: { flex: 1, minWidth: 0 },
-  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   capsuleAt: { position: 'absolute', left: 0, right: 0, top: CAPSULE_TOP, alignItems: 'center' },
   white: { color: tokens.colorInkOnDark },
   mainLine: {

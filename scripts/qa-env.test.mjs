@@ -811,7 +811,10 @@ describe('the text size on an emulator android opens', () => {
   it('goes back to default before Expo Go is launched, and says so', () => {
     const reset = ANDROID_START[at('text size reset')];
     expect(reset.adb).toBe(TEXT_SIZE_RESET);
-    expect(TEXT_SIZE_RESET).toEqual([['shell', 'settings', 'put', 'system', 'font_scale', '1.0']]);
+    expect(TEXT_SIZE_RESET).toEqual([
+      ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+      ['shell', 'wm', 'density', 'reset'],
+    ]);
     expect(at('text size reset')).toBeLessThan(at('Expo Go launched'));
     expect(reset.say).toMatch(/Text size is back to default/);
   });

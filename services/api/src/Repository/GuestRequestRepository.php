@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Event;
 use App\Entity\GuestRequest;
+use App\Enum\RequestKind;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
@@ -27,5 +28,11 @@ final class GuestRequestRepository extends ServiceEntityRepository
     public function findOnEvent(Event $event): array
     {
         return $this->findBy(['event' => $event], ['openedAt' => 'ASC', 'id' => 'ASC']);
+    }
+
+    /** @return list<GuestRequest> oldest first */
+    public function findOfKind(Event $event, RequestKind $kind): array
+    {
+        return $this->findBy(['event' => $event, 'kind' => $kind], ['openedAt' => 'ASC', 'id' => 'ASC']);
     }
 }

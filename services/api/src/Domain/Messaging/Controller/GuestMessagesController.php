@@ -22,6 +22,7 @@ use App\Entity\GuestMessage;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\GuestChannel;
+use App\Enum\GuestMessageKind;
 use App\Enum\Permission;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Policy\InEvent;
@@ -136,7 +137,7 @@ final readonly class GuestMessagesController
     /** As one guest will see it (sc-3960): who they are greeted as, the language Soirely's words reach them in and why, and the notice each channel sends them. Their page fills the message in with packages/domain's messageTokens. */
     #[Route('/api/events/{eventId}/messages/preview/{guestId}', name: 'guest_messages_preview', methods: ['GET'], requirements: ['guestId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
-    public function preview(string $eventId, string $guestId): JsonResponse
+    public function preview(Request $request, string $eventId, string $guestId): JsonResponse
     {
         $event = $this->event($eventId);
         $guest = $this->guestRepository->findOneInEvent($event->getId(), Uuid::fromString($guestId));
@@ -146,9 +147,10 @@ final readonly class GuestMessagesController
         }
 
         $language = GuestLanguage::forMessage($guest);
-        $email = $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
-        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language);
-        $whatsApp = null === WhatsAppConsents::number($guest) ? null : $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true);
+        $invitation = GuestMessageKind::Invitation->value === $request->query->get('kind');
+        $email = $invitation ? $this->guestMessageNotice->invitationPreview($event, $guest, $language) : $this->guestMessageNotice->notice($event, $guest, $guest->getFullName() ?? '', $language, preview: true);
+        $sms = $this->guestMessageNotice->smsPreview($event, $guest, $language, $invitation);
+        $whatsApp = $invitation || null === WhatsAppConsents::number($guest) ? null : $this->guestMessageNotice->whatsApp($event, $guest, $language, preview: true);
 
         return new JsonResponse([
             'guest' => [
@@ -159,7 +161,7 @@ final readonly class GuestMessagesController
                 'languageFrom' => GuestLanguage::messageLanguageFrom($guest),
             ],
             'notices' => [
-                ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body],
+                ['channel' => 'email', 'subject' => $email->subject, 'text' => $email->body, ...$invitation ? ['from' => $email->senderName] : []],
                 ...null === $sms ? [] : [['channel' => 'sms', 'subject' => null, 'text' => $sms->text, 'parts' => $sms->count->parts, 'unicode' => $sms->count->unicode, 'characters' => $sms->count->characters, 'firstText' => $sms->first]],
                 ...null === $whatsApp ? [] : [['channel' => 'whatsapp', 'subject' => null, 'text' => $whatsApp->body, 'button' => $whatsApp->subject]],
             ],
@@ -189,9 +191,11 @@ final readonly class GuestMessagesController
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
             'channels' => Type\optional(Type\vec(Type\string())),
+            'kind' => Type\optional(self::kindType()),
+            'again' => Type\optional(Type\bool()),
         ]));
         $event = $this->event($eventId);
-        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null));
+        $plan = $this->guestMessageSender->check($event, $body['audience'], $body['guestIds'] ?? [], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $this->guestMessageChannels->read($body['channels'] ?? null), GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value), $body['again'] ?? false);
 
         return new JsonResponse($this->checkJson($plan));
     }
@@ -207,7 +211,7 @@ final readonly class GuestMessagesController
         return new JsonResponse($this->checkJson($this->guestMessageSender->checkOn($event, $message)));
     }
 
-    /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. */
+    /** 202 with how many email deliveries were queued and how many can't be told, even when none can: the message is on their pages all the same. `follows` names a message of this event whose conversation it continues. An `Idempotency-Key` the sender already sent on this event answers as that send, so a retry after a lost answer sends nothing twice. `kind: invitation` sends Soirely's invitation with the hosts' optional `note` in place of `message` (sc-3971), refused 422 with an `invitation_unreachable` violation when no ticked channel reaches anybody. */
     #[Route('/api/events/{eventId}/messages', name: 'guest_messages_send', methods: ['POST'])]
     #[InEvent(Permission::MessagesManage)]
     public function send(Request $request, string $eventId): JsonResponse
@@ -223,7 +227,10 @@ final readonly class GuestMessagesController
             'audience' => self::audienceType(),
             'guestIds' => Type\optional(Type\vec(Type\string())),
             'subject' => Type\optional(Type\nullable(Type\string())),
-            'message' => Type\string(),
+            'message' => Type\optional(Type\string()),
+            'note' => Type\optional(Type\nullable(Type\string())),
+            'kind' => Type\optional(self::kindType()),
+            'again' => Type\optional(Type\bool()),
             'conditions' => Type\optional(Type\mixed()),
             'follows' => Type\optional(Type\nullable(Type\string())),
             'channels' => Type\optional(Type\vec(Type\string())),
@@ -232,10 +239,12 @@ final readonly class GuestMessagesController
             'without' => Type\optional(Type\vec(Type\string())),
         ]));
         $event = $this->event($eventId);
+        $kind = GuestMessageKind::from($body['kind'] ?? GuestMessageKind::Message->value);
+        $words = GuestMessageKind::Invitation === $kind ? $body['note'] ?? '' : $body['message'] ?? '';
         $ticked = $this->guestMessageChannels->read($body['channels'] ?? null);
         $dropped = $this->guestMessageChannels->dropped($body['without'] ?? [], $ticked);
         $channels = Vec\values(Vec\filter($ticked, static fn (GuestChannel $channel): bool => !Iter\contains($dropped, $channel)));
-        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $body['message'], $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped);
+        $sent = $this->guestMessageSender->send($event, $this->user(), $body['audience'], $body['guestIds'] ?? [], $body['subject'] ?? null, $words, $body['follows'] ?? null, $this->guestConditions->read($event, $body['conditions'] ?? []), $channels, $key, $body['goes'] ?? GuestMessage::NOW, $this->moment($body['at'] ?? null), $dropped, $kind, $body['again'] ?? false);
         $this->guestMessagesChanged->onEvent($eventId);
 
         return new JsonResponse([
@@ -327,7 +336,15 @@ final readonly class GuestMessagesController
             'whatsAppHeld' => $plan->whatsAppHeld(),
             'peopleWaiting' => $plan->peopleWaiting(),
             'credits' => $plan->credits(),
+            'alreadyInvited' => $plan->alreadyInvited,
+            'alreadyInvitedChoice' => $plan->choice,
         ];
+    }
+
+    /** @return Type\TypeInterface<string> */
+    private static function kindType(): Type\TypeInterface
+    {
+        return Type\union(Type\literal_scalar(GuestMessageKind::Message->value), Type\literal_scalar(GuestMessageKind::Invitation->value));
     }
 
     /** @return array{Event, GuestMessage} */

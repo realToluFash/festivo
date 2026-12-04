@@ -1,11 +1,12 @@
-import { resolvedInstant, serverClock, zoneCity } from '@soirely/domain';
+import { resolvedInstant, serverClock } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
+import { cityTime, laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { type ZoneLine, useZoneCity } from '../../zoneCities.ts';
 import { AlertLine } from '../AlertLine.tsx';
 import { MomentBox, type Picking, PickerLayer, pick, rememberOpener } from '../MomentPick.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
@@ -15,17 +16,13 @@ import { Text } from '../Text.tsx';
 import { laterParts } from './Unsent.tsx';
 
 /** "London time (GMT)": the event's zone as Later names it. */
-function zoneWords(
-  t: ReturnType<typeof useTranslation>['t'],
-  timeZone: string,
-  at: string,
-): string {
-  const city = t('eventMessages.cityTime', { city: zoneCity(timeZone) });
-  const name = new Intl.DateTimeFormat(currentLocale(), { timeZone, timeZoneName: 'short' })
+function zoneWords(line: ZoneLine, timeZone: string, at: string): string {
+  const named = cityTime(line.t, line.city, timeZone, line.language);
+  const name = new Intl.DateTimeFormat(line.language, { timeZone, timeZoneName: 'short' })
     .formatToParts(new Date(at))
     .find((part) => part.type === 'timeZoneName')?.value;
 
-  return name == null ? city : `${city} (${name})`;
+  return name == null ? named : `${named} (${name})`;
 }
 
 /** When it goes (sc-3963's Later): Now or Later, the date and time in the event's zone, and Schedule; a refused time says the rule in red. */
@@ -57,6 +54,7 @@ export function WhenItGoes({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const zone = useZoneCity(timeZone);
   const locale = currentLocale();
   const [when, setWhen] = useState(() => wallIn(at, timeZone));
   const [wrong, setWrong] = useState(false);
@@ -160,8 +158,8 @@ export function WhenItGoes({
         </Pressable>
       </View>
       <View style={styles.block}>
-        <Text size={14} weight="semibold">
-          {`${t('eventMessages.dateAndTime')} · ${t('eventMessages.zoneLine', { zone: zoneWords(t, timeZone, at) })}`}
+        <Text size={14} weight="semibold" accessibilityLanguage={zone.lang}>
+          {`${zone.t('eventMessages.dateAndTime')} · ${zone.t('eventMessages.zoneLine', { zone: zoneWords(zone, timeZone, at) })}`}
         </Text>
         <View style={styles.pair}>
           <MomentBox

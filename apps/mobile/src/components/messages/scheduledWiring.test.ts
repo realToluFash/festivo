@@ -50,7 +50,7 @@ describe('the edit box of a Scheduled message', () => {
 
 describe('a Scheduled message while its event is paused', () => {
   it('has no "Goes …" line, the paused line in its place, and Editing. with no time', () => {
-    expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{t\('eventMessages\.goesAt'/);
+    expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{zone\.t\('eventMessages\.goesAt'/);
     expect(pausedPart).toContain('{paused && <PausedLine hours={message.tooLateAfterHours} />}');
     expect(pausedPart).toMatch(/paused\s*\?\s*t\('eventMessages\.editingPaused'\)/);
   });
@@ -93,5 +93,19 @@ describe('Past too few credits in the app (sc-114844)', () => {
     expect(ways).toContain("t('eventMessages.creditsNotInApp')");
     expect(ways).not.toContain('addCredits');
     expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
+  });
+});
+
+describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
+  it('mounts When it goes on the phone, a pushed page and the iPad’s two panes', () => {
+    expect(page.match(/\{whenItGoes\}/g)).toHaveLength(3);
+    const panes = page.slice(
+      page.indexOf("const landscape = kind === 'tabletLandscape';"),
+      page.indexOf('function SectionTitle('),
+    );
+    const twoPanes = panes.slice(panes.lastIndexOf('return ('));
+
+    expect(twoPanes).toContain('styles.panes');
+    expect(twoPanes).toContain('{whenItGoes}');
   });
 });

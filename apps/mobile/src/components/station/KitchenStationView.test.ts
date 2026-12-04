@@ -1,5 +1,16 @@
-import { type KeptServiceTap, keptServiceTap, memoryServiceTapStore } from '@soirely/api-client';
-import type { ConnectionChange, Freshness } from '@soirely/domain';
+import {
+  ApiError,
+  type KeptServiceTap,
+  keptServiceTap,
+  memoryServiceTapStore,
+  sendServiceTaps,
+} from '@soirely/api-client';
+import {
+  type ConnectionChange,
+  type Freshness,
+  NO_ANSWER_MS,
+  SERVICE_SILENCE_MS,
+} from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { TopicFollower } from '../../followTopic.ts';
@@ -10,10 +21,15 @@ const held = vi.hoisted(() => ({
   follower: null as TopicFollower | null,
   cleanups: [] as (() => void)[],
   store: null as unknown,
-  stations: (() => new Promise(() => undefined)) as () => Promise<unknown>,
+  stations: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
+  courseReads: [] as (AbortSignal | undefined)[],
+  subscribed: [] as (AbortSignal | undefined)[],
   sent: [] as string[],
   answers: true,
   freshness: null as Freshness | null,
+  states: [] as unknown[],
+  marked: null as string | null,
+  reconnects: 0,
 }));
 
 const FRESHNESS_STATES: readonly unknown[] = ['connected', 'noConnection', 'notStarted'];
@@ -27,17 +43,27 @@ vi.mock('react', async (actual) => ({
   },
   useMemo: <T>(make: () => T) => make(),
   useRef: <T>(initial: T) => ({ current: initial }),
-  useState: <T>(initial: T | (() => T)) => [
-    typeof initial === 'function' ? (initial as () => T)() : initial,
-    (next: T) => {
-      if (
-        next != null &&
-        typeof next === 'object' &&
-        FRESHNESS_STATES.includes(Reflect.get(next, 'state'))
-      )
-        held.freshness = next as unknown as Freshness;
-    },
-  ],
+  useState: <T>(initial: T | (() => T)) => {
+    let first = typeof initial === 'function' ? (initial as () => T)() : initial;
+    if (first instanceof Map && held.marked != null)
+      first = new Map([['m', { tapKey: held.marked }]]) as T;
+    const slot = held.states.push(first) - 1;
+
+    return [
+      first,
+      (next: T | ((was: T) => T)) => {
+        const now =
+          typeof next === 'function' ? (next as (was: T) => T)(held.states[slot] as T) : next;
+        held.states[slot] = now;
+        if (
+          now != null &&
+          typeof now === 'object' &&
+          FRESHNESS_STATES.includes(Reflect.get(now, 'state'))
+        )
+          held.freshness = now as unknown as Freshness;
+      },
+    ];
+  },
 }));
 vi.mock('react-native', () => ({
   AppState: {
@@ -75,8 +101,17 @@ vi.mock('react-i18next', () => ({
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('../../api.ts', () => ({
   api: {
-    kitchenStations: () => held.stations(),
-    serviceSubscription: () => Promise.resolve({}),
+    kitchenStations: (_id: string, init?: { signal?: AbortSignal }) => held.stations(init?.signal),
+    serviceRead: (_id: string, _course: string, init?: { signal?: AbortSignal }) => {
+      held.courseReads.push(init?.signal);
+
+      return new Promise(() => undefined);
+    },
+    serviceSubscription: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.subscribed.push(init?.signal);
+
+      return Promise.resolve({});
+    },
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
@@ -88,7 +123,10 @@ vi.mock('../../followTopic.ts', () => ({
   followTopic: (_topic: string, follower: TopicFollower) => {
     held.follower = follower;
 
-    return { stop: () => (held.follower = null) };
+    return {
+      stop: () => (held.follower = null),
+      reconnect: () => (held.reconnects += 1),
+    };
   },
 }));
 vi.mock('../../i18n/index.ts', () => ({ dateLocale: () => 'en' }));
@@ -127,6 +165,7 @@ function leave(): void {
 }
 
 async function open(): Promise<void> {
+  held.states = [];
   KitchenStationView({ eventId: 'e1', kind: 'phone', onBack: () => undefined });
   await settled();
   held.sent = [];
@@ -136,6 +175,7 @@ describe('KitchenStationView', () => {
   beforeEach(async () => {
     held.answers = true;
     held.freshness = null;
+    held.marked = null;
     held.stations = () => new Promise(() => undefined);
     held.store = memoryServiceTapStore([tap('a')]);
     await open();
@@ -207,5 +247,173 @@ describe('KitchenStationView', () => {
 
     expect(held.sent.at(-1)).toBe('a');
     expect(held.freshness?.state).toBe('connected');
+  });
+
+  it('opens its service line again when service is on and nothing comes on it for 20 seconds (sc-106642)', async () => {
+    leave();
+    vi.useFakeTimers();
+    held.reconnects = 0;
+    held.stations = () => Promise.resolve({ fired: [], stations: [], yours: null });
+    await open();
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    expect(held.freshness?.state).toBe('connected');
+
+    await vi.advanceTimersByTimeAsync(SERVICE_SILENCE_MS - 1);
+    expect(held.reconnects).toBe(0);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(held.reconnects).toBe(1);
+    vi.useRealTimers();
+  });
+
+  it(`lets go of the station's list and course reads once they go unanswered for ${NO_ANSWER_MS / 1000} s (sc-106642)`, async () => {
+    leave();
+    vi.useFakeTimers();
+    let listed: AbortSignal | undefined;
+    held.courseReads = [];
+    held.stations = (signal) => {
+      listed = signal;
+
+      return Promise.resolve({ fired: [{ id: 'c1' }], stations: [], yours: null });
+    };
+    await open();
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(held.courseReads).toEqual([listed]);
+    expect(listed?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(listed?.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("hands its line's signal to the service topic's subscription (sc-106642)", async () => {
+    const line = new AbortController();
+    held.subscribed = [];
+    await held.follower?.subscribe(line.signal);
+
+    expect(held.subscribed).toEqual([line.signal]);
+  });
+
+  it("shows a tap Floor's send was refused on the station's Not sent card, and drops its Undo line", async () => {
+    leave();
+    held.marked = 'a';
+    await open();
+    const floorSend = sendServiceTaps(held.store as never, () =>
+      Promise.reject(
+        new ApiError(
+          {
+            type: 'https://soirely.com/errors/service_changed',
+            title: 'service_changed',
+            status: 409,
+            changed: [
+              {
+                plateId: 'p1',
+                guestId: 'g1',
+                table: '4',
+                stage: 'served',
+                onTray: true,
+                by: 'Ifeoma Nduka',
+              },
+            ],
+          } as never,
+          new Response(null, { status: 409 }),
+        ),
+      ),
+    );
+
+    await floorSend;
+    await settled();
+
+    expect(held.states).toContainEqual([expect.objectContaining({ kind: 'stageNow' })]);
+    const marks = held.states.filter(
+      (state): state is Map<string, unknown> => state instanceof Map,
+    );
+    expect(marks.some((one) => one.size === 0)).toBe(true);
+  });
+
+  describe('a mark the server accepted, with a read held open (sc-123009)', () => {
+    let reads: { land: () => void; fail: () => void }[] = [];
+    const mine = () => held.states.find((state) => state instanceof Map) as Map<string, unknown>;
+
+    beforeEach(async () => {
+      leave();
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      reads = [];
+      held.stations = () =>
+        new Promise((land, fail) =>
+          reads.push({
+            land: () => land({ fired: [], stations: [], yours: null }),
+            fail: () => fail(new TypeError('Network failed')),
+          }),
+        );
+      held.answers = false;
+      held.marked = 'a';
+      await open();
+      reads.shift()!.land();
+      await settled();
+    });
+
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    async function readAgain() {
+      held.follower?.onGap();
+      vi.runOnlyPendingTimers();
+      await settled();
+    }
+
+    async function readThenAnswer() {
+      await readAgain();
+      const before = reads.shift()!;
+      held.answers = true;
+      held.network?.('deviceBack');
+      await settled();
+
+      return before;
+    }
+
+    it('keeps a kept mark shown as made through a read that lands before it is sent', () => {
+      expect(held.sent).toEqual(['a']);
+      expect(mine().size).toBe(1);
+    });
+
+    it('keeps it shown once accepted through a read started before the answer and a failed one after it, until a read after it lands', async () => {
+      const before = await readThenAnswer();
+      expect(held.freshness).toMatchObject({ waiting: 0 });
+      expect(reads).toHaveLength(1);
+
+      before.land();
+      await settled();
+      expect(mine().size).toBe(1);
+
+      reads.shift()!.fail();
+      await settled();
+      expect(mine().size).toBe(1);
+
+      await readAgain();
+      reads.shift()!.land();
+      await settled();
+      expect(mine().size).toBe(0);
+    });
+
+    it('drops a refused mark at once, before any read lands', async () => {
+      await sendServiceTaps(held.store as never, () =>
+        Promise.reject(
+          new ApiError(
+            {
+              type: 'https://soirely.com/errors/undo_expired',
+              title: 'undo_expired',
+              status: 409,
+            } as never,
+            new Response(null, { status: 409 }),
+          ),
+        ),
+      );
+      await settled();
+
+      expect(mine().size).toBe(0);
+    });
   });
 });

@@ -1,11 +1,10 @@
 import { type Feature, type FeatureKind, boxOf, corners } from './roomFeatures.ts';
-import { type Item, type Plan, type Room, PLACE_CLEAR, bounds, extent } from './seating.ts';
+import { type Item, type Plan, type Room, PLACE_CLEAR, bounds } from './seating.ts';
 
 /** QA's room on sc-5032 (report #111625): 60 m by 40 m, tables added with Add table. */
 export const HALL: Room = { name: 'Exhibition hall', w: 6000, l: 4000 };
 export const LONG_TABLE =
   'The Adeyemi, Okonkwo and Fernández-Silva families with the bridesmaids from Lisbon';
-const SNAP = 10;
 
 function round10(n: number, name: string, x: number, y: number, d = 180, seats = 10): Item {
   const taken = (n * 7) % (seats + 1);
@@ -27,50 +26,344 @@ function round10(n: number, name: string, x: number, y: number, d = 180, seats =
   };
 }
 
-/** Where Add table puts round tables of 10 one after another, left to right, top to bottom: 46 cm apart on its 10 cm snap, which is 3.3 m centre to centre. */
+type Box = { x0: number; y0: number; x1: number; y1: number };
+
+const STEP = 10;
+const FEATURE_CLEAR = 30;
+const REACH_RINGS = 21;
+
+function near(box: Box, boxes: readonly Box[], clear: number): boolean {
+  return boxes.some(
+    (one) =>
+      box.x0 < one.x1 + clear &&
+      one.x0 < box.x1 + clear &&
+      box.y0 < one.y1 + clear &&
+      one.y0 < box.y1 + clear,
+  );
+}
+
+const CELL = 400;
+
+/** Boxes by 4 m cell, each registered one cell beyond its edges, so `by` finds every box within 4 m of any part of the asked box, however long either is. */
+const NONE: readonly Box[] = [];
+
+function gridOf(boxes: readonly Box[]): { by: (box: Box) => readonly Box[] } {
+  const cells = new Map<number, Box[]>();
+  const cellOf = (i: number, j: number) => i * 4096 + j;
+
+  for (const box of boxes)
+    for (let i = Math.floor(box.x0 / CELL) - 1; i <= Math.floor(box.x1 / CELL) + 1; i += 1)
+      for (let j = Math.floor(box.y0 / CELL) - 1; j <= Math.floor(box.y1 / CELL) + 1; j += 1) {
+        const cell = cells.get(cellOf(i, j));
+
+        if (cell == null) cells.set(cellOf(i, j), [box]);
+        else cell.push(box);
+      }
+  return {
+    by: (box) => {
+      const [i0, i1] = [Math.floor(box.x0 / CELL), Math.floor(box.x1 / CELL)];
+      const [j0, j1] = [Math.floor(box.y0 / CELL), Math.floor(box.y1 / CELL)];
+
+      if (i0 === i1 && j0 === j1) return cells.get(cellOf(i0, j0)) ?? NONE;
+      const found: Box[] = [];
+
+      for (let i = i0; i <= i1; i += 1)
+        for (let j = j0; j <= j1; j += 1) found.push(...(cells.get(cellOf(i, j)) ?? NONE));
+      return found;
+    },
+  };
+}
+
+const RINGS: [number, number][][] = [];
+
+/** FloorGeometry::ring: nearest first; at equal distance below, then above, then right, then left. */
+function ring(n: number): [number, number][] {
+  if (RINGS[n] != null) return RINGS[n];
+  const side = ([dx, dy]: [number, number]) =>
+    Math.abs(dy) > Math.abs(dx) ? (dy > 0 ? 0 : 1) : dx > 0 ? 2 : 3;
+  const tries: [number, number][] = [];
+
+  for (let dx = -n; dx <= n; dx += 1)
+    for (let dy = -n; dy <= n; dy += 1)
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === n) tries.push([dx, dy]);
+  RINGS[n] = tries.sort(
+    (a, b) => a[0] ** 2 + a[1] ** 2 - (b[0] ** 2 + b[1] ** 2) || side(a) - side(b),
+  );
+  return RINGS[n];
+}
+
+const SEAT_NAME_ROOM = 160;
+
+/** FloorGeometry::placingBox: its bounds, and a single seat's name to its right. */
+function placing(item: Item, at: [number, number]): Box {
+  const box = bounds(item, at);
+
+  return item.kind === 'single' ? { ...box, x1: box.x1 + SEAT_NAME_ROOM } : box;
+}
+
+/** Where the last search for an item of this shape stopped: every spot before `free` overlaps and every spot before `clear` is too close, and both stay so as the room fills, so the next item of the same shape starts there. */
+type Cursor = { shape: string; free: Spot; clear: Spot };
+type Spot = readonly [ring: number, index: number];
+
+const moved = (box: Box, [x, y]: readonly [number, number]): Box => ({
+  x0: x + box.x0,
+  y0: y + box.y0,
+  x1: x + box.x1,
+  y1: y + box.y1,
+});
+
+/** FloorGeometry::nearestFree from the room's centre, where Add table, Add row and Add seat start: the nearest spot in 10 cm rings inside the room, 46 cm clear of the items before it and 30 cm clear of the features; else the nearest with no overlap, once 21 rings past it hold no clear spot. */
+function nearestFree(
+  room: Room,
+  off: readonly Box[],
+  before: readonly Item[],
+  item: Item,
+  cursor: { at: Cursor | null },
+): [number, number] {
+  const from: [number, number] = [
+    Math.round(room.w / 2 / STEP) * STEP,
+    Math.round(room.l / 2 / STEP) * STEP,
+  ];
+  const theirs = gridOf(before.map((one) => placing(one, [one.x, one.y])));
+  const bodies = gridOf([...before.map((one) => bounds(one)), ...off]);
+  const offs = gridOf(off);
+  const last = Math.max(room.w, room.l) / STEP;
+  const [bodyAt, boxAt] = [bounds(item, [0, 0]), placing(item, [0, 0])];
+  const shape = JSON.stringify([bodyAt, boxAt]);
+  const origin: Spot = [0, 0];
+  const start = cursor.at?.shape === shape ? cursor.at : { shape, free: origin, clear: origin };
+  const spot = ([n, k]: Spot): [number, number] => {
+    const [i, j] = ring(n)[k]!;
+
+    return [from[0] + i * STEP, from[1] + j * STEP];
+  };
+  const inRoom = (body: Box) =>
+    body.x0 >= -0.5 && body.y0 >= -0.5 && body.x1 <= room.w + 0.5 && body.y1 <= room.l + 0.5;
+  const isFree = (at: [number, number]) => {
+    const body = moved(bodyAt, at);
+
+    return inRoom(body) && !near(body, bodies.by(body), 0);
+  };
+  const isClear = (at: [number, number]) => {
+    const box = moved(boxAt, at);
+
+    return (
+      inRoom(moved(bodyAt, at)) &&
+      !near(box, theirs.by(box), PLACE_CLEAR) &&
+      !near(box, offs.by(box), FEATURE_CLEAR)
+    );
+  };
+  const find = ([n0, k0]: Spot, test: (at: [number, number]) => boolean, upTo: number) => {
+    for (let n = n0, k = k0; n <= upTo; n += 1, k = 0)
+      for (; k < ring(n).length; k += 1) if (test(spot([n, k]))) return [n, k] as const;
+    return null;
+  };
+  const free = find(start.free, isFree, last);
+
+  if (free == null) return from;
+  const after =
+    start.clear[0] > free[0] || (start.clear[0] === free[0] && start.clear[1] > free[1]);
+  const clearFrom = after ? start.clear : free;
+  const clear = find(clearFrom, isClear, Math.min(last, free[0] + REACH_RINGS));
+
+  cursor.at = { shape, free, clear: clear ?? clearFrom };
+  return spot(clear ?? free);
+}
+
+/** Each item added one after another, features first, where the API puts it (sc-111738, PM 3 Dec: every plan in the tests is placed by Add table). */
+export function addAll(
+  room: Room,
+  features: readonly Feature[],
+  items: readonly Item[],
+  before: readonly Item[] = [],
+): Item[] {
+  const off = features.map((one) => boxOf(corners(one)));
+  const placed = [...before];
+  const cursor: { at: Cursor | null } = { at: null };
+
+  for (const item of items) {
+    const [x, y] = nearestFree(room, off, placed, item, cursor);
+
+    placed.push({ ...item, x, y });
+  }
+  return placed.slice(before.length);
+}
+
+const SPOTS = new Map<string, readonly (readonly [number, number])[]>();
+
+/** Where Add table puts round tables of 10 one after another in the room; placing 120 takes seconds, so each hall is placed once. */
 export function addTableSpots(
   room: Room,
   keepOff: readonly Feature[] = [],
-  probe: Item = round10(0, '', 0, 0),
+  count = 120,
 ): [number, number][] {
-  const [r] = extent(probe);
-  const pitch = Math.ceil((2 * r + PLACE_CLEAR) / SNAP) * SNAP;
-  const spots: [number, number][] = [];
-  const off = keepOff.map((one) => boxOf(corners(one)));
+  const key = JSON.stringify([room.w, room.l, count, keepOff]);
+  let spots = SPOTS.get(key);
 
-  for (let y = r; y + r <= room.l; y += pitch)
-    for (let x = r; x + r <= room.w; x += pitch) {
-      const box = bounds(probe, [x, y]);
-      const clear = off.every(
-        (one) =>
-          box.x1 + PLACE_CLEAR <= one.x0 ||
-          one.x1 + PLACE_CLEAR <= box.x0 ||
-          box.y1 + PLACE_CLEAR <= one.y0 ||
-          one.y1 + PLACE_CLEAR <= box.y0,
-      );
-
-      if (clear) spots.push([x, y]);
-    }
-  return spots;
+  if (spots == null) {
+    spots = addAll(
+      room,
+      keepOff,
+      Array.from({ length: count }, (_, n) => round10(n + 1, '', 0, 0)),
+    ).map(({ x, y }) => [x, y] as const);
+    SPOTS.set(key, spots);
+  }
+  return spots.map(([x, y]) => [x, y]);
 }
 
 function hall(name: (n: number) => string, features: Feature[] = []): Plan {
-  const items = addTableSpots(HALL, features)
-    .slice(0, 120)
-    .map(([x, y], index) => round10(index + 1, name(index + 1), x, y));
+  const items = addTableSpots(HALL, features).map(([x, y], index) =>
+    round10(index + 1, name(index + 1), x, y),
+  );
 
   return { room: { ...HALL }, items, sections: [], features };
 }
 
-/** The smallest top the API takes (SeatingTable::SIZE_MINIMUM_CM): 120 round tables of 40 cm, 4 seats each, placed by Add table in the same hall. No top holds even a one-digit reference at 7 pt, so every reference is on a line. */
+/** The smallest top the API takes (SeatingTable::SIZE_MINIMUM_CM): 120 round tables placed by Add table in the same hall, then each set to 40 cm and 4 seats where it stands. No top holds even a one-digit reference at 7 pt, so every reference is on a line. */
 export const SMALL_TOP = 40;
 
 export function smallHall(): Plan {
-  const items = addTableSpots(HALL, [], round10(0, '', 0, 0, SMALL_TOP, 4))
-    .slice(0, 120)
-    .map(([x, y], index) => round10(index + 1, `Table ${index + 1}`, x, y, SMALL_TOP, 4));
+  const items = addTableSpots(HALL).map(([x, y], index) =>
+    round10(index + 1, `Table ${index + 1}`, x, y, SMALL_TOP, 4),
+  );
 
   return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+const DENSE: { items: Item[] | null } = { items: null };
+
+/** dev2's plan the sheet refuses (#124353): 200 round tables of 40 cm and 4 seats, added one after another by Add table in the same hall. */
+export function denseHall(): Plan {
+  DENSE.items ??= addAll(
+    HALL,
+    [],
+    Array.from({ length: 200 }, (_, index) =>
+      round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+    ),
+  );
+  return {
+    room: { ...HALL },
+    items: DENSE.items.map((item) => ({ ...item })),
+    sections: [],
+    features: [],
+  };
+}
+
+const ADDED = new Map<string, Item[]>();
+
+/** Tables of 40 cm and 4 seats, Table 1 to Table {count}, added one after another by Add table; each room and count is placed once. */
+export function addedTables(room: Room, count: number): Plan {
+  const key = `${room.w}x${room.l}x${count}`;
+  let items = ADDED.get(key);
+
+  if (items == null) {
+    items = addAll(
+      room,
+      [],
+      Array.from({ length: count }, (_, index) =>
+        round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+      ),
+    );
+    ADDED.set(key, items);
+  }
+  return {
+    room: { ...room },
+    items: items.map((item) => ({ ...item })),
+    sections: [],
+    features: [],
+  };
+}
+
+/** sc-124567: dev2's smaller room (#124353), 40 m by 26 m, whose 200 tables of 40 cm one page cannot label and two upright parts can. */
+export const SMALL_ROOM: Room = { name: 'Garden hall', w: 4000, l: 2600 };
+/** sc-124567: a long room, 60 m by 20 m, whose 120 tables of 40 cm one page cannot label and two parts can. */
+export const LONG_ROOM: Room = { name: 'Long gallery', w: 6000, l: 2000 };
+
+/** sc-124567: tables a host has dragged together until their chairs touch, as the Floor plan lets them, in a block of {cols} by {rows} in the middle of the hall. */
+export function packedHall(cols: number, rows: number): Plan {
+  const pitch = 2 * ((SMALL_TOP / 2 + 28 + 22) as number);
+  const x0 = HALL.w / 2 - ((cols - 1) * pitch) / 2;
+  const y0 = HALL.l / 2 - ((rows - 1) * pitch) / 2;
+  const items = Array.from({ length: cols * rows }, (_, index) =>
+    round10(
+      index + 1,
+      `Table ${index + 1}`,
+      x0 + (index % cols) * pitch,
+      y0 + Math.floor(index / cols) * pitch,
+      SMALL_TOP,
+      4,
+    ),
+  );
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+/** sc-124567: single seats a host has set side by side until they touch, {cols} by {rows}, in the middle of the hall. */
+export function packedSeats(cols: number, rows: number, stagger = false): Plan {
+  const pitch = 44;
+  const x0 = HALL.w / 2 - ((cols - 1) * pitch) / 2;
+  const y0 = HALL.l / 2 - ((rows - 1) * pitch) / 2;
+  const items: Item[] = Array.from({ length: cols * rows }, (_, index) => {
+    const row = Math.floor(index / cols);
+
+    return {
+      id: `p${index + 1}`,
+      kind: 'single',
+      name: `Seat ${index + 1}`,
+      x: x0 + (index % cols) * pitch + (stagger && row % 2 === 1 ? pitch / 2 : 0),
+      y: y0 + row * pitch,
+      rot: 0,
+      sec: null,
+      chairs: [
+        index % 3 === 0 ? { state: 'taken', who: `Guest p${index + 1}` } : { state: 'empty' },
+      ],
+    };
+  });
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+/** sc-124567: rows of {seats} set back to back until their chairs touch, {count} deep, in the middle of the hall. */
+export function packedRows(count: number, seats: number): Plan {
+  const y0 = HALL.l / 2 - ((count - 1) * 44) / 2;
+  const items: Item[] = Array.from({ length: count }, (_, index) => ({
+    id: `r${index + 1}`,
+    kind: 'row',
+    name: `Row ${index + 1}`,
+    label: String(index + 1),
+    x: HALL.w / 2,
+    y: y0 + index * 44,
+    spacing: 50,
+    rot: 0,
+    sec: null,
+    chairs: Array.from({ length: seats }, (_, at) =>
+      at % 3 === 0
+        ? { state: 'taken' as const, who: `Guest ${index + 1}-${at + 1}` }
+        : { state: 'empty' as const },
+    ),
+  }));
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+/** sc-124567: tables of 40 cm and 4 seats a host has set out over the whole hall on a square grid {pitch} cm apart, Table 1 at the top left. */
+export function gridHall(pitch: number, room: Room = HALL): Plan {
+  const cols = Math.floor((room.w - 140) / pitch) + 1;
+  const rows = Math.floor((room.l - 140) / pitch) + 1;
+  const x0 = (room.w - (cols - 1) * pitch) / 2;
+  const y0 = (room.l - (rows - 1) * pitch) / 2;
+  const items = Array.from({ length: cols * rows }, (_, index) =>
+    round10(
+      index + 1,
+      `Table ${index + 1}`,
+      x0 + (index % cols) * pitch,
+      y0 + Math.floor(index / cols) * pitch,
+      SMALL_TOP,
+      4,
+    ),
+  );
+
+  return { room: { ...room }, items, sections: [], features: [] };
 }
 
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */
@@ -147,8 +440,8 @@ export function mixedHall(): Plan {
     kind: 'row',
     name: 'Row A',
     label: 'A',
-    x: 1500,
-    y: 3300,
+    x: 0,
+    y: 0,
     spacing: 50,
     rot: 0,
     sec: null,
@@ -158,12 +451,12 @@ export function mixedHall(): Plan {
         : { state: 'empty' as const },
     ),
   };
-  const single = (id: string, name: string, x: number, y: number, taken: boolean): Item => ({
+  const single = (id: string, name: string, taken: boolean): Item => ({
     id,
     kind: 'single',
     name,
-    x,
-    y,
+    x: 0,
+    y: 0,
     rot: 0,
     sec: null,
     chairs: [taken ? { state: 'taken', who: `Guest ${id}` } : { state: 'empty' }],
@@ -173,9 +466,12 @@ export function mixedHall(): Plan {
     ...plan,
     items: [
       ...items,
-      row,
-      single('qdoor', 'By the door', 200, 3800, true),
-      single('qinterp', 'Interpreter', 3600, 3300, false),
+      ...addAll(
+        HALL,
+        [],
+        [row, single('qdoor', 'By the door', true), single('qinterp', 'Interpreter', false)],
+        items,
+      ),
     ],
     sections: [
       { id: 'stage', name: 'Stage side', colour: 'Plum' },

@@ -20,6 +20,7 @@ import { Ask, Chevron, Dialog, Field, Head, RowWords } from '../../../components
 import { currentLocale } from '../../../i18n/index.ts';
 import { replaceOrganisation } from '../../../session.ts';
 import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { usePickerZoneCity } from '../../../zoneCities.ts';
 import {
   checkBeforeSending,
   languageNameInSentence,
@@ -58,6 +59,7 @@ export function DetailsDialog({
 }) {
   const { t } = useTranslation();
   const locale = currentLocale();
+  const zoneCity = usePickerZoneCity();
   const [saved] = useState(() => ({
     name: organisation.name,
     countryCode: organisation.countryCode,
@@ -85,13 +87,14 @@ export function DetailsDialog({
       currency: currencyChoices(saved.currency, values.currency, locale, t)
         .filter((one) => one.value !== '')
         .map(({ value, label }) => ({ code: value, name: label })),
-      timezone: timeZoneChoices(saved.timezone).map(({ value, label }) => ({
+      timezone: timeZoneChoices([saved.timezone], zoneCity).map(({ value, label, words }) => ({
         code: value,
         name: label,
+        words,
       })),
       locale: languageChoices(t),
     }),
-    [locale, saved.currency, saved.timezone, values.currency, t],
+    [locale, saved.currency, saved.timezone, values.currency, t, zoneCity],
   );
 
   function focusFirst(found: Errors): void {

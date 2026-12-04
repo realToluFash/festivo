@@ -7,6 +7,7 @@ namespace App\Domain\Guest\Invitation;
 use App\Audit\Auditor;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\Model\MarkedTogether;
+use App\Domain\Messaging\Interfaces\GuestInvitingInterface;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\User;
@@ -27,7 +28,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Who has been invited (sc-3788): by hand, by Soirely's message, or by replying, which `Guest::reply` records itself. */
-final readonly class GuestInvitations
+final readonly class GuestInvitations implements GuestInvitingInterface
 {
     public const string MARKED = 'guest.marked_invited';
 

@@ -203,7 +203,7 @@ export const GENERAL_STATES = [
   'leaveFailed',
   'leaveNoWork',
   'leaveOne',
-  'leaveLoading',
+  'leaveChecking',
   'leaveLoadFailed',
   'delete',
   'heldTwoFactor',
@@ -223,7 +223,7 @@ const LEAVES = [
   'leaveFailed',
   'leaveNoWork',
   'leaveOne',
-  'leaveLoading',
+  'leaveChecking',
   'leaveLoadFailed',
 ] as const;
 
@@ -244,8 +244,6 @@ function leaveStart(name: Leave): HandStart {
       return handStart(null, { phase: 'held' });
     case 'leaveFailed':
       return handStart(null, { phase: 'failed' });
-    case 'leaveLoading':
-      return handStart(null, { phase: 'checking' });
     case 'leaveLoadFailed':
       return handStart(null, { phase: 'notLoaded' });
     default:
@@ -284,12 +282,15 @@ export interface GeneralStart {
   counted: boolean;
   hand: HandStart;
   leads: readonly string[];
+  /** Leave's row checking what the member leads, held for the link to show it, before its Ask opens (sc-120407). */
+  leaveChecking: boolean;
 }
 
 export const TRANSFERRED_TO = 'Priya Shah';
 export const YOUR_DOMAIN = domainOf(SAMPLE.email) ?? DOMAIN;
 
 const AT_REST: Omit<GeneralStart, 'role' | 'hand' | 'leads'> = {
+  leaveChecking: false,
   hold: null,
   said: null,
   dialog: null,
@@ -320,7 +321,9 @@ export function generalStart(
   if (isLeave(name))
     return owner
       ? { ...page, ask: 'onlyOwner' }
-      : { ...page, ask: 'leave', hand: leaveStart(name) };
+      : name === 'leaveChecking'
+        ? { ...page, leaveChecking: true }
+        : { ...page, ask: 'leave', hand: leaveStart(name) };
   if (name === 'heldTwoFactor' || name === 'heldLinked')
     return role === 'Admin'
       ? { ...page, hold: name === 'heldTwoFactor' ? 'twoFactor' : 'linking' }
@@ -726,8 +729,8 @@ export const GENERAL_PAGES: readonly { name: string; states: readonly DemoLink[]
       general('leaveFailed', 'Leave, Leaving did not work', VIEWERS.ana),
       general('leaveNoWork', 'Leave, a member who leads nothing', VIEWERS.ana),
       general('leaveOne', 'Leave, a member who leads 1 event', VIEWERS.ana),
-      general('leaveLoading', 'Leave, the work list loading', VIEWERS.ana),
-      general('leaveLoadFailed', 'Leave, the work list failed', VIEWERS.ana),
+      general('leaveChecking', 'Leave, the row checking what you lead', VIEWERS.ana),
+      general('leaveLoadFailed', 'Leave, the work list failed: Try again in the body', VIEWERS.ana),
       general('leave', 'Leave, an admin who leads nothing', VIEWERS.julien),
       general('delete', 'Delete, the name mistyped'),
       general('deleteUncounted', 'Delete, not counted'),

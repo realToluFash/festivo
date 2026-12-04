@@ -237,7 +237,7 @@ final class SeatingNotesTest extends ApiTestCase
         $id = Type\string()->coerce($this->notes()[0]['id']);
         $this->as($this->owner, 'DELETE', $this->plan() . '/notes/' . $id);
 
-        $rows = self::em()->getConnection()->fetchAllAssociative("SELECT action, changes::text AS changes FROM audit_entries WHERE action LIKE 'seating.note_%' ORDER BY occurred_at");
+        $rows = self::em()->getConnection()->fetchAllAssociative("SELECT action, changes::text AS changes FROM audit_entries WHERE action LIKE 'seating.note_%' ORDER BY occurred_at, id");
         self::assertSame(['seating.note_added', 'seating.note_removed'], Vec\map($rows, static fn (array $row): mixed => $row['action']));
         foreach ($rows as $row) {
             self::assertStringNotContainsString('Ada', Type\string()->coerce($row['changes']));

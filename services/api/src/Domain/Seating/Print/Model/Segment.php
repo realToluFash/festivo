@@ -35,6 +35,10 @@ final readonly class Segment
     /** Liang–Barsky; touching an edge does not count. */
     public function cuts(Box $box): bool
     {
+        [$ax, $bx, $ay, $by] = [$this->from->x, $this->to->x, $this->from->y, $this->to->y];
+        if (($ax > $bx ? $ax : $bx) <= $box->x0 || ($ax < $bx ? $ax : $bx) >= $box->x1 || ($ay > $by ? $ay : $by) <= $box->y0 || ($ay < $by ? $ay : $by) >= $box->y1) {
+            return false;
+        }
         $within = $this->within($box);
 
         return null !== $within && $within[1] - $within[0] > 1e-6;
@@ -104,6 +108,27 @@ final readonly class Segment
     {
         return self::side($this->from, $this->to, $other->from) * self::side($this->from, $this->to, $other->to) < 0
             && self::side($other->from, $other->to, $this->from) * self::side($other->from, $other->to, $this->to) < 0;
+    }
+
+    /** Whether the two cross, touch, or run closer than $gap anywhere, along each other or end to side. */
+    public function near(self $other, float $gap): bool
+    {
+        return $this->meets($other) || Math\minva(
+            $this->distanceTo($other->from),
+            $this->distanceTo($other->to),
+            $other->distanceTo($this->from),
+            $other->distanceTo($this->to),
+        ) < $gap;
+    }
+
+    public function distanceTo(Point $point): float
+    {
+        $dx = $this->to->x - $this->from->x;
+        $dy = $this->to->y - $this->from->y;
+        $length = $dx * $dx + $dy * $dy;
+        $t = 0.0 === $length ? 0.0 : Math\maxva(0.0, Math\minva(1.0, (($point->x - $this->from->x) * $dx + ($point->y - $this->from->y) * $dy) / $length));
+
+        return Math\sqrt(($this->from->x + $t * $dx - $point->x) ** 2 + ($this->from->y + $t * $dy - $point->y) ** 2);
     }
 
     private static function side(Point $a, Point $b, Point $c): int

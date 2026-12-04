@@ -55,6 +55,8 @@ import {
 import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
+import { CuePageRoute } from './cue/CuePage.tsx';
+import { CuePreview } from './app/events/CuePreview.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
 import { FloorPage } from './public/Floor.tsx';
@@ -176,6 +178,11 @@ export const routes = [
         children: appPages,
       },
       {
+        path: '/app/events/:eventId/schedule/cues/:owner',
+        element: <AppLayout bare />,
+        children: [{ index: true, element: <CuePreview /> }],
+      },
+      {
         path: '/preview',
         element: <AppLayout bare />,
         children: [{ path: 'events/:eventId/meals', element: <MealPreview /> }],
@@ -194,6 +201,7 @@ export const routes = [
         ],
       },
       { path: '/s/:token', element: <RoomScreenPage /> },
+      { path: '/c/:token', element: <CuePageRoute /> },
       { path: '/w/:token', element: <StaffLinkPage /> },
       { path: '/floor/:eventId', element: <FloorPage /> },
       { path: '/d', element: <RedeemPage /> },

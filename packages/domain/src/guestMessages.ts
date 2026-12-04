@@ -1,4 +1,11 @@
-import type { DeliveryState, GuestMessageChannel, NotSentReason } from '@soirely/api-client';
+import type {
+  DeliveryState,
+  GuestMessageChannel,
+  GuestMessageSummary,
+  NotSentReason,
+} from '@soirely/api-client';
+import { wallDay } from './calendar.ts';
+import { formatWallDay } from './datetime.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -168,4 +175,39 @@ export function sendWithoutOf(
     key: waits === 'whatsapp' ? 'sendWithoutWhatsApp' : 'sendWithoutSms',
     without: [waits],
   };
+}
+
+type Dated = Pick<GuestMessageSummary, 'state' | 'goesAt' | 'wentAt' | 'sentAt'>;
+
+/** The moment a message is filed under in its conversation (sc-124596): the time it is set to go while it has not gone, the time it went once it has. */
+export function messageDayAt(message: Dated): string {
+  if (message.state === 'sent') return message.wentAt ?? message.sentAt;
+  if (message.state === 'countdown') return message.sentAt;
+
+  return message.goesAt ?? message.sentAt;
+}
+
+/** Which messages of a conversation, oldest first, open a day of their own in the event's zone and so sit under a day line. */
+export function opensDay(messages: readonly Dated[], timeZone: string): boolean[] {
+  return messages.map(
+    (message, index) =>
+      index === 0 ||
+      wallDay(messageDayAt(message), timeZone) !==
+        wallDay(messageDayAt(messages[index - 1] as Dated), timeZone),
+  );
+}
+
+/** A day line's words in CLDR's short weekday and date, the year added outside this one; null for today, whose word is the catalogue's. */
+export function dayLineWords(
+  at: string,
+  now: Date,
+  locale: string,
+  timeZone: string,
+): string | null {
+  const day = wallDay(at, timeZone);
+  const today = wallDay(now, timeZone);
+
+  if (day === today) return null;
+
+  return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
 }

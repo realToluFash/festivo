@@ -122,7 +122,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   previewGreetAs: ['previewed as Bisi Adewale', 'Greeted as “Auntie Bisi”, their Greet as'],
   previewChose: ['previewed as Camille Dubois', 'The Date in French, the language they chose'],
   previewLoading: ['filling it in', 'Filling it in for Camille Dubois… over the shapes'],
-  previewFailed: ['could not fill it in', 'Offline: the alert in the page’s place, and Try again'],
+  previewFailed: [
+    'could not fill it in, offline',
+    'The band’s Try again is the only one; the alert in the page’s place has none',
+  ],
+  previewFailedNoBand: [
+    'could not fill it in, no band',
+    'A timeout or a server error: the alert in the page’s place, and its Try again',
+  ],
   previewGone: [
     'no longer a guest',
     'Camille Dubois left Preview as; filled in for Amaka Eze, and the line says so',

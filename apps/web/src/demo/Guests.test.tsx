@@ -1982,6 +1982,25 @@ describe('the numbers on Overview and Events (sc-3786, sc-23284)', () => {
     expect(tile.getAttribute('aria-pressed')).toBe('false');
   });
 
+  it('says why when a tile narrows Events to no event', SLOW, async () => {
+    open('/demo/events?state=tileRepliedNone');
+    await screen.findByRole('heading', { level: 1, name: 'Events' }, WAIT);
+
+    expect(screen.getByText(/^Events with guests who haven’t replied · 0 of \d+$/)).toBeDefined();
+    expect(screen.getByRole('heading', { level: 2, name: 'Everyone has replied' })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /^Replies in, .*, 0 haven’t replied/ }),
+    ).toBeDefined();
+  });
+
+  it('says nobody is invited when a tile is chosen with only drafts', SLOW, async () => {
+    open('/demo/events?state=eventsZero');
+    await screen.findByRole('heading', { level: 1, name: 'Events' }, WAIT);
+
+    fireEvent.click(screen.getByRole('button', { name: /^Replies in/ }));
+    expect(screen.getByRole('heading', { level: 2, name: 'No guests invited yet' })).toBeDefined();
+  });
+
   it('shows no guest numbers without guests.read', SLOW, async () => {
     open('/demo/events?state=noGuestsRead');
     await screen.findByRole('heading', { level: 1, name: 'Events' }, WAIT);

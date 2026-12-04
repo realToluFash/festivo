@@ -368,7 +368,7 @@ export function DatesPart({
   const [errors, setErrors] = useState<Errors>({});
   const { busy, save, latest } = useSave({ event, tag, onSaved });
   const outcome = useOutcome(onLatest, latest);
-  const zones = useMemo(() => timeZoneChoices(event.timeZone, zone), [event.timeZone, zone]);
+  const zones = useMemo(() => timeZoneChoices([event.timeZone, zone]), [event.timeZone, zone]);
   const { moveStart, moveEnd } = useStartCarriesEnd({
     draft,
     endChosen: true,

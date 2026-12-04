@@ -1658,6 +1658,7 @@ function checkout(args) {
   for (const args of databaseCommands(console_, afterMigrations, keepData, 'redis' in services)) {
     run('docker', args, { cwd: root });
   }
+  sellPlansSelfServe(root, console_);
 
   status();
   console.log(
@@ -2636,7 +2637,11 @@ export const SCREEN_READER_OFF = [
 ];
 
 // A large-text pass leaves the text size up, which pushes buttons a flow taps below the fold (sc-88284).
-export const TEXT_SIZE_RESET = [['shell', 'settings', 'put', 'system', 'font_scale', '1.0']];
+// A display-size override (`wm density`) scales text the same way and font_scale does not undo it (sc-121974).
+export const TEXT_SIZE_RESET = [
+  ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+  ['shell', 'wm', 'density', 'reset'],
+];
 
 // Console-sent touches open Gboard's stylus tryout over the app (sc-43614).
 export const STYLUS_HANDWRITING_OFF = [
@@ -4866,6 +4871,264 @@ async function push(args) {
   );
 }
 
+// A fresh QA stack sells its contract plans self-serve, so a tester reaches checkout without
+// publishing a catalogue by hand (sc-117564). The product's own catalogue is left as it is.
+export function selfServePlans(terms) {
+  const contract = Object.keys(terms).filter((plan) => terms[plan].sales === 'contract');
+  if (contract.length === 0) return null;
+  return Object.fromEntries(
+    Object.entries(terms).map(([plan, plan_]) => [
+      plan,
+      contract.includes(plan) ? { ...plan_, sales: 'self_serve' } : plan_,
+    ]),
+  );
+}
+
+// The plans version the API applies now, as Catalogue::latest picks it.
+export const CURRENT_PLANS_SQL = `SELECT terms FROM catalogue_versions WHERE part = 'plans'
+  ORDER BY (effective_from <= now()) DESC, CASE WHEN effective_from <= now() THEN effective_from END DESC,
+  effective_from ASC, published_at DESC LIMIT 1`;
+
+function stackSql(root, statement) {
+  const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+  const answer = spawnSync('docker', [...psql, '-v', 'ON_ERROR_STOP=1', '-At', '-c', statement], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (answer.status !== 0) throw new Error(`psql: ${answer.stderr.trim()}`);
+  return answer.stdout.trim();
+}
+
+function sellPlansSelfServe(root, console_) {
+  step('Contract plans, sold self-serve on this stack');
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  const terms = current ? selfServePlans(JSON.parse(current)) : null;
+  if (!terms) {
+    console.log('  every plan is already self-serve');
+    return;
+  }
+  const name = `qa-self-serve-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+  const file = join(root, 'services/api/var', `${name}.json`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(terms));
+  try {
+    run(
+      'docker',
+      [
+        ...console_,
+        'app:catalogue:publish',
+        'plans',
+        name,
+        `var/${name}.json`,
+        '--agent=qa-env',
+        '--note=QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+      ],
+      { cwd: root },
+    );
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+export const PADDLE_EVENTS = [
+  'subscription.created',
+  'subscription.updated',
+  'subscription.canceled',
+  'transaction.completed',
+];
+
+export function parsePaddle(args) {
+  const [event, ...rest] = args;
+  if (!PADDLE_EVENTS.includes(event)) {
+    throw new Error(
+      `paddle <event> ORG=<name or id> [PLAN=enterprise] [INTERVAL=month|year] [DECLINED=true|false] [AMOUNT=…] [CURRENCY=…]; the event is one of ${PADDLE_EVENTS.join(', ')}`,
+    );
+  }
+  const values = Object.fromEntries(
+    rest.map((arg) => {
+      const at = arg.indexOf('=');
+      if (at < 1) throw new Error(`${arg} is not NAME=value`);
+      return [arg.slice(0, at), arg.slice(at + 1)];
+    }),
+  );
+  if (!values.ORG) throw new Error('ORG=<organisation name or id> is needed');
+  const interval = values.INTERVAL ?? 'month';
+  if (!['month', 'year'].includes(interval)) throw new Error('INTERVAL is month or year');
+  if (values.AMOUNT !== undefined && !/^\d+$/.test(values.AMOUNT)) {
+    throw new Error('AMOUNT is a whole number of minor units, such as 4900');
+  }
+  return {
+    event,
+    organisation: values.ORG,
+    plan: values.PLAN ?? 'enterprise',
+    interval,
+    declined: values.DECLINED === undefined ? null : values.DECLINED === 'true',
+    amount: values.AMOUNT ?? null,
+    currency: values.CURRENCY ?? null,
+  };
+}
+
+// One subscription per organisation, so each event moves the same one. A declined one is
+// refused by the mock when it is charged now, as a switch to yearly charges it.
+export function paddleSubscriptionId(organisationId, declined = false) {
+  return `sub_qa${declined ? '_declined' : ''}_${organisationId.replaceAll('-', '')}`;
+}
+
+export function paddleSignature(secret, body, timestamp) {
+  const h1 = createHmac('sha256', secret).update(`${timestamp}:${body}`).digest('hex');
+  return `ts=${timestamp};h1=${h1}`;
+}
+
+// In Paddle's own event shape (developer.paddle.com/webhooks), as much of it as the API reads.
+export function paddleEvent(
+  { event, organisationId, plan, interval, declined, amount, currency },
+  now = new Date(),
+  eventId = `evt_qa_${randomBytes(12).toString('hex')}`,
+) {
+  const subscriptionId = paddleSubscriptionId(organisationId, declined);
+  const ends = new Date(now);
+  if (interval === 'year') ends.setUTCFullYear(ends.getUTCFullYear() + 1);
+  else ends.setUTCMonth(ends.getUTCMonth() + 1);
+  const at = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const customData = { organisation_id: organisationId, plan };
+  const canceled = event === 'subscription.canceled';
+  const data = event.startsWith('subscription.')
+    ? {
+        id: subscriptionId,
+        status: canceled ? 'canceled' : 'active',
+        customer_id: 'ctm_01development00000000000',
+        currency_code: currency,
+        custom_data: customData,
+        billing_cycle: { interval, frequency: 1 },
+        current_billing_period: canceled ? null : { starts_at: at(now), ends_at: at(ends) },
+        scheduled_change: null,
+        canceled_at: canceled ? at(now) : null,
+      }
+    : {
+        id: `txn_qa_${randomBytes(8).toString('hex')}`,
+        status: 'completed',
+        origin: 'subscription_recurring',
+        subscription_id: subscriptionId,
+        customer_id: 'ctm_01development00000000000',
+        currency_code: currency,
+        custom_data: customData,
+        invoice_number: `QA-${now.getTime()}`,
+        billed_at: at(now),
+        updated_at: at(now),
+        billing_period: { starts_at: at(now), ends_at: at(ends) },
+        items: [
+          {
+            price: {
+              description: `${plan} ${interval}`,
+              billing_cycle: { interval, frequency: 1 },
+            },
+          },
+        ],
+        details: {
+          totals: { subtotal: amount, tax: '0', total: amount, grand_total: amount },
+        },
+        payments: [
+          {
+            status: 'captured',
+            method_details: {
+              type: 'card',
+              card: {
+                type: 'visa',
+                last4: '4242',
+                expiry_month: 12,
+                expiry_year: now.getUTCFullYear() + 3,
+              },
+            },
+          },
+        ],
+      };
+  return { event_id: eventId, event_type: event, occurred_at: at(now), data };
+}
+
+function organisationIdOf(root, asked) {
+  if (UUID.test(asked.toLowerCase())) return asked.toLowerCase();
+  const quoted = `'${asked.replaceAll("'", "''")}'`;
+  const ids = stackSql(root, `SELECT id FROM organisations WHERE name = ${quoted}`)
+    .split('\n')
+    .filter(Boolean);
+  if (ids.length !== 1) {
+    throw new Error(`${ids.length} organisations are named ${asked}; pass its id instead`);
+  }
+  return ids[0];
+}
+
+// The price the catalogue asks for the plan, in the organisation's billing currency.
+function paddleAmount(root, organisationId, { plan, interval, amount, currency }) {
+  const billed =
+    currency ??
+    (stackSql(
+      root,
+      `SELECT ba.currency FROM subscriptions s JOIN billing_accounts ba ON ba.id = s.billing_account_id
+       WHERE s.organisation_id = '${organisationId}' LIMIT 1`,
+    ) ||
+      null);
+  if (!billed) throw new Error('the organisation has no billing account yet: pass CURRENCY=…');
+  const terms = JSON.parse(stackSql(root, CURRENT_PLANS_SQL) || '{}');
+  if (!Object.hasOwn(terms, plan)) {
+    throw new Error(
+      `the catalogue has no ${plan} plan: PLAN is one of ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (amount) return { amount, currency: billed };
+  const price = terms[plan]?.prices?.[billed]?.[interval];
+  if (price === undefined) {
+    throw new Error(`the catalogue has no ${plan} ${interval} price in ${billed}: pass AMOUNT=…`);
+  }
+  return { amount: String(price), currency: billed };
+}
+
+// An event without DECLINED follows the organisation's current subscription, so a cancel after a
+// declined charge reaches the same subscription instead of a new one the API does not know.
+export function declinedFrom(externalRef, organisationId) {
+  return externalRef === paddleSubscriptionId(organisationId, true);
+}
+
+async function paddle(args) {
+  const parsed = parsePaddle(args);
+  const root = qaWorktree();
+  const organisationId = organisationIdOf(root, parsed.organisation);
+  const asked = {
+    ...parsed,
+    declined:
+      parsed.declined ??
+      declinedFrom(
+        stackSql(
+          root,
+          `SELECT external_ref FROM subscriptions WHERE organisation_id = '${organisationId}' LIMIT 1`,
+        ),
+        organisationId,
+      ),
+  };
+  const priced = paddleAmount(root, organisationId, asked);
+  const secret = capture(
+    'docker',
+    ['compose', 'exec', '-T', 'api', 'printenv', 'PADDLE_WEBHOOK_SECRET'],
+    {
+      cwd: root,
+    },
+  );
+  if (!secret) throw new Error('the api container has no PADDLE_WEBHOOK_SECRET');
+  const payload = paddleEvent({ ...asked, ...priced, organisationId });
+  const body = JSON.stringify(payload);
+  const response = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Paddle-Signature': paddleSignature(secret, body, Math.floor(Date.now() / 1000)),
+    },
+    body,
+  });
+  if (!response.ok) throw new Error(`/api/webhooks/paddle answered ${response.status}`);
+  console.log(
+    `${payload.event_type} ${payload.event_id} taken: ${asked.plan} ${asked.interval}, ${priced.amount} ${priced.currency}, subscription ${paddleSubscriptionId(organisationId, asked.declined)}`,
+  );
+}
+
 const COMMANDS = {
   setup,
   'browser-host': browserHost,
@@ -4883,6 +5146,7 @@ const COMMANDS = {
   account,
   code,
   chrome,
+  paddle,
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

@@ -31,12 +31,13 @@ import {
   type ViewInstance,
   type ViewStyle,
 } from 'react-native';
-import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
+import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
 import {
   type RequestLine,
   headerWords,
+  heldItem,
   onItWords,
   peopleOf,
   sectionName,
@@ -48,6 +49,7 @@ import { SecondaryButton } from './Buttons.tsx';
 import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
 import {
   FlagWords,
+  HatchPattern,
   Part,
   SHAPE_OF_WORD,
   type Shape,
@@ -923,7 +925,12 @@ function Panel({
                     ? t('service.floor.seat', { seat: guest.seat })
                     : t('service.room.seatNamed', { seat: guest.seat, name: guest.name })}
                 </Text>
-                <WordLine shape={stage.shape} said={stage.said} size={13} />
+                <View style={styles.wrap}>
+                  <ShapeMark shape={stage.shape} />
+                  <Text size={13} weight="semibold">
+                    {stage.said}
+                  </Text>
+                </View>
               </View>
               <FlagWords guest={guest} />
               {guest.order != null && (
@@ -935,7 +942,13 @@ function Panel({
                 <Text size={14} style={styles.secondary}>
                   {[
                     held.holding
-                      .map((key) => course?.items.find((one) => one.key === key)?.name ?? key)
+                      .map((key) =>
+                        heldItem(
+                          t,
+                          course?.items.find((one) => one.key === key),
+                          key,
+                        ),
+                      )
                       .join(', '),
                     ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
                     ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),
@@ -980,16 +993,7 @@ function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
     <View style={styles.ring} {...hidden}>
       <Svg width={220} height={220}>
         <Defs>
-          <Pattern
-            id="roomHatch"
-            width={4}
-            height={4}
-            patternUnits="userSpaceOnUse"
-            patternTransform="rotate(45)"
-          >
-            <Rect width={4} height={4} fill={tokens.colorCard} />
-            <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
-          </Pattern>
+          <HatchPattern id="roomHatch" ground={tokens.colorCard} />
         </Defs>
         <Circle cx={c} cy={c} r={52} fill={tokens.colorInset} stroke={tokens.colorBorder} />
         {guests.map((guest, i) => {

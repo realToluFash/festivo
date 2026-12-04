@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '@soirely/api-client';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
@@ -13,7 +14,8 @@ type Made =
   | { kind: 'rest' }
   | { kind: 'making' }
   | { kind: 'made'; file: string }
-  | { kind: 'failed'; format: Format };
+  | { kind: 'failed'; format: Format }
+  | { kind: 'refused' };
 
 const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'table-lists', name: 'lists', line: 'listsLine' },
@@ -60,7 +62,14 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
         saveSheet(bytes, saved, format === 'png' ? 'image/png' : 'application/pdf');
         setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
       },
-      () => setMade((now) => ({ ...now, [document]: { kind: 'failed', format } })),
+      (error: unknown) =>
+        setMade((now) => ({
+          ...now,
+          [document]:
+            error instanceof ApiError && error.is('seating_plan_too_dense')
+              ? { kind: 'refused' }
+              : { kind: 'failed', format },
+        })),
     );
   };
   const size = (one: PrintPaper) => t(one === 'a4' ? 'seatingPrint.a4' : 'seatingPrint.letter');
@@ -157,6 +166,14 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                     <p className="st-downloaded" role="status">
                       {t('seatingPrint.downloaded', { file: state.file })}
                     </p>
+                  )}
+                  {state.kind === 'refused' && (
+                    <div className="st-doc-failed">
+                      <p className="st-alert is-red" role="alert">
+                        <Glyph name="alert" size={15} weight={2.2} />
+                        <span>{t('seatingPrint.tooDense', { document: label })}</span>
+                      </p>
+                    </div>
                   )}
                   {state.kind === 'failed' && (
                     <div className="st-doc-failed">

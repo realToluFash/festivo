@@ -207,6 +207,45 @@ final class AccountTimeZoneTest extends ApiTestCase
         self::assertSame('Europe/Kyiv', $this->fresh($user)->getTimezone());
     }
 
+    /** sc-122966: Soirely's Portuguese is European, so a zone's city and country are CLDR's pt_PT, else pt's. */
+    #[Test]
+    public function portugueseCitiesAndCountriesAreEuropean(): void
+    {
+        $user = $this->registered('pt-pt@example.com', null);
+        $zones = Type\vec(Type\shape([
+            'id' => Type\string(),
+            'city' => Type\string(),
+            'ianaCity' => Type\string(),
+            'aliases' => Type\vec(Type\string()),
+            'formerName' => Type\nullable(Type\string()),
+            'country' => Type\string(),
+        ], true))->coerce($this->call('GET', '/api/auth/timezones', null, $user, language: 'pt')['timezones']);
+        $row = static fn (string $id): array => Iter\first(Vec\filter($zones, static fn (array $zone): bool => $zone['id'] === $id)) ?? [];
+        $cities = [
+            'Europe/Amsterdam' => 'Amesterdão',
+            'America/New_York' => 'Nova Iorque',
+            'Europe/Madrid' => 'Madrid',
+            'Asia/Tehran' => 'Teerão',
+            'Europe/Moscow' => 'Moscovo',
+            'Europe/Monaco' => 'Mónaco',
+            'Asia/Bahrain' => 'Barém',
+            'Indian/Mauritius' => 'Maurícia',
+            'Asia/Qatar' => 'Catar',
+            'America/Mexico_City' => 'Cidade do México',
+            'Europe/Lisbon' => 'Lisboa',
+            'Africa/Lagos' => 'Lagos',
+        ];
+
+        foreach ($cities as $id => $city) {
+            self::assertSame($city, $row($id)['city'] ?? null, $id);
+        }
+
+        self::assertSame('Irão', $row('Asia/Tehran')['country'] ?? null);
+        $newYork = $row('America/New_York');
+        self::assertSame('New York', $newYork['ianaCity'] ?? null, 'the English city still finds it');
+        self::assertNotContains('Nova York', [$newYork['city'] ?? null, $newYork['formerName'] ?? null, ...$newYork['aliases'] ?? []], 'pt’s spelling is no search term');
+    }
+
     private function moment(User $user, string $locale): string
     {
         return self::service(UserMailer::class)->moment(new DateTimeImmutable(self::AT), $user, $locale);

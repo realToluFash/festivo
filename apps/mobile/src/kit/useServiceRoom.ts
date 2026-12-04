@@ -26,22 +26,25 @@ export function useServiceRoom(eventId: string) {
     asOf: null,
     waiting: 0,
   });
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    void api
-      .event(eventId)
-      .then((event) => setHappening(event.phase === 'happening_now' || event.phase === 'paused'))
-      .catch(() => undefined);
-    try {
-      const room = await api.serviceRoom(eventId);
-      setSeen({ kind: 'shown', room });
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      void api
+        .event(eventId)
+        .then((event) => setHappening(event.phase === 'happening_now' || event.phase === 'paused'))
+        .catch(() => undefined);
+      try {
+        const room = await api.serviceRoom(eventId, { signal });
+        setSeen({ kind: 'shown', room });
 
-      return room.phase;
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
-      else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
-      throw error;
-    }
-  }, [eventId]);
+        return room.phase;
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
+        else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
+        throw error;
+      }
+    },
+    [eventId],
+  );
   const readAgain = useCallback(() => void read().catch(() => undefined), [read]);
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -49,7 +52,7 @@ export function useServiceRoom(eventId: string) {
     const off = fresh.subscribe(setFreshness);
     fresh.start();
     const line = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
+      subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
       onGap: readAgain,
       onDrop: () => fresh.deviceOffline(),
       onData: (data) => {
@@ -80,9 +83,11 @@ export function useServiceRoom(eventId: string) {
         fresh.message('data');
       },
     });
+    const unsilent = fresh.whenSilent(line.reconnect);
 
     return () => {
       off();
+      unsilent();
       line.stop();
       fresh.stop();
     };

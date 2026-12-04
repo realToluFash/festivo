@@ -1,3 +1,4 @@
+import { numberFormat } from '@soirely/domain';
 import { CREDITS_WORDS, count, signed } from './credits.ts';
 import type { DemoLink } from './settings.ts';
 
@@ -70,7 +71,7 @@ export const PACKS: readonly Pack[] = [
 ];
 
 export function money(amount: number, currency: Currency, locale: string): string {
-  return new Intl.NumberFormat(locale, {
+  return numberFormat(locale, {
     style: 'currency',
     currency,
     maximumFractionDigits: Number.isInteger(amount) ? 0 : 2,
@@ -268,3 +269,12 @@ export const COMPARE_PAGES: readonly { name: string; states: readonly DemoLink[]
     ],
   },
 ];
+
+export function longDate(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${iso}T00:00:00Z`));
+}

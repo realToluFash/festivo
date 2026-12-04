@@ -595,7 +595,7 @@ function Plan({
           ))}
           <View style={shared.wrap}>
             <Glyph paths={PATHS.request} ink={tokens.colorInk} side={14} />
-            <Text size={13}>Request</Text>
+            <Text size={13}>Request: a guest’s request is open</Text>
           </View>
           <View style={shared.wrap}>
             <Glyph paths={PATHS.flag} ink={tokens.colorBrokenText} side={14} />
