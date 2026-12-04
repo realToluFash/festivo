@@ -176,6 +176,19 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function thePageOffersNoCueOnceTheOwnersLastCueIsRunning(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:00:00Z'));
+        $this->pressed('Welcome', 'skip');
+        $this->pressed('First dance', 'skip');
+        $this->pressed('Toasts', 'start');
+
+        $texts = $this->texts($token);
+        self::assertSame([[], true], [$texts['cues'], $texts['running']]);
+    }
+
+    #[Test]
     public function noTextForACueStartedOrSkippedBeforeItsTextAndItsCreditsAreGivenBack(): void
     {
         $token = $this->tokenFor('Tunde');
@@ -405,8 +418,8 @@ final class CueTextsTest extends ApiTestCase
         self::assertNull($texts['code']);
         self::assertSame(0, $this->numbers());
 
-        $this->setCredits(100000);
-        self::assertNull($this->texts($token)['refused'], 'a top-up offers Text me again');
+        $this->setCredits(50);
+        self::assertNull($this->texts($token)['refused'], 'a top-up that covers a WhatsApp code and its texts offers Text me again, though not an SMS of the code');
     }
 
     #[Test]
