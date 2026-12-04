@@ -296,6 +296,7 @@ final readonly class FloorPlanPaper
                     $sheet,
                     null === $nearOnly ? null : new Bands($top - $fit->oy - $higher, $paperH - $keyedUnder + Sheet::PRINTABLE - $fit->oy, [$scaleBar], $nearOnly),
                     $memo,
+                    true,
                 )->place();
             };
             $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
