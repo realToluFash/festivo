@@ -13,13 +13,14 @@ use App\Domain\Guest\GuestEditor;
 use App\Domain\Guest\GuestListPublisher;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\GuestRules;
-use App\Domain\Guest\Model\GroupChoice;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
+use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestGroup;
+use App\Entity\GuestNeed;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
@@ -41,6 +42,8 @@ use Psl\Vec;
 final readonly class GuestImporter
 {
     public const string IMPORTED = 'guests.imported';
+
+    private const int BATCH = 500;
 
     public function __construct(
         private GuestRepository $guestRepository,
@@ -67,7 +70,8 @@ final readonly class GuestImporter
         $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
-            $listed = $this->guestRepository->findOnList($event);
+            $listed = $this->guestRepository->findContactsOnList($event);
+            $creatingContacts = ['emails' => [], 'mobiles' => []];
             $violations = [];
             $updates = [];
             $creating = [];
@@ -90,7 +94,7 @@ final readonly class GuestImporter
                     continue;
                 }
 
-                if (null !== self::match($listed, $row->guest) || self::twinned($creating, $row->guest)) {
+                if (self::matches($listed, $row->guest) || self::matches($creatingContacts, $row->guest)) {
                     $violations[] = $this->rowRefused(
                         $row,
                         'listed',
@@ -99,10 +103,12 @@ final readonly class GuestImporter
                     );
                 }
 
+                $creatingContacts = self::noted($creatingContacts, $row->guest);
                 $creating[] = $row;
             }
 
             $groups = [];
+            $settled = [];
             $grouping = [
                 ...$creating,
                 ...Vec\map(
@@ -112,12 +118,17 @@ final readonly class GuestImporter
             ];
 
             foreach ($grouping as $row) {
-                if (null === $row->guest->group) {
+                $choice = $row->guest->group;
+
+                if (null === $choice) {
                     continue;
                 }
 
+                $key = null !== $choice->id ? 'id ' . $choice->id : 'name ' . GuestGroupEditor::key($choice->name ?? '');
+
                 try {
-                    $groups[$row->row] = $this->guestGroupEditor->settle($event, $row->guest->group, $by);
+                    $settled[$key] ??= $this->guestGroupEditor->settle($event, $choice, $by);
+                    $groups[$row->row] = $settled[$key];
                 } catch (ApiException $refused) {
                     if (ErrorCode::ValidationFailed !== $refused->errorCode) {
                         throw $refused;
@@ -149,15 +160,6 @@ final readonly class GuestImporter
                 )) + Math\sum(Vec\values($companionsAdded)),
             );
 
-            $created = Vec\map($creating, fn (ImportedRow $row): string => $this->guestAdder
-                ->listWithin(
-                    $event,
-                    self::grouped($row->guest, $groups[$row->row] ?? null),
-                    $by,
-                    GuestSource::Spreadsheet,
-                )
-                ->getId()
-                ->toRfc4122());
             $updated = Iter\count(Vec\filter($updates, fn (array $update): bool => $this->update(
                 $update[1],
                 $update[0]->guest,
@@ -165,6 +167,19 @@ final readonly class GuestImporter
                 $companionsAdded[$update[0]->row] ?? 0,
                 $by,
             )));
+
+            $created = [];
+
+            foreach (Vec\chunk($creating, self::BATCH) as $batch) {
+                foreach ($batch as $row) {
+                    $created[] = $this->guestAdder
+                        ->listWithin($event, $row->guest, $groups[$row->row] ?? null, $by, GuestSource::Spreadsheet)
+                        ->getId()
+                        ->toRfc4122();
+                }
+
+                $this->letGo();
+            }
 
             $this->auditor->record(
                 self::IMPORTED,
@@ -192,51 +207,46 @@ final readonly class GuestImporter
         return $done;
     }
 
-    /** @param list<Guest> $listed */
-    private static function match(array $listed, NewGuest $new): ?Guest
+    /** @param array{emails: array<string, true>, mobiles: array<string, true>} $contacts */
+    private static function matches(array $contacts, NewGuest $new): bool
     {
-        $email = null === $new->email ? null : Str\lowercase($new->email);
-
-        return Iter\search($listed, static function (Guest $guest) use ($email, $new): bool {
-            $theirs = $guest->getEmail();
-
-            return
-                null !== $email
-                && null !== $theirs
-                && Str\lowercase($theirs) === $email
-                || null !== $new->mobile
-                && $guest->getMobile() === $new->mobile
-            ;
-        });
-    }
-
-    /** @param list<ImportedRow> $earlier */
-    private static function twinned(array $earlier, NewGuest $new): bool
-    {
-        $email = null === $new->email ? null : Str\lowercase($new->email);
-
-        return Iter\any($earlier, static fn (ImportedRow $row): bool => (
-            null !== $email
-            && null !== $row->guest->email
-            && Str\lowercase($row->guest->email) === $email
+        return
+            null !== $new->email
+            && isset($contacts['emails'][Str\lowercase($new->email)])
             || null !== $new->mobile
-            && $row->guest->mobile === $new->mobile
-        ));
+            && isset($contacts['mobiles'][$new->mobile])
+        ;
     }
 
-    private static function grouped(NewGuest $new, ?GuestGroup $group): NewGuest
+    /**
+     * @param array{emails: array<string, true>, mobiles: array<string, true>} $contacts
+     *
+     * @return array{emails: array<string, true>, mobiles: array<string, true>}
+     */
+    private static function noted(array $contacts, NewGuest $new): array
     {
-        return new NewGuest(
-            $new->fullName,
-            $new->nameKey,
-            $new->email,
-            $new->mobile,
-            $new->companions,
-            $new->language,
-            $new->needs,
-            $new->companionNeeds,
-            null === $group ? null : new GroupChoice($group->getId()->toRfc4122(), null),
-        );
+        if (null !== $new->email) {
+            $contacts['emails'][Str\lowercase($new->email)] = true;
+        }
+
+        if (null !== $new->mobile) {
+            $contacts['mobiles'][$new->mobile] = true;
+        }
+
+        return $contacts;
+    }
+
+    /** Writes what is held so far and lets go of the people, their needs and the audit entries, so a file at the row limit fits in a request's memory. The event, the host and the groups stay held. */
+    private function letGo(): void
+    {
+        $this->entityManager->flush();
+        $held = $this->entityManager->getUnitOfWork()->getIdentityMap();
+
+        foreach ([Guest::class, GuestNeed::class, AuditEntry::class] as $class) {
+            foreach ($held[$class] ?? [] as $entity) {
+                $this->entityManager->detach($entity);
+            }
+        }
     }
 
     private function companionsAdded(Guest $guest, NewGuest $new): int

@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Domain\Billing\HardLimits;
 use App\Domain\Guest\GuestAdder;
 use App\Domain\Guest\Import\GuestImporter;
+use App\Domain\Guest\Import\GuestImportRules;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
@@ -415,6 +416,23 @@ final class GuestImportTest extends ApiTestCase
 
         self::assertSame(403, $this->statusCode());
         self::assertSame(0, $this->people());
+    }
+
+    #[Test]
+    public function aFileAtTheRowLimitIsCreatedWhole(): void
+    {
+        $this->import(Vec\map(Vec\range(1, GuestImportRules::ROWS_MOST), static fn (int $n): array => [
+            'row' => $n + 1,
+            'fullName' => 'Guest ' . $n,
+            'email' => "guest{$n}@example.com",
+            'companions' => $n % 2,
+            'needs' => 0 === $n % 50 ? ['allergies' => ['tree_nuts']] : null,
+            'group' => ['name' => 'Table ' . ($n % 10)],
+        ]));
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertCount(GuestImportRules::ROWS_MOST, Type\vec(Type\string())->coerce($this->last()['created'] ?? null));
+        self::assertSame(GuestImportRules::ROWS_MOST + GuestImportRules::ROWS_MOST / 2, $this->people());
     }
 
     /**

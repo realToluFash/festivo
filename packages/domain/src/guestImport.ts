@@ -286,6 +286,7 @@ export interface ProblemDetail {
   same?: 'email' | 'mobile';
   listed?: string;
   field?: string;
+  group?: string;
 }
 
 export interface ImportProblem {
@@ -318,6 +319,8 @@ export interface ImportContext {
   /** The country a number with no code is most likely from when no number in the file names one. */
   homeCountry: string | null;
 }
+
+const NAME_SHOWN = 36;
 
 const NUMBER_WORDS: Readonly<Record<string, number>> = {
   one: 1,
@@ -661,6 +664,13 @@ export function callingCodeOf(country: string): string {
   return known == null ? '' : `+${getCountryCallingCode(known)}`;
 }
 
+/** A name past the maximum is shown cut, as the Fix rows demo has it, so it never fills the row. */
+export function shownName(name: string): string {
+  return nameLength(name) > GUEST_NAME_MAXIMUM
+    ? `${upToVisible(name.trim(), NAME_SHOWN).trimEnd()}…`
+    : name;
+}
+
 export function analyse(
   rows: readonly SheetRow[],
   columns: readonly ImportColumn[],
@@ -787,7 +797,7 @@ export function analyse(
       found.unshift({
         kind: 'longName',
         detail: { count: nameLength(nameCell) },
-        inFile: nameCell,
+        inFile: shownName(nameCell),
         fixes: [
           { key: 'cut', value: GUEST_NAME_MAXIMUM, outcome: 'create', patch: { fullName: cut } },
         ],
@@ -814,7 +824,8 @@ export function analyse(
       });
 
     const notes = cellsOf(row, columns, 'note');
-    const dietary = readDietary(cellsOf(row, columns, 'dietary').join(', '));
+    const dietaryCell = cellsOf(row, columns, 'dietary').join(', ');
+    const dietary = readDietary(dietaryCell);
     draft.allergies = dietary.allergies;
     draft.diet = dietary.diet;
     draft.note = notes.length === 0 ? null : notes.join(' · ');
@@ -886,6 +897,7 @@ export function analyse(
       }
     }
 
+    const phoneCell = (cellsOf(row, columns, 'phone')[0] ?? '').trim();
     const email = (draft.email ?? '').toLowerCase();
     const mobile = draft.mobile?.number ?? '';
     const listed = context.guests.find(
@@ -899,8 +911,13 @@ export function analyse(
       const same = email !== '' && listed.email?.toLowerCase() === email ? 'email' : 'mobile';
       found.push({
         kind: 'onList',
-        detail: { listed: listed.fullName, same },
-        inFile: [draft.email, draft.mobile?.number].filter((one) => one != null).join(' · '),
+        detail: {
+          listed: listed.fullName,
+          same,
+          ...(groupCell.trim() === '' ? {} : { group: groupCell.trim() }),
+          ...(dietaryCell === '' ? {} : { typed: dietaryCell }),
+        },
+        inFile: [emailCell.trim(), phoneCell].filter((one) => one !== '').join(' · '),
         fixes: [
           { key: 'skip', outcome: 'skip' },
           { key: 'update', outcome: 'update', patch: { update: listed.id } },
@@ -911,7 +928,7 @@ export function analyse(
       found.push({
         kind: 'twice',
         detail: { first, same: firstByEmail != null ? 'email' : 'mobile' },
-        inFile: firstByEmail != null ? (draft.email ?? '') : (draft.mobile?.number ?? ''),
+        inFile: firstByEmail != null ? emailCell.trim() : phoneCell,
         fixes: [{ key: 'keepOne', value: first, outcome: 'merge' }],
       });
     }
@@ -924,7 +941,7 @@ export function analyse(
         ...one,
         id: `${row.row}:${one.kind}`,
         row: row.row,
-        name: nameCell === '' ? null : nameCell,
+        name: nameCell === '' ? null : shownName(nameCell),
       });
   });
 
@@ -957,7 +974,7 @@ export function withRefusals(
       problems.push({
         id: `${row}:refused:${field}`,
         row,
-        name: draft.fullName === '' ? null : draft.fullName,
+        name: draft.fullName === '' ? null : shownName(draft.fullName),
         kind: 'refused',
         detail: { field },
         inFile: inFileOf(draft, field),
