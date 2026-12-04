@@ -108,7 +108,7 @@ final readonly class FeatureChips
         return $over;
     }
 
-    /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature (over furniture only when no clear spot is there and the sheet is not keyed), then the margin's, each taking the first clear line that leaves every later margin name one */
+    /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature (over furniture only when no clear spot is there and the sheet is not keyed), then the margin's, each taking the first clear line that leaves every later margin name one, or on a keyed sheet its first clear line, a later name left none going to a band */
     public function place(): array
     {
         $sizes = Vec\map($this->features, fn (FeatureMark $feature): array => [$this->width($feature), Iter\count($feature->lines) * self::LINE + 3]);
@@ -203,6 +203,9 @@ final readonly class FeatureChips
     {
         $feature = $this->features[$index];
         [$w, $h] = $sizes[$index];
+        if ($this->keyed) {
+            return [$this->clearLines($index, $w, $h, ...$placed)->current() ?? $this->pastFewestNames($index, $w, $h, ...$placed), []];
+        }
         $lineBefore = function (int $other) use (&$known, $sizes, $placed): ?Chip {
             if (!Iter\contains_key($known, $other)) {
                 $known[$other] = $this->firstClearLine($other, $sizes, ...$placed);
