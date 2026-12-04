@@ -795,7 +795,12 @@ export function printLayout(
     if (fit.mid !== undefined) {
       const next = besideKey(fit, chips, room.w);
 
-      if (next == null) break;
+      if (next == null) {
+        const banded = stuck ? intoBands(plan, fit, marks) : null;
+
+        if (banded != null) ({ fit, chips } = banded);
+        break;
+      }
       if (next.s < fit.s) {
         const banded = intoBands(plan, fit, marks);
 
