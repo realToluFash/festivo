@@ -281,6 +281,37 @@ describe('Text me before each cue (sc-14611)', () => {
     ).toBeDefined();
   });
 
+  it('drops the failed press’s line once a second press of Turn on texts succeeds', async () => {
+    let answers = 0;
+    answering({
+      '/api/cue-links/texts/verify': () =>
+        (answers += 1) === 1 ? json({ status: 503 }, 503) : json(null, 204),
+    });
+    const { rerender } = card({ ...OFF, code: CODE });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Code from WhatsApp' }), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on texts' }));
+    expect(
+      await screen.findByText('Soirely didn’t answer. Nothing changed. Try again.'),
+    ).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on texts' }));
+    await waitFor(() => expect(answers).toBe(2));
+    rerender(
+      <TextMeCard
+        token="tok_tunde"
+        texts={{ ...OFF, on: { number: '+234 •••• 4567', channel: 'whatsapp' } }}
+        at={AT}
+        offline={false}
+        onChanged={() => {}}
+      />,
+    );
+
+    expect(await screen.findByRole('heading', { name: 'Texts on' })).toBeDefined();
+    expect(screen.queryByText('Soirely didn’t answer. Nothing changed. Try again.')).toBeNull();
+  });
+
   it('says under the code that a new one replaces it, the countdown words and not a link', () => {
     card({ ...OFF, code: { ...CODE, cooldownSeconds: 42 } });
 
