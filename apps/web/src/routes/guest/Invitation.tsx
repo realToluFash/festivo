@@ -43,6 +43,7 @@ import {
 } from './GuestParts.tsx';
 import { WhereBlock, YourCode, hasWhere, leadsOnTheDay, placeOf } from './GuestDay.tsx';
 import { InvalidInvitation } from './InvalidInvitation.tsx';
+import { AskAgain } from './AskAgain.tsx';
 import { Programme } from './Programme.tsx';
 import { YourTable } from './YourTable.tsx';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
@@ -1528,6 +1529,20 @@ export function Card({
               copiedCard={copiedCard}
               checkMeals={checkMeals}
               comingBack={comingBack}
+              askAgain={
+                <AskAgain
+                  key={page.guest.reply?.at ?? ''}
+                  token={token}
+                  page={page}
+                  onPage={(next, on) => {
+                    setPage(next);
+                    setParty(partyOf(next));
+                    setView({ kind: 'recorded', same: false });
+                    focus(on);
+                  }}
+                  onFocus={focus}
+                />
+              }
               onChoose={choose}
               onChooseOther={chooseOther}
               onSend={sendComing}
@@ -1810,6 +1825,7 @@ function Shown({
   copiedCard,
   checkMeals,
   comingBack,
+  askAgain,
   onChoose,
   onChooseOther,
   onSend,
@@ -1840,6 +1856,7 @@ function Shown({
   copiedCard: ReactNode;
   checkMeals: ReactNode;
   comingBack: ReactNode;
+  askAgain: ReactNode;
   onChoose: (answer: GuestAnswer) => void;
   onChooseOther: () => void;
   onSend: () => void;
@@ -2055,6 +2072,7 @@ function Shown({
             </div>
           </section>
           {reply.answer === 'coming' && comingBack}
+          {reply.answer === 'maybe' && askAgain}
         </>
       );
     case 'changing':
