@@ -203,9 +203,6 @@ final readonly class FeatureChips
     {
         $feature = $this->features[$index];
         [$w, $h] = $sizes[$index];
-        if ($this->keyed) {
-            return [$this->clearLines($index, $w, $h, ...$placed)->current() ?? $this->pastFewestNames($index, $w, $h, ...$placed), []];
-        }
         $lineBefore = function (int $other) use (&$known, $sizes, $placed): ?Chip {
             if (!Iter\contains_key($known, $other)) {
                 $known[$other] = $this->firstClearLine($other, $sizes, ...$placed);
@@ -214,23 +211,31 @@ final readonly class FeatureChips
             return $known[$other];
         };
         $first = null;
+        $firstNext = [];
 
         foreach ($this->clearLines($index, $w, $h, ...$placed) as $chip) {
-            $first ??= $chip;
             $after = [...$placed, $chip];
             $next = [];
-            if (Iter\all($later, function (int $other) use ($lineBefore, $chip, $sizes, $after, &$next): bool {
+            $stuck = null;
+            foreach ($later as $other) {
                 $had = $lineBefore($other);
                 $next[$other] = null === $had || self::apart($had, $chip) ? $had : $this->firstClearLine($other, $sizes, ...$after);
-
-                return null === $had || null !== $next[$other];
-            })) {
+                if (null !== $had && null === $next[$other]) {
+                    $stuck = $other;
+                    break;
+                }
+            }
+            if (null === $first) {
+                [$first, $firstNext] = [$chip, $next];
+            }
+            if (null === $stuck) {
                 return [$chip, $next];
             }
+            $later = [$stuck, ...Vec\filter($later, static fn (int $one): bool => $one !== $stuck)];
         }
 
         if (null !== $first) {
-            return [$first, []];
+            return [$first, $firstNext];
         }
 
         return [$this->pastFewestNames($index, $w, $h, ...$placed), []];
