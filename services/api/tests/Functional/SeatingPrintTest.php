@@ -663,6 +663,7 @@ final class SeatingPrintTest extends ApiTestCase
             self::assertLessThan(10.0, \microtime(true) - $started, 'pdf' . $format);
             self::assertSame(409, $this->statusCode(), 'pdf' . $format);
             self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
+            self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, 'pdf' . $format);
             self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made' . $format);
         }
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -691,6 +692,7 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertLessThan(10.0, \microtime(true) - $started, $paper . $format);
                 self::assertSame(409, $this->statusCode(), $paper . $format);
                 self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $paper . $format);
+                self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, $paper . $format);
                 self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made ' . $paper . $format);
             }
         }

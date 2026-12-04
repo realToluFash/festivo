@@ -2637,7 +2637,11 @@ export const SCREEN_READER_OFF = [
 ];
 
 // A large-text pass leaves the text size up, which pushes buttons a flow taps below the fold (sc-88284).
-export const TEXT_SIZE_RESET = [['shell', 'settings', 'put', 'system', 'font_scale', '1.0']];
+// A display-size override (`wm density`) scales text the same way and font_scale does not undo it (sc-121974).
+export const TEXT_SIZE_RESET = [
+  ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+  ['shell', 'wm', 'density', 'reset'],
+];
 
 // Console-sent touches open Gboard's stylus tryout over the app (sc-43614).
 export const STYLUS_HANDWRITING_OFF = [
