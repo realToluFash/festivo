@@ -92,18 +92,20 @@ function AskAtTable({ start }: { start: AskStateName }) {
 
   if (mode === 'landscape') {
     return (
-      <View style={[styles.page, styles.row, { paddingTop: insets.top }]}>
-        <View style={styles.left}>
-          <ScrollView contentContainerStyle={styles.body}>
-            <Head title={title} p={p} />
-            {tab === 'floor' ? <Tables p={p} /> : <Next p={p} />}
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <View style={[styles.row, styles.fill]}>
+          <View style={styles.left}>
+            <ScrollView contentContainerStyle={styles.body}>
+              <Head title={title} p={p} />
+              {tab === 'floor' ? <Tables p={p} /> : <Next p={p} />}
+            </ScrollView>
+          </View>
+          <ScrollView style={styles.right} contentContainerStyle={styles.body}>
+            {tab === 'floor' ? <TableSeats p={p} /> : <OpenPane p={p} />}
+            {demo}
           </ScrollView>
-          <TabBar tabs={['next', 'floor']} current={tab} onPick={pick} bottom={insets.bottom} />
         </View>
-        <ScrollView style={styles.right} contentContainerStyle={styles.body}>
-          {tab === 'floor' ? <TableSeats p={p} /> : <OpenPane p={p} />}
-          {demo}
-        </ScrollView>
+        <TabBar tabs={['next', 'floor']} current={tab} onPick={pick} bottom={insets.bottom} />
       </View>
     );
   }
@@ -661,6 +663,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row' },
   left: { width: 440, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   right: { flex: 1 },
+  fill: { flex: 1 },
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: tokens.space6xl },
   bodyPhone: { paddingHorizontal: tokens.spaceXl },
   back: { alignSelf: 'flex-start', justifyContent: 'center' },
