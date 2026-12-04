@@ -48,14 +48,25 @@ import {
   undo,
   waitingOnKitchen,
 } from './nextTrayModel.ts';
-import { Kicker, type SetS, TrayInHand, Waiting, Who, type Z } from './TrayInHand.tsx';
+import { Kicker, type SetS, TrayInHand, Waiting, Who, type Words, type Z } from './TrayInHand.tsx';
+
+const NEXT_WORDS: Readonly<Record<Words, readonly [string, Words]>> = {
+  sample: ['Long names on the tray', 'en'],
+  en: ['Long names, Spanish words', 'es'],
+  es: ['Back to the sample names', 'sample'],
+};
 
 export function NextTrayRoute() {
   const params = useLocalSearchParams<{ state?: string; words?: string }>();
   const state = trayStateOf(params.state);
-  const spanish = params.words === 'es';
+  const words = startWordsOf(params.words, state);
 
-  return <NextTray key={`${state}.${spanish}`} start={state} startSpanish={spanish} />;
+  return <NextTray key={`${state}.${words}`} start={state} startWords={words} />;
+}
+
+function startWordsOf(raw: string | undefined, state: TrayStateName): Words {
+  if (raw === 'en' || raw === 'es' || raw === 'sample') return raw;
+  return state === 'narrow' ? 'en' : 'sample';
 }
 
 const hidden = {
@@ -63,20 +74,18 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function NextTray({ start, startSpanish }: { start: TrayStateName; startSpanish: boolean }) {
+function NextTray({ start, startWords }: { start: TrayStateName; startWords: Words }) {
   const { kind } = useLayout();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => seed(start));
   const [tab, setTab] = useState<TabId>('next');
-  const [spanish, setSpanish] = useState(startSpanish);
+  const [words, setWords] = useState<Words>(startWords);
   const phone = kind === 'phone';
-  const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, spanish };
+  const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, words };
   useReadOut(s.say === '' ? null : s.say, { answer: s });
 
   const head = <Head s={s} setS={setS} z={z} />;
-  const demo = (
-    <Switches s={s} setS={setS} start={start} spanish={spanish} setSpanish={setSpanish} />
-  );
+  const demo = <Switches s={s} setS={setS} start={start} words={words} setWords={setWords} />;
   const tabs = (
     <TabBar tabs={['next', 'floor']} current={tab} onPick={setTab} bottom={insets.bottom} />
   );
@@ -481,20 +490,20 @@ function Switches({
   s,
   setS,
   start,
-  spanish,
-  setSpanish,
+  words,
+  setWords,
 }: {
   s: NextState;
   setS: SetS;
   start: TrayStateName;
-  spanish: boolean;
-  setSpanish: (on: boolean) => void;
+  words: Words;
+  setWords: (to: Words) => void;
 }) {
   return (
     <DemoOnly title="Board only: the connection, and the room around this phone">
       <SecondaryButton
-        label={spanish ? 'Back to English words' : 'Spanish words on the tray'}
-        onPress={() => setSpanish(!spanish)}
+        label={NEXT_WORDS[words][0]}
+        onPress={() => setWords(NEXT_WORDS[words][1])}
         testID="nextTray.demo.spanish"
       />
       <SecondaryButton

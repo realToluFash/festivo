@@ -36,24 +36,27 @@ import {
   trayTitle,
   unsettled,
 } from './nextTrayModel.ts';
+import { WordProbe, useWholeWords } from './WholeWords.tsx';
+import { NAME_MIN } from './wordBreaks.ts';
 
 export type SetS = (next: NextState) => void;
 
 export interface Z {
   phone: boolean;
   side: number;
-  spanish?: boolean;
+  words?: Words;
 }
 
-/** The narrowest an item's name column gets beside On / Not on: one long word at 16 semibold. Below it the control goes under the name (sc-125245). */
-export const NAME_MIN = 128;
+/** The board-only words: the sample's, or long names in English or in Spanish, as qa4 checked them at 320 dp (sc-125245). */
+export type Words = 'sample' | 'en' | 'es';
 
-const SPANISH_DISH: Readonly<Record<string, string>> = {
-  Plantain: 'Plátano maduro frito',
-  'Jollof rice': 'Arroz jollof',
-  Chicken: 'A elección del chef',
-  Beef: 'Ternera estofada',
-  'Grilled fish': 'Pescado a la parrilla',
+const LONG_DISH: Readonly<Record<string, readonly [string, string]>> = {
+  Chicken: ['Chef’s choice', 'A elección del chef'],
+  Beef: ['Supercalifragilisticexpialidocious', 'Supercalifragilisticexpialidocious'],
+};
+
+const LONG_GUEST: Readonly<Record<string, string>> = {
+  'Kunle Ade': 'Oluwaseun Adeyemi-Okonkwo',
 };
 
 const SPANISH_WORD: Readonly<Record<string, string>> = {
@@ -62,11 +65,23 @@ const SPANISH_WORD: Readonly<Record<string, string>> = {
   'Still to settle': 'Por ver',
   'Bring after': 'Llevar después',
   'To follow': 'A continuación',
+  'Waiting to send': 'Pendiente de enviar',
+  'On its way': 'En camino',
+  Served: 'Servido',
 };
 
-function shown(z: Z, word: string, dishes = false): string {
-  if (z.spanish !== true) return word;
-  return (dishes ? SPANISH_DISH[word] : SPANISH_WORD[word]) ?? word;
+function wordFor(z: Z, w: string): string {
+  return z.words === 'es' ? (SPANISH_WORD[w] ?? w) : w;
+}
+
+function dishName(z: Z, name: string): string {
+  const long = LONG_DISH[name];
+  if (z.words == null || z.words === 'sample' || long == null) return name;
+  return z.words === 'es' ? long[1] : long[0];
+}
+
+export function guestName(z: Z, name: string): string {
+  return z.words == null || z.words === 'sample' ? name : (LONG_GUEST[name] ?? name);
 }
 
 export function Kicker({ children }: { children: string }) {
@@ -77,25 +92,25 @@ export function Kicker({ children }: { children: string }) {
   );
 }
 
-export function Waiting({ on }: { on: boolean }) {
+export function Waiting({ on, z }: { on: boolean; z?: Z }) {
   if (!on) return null;
   return (
     <View style={styles.waiting}>
       <Glyph paths={PATHS.clock} ink={tokens.colorAttentionText} side={14} circle />
       <Text size={13} weight="semibold" style={styles.attention}>
-        Waiting to send
+        {z == null ? 'Waiting to send' : wordFor(z, 'Waiting to send')}
       </Text>
     </View>
   );
 }
 
-export function Who({ plate, children }: { plate: Plate; children?: ReactNode }) {
+export function Who({ plate, children, z }: { plate: Plate; children?: ReactNode; z?: Z }) {
   const g = guestOf(plate.guest);
   const owed = owedLine(plate);
   return (
     <View style={styles.who}>
       <Text size={17} weight="semibold">
-        {`Seat ${g.seat} · ${g.name}`}
+        {`Seat ${g.seat} · ${z == null ? g.name : guestName(z, g.name)}`}
       </Text>
       {g.flags.map((f) => (
         <FlagLine key={f} flag={f} />
@@ -113,9 +128,18 @@ export function Who({ plate, children }: { plate: Plate; children?: ReactNode })
   );
 }
 
-function plateWords(p: Plate, extra: string): string {
+function dishOf(z: Z, p: Plate): string {
+  return p.items
+    .map((i) => {
+      const n = dishName(z, i.name);
+      return i.follow || i.mark === 'bringAfter' ? `${n} to follow` : n;
+    })
+    .join(', ');
+}
+
+function plateWords(z: Z, p: Plate, extra: string): string {
   const g = guestOf(p.guest);
-  return [`Seat ${g.seat}`, g.name, dish(p), ...g.flags, owedLine(p), extra]
+  return [`Seat ${g.seat}`, guestName(z, g.name), dishOf(z, p), ...g.flags, owedLine(p), extra]
     .filter((x) => x !== '')
     .join(', ');
 }
@@ -201,7 +225,7 @@ function Route({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
           )}
           {stop.rows.map(({ plate, items }) => (
             <View key={plate.id} style={styles.plate}>
-              <Who plate={plate} />
+              <Who plate={plate} z={z} />
               {items.map((i) => {
                 const key = `${plate.id}.${i.name}`;
                 const isLeft = left.some((l) => `${l.plate.id}.${l.item}` === key);
@@ -283,15 +307,17 @@ function ItemRow({
 }) {
   const g = guestOf(plate.guest);
   const key = `${plate.id}.${item.name}`;
-  const name = shown(z, item.name, true);
+  const name = dishName(z, item.name);
+  const whole = useWholeWords();
   if (item.follow) {
     return (
-      <View style={styles.item}>
-        <Text size={16} weight="semibold" style={styles.name}>
+      <View style={styles.item} onLayout={whole.onRow}>
+        <WordProbe name={name} size={16} onLayout={whole.onWord} />
+        <Text size={16} weight="semibold" style={[styles.name, { minWidth: whole.minWidth }]}>
           {name}
         </Text>
         <Text size={14} weight="semibold" style={shared.secondary}>
-          {shown(z, 'To follow')}
+          {wordFor(z, 'To follow')}
         </Text>
       </View>
     );
@@ -301,8 +327,9 @@ function ItemRow({
   const canAfter = canBringAfter(plate, item.name);
   return (
     <View style={[styles.itemBox, left && styles.itemLeft]}>
-      <View style={styles.item}>
-        <View style={styles.name}>
+      <View style={styles.item} onLayout={whole.onRow}>
+        <WordProbe name={name} size={16} onLayout={whole.onWord} />
+        <View style={[styles.name, { minWidth: whole.minWidth }]}>
           <Text size={16} weight="semibold">
             {name}
           </Text>
@@ -310,18 +337,18 @@ function ItemRow({
             <View
               ref={target}
               accessible
-              accessibilityLabel={`${name}, Seat ${g.seat}, ${g.name}, still to settle`}
+              accessibilityLabel={`${name}, Seat ${g.seat}, ${guestName(z, g.name)}, still to settle`}
             >
               <Text size={14} weight="semibold" style={styles.broken}>
-                {shown(z, 'Still to settle')}
+                {wordFor(z, 'Still to settle')}
               </Text>
             </View>
           )}
-          <Waiting on={s.waiting.includes(key)} />
+          <Waiting on={s.waiting.includes(key)} z={z} />
         </View>
         {after ? (
           <Text size={14} weight="semibold">
-            {shown(z, 'Bring after')}
+            {wordFor(z, 'Bring after')}
           </Text>
         ) : (
           <View style={styles.segments} accessibilityRole="radiogroup">
@@ -354,7 +381,7 @@ function ItemRow({
                     weight={chosen ? 'bold' : 'semibold'}
                     style={!chosen && shared.secondary}
                   >
-                    {shown(z, word)}
+                    {wordFor(z, word)}
                   </Text>
                 </Pressable>
               );
@@ -403,9 +430,9 @@ function AtTable({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
         const served = p.stage === 'served';
         return (
           <View key={p.id} style={styles.plate}>
-            <Who plate={p}>
+            <Who plate={p} z={z}>
               <Text size={14} style={shared.secondary}>
-                {dish(p)}
+                {dishOf(z, p)}
               </Text>
             </Who>
             <Pressable
@@ -413,21 +440,20 @@ function AtTable({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
               disabled={served}
               accessibilityRole="checkbox"
               accessibilityState={{ checked: served }}
-              accessibilityLabel={plateWords(p, stageWord(p))}
+              accessibilityLabel={plateWords(z, p, stageWord(p))}
               style={[styles.tick, { minHeight: z.side }]}
               testID={`nextTray.tick.${p.id}`}
             >
               <View style={[styles.box, served ? styles.boxOn : styles.boxOff]}>
                 {served && <Glyph paths={PATHS.check} ink={tokens.colorCard} side={18} />}
               </View>
-              <Text size={16} weight="semibold" style={shared.grow}>
-                {g.name}
-              </Text>
-              <Text size={14} weight="semibold" style={served ? shared.accent : shared.secondary}>
-                {stageWord(p)}
-              </Text>
+              <Beside name={guestName(z, g.name)}>
+                <Text size={14} weight="semibold" style={served ? shared.accent : shared.secondary}>
+                  {wordFor(z, stageWord(p))}
+                </Text>
+              </Beside>
             </Pressable>
-            <Waiting on={s.waiting.includes(p.id)} />
+            <Waiting on={s.waiting.includes(p.id)} z={z} />
             {p.stage === 'onItsWay' &&
               (s.sendingBack === p.id ? (
                 <SendBack p={p} s={s} setS={setS} />
@@ -456,6 +482,20 @@ function AtTable({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
         />
       )}
     </>
+  );
+}
+
+/** A guest's name with its stage beside it, the stage going under the name once a word would break (sc-125245). */
+function Beside({ name, children }: { name: string; children: ReactNode }) {
+  const whole = useWholeWords();
+  return (
+    <View style={styles.beside} onLayout={whole.onRow}>
+      <WordProbe name={name} size={16} onLayout={whole.onWord} />
+      <Text size={16} weight="semibold" style={[styles.name, { minWidth: whole.minWidth }]}>
+        {name}
+      </Text>
+      {children}
+    </View>
   );
 }
 
@@ -524,7 +564,15 @@ export const styles = StyleSheet.create({
     backgroundColor: tokens.colorBrokenTint,
   },
   item: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spaceSm },
-  name: { flexGrow: 1, flexShrink: 1, flexBasis: NAME_MIN, minWidth: NAME_MIN },
+  name: { flexGrow: 1, flexShrink: 1, flexBasis: NAME_MIN },
+  beside: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: tokens.spaceSm,
+    rowGap: tokens.spaceXxs,
+  },
   segments: {
     flexDirection: 'row',
     padding: tokens.spaceHair,
