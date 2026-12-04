@@ -2078,6 +2078,26 @@ export const SEATING_STATES = [
     name: 'A pillar whose far corner Table 2’s name clips, named just below it',
     group: PRINT_FEATURES,
   },
+  {
+    key: 'paperFeaturesSpacePillar',
+    name: 'A pillar beside Table 7’s empty wheelchair space, named clear of it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceTaken',
+    name: 'The same pillar with the wheelchair space taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceLetter',
+    name: 'The same pillar with the space taken, US Letter',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceBoxed',
+    name: 'A pillar whose every spot beside it covers a wheelchair space or a name',
+    group: PRINT_FEATURES,
+  },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
   {
     key: 'paperFeaturesWide',

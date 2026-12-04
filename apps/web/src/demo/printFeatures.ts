@@ -15,6 +15,7 @@ import {
   type Point,
   type Room,
   bounds,
+  CHAIR_R,
   chairsOf,
   extent,
   filled,
@@ -406,7 +407,7 @@ function besideFeature(
   ];
 }
 
-/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count, and on a keyed sheet never over a table or chair either (sc-111738, AC bullet 1). */
+/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count or a wheelchair space (sc-126585), and on a keyed sheet never over a table or chair either (sc-111738, AC bullet 1). */
 export function placeChips(
   plan: Plan,
   fit: Fit,
@@ -420,6 +421,9 @@ export function placeChips(
   const labels = marks.map((box) => grown(box, 2));
   const furniture = furnitureOf(plan, fit);
   const exits = features.filter((one) => one.kind === 'exit').map((one) => featureBox(one, fit));
+  const spaces = spacesOf(plan, fit, CHAIR_R).map(({ x, y, r }) =>
+    grown({ x0: x, y0: y, x1: x, y1: y }, r),
+  );
   const placed: Chip[] = [];
   const middles = features.map((one): [string, Point] => [
     one.id,
@@ -430,6 +434,7 @@ export function placeChips(
       ([other, [x, y]]) => other === id || !crosses(box, grown({ x0: x, y0: y, x1: x, y1: y }, 3)),
     ) &&
     labels.every((one) => !crosses(box, one)) &&
+    spaces.every((one) => !crosses(box, one)) &&
     placed.every(
       (one) =>
         !crosses(box, grown(chipBox(one.x, one.y, one.w, one.h), 2)) &&
@@ -940,6 +945,41 @@ export function cornerPillar(plan?: Plan): Plan {
 /** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
 export function hemmedPillar(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
+}
+
+/** A 30 cm pillar just left of Table 7, whose chair 9 there is a wheelchair space: the name's first spot beside the pillar would cover it, so the name takes the next (sc-126585). */
+export function spacePillar(plan?: Plan, taken = false): Plan {
+  const spaced = withSpace(
+    changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
+    't7',
+    8,
+  );
+
+  return taken ? seatedIn(spaced, 't7', 8) : spaced;
+}
+
+/** The same pillar with no wheelchair space beside it: its name keeps the spot sc-110753 gives it. */
+export function plainPillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 });
+}
+
+/** A 30 cm pillar below Table 6, whose chair 4 is a wheelchair space: every spot within 44 pt covers it or a name, so the name goes to the margin. */
+export function boxedPillar(plan?: Plan): Plan {
+  return withSpace(changed(printedRoom(plan), 'f6', { x: 525, y: 1155, w: 30, l: 30 }), 't6', 3);
+}
+
+function seatedIn(plan: Plan, table: string, chair: number): Plan {
+  return {
+    ...plan,
+    items: plan.items.map((item) =>
+      item.id === table
+        ? {
+            ...item,
+            chairs: item.chairs.map((one, i) => (i === chair ? { ...one, state: 'taken' } : one)),
+          }
+        : item,
+    ),
+  };
 }
 
 function round(id: string, name: string, x: number, y: number, taken: number): Item {

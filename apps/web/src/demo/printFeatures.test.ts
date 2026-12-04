@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BESIDE_MOST,
   type Box,
+  boxedPillar,
   CHIP_MOST,
   apart,
   besideClear,
@@ -28,11 +29,13 @@ import {
   uncovered,
   meets,
   placeChips,
+  plainPillar,
   printFit,
   printLayout,
   printedRoom,
   scaleBar,
   segmentsOf,
+  spacePillar,
   spacesOf,
   textWidth,
   turnedOval,
@@ -56,6 +59,10 @@ const PLANS: Readonly<Record<string, () => Plan>> = {
   densePlan,
   widePlan,
   lowExits,
+  spacePillar,
+  spaceTaken: () => spacePillar(undefined, true),
+  plainPillar,
+  boxedPillar,
 };
 
 function chipBox(chip: { x: number; y: number; w: number; h: number }): Box {
@@ -480,5 +487,79 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(chips).toHaveLength(20);
     for (const chip of chips.filter((one) => one.where === 'margin'))
       expect(chip.leader).not.toBeNull();
+  });
+});
+
+describe('a feature’s name never hides a wheelchair space (sc-126585)', () => {
+  const pillarOf = (plan: Plan, size: readonly [number, number]) =>
+    placeChips(plan, printFit(plan, size)).find((chip) => chip.id === 'f6')!;
+  const spaceBoxes = (plan: Plan, size: readonly [number, number]) =>
+    spacesOf(plan, printFit(plan, size), CHAIR_R).map(({ x, y, r }) =>
+      grown({ x0: x, y0: y, x1: x, y1: y }, r),
+    );
+
+  it('covers no wheelchair space, empty or taken, on A4 or Letter', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER]) {
+        const plan = make();
+        const spaces = spaceBoxes(plan, size);
+
+        for (const chip of chipsOn(plan, size))
+          for (const space of spaces)
+            expect(crosses(chipBox(chip), space), `${name} ${chip.id}`).toBe(false);
+      }
+  });
+
+  it('moves a pillar’s name off Table 7’s wheelchair space to the next spot beside it', () => {
+    for (const taken of [false, true])
+      for (const size of [A4, LETTER]) {
+        const plan = spacePillar(undefined, taken);
+        const [space] = spaceBoxes(plan, size).filter((_, index) => index === 1);
+        const before = pillarOf(plainPillar(), size);
+        const after = pillarOf(plan, size);
+
+        expect(spacesOf(plan, printFit(plan, size), CHAIR_R)[1]).toMatchObject({
+          id: 't7-9',
+          taken,
+        });
+        expect(crosses(chipBox(before), space!)).toBe(true);
+        expect(after.where).toBe('beside');
+        expect(crosses(chipBox(after), space!)).toBe(false);
+        expect(
+          apart(
+            chipBox(after),
+            featureBox(
+              plan.features!.find((one) => one.id === 'f6')!,
+              printFit(plan, size),
+            ),
+          ),
+        ).toBeLessThanOrEqual(BESIDE_MOST);
+      }
+  });
+
+  it('keeps the same pillar’s name where it prints when the chair is not a wheelchair space', () => {
+    for (const size of [A4, LETTER]) {
+      const plan = plainPillar();
+      const chip = pillarOf(plan, size);
+      const fit = printFit(plan, size);
+      const pillar = featureBox(
+        plan.features!.find((one) => one.id === 'f6')!,
+        fit,
+      );
+
+      expect(chip.where).toBe('beside');
+      expect(chip.y).toBeCloseTo((pillar.y0 + pillar.y1) / 2, 5);
+      expect(chip.x - chip.w / 2).toBeGreaterThan(pillar.x1);
+    }
+  });
+
+  it('sends a pillar to the margin when every spot within 44 pt covers a wheelchair space or a name', () => {
+    for (const size of [A4, LETTER]) {
+      const chip = pillarOf(boxedPillar(), size);
+
+      expect(chip.where).toBe('margin');
+      expect(chip.fits).toBe(true);
+      expect(chip.leader).not.toBeNull();
+    }
   });
 });

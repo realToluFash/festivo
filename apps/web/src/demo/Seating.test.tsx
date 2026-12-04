@@ -2548,6 +2548,21 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       const corner = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
 
       expect(within(corner).getByText('Pillar').closest('[data-chip="beside"]')).not.toBeNull();
+      for (const [state, name, where] of [
+        ['paperFeaturesSpacePillar', 'Floor plan, A4', 'beside'],
+        ['paperFeaturesSpaceTaken', 'Floor plan, A4', 'beside'],
+        ['paperFeaturesSpaceLetter', 'Floor plan, US Letter', 'beside'],
+        ['paperFeaturesSpaceBoxed', 'Floor plan, A4', 'margin'],
+      ] as const) {
+        open(`${AT}?state=${state}`);
+        const sheet = await screen.findByRole('article', { name }, WAIT);
+
+        expect(
+          within(sheet).getByText('Pillar').closest(`[data-chip="${where}"]`),
+          state,
+        ).not.toBeNull();
+        expect(within(sheet).getByText('Wheelchair space'), state).toBeDefined();
+      }
       open(`${AT}?state=paperFeaturesDense`);
       expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
       expect(screen.getAllByText('Exit')).toHaveLength(6);
