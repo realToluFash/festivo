@@ -191,7 +191,7 @@ API's `adb reverse` away for that move and puts it back once the API is held: th
 throughout, with no network change announced. `qa-env.mjs ios`, `android` and `release` unpause
 a paused API before starting the stack, so a batch killed mid-hold does not block the next run,
 and wait out the unhealthy status a long pause leaves before `up --wait`, which would give up on
-it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
+it. The `sc17675-*` checks, the `sc59333-*-tablet` ones and `sc126365-automatic-receipts-tablet` turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
 unset value as a driver crash.
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
