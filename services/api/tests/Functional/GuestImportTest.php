@@ -24,11 +24,13 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionStatus;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\HeldAtFlushListener;
 use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Events;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
@@ -421,6 +423,10 @@ final class GuestImportTest extends ApiTestCase
     #[Test]
     public function aFileAtTheRowLimitIsCreatedWhole(): void
     {
+        $this->client->disableReboot();
+        $held = new HeldAtFlushListener();
+        self::em()->getEventManager()->addEventListener([Events::postFlush], $held);
+
         $this->import(Vec\map(Vec\range(1, GuestImportRules::ROWS_MOST), static fn (int $n): array => [
             'row' => $n + 1,
             'fullName' => 'Guest ' . $n,
@@ -432,6 +438,8 @@ final class GuestImportTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertCount(GuestImportRules::ROWS_MOST, Type\vec(Type\string())->coerce($this->last()['created'] ?? null));
+        self::assertGreaterThan(0, $held->most);
+        self::assertLessThan(GuestImportRules::ROWS_MOST, $held->most, 'the import let go of each batch it wrote');
         self::assertSame(GuestImportRules::ROWS_MOST + GuestImportRules::ROWS_MOST / 2, $this->people());
     }
 
