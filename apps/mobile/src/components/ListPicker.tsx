@@ -103,7 +103,7 @@ export function ListPicker({
   const heading = useRef<TextHandle>(null);
   const ownField = useRef<ViewInstance>(null);
   const field = pickerRef ?? ownField;
-  const focusBack = usePickerFocusBack(!windowShown);
+  const focusBack = usePickerFocusBack(!windowShown, false, true);
   const [search, setSearch] = useState('');
   const searchNameID = useId();
   const searching = useHeld(false, search, undefined, setSearch);
