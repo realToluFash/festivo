@@ -224,6 +224,11 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     onImport();
     await choose('Guests.csv', FILE);
     await screen.findByRole('heading', { name: 'Which column means what' });
+    expect(
+      screen.getByText(
+        '“Guests.csv” · 3 rows · 6 columns. We matched 5 by their headings; check them and decide the last one.',
+      ),
+    ).toBeTruthy();
 
     const next = screen.getByRole('button', { name: 'Decide the last column first' });
     fireEvent.click(next);
@@ -309,7 +314,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
     fireEvent.click(
       await screen.findByRole('button', {
-        name: 'Create the 1 decided rows now, keep 2 for later',
+        name: 'Create the 1 decided row now, keep 2 for later',
       }),
     );
     await screen.findByRole('heading', { name: '1 guest created' });

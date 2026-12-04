@@ -14,6 +14,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Messaging\Sms\SmsSenders;
 use App\Domain\Messaging\WhatsApp\Model\WhatsAppTemplateMessage;
 use App\Domain\RunOfShow\EventLinks;
+use App\Domain\RunOfShow\ExpectedStarts;
 use App\Entity\EventLink;
 use App\Entity\ScheduleItem;
 use App\Enum\NotificationAudienceKind;
@@ -36,13 +37,15 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit; on WhatsApp as a utility template. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
+ * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the place, the host and the name; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
  */
 final readonly class CueTextNotice implements NotificationTypeInterface
 {
     public const string NAME = 'run_of_show.cue_soon';
 
     private const string ELLIPSIS = '…';
+
+    private const string PLAIN_ELLIPSIS = '...';
 
     public function __construct(
         private ScheduleItemRepository $scheduleItemRepository,
@@ -53,6 +56,8 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         private SmsSenders $smsSenders,
         #[Autowire(env: 'WHATSAPP_CUE_TEMPLATE')]
         private string $whatsAppTemplate,
+        #[Autowire(env: 'WHATSAPP_CUE_PLACE_TEMPLATE')]
+        private string $whatsAppPlaceTemplate,
         #[Autowire(env: 'CORS_WEB_ORIGIN')]
         private string $webOrigin,
     ) {
@@ -142,13 +147,18 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         $locale = $recipient->locale;
         $host = $event->getOrganisation()->getName();
         $name = Type\string()->coerce($payload['name']);
-        $time = $this->time(new DateTimeImmutable(Type\string()->coerce($payload['startsAt'])), new DateTimeZone($event->getTimeZone()), $locale);
+        $zone = new DateTimeZone($event->getTimeZone());
+        $time = $this->time(ExpectedStarts::roundedDown(new DateTimeImmutable(Type\string()->coerce($payload['startsAt'])), $zone), $zone, $locale);
         $url = Str\trim_right($this->webOrigin, '/') . '/c/' . $this->eventLinks->tokenOf($link);
 
         if (NotificationChannel::WhatsApp === $channel) {
-            $body = $this->words($host, $name, $item->getTitle(), $item->getPlace(), $time, $url, $locale);
+            $place = $item->getPlace();
+            $body = $this->words($host, $name, $item->getTitle(), $place, $time, $url, $locale);
+            $template = null === $place
+                ? new WhatsAppTemplateMessage($this->whatsAppTemplate, $locale, [$host, $name, $item->getTitle(), $time], $this->eventLinks->tokenOf($link))
+                : new WhatsAppTemplateMessage($this->whatsAppPlaceTemplate, $locale, [$host, $name, $item->getTitle(), $place, $time], $this->eventLinks->tokenOf($link));
 
-            return new RenderedNotification('', $body, whatsApp: new WhatsAppTemplateMessage($this->whatsAppTemplate, $locale, [$host, $name, $item->getTitle(), $time], $this->eventLinks->tokenOf($link)));
+            return new RenderedNotification('', $body, whatsApp: $template);
         }
 
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
@@ -156,15 +166,20 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         return new RenderedNotification('', $this->sms($host, $name, $item->getTitle(), $item->getPlace(), $time, $url, $locale, $number), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…". */
+    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the place, the host and the name in turn. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. */
     public function sms(string $host, string $name, string $title, ?string $place, string $time, string $url, string $locale, string $number): string
     {
         $from = $this->smsSenders->to($number);
-        $text = fn (string $shown): string => $this->smsNoticeText->ended($this->words(PlainPunctuation::of($host), PlainPunctuation::of($name), PlainPunctuation::of($shown), null === $place ? null : PlainPunctuation::of($place), $time, $url, $locale), $locale, $from, true, $url);
-        $shown = $title;
+        $shown = ['title' => PlainPunctuation::of($title), 'place' => null === $place ? null : PlainPunctuation::of($place), 'host' => PlainPunctuation::of($host), 'name' => PlainPunctuation::of($name)];
+        $text = fn (array $shown): string => $this->smsNoticeText->ended($this->words($shown['host'], $shown['name'], $shown['title'], $shown['place'], $time, $url, $locale), $locale, $from, true, $url);
+        $ellipsis = SmsSegmentCounter::count($text($shown))->unicode ? self::ELLIPSIS : self::PLAIN_ELLIPSIS;
 
-        for ($kept = Str\length($title) - 1; $kept > 0 && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$kept) {
-            $shown = Str\trim_right(Str\slice($title, 0, $kept)) . self::ELLIPSIS;
+        foreach (['title', 'place', 'host', 'name'] as $field) {
+            $whole = $shown[$field] ?? '';
+
+            for ($kept = Str\length($whole) - 1; $kept > 0 && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$kept) {
+                $shown[$field] = Str\trim_right(Str\slice($whole, 0, $kept)) . $ellipsis;
+            }
         }
 
         return $text($shown);

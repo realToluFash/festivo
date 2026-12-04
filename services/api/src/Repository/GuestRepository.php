@@ -97,6 +97,30 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
         return $this->onList($event)->getQuery()->getResult();
     }
 
+    /** @return array{emails: array<string, true>, mobiles: array<string, true>} the listed people's emails, lowercased, and mobiles, without loading anyone */
+    public function findContactsOnList(Event $event): array
+    {
+        $rows = Type\vec(Type\shape(['email' => Type\nullable(Type\string()), 'mobile' => Type\nullable(Type\string())]))
+            ->coerce($this->onList($event)
+                ->select('LOWER(g.email) AS email', 'g.mobile AS mobile')
+                ->resetDQLPart('orderBy')
+                ->getQuery()
+                ->getScalarResult());
+        $contacts = ['emails' => [], 'mobiles' => []];
+
+        foreach ($rows as $row) {
+            if (null !== $row['email']) {
+                $contacts['emails'][$row['email']] = true;
+            }
+
+            if (null !== $row['mobile']) {
+                $contacts['mobiles'][$row['mobile']] = true;
+            }
+        }
+
+        return $contacts;
+    }
+
     /** @return list<Guest> {@see findOnList} from `$offset`, at most `$limit` of it */
     public function findOnListPage(Event $event, int $offset, int $limit): array
     {

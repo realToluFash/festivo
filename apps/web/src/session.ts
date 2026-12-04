@@ -145,13 +145,15 @@ export function outsideOn(
 }
 
 let restoring: Promise<void> = Promise.resolve();
+let restored: () => void = () => undefined;
 
-/** Settles once the cookie's account is known, so a page that called it second still waits for the first ask. */
+/** Settles once an ask for the cookie's account has, a Try again's included, so a page that called it second still waits for the first answer (sc-123011). */
 export function restoreSession(): Promise<void> {
   if (state.status !== 'unknown') return restoring;
 
   set({ status: 'checking' });
-  restoring = askWithinSilence();
+  restoring = new Promise((resolve) => (restored = resolve));
+  void askWithinSilence(restored);
 
   return restoring;
 }
@@ -161,11 +163,11 @@ export async function retrySession(): Promise<void> {
   if (state.status !== 'unreachable' || state.retrying) return;
 
   set({ status: 'unreachable', retrying: true });
-  await askWithinSilence();
+  await askWithinSilence(restored);
 }
 
 /** An ask with no answer reads as unreachable after the silence, so Try again can ask again; a late answer still counts (sc-123011). */
-async function askWithinSilence(): Promise<void> {
+async function askWithinSilence(settled: () => void): Promise<void> {
   const asked = generation;
   const silence = setTimeout(() => {
     const stillAsking =
@@ -177,6 +179,7 @@ async function askWithinSilence(): Promise<void> {
     await askForAccount();
   } finally {
     clearTimeout(silence);
+    settled();
   }
 }
 
