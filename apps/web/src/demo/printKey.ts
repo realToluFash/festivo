@@ -571,7 +571,7 @@ export function refused(layout: SheetLayout): boolean {
   );
 }
 
-/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference on its own top; else the one that gives the most references their lines, then leaves the most on their tops. */
+/** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and every feature's name a place, and leaves every table's reference on its own top; else the one that leaves the fewest references and feature names with no place, then leaves the most on their tops. */
 export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetLayout {
   const plain = printLayout(plan, size);
 
@@ -611,7 +611,7 @@ export function sheetLayout(plan: Plan, size: readonly [number, number]): SheetL
       refs.some((ref) => ref.id === item.id && ref.inside),
     ).length;
 
-    const misses = missed(refs);
+    const misses = missed(refs) + chips.filter((chip) => !chip.fits).length;
 
     if (best == null || (key.fits && (misses < fewest || (misses === fewest && inside > most)))) {
       best = { fit, chips, refs, key };
