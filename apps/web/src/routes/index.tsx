@@ -14,6 +14,7 @@ import { EditRedirect } from './app/events/EditRedirect.tsx';
 import {
   EventAreaPage,
   EventBudget,
+  EventGuestImport,
   EventGuests,
   EventDates,
   EventPeoplePage,
@@ -89,6 +90,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId', element: <EventView /> },
   { path: 'events/:eventId/edit', element: <EditRedirect /> },
   { path: 'events/:eventId/guests', element: <EventGuests /> },
+  { path: 'events/:eventId/guests/import', element: <EventGuestImport /> },
   { path: 'events/:eventId/dates', element: <EventDates /> },
   { path: 'events/:eventId/people', element: <EventPeoplePage /> },
   { path: 'events/:eventId/staff', element: <EventStaff /> },

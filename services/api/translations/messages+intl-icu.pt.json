@@ -256,6 +256,7 @@
     "audit.what.guest_group.renamed": "Mudou o nome do grupo {target}",
     "audit.what.guest_group.deleted": "Eliminou o grupo {target}",
     "audit.what.guests.exported": "Exportou a lista de convidados",
+    "audit.what.guests.imported": "Imported guests from a spreadsheet",
     "audit.what.guests.answer_reminders_switched": "Alterou os lembretes de resposta",
     "audit.what.guest_message.sent": "Enviou uma mensagem aos convidados",
     "audit.what.guest.arrived": "Registou a entrada de um convidado",
