@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
@@ -18,8 +19,10 @@ use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Domain\User\Verification\RecordingWhatsAppSender;
 use App\Entity\Organisation;
 use App\Entity\User;
+use App\Enum\CataloguePart;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
@@ -419,12 +422,210 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aPressWithNoConnectionLeavesNothingQueuedOnTheServer(): void
+    public function noTextForACueMovedToAnotherOwnerAndItsCreditsAreGivenBack(): void
     {
-        $this->post('/api/cue-links/texts/stop', ['token' => Str\repeat('z', 22)]);
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->ownedBy('First dance', 'Bisi');
 
-        self::assertSame(404, $this->statusCode());
+        $this->runAt('2027-03-06T12:00:00Z');
+        self::assertSame(['Welcome', 'Toasts'], Vec\map($this->texts($token)['cues'], static fn (array $cue): mixed => $cue['title']));
+        self::assertSame(3, $this->holds('whatsapp'), 'the code and two texts');
+
+        $this->runAt('2027-03-06T13:50:00Z');
+        self::assertNotContains('First dance', $this->textedCues());
+    }
+
+    #[Test]
+    public function theTextFollowsTheExpectedStartAsPressesMoveIt(): void
+    {
+        $this->ownedBy('Welcome', 'Bisi');
+        $this->ownedBy('Ceremony', 'Tunde');
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T13:10:00Z'));
+        $this->pressed('Welcome', 'start');
+
+        $this->runAt('2027-03-06T13:29:00Z');
+        self::assertNotContains('Ceremony', $this->textedCues(), 'Welcome started 10 minutes late in the same garden, so Ceremony is expected at 14:40');
+
+        $this->runAt('2027-03-06T13:30:00Z');
+        $sent = Vec\filter(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): bool => 'Ceremony' === ($sent['message']->body[2] ?? null));
+        self::assertCount(1, $sent);
+        self::assertSame('14:40', Vec\values($sent)[0]['message']->body[3] ?? null);
+    }
+
+    #[Test]
+    public function inAWhatsAppFirstCountryTheTextsGoBySmsOnceTheCodeWentBySms(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '08031234567', 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:01:00Z'));
+        self::assertSame(1, $this->fallBack());
+        $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::NIGERIAN)]);
+        self::assertSame(204, $this->statusCode(), $this->raw());
+
+        self::assertSame('sms', $this->texts($token)['on']['channel'] ?? null);
+        self::assertSame(3, $this->holds('sms') - 1, 'a text for each of three cues, beside the code');
+
+        $this->runAt('2027-03-06T12:50:00Z');
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
+        self::assertCount(1, Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'Welcome')));
+    }
+
+    #[Test]
+    public function aTextIsChargedForTheSmsPartsItTookAtThePriceItWasSetAsideAt(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::AMERICAN, 'US');
+        $hold = $this->holdOf('Toasts');
+        $price = Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT credits_per_unit FROM usage_reservations WHERE id = ?', [$hold]));
+        $this->publishUnitCosts(['sms_per_segment', 'US'], $price + 50);
+
+        $this->runAt('2027-03-06T14:20:00Z');
+
+        $body = Vec\values(Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'Toasts')))[0]['body'] ?? self::fail('no text for Toasts');
+        self::assertSame(2, SmsSegmentCounter::count($body)->parts, 'a text of 2 parts, set aside at 3: ' . $body);
+        $record = self::service(Connection::class)->fetchAssociative('SELECT quantity, credits_per_unit FROM usage_records WHERE reservation_id = ?', [$hold]) ?: self::fail('the text was not charged');
+        self::assertSame([2, $price], [Type\int()->coerce($record['quantity']), Type\int()->coerce($record['credits_per_unit'])]);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT included_held + credit_units_held FROM usage_reservations WHERE id = ?', [$hold])), 'the third part goes back');
+    }
+
+    #[Test]
+    public function aCodeNeitherChannelDeliveredIsChargedForItsSmsOnceADayHasPassed(): void
+    {
+        $this->sendCode($this->tokenFor('Tunde'), '08031234567', 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:01:00Z'));
+        self::assertSame(1, $this->fallBack());
+
+        self::mockTime(new DateTimeImmutable('2027-03-07T10:59:00Z'));
+        self::assertSame(0, self::service(CueCodeCharges::class)->chargeLapsed());
+        self::assertSame([], $this->charged());
+
+        self::mockTime(new DateTimeImmutable('2027-03-07T11:02:00Z'));
+        self::assertSame(1, self::service(CueCodeCharges::class)->chargeLapsed());
+        self::assertSame(['sms'], $this->charged());
+        self::assertSame(0, $this->holds('whatsapp') + $this->holds('sms'));
+    }
+
+    #[Test]
+    public function aCodeWhoseSmsFailedAndWhoseWhatsAppFailedIsChargedNothing(): void
+    {
+        $this->sendCode($this->tokenFor('Tunde'), '08031234567', 'NG');
+        $id = self::service(RecordingWhatsAppSender::class)->sent[0]['id'];
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:01:00Z'));
+        self::assertSame(1, $this->fallBack());
+
+        self::service(CueCodeCharges::class)->smsReported($this->smsSid(), 'failed');
+        self::service(CueCodeCharges::class)->whatsAppReported($id, 'failed');
+
+        self::assertSame([], $this->charged());
+        self::assertSame(0, $this->holds('whatsapp') + $this->holds('sms'));
+    }
+
+    #[Test]
+    public function aTextSetAsideAtTheCodeStillGoesOnceTheCreditsRunOut(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->setCredits(0);
+        $this->spendIncluded();
+
+        $this->runAt('2027-03-06T12:50:00Z');
+
+        self::assertSame(['Welcome'], $this->textedCues());
+    }
+
+    #[Test]
+    public function aCueThatComesToTheOwnerLaterWithNoCreditsLeftIsNamedAsHavingNoText(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        $this->ownedBy('Ceremony', 'Tunde');
+
+        $this->runAt('2027-03-06T12:00:00Z');
+
+        $cues = Type\vec(Type\shape(['title' => Type\string(), 'text' => Type\nullable(Type\string())], true))->coerce($this->texts($token)['cues']);
+        self::assertSame([['Welcome', 'held'], ['Ceremony', 'uncovered'], ['First dance', 'held'], ['Toasts', 'held']], Vec\map($cues, static fn (array $cue): array => [$cue['title'], $cue['text']]));
+    }
+
+    #[Test]
+    public function changeNumberRefusedForCreditsAtSendCodeKeepsTheNumberOnAndItsHolds(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $held = $this->holds('whatsapp');
+        $this->setCredits(0);
+        $this->spendIncluded();
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:05:00Z'));
+
+        $this->sendCode($token, '(650) 253-0000', 'US');
+
+        self::assertSame(409, $this->statusCode(), $this->raw());
+        self::assertSame('cannot_move', $this->reason());
+        $texts = $this->texts($token);
+        self::assertSame('+234 •••• 4567', $texts['on']['number'] ?? null);
+        self::assertNull($texts['code']);
+        self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
+        self::assertSame($held, $this->holds('whatsapp'));
+        self::assertSame([], Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => self::AMERICAN === $sent['to']));
+    }
+
+    #[Test]
+    public function changeNumberRefusedForCreditsAtTheCodeErasesTheNewNumberAndKeepsTheOneOn(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:05:00Z'));
+        $this->sendCode($token, '(650) 253-0000', 'US');
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        $held = $this->holds('whatsapp');
+        $this->setCredits(0);
+        $this->spendIncluded();
+
+        $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::AMERICAN)]);
+
+        self::assertSame(409, $this->statusCode(), $this->raw());
+        self::assertSame('cannot_move', $this->reason());
+        $texts = $this->texts($token);
+        self::assertSame('+234 •••• 4567', $texts['on']['number'] ?? null);
+        self::assertNull($texts['code']);
+        self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
+        self::assertSame($held, $this->holds('whatsapp'), 'the texts are set aside again on the number kept');
+        self::assertSame(1, $this->numbers());
+    }
+
+    #[Test]
+    public function aCodeWhoseTextsDoNotFitErasesTheNumberAndKeepsOnlyTheCodesHold(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '08031234567', 'NG');
+        $this->setCredits(0);
+        $this->spendIncluded();
+
+        $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::NIGERIAN)]);
+
+        self::assertSame(409, $this->statusCode(), $this->raw());
+        self::assertSame('no_credits', $this->reason());
         self::assertSame(0, $this->numbers());
+        self::assertSame(1, $this->holds('whatsapp'), 'only the code, until its reports charge it');
+    }
+
+    #[Test]
+    public function deletingTheEventErasesItsNumbersAndGivesBackTheirHolds(): void
+    {
+        $this->turnOn($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+        self::service(Connection::class)->executeStatement('UPDATE events SET deleted_at = :now WHERE id = :id', ['now' => '2027-03-06 11:00:00', 'id' => $this->eventId]);
+        self::em()->clear();
+
+        $this->runAt('2027-03-06T11:01:00Z');
+
+        self::assertSame(0, $this->numbers());
+        self::assertSame(1, $this->holds('whatsapp'), 'only the code, until its reports charge it');
+        $this->runAt('2027-03-06T12:50:00Z');
+        self::assertSame([], self::service(RecordingWhatsAppSender::class)->templates);
     }
 
     private function turnOn(#[SensitiveParameter] string $token, string $number, string $country): void
@@ -438,6 +639,43 @@ final class CueTextsTest extends ApiTestCase
     private function sendCode(#[SensitiveParameter] string $token, string $number, string $country): void
     {
         $this->post('/api/cue-links/texts/code', ['token' => $token, 'number' => $number, 'countryCode' => $country, 'locale' => 'en']);
+    }
+
+    private function ownedBy(string $title, string $owner): void
+    {
+        self::service(Connection::class)->executeStatement('UPDATE schedule_items SET owner_name = :owner WHERE id = :id', ['owner' => $owner, 'id' => $this->items[$title]]);
+        self::em()->clear();
+    }
+
+    /** @return list<string> the cues each WhatsApp text named, in the order sent */
+    private function textedCues(): array
+    {
+        return Vec\map(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): string => Type\string()->coerce($sent['message']->body[2] ?? ''));
+    }
+
+    private function holdOf(string $title): string
+    {
+        return Type\string()->coerce(self::service(Connection::class)->fetchOne('SELECT hold FROM cue_texts WHERE item_id = ?', [$this->items[$title]]));
+    }
+
+    /** @param non-empty-list<string> $path */
+    private function publishUnitCosts(array $path, int $credits): void
+    {
+        $terms = (self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::UnitCosts, '2026-10-19') ?? self::fail('The first version is missing.'))->getTerms();
+        $cell = &$terms;
+
+        foreach ($path as $key) {
+            if (!\is_array($cell)) {
+                self::fail('The unit costs have no ' . Str\join($path, '.'));
+            }
+
+            $cell = &$cell[$key];
+        }
+
+        $cell = $credits;
+        unset($cell);
+
+        self::service(CatalogueKeeper::class)->publish(CataloguePart::UnitCosts, '2027-03-06', $terms, 'Twilio repriced', 'Ada at Soirely');
     }
 
     private function fallBack(): int
