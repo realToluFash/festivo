@@ -1058,7 +1058,6 @@ export interface ImportPlan {
   people: number;
 }
 
-/** What the import would do with these decisions: the rows it sends and its counts. */
 export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
   const byRow = new Map<number, ImportProblem[]>();
   for (const problem of analysis.problems)
