@@ -135,6 +135,8 @@ export interface FloorRead {
   yours: { id: string; name: string }[];
   floorLead: string | null;
   you?: string;
+  /** The caller's name as the event's roster has it, so a person on no section still sees whose Next it is (sc-1361). */
+  yourName?: string;
   /** Whether the caller is the floor lead, who owns the requests at a table nobody is on (sc-4023). */
   leadsFloor?: boolean;
   platesPerTrip?: number;

@@ -2890,6 +2890,17 @@
       "other": "Other allergy"
     },
     "otherAllergyOf": "Other allergy · {{what}}",
+    "dietMeal": {
+      "vegetarian": "Vegetarian meal",
+      "vegan": "Vegan meal",
+      "pescatarian": "Pescatarian meal",
+      "halal": "Halal meal",
+      "kosher": "Kosher meal",
+      "no_pork": "No pork",
+      "no_beef": "No beef",
+      "no_alcohol": "No alcohol",
+      "other": "Other diet"
+    },
     "dietName": {
       "vegetarian": "Vegetarian",
       "vegan": "Vegan",
@@ -5012,6 +5023,7 @@
     "cityTime_la": "{{city}} time",
     "cityTime_los": "{{city}} time",
     "cityTime_las": "{{city}} time",
+    "cityTime_l": "{{city}} time",
     "laterRule": "At least 5 minutes from now, and before the event ends on {{date}} at {{time}}.",
     "laterWorkedOut": "Who gets it and the credits are worked out again when it goes.",
     "schedule": "Schedule",

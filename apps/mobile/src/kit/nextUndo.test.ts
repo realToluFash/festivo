@@ -70,3 +70,12 @@ describe("Next's plate example of a chain on the tray (sc-97571, sc-1361)", () =
     expect(undoLasts(kept, new Set())).toBe(kept);
   });
 });
+
+describe('a kept mark waits beside its own item (sc-1361)', () => {
+  it('names the item it marks and not the plate’s other items', () => {
+    const waiting = keptSubjects([mark]);
+
+    expect(waiting.has('ada.rice')).toBe(true);
+    expect(waiting.has('ada.stew')).toBe(false);
+  });
+});
