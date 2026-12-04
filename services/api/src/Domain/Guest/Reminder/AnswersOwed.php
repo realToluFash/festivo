@@ -10,16 +10,19 @@ use App\Domain\Menu\Pick\GuestMenu;
 use App\Domain\Messaging\Interfaces\AnswersOwedInterface;
 use App\Domain\Messaging\Interfaces\MealsNotChosenInterface;
 use App\Entity\Event;
+use App\Entity\Guest;
 use App\Enum\AnswerDue;
+use App\Enum\AskAgain;
 use App\Enum\GuestReply;
 use App\Enum\PicksCloseSource;
 use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
+use Psl\Iter;
 use Psl\Vec;
 
-/** What each guest on the list still owes as things stand (sc-3974): the reply, while they have none; the ask, while they are Not sure yet; names, while a place coming with them has none; meals, while a course still open is unanswered for someone in their party. Replies closed early owe nothing for them, and nor does a course whose picks have closed. */
+/** What each guest on the list still owes as things stand (sc-3974): the reply, while they have none; the ask, while they are Not sure yet and chose no day of their own, or on the day they chose (sc-1363); names, while a place coming with them has none; meals, while a course still open is unanswered for someone in their party. Replies closed early owe nothing for them, and nor does a course whose picks have closed. */
 final readonly class AnswersOwed implements AnswersOwedInterface
 {
     public function __construct(
@@ -33,21 +36,27 @@ final readonly class AnswersOwed implements AnswersOwedInterface
     {
         $owed = [];
         $open = !(ReplyDeadline::of($event)?->passedAt($now) ?? false);
+        $today = AskAgainDates::today($event, $now);
 
         foreach ($this->guestRepository->findOnList($event) as $person) {
             $host = $person->getHost();
 
             if (null === $host) {
-                if (!$open || $person->isRemoved() || $person->isWalkIn() || !$person->isInvited()) {
+                if ($person->isRemoved() || $person->isWalkIn() || !$person->isInvited()) {
                     continue;
                 }
 
                 $reply = $person->getReply() ?? GuestReply::NoReply;
+                $due = match (true) {
+                    GuestReply::Maybe === $reply && self::asksToday($person, $today) => ($open || null !== $person->getRepliesReopenedAt()) ? AnswerDue::AskAgain : null,
+                    !$open => null,
+                    GuestReply::NoReply === $reply => AnswerDue::Reply,
+                    GuestReply::Maybe === $reply && !Iter\contains([AskAgain::On, AskAgain::Never], $person->getAskAgain()) => AnswerDue::NotSure,
+                    default => null,
+                };
 
-                if (GuestReply::NoReply === $reply) {
-                    $owed[$person->getId()->toRfc4122()][] = AnswerDue::Reply;
-                } elseif (GuestReply::Maybe === $reply) {
-                    $owed[$person->getId()->toRfc4122()][] = AnswerDue::NotSure;
+                if (null !== $due) {
+                    $owed[$person->getId()->toRfc4122()][] = $due;
                 }
 
                 continue;
@@ -67,6 +76,12 @@ final readonly class AnswersOwed implements AnswersOwedInterface
         }
 
         return Dict\map($owed, AnswerDue::ordered(...));
+    }
+
+    /** The guest's own day is the only one their Not sure yet is asked on, and only on that day; a reopened guest may still be asked after Reply by. */
+    private static function asksToday(Guest $guest, string $today): bool
+    {
+        return AskAgain::On === $guest->getAskAgain() && $today === $guest->getAskAgainOn()?->format('Y-m-d');
     }
 
     /** @return array<string, DateTimeImmutable> by the id of the guest on the list, when the soonest course still open that their party owes closes */
