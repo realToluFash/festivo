@@ -120,6 +120,7 @@
     "event.version_required": "Envíe la versión que está cambiando, en If-Match.",
     "event.changed_since": "Otra persona ha cambiado este evento desde que lo abrió.",
     "seating.plan_exists": "Este evento ya tiene un plano de mesas.",
+    "seating.plan_too_dense": "El plano tiene demasiadas mesas, filas y asientos, y están demasiado juntos para identificar cada uno con claridad en una sola página.",
     "seating.no_plan": "Este evento aún no tiene plano de mesas.",
     "seating.section_limit": "Un plano puede tener hasta 30 zonas. Elimine una para añadir otra.",
     "seating.version_required": "Envíe la versión que está modificando, en la cabecera If-Match.",

@@ -6926,6 +6926,7 @@
     "preparing": "Preparing {{document}}…",
     "downloaded": "Downloaded: {{file}}",
     "failed": "{{document}} could not be made. Nothing on the plan changed.",
+    "tooDense": "{{document}} could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.",
     "floor": "Floor plan",
     "floorLine": "The room on one page",
     "downloadImage": "Download {{document}} as an image",
