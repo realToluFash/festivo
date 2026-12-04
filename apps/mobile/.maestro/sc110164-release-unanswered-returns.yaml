@@ -1,0 +1,38 @@
+# Release build: an opening left without an answer does not spend the card (sc-110164, bullet 6).
+# Opens the bell, leaves without pressing Turn on or Not now, opens it again, then closes the app and opens it again: the card is there each time.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in-push-unset.yaml
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 20000
+- takeScreenshot: release-unanswered-first
+- openLink: soirely://settings/notifications
+- waitForAnimationToEnd
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 20000
+- takeScreenshot: release-unanswered-second
+- assertVisible:
+    id: notifications.pushAsk.turnOn
+- launchApp:
+    appId: com.soirely.app
+    stopApp: true
+    permissions:
+      notifications: unset
+- extendedWaitUntil:
+    visible:
+      id: home.openSettings
+    timeout: 60000
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.pushAsk.notNow
+    timeout: 20000
+- takeScreenshot: release-unanswered-relaunched
+- assertVisible:
+    id: notifications.pushAsk.turnOn
