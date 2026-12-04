@@ -96,6 +96,7 @@ import {
   fieldOfPath,
   firstRefused,
   invitationTo,
+  writesToGuests,
   listSection,
   matching,
   newestFirst,
@@ -219,6 +220,11 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
         follows: null,
         invite: true,
       };
+
+    const writing = writesToGuests(arriving);
+
+    if (writing != null)
+      return { kind: 'compose', who: writing, openTo: false, body: '', follows: null };
 
     return writesToNotReplied(arriving)
       ? { kind: 'compose', who: NOT_REPLIED, openTo: false, body: '', follows: null }
@@ -3464,6 +3470,12 @@ function DeliveryMark({ kind }: { kind: Mark }) {
     return (
       <span className="mg-mark is-optout" aria-hidden="true">
         <Glyph name="slash" size={14} weight={2.2} />
+      </span>
+    );
+  if (kind === 'held')
+    return (
+      <span className="mg-mark is-held" aria-hidden="true">
+        <Glyph name="clock" size={14} weight={2.4} />
       </span>
     );
 

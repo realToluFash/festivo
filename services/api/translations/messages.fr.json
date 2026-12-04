@@ -142,6 +142,12 @@
     "validation.guest_companions_too_many": "Un invité peut venir avec 10 accompagnants au maximum.",
     "validation.guests_from_contacts_none": "Choisissez au moins une personne à ajouter.",
     "validation.guests_from_contacts_too_many": "Vous pouvez ajouter 250 personnes à la fois au maximum. Ajoutez celles-ci, puis choisissez les autres.",
+    "validation.guest_import_none": "Aucune ligne à importer.",
+    "validation.guest_import_too_many": "Une importation contient au maximum 5 000 lignes.",
+    "validation.guest_import_row_twice": "Chaque ligne du fichier ne peut être envoyée qu’une fois.",
+    "validation.guest_import_companions": "Le nombre d’accompagnants va de 0 à 10.",
+    "validation.guest_import_update_gone": "Cet invité ne figure plus sur la liste.",
+    "validation.guest_import_listed": "Cet invité a été ajouté à la liste après la vérification.",
     "validation.guest_places_full": "Toutes les places réservées ont déjà un nom. S’il vous en faut une autre, contactez votre hôte.",
     "guest.already_listed": "{name} est déjà sur la liste",
     "check_in.closed": "Les arrivées ne peuvent pas être enregistrées maintenant.",
@@ -670,5 +676,11 @@
     "validation.contract_discount_reason": "Saisissez le motif de la remise.",
     "validation.contract_purchase_order_long": "Raccourcissez le numéro du bon de commande à 100 caractères au maximum.",
     "validation.contract_contact_none": "Saisissez au moins un contact de facturation.",
-    "validation.contract_reason_blank": "Saisissez le motif de la modification. Il figure dans le journal d’audit."
+    "validation.contract_reason_blank": "Saisissez le motif de la modification. Il figure dans le journal d’audit.",
+    "cue_texts.number_stopped": "Ce numéro a bloqué les messages de cette organisation. Envoyez START pour les recevoir à nouveau.",
+    "cue_texts.codes_today": "Trop de codes aujourd’hui pour ce lien.",
+    "cue_texts.link_codes_spent": "Trop de codes pour ce lien. Demandez un nouveau lien à l’organisation.",
+    "cue_texts.no_credits": "Impossible d’envoyer des messages aujourd’hui. Gardez cet écran ouvert.",
+    "cue_texts.cannot_move": "Vos messages ne peuvent pas passer sur ce numéro.",
+    "cue_texts.too_close": "Votre prochaine consigne est trop proche pour un message."
 }

@@ -1601,7 +1601,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return {
         ...ui,
         plan: namedGrid(),
-        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+        print: {
+          ...ui.print,
+          open: true,
+          paper: 'Letter',
+          usual: 'Letter',
+          tooDense: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
       };
     case 'partsA4':
       return { ...ui, plan: denseHall(), paper: 'parts' };

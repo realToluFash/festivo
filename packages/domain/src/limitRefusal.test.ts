@@ -126,6 +126,41 @@ describe('limitRefusalOf (sc-3930)', () => {
     expect(refusal).toMatchObject({ ways: ['removeGuest'], planLimit: false });
   });
 
+  it('gives an import its people, the room left, and its way back (sc-3781)', () => {
+    const plan = limitRefusalOf(
+      refused('plan_limit_reached', {
+        ...PLAN,
+        limit: 'guests_per_event',
+        used: 62,
+        allowed: 100,
+        adding: 50,
+      }),
+      'guestImport',
+      t,
+      'en-GB',
+    );
+    const ceiling = limitRefusalOf(
+      refused('event_capacity_reached', { ceiling: 10_000, onEvent: 9_820, adding: 400 }),
+      'guestImport',
+      t,
+      'en-GB',
+    );
+
+    expect(plan).toMatchObject({
+      line: 'limitReached.importOver {"count":50,"room":38}',
+      figure: 'limitReached.figure.import {"count":62,"allowed":100,"plan":"Free"}',
+      safe: 'limitReached.safe.import',
+      ways: ['removeGuest'],
+      back: 'limitReached.back.import',
+    });
+    expect(ceiling).toMatchObject({
+      line: 'limitReached.importOver {"count":400,"room":180}',
+      figure: 'limitReached.figure.ceilingImport {"count":9820,"ceiling":10000}',
+      ways: ['removeGuest'],
+      planLimit: false,
+    });
+  });
+
   it('gives a copy the untick line and never Remove a guest', () => {
     const refusal = limitRefusalOf(
       refused('plan_limit_reached', {

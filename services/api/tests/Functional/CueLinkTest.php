@@ -23,6 +23,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -93,7 +94,7 @@ final class CueLinkTest extends ApiTestCase
         $page = $this->page($this->tokenFor('Tunde'));
         $raw = (string) $this->client->getResponse()->getContent();
 
-        self::assertSame(['kind', 'eventId', 'name', 'locale', 'at', 'role', 'place', 'left', 'on', 'later'], Vec\keys($page));
+        self::assertSame(['kind', 'eventId', 'name', 'locale', 'at', 'role', 'place', 'left', 'on', 'later', 'texts'], Vec\keys($page));
         self::assertSame(['cues', 'Tunde', 'en', 'MC', 'Garden', 3], [$page['kind'], $page['name'], $page['locale'], $page['role'], $page['place'], $page['left']]);
         self::assertSame(['id' => $this->items['Welcome'], 'title' => 'Welcome', 'place' => 'Garden', 'note' => 'Smile', 'startsAt' => '2027-03-06T14:00:00+01:00'], $page['on']);
         self::assertSame([
@@ -182,7 +183,10 @@ final class CueLinkTest extends ApiTestCase
         $preview = $this->as($this->owner, 'POST', $this->linksPath() . '/preview', ['owner' => '  tUNDE ']);
         self::assertSame(200, $this->statusCode(), Json\encode($preview));
 
-        self::assertSame($this->page($token), $preview);
+        $page = $this->page($token);
+        $withoutTexts = static fn (array $answer): array => Dict\filter_keys($answer, static fn (int|string $key): bool => 'texts' !== $key);
+        self::assertSame($withoutTexts($page), $withoutTexts($preview));
+        self::assertSame(['cues' => [], 'running' => false, 'country' => null, 'host' => null, 'on' => null, 'code' => null, 'refused' => null, 'preview' => true], $preview['texts']);
         $this->as($this->owner, 'POST', $this->linksPath() . '/preview', ['owner' => 'Nobody']);
         self::assertSame(404, $this->statusCode());
     }

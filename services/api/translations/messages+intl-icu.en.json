@@ -256,6 +256,7 @@
     "audit.what.guest_group.renamed": "Renamed the group {target}",
     "audit.what.guest_group.deleted": "Deleted the group {target}",
     "audit.what.guests.exported": "Exported the guest list",
+    "audit.what.guests.imported": "Imported guests from a spreadsheet",
     "audit.what.guests.answer_reminders_switched": "Changed the reminders to answer",
     "audit.what.guest_message.sent": "Sent a message to the guests",
     "audit.what.guest.arrived": "Checked a guest in",
@@ -893,5 +894,7 @@
     "billing_status.paid.subject": "{organisation} · Paid. Thank you.",
     "billing_status.update_payment_method": "Update payment method",
     "limits.plan_ask": "Too many requests to the owners. Try again {hour, plural, other {at {time}}}.",
-    "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract"
+    "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract",
+    "cue_texts.text": "{host}: {name}, {title} at {place} is on at about {time}. Your cues: {link}",
+    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}"
 }

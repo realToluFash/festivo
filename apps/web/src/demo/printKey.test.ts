@@ -211,9 +211,13 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
     expect(refused(keyChoice(keyChoice(null, at8), at75).layout)).toBe(false);
   });
 
-  it('refuses the plan the crowdedNamesRefused state draws, on A4', { timeout: 180000 }, () => {
-    expect(refused(sheetLayout(namedGrid(), A4))).toBe(true);
-  });
+  it(
+    'refuses the plan the crowdedNamesRefused state draws, on US Letter',
+    { timeout: 180000 },
+    () => {
+      expect(refused(sheetLayout(namedGrid(), LETTER))).toBe(true);
+    },
+  );
 
   it.each(LINED)(
     '%s joins each reference off its item to it by a line ending in a dot on that item',

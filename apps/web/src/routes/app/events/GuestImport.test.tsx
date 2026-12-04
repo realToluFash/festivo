@@ -1,0 +1,424 @@
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+
+import { __setSessionState, type Session } from '../../../session.ts';
+import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
+import { routes } from '../../index.tsx';
+
+vi.mock('../../../guestImportFile.ts', async (actual) => {
+  const real = await actual<typeof import('../../../guestImportFile.ts')>();
+  const { fileRefusal } = await import('@soirely/domain');
+
+  return {
+    ...real,
+    readImportFile: async (file: File) => {
+      const refused = fileRefusal(file.name, file.size);
+      if (refused != null) return { kind: 'refused', why: refused };
+
+      const bytes = await new Promise<ArrayBuffer>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as ArrayBuffer);
+        reader.readAsArrayBuffer(file);
+      });
+
+      return real.readText(file.name, new Uint8Array(bytes));
+    },
+  };
+});
+
+const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
+
+const EVENT = {
+  id: 'ev_1',
+  organisationId: 'org_1',
+  name: 'Adaeze and Tunde',
+  type: 'wedding',
+  status: 'live',
+  startsAt: '2030-11-14T16:00:00+01:00',
+  endsAt: '2030-11-15T02:00:00+01:00',
+  timeZone: 'Africa/Lagos',
+  dayCount: 2,
+  currency: 'NGN',
+  cover: null,
+  venue: null,
+  arrivalNote: null,
+  hosts: [],
+  madeLiveAt: '2026-10-26T15:00:00+00:00',
+  pausedAt: null,
+  phase: 'live',
+  concludedAt: null,
+  createdAt: '2026-10-21T09:00:00+00:00',
+  permissions: OWNER_PERMISSIONS,
+};
+
+const EMEKA = {
+  id: 'g_emeka',
+  fullName: 'Emeka Obi',
+  email: null,
+  mobile: '+447700900789',
+  reply: 'noReply',
+  invitation: null,
+  companions: [],
+};
+
+const LIST = {
+  guests: [EMEKA],
+  counts: { people: 1, guests: 1, companions: 0 },
+  groups: [{ id: 'grp_friends', name: 'Friends', counts: { people: 1, guests: 1, companions: 0 } }],
+  ungrouped: { people: 0, guests: 0, companions: 0 },
+};
+
+const HEADCOUNT = {
+  headcount: {
+    counts: {
+      onList: 1,
+      notYetInvited: 1,
+      invited: 0,
+      accepted: 0,
+      maybe: 0,
+      awaitingReply: 0,
+      held: 0,
+      heldBy: { hostNoReply: 0, hostMaybe: 0, hostNotComing: 0 },
+      declined: 0,
+      walkIns: 0,
+      attended: 0,
+      expected: 0,
+    },
+    byGroup: [],
+    byDietaryNeed: { addsUp: false, needs: [] },
+  },
+};
+
+const FILE = [
+  'Name,Email,Mobile,Group,Plus ones,Table pref',
+  'Adaeze Okafor,ada@mail.com,+44 7400 123456,Friends,1,Window',
+  'Tomás Ruiz,tomas@gmial.con,,,0,',
+  'Emeka Obi,,+44 7700 900789,,,',
+].join('\n');
+
+function signedIn(): void {
+  const session: Session = {
+    name: 'Folake Adeyemi',
+    email: 'folake@ire.events',
+    verified: true,
+    complete: true,
+    awaiting: null,
+    providers: [],
+    userId: 'u_folake',
+    needsOrganisation: false,
+    hasPassword: true,
+    organisation: IRE,
+    organisations: [IRE],
+    organisationCountry: 'GB',
+    timezone: null,
+    waitingFor: null,
+  };
+
+  __setSessionState({ status: 'signedIn', session });
+}
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ETag: '"1"', 'Content-Type': 'application/json' },
+  });
+}
+
+function problem(code: string, status: number, more: Record<string, unknown> = {}): Response {
+  return new Response(
+    JSON.stringify({ type: `https://soirely.com/errors/${code}`, title: code, status, ...more }),
+    { status, headers: { 'Content-Type': 'application/problem+json' } },
+  );
+}
+
+type Answer = (body: unknown) => Response | Promise<Response>;
+
+let router: ReturnType<typeof createMemoryRouter> | null = null;
+
+function onImport(
+  answers: Record<string, Answer> = {},
+  permissions: string[] = OWNER_PERMISSIONS,
+  at = '/app/events/ev_1/guests/import',
+): { line: string; body: unknown }[] {
+  const sent: { line: string; body: unknown }[] = [];
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+    const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
+    sent.push({ line, body });
+    const answer = answers[line];
+    if (answer != null) return answer(body);
+    if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, permissions } });
+    if (line === 'GET /api/events/ev_1/guests') return json(LIST);
+    if (line === 'GET /api/events/ev_1/headcount') return json(HEADCOUNT);
+
+    return json({});
+  });
+  router = createMemoryRouter(routes, { initialEntries: [at] });
+  render(<RouterProvider router={router} />);
+
+  return sent;
+}
+
+async function choose(name: string, text: string): Promise<void> {
+  await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+  const input = screen.getByTestId('import-file') as HTMLInputElement;
+  fireEvent.change(input, { target: { files: [new File([text], name)] } });
+}
+
+async function toFixRows(): Promise<void> {
+  await choose('Guests.csv', FILE);
+  await screen.findByRole('heading', { name: 'Which column means what' });
+  fireEvent.change(screen.getByRole('combobox', { name: 'Means: Table pref' }), {
+    target: { value: 'note' },
+  });
+  fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 2 rows' }));
+  await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
+}
+
+function rowOf(name: string): HTMLElement {
+  const heading = screen.getByRole('heading', { name, level: 3 });
+
+  return heading.closest('li') ?? heading;
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  signedIn();
+});
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+describe('Import guests from a spreadsheet (sc-3781)', () => {
+  it('shows Import beside Add guest for guests.manage only', async () => {
+    onImport({}, OWNER_PERMISSIONS, '/app/events/ev_1/guests');
+    expect(await screen.findByRole('link', { name: 'Import' })).toBeTruthy();
+    cleanup();
+    vi.restoreAllMocks();
+
+    onImport(
+      {},
+      OWNER_PERMISSIONS.filter((one) => one !== 'guests.manage'),
+      '/app/events/ev_1/guests',
+    );
+    await screen.findByRole('heading', { name: 'Guests' });
+    expect(screen.queryByRole('link', { name: 'Import' })).toBeNull();
+  });
+
+  it('refuses a file of the wrong type, naming it, with the drop area kept under it', async () => {
+    onImport();
+    await choose('Seating plan.pdf', 'x');
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('That file isn’t a spreadsheet')).toBeTruthy();
+    expect(alert.textContent).toContain('“Seating plan.pdf” isn’t a file Import reads.');
+    expect(alert.textContent).toContain('Nothing was imported, and your guest list is as it was.');
+    expect(screen.getByRole('button', { name: /Drop the file here/u })).toBeTruthy();
+  });
+
+  it('says what is missing on Columns, and Next puts focus on the column to decide', async () => {
+    onImport();
+    await choose('Guests.csv', FILE);
+    await screen.findByRole('heading', { name: 'Which column means what' });
+    expect(
+      screen.getByText(
+        '“Guests.csv” · 3 rows · 6 columns. We matched 5 by their headings; check them and decide the last one.',
+      ),
+    ).toBeTruthy();
+
+    const next = screen.getByRole('button', { name: 'Decide the last column first' });
+    fireEvent.click(next);
+    expect(document.activeElement).toBe(
+      screen.getByRole('combobox', { name: 'Means: Table pref' }),
+    );
+    expect(screen.getByRole('heading', { name: 'Which column means what' })).toBeTruthy();
+  });
+
+  it('fixes each row, then creates every decided row in one request', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': () =>
+        json({ created: ['g_ada', 'g_tomas'], updated: 1 }, 201),
+    });
+    await toFixRows();
+
+    const tomas = rowOf('Tomás Ruiz');
+    expect(tomas.textContent).toContain(
+      '“tomas@gmial.con” looks like a typo for “tomas@gmail.com”.',
+    );
+    fireEvent.click(within(tomas).getByRole('button', { name: 'Use “tomas@gmail.com”' }));
+    expect(within(rowOf('Tomás Ruiz')).getByText('Email: tomas@gmail.com')).toBeTruthy();
+
+    const emeka = rowOf('Emeka Obi');
+    expect(emeka.textContent).toContain(
+      'Emeka Obi is already on the list, with the same mobile number.',
+    );
+    fireEvent.click(within(emeka).getByRole('button', { name: 'Update their details' }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+    expect(screen.getByText('2 guests will be created')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+
+    await screen.findByRole('heading', { name: '2 guests created' });
+    const posted = sent.find((one) => one.line === 'POST /api/events/ev_1/guests/import');
+    expect(posted?.body).toMatchObject({
+      rows: [
+        {
+          row: 2,
+          fullName: 'Adaeze Okafor',
+          email: 'ada@mail.com',
+          mobile: { countryCode: 'GB', number: '+447400123456' },
+          companions: 1,
+          needs: { allergies: [], diet: [], note: 'Window' },
+          group: { id: 'grp_friends' },
+        },
+        { row: 3, fullName: 'Tomás Ruiz', email: 'tomas@gmail.com' },
+        { row: 4, fullName: 'Emeka Obi', update: 'g_emeka' },
+      ],
+      fixed: 2,
+      skipped: 0,
+      dropped: 0,
+      kept: 0,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invite the new guests' }));
+    await waitFor(() => expect(router?.state.location.pathname).toBe('/app/events/ev_1/messages'));
+    expect(router?.state.location.state).toEqual({ write: 'chosen', ids: ['g_ada', 'g_tomas'] });
+  });
+
+  it('shows a phone as typed in the file, and the whole number once a code is added', async () => {
+    onImport({});
+    await choose(
+      'Guests.csv',
+      [
+        'Name,Email,Mobile',
+        'Adaeze Okafor,ada@mail.com,+44 7400 123456',
+        'Bisi Adeyemi,,07700 900456',
+        ',mystery@mail.com,+44 7400 100014',
+      ].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Next · fix 2 rows' }));
+    await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
+
+    expect(screen.getByText('mystery@mail.com · +44 7400 100014')).toBeTruthy();
+    fireEvent.click(within(rowOf('Bisi Adeyemi')).getByRole('button', { name: 'Add +44' }));
+    expect(within(rowOf('Bisi Adeyemi')).getByText('Phone: +44 7700 900456')).toBeTruthy();
+  });
+
+  it('with rows still open, sends nothing and puts focus on the first open row', async () => {
+    const sent = onImport();
+    await toFixRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create 1 guest · 2 rows still to decide' }),
+    );
+    await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Tomás Ruiz' })),
+    );
+    expect(sent.some((one) => one.line.startsWith('POST'))).toBe(false);
+  });
+
+  it('keeps the open rows on this device, reopens them from Import, and discards them when asked', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () => json({ created: ['g_ada'], updated: 0 }, 201),
+    });
+    await toFixRows();
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Create the 1 decided row now, keep 2 for later',
+      }),
+    );
+    await screen.findByRole('heading', { name: '1 guest created' });
+    expect(screen.getByText(/^2 rows are kept on this device for 7 days/u)).toBeTruthy();
+    cleanup();
+    vi.restoreAllMocks();
+
+    onImport();
+    await screen.findByRole('heading', { name: '2 of 2 rows need a look' });
+    expect(screen.getByText(/^Kept from “Guests\.csv” on /u)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Choose a different file' }));
+    const ask = await screen.findByRole('alertdialog');
+    expect(ask.textContent).toContain('Discard the 2 kept rows from “Guests.csv”?');
+    expect(ask.textContent).toContain('The 1 guest created from it stays in Guests.');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Discard them and choose a file' }));
+
+    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+    expect(window.localStorage.getItem('soirely:importKept:ev_1')).toBeNull();
+  });
+
+  it('reopens a row the API refused, with every other decision kept', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () =>
+        problem('validation_failed', 422, {
+          violations: [
+            { propertyPath: 'rows.2.email', message: 'Not an email.', code: 'validation_failed' },
+          ],
+        }),
+    });
+    await toFixRows();
+    fireEvent.click(within(rowOf('Tomás Ruiz')).getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(within(rowOf('Emeka Obi')).getByRole('button', { name: 'Skip this row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 2 guests' }));
+
+    await screen.findByRole('heading', { name: '1 of 3 rows need a look' });
+    expect(rowOf('Adaeze Okafor').textContent).toContain('This was not accepted');
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    expect(within(rowOf('Emeka Obi')).getByText('Skipped · already on the list')).toBeTruthy();
+  });
+
+  it('opens sc-3930’s refusal over the plan’s people per event, and Back returns to the import', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () =>
+        problem('plan_limit_reached', 403, {
+          limit: 'guests_per_event',
+          plan: 'free',
+          used: 99,
+          allowed: 100,
+          adding: 3,
+          organisationId: 'org_1',
+        }),
+    });
+    await toFixRows();
+    fireEvent.click(within(rowOf('Tomás Ruiz')).getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(within(rowOf('Emeka Obi')).getByRole('button', { name: 'Skip this row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 2 guests' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(
+      'Nothing was imported. The file has 3 people, and this event has room for 1 more.',
+    );
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the import' }));
+    });
+    expect(
+      screen.getByRole('heading', { name: 'Check it before anything is created' }),
+    ).toBeTruthy();
+  });
+
+  it('opens sc-3937’s refusal while the organisation is read-only', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () => problem('billing_read_only', 403),
+    });
+    await toFixRows();
+    fireEvent.click(within(rowOf('Tomás Ruiz')).getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(within(rowOf('Emeka Obi')).getByRole('button', { name: 'Skip this row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 2 guests' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog.textContent).toContain(
+      'The file is kept, so you can import it once the payment is made.',
+    );
+    expect(within(dialog).getByRole('button', { name: 'Back to the import' })).toBeTruthy();
+  });
+});

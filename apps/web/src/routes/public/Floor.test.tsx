@@ -836,6 +836,23 @@ describe('Floor that never loaded (sc-123011)', () => {
     expect(screen.queryByText(FAILED)).toBeNull();
   });
 
+  it('reads Floor once a Try again restores the session while the first ask never answers', async () => {
+    __setSessionState({ status: 'unknown' });
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(waiting.filter((asked) => !asked.floor)).toHaveLength(2));
+    const [, second] = waiting.filter((asked) => !asked.floor);
+    await act(async () => second!.resolve(new Response(JSON.stringify(ACCOUNT), JSON_OK)));
+
+    await waitFor(() => expect(waiting.filter((asked) => asked.floor)).toHaveLength(1));
+    await act(async () => answer(floorAnswer));
+
+    expect(await screen.findByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
   it('keeps the room when the first session ask answers after Try again and the second then fails', async () => {
     __setSessionState({ status: 'unknown' });
     unanswered();

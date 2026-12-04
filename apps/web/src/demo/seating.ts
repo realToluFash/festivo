@@ -2154,7 +2154,7 @@ export const SEATING_STATES = [
   },
   {
     key: 'crowdedNamesRefused',
-    name: 'sc-110753’s named grid: Print refuses the floor plan, feature names with no place',
+    name: 'sc-110753’s named grid on US Letter: Print refuses the floor plan',
     group: PRINT_CROWDED,
   },
   {

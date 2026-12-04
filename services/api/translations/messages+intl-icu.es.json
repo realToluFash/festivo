@@ -256,6 +256,7 @@
     "audit.what.guest_group.renamed": "Cambió el nombre del grupo {target}",
     "audit.what.guest_group.deleted": "Eliminó el grupo {target}",
     "audit.what.guests.exported": "Exportó la lista de invitados",
+    "audit.what.guests.imported": "Importó invitados desde una hoja de cálculo",
     "audit.what.guests.answer_reminders_switched": "Cambió los recordatorios de respuesta",
     "audit.what.guest_message.sent": "Envió un mensaje a los invitados",
     "audit.what.guest.arrived": "Registró la llegada de un invitado",
@@ -893,5 +894,7 @@
     "billing_status.paid.subject": "{organisation} · Pago recibido. Gracias.",
     "billing_status.update_payment_method": "Actualizar el método de pago",
     "limits.plan_ask": "Demasiadas peticiones a los propietarios. Inténtelo de nuevo {hour, plural, =1 {a la {time}} other {a las {time}}}.",
-    "audit.what.organisation.contract_set_up": "Configuró el contrato Enterprise de {target}"
+    "audit.what.organisation.contract_set_up": "Configuró el contrato Enterprise de {target}",
+    "cue_texts.text": "{host}: {name}, le toca aprox. {time}: {title} ({place}). Ver: {link}",
+    "cue_texts.text_no_place": "{host}: {name}, le toca aprox. {time}: {title}. Ver: {link}"
 }
