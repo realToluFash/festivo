@@ -4145,6 +4145,30 @@ function screenshotDevice(device, onAndroid, file) {
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
+/** Runs one statement in the QA postgres; returns the error text, or null when it ran. */
+function runServiceSql(statement) {
+  const result = spawnSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-U',
+      'soirely',
+      '-d',
+      'soirely',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      statement,
+    ],
+    { encoding: 'utf8', cwd: qaWorktree() },
+  );
+  return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
+}
+
 export function startHelper({
   email,
   secret,
@@ -4159,6 +4183,7 @@ export function startHelper({
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
+  runSql = runServiceSql,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4269,25 +4294,9 @@ export function startHelper({
           table: url.searchParams.get('table') ?? '',
         });
         if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
-        capture(
-          'docker',
-          [
-            'compose',
-            'exec',
-            '-T',
-            'postgres',
-            'psql',
-            '-U',
-            'soirely',
-            '-d',
-            'soirely',
-            '-v',
-            'ON_ERROR_STOP=1',
-            '-c',
-            statement,
-          ],
-          { cwd: root },
-        );
+        const failure = runSql(statement);
+        if (failure)
+          throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
         return reply(200, { service: url.searchParams.get('change') });
       }
       if (url.pathname === '/schedule') {

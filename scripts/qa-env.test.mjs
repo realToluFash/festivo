@@ -2827,6 +2827,32 @@ describe('the batch helper', () => {
     }
   });
 
+  it('answers a service change that failed with a 500 and the statement error', async () => {
+    const event = '11111111-1111-4111-8111-111111111111';
+    const ran = [];
+    const failing = await helperFor('running', undefined, {
+      runSql: (statement) => (ran.push(statement), 'ERROR: relation does not exist'),
+    });
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${failing.server.address().port}/service?change=reset&event=${event}`,
+      );
+      expect(response.status).toBe(500);
+      expect((await response.json()).error).toContain('ERROR: relation does not exist');
+      expect(ran).toHaveLength(1);
+    } finally {
+      failing.server.close();
+    }
+    const working = await helperFor('running', undefined, { runSql: () => null });
+    try {
+      expect(await working.ask(`/service?change=reset&event=${event}`)).toEqual({
+        service: 'reset',
+      });
+    } finally {
+      working.server.close();
+    }
+  });
+
   it('answers the code of a key the setup step showed, and refuses to guess whose', async () => {
     const key = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
     const { server, ask } = await helperFor('running');
