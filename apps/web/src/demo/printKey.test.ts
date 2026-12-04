@@ -21,11 +21,14 @@ import {
   KEY_FOOT,
   LEAST_PT,
   crowdedAt,
+  keyChoice,
   keyedFit,
   referencesOf,
   refused,
+  settled,
   sheetLayout,
   topHolds,
+  unplaced,
 } from './printKey.ts';
 import {
   HALL,
@@ -171,6 +174,30 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         refused({ ...plain, chips: plain.chips.map((chip) => ({ ...chip, fits: false })) }),
       ).toBe(false);
     }
+  });
+
+  it('passes over a key size that gives every reference a line but leaves a feature’s name with no place, for a smaller one that places both', () => {
+    const { plan, fit, chips, refs, key } = keyed(featuredHall, A4);
+    const tables = plan.items.filter(isTable).length;
+    const nameless = chips.map((chip, at) => (at === 0 ? { ...chip, fits: false } : chip));
+    const at8 = {
+      layout: { fit, chips: nameless, refs, key: { ...key, px: 8 } },
+      misses: unplaced(refs, nameless),
+      inside: tables,
+    };
+    const at75 = {
+      layout: { fit, chips, refs, key: { ...key, px: 7.5 } },
+      misses: unplaced(refs, chips),
+      inside: tables,
+    };
+
+    expect(refs.every((ref) => ref.fits)).toBe(true);
+    expect(at8.misses).toBe(1);
+    expect(at75.misses).toBe(0);
+    expect(settled(at8, tables)).toBe(false);
+    expect(settled(at75, tables)).toBe(true);
+    expect(keyChoice(keyChoice(null, at8), at75).layout.key?.px).toBe(7.5);
+    expect(refused(keyChoice(keyChoice(null, at8), at75).layout)).toBe(false);
   });
 
   it('refuses the plan the crowdedNamesRefused state draws, on A4', { timeout: 180000 }, () => {
