@@ -36,6 +36,7 @@ use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Str;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
@@ -130,7 +131,7 @@ final readonly class CueTexts
         $organisation = $link->getEvent()->getOrganisation()->getId();
 
         if (null !== $this->guestSuppressions->since($organisation, $channel, $phone->number)) {
-            throw self::refused('number_stopped');
+            throw self::textsRefused('cue_texts.number_stopped');
         }
 
         $this->refuseUncovered($link, $channel, $phone->countryCode, $locale, $on);
@@ -192,7 +193,7 @@ final readonly class CueTexts
             $this->erase($number);
             $this->signal($link);
 
-            throw self::refused(null === $on ? 'no_credits' : 'cannot_move');
+            throw self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
         }
 
         $this->entityManager->wrapInTransaction(function () use ($on, $number, $channel, $cues, $holds): void {
@@ -324,7 +325,7 @@ final readonly class CueTexts
         } catch (ReservationRefused|Unpriced) {
             $this->forget($number);
 
-            throw self::refused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'no_credits' : 'cannot_move');
+            throw self::textsRefused(null === $this->cueTextNumberRepository->findOnFor($link) ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
         }
 
         $this->entityManager->persist($code);
@@ -340,7 +341,7 @@ final readonly class CueTexts
         $sent = $this->cueTextCodeRepository->sentFor($link);
 
         if (Iter\count($sent) >= self::CODES_A_LINK) {
-            throw self::refused('link_codes_spent', ErrorCode::TooManyAttempts);
+            throw self::textsRefused('cue_texts.link_codes_spent', ErrorCode::TooManyAttempts);
         }
 
         $since = $this->clock->now()->modify('-24 hours');
@@ -351,7 +352,7 @@ final readonly class CueTexts
             $frees = $today[$count - self::CODES_A_DAY]->modify('+24 hours');
             $seconds = Math\maxva(1, $frees->getTimestamp() - $this->clock->now()->getTimestamp());
 
-            throw self::refused('codes_today', ErrorCode::TooManyAttempts, ['Retry-After' => (string) $seconds]);
+            throw self::textsRefused('cue_texts.codes_today', ErrorCode::TooManyAttempts, ['Retry-After' => (string) $seconds]);
         }
     }
 
@@ -360,7 +361,7 @@ final readonly class CueTexts
         $cues = OwnerCues::textable($this->ownerCues->of($link, $this->clock->now()), $this->clock->now(), self::LEAD_MINUTES);
 
         if ([] === $cues) {
-            throw self::refused('too_close');
+            throw self::textsRefused('cue_texts.too_close');
         }
 
         $uses = [$this->cueTextUses->code($channel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
@@ -374,7 +375,7 @@ final readonly class CueTexts
             return;
         }
 
-        throw self::refused(null === $on ? 'no_credits' : 'cannot_move');
+        throw self::textsRefused(null === $on ? 'cue_texts.no_credits' : 'cue_texts.cannot_move');
     }
 
     /** @param list<MeteredUse> $uses */
@@ -509,8 +510,10 @@ final readonly class CueTexts
     }
 
     /** @param array<string, string> $headers */
-    private static function refused(string $reason, ErrorCode $code = ErrorCode::Conflict, array $headers = []): ApiException
+    private static function textsRefused(string $key, ErrorCode $code = ErrorCode::Conflict, array $headers = []): ApiException
     {
-        return new ApiException($code, 'cue_texts.' . $reason, [], null, $headers, ['reason' => $reason]);
+        $reason = Str\strip_prefix($key, 'cue_texts.');
+
+        return new ApiException($code, $key, [], null, $headers, ['reason' => $reason]);
     }
 }

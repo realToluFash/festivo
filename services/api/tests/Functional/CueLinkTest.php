@@ -23,6 +23,7 @@ use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -182,7 +183,10 @@ final class CueLinkTest extends ApiTestCase
         $preview = $this->as($this->owner, 'POST', $this->linksPath() . '/preview', ['owner' => '  tUNDE ']);
         self::assertSame(200, $this->statusCode(), Json\encode($preview));
 
-        self::assertSame($this->page($token), $preview);
+        $page = $this->page($token);
+        $withoutTexts = static fn (array $answer): array => Dict\filter_keys($answer, static fn (int|string $key): bool => 'texts' !== $key);
+        self::assertSame($withoutTexts($page), $withoutTexts($preview));
+        self::assertSame(['cues' => [], 'running' => false, 'country' => null, 'host' => null, 'on' => null, 'code' => null, 'refused' => null, 'preview' => true], $preview['texts']);
         $this->as($this->owner, 'POST', $this->linksPath() . '/preview', ['owner' => 'Nobody']);
         self::assertSame(404, $this->statusCode());
     }
