@@ -1,4 +1,4 @@
-/** Next and Floor at the accessibility sizes (sc-126439): open each on an iPhone upright; ?size= stands in for the text size on the Undo line and the tabs. */
+/** Next and Floor at the accessibility sizes (sc-126439): open each on an iPhone, then on an iPad upright and on its side; ?size= stands in for the text size on the Undo line and the tabs. */
 export const UNDO_DOCK_BOARDS: readonly { title: string; what: string; href: string }[] = [
   {
     title: 'Next · AX5 · no Undo, then the first',
@@ -39,5 +39,15 @@ export const UNDO_DOCK_BOARDS: readonly { title: string; what: string; href: str
     title: 'Floor · AX5 · French tabs',
     what: 'Salle selected, the three labels whole',
     href: '/demo/floor?state=undo&size=ax5&lang=fr',
+  },
+  {
+    title: 'Next · iPad on its side · AX5 and seventh step',
+    what: 'Open on an iPad on its side: the line docks at the foot of the left pane, the tray pane beside it unmoved',
+    href: '/demo/next-tray?state=nextTray&size=ax5',
+  },
+  {
+    title: 'Floor · iPad upright and on its side · AX5',
+    what: 'Upright the line docks above the tabs; on its side at the foot of the table pane, the list pane unmoved',
+    href: '/demo/floor?state=table&size=ax5',
   },
 ];

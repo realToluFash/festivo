@@ -141,7 +141,7 @@ function FloorDemo({
   const phone = kind === 'phone';
   const wide = kind === 'tabletLandscape';
   const scale = undoScale(size, fontScale);
-  const docked = undoDocks(phone, scale);
+  const docked = undoDocks(scale);
   const [room, setRoom] = useState(0);
   const { foot, onBand } = useFoot();
   const [f, setF] = useState<Floor>(() => floorSeed(start));
@@ -158,10 +158,28 @@ function FloorDemo({
     <View style={{ height: foot }} {...hidden} testID="floor.undo.foot" />
   );
   const pad = phone ? tokens.spaceXl : 28;
+  const inPane = wide && shown != null;
+  const band = docked && f.undo != null && (
+    <DockedUndo
+      line={f.undo.line}
+      until={f.undo.until}
+      kept={f.undo.kept}
+      scale={scale}
+      room={room}
+      onUndo={() => setF(undo(f))}
+      onHeight={onBand}
+      testID="floor.undo"
+    />
+  );
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <View style={shared.grow} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+      <View
+        style={shared.grow}
+        onLayout={(e) => {
+          if (!inPane) setRoom(e.nativeEvent.layout.height);
+        }}
+      >
         <View style={styles.row}>
           {(wide || f.open == null) && (
             <ScrollView
@@ -178,41 +196,38 @@ function FloorDemo({
                 back={back}
                 docked={docked}
               />
-              {footSpace}
+              {!inPane && footSpace}
             </ScrollView>
           )}
           {(wide || f.open != null) && shown != null && (
-            <ScrollView
+            <View
               style={shared.grow}
-              contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
-              testID="floor.table"
+              onLayout={(e) => {
+                if (inPane) setRoom(e.nativeEvent.layout.height);
+              }}
             >
-              <TableView
-                f={f}
-                p={shown}
-                setF={setF}
-                wide={wide}
-                phone={phone}
-                headingRef={headingRef}
-                openerRef={openerRef}
-                docked={docked}
-              />
-              {footSpace}
-            </ScrollView>
+              <ScrollView
+                style={shared.grow}
+                contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
+                testID="floor.table"
+              >
+                <TableView
+                  f={f}
+                  p={shown}
+                  setF={setF}
+                  wide={wide}
+                  phone={phone}
+                  headingRef={headingRef}
+                  openerRef={openerRef}
+                  docked={docked}
+                />
+                {footSpace}
+              </ScrollView>
+              {inPane && band}
+            </View>
           )}
         </View>
-        {docked && f.undo != null && (
-          <DockedUndo
-            line={f.undo.line}
-            until={f.undo.until}
-            kept={f.undo.kept}
-            scale={scale}
-            room={room}
-            onUndo={() => setF(undo(f))}
-            onHeight={onBand}
-            testID="floor.undo"
-          />
-        )}
+        {!inPane && band}
       </View>
       <Sheet
         open={f.sheet != null}

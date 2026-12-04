@@ -106,7 +106,7 @@ export function useFoot() {
   return { foot, onBand };
 }
 
-/** The Undo line docked above the tabs (sc-126439): its words across the band's full width, Undo on its own row under them. */
+/** The Undo line docked at the foot of its pane (sc-126439): its words across the band's full width, Undo on its own row under them. */
 export function DockedUndo({
   line,
   until,
@@ -121,7 +121,7 @@ export function DockedUndo({
   until: string;
   kept: boolean;
   scale: number;
-  /** The height between the safe top and the tabs. */
+  /** The pane's height, from the safe top to the tabs. */
   room: number;
   onUndo: () => void;
   onHeight: (height: number) => void;

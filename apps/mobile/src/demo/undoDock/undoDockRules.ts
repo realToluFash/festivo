@@ -12,7 +12,7 @@ export type ServiceTab = 'next' | 'floor' | 'service';
 
 export const UNDO_SIZES = FILTER_SIZES;
 
-/** iOS's sixth step draws text 1.235 times and its seventh 1.353: from the seventh on, a phone's Undo line docks above the tabs (sc-126439). */
+/** iOS's sixth step draws text 1.235 times and its seventh 1.353: from the seventh on, the Undo line docks at the foot of its pane (sc-126439). */
 export const DOCK_FROM = 1.3;
 
 export const LINE_SIZE = 15;
@@ -36,9 +36,9 @@ export function undoScale(size: UndoSize, deviceScale: number): number {
   return filterScale(size, deviceScale);
 }
 
-/** On a phone from the seventh step the line leaves the head for its own band above the tabs; a tablet, and a phone below that step, keep main's room under the strip. */
-export function undoDocks(phone: boolean, scale: number): boolean {
-  return phone && scale >= DOCK_FROM;
+/** From the seventh step, on a phone and a tablet alike, the line leaves the head for its own band at the foot of the pane it acts on; below that step it keeps main's room under the strip. */
+export function undoDocks(scale: number): boolean {
+  return scale >= DOCK_FROM;
 }
 
 /** The band is never taller than half the room between the safe top and the tabs: past it the line's words scroll inside the band, Undo staying in view. */

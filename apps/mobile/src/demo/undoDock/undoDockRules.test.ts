@@ -16,16 +16,15 @@ const AX5 = 3.571;
 const SEVENTH = 1.353;
 
 describe('where the Undo line sits', () => {
-  it('stays under the strip at the default size and the sixth step, and on a tablet', () => {
-    expect(undoDocks(true, 1)).toBe(false);
-    expect(undoDocks(true, 1.235)).toBe(false);
-    expect(undoDocks(false, AX5)).toBe(false);
+  it('stays under the strip at the default size and the sixth step', () => {
+    expect(undoDocks(1)).toBe(false);
+    expect(undoDocks(1.235)).toBe(false);
   });
 
-  it('docks above the tabs on a phone from the seventh step', () => {
-    expect(undoDocks(true, SEVENTH)).toBe(true);
-    expect(undoDocks(true, 1.786)).toBe(true);
-    expect(undoDocks(true, AX5)).toBe(true);
+  it('docks at the foot of its pane from the seventh step', () => {
+    expect(undoDocks(SEVENTH)).toBe(true);
+    expect(undoDocks(1.786)).toBe(true);
+    expect(undoDocks(AX5)).toBe(true);
   });
 
   it('keeps the band to half the room, the words scrolling past it', () => {

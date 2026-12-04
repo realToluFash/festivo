@@ -126,7 +126,7 @@ function NextTray({
   const { foot, onBand } = useFoot();
   const phone = kind === 'phone';
   const scale = undoScale(size, fontScale);
-  const docked = undoDocks(phone, scale);
+  const docked = undoDocks(scale);
   const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, words };
   useReadOut(s.say === '' ? null : s.say, { answer: s });
 
@@ -143,17 +143,34 @@ function NextTray({
     />
   );
   const floor = tab === 'service' ? <ServiceNote /> : <FloorNote />;
+  const footSpace = docked && (
+    <View style={{ height: foot }} {...hidden} testID="nextTray.undo.foot" />
+  );
+  const band = docked && tab === 'next' && s.undo != null && (
+    <DockedUndo
+      line={s.undo.what}
+      until={s.undo.until}
+      kept={false}
+      scale={scale}
+      room={room}
+      onUndo={() => setS(undo(s))}
+      onHeight={onBand}
+      testID="nextTray.undo"
+    />
+  );
 
   if (kind === 'tabletLandscape') {
     const inHand = s.tray != null || s.afterTray != null;
     return (
       <View style={[styles.page, { paddingTop: insets.top }]}>
         <View style={[styles.row, styles.right]}>
-          <View style={styles.left}>
+          <View style={styles.left} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
             <ScrollView contentContainerStyle={styles.body}>
               {head}
               {tab === 'next' ? <List s={s} setS={setS} z={z} withTray={false} /> : floor}
+              {footSpace}
             </ScrollView>
+            {band}
           </View>
           <ScrollView style={styles.right} contentContainerStyle={styles.body}>
             {inHand ? (
@@ -181,20 +198,9 @@ function NextTray({
           {head}
           {tab === 'next' ? <List s={s} setS={setS} z={z} withTray /> : floor}
           {demo}
-          {docked && <View style={{ height: foot }} {...hidden} testID="nextTray.undo.foot" />}
+          {footSpace}
         </ScrollView>
-        {docked && tab === 'next' && s.undo != null && (
-          <DockedUndo
-            line={s.undo.what}
-            until={s.undo.until}
-            kept={false}
-            scale={scale}
-            room={room}
-            onUndo={() => setS(undo(s))}
-            onHeight={onBand}
-            testID="nextTray.undo"
-          />
-        )}
+        {band}
       </View>
       {tabs}
     </View>
