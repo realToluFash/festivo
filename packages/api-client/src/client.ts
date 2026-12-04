@@ -5238,29 +5238,46 @@ export class ApiClient {
     number: string,
     countryCode: string,
     locale: string,
+    { signal }: { signal?: AbortSignal } = {},
   ): Promise<void> {
-    await this.post<undefined>(
+    await this.cueTextPress(
       '/api/cue-links/texts/code',
       { token, number, countryCode, locale },
-      { anonymous: true },
+      signal,
     );
   }
 
-  async resendCueTextCode(token: string): Promise<void> {
-    await this.post<undefined>('/api/cue-links/texts/code/resend', { token }, { anonymous: true });
+  async resendCueTextCode(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/code/resend', { token }, signal);
   }
 
-  async verifyCueTextCode(token: string, code: string): Promise<void> {
-    await this.post<undefined>('/api/cue-links/texts/verify', { token, code }, { anonymous: true });
+  async verifyCueTextCode(
+    token: string,
+    code: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/verify', { token, code }, signal);
   }
 
   /** Keep the number texts are on, leaving Change number. */
   async keepCueTextNumber(token: string): Promise<void> {
-    await this.post<undefined>('/api/cue-links/texts/keep', { token }, { anonymous: true });
+    await this.cueTextPress('/api/cue-links/texts/keep', { token });
   }
 
-  async stopCueTexts(token: string): Promise<void> {
-    await this.post<undefined>('/api/cue-links/texts/stop', { token }, { anonymous: true });
+  async stopCueTexts(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/stop', { token }, signal);
+  }
+
+  private async cueTextPress(
+    path: string,
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.post<undefined>(
+      path,
+      body,
+      signal == null ? { anonymous: true } : { anonymous: true, signal },
+    );
   }
 
   async cueTextsWhatsAppFirst(token: string, countryCode: string): Promise<boolean> {

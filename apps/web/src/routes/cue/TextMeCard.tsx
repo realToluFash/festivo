@@ -32,6 +32,8 @@ import {
 import './textMe.css';
 
 type Press = 'offline' | 'noAnswer';
+
+const PRESS_LIMIT_MS = 15_000;
 type Focus = 'number' | 'code' | 'change' | 'textMe' | 'keep';
 
 interface Local {
@@ -120,18 +122,21 @@ export function TextMeCard({
   const changing = local.changing || (texts.code?.changing ?? false);
 
   async function press(
-    request: () => Promise<void>,
+    request: (signal: AbortSignal) => Promise<void>,
     refused: (refusal: Refusal | null, error: unknown) => void,
   ) {
     if (busy) return;
     if (offline) return set({ press: 'offline' });
 
+    const ask = new AbortController();
+    const limit = setTimeout(() => ask.abort(), PRESS_LIMIT_MS);
     setBusy(true);
     try {
-      await request();
+      await request(ask.signal);
     } catch (error) {
       refused(refusalOf(error), error);
     } finally {
+      clearTimeout(limit);
       setBusy(false);
       onChanged();
     }
@@ -182,8 +187,8 @@ export function TextMeCard({
     }
 
     void press(
-      async () => {
-        await api.sendCueTextCode(token, local.typed, local.country, currentLocale());
+      async (signal) => {
+        await api.sendCueTextCode(token, local.typed, local.country, currentLocale(), { signal });
         set({
           sent: true,
           refusal: null,
@@ -220,8 +225,8 @@ export function TextMeCard({
 
   function stop(): void {
     void press(
-      async () => {
-        await api.stopCueTexts(token);
+      async (signal) => {
+        await api.stopCueTexts(token, { signal });
         set({
           stopped: true,
           entering: false,
@@ -314,8 +319,8 @@ export function TextMeCard({
           pressLine={pressLine}
           onVerify={(typed, refused) =>
             press(
-              async () => {
-                await api.verifyCueTextCode(token, typed);
+              async (signal) => {
+                await api.verifyCueTextCode(token, typed, { signal });
                 set({
                   stopped: false,
                   changing: false,
@@ -334,7 +339,25 @@ export function TextMeCard({
               },
             )
           }
-          onResend={() => api.resendCueTextCode(token).finally(onChanged)}
+          onResend={(resent, wait) =>
+            press(
+              async (signal) => {
+                await api.resendCueTextCode(token, { signal });
+                set({ press: null });
+                resent();
+              },
+              (refusal, error) => {
+                if (refusal == null && !unanswered(error)) return wait(error);
+                if (refusal === 'suppressed' || refusal === 'today' || refusal === 'link') {
+                  set({ entering: true, sent: false, refusal, numberLine: null, press: null });
+                  focusNext.current = 'number';
+                  return;
+                }
+
+                afterRefusal(refusal, error);
+              },
+            )
+          }
           onChange={() => startEntering(changing)}
         />
       </>
@@ -589,7 +612,7 @@ function CodeStep({
   busy: boolean;
   pressLine: ReactNode;
   onVerify: (typed: string, refused: (error: unknown) => void) => Promise<void>;
-  onResend: () => Promise<void>;
+  onResend: (resent: () => void, wait: (error: unknown) => void) => Promise<void>;
   onChange: () => void;
 }) {
   const { t } = useTranslation();
@@ -636,16 +659,18 @@ function CodeStep({
   }
 
   function resend(): void {
-    void resending.once(async () => {
-      try {
-        await onResend();
-        setStatus({ kind: 'entering' });
-        setTyped('');
-      } catch (error) {
-        const seconds = retryAfter(error);
-        if (seconds != null) resending.countDown(seconds);
-      }
-    });
+    void resending.once(() =>
+      onResend(
+        () => {
+          setStatus({ kind: 'entering' });
+          setTyped('');
+        },
+        (error) => {
+          const seconds = retryAfter(error);
+          if (seconds != null) resending.countDown(seconds);
+        },
+      ),
+    );
   }
 
   return (
@@ -711,11 +736,13 @@ function CodeStep({
             dead != null ? 'button button-primary tm-button tm-primary' : 'link-button tm-link'
           }
           type="button"
+          aria-describedby={pressLine == null ? undefined : 'tm-press'}
           {...resending.button}
           onClick={resend}
         >
           {resending.label}
         </button>
+        {dead != null && pressLine}
         <p className="tm-said" role="status">
           {resending.status}
         </p>
