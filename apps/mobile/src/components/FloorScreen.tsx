@@ -949,7 +949,7 @@ export function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape
   return { shape: 'dashed', said: t(`service.noOrder.${guest.noOrder}`) };
 }
 
-/** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
+/** Keeps its room, the tallest line it has shown, with no step offered, so its coming and going moves nothing below the strip (sc-102799, sc-1361). */
 export function UndoLine({
   undo,
   kept,
@@ -962,10 +962,12 @@ export function UndoLine({
   onUndo: () => void;
 }) {
   const { t } = useTranslation();
+  const [room, setRoom] = useState(0);
+  const roomHeld = { minHeight: room };
   if (undo == null) {
     return (
       <View
-        style={styles.undo}
+        style={[styles.undo, roomHeld]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         testID="floor.undo.slot"
@@ -974,7 +976,14 @@ export function UndoLine({
   }
 
   return (
-    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
+    <View
+      style={[styles.undo, styles.undoShown, roomHeld]}
+      onLayout={({ nativeEvent }) => {
+        const tall = Math.ceil(nativeEvent.layout.height);
+        if (tall > room) setRoom(tall);
+      }}
+      testID="floor.undo"
+    >
       <View style={styles.grow}>
         <Text size={15} weight="semibold">
           {undo.line}
