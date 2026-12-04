@@ -42,6 +42,31 @@ export type SetS = (next: NextState) => void;
 export interface Z {
   phone: boolean;
   side: number;
+  spanish?: boolean;
+}
+
+/** The narrowest an item's name column gets beside On / Not on: one long word at 16 semibold. Below it the control goes under the name (sc-125245). */
+export const NAME_MIN = 128;
+
+const SPANISH_DISH: Readonly<Record<string, string>> = {
+  Plantain: 'Plátano maduro frito',
+  'Jollof rice': 'Arroz jollof',
+  Chicken: 'A elección del chef',
+  Beef: 'Ternera estofada',
+  'Grilled fish': 'Pescado a la parrilla',
+};
+
+const SPANISH_WORD: Readonly<Record<string, string>> = {
+  On: 'Puesto',
+  'Not on': 'No puesto',
+  'Still to settle': 'Por ver',
+  'Bring after': 'Llevar después',
+  'To follow': 'A continuación',
+};
+
+function shown(z: Z, word: string, dishes = false): string {
+  if (z.spanish !== true) return word;
+  return (dishes ? SPANISH_DISH[word] : SPANISH_WORD[word]) ?? word;
 }
 
 export function Kicker({ children }: { children: string }) {
@@ -258,14 +283,15 @@ function ItemRow({
 }) {
   const g = guestOf(plate.guest);
   const key = `${plate.id}.${item.name}`;
+  const name = shown(z, item.name, true);
   if (item.follow) {
     return (
       <View style={styles.item}>
-        <Text size={16} weight="semibold" style={shared.grow}>
-          {item.name}
+        <Text size={16} weight="semibold" style={styles.name}>
+          {name}
         </Text>
         <Text size={14} weight="semibold" style={shared.secondary}>
-          To follow
+          {shown(z, 'To follow')}
         </Text>
       </View>
     );
@@ -276,18 +302,18 @@ function ItemRow({
   return (
     <View style={[styles.itemBox, left && styles.itemLeft]}>
       <View style={styles.item}>
-        <View style={shared.grow}>
+        <View style={styles.name}>
           <Text size={16} weight="semibold">
-            {item.name}
+            {name}
           </Text>
           {left && (
             <View
               ref={target}
               accessible
-              accessibilityLabel={`${item.name}, Seat ${g.seat}, ${g.name}, still to settle`}
+              accessibilityLabel={`${name}, Seat ${g.seat}, ${g.name}, still to settle`}
             >
               <Text size={14} weight="semibold" style={styles.broken}>
-                Still to settle
+                {shown(z, 'Still to settle')}
               </Text>
             </View>
           )}
@@ -295,7 +321,7 @@ function ItemRow({
         </View>
         {after ? (
           <Text size={14} weight="semibold">
-            Bring after
+            {shown(z, 'Bring after')}
           </Text>
         ) : (
           <View style={styles.segments} accessibilityRole="radiogroup">
@@ -313,7 +339,7 @@ function ItemRow({
                   disabled={readOnly}
                   accessibilityRole="radio"
                   accessibilityState={{ checked: chosen, disabled: readOnly }}
-                  accessibilityLabel={`${item.name}, Seat ${g.seat}, ${word}`}
+                  accessibilityLabel={`${name}, Seat ${g.seat}, ${word}`}
                   style={[styles.segment, { minHeight: z.side }, chosen && styles.segmentOn]}
                   testID={`nextTray.mark.${key}.${v}`}
                 >
@@ -328,7 +354,7 @@ function ItemRow({
                     weight={chosen ? 'bold' : 'semibold'}
                     style={!chosen && shared.secondary}
                   >
-                    {word}
+                    {shown(z, word)}
                   </Text>
                 </Pressable>
               );
@@ -343,7 +369,7 @@ function ItemRow({
               label="Bring after"
               paired={z.phone}
               onPress={() => setS(bringAfter(s, plate.id, item.name))}
-              accessibilityLabel={`Bring ${item.name} after, Seat ${g.seat}`}
+              accessibilityLabel={`Bring ${name} after, Seat ${g.seat}`}
               testID={`nextTray.bringAfter.${key}`}
             />
           ) : (
@@ -498,6 +524,7 @@ export const styles = StyleSheet.create({
     backgroundColor: tokens.colorBrokenTint,
   },
   item: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spaceSm },
+  name: { flexGrow: 1, flexShrink: 1, flexBasis: NAME_MIN, minWidth: NAME_MIN },
   segments: {
     flexDirection: 'row',
     padding: tokens.spaceHair,

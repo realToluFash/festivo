@@ -51,10 +51,11 @@ import {
 import { Kicker, type SetS, TrayInHand, Waiting, Who, type Z } from './TrayInHand.tsx';
 
 export function NextTrayRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; words?: string }>();
   const state = trayStateOf(params.state);
+  const spanish = params.words === 'es';
 
-  return <NextTray key={state} start={state} />;
+  return <NextTray key={`${state}.${spanish}`} start={state} startSpanish={spanish} />;
 }
 
 const hidden = {
@@ -62,17 +63,20 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function NextTray({ start }: { start: TrayStateName }) {
+function NextTray({ start, startSpanish }: { start: TrayStateName; startSpanish: boolean }) {
   const { kind } = useLayout();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => seed(start));
   const [tab, setTab] = useState<TabId>('next');
+  const [spanish, setSpanish] = useState(startSpanish);
   const phone = kind === 'phone';
-  const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit };
+  const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, spanish };
   useReadOut(s.say === '' ? null : s.say, { answer: s });
 
   const head = <Head s={s} setS={setS} z={z} />;
-  const demo = <Switches s={s} setS={setS} start={start} />;
+  const demo = (
+    <Switches s={s} setS={setS} start={start} spanish={spanish} setSpanish={setSpanish} />
+  );
   const tabs = (
     <TabBar tabs={['next', 'floor']} current={tab} onPick={setTab} bottom={insets.bottom} />
   );
@@ -473,9 +477,26 @@ function FloorNote() {
   );
 }
 
-function Switches({ s, setS, start }: { s: NextState; setS: SetS; start: TrayStateName }) {
+function Switches({
+  s,
+  setS,
+  start,
+  spanish,
+  setSpanish,
+}: {
+  s: NextState;
+  setS: SetS;
+  start: TrayStateName;
+  spanish: boolean;
+  setSpanish: (on: boolean) => void;
+}) {
   return (
     <DemoOnly title="Board only: the connection, and the room around this phone">
+      <SecondaryButton
+        label={spanish ? 'Back to English words' : 'Spanish words on the tray'}
+        onPress={() => setSpanish(!spanish)}
+        testID="nextTray.demo.spanish"
+      />
       <SecondaryButton
         label={s.online ? 'Lose the connection' : 'Come back online'}
         onPress={() => setS(s.online ? goOffline(s) : reconnect(s))}
