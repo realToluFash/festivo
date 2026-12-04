@@ -1775,7 +1775,6 @@ final class SeatingPrintTest extends ApiTestCase
         return $this->client->getResponse()->getStatusCode();
     }
 
-    /** Each margin name's drawn line, its last run, ends on its dot. */
     private function assertRoomOnThePaper(string $html, float $paperMm, string $paper): void
     {
         $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
@@ -1786,6 +1785,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertLessThanOrEqual($paperMm - $printable + 0.5, $left + Type\float()->coerce($room[2]), $paper . ': the room\'s right wall on the paper');
     }
 
+    /** Each margin name's drawn line, its last run, ends on its dot. */
     private function assertEveryLineReachesItsDot(string $html): void
     {
         $last = null;
