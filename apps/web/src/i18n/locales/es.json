@@ -9332,7 +9332,7 @@
       "groupEmpty": "Grupo vacío",
       "drop": "Descartada · no se crea"
     },
-    "inFile": "En el archivo",
+    "inFile": "In the file",
     "undo": "Undo",
     "undone": "La fila {{row, number}} vuelve a estar por decidir.",
     "nextCreate": "Siguiente · revisar y crear",
