@@ -1,0 +1,42 @@
+# sc-106397: service started on EVENT, then ended behind the open confirmation (HELPER); Next course is refused with refusalNext.
+appId: host.exp.Exponent
+---
+- evalScript: ${http.get(HELPER + '/reset?ev=' + EVENT).body}
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.start'
+    timeout: 20000
+- tapOn:
+    id: 'service.start'
+- extendedWaitUntil:
+    visible:
+      id: 'service.fire'
+    timeout: 20000
+- waitForAnimationToEnd
+- tapOn:
+    id: 'service.next'
+- extendedWaitUntil:
+    visible:
+      id: 'service.confirm.go'
+    timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'sc106397.settle.never'
+    timeout: 6000
+    optional: true
+- evalScript: ${http.get(HELPER + '/end?ev=' + EVENT).body}
+- tapOn:
+    id: 'service.confirm.go'
+- extendedWaitUntil:
+    visible:
+      id: 'service.refusal'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: refusal-next
