@@ -7679,7 +7679,7 @@
     "couldNotSendEmail": "Nous n’avons pas pu envoyer cet e-mail",
     "heldForCredits": "Retenu : en attente de crédits",
     "notSentTooLate": "Non envoyé : trop tard",
-    "waitingUntil": "Waiting until {{time}}, their time",
+    "waitingUntil": "En attente jusqu’à {{time}}, heure locale de la personne",
     "stateSent": "Envoyé",
     "stateDelivered": "Remis",
     "stateRead": "Lu",
@@ -7818,7 +7818,7 @@
     "automatic": {
       "heading": "Messages automatiques",
       "draft": "Ils sont désactivés tant que l’événement est un brouillon, et s’activent dès que vous le publiez.",
-      "footerByInvitation": "Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.",
+      "footerByInvitation": "Chaque invité les reçoit par e-mail, par SMS ou les deux, selon la façon dont son invitation lui est parvenue, et par e-mail si elle lui est parvenue autrement. Chaque message envoyé apparaît dans Tous les messages, avec les personnes qui l’ont reçu.",
       "viewOnly": "Seule une personne autorisée à modifier les {{area}} peut les activer ou les désactiver.",
       "reminders": "Rappels de réponse",
       "remindersWhen": "Aux invités qui n’ont pas encore donné leur réponse, leurs choix de menu ou le nom de leurs accompagnants, 7 jours puis 1 jour avant chaque date limite. Ceux qui ont répondu « À confirmer » reçoivent une relance de plus, 3 jours avant la clôture des réponses.",
@@ -7846,7 +7846,7 @@
     },
     "receipt": {
       "inProgress": "En cours",
-      "held": "Held",
+      "held": "En attente",
       "bounced": "Rejeté",
       "failed": "Échec",
       "notSent": "Non envoyé",

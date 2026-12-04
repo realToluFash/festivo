@@ -2321,3 +2321,12 @@ describe('the Next tab draws each name through useNameColumn (sc-125245)', () =>
     expect(guest).toContain('style={[styles.name, { minWidth: column.minWidth }]}');
   });
 });
+
+describe('useNameColumn measures each name through namePieces (sc-125245)', () => {
+  const hook = readFileSync(join(__dirname, 'components', 'NameColumn.tsx'), 'utf8');
+
+  it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
+    expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
+    expect(hook).not.toMatch(/piecesIn\(/u);
+  });
+});

@@ -1,8 +1,7 @@
 import { type ReactNode, useState } from 'react';
-import { type LayoutChangeEvent } from 'react-native';
+import { type LayoutChangeEvent, Platform } from 'react-native';
 
-import { nameColumnMin } from '../layout/nameColumn.ts';
-import { piecesIn } from '../layout/textSize.ts';
+import { nameColumnMin, namePieces } from '../layout/nameColumn.ts';
 import { MeasuredWords } from './Title.tsx';
 
 /** One line the column may hold: its text, its size, and what sits before it on that line (a glyph and its gap). */
@@ -18,14 +17,16 @@ export function useNameColumn(lines: readonly NameLine[]): {
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
   const keyOf = (line: NameLine, word: string) => `${line.size}|${word}`;
   const words = lines.flatMap((line) =>
-    piecesIn([line.text]).map((word) => (line.lead ?? 0) + (widths[keyOf(line, word)] ?? 0)),
+    namePieces(line.text, Platform.OS).map(
+      (word) => (line.lead ?? 0) + (widths[keyOf(line, word)] ?? 0),
+    ),
   );
 
   return {
     measure: lines.map((line) => (
       <MeasuredWords
         key={`${line.size}|${line.text}`}
-        words={piecesIn([line.text])}
+        words={namePieces(line.text, Platform.OS)}
         size={line.size}
         weight="semibold"
         onWidth={(word, width) => {
