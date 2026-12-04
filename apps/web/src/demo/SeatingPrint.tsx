@@ -305,6 +305,8 @@ function WheelchairMark({
 /** sc-110753: a wheelchair space is sc-4010's rounded square with the symbol, dashed when empty and ink with the symbol knocked out when taken. */
 function SpaceMark({ x, y, r, taken }: { x: number; y: number; r: number; taken: boolean }) {
   const k = r * 1.5;
+  // The empty edge's 2 on 1.5 dashes are stretched to a whole number round the square, so no corner prints a stub.
+  const dashes = Math.max(4, Math.round((r * (8 - 8 * 0.35 + 2 * Math.PI * 0.35)) / 3.5));
 
   return (
     <g>
@@ -315,6 +317,7 @@ function SpaceMark({ x, y, r, taken }: { x: number; y: number; r: number; taken:
         width={2 * r}
         height={2 * r}
         rx={r * 0.35}
+        pathLength={dashes * 3.5}
       />
       <WheelchairMark x={x - k / 2} y={y - k / 2} size={k} knocked={taken} />
     </g>
