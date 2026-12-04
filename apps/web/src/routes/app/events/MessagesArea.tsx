@@ -856,7 +856,7 @@ function Rows({
     const on = key === lit;
     const title = sentTitle(t);
     const line = [
-      t('eventMessages.email'),
+      ...channelsWords(send.channels, t),
       send.sending
         ? t('eventMessages.sending')
         : t('eventMessages.reached', { count: send.reached, total: send.deliveries }),
@@ -3385,6 +3385,7 @@ type ReachPart = { group: ReceiptGroup; count: number };
 
 const BAR: Record<ReceiptGroup, string> = {
   inProgress: 'in-progress',
+  held: 'in-progress',
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'not-sent',
@@ -3440,7 +3441,7 @@ function ReachBar({
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 const HEAD_CHANNEL_KEY = { ...CHANNEL_KEY, email: 'headEmail' } as const;
 
-type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
+type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending' | 'held';
 
 const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   queued: 'sending',
@@ -3626,6 +3627,7 @@ function stateKey(delivery: GuestMessageDelivery) {
 
 const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   inProgress: 'sending',
+  held: 'held',
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'notsent',
@@ -3668,7 +3670,9 @@ function AutomaticSentPane({
           <h2 tabIndex={-1} data-focus="heading">
             {sentTitle(t)}
           </h2>
-          <p>{`${t('eventMessages.email')} · ${sentWhen(row.sentAt, event.timeZone)}`}</p>
+          <p>
+            {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
+          </p>
         </div>
       </header>
       <div className="mg-reached-body">
@@ -3689,8 +3693,8 @@ function AutomaticSentPane({
 
 function SentReceipt({ send }: { send: AutomaticSendDetails }) {
   const { t } = useTranslation();
-  const of = send.deliveries.length;
   const groups = receiptGroups(send.deliveries);
+  const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
 
   return (
@@ -3699,25 +3703,25 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
         {t('eventMessages.reached', { count: send.reached, total: of })}
       </h3>
       <ReachBar
-        parts={legendOrder(groups).map(({ group, deliveries }) => ({
+        parts={legendOrder(groups).map(({ group, guests }) => ({
           group,
-          count: deliveries.length,
+          count: guests.length,
         }))}
         of={of}
         size="big"
       />
       <ul className="mg-legend">
-        {legendOrder(groups).map(({ group, deliveries }) => (
+        {legendOrder(groups).map(({ group, guests }) => (
           <li key={group} className="mg-legend-item">
             <DeliveryMark kind={RECEIPT_MARK[group]} />
-            <strong>{count.format(deliveries.length)}</strong>{' '}
+            <strong>{count.format(guests.length)}</strong>{' '}
             {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
           </li>
         ))}
       </ul>
-      {groups.map(({ group, deliveries }) => {
+      {groups.map(({ group, guests }) => {
         const word = t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
-        const people = count.format(deliveries.length);
+        const people = count.format(guests.length);
 
         return (
           <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
@@ -3726,8 +3730,8 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
               <span className="mg-section-count"> · {people}</span>
             </h4>
             <ul className="mg-people">
-              {deliveries.map((delivery) => (
-                <SentTo key={`${delivery.guestId}:${delivery.channel}`} delivery={delivery} />
+              {guests.map((lines) => (
+                <SentTo key={lines[0]?.guestId} lines={lines} />
               ))}
             </ul>
           </section>
@@ -3737,21 +3741,9 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
   );
 }
 
-/** One guest's line: the channel, then their state and why, or when it reached them; a guest with no address has only that. */
-function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
-  const { t } = useTranslation();
-  const name = delivery.name ?? '';
-  const why =
-    delivery.state === 'not_sent'
-      ? reasonWords(delivery.reason, t)
-      : (providerWords(delivery.state, delivery.code, t) ??
-        (delivery.at == null || delivery.state === 'queued' ? null : timeWords(delivery.at)));
-  const word = [
-    t('eventMessages.email'),
-    ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
-      ? []
-      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
-  ].join(' · ');
+/** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
+function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
+  const name = lines[0]?.name ?? '';
 
   return (
     <li className="mg-person">
@@ -3761,23 +3753,74 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
       <div className="mg-person-words">
         <p className="mg-person-name">{name}</p>
         <ul className="mg-person-lines">
-          <li>
-            <DeliveryMark
-              kind={
-                delivery.state === 'not_sent'
-                  ? RECEIPT_MARK[receiptGroupOf(delivery)]
-                  : MARKS[delivery.state]
-              }
-            />
-            <span>
-              <strong>{word}</strong>
-              {why != null && why !== '' && ` · ${why}`}
-            </span>
-          </li>
+          {lines.map((delivery) => (
+            <SentLine key={delivery.channel} delivery={delivery} />
+          ))}
         </ul>
       </div>
     </li>
   );
+}
+
+/** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
+function SentLine({ delivery }: { delivery: GuestMessageDelivery }) {
+  const { t } = useTranslation();
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+  const queued = delivery.state === 'queued';
+  const morning = queued && delivery.waitsForMorning === true;
+  const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
+  const failedText = smsFailed(delivery);
+  const word = morning
+    ? channel
+    : queued && delivery.held === 'credits'
+      ? `${channel} · ${t('eventMessages.heldForCredits')}`
+      : late
+        ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+        : failedText
+          ? `${channel} · ${t('eventMessages.receipt.failed')}`
+          : [
+              channel,
+              ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+                ? []
+                : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+            ].join(' · ');
+  const why = morning
+    ? t('eventMessages.waitingUntil', { time: morningTime() })
+    : late || (queued && delivery.held === 'credits')
+      ? null
+      : failedText
+        ? smsFailureWords(delivery.reason, delivery.code, t)
+        : delivery.state === 'not_sent'
+          ? notSentWords(delivery.channel, delivery.reason, t)
+          : (providerWords(delivery.state, delivery.code, t) ??
+            (delivery.at == null || queued ? null : timeWords(delivery.at)));
+  const mark: Mark = failedText
+    ? 'bounced'
+    : delivery.state === 'not_sent'
+      ? RECEIPT_MARK[receiptGroupOf(delivery)]
+      : queued && (morning || delivery.held === 'credits')
+        ? 'held'
+        : MARKS[delivery.state];
+
+  return (
+    <li>
+      <DeliveryMark kind={mark} />
+      <span>
+        <strong>{word}</strong>
+        {why != null && why !== '' && ` · ${why}`}
+      </span>
+    </li>
+  );
+}
+
+/** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */
+function morningTime(): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(Date.UTC(2000, 0, 1, 9, 0));
 }
 
 /** The receipt while the deliveries load: the manual pane's quiet shapes, hidden from screen readers, no spinner. */

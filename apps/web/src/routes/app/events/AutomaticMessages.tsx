@@ -156,7 +156,7 @@ export function AutomaticCard({
             onPress={onPress}
           />
         </ul>
-        <p className="am-footer">{t('eventMessages.automatic.footerByEmail')}</p>
+        <p className="am-footer">{t('eventMessages.automatic.footerByInvitation')}</p>
       </section>
       {asking && <TurnOff waiting={row.waiting} onKeep={onKeep} onTurnOff={onTurnOff} />}
     </div>

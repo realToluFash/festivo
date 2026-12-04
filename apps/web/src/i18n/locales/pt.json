@@ -7679,6 +7679,7 @@
     "couldNotSendEmail": "Não foi possível enviar este e-mail",
     "heldForCredits": "Retido: à espera de créditos",
     "notSentTooLate": "Não enviado: tarde demais",
+    "waitingUntil": "Waiting until {{time}}, their time",
     "stateSent": "Enviado",
     "stateDelivered": "Entregue",
     "stateRead": "Lido",
@@ -7817,7 +7818,7 @@
     "automatic": {
       "heading": "Mensagens automáticas",
       "draft": "Estão desativadas enquanto o evento for um rascunho e ativam-se quando o publicar.",
-      "footerByEmail": "Seguem por e-mail para cada convidado com endereço de e-mail. Cada mensagem enviada aparece em Todas as mensagens, com as pessoas a quem chegou.",
+      "footerByInvitation": "Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.",
       "viewOnly": "Só quem tiver permissão para editar as {{area}} pode ativá-las ou desativá-las.",
       "reminders": "Lembretes de resposta",
       "remindersWhen": "Para os convidados que ainda não deram a resposta, as escolhas de refeição ou os nomes dos acompanhantes, 7 dias e 1 dia antes do fim de cada prazo. Quem respondeu «Por confirmar» recebe mais um lembrete, 3 dias antes do fim do prazo de resposta.",
@@ -7845,6 +7846,7 @@
     },
     "receipt": {
       "inProgress": "Em curso",
+      "held": "Held",
       "bounced": "Devolvido",
       "failed": "Falhou",
       "notSent": "Não enviado",
