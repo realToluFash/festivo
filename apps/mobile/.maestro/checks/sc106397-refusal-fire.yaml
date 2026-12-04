@@ -1,7 +1,10 @@
-# sc-106397: service started on EVENT, then ended behind the open fire sheet (HELPER); firing from the sheet is refused with refusalFire.
+# sc-106397: service started on EVENT, then ended behind the open fire sheet (${HELPER_URL}, /service); firing from the sheet is refused with refusalFire. Waits 6 s on sc106397.settle.never, an id nothing draws, so the screen finishes its read before the state changes.
 appId: host.exp.Exponent
 ---
-- evalScript: ${http.get(HELPER + '/reset?ev=' + EVENT).body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
 - extendedWaitUntil:
     visible:
@@ -32,12 +35,18 @@ appId: host.exp.Exponent
       id: 'sc106397.settle.never'
     timeout: 6000
     optional: true
-- evalScript: ${http.get(HELPER + '/end?ev=' + EVENT).body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=end&event=${EVENT}'
 - tapOn:
     id: 'service.fire.go'
 - extendedWaitUntil:
     visible:
       id: 'service.refusal'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:service.run.refusalFire}}'
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: refusal-fire

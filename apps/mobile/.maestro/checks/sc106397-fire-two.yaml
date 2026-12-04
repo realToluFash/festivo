@@ -1,7 +1,10 @@
-# sc-106397: the fire sheet on EVENT, Choose tables with TABLE and TABLE2 ticked, scrolled to its foot: the "Fire … at 2 tables" button, the longest string.
+# sc-106397: the fire sheet on EVENT, Choose tables with TABLE and TABLE2 ticked, scrolled to its foot: the "Fire … at 2 tables" button, the longest string. Resets the service through ${HELPER_URL}, /service.
 appId: host.exp.Exponent
 ---
-- evalScript: ${http.get(HELPER + '/reset?ev=' + EVENT).body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
 - extendedWaitUntil:
     visible:
@@ -52,4 +55,7 @@ appId: host.exp.Exponent
     visible:
       id: 'service.fire.go'
     timeout: 5000
+- extendedWaitUntil:
+    visible: '{{t:service.run.fireAt_other}}'
+    timeout: 10000
 - takeScreenshot: sheet-two

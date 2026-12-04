@@ -1,7 +1,10 @@
-# sc-106397: service started on EVENT, moved to its last course, then removed behind the open End confirmation (HELPER); End service is refused with refusalEnd.
+# sc-106397: service started on EVENT, moved to its last course, then removed behind the open End confirmation (${HELPER_URL}, /service); End service is refused with refusalEnd. Waits 6 s on sc106397.settle.never, an id nothing draws, so the screen finishes its read before the state changes.
 appId: host.exp.Exponent
 ---
-- evalScript: ${http.get(HELPER + '/reset?ev=' + EVENT).body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=reset&event=${EVENT}'
 - openLink: ${METRO_URL}/--/events/${EVENT}/floor
 - extendedWaitUntil:
     visible:
@@ -44,12 +47,18 @@ appId: host.exp.Exponent
       id: 'sc106397.settle.never'
     timeout: 6000
     optional: true
-- evalScript: ${http.get(HELPER + '/unstart?ev=' + EVENT).body}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=unstart&event=${EVENT}'
 - tapOn:
     id: 'service.confirm.go'
 - extendedWaitUntil:
     visible:
       id: 'service.refusal'
     timeout: 20000
+- extendedWaitUntil:
+    visible: '{{t:service.run.refusalEnd}}'
+    timeout: 10000
 - waitForAnimationToEnd
 - takeScreenshot: refusal-end

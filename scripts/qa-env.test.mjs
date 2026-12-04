@@ -96,6 +96,7 @@ import {
   keptOwner,
   madeAccount,
   domainPause,
+  serviceStatement,
   STEP_MS,
   totp,
   androidFlows,
@@ -5266,5 +5267,23 @@ describe('withoutRunMark', () => {
     );
     expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
     expect(options.detached).toBe(true);
+  });
+});
+
+describe('serviceStatement', () => {
+  const event = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+
+  it('names each change by its event', () => {
+    expect(serviceStatement({ change: 'draft', event })).toContain(`WHERE id = '${event}'`);
+    expect(serviceStatement({ change: 'fire', event, course: other, table: other })).toContain(
+      `'table:${other}'`,
+    );
+  });
+
+  it('refuses a change it does not know, an event that is not an id and a fire without its ids', () => {
+    expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
+    expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
+    expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
   });
 });
