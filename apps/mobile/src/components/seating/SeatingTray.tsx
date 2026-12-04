@@ -17,6 +17,7 @@ import { TextField } from '../Field.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
+import { CountBadge } from './SeatingMarks.tsx';
 import { Text } from '../Text.tsx';
 
 /** Without a seat on a phone: shut, one row naming its parties; open, the switch, search, group chips and a row per party (sc-4016). */
@@ -76,7 +77,9 @@ export function SeatingTray({
       <Row
         title={t('seating.withoutSeat')}
         line={open ? undefined : listed.map(title).join(', ') || undefined}
-        value={t('seating.trayCount', { n: count })}
+        lead={open ? undefined : <CountBadge n={count} />}
+        value={open ? t('seating.trayCount', { n: count }) : undefined}
+        opens={!open}
         onPress={() => onOpen(!open)}
         accessibilityLabel={heading}
         accessibilityState={{ expanded: open }}

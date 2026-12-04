@@ -5265,7 +5265,6 @@
     "swap": "Swap",
     "swapLine": "{{table}}, seat {{n, number}} is {{name}}’s.",
     "swapWith": "Swap with {{name}}",
-    "tabOn": "{{tab}}, selected",
     "tableFull": "{{table}} is full. Pick another table, or move someone off it first.",
     "tableLine": "{{shape}} · {{section}} · {{taken, number}} of {{seats, number}}",
     "tableSeat": "{{table}}, seat {{seat, number}}",

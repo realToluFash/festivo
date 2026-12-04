@@ -1,5 +1,5 @@
 import type { Seating } from '@soirely/api-client';
-import { guestOf, initialsOf } from '@soirely/domain';
+import { guestOf } from '@soirely/domain';
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { View } from 'react-native';
@@ -7,9 +7,9 @@ import { View } from 'react-native';
 import { api } from '../../api.ts';
 import { listRows } from '../../kit/seatingList.ts';
 import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
-import { Avatar } from '../SettingsParts.tsx';
 import { Row, SectionHead, TextAction } from '../SummaryRows.tsx';
 import type { SeatingOpens } from './EventSeating.tsx';
+import { GlyphTile, ShapeTile } from './SeatingMarks.tsx';
 
 /** The Seat card of a guest's details (sc-4027): where they sit with Change, or No seat with Seat. Nothing without a plan, or while they may not be seated. */
 export function GuestSeat({
@@ -60,7 +60,9 @@ export function GuestSeat({
             ? t('seating.notSeatedYet')
             : `${sectionWords(t, plan, row)} · ${kindWords(t, row)}`
         }
-        lead={<Avatar initials={initialsOf(guest.fullName ?? '')} side={36} />}
+        lead={
+          row == null ? <GlyphTile name="seating" /> : <ShapeTile plan={plan} item={row.item} />
+        }
         trail={
           manages ? (
             <TextAction

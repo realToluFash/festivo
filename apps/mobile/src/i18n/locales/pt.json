@@ -5550,7 +5550,6 @@
     "swap": "Swap",
     "swapLine": "Em {{table}}, o lugar {{n, number}} é de {{name}}.",
     "swapWith": "Trocar com {{name}}",
-    "tabOn": "{{tab}}, selected",
     "tableFull": "Já não há lugares em {{table}}. Escolha outra mesa ou liberte primeiro um lugar.",
     "tableLine": "{{shape}} · {{section}} · {{taken, number}} de {{seats, number}}",
     "tableSeat": "{{table}}, seat {{seat, number}}",

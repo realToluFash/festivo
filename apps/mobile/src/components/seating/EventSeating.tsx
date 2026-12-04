@@ -10,7 +10,7 @@ import { ApiError } from '@soirely/api-client';
 import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
@@ -41,7 +41,6 @@ import {
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
-import { Pill } from '../SettingsParts.tsx';
 import { EventsFailed } from '../Events.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { ReadOut } from '../ReadOut.tsx';
@@ -54,7 +53,9 @@ import { BodyTitle } from '../Title.tsx';
 import { phoneTabBarClearance } from '../TodayCover.tsx';
 import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingSheets.tsx';
+import { GlyphTile, ShapeTile } from './SeatingMarks.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
+import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 
 /** What a guest's Seat card opens Seating on: their chair in its table's sheet, or them picked. */
@@ -263,7 +264,16 @@ export function EventSeating({
         setPicked(null);
         done(t('seating.seatedOne', { name, table: nameOf(id) }), moved.moves, id);
       },
-      () => say(t('seating.race', { name })),
+      (error) => {
+        const refusal = seatRefusal(error, party);
+
+        say(
+          t(refusal.kind === 'short' ? 'seating.tableFull' : refusal.key, {
+            name,
+            table: nameOf(id),
+          }),
+        );
+      },
     );
   };
 
@@ -377,38 +387,54 @@ export function EventSeating({
     const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
     const action = t(party == null ? 'seating.seats' : 'seating.seatHere');
 
+    const onPress = () => {
+      if (party != null) {
+        seatAt(row, null);
+        return;
+      }
+      setMessage(null);
+      setChair(null);
+      setRefused(null);
+      setOpen({ kind: 'place', id: row.id });
+    };
+
     return (
-      <View style={styles.listRow}>
-        <View style={styles.grow}>
-          <Row
-            title={name}
-            line={line}
-            value={count}
-            selected={lit.includes(row.id)}
-            accessibilityLabel={[name, line, count].join('. ')}
-            testID={`seating.row.${row.id}`}
-          />
-        </View>
-        <Pill
-          label={action}
-          kind={party == null ? 'secondary' : 'primary'}
-          full={false}
-          height={tokens.sizeHitPhonePrimary}
-          grows
-          accessibilityLabel={`${action}, ${name}`}
-          onPress={() => {
-            if (party != null) {
-              seatAt(row, null);
-              return;
-            }
-            setMessage(null);
-            setChair(null);
-            setRefused(null);
-            setOpen({ kind: 'place', id: row.id });
-          }}
-          testID={`seating.act.${row.id}`}
-        />
-      </View>
+      <Row
+        title={name}
+        line={line}
+        lead={<ShapeTile plan={plan!} item={row.item} />}
+        selected={lit.includes(row.id)}
+        accessibilityLabel={[name, line, count].join('. ')}
+        testID={`seating.row.${row.id}`}
+        trail={
+          <View style={styles.trail}>
+            <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
+              {count}
+            </Text>
+            <Pressable
+              onPress={onPress}
+              style={({ pressed }) => [
+                styles.button,
+                party == null ? styles.buttonQuiet : styles.buttonOn,
+                !manages && styles.buttonOff,
+                pressed && styles.pressed,
+              ]}
+              accessibilityRole="button"
+              accessibilityLabel={`${action}, ${name}`}
+              testID={`seating.act.${row.id}`}
+            >
+              <Text
+                size={14}
+                weight="semibold"
+                accessible={false}
+                style={!manages ? styles.off : party == null ? undefined : styles.onDark}
+              >
+                {action}
+              </Text>
+            </Pressable>
+          </View>
+        }
+      />
     );
   };
 
@@ -430,9 +456,12 @@ export function EventSeating({
       );
     if (plan == null)
       return (
-        <Text size={17} weight="semibold" testID="seating.noPlan">
-          {t('seating.noPlanPhone')}
-        </Text>
+        <View style={styles.noPlan} testID="seating.noPlan">
+          <GlyphTile name="laptop" large />
+          <Text size={17} weight="semibold" style={styles.noPlanText}>
+            {t('seating.noPlanPhone')}
+          </Text>
+        </View>
       );
     const { numbers, seating } = load;
     const side = (cm: number) => sideWords(t, dateLocale(), cm, seating.measurementSystem);
@@ -481,34 +510,28 @@ export function EventSeating({
             setPicked(id);
           }}
         />
-        <View style={styles.tabs}>
-          {TABS.map((one) => {
-            const words = t('seating.listTab', {
-              word: t(TAB_KEY[one]),
-              n: tabRows(rows, one).length,
-            });
-
-            return (
-              <Pill
-                key={one}
-                label={words}
-                kind={one === shownTab ? 'primary' : 'secondary'}
-                full={false}
-                height={tokens.sizeHitPhonePrimary}
-                grows
-                accessibilityLabel={one === shownTab ? t('seating.tabOn', { tab: words }) : words}
-                onPress={() => setTab(one)}
-                testID={`seating.tab.${one}`}
-              />
-            );
-          })}
-        </View>
+        <SeatingSegments
+          items={TABS.map((one) => ({
+            key: one,
+            label: t('seating.listTab', { word: t(TAB_KEY[one]), n: tabRows(rows, one).length }),
+          }))}
+          on={shownTab}
+          onPick={setTab}
+          testID="seating.tab"
+        />
         {listed.length === 0 ? (
           <Text size={15} weight="medium" style={styles.secondary}>
             {t(shownTab === 'full' ? 'seating.nothingFull' : 'seating.everyFull')}
           </Text>
         ) : (
-          <RowList items={listed.map((row) => ({ key: row.id, row: listRow(row) }))} />
+          <RowList
+            items={listed.map((row) => ({
+              key: row.id,
+              inset: 52,
+              selected: lit.includes(row.id),
+              row: listRow(row),
+            }))}
+          />
         )}
       </>
     );
@@ -665,8 +688,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.space3xl,
   },
-  tabs: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
-  listRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  onDark: { color: tokens.colorInkOnDark },
+  off: { color: tokens.colorInkTertiary },
+  figures: { fontVariant: ['tabular-nums'] },
+  pressed: { opacity: tokens.opacityPressed },
+  trail: {
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  button: {
+    minHeight: tokens.sizeHit,
+    paddingHorizontal: 14,
+    borderRadius: 22,
+    justifyContent: 'center',
+  },
+  buttonOn: { backgroundColor: tokens.colorAccent },
+  buttonQuiet: { backgroundColor: tokens.colorInset },
+  buttonOff: { backgroundColor: tokens.colorNeutralFill },
+  noPlan: { gap: 14, paddingTop: tokens.spaceSm },
+  noPlanText: { lineHeight: 17 * 1.4 },
   barSpace: { height: tokens.space6xl * 2 },
   bar: {
     position: 'absolute',
