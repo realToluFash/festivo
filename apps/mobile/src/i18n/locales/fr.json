@@ -3024,15 +3024,15 @@
     },
     "otherAllergyOf": "Autre allergie · {{what}}",
     "dietMeal": {
-      "vegetarian": "Vegetarian meal",
-      "vegan": "Vegan meal",
-      "pescatarian": "Pescatarian meal",
-      "halal": "Halal meal",
-      "kosher": "Kosher meal",
-      "no_pork": "No pork",
-      "no_beef": "No beef",
-      "no_alcohol": "No alcohol",
-      "other": "Other diet"
+      "vegetarian": "Repas végétarien",
+      "vegan": "Repas végan",
+      "pescatarian": "Repas pescétarien",
+      "halal": "Repas halal",
+      "kosher": "Repas casher",
+      "no_pork": "Sans porc",
+      "no_beef": "Sans bœuf",
+      "no_alcohol": "Sans alcool",
+      "other": "Autre régime"
     },
     "dietName": {
       "vegetarian": "Végétarien",
