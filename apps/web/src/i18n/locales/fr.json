@@ -9181,7 +9181,7 @@
       "encoding": "« {{file}} » utilise un encodage de texte que nous ne pouvons pas lire. Ouvrez-le, enregistrez-le en CSV UTF-8, puis choisissez-le à nouveau."
     },
     "columnsTitle": "Ce que contient chaque colonne",
-    "columnsLine_one": "« {{file}} » · {{rows}} · {{columns}}. Nous en avons reconnu {{count, number}} d’après son en-tête ; {{next}}",
+    "columnsLine_one": "« {{file}} » · {{rows}} · {{columns}}. Parmi les colonnes, nous en avons reconnu {{count, number}} d’après son en-tête ; {{next}}",
     "columnsLine_other": "« {{file}} » · {{rows}} · {{columns}}. Nous en avons reconnu {{count, number}} d’après leurs en-têtes ; {{next}}",
     "columnsLine_many": "« {{file}} » · {{rows}} · {{columns}}. Nous en avons reconnu {{count, number}} d’après leurs en-têtes ; {{next}}",
     "columnsRows_one": "{{count, number}} ligne",
@@ -9248,7 +9248,7 @@
     "discardLine_other": "Ces lignes n’ont jamais été créées. Les {{count, number}} invités créés depuis ce fichier restent dans Invités.",
     "discardLine_many": "Ces lignes n’ont jamais été créées. Les {{count, number}} d’invités créés depuis ce fichier restent dans Invités.",
     "discardGo": "Les abandonner et choisir un fichier",
-    "discardKeep": "Les conserver",
+    "discardKeep": "Garder",
     "filters": {
       "all": "Toutes",
       "open": "À décider",
