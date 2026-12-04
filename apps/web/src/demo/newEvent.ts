@@ -36,6 +36,8 @@ export const NEW_EVENT_STATES = [
   'photoSendingCreating',
   'photoSendFailed',
   'photoSendLost',
+  'zonePicker',
+  'zoneVenue',
 ] as const;
 export type NewEventState = (typeof NEW_EVENT_STATES)[number];
 
@@ -169,6 +171,12 @@ export const MOVED: NewTyped = {
   end: { date: '2027-03-14', time: '23:00' },
 };
 
+/** A venue's zone as Google's Time Zone API spells it, a link the time zone list does not carry (sc-125903). */
+export const VENUE_SPELLING = 'Asia/Calcutta';
+
+/** The states that open New event's time zone list (sc-125903). */
+export const ZONE_OPEN_STATES: readonly NewEventState[] = ['zonePicker', 'zoneVenue'];
+
 export function typedFor(state: NewEventState | null): NewTyped {
   switch (state) {
     case null:
@@ -182,6 +190,8 @@ export function typedFor(state: NewEventState | null): NewTyped {
     case 'photo':
     case 'photoRefused':
       return { ...FILLED, photo: true };
+    case 'zoneVenue':
+      return { ...FILLED, timeZone: VENUE_SPELLING };
     default:
       return FILLED;
   }
