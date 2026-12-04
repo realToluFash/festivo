@@ -59,14 +59,6 @@ function stages(plates: readonly NextPlate[]): Record<string, PlateStage> {
   return Object.fromEntries(plates.map((one) => [one.plate.id, one.plate.stage]));
 }
 
-function you(read: FloorRead): string | null {
-  for (const course of read.courses)
-    for (const table of course.tables)
-      for (const person of table.people) if (person.you === true) return person.name;
-
-  return read.yourName ?? null;
-}
-
 function closedLines(
   rest: Record<string, RequestLine>,
   id: string,
@@ -482,7 +474,7 @@ export function NextScreen({
 
 function WhoLine({ read }: { read: FloorRead }) {
   const { t } = useTranslation();
-  const name = you(read);
+  const name = read.yourName ?? null;
   const sections = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(
     read.yours.map((one) => one.name),
   );
