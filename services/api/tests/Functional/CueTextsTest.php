@@ -125,8 +125,22 @@ final class CueTextsTest extends ApiTestCase
         $sent = self::service(RecordingWhatsAppSender::class)->templates;
         self::assertCount(1, $sent);
         self::assertSame(self::NIGERIAN, $sent[0]['to']);
-        self::assertSame(['Ìrè Events', 'Tunde', 'Welcome', '14:00'], $sent[0]['message']->body);
+        self::assertSame(['soirely_cue_soon_place', ['Ìrè Events', 'Tunde', 'Welcome', 'Garden', '14:00']], [$sent[0]['message']->name, $sent[0]['message']->body]);
         self::assertSame(['sent', 'held', 'held'], Vec\map($this->texts($token)['cues'], static fn (array $cue): mixed => $cue['text']));
+    }
+
+    #[Test]
+    public function aCueWithNoPlaceGoesByTheTemplateWithoutOneAboutItsExpectedStartRoundedDownToFiveMinutes(): void
+    {
+        $this->item(['title' => 'Late toast', 'startsAt' => '2027-03-06T13:07', 'lengthMinutes' => 10, 'ownerName' => 'Tunde']);
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+
+        $this->runAt('2027-03-06T11:57:00Z');
+        $sent = Vec\values(Vec\filter(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): bool => 'Late toast' === ($sent['message']->body[2] ?? null)));
+
+        self::assertCount(1, $sent);
+        self::assertSame(['soirely_cue_soon', ['Ìrè Events', 'Tunde', 'Late toast', '13:05']], [$sent[0]['message']->name, $sent[0]['message']->body]);
     }
 
     #[Test]
@@ -155,8 +169,18 @@ final class CueTextsTest extends ApiTestCase
         $body = $notice->sms('Ìrè Events', 'Ọlágúnjú Ọ̀ṣọ́ọ̀sì', $title, 'Garden', '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
 
         self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
-        self::assertStringContainsString('Toast to the c...', $body);
+        self::assertMatchesRegularExpression('/Toast to the [^.]*… at Garden/u', $body);
         self::assertStringContainsString('Ìrè Events:', $body);
+    }
+
+    #[Test]
+    public function aTextThatWouldGoAsGsmShortensWithThreeFullStopsSoItStaysGsm(): void
+    {
+        $body = self::service(CueTextNotice::class)->sms('Ire Events', 'Tunde', Str\repeat('Toast to the couple ', 30), 'Garden', '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
+
+        self::assertFalse(SmsSegmentCounter::count($body)->unicode);
+        self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
+        self::assertMatchesRegularExpression('/Toast to the couple [^…]*\\.\\.\\. at Garden/u', $body);
     }
 
     #[Test]
@@ -170,7 +194,7 @@ final class CueTextsTest extends ApiTestCase
 
         self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
         self::assertStringContainsString('/c/' . Str\repeat('x', 22), $body);
-        self::assertMatchesRegularExpression('/^Ìrè Events and Celebrations Ìrè Events and Celebrations .*\\.\\.\\.: Ọlágúnjú Ọ̀ṣọ́ọ̀sì, F\\.\\.\\. at T\\.\\.\\. is on at about 15:30\\./u', $body);
+        self::assertMatchesRegularExpression('/^Ìrè Events and Celebrations Ìrè Events and Celebrations .*…: Ọlágúnjú Ọ̀ṣọ́ọ̀sì, F… at T… is on at about 15:30\\./u', $body);
     }
 
     #[Test]
@@ -485,7 +509,7 @@ final class CueTextsTest extends ApiTestCase
         $this->runAt('2027-03-06T13:30:00Z');
         $sent = Vec\filter(self::service(RecordingWhatsAppSender::class)->templates, static fn (array $sent): bool => 'Ceremony' === ($sent['message']->body[2] ?? null));
         self::assertCount(1, $sent);
-        self::assertSame('14:40', Vec\values($sent)[0]['message']->body[3] ?? null);
+        self::assertSame('14:40', Vec\values($sent)[0]['message']->body[4] ?? null);
     }
 
     #[Test]
