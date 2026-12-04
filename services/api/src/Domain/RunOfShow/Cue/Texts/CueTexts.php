@@ -368,7 +368,7 @@ final readonly class CueTexts
             throw self::textsRefused('cue_texts.too_close');
         }
 
-        $uses = $this->codeAndTexts($channel, $country, $locale, Iter\count($cues));
+        $uses = [$this->cueTextUses->code($channel, $country, $locale), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
         $organisation = $link->getEvent()->getOrganisation()->getId();
 
         if (!Iter\contains($this->usageMeter->forecast($organisation, $uses)->covered, false)) {
@@ -481,20 +481,9 @@ final readonly class CueTexts
         $now = $this->clock->now();
         $channel = $this->firstChannel($country);
         $cues = OwnerCues::textable($this->ownerCues->of($link, $now), $now, self::LEAD_MINUTES);
-
-        $uses = $this->codeAndTexts($channel, $country, SupportedLocales::DEFAULT, Iter\count($cues));
+        $uses = [$this->cueTextUses->code($channel, $country, SupportedLocales::DEFAULT), ...Vec\fill(Iter\count($cues), $this->cueTextUses->text($channel, $country))];
 
         return !Iter\contains($this->usageMeter->forecast($link->getEvent()->getOrganisation()->getId(), $uses)->covered, false);
-    }
-
-    /**
-     * @param non-negative-int $texts
-     *
-     * @return non-empty-list<MeteredUse> what Send code needs covered: the code and a text per cue, all on the code's first channel
-     */
-    private function codeAndTexts(GuestChannel $channel, string $country, string $locale, int $texts): array
-    {
-        return [$this->cueTextUses->code($channel, $country, $locale), ...Vec\fill($texts, $this->cueTextUses->text($channel, $country))];
     }
 
     private function clearRefusal(EventLink $link): void
