@@ -3023,6 +3023,17 @@
       "other": "Otra alergia"
     },
     "otherAllergyOf": "Otra alergia · {{what}}",
+    "dietMeal": {
+      "vegetarian": "Menú vegetariano",
+      "vegan": "Menú vegano",
+      "pescatarian": "Menú pescetariano",
+      "halal": "Menú halal",
+      "kosher": "Menú kosher",
+      "no_pork": "Sin cerdo",
+      "no_beef": "Sin vacuno",
+      "no_alcohol": "Sin alcohol",
+      "other": "Otra dieta"
+    },
     "dietName": {
       "vegetarian": "Vegetariana",
       "vegan": "Vegana",
