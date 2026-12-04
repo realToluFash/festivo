@@ -127,6 +127,8 @@ export function EventSeating({
     focusTitle: () => undefined,
   });
   const pull = usePullToRefresh(refreshing, stale?.retry ?? freshen);
+  const offline = stale != null;
+  const editable = manages && !offline;
 
   useEffect(() => {
     if (opens != null) onOpened();
@@ -413,13 +415,15 @@ export function EventSeating({
             </Text>
             <Pressable
               onPress={onPress}
+              disabled={offline}
               style={({ pressed }) => [
                 styles.button,
                 party == null ? styles.buttonQuiet : styles.buttonOn,
-                !manages && styles.buttonOff,
+                !editable && styles.buttonOff,
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
+              accessibilityState={{ disabled: offline }}
               accessibilityLabel={`${action}, ${name}`}
               testID={`seating.act.${row.id}`}
             >
@@ -427,7 +431,7 @@ export function EventSeating({
                 size={14}
                 weight="semibold"
                 accessible={false}
-                style={!manages ? styles.off : party == null ? undefined : styles.onDark}
+                style={!editable ? styles.off : party == null ? undefined : styles.onDark}
               >
                 {action}
               </Text>
@@ -502,7 +506,7 @@ export function EventSeating({
           open={trayOpen}
           filter={filter}
           picked={party?.lead.id ?? null}
-          readOnly={!manages}
+          readOnly={!editable}
           onOpen={setTrayOpen}
           onFilter={setFilter}
           onPick={(id) => {
@@ -622,7 +626,7 @@ export function EventSeating({
             party={party}
             chair={chair}
             refused={refused}
-            readOnly={!manages}
+            readOnly={!editable}
             onChair={(seat) => {
               setRefused(null);
               setChair(seat);
