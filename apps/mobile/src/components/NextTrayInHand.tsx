@@ -14,12 +14,14 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { blockName } from '../kit/blockName.ts';
+import { NAME_MIN } from '../layout/nameColumn.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { FlagWords, clock } from './FloorScreen.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Initials } from './Initials.tsx';
+import { useNameColumn } from './NameColumn.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 
@@ -80,13 +82,15 @@ function owedLine(t: TFunction, one: NextPlate): string | null {
     : t('service.next.firstCourse', { why, course: one.course });
 }
 
+const WAITING_GLYPH = 14;
+
 export function Waiting({ on }: { on: boolean }) {
   const { t } = useTranslation();
   if (!on) return null;
 
   return (
     <View style={styles.waiting}>
-      <Glyph name="clock" size={14} ink={tokens.colorAttentionText} />
+      <Glyph name="clock" size={WAITING_GLYPH} ink={tokens.colorAttentionText} />
       <Text size={13} weight="semibold" style={styles.attention}>
         {t('service.waitingToSend')}
       </Text>
@@ -351,11 +355,30 @@ function ItemRow({
   const who = whoOf(t, plate);
   const key = `${plate.plate.id}.${item.key}`;
   const side = phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
+  const column = useNameColumn(
+    item.toFollow
+      ? [{ text: name, size: 16 }]
+      : [
+          { text: name, size: 16 },
+          ...(left ? [{ text: t('service.next.stillToSettle'), size: 14 }] : []),
+          ...(waiting
+            ? [
+                {
+                  text: t('service.waitingToSend'),
+                  size: 13,
+                  lead: WAITING_GLYPH + tokens.spaceXxs,
+                },
+              ]
+            : []),
+        ],
+  );
+  const nameColumn = [styles.name, { minWidth: column.minWidth }];
 
   if (item.toFollow) {
     return (
-      <View style={styles.item}>
-        <Text size={16} weight="semibold" style={styles.grow}>
+      <View style={styles.item} onLayout={column.onRow}>
+        {column.measure}
+        <Text size={16} weight="semibold" style={nameColumn}>
           {name}
         </Text>
         <Text size={14} weight="semibold" style={styles.secondary}>
@@ -370,8 +393,9 @@ function ItemRow({
 
   return (
     <View style={[styles.itemBox, left && styles.itemLeft]}>
-      <View style={styles.item}>
-        <View style={styles.grow}>
+      <View style={styles.item} onLayout={column.onRow}>
+        {column.measure}
+        <View style={nameColumn}>
           <Text size={16} weight="semibold">
             {name}
           </Text>
@@ -528,12 +552,15 @@ function AtTable({
               <View style={[styles.box, isServed ? styles.boxOn : styles.boxOff]}>
                 {isServed && <Glyph name="tick" ink={tokens.colorCard} />}
               </View>
-              <Text size={16} weight="semibold" style={styles.grow}>
-                {who}
-              </Text>
-              <Text size={14} weight="semibold" style={isServed ? styles.accent : styles.secondary}>
-                {stage}
-              </Text>
+              <GuestBeside name={who}>
+                <Text
+                  size={14}
+                  weight="semibold"
+                  style={isServed ? styles.accent : styles.secondary}
+                >
+                  {stage}
+                </Text>
+              </GuestBeside>
             </Pressable>
             <Waiting on={keptOn.has(one.plate.id)} />
             {one.plate.stage === 'onItsWay' &&
@@ -577,6 +604,21 @@ function AtTable({
         />
       )}
     </>
+  );
+}
+
+/** A guest's name with its stage beside it, the stage going under the name where a word would break beside it (sc-125245). */
+function GuestBeside({ name, children }: { name: string; children: ReactNode }) {
+  const column = useNameColumn([{ text: name, size: 16 }]);
+
+  return (
+    <View style={styles.beside} onLayout={column.onRow}>
+      {column.measure}
+      <Text size={16} weight="semibold" style={[styles.name, { minWidth: column.minWidth }]}>
+        {name}
+      </Text>
+      {children}
+    </View>
   );
 }
 
@@ -682,6 +724,15 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorBrokenTint,
   },
   item: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: tokens.spaceSm },
+  name: { flexGrow: 1, flexShrink: 1, flexBasis: NAME_MIN },
+  beside: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    columnGap: tokens.spaceSm,
+    rowGap: tokens.spaceXxs,
+  },
   segments: {
     flexDirection: 'row',
     padding: tokens.spaceHair,
