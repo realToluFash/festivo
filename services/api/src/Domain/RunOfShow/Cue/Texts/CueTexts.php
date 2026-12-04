@@ -519,7 +519,6 @@ final readonly class CueTexts
         return null === $code->getWhatsAppDeliveredAt()
             && null === $code->getSmsDeliveredAt()
             && (null === $code->getWhatsAppMessageId() || $code->isWhatsAppFailed())
-            && $code->wentBySms()
             && $code->isSmsFailed();
     }
 

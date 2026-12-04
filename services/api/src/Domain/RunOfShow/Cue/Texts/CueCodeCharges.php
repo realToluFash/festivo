@@ -105,6 +105,21 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $this->codeOf($phone)?->texted($sid);
     }
 
+    /** A cue code's SMS the provider would not take failed as a report would say, so the card shows the number unreachable (4c), but it was never sent: the texts stay on the code's other channel. */
+    public function textRefused(TextableContact $phone): bool
+    {
+        $code = $this->codeOf($phone);
+
+        if (null === $code) {
+            return false;
+        }
+
+        $code->smsReported(false, $this->clock->now());
+        $this->chargeIfSettled($code, final: false);
+
+        return true;
+    }
+
     public function sentByWhatsApp(TextableContact $phone, string $messageId): void
     {
         $this->codeOf($phone)?->sentByWhatsApp($messageId);
@@ -165,7 +180,7 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $whatsAppOut = null !== $code->getWhatsAppMessageId() && null === $code->getWhatsAppDeliveredAt() && !$code->isWhatsAppFailed();
         $smsOut = $code->wentBySms() && null === $code->getSmsDeliveredAt() && !$code->isSmsFailed();
         // A WhatsApp code still silent may yet fall back to SMS; once delivered, the SMS it might still take is charged nothing.
-        $settled = $final || (!$whatsAppOut && !$smsOut && (null !== $code->getWhatsAppDeliveredAt() || $code->wentBySms() || $code->isWhatsAppFailed()));
+        $settled = $final || (!$whatsAppOut && !$smsOut && (null !== $code->getWhatsAppDeliveredAt() || $code->wentBySms() || $code->isSmsFailed() || $code->isWhatsAppFailed()));
 
         if (!$settled) {
             $this->entityManager->flush();

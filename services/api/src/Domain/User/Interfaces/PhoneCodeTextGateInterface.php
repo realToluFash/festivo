@@ -17,6 +17,9 @@ interface PhoneCodeTextGateInterface
 
     public function texted(TextableContact $phone, ?string $sid): void;
 
+    /** The provider refused its text for good; false when the refusal is the caller's to answer. */
+    public function textRefused(TextableContact $phone): bool;
+
     public function sentByWhatsApp(TextableContact $phone, string $messageId): void;
 
     /** Meta's report on any code's WhatsApp message, after sc-750's own use of it. */
