@@ -403,7 +403,7 @@ function table9(): RoomTable {
       seat(1, 'Funke Adeyemi', 'Grilled fish · pepper sauce', 'To serve', {
         flags: ['Peanut allergy'],
       }),
-      seat(2, 'Hauwa Sani', 'Chicken', 'Dishing', { flags: ['Halal'] }),
+      seat(2, 'Hauwa Sani', 'Chicken', 'Dishing', { flags: ['Halal meal'] }),
       seat(3, null, 'Chicken', 'To serve'),
       seat(4, 'Adaora Eze', 'Vegetable stew', 'To serve'),
       seat(5, 'Musa Bello', 'Jollof rice · chicken', 'Dishing'),

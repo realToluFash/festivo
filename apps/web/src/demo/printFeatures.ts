@@ -406,7 +406,7 @@ function besideFeature(
   ];
 }
 
-/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count. */
+/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count, and on a keyed sheet never over a table or chair either (sc-111738, AC bullet 1). */
 export function placeChips(
   plan: Plan,
   fit: Fit,
@@ -470,8 +470,12 @@ export function placeChips(
     const tiers: { spots: Point[]; strict: boolean; where: Chip['where'] }[] = [
       { spots: on, strict: true, where: 'on' },
       ...rings.map((spots) => ({ spots, strict: true, where: 'beside' as const })),
-      { spots: on, strict: false, where: 'on' },
-      ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+      ...(fit.mid === undefined
+        ? [
+            { spots: on, strict: false, where: 'on' as const },
+            ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+          ]
+        : []),
     ];
     let chip: Chip | null = null;
 
