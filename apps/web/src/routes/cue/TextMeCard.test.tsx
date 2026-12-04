@@ -281,6 +281,24 @@ describe('Text me before each cue (sc-14611)', () => {
     ).toBeDefined();
   });
 
+  it('says under the code that a new one replaces it, the countdown words and not a link', () => {
+    card({ ...OFF, code: { ...CODE, cooldownSeconds: 42 } });
+
+    expect(screen.getByText('No code?')).toBeDefined();
+    expect(screen.getByText('A new code replaces the last one.')).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: 'Send a new code in 0:42' }).getAttribute('aria-disabled'),
+    ).toBe('true');
+  });
+
+  it('offers a new code at once after too many wrong tries, with no countdown', () => {
+    card({ ...OFF, code: { ...CODE, codeState: 'exhausted', cooldownSeconds: 42 } });
+
+    const button = screen.getByRole('button', { name: 'Send a new code' });
+    expect(button.getAttribute('aria-disabled')).toBeNull();
+    expect(screen.queryByText(/Send a new code in/)).toBeNull();
+  });
+
   it('opens an expired code on its banner, with Send a new code', () => {
     card({ ...OFF, code: { ...CODE, codeState: 'expired' } });
 
