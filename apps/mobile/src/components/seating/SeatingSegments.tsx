@@ -3,8 +3,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 
-const HEIGHT = 44;
-
 /** One segmented control: the lit segment is selected, the others one press away. */
 export function SeatingSegments<K extends string>({
   items,
@@ -18,7 +16,7 @@ export function SeatingSegments<K extends string>({
   testID: string;
 }) {
   return (
-    <View style={styles.segments}>
+    <View style={styles.segments} accessibilityRole="tablist">
       {items.map(({ key, label }) => {
         const lit = key === on;
 
@@ -27,7 +25,7 @@ export function SeatingSegments<K extends string>({
             key={key}
             onPress={() => onPick(key)}
             style={[styles.segment, lit && styles.segmentOn]}
-            accessibilityRole="button"
+            accessibilityRole="tab"
             accessibilityState={{ selected: lit }}
             accessibilityLabel={label}
             testID={`${testID}.${key}`}
@@ -50,16 +48,15 @@ export function SeatingSegments<K extends string>({
 const styles = StyleSheet.create({
   segments: {
     flexDirection: 'row',
-    minHeight: HEIGHT,
-    borderRadius: HEIGHT / 2,
+    borderRadius: tokens.radiusPill,
     padding: tokens.spaceXxs,
     gap: tokens.spaceHair,
     backgroundColor: tokens.colorInset,
   },
   segment: {
     flex: 1,
-    minHeight: HEIGHT - 8,
-    borderRadius: (HEIGHT - 8) / 2,
+    minHeight: tokens.sizeHitPhonePrimary,
+    borderRadius: tokens.radiusPill,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: tokens.spaceMd,

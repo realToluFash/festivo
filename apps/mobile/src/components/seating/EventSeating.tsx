@@ -422,7 +422,7 @@ export function EventSeating({
               style={({ pressed }) => [
                 styles.button,
                 party == null ? styles.buttonQuiet : styles.buttonOn,
-                !editable && styles.buttonOff,
+                offline && styles.buttonOff,
                 pressed && styles.pressed,
               ]}
               accessibilityRole="button"
@@ -434,7 +434,7 @@ export function EventSeating({
                 size={14}
                 weight="semibold"
                 accessible={false}
-                style={!editable ? styles.off : party == null ? undefined : styles.onDark}
+                style={offline ? styles.off : party == null ? undefined : styles.onDark}
               >
                 {action}
               </Text>
@@ -700,13 +700,13 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   trail: {
-    minHeight: tokens.sizeHit,
+    minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceMd,
   },
   button: {
-    minHeight: tokens.sizeHit,
+    minHeight: tokens.sizeHitPhonePrimary,
     paddingHorizontal: tokens.spacePillEnd,
     borderRadius: tokens.radiusPill,
     justifyContent: 'center',
