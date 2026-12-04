@@ -122,7 +122,7 @@ function plateWords(t: TFunction, one: NextPlate, extra: string): string {
     seatOf(t, one),
     one.guest.name ?? '',
     dishOf(t, one),
-    ...flagWords(t, one.guest.flags),
+    ...flagWords(t, one.guest.flags, 'meal'),
     owedLine(t, one) ?? '',
     extra,
   ]
@@ -276,7 +276,7 @@ function Route({
                     phone={phone}
                     readOnly={readOnly}
                     left={left.some((one) => `${one.plateId}.${one.item}` === key)}
-                    waiting={keptOn.has(plate.plate.id)}
+                    waiting={keptOn.has(key)}
                     target={key === firstKey ? firstLeft : null}
                     onStep={onStep}
                   />

@@ -1,15 +1,22 @@
 import type { KeptServiceTap } from '@soirely/api-client';
 
-/** What each kept tap acts on: its tray, its plate and its kind, so a step's line can say it is still waiting. */
+/** What each kept tap acts on: its tray, its plate, its item as `plate.item`, and its kind, so a step's line can say it is still waiting. */
 export function keptSubjects(kept: readonly KeptServiceTap[]): Set<string | undefined> {
   return new Set(
     kept.flatMap((tap) => [
       tap.path.split('/')[2],
       tap.path.split('/')[4],
       (tap.body as { plateId?: string }).plateId,
+      itemOf(tap),
       tap.kind,
     ]),
   );
+}
+
+function itemOf(tap: KeptServiceTap): string | undefined {
+  const { plateId, item } = tap.body as { plateId?: string; item?: string };
+
+  return plateId == null || item == null ? undefined : `${plateId}.${item}`;
 }
 
 /** An Undo for a step, and whether the step was kept with no connection; `seen` once the kept tap has been seen waiting. */
