@@ -87,6 +87,9 @@ const TAB_KEY = {
   all: 'seating.listAll',
 } as const;
 const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
+const NO_PLAN_SIZE = 17;
+const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
+const BAR_WORDS_WRAP_WIDTH = 160;
 
 /** An event's Seating on a phone (sc-4027): the summary, the room to find a table in, Without a seat and the List. */
 export function EventSeating({
@@ -462,7 +465,7 @@ export function EventSeating({
       return (
         <View style={styles.noPlan} testID="seating.noPlan">
           <GlyphTile name="laptop" large />
-          <Text size={17} weight="semibold" style={styles.noPlanText}>
+          <Text size={NO_PLAN_SIZE} weight="semibold" style={styles.noPlanText}>
             {t('seating.noPlanPhone')}
           </Text>
         </View>
@@ -712,7 +715,7 @@ const styles = StyleSheet.create({
   buttonQuiet: { backgroundColor: tokens.colorInset },
   buttonOff: { backgroundColor: tokens.colorNeutralFill },
   noPlan: { gap: tokens.spacePillEnd, paddingTop: tokens.spaceSm },
-  noPlanText: { lineHeight: 17 * 1.4 },
+  noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
   barSpace: { height: tokens.space6xl * 2 },
   bar: {
     position: 'absolute',
@@ -731,5 +734,5 @@ const styles = StyleSheet.create({
     elevation: tokens.elevationNative.raised.android.elevation,
   },
   barAmber: { backgroundColor: tokens.colorAttentionTint },
-  barWords: { flex: 1, minWidth: 160 },
+  barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
 });
