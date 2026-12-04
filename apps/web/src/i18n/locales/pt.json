@@ -7257,6 +7257,7 @@
     "preparing": "A preparar {{document}}…",
     "downloaded": "Transferido: {{file}}",
     "failed": "{{document}}: não foi possível criar o ficheiro. Nada mudou no plano.",
+    "tooDense": "{{document}} could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.",
     "floor": "Planta da sala",
     "floorLine": "A sala numa página",
     "downloadImage": "Transferir {{document}} como imagem",
