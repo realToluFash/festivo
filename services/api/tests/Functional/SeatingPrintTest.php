@@ -1048,17 +1048,42 @@ final class SeatingPrintTest extends ApiTestCase
         $table = self::em()->find(SeatingTable::class, $tables[2]) ?? self::fail('no table');
 
         $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900 + Math\div($table->getLengthCm(), 2) + 44 + 12);
-        $html = $this->print('floor-plan');
-
-        self::assertCount(5, $this->assertReferencesClear($html));
         $mm = static fn (string $v): float => Type\float()->coerce($v);
-        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
-        $chipBox = new Box($mm($chip[1]), $mm($chip[2]), $mm($chip[1]) + $mm($chip[3]), $mm($chip[2]) + $mm($chip[4]));
-        foreach (Regex\every_match($html, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $ref) {
-            self::assertFalse($chipBox->crosses(new Box($mm($ref[1]), $mm($ref[2]), $mm($ref[1]) + $mm($ref[3]), $mm($ref[2]) + $mm($ref[4]))), 'the pillar\'s name covers a reference');
+
+        foreach (['a4' => 297.0, 'letter' => 279.4] as $paper => $paperMm) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertCount(5, $this->assertReferencesClear($html), $paper);
+            $this->assertRoomOnThePaper($html, $paperMm, $paper);
+            $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
+            $chipBox = new Box($mm($chip[1]), $mm($chip[2]), $mm($chip[1]) + $mm($chip[3]), $mm($chip[2]) + $mm($chip[4]));
+            foreach (Regex\every_match($html, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $ref) {
+                self::assertFalse($chipBox->crosses(new Box($mm($ref[1]), $mm($ref[2]), $mm($ref[1]) + $mm($ref[3]), $mm($ref[2]) + $mm($ref[4]))), $paper . ': the pillar\'s name covers a reference');
+            }
         }
         self::service(ScriptedRenderMaker::class)->real();
         $this->assertPdfUa($this->pdf('floor-plan'), 'a4');
+    }
+
+    #[Test]
+    public function aPillarUnderATablesReferenceOnAKeyedSheetKeepsTheRoomOnTheLetterPaper(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(-2, 2), fn (int $row): string => $this->addTable(8));
+        foreach ($tables as $i => $id) {
+            $this->rename($id, 'T' . $i . ' ' . Str\repeat('W', 27));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 300 + 300 * $i);
+        }
+        self::em()->flush();
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900);
+
+        foreach (['a4' => 297.0, 'letter' => 279.4] as $paper => $paperMm) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertCount(5, $this->assertReferencesClear($html), $paper);
+            $this->assertRoomOnThePaper($html, $paperMm, $paper);
+            $this->assertEveryLineReachesItsDot($html);
+        }
     }
 
     #[Test]
@@ -1133,6 +1158,7 @@ final class SeatingPrintTest extends ApiTestCase
 
             self::assertSame($size, Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? null, $paper . ': the plan keeps its size');
             self::assertCount(6, $this->assertReferencesClear($html), $paper);
+            $this->assertRoomOnThePaper($html, 'a4' === $paper ? 297.0 : 279.4, $paper);
             $this->assertLinesApartOrCrossingStraightOver($html);
             $this->assertEveryLineReachesItsDot($html);
         }
@@ -1750,6 +1776,16 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     /** Each margin name's drawn line, its last run, ends on its dot. */
+    private function assertRoomOnThePaper(string $html, float $paperMm, string $paper): void
+    {
+        $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        $left = 36 * 25.4 / 72 + Type\float()->coerce($room[1]);
+        $printable = 12 * 25.4 / 72;
+
+        self::assertGreaterThanOrEqual($printable - 0.5, $left, $paper . ': the room\'s left wall on the paper');
+        self::assertLessThanOrEqual($paperMm - $printable + 0.5, $left + Type\float()->coerce($room[2]), $paper . ': the room\'s right wall on the paper');
+    }
+
     private function assertEveryLineReachesItsDot(string $html): void
     {
         $last = null;
