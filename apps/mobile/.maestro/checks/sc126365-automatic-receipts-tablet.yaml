@@ -1,4 +1,4 @@
-# sc-126365, tablet (the list stays beside the pane, so no Back): an event's Automatic messages card and foot, then a reminder send still going, whose receipts carry a text waiting for 09:00 the guest's time and one held for credits. ${EV} is that live event and ${DAY} the day of the send still going; ${ORIENT} the orientation.
+# sc-126365, tablet landscape only; portrait runs the phone check (in portrait Automatic messages is pushed, so the list is not beside the pane). Tablet (the list stays beside the pane, so no Back): an event's Automatic messages card and foot, then a reminder send still going, whose receipts carry a text waiting for 09:00 the guest's time and one held for credits. ${EV} is that live event and ${DAY} the day of the send still going; ${ORIENT} the orientation, LANDSCAPE.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
