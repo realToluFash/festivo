@@ -624,7 +624,7 @@ final readonly class FeatureChips
                 $from = new Point($edge, $y);
                 foreach ($dots as $at => $dot) {
                     foreach ([false, true] as $bent) {
-                        $leader = $bent ? ($routes[$at] ??= $lines->from($dot, $starts))[MarginLine::key($y)] ?? null : [$from, $dot];
+                        $leader = $bent ? ($routes[$at] ??= $lines->search($dot, $starts))->to(MarginLine::key($y)) : [$from, $dot];
                         if (null === $leader) {
                             continue;
                         }
