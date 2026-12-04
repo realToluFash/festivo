@@ -96,12 +96,3 @@ export function withoutSeat(guests: readonly SeatingGuest[]): {
       .reduce((sum, party) => sum + people(party), 0),
   };
 }
-
-export function seatOfGuest(
-  plan: SeatingPlan,
-  guestId: string,
-): { place: string; seat: number } | null {
-  const seat = plan.guests.find((guest) => guest.id === guestId)?.seat;
-
-  return seat == null ? null : { place: seat.id, seat: seat.seat };
-}

@@ -1,14 +1,7 @@
 import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
-import {
-  listRows,
-  openingTab,
-  seatOfGuest,
-  tabRows,
-  trayChips,
-  withoutSeat,
-} from './seatingList.ts';
+import { listRows, openingTab, tabRows, trayChips, withoutSeat } from './seatingList.ts';
 import { waitingParties } from '@soirely/domain';
 
 function guest(id: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
@@ -105,13 +98,6 @@ describe('Without a seat', () => {
     ];
 
     expect(withoutSeat(guests)).toMatchObject({ coming: 2, undecided: 1 });
-  });
-
-  it('reads a guest’s seat, or none while they are proposed or waiting', () => {
-    const one = plan([guest('g1', { seat: { kind: 'table', id: 't1', seat: 2 } }), guest('g2')]);
-
-    expect(seatOfGuest(one, 'g1')).toEqual({ place: 't1', seat: 2 });
-    expect(seatOfGuest(one, 'g2')).toBeNull();
   });
 });
 
