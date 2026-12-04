@@ -253,7 +253,7 @@ export function RequestsPart({
                       dish: plateName(t, request.plate.next),
                     })}
                   </Text>
-                  <FlagLines words={flagWords(t, request.plate.flags)} />
+                  <FlagLines words={flagWords(t, request.plate.flags, 'meal')} />
                 </View>
               )}
               <Text size={14} weight="medium" style={styles.secondary}>
@@ -788,7 +788,7 @@ function DishChoices({
 
   return (
     <View style={styles.dishes}>
-      <FlagLines words={flagWords(t, seat.flags)} />
+      <FlagLines words={flagWords(t, seat.flags, 'meal')} />
       {other != null && (
         <Text size={14} style={styles.secondary}>
           {other}

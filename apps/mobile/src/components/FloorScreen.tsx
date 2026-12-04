@@ -786,13 +786,13 @@ export function WordLine({ shape, said, size }: { shape: Shape; said: string; si
 
 export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
   const { t } = useTranslation();
-  const words = flagWords(t, guest.flags);
+  const words = flagWords(t, guest.flags, 'meal');
 
   return (
     <>
       {words.map((word) => (
         <View key={word} style={styles.flag}>
-          <Glyph name="alert" size={13} ink={tokens.colorBrokenText} />
+          <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
           <Text size={14} weight="semibold" style={styles.flagText}>
             {word}
           </Text>
@@ -911,7 +911,7 @@ function Row({
           </Text>
           {table.flagged.length > 0 && (
             <View style={styles.flag}>
-              <Glyph name="alert" size={13} ink={tokens.colorBrokenText} />
+              <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
               <Text size={14} weight="semibold" style={styles.flagText}>
                 {t('service.floor.flagged', { count: table.flagged.length })}
               </Text>
