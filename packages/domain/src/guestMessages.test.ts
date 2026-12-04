@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import type { NotSentReason } from '@soirely/api-client';
+
 import {
   bounceKey,
   closedOf,
@@ -10,7 +12,9 @@ import {
   overLimits,
   sendWithoutOf,
   shortTitle,
+  smsFailed,
   smsFailureKey,
+  smsFailureLine,
   untoldKeys,
 } from './guestMessages.ts';
 
@@ -74,6 +78,31 @@ describe('a delivery’s words', () => {
     expect(smsFailureKey('failed')).toBeNull();
     expect(smsFailureKey('provider_blocked')).toBeNull();
     expect(smsFailureKey(null)).toBeNull();
+  });
+
+  it('reads a text Soirely chose not to send as not sent, and any other unsent or bounced text as failed', () => {
+    const text = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
+      channel: 'sms' as const,
+      state,
+      reason,
+    });
+
+    expect(smsFailed(text('not_sent', 'opted_out'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'no_address'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'too_late'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'failed'))).toBe(true);
+    expect(smsFailed(text('not_sent', 'provider_blocked'))).toBe(true);
+    expect(smsFailed(text('bounced', null))).toBe(true);
+    expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
+  });
+
+  it('gives a failed text No reason given without a code, and its own words or No reason given with one', () => {
+    expect(smsFailureLine('phone_off', null)).toEqual({ key: 'smsNoReasonGiven', code: null });
+    expect(smsFailureLine('phone_off', '30003')).toEqual({ key: 'smsPhoneOff', code: '30003' });
+    expect(smsFailureLine('failed', '30008')).toEqual({
+      key: 'smsNoReasonGivenCode',
+      code: '30008',
+    });
   });
 });
 
