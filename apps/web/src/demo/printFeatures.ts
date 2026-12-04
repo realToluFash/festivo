@@ -660,10 +660,14 @@ function inBand(
       : one,
   );
   const own = featureBox(feature, fit);
-  const near = gridOf([...labels, ...chips, ...solids.filter((one) => !crosses(one, own))]);
+  const near = gridOf(
+    [...labels, ...chips, ...solids.filter((one) => !crosses(one, own))],
+    (one) => one,
+  );
+  const nearDrawn = gridOf(drawn, boundsOf);
   const lineClear = (line: Segment) =>
-    near(line).every((one) => !cuts(line, one)) &&
-    drawn.every((one) => !meets(line, one) && !touches(line, one));
+    near(line, (one) => !cuts(line, one)) &&
+    nearDrawn(line, (one) => !meets(line, one) && !touches(line, one));
   const clearOf = (path: readonly Point[]) =>
     bends(path) <= 4 && segmentsOf(path as Point[]).every(lineClear);
   const left = PRINTABLE + w / 2;
@@ -688,7 +692,7 @@ function inBand(
     };
     const nearChips = chips.filter((one) => crosses(band, grown(one, 1)));
     const nearLabels = labels.filter((one) => crosses(band, one));
-    const nearDrawn = drawn.filter((one) => cuts(one, grown(band, 2)));
+    const inTheBand = drawn.filter((one) => cuts(one, grown(band, 2)));
 
     for (const y of ys) {
       const edge = above ? y + h / 2 : y - h / 2;
@@ -702,7 +706,7 @@ function inBand(
           if (
             nearChips.some((one) => crosses(box, grown(one, 1))) ||
             nearLabels.some((one) => crosses(box, one)) ||
-            nearDrawn.some((one) => cuts(one, grown(box, 2)))
+            inTheBand.some((one) => cuts(one, grown(box, 2)))
           )
             continue;
           const paths: Point[][] =
@@ -735,29 +739,39 @@ function inBand(
 
 const CELL = 24;
 
-/** Boxes bucketed by cell, so a segment is tested only against the boxes near it; `cuts` misses any box more than 1 pt from the segment's bounds. */
-function gridOf(boxes: readonly Box[]): (line: Segment) => Box[] {
-  const cells = new Map<string, Box[]>();
-  const span = (x0: number, y0: number, x1: number, y1: number, each: (id: string) => void) => {
-    for (let cx = Math.floor((x0 - 1) / CELL); cx <= Math.floor((x1 + 1) / CELL); cx += 1)
-      for (let cy = Math.floor((y0 - 1) / CELL); cy <= Math.floor((y1 + 1) / CELL); cy += 1)
-        each(`${cx},${cy}`);
-  };
+function boundsOf([[ax, ay], [bx, by]]: Segment): Box {
+  return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
+}
 
-  for (const box of boxes)
-    span(box.x0, box.y0, box.x1, box.y1, (id) => {
-      const list = cells.get(id);
+/** Items bucketed by cell, so a segment is tested only against those near it; `cuts`, `meets` and `touches` all miss anything more than 1 pt from the segment's bounds. */
+function gridOf<T>(
+  items: readonly T[],
+  boxOf: (item: T) => Box,
+): (line: Segment, clear: (item: T) => boolean) => boolean {
+  const cells = new Map<number, T[]>();
+  const cell = (cx: number, cy: number) => (cx + 32768) * 65536 + cy + 32768;
+  const lo = (v: number) => Math.floor((v - 1) / CELL);
+  const hi = (v: number) => Math.floor((v + 1) / CELL);
 
-      if (list == null) cells.set(id, [box]);
-      else list.push(box);
-    });
-  return ([[ax, ay], [bx, by]]) => {
-    const found = new Set<Box>();
+  for (const item of items) {
+    const box = boxOf(item);
 
-    span(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), (id) =>
-      cells.get(id)?.forEach((box) => found.add(box)),
-    );
-    return [...found];
+    for (let cx = lo(box.x0); cx <= hi(box.x1); cx += 1)
+      for (let cy = lo(box.y0); cy <= hi(box.y1); cy += 1) {
+        const list = cells.get(cell(cx, cy));
+
+        if (list == null) cells.set(cell(cx, cy), [item]);
+        else list.push(item);
+      }
+  }
+  return ([[ax, ay], [bx, by]], clear) => {
+    for (let cx = lo(Math.min(ax, bx)); cx <= hi(Math.max(ax, bx)); cx += 1)
+      for (let cy = lo(Math.min(ay, by)); cy <= hi(Math.max(ay, by)); cy += 1) {
+        const list = cells.get(cell(cx, cy));
+
+        if (list != null && !list.every(clear)) return false;
+      }
+    return true;
   };
 }
 
