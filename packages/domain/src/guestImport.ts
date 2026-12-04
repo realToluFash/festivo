@@ -990,6 +990,11 @@ function inFileOf(draft: Draft, field: string): string {
 
 export type Decisions = Readonly<Record<string, string>>;
 
+/** What a decision records: the fix's key, and its number where one problem offers several, as companions do. */
+export function fixId(fix: ImportFix): string {
+  return fix.key === 'companions' ? `companions:${String(fix.value)}` : fix.key;
+}
+
 export function fixesOf(problem: ImportProblem): readonly ImportFix[] {
   return [...problem.fixes, DROP_FIX];
 }
@@ -1001,12 +1006,12 @@ export function decidedFix(
   decisions: Decisions,
 ): ImportFix | null {
   const own = decisions[problem.id];
-  if (own != null) return fixesOf(problem).find((fix) => fix.key === own) ?? null;
+  if (own != null) return fixesOf(problem).find((fix) => fixId(fix) === own) ?? null;
 
   for (const other of problems) {
     if (other.row !== problem.row || other.id === problem.id) continue;
     const theirs = decisions[other.id];
-    const fix = theirs == null ? null : fixesOf(other).find((one) => one.key === theirs);
+    const fix = theirs == null ? null : fixesOf(other).find((one) => fixId(one) === theirs);
     if (fix != null && (fix.outcome === 'drop' || fix.outcome === 'skip')) return fix;
   }
 
