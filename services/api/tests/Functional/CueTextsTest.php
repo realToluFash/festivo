@@ -672,6 +672,45 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aFallbackSmsRefusedWhileWhatsAppIsSilentKeepsTheTextsOnWhatsAppOnceItDelivers(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '08031234567', 'NG');
+        $id = self::service(RecordingWhatsAppSender::class)->sent[0]['id'];
+        self::service(AnsweringTextMessageSender::class)->answerWith(new MockResponse('{"code":21408,"message":"Permission to send an SMS has not been enabled for the region"}', ['http_code' => 400]));
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:01:00Z'));
+        self::assertSame(1, $this->fallBack());
+
+        $code = Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['code']);
+        self::assertSame([false, 'whatsapp'], [$code['unreachable'], $code['channel']], 'WhatsApp is only silent');
+
+        self::service(CueCodeCharges::class)->whatsAppReported($id, 'delivered');
+        $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::NIGERIAN)]);
+        self::assertSame(204, $this->statusCode(), $this->raw());
+
+        self::assertSame('whatsapp', $this->texts($token)['on']['channel'] ?? null);
+        self::assertSame(['whatsapp'], $this->charged());
+        self::assertSame([3, 0], [$this->holds('whatsapp'), $this->holds('sms')], 'a text for each of three cues, on WhatsApp');
+    }
+
+    #[Test]
+    public function aFallbackSmsRefusedAfterWhatsAppFailedShowsTheNumberUnreachableAndChargesNothing(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '08031234567', 'NG');
+        $id = self::service(RecordingWhatsAppSender::class)->sent[0]['id'];
+        self::service(AnsweringTextMessageSender::class)->answerWith(new MockResponse('{"code":21610,"message":"Attempt to send to unsubscribed recipient"}', ['http_code' => 400]));
+
+        $this->whatsAppStatus($id, 'failed');
+        $this->runAt('2027-03-06T11:01:00Z');
+
+        $code = Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['code']);
+        self::assertTrue($code['unreachable']);
+        self::assertSame([], $this->charged());
+        self::assertSame(0, $this->holds('whatsapp') + $this->holds('sms'));
+    }
+
+    #[Test]
     public function aCodeWhoseTextsDoNotFitErasesTheNumberAndKeepsOnlyTheCodesHold(): void
     {
         $token = $this->tokenFor('Tunde');
