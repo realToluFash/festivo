@@ -76,7 +76,7 @@ final readonly class GuestImporter
                     $guest = $this->guestRepository->findHostOn($event, $row->update);
 
                     if (null === $guest) {
-                        $violations[] = $this->refusal(
+                        $violations[] = $this->rowRefused(
                             $row,
                             'update',
                             'validation.guest_import_update_gone',
@@ -90,7 +90,7 @@ final readonly class GuestImporter
                 }
 
                 if (null !== self::match($listed, $row->guest)) {
-                    $violations[] = $this->refusal(
+                    $violations[] = $this->rowRefused(
                         $row,
                         'listed',
                         'validation.guest_import_listed',
@@ -291,7 +291,7 @@ final readonly class GuestImporter
     }
 
     /** @return array{propertyPath: string, message: string, code: string} */
-    private function refusal(ImportedRow $row, string $field, string $key, ErrorCode $code): array
+    private function rowRefused(ImportedRow $row, string $field, string $key, ErrorCode $code): array
     {
         return [
             ...$this->guestRules->violation($field, $key),
