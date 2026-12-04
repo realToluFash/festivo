@@ -974,16 +974,16 @@ export function UndoLine({
         testID="floor.undo.slot"
       >
         <View style={styles.grow}>
-          <Text size={15} weight="semibold">
+          <Text size={15} weight="semibold" accessible={false}>
             {' '}
           </Text>
-          <Text size={13} weight="medium">
+          <Text size={13} weight="medium" accessible={false}>
             {' '}
           </Text>
         </View>
         <View style={[styles.undoButton, phone && styles.phoneHit]}>
           <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
-          <Text size={15} weight="semibold">
+          <Text size={15} weight="semibold" accessible={false}>
             {t('service.floor.undo')}
           </Text>
         </View>
