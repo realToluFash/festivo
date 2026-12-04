@@ -660,15 +660,12 @@ function inBand(
       : one,
   );
   const own = featureBox(feature, fit);
+  const near = gridOf([...labels, ...chips, ...solids.filter((one) => !crosses(one, own))]);
+  const lineClear = (line: Segment) =>
+    near(line).every((one) => !cuts(line, one)) &&
+    drawn.every((one) => !meets(line, one) && !touches(line, one));
   const clearOf = (path: readonly Point[]) =>
-    bends(path) <= 4 &&
-    segmentsOf(path as Point[]).every(
-      (line) =>
-        labels.every((one) => !cuts(line, one)) &&
-        chips.every((one) => !cuts(line, one)) &&
-        drawn.every((one) => !meets(line, one) && !touches(line, one)) &&
-        solids.every((one) => crosses(one, own) || !cuts(line, one)),
-    );
+    bends(path) <= 4 && segmentsOf(path as Point[]).every(lineClear);
   const left = PRINTABLE + w / 2;
   const right = rightOf(fit) - w / 2;
   const foot = fit.h - PLAN_FOOT + 12;
@@ -681,7 +678,17 @@ function inBand(
     if (above)
       for (let y = walls.y0 - BAND_GAP - h / 2; y - h / 2 >= TOP; y -= BAND_STEP) ys.push(y);
     else for (let y = walls.y1 + BAND_GAP + h / 2; y + h / 2 <= foot; y += BAND_STEP) ys.push(y);
+    if (ys.length === 0) continue;
     const dots = dotsOn(feature, fit);
+    const band = {
+      x0: left - w / 2,
+      y0: Math.min(...ys) - h / 2,
+      x1: right + w / 2,
+      y1: Math.max(...ys) + h / 2,
+    };
+    const nearChips = chips.filter((one) => crosses(band, grown(one, 1)));
+    const nearLabels = labels.filter((one) => crosses(band, one));
+    const nearDrawn = drawn.filter((one) => cuts(one, grown(band, 2)));
 
     for (const y of ys) {
       const edge = above ? y + h / 2 : y - h / 2;
@@ -693,9 +700,9 @@ function inBand(
           const box = chipBox(x, y, w, h);
 
           if (
-            chips.some((one) => crosses(box, grown(one, 1))) ||
-            labels.some((one) => crosses(box, one)) ||
-            drawn.some((one) => cuts(one, grown(box, 2)))
+            nearChips.some((one) => crosses(box, grown(one, 1))) ||
+            nearLabels.some((one) => crosses(box, one)) ||
+            nearDrawn.some((one) => cuts(one, grown(box, 2)))
           )
             continue;
           const paths: Point[][] =
@@ -724,6 +731,34 @@ function inBand(
     }
   }
   return null;
+}
+
+const CELL = 24;
+
+/** Boxes bucketed by cell, so a segment is tested only against the boxes near it; `cuts` misses any box more than 1 pt from the segment's bounds. */
+function gridOf(boxes: readonly Box[]): (line: Segment) => Box[] {
+  const cells = new Map<string, Box[]>();
+  const span = (x0: number, y0: number, x1: number, y1: number, each: (id: string) => void) => {
+    for (let cx = Math.floor((x0 - 1) / CELL); cx <= Math.floor((x1 + 1) / CELL); cx += 1)
+      for (let cy = Math.floor((y0 - 1) / CELL); cy <= Math.floor((y1 + 1) / CELL); cy += 1)
+        each(`${cx},${cy}`);
+  };
+
+  for (const box of boxes)
+    span(box.x0, box.y0, box.x1, box.y1, (id) => {
+      const list = cells.get(id);
+
+      if (list == null) cells.set(id, [box]);
+      else list.push(box);
+    });
+  return ([[ax, ay], [bx, by]]) => {
+    const found = new Set<Box>();
+
+    span(Math.min(ax, bx), Math.min(ay, by), Math.max(ax, bx), Math.max(ay, by), (id) =>
+      cells.get(id)?.forEach((box) => found.add(box)),
+    );
+    return [...found];
+  };
 }
 
 function reach(): number[] {
