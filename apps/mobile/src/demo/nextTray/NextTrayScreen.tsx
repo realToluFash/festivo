@@ -176,19 +176,21 @@ function Head({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
       )}
       {s.notSent.length > 0 && (
         <View accessibilityRole="alert" style={styles.notSent} testID="nextTray.notSent">
-          <Text size={16} weight="bold">
+          <Text size={15} weight="bold">
             {NOT_SENT_HEADING}
           </Text>
           {s.notSent.map((line) => (
-            <Text key={line} size={16}>
+            <Text key={line} size={15} weight="medium">
               {line}
             </Text>
           ))}
-          <QuietButton
-            label="Dismiss"
-            onPress={() => setS({ ...s, notSent: [] })}
-            testID="nextTray.notSent.ok"
-          />
+          <View style={styles.start}>
+            <SecondaryButton
+              label="Dismiss"
+              onPress={() => setS({ ...s, notSent: [] })}
+              testID="nextTray.notSent.ok"
+            />
+          </View>
         </View>
       )}
       {s.undo == null ? (
@@ -546,13 +548,14 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   notSent: {
-    gap: tokens.spaceSm,
+    gap: tokens.spaceMd,
     padding: tokens.spaceLg,
-    borderRadius: tokens.radiusInset,
-    borderWidth: 2,
-    borderColor: tokens.colorAttention,
-    backgroundColor: tokens.colorAttentionWash,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorControlBorder,
   },
+  start: { alignItems: 'flex-start' },
   undo: {
     minHeight: 72,
     flexDirection: 'row',
