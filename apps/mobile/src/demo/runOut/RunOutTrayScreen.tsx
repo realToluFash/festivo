@@ -90,18 +90,20 @@ function RunOutTray({ start }: { start: RunOutStateName }) {
 
   if (kind === 'tabletLandscape') {
     return (
-      <View style={[styles.page, styles.row, { paddingTop: insets.top }]}>
-        <View style={styles.left}>
-          <ScrollView contentContainerStyle={styles.body}>
-            <Head title={tab === 'floor' ? 'Floor' : 'Next'} s={s} z={z} refused={offline} />
-            {tab === 'floor' ? <Floor s={s} /> : <Next s={s} setS={setS} z={z} open={false} />}
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <View style={[styles.row, styles.fill]}>
+          <View style={styles.left}>
+            <ScrollView contentContainerStyle={styles.body}>
+              <Head title={tab === 'floor' ? 'Floor' : 'Next'} s={s} z={z} refused={offline} />
+              {tab === 'floor' ? <Floor s={s} /> : <Next s={s} setS={setS} z={z} open={false} />}
+            </ScrollView>
+          </View>
+          <ScrollView style={styles.right} contentContainerStyle={styles.body}>
+            <TrayPane s={s} setS={setS} z={z} />
+            {demo}
           </ScrollView>
-          <TabBar tabs={['next', 'floor']} current={tab} onPick={pick} bottom={insets.bottom} />
         </View>
-        <ScrollView style={styles.right} contentContainerStyle={styles.body}>
-          <TrayPane s={s} setS={setS} z={z} />
-          {demo}
-        </ScrollView>
+        <TabBar tabs={['next', 'floor']} current={tab} onPick={pick} bottom={insets.bottom} />
       </View>
     );
   }
@@ -629,6 +631,7 @@ const styles = StyleSheet.create({
     borderRightColor: tokens.colorBorder,
   },
   right: { flex: 1 },
+  fill: { flex: 1 },
   body: { padding: tokens.space3xl, gap: tokens.spaceXl, paddingBottom: tokens.space6xl },
   bodyPhone: { paddingHorizontal: tokens.spaceXl },
   back: { alignSelf: 'flex-start', justifyContent: 'center' },

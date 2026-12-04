@@ -185,11 +185,11 @@ export function KitchenStationView({
   const readStations = useMemo(
     () =>
       sentAfterRead(
-        () =>
+        (signal) =>
           answers.read(async () => {
-            const list = await api.kitchenStations(eventId);
+            const list = await api.kitchenStations(eventId, { signal });
             const reads = await Promise.all(
-              list.fired.map((course) => api.serviceRead(eventId, course.id)),
+              list.fired.map((course) => api.serviceRead(eventId, course.id, { signal })),
             );
 
             return { list, reads };
@@ -198,25 +198,28 @@ export function KitchenStationView({
       ),
     [answers, eventId, keptSender],
   );
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const { list, reads } = await readStations();
-      phase.current = reads.at(-1)?.phase ?? 'on';
-      lastReads.current = reads;
-      setLoaded({ state: 'ok', list, reads });
-      const standing = new Set([...keptNow.current, ...answers.held()].map((tap) => tap.key));
-      setMine((was) => marksStanding(was, standing));
-      return phase.current;
-    } catch (error) {
-      const access = refusedAccess(error);
-      if (access != null) {
-        setLoaded({ state: 'refused', access });
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const { list, reads } = await readStations(signal);
+        phase.current = reads.at(-1)?.phase ?? 'on';
+        lastReads.current = reads;
+        setLoaded({ state: 'ok', list, reads });
+        const standing = new Set([...keptNow.current, ...answers.held()].map((tap) => tap.key));
+        setMine((was) => marksStanding(was, standing));
         return phase.current;
+      } catch (error) {
+        const access = refusedAccess(error);
+        if (access != null) {
+          setLoaded({ state: 'refused', access });
+          return phase.current;
+        }
+        setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
+        throw error;
       }
-      setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
-      throw error;
-    }
-  }, [answers, readStations]);
+    },
+    [answers, readStations],
+  );
 
   const sendNow = useCallback(async () => {
     await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
@@ -261,7 +264,7 @@ export function KitchenStationView({
       realtimeTopic('EventService', eventId),
       sendingKeptOnTopic(
         {
-          subscribe: () => api.serviceSubscription(eventId),
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onData: (data) => {
             const message = topicMessage(data);
             if (message.kind === 'heartbeat') {

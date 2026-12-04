@@ -8,6 +8,7 @@ import {
   type ConnectionChange,
   type FloorRead,
   type Freshness,
+  NO_ANSWER_MS,
   SERVICE_SILENCE_MS,
   withAnsweredTaps,
   withKeptTaps,
@@ -23,7 +24,8 @@ const held = vi.hoisted(() => ({
   reconnects: 0,
   cleanups: [] as (() => void)[],
   store: null as unknown,
-  floor: (() => new Promise(() => undefined)) as () => Promise<unknown>,
+  floor: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
+  subscribed: [] as (AbortSignal | undefined)[],
   sent: [] as string[],
   answers: true as boolean | 'refused',
   freshness: null as Freshness | null,
@@ -76,8 +78,12 @@ vi.mock('@soirely/domain', async (actual) => ({
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('../api.ts', () => ({
   api: {
-    serviceFloor: () => held.floor(),
-    serviceSubscription: () => Promise.resolve({}),
+    serviceFloor: (_id: string, init?: { signal?: AbortSignal }) => held.floor(init?.signal),
+    serviceSubscription: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.subscribed.push(init?.signal);
+
+      return Promise.resolve({});
+    },
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
@@ -166,6 +172,34 @@ describe('useFloor', () => {
     await settled();
 
     expect(held.sent).toEqual(['a']);
+  });
+
+  it(`lets go of Floor's read once it goes unanswered for ${NO_ANSWER_MS / 1000} s (sc-106642)`, async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    vi.useFakeTimers();
+    let hung: AbortSignal | undefined;
+    held.floor = (signal) => {
+      hung = signal;
+
+      return new Promise(() => undefined);
+    };
+    useFloor('e1');
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(hung?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hung?.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("hands its line's signal to the service topic's subscription (sc-106642)", async () => {
+    const line = new AbortController();
+    held.subscribed = [];
+    await held.follower?.subscribe(line.signal);
+
+    expect(held.subscribed).toEqual([line.signal]);
   });
 
   it("sends the kept tap when Floor's read answers", async () => {
