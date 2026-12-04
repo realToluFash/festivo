@@ -320,6 +320,51 @@ final class GuestImportTest extends ApiTestCase
     }
 
     #[Test]
+    public function aReadOnlyOrganisationIsAnsweredBeforeAnyRowIsChecked(): void
+    {
+        $this->readOnly();
+
+        $this->import([['row' => 2, 'fullName' => 'Ama Owusu', 'email' => 'ama.example.com']]);
+
+        self::assertSame(403, $this->statusCode());
+        self::assertSame(ErrorCode::BillingReadOnly->type(), $this->last()['type'] ?? null);
+        self::assertSame(0, $this->people());
+    }
+
+    #[Test]
+    public function aLaterRowToCreateWithTheSameEmailOrMobileAsAnEarlierOneFailsAsThatRow(): void
+    {
+        $this->import([
+            ['row' => 2, 'fullName' => 'Ada Obi', 'email' => 'Ada@Example.com'],
+            ['row' => 3, 'fullName' => 'Ada O.', 'email' => 'ada@example.com'],
+            ['row' => 4, 'fullName' => 'Kofi Mensah', 'mobile' => ['countryCode' => 'NG', 'number' => '0803 123 4567']],
+            ['row' => 5, 'fullName' => 'K. Mensah', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348031234567']],
+            ['row' => 6, 'fullName' => 'Ada Obi'],
+        ]);
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(['rows.3.listed', 'rows.5.listed'], Vec\sort(Vec\keys($this->violations())));
+        self::assertSame(0, $this->people());
+    }
+
+    #[Test]
+    public function updatingAGuestWhoAlreadyHasAGroupMakesNoGroup(): void
+    {
+        $ada = $this->add(['fullName' => 'Ada Obi', 'email' => 'ada@example.com', 'group' => ['name' => 'Family']]);
+
+        $body = $this->import([['row' => 2, 'fullName' => 'Ada Obi', 'group' => ['name' => 'Work'], 'update' => $ada]]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(
+            ['Family'],
+            Vec\map(
+                Type\vec(Type\shape(['name' => Type\string()], true))->coerce($this->as('GET', $this->guests())['groups'] ?? []),
+                static fn (array $group): string => $group['name'],
+            ),
+        );
+    }
+
+    #[Test]
     public function aReadOnlyOrganisationStillImportsIntoALiveEvent(): void
     {
         $this->readOnly();

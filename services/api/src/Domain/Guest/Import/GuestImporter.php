@@ -36,7 +36,7 @@ use Psl\Str;
 use Psl\Vec;
 
 /**
- * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, as `rows.<n>.listed`; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468).
+ * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, or an earlier row to create, as `rows.<n>.listed`; a group is settled only for a row to create or a guest who has none; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468).
  */
 final readonly class GuestImporter
 {
@@ -70,6 +70,7 @@ final readonly class GuestImporter
             $listed = $this->guestRepository->findOnList($event);
             $violations = [];
             $updates = [];
+            $creating = [];
 
             foreach ($rows as $row) {
                 if (null !== $row->update) {
@@ -89,7 +90,7 @@ final readonly class GuestImporter
                     continue;
                 }
 
-                if (null !== self::match($listed, $row->guest)) {
+                if (null !== self::match($listed, $row->guest) || self::twinned($creating, $row->guest)) {
                     $violations[] = $this->rowRefused(
                         $row,
                         'listed',
@@ -97,11 +98,20 @@ final readonly class GuestImporter
                         ErrorCode::GuestAlreadyListed,
                     );
                 }
+
+                $creating[] = $row;
             }
 
             $groups = [];
+            $grouping = [
+                ...$creating,
+                ...Vec\map(
+                    Vec\filter($updates, static fn (array $update): bool => null === $update[1]->getGroup()),
+                    static fn (array $update): ImportedRow => $update[0],
+                ),
+            ];
 
-            foreach ($rows as $row) {
+            foreach ($grouping as $row) {
                 if (null === $row->guest->group) {
                     continue;
                 }
@@ -127,7 +137,6 @@ final readonly class GuestImporter
                 throw ApiException::validation($violations);
             }
 
-            $creating = Vec\filter($rows, static fn (ImportedRow $row): bool => null === $row->update);
             $companionsAdded = Dict\from_entries(Vec\map($updates, fn (array $update): array => [
                 $update[0]->row,
                 $this->companionsAdded($update[1], $update[0]->guest),
@@ -199,6 +208,20 @@ final readonly class GuestImporter
                 && $guest->getMobile() === $new->mobile
             ;
         });
+    }
+
+    /** @param list<ImportedRow> $earlier */
+    private static function twinned(array $earlier, NewGuest $new): bool
+    {
+        $email = null === $new->email ? null : Str\lowercase($new->email);
+
+        return Iter\any($earlier, static fn (ImportedRow $row): bool => (
+            null !== $email
+            && null !== $row->guest->email
+            && Str\lowercase($row->guest->email) === $email
+            || null !== $new->mobile
+            && $row->guest->mobile === $new->mobile
+        ));
     }
 
     private static function grouped(NewGuest $new, ?GuestGroup $group): NewGuest

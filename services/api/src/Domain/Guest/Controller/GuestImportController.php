@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Controller;
 
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Guest\Import\GuestImporter;
 use App\Domain\Guest\Import\GuestImportRules;
 use App\Entity\User;
@@ -28,15 +29,17 @@ final readonly class GuestImportController
         private EventRepository $eventRepository,
         private GuestImportRules $guestImportRules,
         private GuestImporter $guestImporter,
+        private BillingReadOnlyInterface $billingReadOnly,
     ) {
     }
 
-    /** Every row or none: 422 with field errors keyed by the file's row (`rows.12.email`, `rows.12.listed`), then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. Answers the ids of the guests created. */
+    /** Every row or none: 403 `billing_read_only` before anything else, then 422 with field errors keyed by the file's row (`rows.12.email`, `rows.12.listed`), then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. Answers the ids of the guests created. */
     #[Route('/api/events/{eventId}/guests/import', name: 'guests_import', methods: ['POST'])]
     #[InEvent(Permission::GuestsManage)]
     public function import(Request $request, string $eventId): JsonResponse
     {
         $event = $this->eventRepository->find($eventId) ?? throw ApiException::notFound('access.not_found');
+        $this->billingReadOnly->requireNewWorkOn($event);
         $body = Input::body($request, Type\shape([
             'rows' => Type\vec(GuestImportRules::rowType()),
             'fixed' => Type\optional(Type\uint()),
