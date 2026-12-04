@@ -160,6 +160,21 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aLongHostNameAndPlaceGiveWayAfterTheTitleToStayWithinThreeParts(): void
+    {
+        $notice = self::service(CueTextNotice::class);
+        $host = Str\repeat('Ìrè Events and Celebrations ', 14);
+        $name = 'Ọlágúnjú Ọ̀ṣọ́ọ̀sì';
+        $place = Str\repeat('The Garden Pavilion by the Lake ', 7);
+        $body = $notice->sms($host, $name, 'First dance', $place, '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
+
+        self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
+        self::assertStringContainsString('/c/' . Str\repeat('x', 22), $body);
+        self::assertStringContainsString('Ìrè Events', $body);
+        self::assertStringContainsString('...', $body);
+    }
+
+    #[Test]
     public function noTextGoesWhileAnotherOfTheOwnersCuesIsRunningAndItsCreditsAreGivenBack(): void
     {
         $token = $this->tokenFor('Tunde');

@@ -36,7 +36,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit; on WhatsApp as a utility template. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
+ * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the place, the host and the name; on WhatsApp as a utility template. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
  */
 final readonly class CueTextNotice implements NotificationTypeInterface
 {
@@ -156,15 +156,19 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         return new RenderedNotification('', $this->sms($host, $name, $item->getTitle(), $item->getPlace(), $time, $url, $locale, $number), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…". */
+    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the place, the host and the name in turn. */
     public function sms(string $host, string $name, string $title, ?string $place, string $time, string $url, string $locale, string $number): string
     {
         $from = $this->smsSenders->to($number);
-        $text = fn (string $shown): string => $this->smsNoticeText->ended($this->words(PlainPunctuation::of($host), PlainPunctuation::of($name), PlainPunctuation::of($shown), null === $place ? null : PlainPunctuation::of($place), $time, $url, $locale), $locale, $from, true, $url);
-        $shown = $title;
+        $shown = ['title' => $title, 'place' => $place, 'host' => $host, 'name' => $name];
+        $text = fn (array $shown): string => $this->smsNoticeText->ended($this->words(PlainPunctuation::of($shown['host']), PlainPunctuation::of($shown['name']), PlainPunctuation::of($shown['title']), null === $shown['place'] ? null : PlainPunctuation::of($shown['place']), $time, $url, $locale), $locale, $from, true, $url);
 
-        for ($kept = Str\length($title) - 1; $kept > 0 && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$kept) {
-            $shown = Str\trim_right(Str\slice($title, 0, $kept)) . self::ELLIPSIS;
+        foreach (['title', 'place', 'host', 'name'] as $field) {
+            $whole = $shown[$field] ?? '';
+
+            for ($kept = Str\length($whole) - 1; $kept > 0 && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$kept) {
+                $shown[$field] = Str\trim_right(Str\slice($whole, 0, $kept)) . self::ELLIPSIS;
+            }
         }
 
         return $text($shown);
