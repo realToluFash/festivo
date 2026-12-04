@@ -149,6 +149,11 @@ final class AnswerReminderChannelsTest extends ApiTestCase
         self::assertSame([], $this->texted());
         self::assertSame('2026-12-05 22:00:00', self::connection()->fetchOne("SELECT to_char(next_attempt_at, 'YYYY-MM-DD HH24:MI:SS') FROM notification_deliveries WHERE type = :type AND channel = 'sms'", ['type' => AnswerReminder::NAME]));
 
+        self::assertContains(['channel' => 'sms', 'state' => 'queued', 'held' => null, 'waitsForMorning' => true], Vec\map(
+            self::rows($this->send('2026-12-05')['deliveries'] ?? null),
+            static fn (array $one): array => Dict\select_keys($one, ['channel', 'state', 'held', 'waitsForMorning']),
+        ));
+
         $this->remindAt('2026-12-05T21:59:00Z');
         self::assertSame([], $this->texted());
 

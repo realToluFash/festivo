@@ -112,7 +112,7 @@ final readonly class GuestMessageSerialiser
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.address, d.finished_at, d.created_at
+                SELECT d.recipient_id, g.full_name, d.status, d.not_sent_reason, d.channel, d.provider_report, d.provider_code, d.provider_reported_at, d.held, d.next_attempt_at, d.address, d.finished_at, d.created_at
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
                 WHERE d.type = :type AND d.source_id = :id AND d.status IN (:only)
@@ -126,7 +126,9 @@ final readonly class GuestMessageSerialiser
             ['only' => ArrayParameterType::STRING],
         );
 
-        return Vec\map($rows, static function (array $row) use ($addresses): array {
+        $now = $this->clock->now();
+
+        return Vec\map($rows, static function (array $row) use ($addresses, $now): array {
             [$state, $reason] = self::state($row);
             $channel = Type\string()->coerce($row['channel']);
             $delivery = [
@@ -136,6 +138,7 @@ final readonly class GuestMessageSerialiser
                 'state' => $state,
                 'reason' => self::BOUNCED === $state && NotificationChannel::Sms->value === $channel ? SmsFailureReason::fromCode(Type\nullable(Type\string())->coerce($row['provider_code']))->value : $reason,
                 'held' => Type\nullable(Type\string())->coerce($row['held']),
+                'waitsForMorning' => self::waitsForMorning($row, $channel, $now),
                 'code' => Type\nullable(Type\string())->coerce($row['provider_code']),
                 'at' => self::moment($row['provider_reported_at'] ?? $row['finished_at'] ?? $row['created_at']),
             ];
@@ -185,6 +188,21 @@ final readonly class GuestMessageSerialiser
                 'sending' => 0 < Type\int()->coerce($row['queued']),
             ],
         ]));
+    }
+
+    /**
+     * A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-3946, sc-112821).
+     *
+     * @param array<string, mixed> $row
+     */
+    private static function waitsForMorning(array $row, string $channel, DateTimeImmutable $now): bool
+    {
+        $next = self::moment($row['next_attempt_at']);
+
+        return NotificationDeliveryStatus::Pending->value === $row['status']
+            && null === $row['held']
+            && NotificationChannel::Email->value !== $channel
+            && null !== $next && new DateTimeImmutable($next) > $now;
     }
 
     /**
