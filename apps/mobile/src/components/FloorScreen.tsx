@@ -661,6 +661,9 @@ export function Strip({ freshness }: { freshness: Freshness }) {
   return (
     <View style={styles.strip} testID="floor.strip">
       {freshness.state === 'connected' && <View style={styles.live} {...hidden} />}
+      {freshness.state === 'noConnection' && (
+        <Glyph name="wifiOff" size={16} ink={tokens.colorInk} />
+      )}
       <Text
         size={14}
         weight={freshness.state === 'connected' ? 'medium' : 'semibold'}
