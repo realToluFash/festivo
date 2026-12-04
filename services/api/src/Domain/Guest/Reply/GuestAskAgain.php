@@ -42,7 +42,8 @@ final readonly class GuestAskAgain
                 throw new ApiException(ErrorCode::ReplyChanged, 'guest.reply_changed');
             }
 
-            $option = AskAgainDates::offered($guest, $key, $this->clock->now()) ?? throw ApiException::validation([[
+            $now = $this->clock->now();
+            $option = ($this->choosable($guest, $now) ? AskAgainDates::offered($guest, $key, $now) : null) ?? throw ApiException::validation([[
                 'propertyPath' => 'when',
                 'message' => $this->translator->trans('validation.guest_ask_again_unoffered'),
                 'code' => ErrorCode::ValidationFailed->value,
@@ -54,6 +55,16 @@ final readonly class GuestAskAgain
         });
 
         $this->guestListPublisher->publish($guest->getEvent());
+    }
+
+    /** Nothing chosen, Don't ask me again, or a day not yet asked; an ask that has gone or was too late is never armed again. */
+    private function choosable(Guest $guest, DateTimeImmutable $now): bool
+    {
+        return match ($guest->getAskAgain()) {
+            null, AskAgain::Never => true,
+            AskAgain::On => !AskAgainDates::asked($guest, $now),
+            AskAgain::TooLate => false,
+        };
     }
 
     /** @return ?array{state: string, on: ?string, options: list<array{key: string, on: ?string}>, replyBy: bool} null unless Not sure yet with answers open */

@@ -236,6 +236,64 @@ final class AskAgainTest extends ApiTestCase
         self::assertSame(['tolu@example.test'], $this->sentTo());
     }
 
+    #[Test]
+    public function aSaveAfterTheAskHasGoneIsRefused422AndNothingIsAskedTwice(): void
+    {
+        $this->publish();
+        $guest = $this->guest('Tolu Bello', 'tolu@example.test');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+        $this->choose($token, 'week');
+
+        self::mockTime(new DateTimeImmutable('2030-10-22T09:00:00Z'));
+        $this->work();
+        $this->choose($token, 'twoWeeks');
+
+        self::assertSame([422, 'when'], [$this->statusCode(), $this->last()['violations'][0]['propertyPath'] ?? null]);
+        self::assertSame(['kind' => 'asked', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+        self::assertSame(['2030-10-31 09:00:00' => ['notSure']], $this->pending());
+    }
+
+    #[Test]
+    public function aSaveAfterTheDayWasTooLateIsRefused422AndLeavesThemToTheAutomaticAsk(): void
+    {
+        $this->publish();
+        $guest = $this->guest('Tolu Bello', 'tolu@example.test');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+        $this->choose($token, 'weekBefore');
+        $this->patch(['startsAt' => '2030-11-09T16:00', 'endsAt' => '2030-11-10T02:00']);
+        $this->patch(['startsAt' => '2030-11-14T16:00', 'endsAt' => '2030-11-15T02:00']);
+
+        $this->choose($token, 'week');
+
+        self::assertSame([422, 'when'], [$this->statusCode(), $this->last()['violations'][0]['propertyPath'] ?? null]);
+        self::assertNull($this->row($guest)['askAgain'] ?? null);
+        self::assertSame(['2030-10-31 09:00:00' => ['notSure']], $this->pending());
+    }
+
+    #[Test]
+    public function aReplyByEarlierThanTheDayRecordsItTooLateAndMovingItBackDoesNotRestoreIt(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $guest = $this->guest('Tolu Bello', 'tolu@example.test');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+        $this->choose($token, 'beforeClose');
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-29'], $this->row($guest)['askAgain'] ?? null);
+
+        $this->patch(['replyBy' => '2030-10-25']);
+        $this->patch(['replyBy' => '2030-11-01']);
+
+        self::assertNull($this->row($guest)['askAgain'] ?? null);
+        self::assertSame('none', $this->open($token)['askAgain']['state'] ?? null);
+        self::assertArrayNotHasKey('2030-10-29 09:00:00', $this->pending());
+    }
+
     /** @return list<?string> */
     private function sentTo(): array
     {
