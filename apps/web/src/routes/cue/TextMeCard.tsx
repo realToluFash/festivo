@@ -133,6 +133,7 @@ export function TextMeCard({
     setBusy(true);
     try {
       await request(ask.signal);
+      set({ press: null });
     } catch (error) {
       refused(refusalOf(error), error);
     } finally {
@@ -192,7 +193,6 @@ export function TextMeCard({
         set({
           sent: true,
           refusal: null,
-          press: null,
           numberLine: null,
           said: t('cueTexts.codeOnWay'),
         });
@@ -231,7 +231,6 @@ export function TextMeCard({
           stopped: true,
           entering: false,
           changing: false,
-          press: null,
           said: t('cueTexts.stopped'),
         });
         focusNext.current = 'textMe';
@@ -343,7 +342,6 @@ export function TextMeCard({
             press(
               async (signal) => {
                 await api.resendCueTextCode(token, { signal });
-                set({ press: null });
                 resent();
               },
               (refusal, error) => {

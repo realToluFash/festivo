@@ -107,6 +107,7 @@
 }
 
 .tm-card .tm-code {
+  width: 200px;
   font-size: 28px;
 }
 
@@ -170,10 +171,6 @@
   flex-wrap: wrap;
   gap: var(--spaceXs);
   align-items: baseline;
-  color: var(--colorInkSecondary);
-}
-
-.tm-card .tm-resend-note {
   color: var(--colorInkSecondary);
 }
 

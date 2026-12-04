@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Verification;
 
+use App\Domain\User\Exception\TextMessageRefused;
 use App\Domain\User\Interfaces\PhoneCodeTextGateInterface;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use App\Domain\User\Mail\AccountLanguage;
@@ -178,7 +179,20 @@ final readonly class PhoneCodeDispatch
             return false;
         }
 
-        $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->statusCallback($phone));
+        try {
+            $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->statusCallback($phone));
+        } catch (TextMessageRefused $refused) {
+            if (!$refused->isFinal() || !$this->phoneCodeTextGate->textRefused($phone)) {
+                throw $refused;
+            }
+
+            $challenge->texted($route);
+            $this->record(self::countryOf($phone), $route);
+            $this->entityManager->flush();
+
+            return true;
+        }
+
         $challenge->texted($route);
         $this->phoneCodeTextGate->texted($phone, $sid);
         $this->record(self::countryOf($phone), $route);

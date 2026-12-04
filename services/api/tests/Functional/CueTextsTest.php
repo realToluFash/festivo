@@ -24,6 +24,7 @@ use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
@@ -37,6 +38,7 @@ use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /** Text me 10 minutes before I'm on (sc-14611): the code, its caps and refusals, the credits set aside, the texts as the night moves, and the number's erasure. */
 final class CueTextsTest extends ApiTestCase
@@ -181,6 +183,19 @@ final class CueTextsTest extends ApiTestCase
         self::assertFalse(SmsSegmentCounter::count($body)->unicode);
         self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
         self::assertMatchesRegularExpression('/Toast to the couple [^…]*\\.\\.\\. at Garden/u', $body);
+    }
+
+    #[Test]
+    public function aShortenedFieldEndsInAWordBeforeItsEllipsisNeverInPunctuation(): void
+    {
+        $notice = self::service(CueTextNotice::class);
+
+        foreach (Vec\range(0, 20) as $pad) {
+            $place = Str\repeat('x', $pad) . Str\repeat('Cibeles, north wing; ', 12);
+            $body = $notice->sms('Ìrè Events', 'Tunde', 'First dance', $place, '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
+
+            self::assertDoesNotMatchRegularExpression('/[ ,;:\-–—]…/u', $body, $body);
+        }
     }
 
     #[Test]
@@ -652,6 +667,60 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
         self::assertSame($held, $this->holds('whatsapp'), 'the texts are set aside again on the number kept');
         self::assertSame(1, $this->numbers());
+    }
+
+    #[Test]
+    public function aCodeTheSmsProviderRefusesShowsTheNumberUnreachableAndChargesNothing(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        self::service(AnsweringTextMessageSender::class)->answerWith(new MockResponse('{"code":21211,"message":"Invalid To"}', ['http_code' => 400]));
+
+        $this->sendCode($token, '(650) 253-0000', 'US');
+
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        $code = Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['code']);
+        self::assertSame([true, 'sms'], [$code['unreachable'], $code['channel']]);
+        self::assertSame(0, $this->holds('sms'));
+        self::assertSame([], $this->charged());
+    }
+
+    #[Test]
+    public function aFallbackSmsRefusedWhileWhatsAppIsSilentKeepsTheTextsOnWhatsAppOnceItDelivers(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '08031234567', 'NG');
+        $id = self::service(RecordingWhatsAppSender::class)->sent[0]['id'];
+        self::service(AnsweringTextMessageSender::class)->answerWith(new MockResponse('{"code":21408,"message":"Permission to send an SMS has not been enabled for the region"}', ['http_code' => 400]));
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:01:00Z'));
+        self::assertSame(1, $this->fallBack());
+
+        $code = Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['code']);
+        self::assertSame([false, 'whatsapp'], [$code['unreachable'], $code['channel']], 'WhatsApp is only silent');
+
+        self::service(CueCodeCharges::class)->whatsAppReported($id, 'delivered');
+        $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo(self::NIGERIAN)]);
+        self::assertSame(204, $this->statusCode(), $this->raw());
+
+        self::assertSame('whatsapp', $this->texts($token)['on']['channel'] ?? null);
+        self::assertSame(['whatsapp'], $this->charged());
+        self::assertSame([3, 0], [$this->holds('whatsapp'), $this->holds('sms')], 'a text for each of three cues, on WhatsApp');
+    }
+
+    #[Test]
+    public function aFallbackSmsRefusedAfterWhatsAppFailedShowsTheNumberUnreachableAndChargesNothing(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->sendCode($token, '08031234567', 'NG');
+        $id = self::service(RecordingWhatsAppSender::class)->sent[0]['id'];
+        self::service(AnsweringTextMessageSender::class)->answerWith(new MockResponse('{"code":21610,"message":"Attempt to send to unsubscribed recipient"}', ['http_code' => 400]));
+
+        $this->whatsAppStatus($id, 'failed');
+        $this->runAt('2027-03-06T11:01:00Z');
+
+        $code = Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['code']);
+        self::assertTrue($code['unreachable']);
+        self::assertSame([], $this->charged());
+        self::assertSame(0, $this->holds('whatsapp') + $this->holds('sms'));
     }
 
     #[Test]
