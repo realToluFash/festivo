@@ -224,7 +224,7 @@ function ImportPage({
               setStep('file');
               setFile({ kind: 'drop' });
             }}
-            onNext={() => setStep('fix')}
+            onNext={() => setStep(on.problems.length === 0 ? 'create' : 'fix')}
           />
         )}
         {step === 'fix' && (
@@ -567,7 +567,11 @@ function ColumnsStep({
                 ?.focus();
           }}
         >
-          {missing == null ? IW.nextFix(on.problems.length) : IW.missing(missing)}
+          {missing != null
+            ? IW.missing(missing)
+            : on.problems.length === 0
+              ? IW.nextCreate
+              : IW.nextFix(on.problems.length)}
         </button>
       </div>
     </section>
@@ -792,7 +796,7 @@ function CreateStep({
     {
       key: 'open',
       title: IW.summary.open(s.open),
-      line: IW.summary.openLine,
+      line: s.created === 0 ? IW.summary.openLineNone : IW.summary.openLine,
       rows: shown(on.problems, decisions, 'open'),
       filter: 'open' as const,
     },
@@ -832,7 +836,7 @@ function CreateStep({
         {IW.nobodyInvited}
       </p>
       <div className="gi-foot">
-        {s.open > 0 && (
+        {s.open > 0 && s.created > 0 && (
           <button
             type="button"
             className="gs-pill is-secondary gi-pill"

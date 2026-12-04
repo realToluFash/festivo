@@ -96,6 +96,28 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     ).toBe('true');
   });
 
+  it('goes from Columns straight to Create when no row needs a look', async () => {
+    await opened('columnsClean');
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+
+    expect(
+      screen.getByRole('heading', { level: 1, name: 'Check it before anything is created' }),
+    ).toBeDefined();
+    const fix = screen.getByText('Fix rows').closest('li');
+    expect(fix?.className).toContain('is-done');
+    expect(screen.getByRole('button', { name: 'Create 214 guests' })).toBeDefined();
+  });
+
+  it('offers no keep-for-later while nothing is decided to create', async () => {
+    await opened('createNoneDecided');
+
+    expect(screen.queryByRole('button', { name: /keep .* for later/u })).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Create 0 guests · 10 rows still to decide' }),
+    ).toBeDefined();
+    expect(screen.getByText('Decide them first.')).toBeDefined();
+  });
+
   it('creates the decided rows and keeps the rest for later', async () => {
     await opened('createOpen');
     vi.useFakeTimers();

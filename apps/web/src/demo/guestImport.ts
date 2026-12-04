@@ -393,6 +393,20 @@ export function sampleImport(): Import {
   return { file: FILE, rows: SHEETS[0]?.rows ?? 0, fine: 204, problems };
 }
 
+/** A file whose every row is fine: Columns' Next goes straight to Create. */
+export function cleanImport(): Import {
+  const all = sampleImport();
+
+  return { ...all, fine: all.rows, problems: [] };
+}
+
+/** A file whose every row needs a look: nothing is decided, so nothing can be created yet. */
+export function allProblemsImport(): Import {
+  const all = sampleImport();
+
+  return { ...all, rows: all.problems.length, fine: 0 };
+}
+
 /** The rows kept for later, reopened from Import: the four still open when the decided rows were created. */
 export function keptImport(): Import {
   const kept = new Set([31, 63, 78, 118]);
@@ -608,6 +622,7 @@ export const IW = {
     droppedLine: 'Not created. The file is never changed.',
     open: (count: number) => `${rowsOf(count)} still to decide`,
     openLine: 'Decide them first, or keep them for later.',
+    openLineNone: 'Decide them first.',
   },
   nobodyInvited:
     'Nobody is invited by importing. New guests are “No reply · not yet invited”, and nothing is sent until you send their invitations.',
@@ -705,12 +720,14 @@ export const IMPORT_STATES = [
   'refusedEncoding',
   'columns',
   'columnsDone',
+  'columnsClean',
   'fix',
   'fixSome',
   'fixDecided',
   'fixNothing',
   'create',
   'createOpen',
+  'createNoneDecided',
   'createFailed',
   'createPlan',
   'createPlanOther',
@@ -765,6 +782,8 @@ export function importStart(state: ImportState): ImportStart {
       return { ...base, step: 'columns' };
     case 'columnsDone':
       return { ...base, step: 'columns', columns: decidedColumns() };
+    case 'columnsClean':
+      return { ...base, step: 'columns', columns: decidedColumns(), on: cleanImport() };
     case 'fix':
       return { ...base, step: 'fix', columns: decidedColumns() };
     case 'fixSome':
@@ -789,6 +808,8 @@ export function importStart(state: ImportState): ImportStart {
       return { ...base, step: 'create', columns: decidedColumns(), decisions: ALL_DECIDED };
     case 'createOpen':
       return { ...base, step: 'create', columns: decidedColumns(), decisions: SOME_DECIDED };
+    case 'createNoneDecided':
+      return { ...base, step: 'create', columns: decidedColumns(), on: allProblemsImport() };
     case 'createFailed':
       return {
         ...base,
@@ -870,6 +891,7 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
     states: [
       at('columns', 'One column needs you: Next says what’s missing'),
       at('columnsDone', 'Every column decided: Next · fix 10 rows'),
+      at('columnsClean', 'No row needs a look: Next · check and create goes straight to Create'),
     ],
   },
   {
@@ -886,6 +908,7 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
     states: [
       at('create', 'Every row decided'),
       at('createOpen', 'Rows still open: both buttons'),
+      at('createNoneDecided', 'Every row needs a look, none decided: no keep-for-later offer'),
       at('createFailed', 'Nothing was created. Try again.'),
       at('createPlan', 'Over the plan’s people per event, billing.manage (sc-3930)'),
       at('createPlanOther', 'Over the plan’s people per event, anyone else (sc-3930)'),
