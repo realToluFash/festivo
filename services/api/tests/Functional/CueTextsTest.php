@@ -170,8 +170,7 @@ final class CueTextsTest extends ApiTestCase
 
         self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
         self::assertStringContainsString('/c/' . Str\repeat('x', 22), $body);
-        self::assertStringContainsString('Ìrè Events', $body);
-        self::assertStringContainsString('...', $body);
+        self::assertMatchesRegularExpression('/^Ìrè Events and Celebrations Ìrè Events and Celebrations .*\\.\\.\\.: Ọlágúnjú Ọ̀ṣọ́ọ̀sì, F\\.\\.\\. at T\\.\\.\\. is on at about 15:30\\./u', $body);
     }
 
     #[Test]
