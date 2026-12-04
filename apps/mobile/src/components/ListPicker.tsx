@@ -206,7 +206,8 @@ export function ListPicker({
         onShow={risen}
       >
         {Platform.OS === 'android' && <SilentWindowName />}
-        <EscapeAsBack backBeneath={!open} />
+        {/* The hold taken at the tap closes an open menu at a Back the screen hears. */}
+        <EscapeAsBack backBeneath leaving={!open} />
         {/* A full-screen modal takes the app's view out of the window, so the app's insets stop turning with it. */}
         <SafeAreaProvider>
           <Animated.View

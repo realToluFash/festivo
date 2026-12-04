@@ -3752,6 +3752,24 @@ export const MEMBERSHIP_CHANGES = [
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire'];
+
+// The service state a refusal check sets behind the open screen, one statement each.
+export function serviceStatement({ change, event, course = '', table = '' }) {
+  if (!SERVICE_CHANGES.includes(change))
+    throw new Error(`no service change ${change}: ${SERVICE_CHANGES.join(', ')}`);
+  if (!UUID.test(event)) throw new Error(`whose service? /service?event=<id> gave ${event}`);
+  if (change === 'fire' && !(UUID.test(course) && UUID.test(table)))
+    throw new Error(`fire which course at which table? gave ${course} and ${table}`);
+  return {
+    reset: `UPDATE events SET status = 'live' WHERE id = '${event}'; DELETE FROM service_firings WHERE event_id = '${event}'; DELETE FROM service_runs WHERE event_id = '${event}'; UPDATE menu_courses SET suggest_at = 80 WHERE event_id = '${event}'`,
+    draft: `UPDATE events SET status = 'draft' WHERE id = '${event}'`,
+    unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
+    end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
+    fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
+  }[change];
+}
+
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
 export function membershipChanges({ email, member, ownerOf, sql, alone }) {
@@ -4124,6 +4142,30 @@ function screenshotDevice(device, onAndroid, file) {
   run(tools.adb, ['-s', device, 'shell', 'rm', onDevice], { env: tools.env, optional: true });
 }
 
+/** Runs one statement in the QA postgres; returns the error text, or null when it ran. */
+function runServiceSql(statement) {
+  const result = spawnSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-U',
+      'soirely',
+      '-d',
+      'soirely',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      statement,
+    ],
+    { encoding: 'utf8', cwd: qaWorktree() },
+  );
+  return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
+}
+
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
@@ -4141,6 +4183,7 @@ export function startHelper({
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
+  runSql = runServiceSql,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4242,6 +4285,19 @@ export function startHelper({
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
         );
+      }
+      if (url.pathname === '/service') {
+        const statement = serviceStatement({
+          change: url.searchParams.get('change'),
+          event: url.searchParams.get('event') ?? '',
+          course: url.searchParams.get('course') ?? '',
+          table: url.searchParams.get('table') ?? '',
+        });
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        const failure = runSql(statement);
+        if (failure)
+          throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
+        return reply(200, { service: url.searchParams.get('change') });
       }
       if (url.pathname === '/schedule') {
         const event = url.searchParams.get('event') ?? '';
