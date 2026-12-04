@@ -45,6 +45,7 @@ interface Local {
   stopped: boolean;
   kept: boolean;
   cantSend: boolean;
+  sent: boolean;
   said: string;
 }
 
@@ -74,6 +75,7 @@ export function TextMeCard({
     stopped: false,
     kept: false,
     cantSend: false,
+    sent: false,
     said: '',
   }));
   const [busy, setBusy] = useState(false);
@@ -91,11 +93,11 @@ export function TextMeCard({
   const line = textLine(texts.cues, at);
 
   useEffect(() => {
-    const target = focusNext.current;
+    const target = focusNext.current == null ? null : refs[focusNext.current].current;
     if (target == null) return;
 
     focusNext.current = null;
-    refs[target].current?.focus();
+    target.focus();
   });
 
   useEffect(() => {
@@ -145,6 +147,7 @@ export function TextMeCard({
       press: null,
       kept: false,
       cantSend: false,
+      sent: false,
     });
     focusNext.current = 'number';
   }
@@ -182,7 +185,7 @@ export function TextMeCard({
       async () => {
         await api.sendCueTextCode(token, local.typed, local.country, currentLocale());
         set({
-          entering: false,
+          sent: true,
           refusal: null,
           press: null,
           numberLine: null,
@@ -260,7 +263,7 @@ export function TextMeCard({
         </div>
       </>
     );
-  else if (local.entering)
+  else if (local.entering && !(local.sent && texts.code != null))
     body = (
       <>
         {changing ? (
@@ -316,6 +319,8 @@ export function TextMeCard({
                 set({
                   stopped: false,
                   changing: false,
+                  entering: false,
+                  sent: false,
                   said: t('cueTexts.onSaid', { number: texts.code?.number ?? '' }),
                 });
                 focusNext.current = 'change';

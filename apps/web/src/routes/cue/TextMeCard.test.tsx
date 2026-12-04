@@ -122,9 +122,35 @@ describe('Text me before each cue (sc-14611)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
 
     await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(screen.getByRole('textbox', { name: 'Mobile number' })).toBeDefined();
     expect(asked).toContain(
       '/api/cue-links/texts/code {"token":"tok_tunde","number":"0803 123 4567","countryCode":"NG","locale":"en"}',
     );
+  });
+
+  it('moves to the code step once the page has the code, on its field', async () => {
+    answering({ '/api/cue-links/texts/code': () => json(null, 204) });
+    const { rerender } = card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByText('Your code is on its way.');
+
+    rerender(
+      <TextMeCard
+        token="tok_tunde"
+        texts={{ ...OFF, code: CODE }}
+        at={AT}
+        offline={false}
+        onChanged={() => {}}
+      />,
+    );
+
+    const field = screen.getByRole('textbox', { name: 'Code from WhatsApp' });
+    expect(document.activeElement).toBe(field);
+    expect(screen.queryByRole('textbox', { name: 'Mobile number' })).toBeNull();
   });
 
   it.each([
