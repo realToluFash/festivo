@@ -29,7 +29,27 @@ final readonly class CueTextQueue
     ) {
     }
 
-    public function queue(CueText $text, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now): void
+    /** False when another run has already sent it: the text is claimed and its delivery queued in one transaction, so it goes once. */
+    public function queue(CueText $text, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
+    {
+        return $this->connection->transactional(function () use ($text, $number, $item, $name, $startsAt, $now): bool {
+            $claimed = $this->connection->executeStatement(
+                'UPDATE cue_texts SET sent = true, settled_at = :now, hold = NULL WHERE id = :id AND settled_at IS NULL AND hold IS NOT NULL',
+                ['now' => $now, 'id' => $text->getId()->toRfc4122()],
+                ['now' => Types::DATETIME_IMMUTABLE],
+            );
+
+            if (1 !== $claimed) {
+                return false;
+            }
+
+            $this->insert($text, $number, $item, $name, $startsAt, $now);
+
+            return true;
+        });
+    }
+
+    private function insert(CueText $text, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now): void
     {
         $hold = $text->getHold();
         $event = $item->getEvent();
