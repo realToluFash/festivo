@@ -243,6 +243,16 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
     expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath={!open} />');
   });
 
+  it('has its leaving window give up focus, so no Back is handed to it as it is torn down (qa2 #126023)', () => {
+    const module = source(
+      '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+    );
+    expect(module).toContain(
+      'if (backBeneath) window.addFlags(passThrough) else window.clearFlags(passThrough)',
+    );
+    expect(module).toMatch(/passing\.isEnabled = value\s*leaving\(\)/);
+  });
+
   it('gets the Back a window under the picker is given', () => {
     expect(source('SummaryOverlays.tsx')).toMatch(
       /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onClose\(\);/,
