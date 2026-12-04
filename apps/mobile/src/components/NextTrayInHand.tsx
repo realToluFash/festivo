@@ -276,7 +276,7 @@ function Route({
                     phone={phone}
                     readOnly={readOnly}
                     left={left.some((one) => `${one.plateId}.${one.item}` === key)}
-                    waiting={keptOn.has(plate.plate.id)}
+                    waiting={keptOn.has(key)}
                     target={key === firstKey ? firstLeft : null}
                     onStep={onStep}
                   />
