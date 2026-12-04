@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Cue;
 
+use App\Domain\RunOfShow\Cue\Texts\CueTexts;
 use App\Domain\RunOfShow\EventLinks;
 use App\Entity\Event;
 use App\Entity\EventLink;
 use App\Enum\LinkPurpose;
 use App\Http\Exception\ApiException;
+use App\Repository\CueTextNumberRepository;
 use App\Repository\ScheduleItemRepository;
 use Psl\Vec;
 
@@ -20,6 +22,8 @@ final readonly class CueLinks
     public function __construct(
         private EventLinks $eventLinks,
         private ScheduleItemRepository $scheduleItemRepository,
+        private CueTextNumberRepository $cueTextNumberRepository,
+        private CueTexts $cueTexts,
     ) {
     }
 
@@ -40,6 +44,13 @@ final readonly class CueLinks
     {
         if (!isset(OwnerName::namesOn($this->scheduleItemRepository->findOnEvent($event))[$key])) {
             throw ApiException::notFound('access.not_found');
+        }
+
+        // The old link's numbers are erased with its texts (sc-14611): the new link starts with none, and its own count of codes.
+        foreach ($this->cueTextNumberRepository->findOnEvent($event) as $number) {
+            if ($number->getLink()->getKey() === $key) {
+                $this->cueTexts->erase($number);
+            }
         }
 
         $this->eventLinks->replace($event, LinkPurpose::Cues, $key);

@@ -516,10 +516,16 @@ final class NotificationWorker
             }
         }
 
+        // Set aside before it was queued (sc-14611): it goes on that hold whatever the credits do now.
+        $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && \is_string($row['usage_reservation_id'] ?? null)
+            ? Uuid::fromString($row['usage_reservation_id'])
+            : null;
+
         try {
             $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
         } catch (Unreachable $unreachable) {
             $this->giveBackCredits($reservation);
+            $this->giveBackHeldBefore($id, $heldBefore);
 
             if ($unreachable->providerBlocked && !$type->isGuestMessage()) {
                 $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $unreachable->getPrevious() ?? $unreachable);
@@ -545,6 +551,13 @@ final class NotificationWorker
 
         if (null !== $reservation && null !== $use && NotificationChannel::WhatsApp !== $channel) {
             $this->usageMeter->settle($reservation->reservationId, $id, $use);
+        }
+
+        $settledBefore = null !== $heldBefore && NotificationChannel::Sms === $channel ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts) : null;
+
+        if (null !== $heldBefore && null !== $settledBefore) {
+            $this->usageMeter->settle($heldBefore, $id, $settledBefore);
+            $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
         }
 
         // Meta's status settles a WhatsApp hold at the category it billed, and a failed one gives it back, so the delivery carries its hold from the moment it reads Sent (sc-110578).
@@ -595,6 +608,17 @@ final class NotificationWorker
             ['morning' => $morning, 'id' => $id],
             ['morning' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /** A hold made before the delivery was queued, given back with the send that failed for good. */
+    private function giveBackHeldBefore(string $id, ?Uuid $hold): void
+    {
+        if (null === $hold) {
+            return;
+        }
+
+        $this->usageMeter->release($hold);
+        $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
     }
 
     private function giveBackCredits(?Hold $reservation): void
@@ -973,7 +997,7 @@ final class NotificationWorker
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, s.organisation_id, s.audience, s.payload
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, s.organisation_id, s.audience, s.payload
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
                 WHERE d.id = :id

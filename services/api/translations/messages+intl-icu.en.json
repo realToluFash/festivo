@@ -886,5 +886,7 @@
     "billing_status.paid.subject": "{organisation} · Paid. Thank you.",
     "billing_status.update_payment_method": "Update payment method",
     "limits.plan_ask": "Too many requests to the owners. Try again {hour, plural, other {at {time}}}.",
-    "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract"
+    "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract",
+    "cue_texts.text": "{host}: {name}, {title} at {place} is on at about {time}. Your cues: {link}",
+    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}"
 }
