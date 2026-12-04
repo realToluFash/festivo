@@ -5232,6 +5232,47 @@ export class ApiClient {
     );
   }
 
+  /** Send code for Text me (sc-14611): refused with a `reason` (CueTextRefusal), or 429 with Retry-After for the day's cap. */
+  async sendCueTextCode(
+    token: string,
+    number: string,
+    countryCode: string,
+    locale: string,
+  ): Promise<void> {
+    await this.post<undefined>(
+      '/api/cue-links/texts/code',
+      { token, number, countryCode, locale },
+      { anonymous: true },
+    );
+  }
+
+  async resendCueTextCode(token: string): Promise<void> {
+    await this.post<undefined>('/api/cue-links/texts/code/resend', { token }, { anonymous: true });
+  }
+
+  async verifyCueTextCode(token: string, code: string): Promise<void> {
+    await this.post<undefined>('/api/cue-links/texts/verify', { token, code }, { anonymous: true });
+  }
+
+  /** Keep the number texts are on, leaving Change number. */
+  async keepCueTextNumber(token: string): Promise<void> {
+    await this.post<undefined>('/api/cue-links/texts/keep', { token }, { anonymous: true });
+  }
+
+  async stopCueTexts(token: string): Promise<void> {
+    await this.post<undefined>('/api/cue-links/texts/stop', { token }, { anonymous: true });
+  }
+
+  async cueTextsWhatsAppFirst(token: string, countryCode: string): Promise<boolean> {
+    const body = await this.post<{ whatsAppFirst?: unknown }>(
+      '/api/cue-links/texts/channel',
+      { token, countryCode },
+      { anonymous: true },
+    );
+
+    return body.whatsAppFirst === true;
+  }
+
   /** A hub token for the event's bare signal to ask again; refused `not_found` once the link is replaced. */
   async cuePageSubscription(token: string): Promise<RealtimeSubscription> {
     const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(

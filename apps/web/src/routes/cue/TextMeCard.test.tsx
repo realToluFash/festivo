@@ -1,0 +1,286 @@
+import type { CueTexts } from '@soirely/api-client';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import { TextMeCard, TextMePreview } from './TextMeCard.tsx';
+import { textLine } from './textMe.ts';
+
+const AT = '2027-03-06T19:00:00+01:00';
+
+function json(body: unknown, status = 200): Response {
+  return status === 204
+    ? new Response(null, { status })
+    : new Response(JSON.stringify(body), {
+        status,
+        headers: { 'Content-Type': 'application/problem+json' },
+      });
+}
+
+function refused(reason: string, status = 409): Response {
+  return json(
+    { type: 'https://soirely.com/errors/conflict', title: 'Refused', status, reason },
+    status,
+  );
+}
+
+function cue(time: string, title: string, text: CueTexts['cues'][number]['text'] = null) {
+  return { id: `it_${title}`, title, startsAt: `2027-03-06T${time}:00+01:00`, text };
+}
+
+const OFF: CueTexts = {
+  cues: [cue('19:40', 'Welcome'), cue('20:15', 'Toasts')],
+  running: false,
+  country: 'NG',
+  host: 'Ìrè Events',
+  on: null,
+  code: null,
+  refused: null,
+  preview: false,
+};
+
+const CODE: NonNullable<CueTexts['code']> = {
+  number: '+234 •••• 4567',
+  changing: false,
+  channel: 'whatsapp',
+  cooldownSeconds: 0,
+  codeState: 'live',
+  unreachable: false,
+  expiresAt: '2027-03-06T19:15:00+01:00',
+  length: 6,
+};
+
+function answering(answers: Record<string, () => Response>): string[] {
+  const asked: string[] = [];
+
+  vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+    const path = new URL(String(input)).pathname;
+    asked.push(`${path} ${String(init?.body ?? '')}`);
+
+    return (answers[path] ?? (() => json({ whatsAppFirst: true })))();
+  });
+
+  return asked;
+}
+
+function card(texts: CueTexts, { offline = false, onChanged = () => {} } = {}) {
+  return render(
+    <TextMeCard token="tok_tunde" texts={texts} at={AT} offline={offline} onChanged={onChanged} />,
+  );
+}
+
+describe('Text me before each cue (sc-14611)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it('offers texts while a cue is over 10 minutes away, and opens the number on the venue’s country', async () => {
+    answering({});
+    card(OFF);
+
+    expect(screen.getByRole('heading', { name: 'Text me 10 minutes before I’m on' })).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+
+    expect((screen.getByRole('combobox', { name: 'Country' }) as HTMLSelectElement).value).toBe(
+      'NG',
+    );
+    expect(
+      await screen.findByText(
+        /We’ll send the code by WhatsApp, or by text if WhatsApp can’t reach this number\. Your texts come the same way, from Ìrè Events\./,
+      ),
+    ).toBeDefined();
+  });
+
+  it('says how long until the cue, and offers nothing, when every cue is 10 minutes away or less', () => {
+    card({ ...OFF, cues: [cue('19:08', 'Welcome')] });
+
+    expect(screen.getByRole('heading', { name: 'You’re on in about 8 minutes' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Text me' })).toBeNull();
+  });
+
+  it('draws nothing once the owner has no cue left to start', () => {
+    const { container } = card({ ...OFF, cues: [] });
+
+    expect(container.textContent).toBe('');
+  });
+
+  it('refuses a blank number before anything is sent', () => {
+    const asked = answering({});
+    card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(screen.getByText('Enter your mobile number.')).toBeDefined();
+    expect(asked.filter((one) => one.includes('/texts/code '))).toEqual([]);
+  });
+
+  it('sends the code with the token in the body and asks for the page again', async () => {
+    const onChanged = vi.fn();
+    const asked = answering({ '/api/cue-links/texts/code': () => json(null, 204) });
+    card(OFF, { onChanged });
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(asked).toContain(
+      '/api/cue-links/texts/code {"token":"tok_tunde","number":"0803 123 4567","countryCode":"NG","locale":"en"}',
+    );
+  });
+
+  it.each([
+    [
+      'number_stopped',
+      'This number stopped texts from Ìrè Events. Text START to the number they came from to allow them again.',
+    ],
+    ['codes_today', 'Too many codes for this link today.'],
+    ['link_codes_spent', 'Too many codes for this link. Ask Ìrè Events for a new link.'],
+  ])('says why Send code was refused: %s', async (reason, said) => {
+    answering({
+      '/api/cue-links/texts/code': () => refused(reason, reason === 'number_stopped' ? 409 : 429),
+    });
+    card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(await screen.findByText(said)).toBeDefined();
+  });
+
+  it('says nothing changed when Soirely does not answer, keeping what was typed', async () => {
+    answering({ '/api/cue-links/texts/code': () => json({ status: 503 }, 503) });
+    card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(
+      await screen.findByText('Soirely didn’t answer. Nothing changed. Try again.'),
+    ).toBeDefined();
+    expect((screen.getByRole('textbox', { name: 'Mobile number' }) as HTMLInputElement).value).toBe(
+      '0803 123 4567',
+    );
+  });
+
+  it('sends nothing offline and says it needs a connection', () => {
+    const asked = answering({});
+    card(OFF, { offline: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(screen.getByText('This needs a connection. Nothing was sent.')).toBeDefined();
+    expect(asked.filter((one) => one.includes('/texts/code '))).toEqual([]);
+  });
+
+  it('asks for the code from WhatsApp and says when it does not match', async () => {
+    answering({
+      '/api/cue-links/texts/verify': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/verification_code_invalid',
+            title: 'No',
+            status: 422,
+          },
+          422,
+        ),
+    });
+    card({ ...OFF, code: CODE });
+
+    expect(screen.getByText('We sent a code by WhatsApp to +234 •••• 4567.')).toBeDefined();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Code from WhatsApp' }), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on texts' }));
+
+    expect(
+      await screen.findByText('That code does not match. Check the newest message and try again.'),
+    ).toBeDefined();
+  });
+
+  it('opens an expired code on its banner, with Send a new code', () => {
+    card({ ...OFF, code: { ...CODE, codeState: 'expired' } });
+
+    expect(
+      screen.getByText(
+        'That code has expired. Send a new one and use the code in the newest message.',
+      ),
+    ).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDefined();
+  });
+
+  it('says a number neither channel reached, with Change it', () => {
+    card({ ...OFF, code: { ...CODE, unreachable: true } });
+
+    expect(screen.getByText('We couldn’t reach +234 •••• 4567. Check the number.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    expect(screen.getByRole('textbox', { name: 'Mobile number' })).toBeDefined();
+  });
+
+  it('shows texts on, naming the cues with no text, and stops them', async () => {
+    const asked = answering({ '/api/cue-links/texts/stop': () => json(null, 204) });
+    card({
+      ...OFF,
+      cues: [
+        cue('19:05', 'Welcome', 'none'),
+        cue('20:15', 'Toasts', 'uncovered'),
+        cue('21:00', 'Dance', 'held'),
+      ],
+      on: { number: '+234 •••• 4567', channel: 'whatsapp' },
+    });
+
+    expect(screen.getByRole('heading', { name: 'Texts on' })).toBeDefined();
+    expect(
+      screen.getByText('We’ll text +234 •••• 4567 about 10 minutes before each cue.'),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Welcome is in about 5 minutes, so there’s no text for it.'),
+    ).toBeDefined();
+    expect(screen.getByText('There’s no text for Toasts: the credits have run out.')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop texts' }));
+
+    await waitFor(() => expect(asked).toContain('/api/cue-links/texts/stop {"token":"tok_tunde"}'));
+  });
+
+  it('keeps the number on when the texts cannot move to the new one', async () => {
+    answering({ '/api/cue-links/texts/verify': () => refused('cannot_move') });
+    card({
+      ...OFF,
+      on: { number: '+234 •••• 4567', channel: 'whatsapp' },
+      code: { ...CODE, number: '+234 •••• 0677', changing: true },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Code from WhatsApp' }), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Use this number' }));
+
+    expect(
+      await screen.findAllByText(
+        'Your texts can’t move to this number. They stay on +234 •••• 4567.',
+      ),
+    ).not.toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Keep +234 •••• 4567' })).toBeDefined();
+  });
+
+  it('says texts can’t be sent tonight when a code’s text could not be covered', () => {
+    card({ ...OFF, refused: 'credits' });
+
+    expect(screen.getByText('Texts can’t be sent tonight. Keep this screen open.')).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Text me' })).toBeNull();
+  });
+
+  it('draws Text me that does nothing in Preview as, and says so', () => {
+    render(<TextMePreview line={textLine(OFF.cues, AT)} />);
+
+    expect(screen.getByRole('button', { name: 'Text me' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+    expect(screen.getByText('Preview: this button does nothing here.')).toBeDefined();
+  });
+});
