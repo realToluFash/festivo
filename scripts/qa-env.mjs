@@ -4142,9 +4142,6 @@ function screenshotDevice(device, onAndroid, file) {
   run(tools.adb, ['-s', device, 'shell', 'rm', onDevice], { env: tools.env, optional: true });
 }
 
-// Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
-// failed while it held the API leaves it held, its last move perhaps still running, so whatever
-// uses the API next queues an 'up' behind it.
 /** Runs one statement in the QA postgres; returns the error text, or null when it ran. */
 function runServiceSql(statement) {
   const result = spawnSync(
@@ -4169,6 +4166,9 @@ function runServiceSql(statement) {
   return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
 }
 
+// Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
+// failed while it held the API leaves it held, its last move perhaps still running, so whatever
+// uses the API next queues an 'up' behind it.
 export function startHelper({
   email,
   secret,
