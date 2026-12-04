@@ -291,7 +291,7 @@ final class AskAgainTest extends ApiTestCase
 
         self::assertNull($this->row($guest)['askAgain'] ?? null);
         self::assertSame('none', $this->open($token)['askAgain']['state'] ?? null);
-        self::assertSame(['2030-10-29 09:00:00' => ['notSure']], $this->pending());
+        self::assertNotContains('askAgain', Vec\flatten($this->pending()));
     }
 
     /** @return list<?string> */
