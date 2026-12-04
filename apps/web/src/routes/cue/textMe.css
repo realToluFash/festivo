@@ -157,3 +157,30 @@
   flex-direction: column;
   gap: var(--space4xl);
 }
+
+.tm-resend {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceHair);
+}
+
+.tm-card .tm-resend-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--spaceXs);
+  align-items: baseline;
+  color: var(--colorInkSecondary);
+}
+
+.tm-card .tm-resend-note {
+  color: var(--colorInkSecondary);
+}
+
+/* While it counts down it is words, not a link. */
+.tm-resend .tm-link[aria-disabled='true'] {
+  font-weight: 500;
+  color: var(--colorInkSecondary);
+  text-decoration: none;
+  cursor: default;
+}

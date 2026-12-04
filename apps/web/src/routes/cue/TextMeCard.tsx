@@ -627,6 +627,7 @@ function CodeStep({
   );
   const whatsApp = code.channel === 'whatsapp';
   const dead = status.kind === 'expired' || status.kind === 'exhausted' ? status.kind : null;
+  const waited = resending.status !== '';
   const wrong =
     status.kind === 'wrong'
       ? t('cueTexts.wrong')
@@ -730,23 +731,42 @@ function CodeStep({
           {pressLine}
         </form>
       )}
-      <div className="tm-acts">
-        <button
-          className={
-            dead != null ? 'button button-primary tm-button tm-primary' : 'link-button tm-link'
-          }
-          type="button"
-          aria-describedby={pressLine == null ? undefined : 'tm-press'}
-          {...resending.button}
-          onClick={resend}
-        >
-          {resending.label}
-        </button>
-        {dead != null && pressLine}
-        <p className="tm-said" role="status">
-          {resending.status}
-        </p>
-      </div>
+      {dead != null ? (
+        <div className="tm-acts">
+          <button
+            className="button button-primary tm-button tm-primary"
+            type="button"
+            aria-describedby={pressLine == null ? undefined : 'tm-press'}
+            {...(waited ? resending.button : {})}
+            onClick={resend}
+          >
+            {waited ? resending.label : t('verifyPhone.resend')}
+          </button>
+          {pressLine}
+          <p className="tm-said" role="status">
+            {resending.status}
+          </p>
+        </div>
+      ) : (
+        <div className="tm-resend">
+          <p className="tm-resend-line">
+            <span>{t('onboarding.noCode')}</span>
+            <button
+              className="link-button tm-link"
+              type="button"
+              aria-describedby={pressLine == null ? undefined : 'tm-press'}
+              {...resending.button}
+              onClick={resend}
+            >
+              {resending.label}
+            </button>
+          </p>
+          <p className="tm-resend-note">{t('verifyPhone.resendNote')}</p>
+          <p className="tm-said" role="status">
+            {resending.status}
+          </p>
+        </div>
+      )}
       <p className="tm-text tm-wrong-number">
         <span>{t('verifyPhone.wrongNumber')}</span>
         <button className="link-button tm-link" type="button" onClick={onChange}>
