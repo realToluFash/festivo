@@ -291,7 +291,7 @@ final class AskAgainTest extends ApiTestCase
 
         self::assertNull($this->row($guest)['askAgain'] ?? null);
         self::assertSame('none', $this->open($token)['askAgain']['state'] ?? null);
-        self::assertArrayNotHasKey('2030-10-29 09:00:00', $this->pending());
+        self::assertSame(['2030-10-29 09:00:00' => ['notSure']], $this->pending());
     }
 
     /** @return list<?string> */
