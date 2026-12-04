@@ -39,17 +39,29 @@ describe('readText: each encoding', () => {
     });
   });
 
-  it('refuses text in an encoding it can’t read, such as Windows-1252, asking for CSV UTF-8', () => {
-    expect(
-      readText(
-        'Guests.csv',
-        new Uint8Array([0x4e, 0x61, 0x6d, 0x65, 0x0a, 0x54, 0x6f, 0x6d, 0xe1, 0x73]),
+  it('reads Windows-1252, as Excel on Windows saves CSV (Comma delimited)', () => {
+    const bytes = new Uint8Array(
+      [...'Name,Email\r\nTomás,tomas@mail.com\r\nZoë,zoe@mail.com\r\n'].map((char) =>
+        char.charCodeAt(0),
       ),
-    ).toEqual({
+    );
+
+    expect(rowsOf('Guests.csv', bytes)?.rows).toEqual([
+      { row: 2, cells: ['Tomás', 'tomas@mail.com'] },
+      { row: 3, cells: ['Zoë', 'zoe@mail.com'] },
+    ]);
+    expect(decodeText(new Uint8Array([0x54, 0x6f, 0x6d, 0xe1, 0x73]))).toBe('Tomás');
+    expect(decodeText(new Uint8Array([0x80, 0x93, 0x94]))).toBe('€“”');
+  });
+
+  it.each([
+    ['a byte Windows-1252 leaves undefined', [0x4e, 0x61, 0x6d, 0x65, 0x0a, 0xe1, 0x81]],
+    ['control characters', [0x4e, 0x61, 0x6d, 0x65, 0x0a, 0xe1, 0x01, 0x02]],
+  ])('refuses text that is neither UTF-8 nor Windows-1252: %s', (_, bytes) => {
+    expect(readText('Guests.csv', new Uint8Array(bytes))).toEqual({
       kind: 'refused',
       why: 'encoding',
     });
-    expect(decodeText(new Uint8Array([0xe1]))).toBeNull();
   });
 
   it('refuses a file that is not text as unreadable', () => {

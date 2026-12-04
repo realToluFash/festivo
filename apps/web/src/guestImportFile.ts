@@ -26,8 +26,24 @@ export function decodeText(bytes: Uint8Array): string | null {
 
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch {
-    return null;
+    return windows1252(bytes);
   }
+}
+
+const UNDEFINED_IN_1252 = [0x81, 0x8d, 0x8f, 0x90, 0x9d];
+
+/** What Excel on Windows writes for "CSV (Comma delimited)". */
+function windows1252(bytes: Uint8Array): string | null {
+  if (bytes.some((byte) => UNDEFINED_IN_1252.includes(byte))) return null;
+  const text = new TextDecoder('windows-1252').decode(bytes);
+
+  const control = [...text].some((char) => {
+    const code = char.charCodeAt(0);
+
+    return (code < 0x20 && !'\t\n\r'.includes(char)) || code === 0x7f;
+  });
+
+  return control ? null : text;
 }
 
 function delimiterOf(text: string, extension: string): string {
