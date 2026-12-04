@@ -148,6 +148,7 @@ export const TRAY_STATES = [
   'route',
   'notOn',
   'checkLeft',
+  'narrow',
   'checked',
   'atTable',
   'sendBack',
@@ -178,6 +179,10 @@ export const TRAY_STATE_WHAT: Readonly<Record<TrayStateName, readonly [string, s
   checkLeft: [
     'Check the tray, something left',
     'Pressed with Ada Obi’s Chicken Not on and Hauwa Sani’s Beef unmarked: each marked, focus on the first',
+  ],
+  narrow: [
+    '320 dp, every word whole',
+    'Long names after Check the tray, one mark kept offline: where a word would break, On / Not on goes under the name',
   ],
   checked: ['Check the tray passes', 'Every item On or Bring after: Take to the table is drawn'],
   atTable: ['At the table', 'Each plate by seat with a tick by name, All served and its line'],
@@ -360,6 +365,13 @@ export function seed(name: TrayStateName): NextState {
       t = setMark(t, 'ao', 'Chicken', 'notOn');
       t = setMark(t, 'hs', 'Jollof rice', 'on');
       return { ...check(t), undo: null };
+    }
+    case 'narrow': {
+      let t = markAll(startTray(s), ['ao'], 'on');
+      t = setMark(t, 'ao', 'Chicken', 'notOn');
+      t = setMark(t, 'hs', 'Jollof rice', 'on');
+      t = mark(goOffline(check(t)), 'ao', 'Chicken', 'on');
+      return { ...t, undo: null, say: '' };
     }
     case 'checked': {
       let t = markAll(startTray(s), ['ka.owed', 'hs'], 'on');

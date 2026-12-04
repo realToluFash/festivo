@@ -3023,6 +3023,17 @@
       "other": "Autre allergie"
     },
     "otherAllergyOf": "Autre allergie · {{what}}",
+    "dietMeal": {
+      "vegetarian": "Repas végétarien",
+      "vegan": "Repas végan",
+      "pescatarian": "Repas pescétarien",
+      "halal": "Repas halal",
+      "kosher": "Repas casher",
+      "no_pork": "Sans porc",
+      "no_beef": "Sans bœuf",
+      "no_alcohol": "Sans alcool",
+      "other": "Autre régime"
+    },
     "dietName": {
       "vegetarian": "Végétarien",
       "vegan": "Végan",

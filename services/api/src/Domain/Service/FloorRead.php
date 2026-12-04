@@ -55,6 +55,7 @@ final readonly class FloorRead
             ),
             'floorLead' => $lead?->getFullName(),
             'you' => $user->getId()->toRfc4122(),
+            'yourName' => $this->rosterNames->of($event)($user),
             'leadsFloor' => null !== $lead && $this->rosterNames->isTheirs($event, $user)($lead),
             'platesPerTrip' => $this->serviceSteps->platesPerTrip($event, $user),
             'requests' => $this->guestRequests->of($event, $grants, $user),

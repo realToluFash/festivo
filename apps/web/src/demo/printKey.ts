@@ -13,6 +13,7 @@ import {
   grown,
   hits,
   labelsOf,
+  overrun,
   printLayout,
   rightOf,
   segmentsOf,
@@ -555,6 +556,19 @@ export interface SheetLayout {
   chips: Chip[];
   refs: Ref[] | null;
   key: Key | null;
+}
+
+/** sc-111738's bullet 6: a keyed sheet is not made when its key does not fit, a reference finds no place, or a feature's name finds no place beside its feature, in a side margin or in either band ('Decided, 3 Dec (a feature's name with no place)'); a sheet that is not keyed is never refused. */
+export function refused(layout: SheetLayout): boolean {
+  if (layout.key == null || layout.refs == null) return false;
+  const { fit } = layout;
+
+  return (
+    !layout.key.fits ||
+    layout.refs.some((ref) => !ref.fits) ||
+    layout.chips.some((chip) => !chip.fits) ||
+    overrun(layout.chips, fit) > 0
+  );
 }
 
 /** sc-5032's sheet when every name and count sits clear; else every table, row and seat carries its reference (a plan whose references cannot all find a line drops into the height it leaves free, so its top row's can print above it) and the key sits beside the plan, at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference on its own top; else the one that gives the most references their lines, then leaves the most on their tops. */
