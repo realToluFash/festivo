@@ -98,10 +98,29 @@ describe('Text me before each cue (sc-14611)', () => {
     expect(screen.queryByRole('button', { name: 'Text me' })).toBeNull();
   });
 
-  it('draws nothing once the owner has no cue left to start', () => {
-    const { container } = card({ ...OFF, cues: [] });
+  it('rounds the minutes up to a whole one, and never says under 1', () => {
+    const startingAt = (time: string) => ({
+      ...OFF,
+      cues: [{ ...cue('19:08', 'Welcome'), startsAt: `2027-03-06T${time}+01:00` }],
+    });
+    const heading = (time: string) => {
+      const { unmount } = card(startingAt(time));
+      const text = screen.getByRole('heading').textContent;
+      unmount();
+      return text;
+    };
 
+    expect(heading('19:07:10')).toBe('You’re on in about 8 minutes');
+    expect(heading('19:00:20')).toBe('You’re on in about 1 minute');
+    expect(heading('18:59:40')).toBe('You’re on in about 1 minute');
+  });
+
+  it('draws nothing once the owner has no cue left to start, their last one running included', () => {
+    const { container, unmount } = card({ ...OFF, cues: [] });
     expect(container.textContent).toBe('');
+    unmount();
+
+    expect(card({ ...OFF, cues: [], running: true }).container.textContent).toBe('');
   });
 
   it('refuses a blank number before anything is sent', () => {
