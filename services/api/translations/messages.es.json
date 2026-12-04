@@ -677,10 +677,10 @@
     "validation.contract_purchase_order_long": "Acorte el número de orden de compra a 100 caracteres o menos.",
     "validation.contract_contact_none": "Introduzca al menos un contacto de facturación.",
     "validation.contract_reason_blank": "Introduzca el motivo del cambio. Consta en el registro de auditoría.",
-    "cue_texts.number_stopped": "This number stopped texts from this organiser. Text START to get them again.",
-    "cue_texts.codes_today": "Too many codes for this link today.",
-    "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
-    "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
-    "cue_texts.cannot_move": "Your texts cannot move to this number.",
-    "cue_texts.too_close": "Your next cue is too close for a text."
+    "cue_texts.number_stopped": "Este número dio de baja los mensajes de esta organización. Envíe START para volver a recibirlos.",
+    "cue_texts.codes_today": "Demasiados códigos hoy para este enlace.",
+    "cue_texts.link_codes_spent": "Demasiados códigos para este enlace. Pida uno nuevo a la organización.",
+    "cue_texts.no_credits": "Hoy no se pueden enviar avisos. Mantenga abierta esta pantalla.",
+    "cue_texts.cannot_move": "Sus avisos no pueden pasar a este número.",
+    "cue_texts.too_close": "Su próxima indicación está demasiado cerca para un aviso."
 }

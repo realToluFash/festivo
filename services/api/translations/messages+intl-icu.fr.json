@@ -895,6 +895,6 @@
     "billing_status.update_payment_method": "Mettre à jour le moyen de paiement",
     "limits.plan_ask": "Trop de demandes aux propriétaires. Réessayez {hour, plural, other {à {time}}}.",
     "audit.what.organisation.contract_set_up": "A mis en place le contrat Enterprise de l’organisation {target}",
-    "cue_texts.text": "{host}: {name}, {title} at {place} is on at about {time}. Your cues: {link}",
-    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}"
+    "cue_texts.text": "{host} : {name}, à vous vers {time} : {title} ({place}). Voir : {link}",
+    "cue_texts.text_no_place": "{host} : {name}, à vous vers {time} : {title}. Voir : {link}"
 }
