@@ -584,6 +584,8 @@ final class NotificationWorker
 
         if (null !== $heldBefore && null !== $settledBefore) {
             $this->usageMeter->settle($heldBefore, $id, $settledBefore);
+            // Set aside at the most a text can take: what it did not take goes back now.
+            $this->usageMeter->release($heldBefore);
             $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
         }
 
