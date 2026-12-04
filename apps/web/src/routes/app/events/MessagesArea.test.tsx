@@ -2124,6 +2124,9 @@ describe('Messages by SMS (sc-3946)', () => {
     expect((await screen.findByText('Held Hana')).closest('li')?.textContent).toContain(
       'SMS · Held: waiting for credits',
     );
+    expect(
+      screen.getByText('Held Hana').closest('li')?.querySelector('.mg-mark.is-held svg'),
+    ).not.toBeNull();
     expect(screen.getByText('Late Leo').closest('li')?.textContent).toContain(
       'SMS · Not sent: too late',
     );

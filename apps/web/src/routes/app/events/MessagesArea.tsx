@@ -3472,6 +3472,12 @@ function DeliveryMark({ kind }: { kind: Mark }) {
         <Glyph name="slash" size={14} weight={2.2} />
       </span>
     );
+  if (kind === 'held')
+    return (
+      <span className="mg-mark is-held" aria-hidden="true">
+        <Glyph name="clock" size={14} weight={2.4} />
+      </span>
+    );
 
   return <span className={`mg-mark is-${kind}`} aria-hidden="true" />;
 }
