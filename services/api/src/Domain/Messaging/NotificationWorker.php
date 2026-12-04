@@ -326,7 +326,7 @@ final class NotificationWorker
             $parameters['notSent' . $row] = $notSent?->value;
             $parameters['address' . $row] = $planned?->address;
             $parameters['next' . $row] = null === $notSent ? $planned?->notBefore ?? $dueAt : $dueAt;
-            $parameters['sendBy' . $row] = $rowSendBy;
+            $parameters['sendBy' . $row] = $rowSendBy?->setTimezone(new DateTimeZone('UTC'));
             $parameters['finished' . $row] = null === $notSent ? null : $now;
             $types['next' . $row] = Types::DATETIME_IMMUTABLE;
             $types['sendBy' . $row] = Types::DATETIME_IMMUTABLE;

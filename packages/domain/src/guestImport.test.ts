@@ -166,6 +166,8 @@ describe('analyse: each problem in the AC’s table', () => {
     expect(problem?.kind).toBe('longName');
     expect(problem?.detail.count).toBe(230);
     expect(problem?.fixes[0]?.patch?.fullName).toHaveLength(200);
+    expect(problem?.name).toBe(`${'x'.repeat(36)}…`);
+    expect(problem?.inFile).toBe(`${'x'.repeat(36)}…`);
   });
 
   it('a likely email typo: the suggestion, as typed, or empty', () => {
@@ -249,15 +251,25 @@ describe('analyse: each problem in the AC’s table', () => {
       row: 3,
       kind: 'twice',
       detail: { first: 2, same: 'email' },
+      inFile: 'ADA@mail.com',
     });
   });
 
   it('already on the list: skip, or update their details', () => {
-    const [problem] = analysed(['Emeka Obi', '', '+44 7700 900789', '', '', '', '']).problems;
+    const [problem] = analysed([
+      'Emeka Obi',
+      '',
+      '+44 7700 900789',
+      'Friends',
+      '',
+      'Vegetarian',
+      '',
+    ]).problems;
 
     expect(problem).toMatchObject({
       kind: 'onList',
-      detail: { listed: 'Emeka Obi', same: 'mobile' },
+      detail: { listed: 'Emeka Obi', same: 'mobile', group: 'Friends', typed: 'Vegetarian' },
+      inFile: '+44 7700 900789',
     });
     expect(problem?.fixes.map((fix) => fix.key)).toEqual(['skip', 'update']);
   });

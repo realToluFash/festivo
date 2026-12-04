@@ -316,9 +316,9 @@ export function chipBox(x: number, y: number, w: number, h: number): Box {
   return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
 }
 
-/** Whether the chip sits wholly on its feature, 2 pt in from the edge, whatever the feature's turn. */
+/** Whether the chip sits wholly inside its feature's 1.2 pt edge, 0.6 pt in from the outline, whatever the feature's turn. */
 function holds(feature: Feature, box: Box, fit: Fit): boolean {
-  const pad = 0.5 / fit.s;
+  const pad = 0.6 / fit.s;
   const points: Point[] = [
     [box.x0, box.y0],
     [box.x1, box.y0],
