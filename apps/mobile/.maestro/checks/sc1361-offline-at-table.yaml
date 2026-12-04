@@ -24,10 +24,6 @@ appId: host.exp.Exponent
     timeout: 30000
 - tapOn:
     id: 'next.tick.${FLAGGED}'
-- extendedWaitUntil:
-    visible:
-      text: 'Needs a connection: check.*'
-    timeout: 10000
 - scrollUntilVisible:
     element:
       text: 'Needs a connection: check.*'
