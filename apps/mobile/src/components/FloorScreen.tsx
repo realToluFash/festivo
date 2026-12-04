@@ -786,13 +786,13 @@ export function WordLine({ shape, said, size }: { shape: Shape; said: string; si
 
 export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
   const { t } = useTranslation();
-  const words = flagWords(t, guest.flags);
+  const words = flagWords(t, guest.flags, 'meal');
 
   return (
     <>
       {words.map((word) => (
         <View key={word} style={styles.flag}>
-          <Glyph name="alert" size={13} ink={tokens.colorBrokenText} />
+          <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
           <Text size={14} weight="semibold" style={styles.flagText}>
             {word}
           </Text>
@@ -911,7 +911,7 @@ function Row({
           </Text>
           {table.flagged.length > 0 && (
             <View style={styles.flag}>
-              <Glyph name="alert" size={13} ink={tokens.colorBrokenText} />
+              <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
               <Text size={14} weight="semibold" style={styles.flagText}>
                 {t('service.floor.flagged', { count: table.flagged.length })}
               </Text>
@@ -949,7 +949,7 @@ export function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape
   return { shape: 'dashed', said: t(`service.noOrder.${guest.noOrder}`) };
 }
 
-/** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
+/** Keeps its room, the tallest line it has shown, with no step offered, so its coming and going moves nothing below the strip (sc-102799, sc-1361). */
 export function UndoLine({
   undo,
   kept,
@@ -962,19 +962,44 @@ export function UndoLine({
   onUndo: () => void;
 }) {
   const { t } = useTranslation();
+  const [room, setRoom] = useState(0);
+  const roomHeld = { minHeight: room };
   if (undo == null) {
     return (
       <View
-        style={styles.undo}
+        style={[styles.undo, styles.undoHeld, roomHeld]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
         testID="floor.undo.slot"
-      />
+      >
+        <View style={styles.grow}>
+          <Text size={15} weight="semibold" accessible={false}>
+            {' '}
+          </Text>
+          <Text size={13} weight="medium" accessible={false}>
+            {' '}
+          </Text>
+        </View>
+        <View style={[styles.undoButton, phone && styles.phoneHit]}>
+          <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
+          <Text size={15} weight="semibold" accessible={false}>
+            {t('service.floor.undo')}
+          </Text>
+        </View>
+      </View>
     );
   }
 
   return (
-    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
+    <View
+      style={[styles.undo, styles.undoShown, roomHeld]}
+      onLayout={({ nativeEvent }) => {
+        const tall = Math.ceil(nativeEvent.layout.height);
+        if (tall > room) setRoom(tall);
+      }}
+      testID="floor.undo"
+    >
       <View style={styles.grow}>
         <Text size={15} weight="semibold">
           {undo.line}
@@ -1601,6 +1626,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
   },
   undoShown: { backgroundColor: tokens.colorInset },
+  undoHeld: { opacity: 0 },
   undoButton: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

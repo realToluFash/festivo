@@ -773,7 +773,7 @@ function trayReading(
     .map((plate) =>
       t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
-        flags: flagWords(t, plate.flags).join(', '),
+        flags: flagWords(t, plate.flags, 'name').join(', '),
       }),
     );
   const plates = faced.map((plate) =>
@@ -861,7 +861,9 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                         </View>
                       ))
                     )}
-                    {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.flagged && (
+                      <FlagLine flags={flagWords(t, plate.flags, 'name')} size={z.line} />
+                    )}
                     {plate.markThis && (
                       <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
                         <Text size={z.line} weight="bold" style={styles.grow}>
