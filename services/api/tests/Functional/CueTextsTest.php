@@ -404,6 +404,9 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame('credits', $texts['refused']);
         self::assertNull($texts['code']);
         self::assertSame(0, $this->numbers());
+
+        $this->setCredits(100000);
+        self::assertNull($this->texts($token)['refused'], 'a top-up offers Text me again');
     }
 
     #[Test]
