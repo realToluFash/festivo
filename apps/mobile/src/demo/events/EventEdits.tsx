@@ -18,6 +18,7 @@ import {
 import i18next from 'i18next';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
+import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SearchField } from '../../components/EventsSearch.tsx';
 import {
@@ -241,7 +242,7 @@ function DatesEdit(edit: EditProps) {
       ? endMovedLine(draftOf(event, saved), draftOf(event, CHANGED), locale, t)
       : null,
   );
-  const [zonesOpen, setZonesOpen] = useState(false);
+  const [zonesOpen, setZonesOpen] = useState(start === 'datesZone');
   const [elsewhere, setElsewhere] = useState(
     start === 'changedElsewhere' || start === 'showLatest',
   );
@@ -361,13 +362,24 @@ function DatesEdit(edit: EditProps) {
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
         moved={moved}
-        zones={ZONES}
+        zones={[]}
         zonesOpen={zonesOpen}
         onZonesOpen={setZonesOpen}
         onZone={setZone}
         onPickStart={pickStart}
         onPickEnd={pickEnd}
       />
+      {zonesOpen && (
+        <ZoneChoices
+          zones={ZONES}
+          value={zone}
+          testID="event.edit.dates.zone"
+          onPick={(one) => {
+            setZone(one);
+            setZonesOpen(false);
+          }}
+        />
+      )}
     </Shell>
   );
 }

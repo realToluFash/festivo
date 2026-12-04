@@ -8,6 +8,7 @@ import type { LeadsCheckStart } from './leadsCheck.ts';
 import { ASKING, type HandoverStart } from './MembersSample.ts';
 import { DETAILS_WORDS, DOMAIN_WORDS } from './OrganisationWords.ts';
 import { MEMBERS } from './sample.ts';
+import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
 
 /** The starting states a link can open: /demo/settings/organisation?state=delete. */
 export const ORGANISATION_STATES = [
@@ -39,6 +40,19 @@ export const ORGANISATION_STATES = [
   'transferGoogle',
   'transferApple',
   'transferGoogleCode',
+  'zone',
+  'zoneCity',
+  'zoneCountry',
+  'zoneCountryPt',
+  'zoneOffset',
+  'zoneFormer',
+  'zoneFormerPt',
+  'zoneUtc',
+  'zoneNone',
+  'zoneOffsetNone',
+  'zoneHeld',
+  'zoneFr',
+  'zonePt',
 ] as const;
 
 export type OrganisationState = (typeof ORGANISATION_STATES)[number];
@@ -47,8 +61,34 @@ export function organisationStateOf(name: string | undefined): OrganisationState
   return ORGANISATION_STATES.find((state) => state === name) ?? null;
 }
 
+/** The time zone list's states (sc-125903): what its search holds, and the reader's language. */
+export const ZONE_STATES: Partial<
+  Record<OrganisationState, { typed: string; language: ZoneLanguage }>
+> = {
+  zone: { typed: '', language: 'en' },
+  zoneCity: { typed: 'New York', language: 'en' },
+  zoneCountry: { typed: 'Iran', language: 'en' },
+  zoneCountryPt: { typed: 'Irão', language: 'pt' },
+  zoneOffset: { typed: '+5', language: 'en' },
+  zoneFormer: { typed: 'Calcutta', language: 'en' },
+  zoneFormerPt: { typed: 'Calcutta', language: 'pt' },
+  zoneUtc: { typed: 'UTC', language: 'en' },
+  zoneNone: { typed: 'Atlantis', language: 'en' },
+  zoneOffsetNone: { typed: '+13:15', language: 'en' },
+  zoneHeld: { typed: '', language: 'en' },
+  zoneFr: { typed: '+5', language: 'fr' },
+  zonePt: { typed: 'Terr', language: 'pt' },
+};
+
+/** A zone held in the spelling a venue gave it, which the list does not carry. */
+export const HELD_SPELLING = 'Asia/Calcutta';
+
 export interface OrganisationStart {
   role: string;
+  /** The time zone list open over the details, with this in its search (sc-125903). */
+  zone: { typed: string; language: ZoneLanguage } | null;
+  /** The zone the organisation holds, when not the sample's. */
+  timezone: string | null;
   said: CardSaid | null;
   screen: 'details' | 'addDomain' | 'transfer' | 'delete' | null;
   picking: Picked | null;
@@ -114,6 +154,8 @@ function leavingStart(state: OrganisationState): HandoverStart {
 export const TRANSFERRED_TO = 'Priya Shah';
 
 const AT_REST: Omit<OrganisationStart, 'role'> = {
+  zone: null,
+  timezone: null,
   said: null,
   screen: null,
   picking: null,
@@ -152,6 +194,14 @@ export function organisationStart(
           leaveCheck: CHECKS[state] ?? null,
         };
   if (role !== 'Owner' || state == null) return page;
+  const zone = ZONE_STATES[state];
+  if (zone != null)
+    return {
+      ...page,
+      screen: 'details',
+      zone,
+      timezone: state === 'zoneHeld' ? HELD_SPELLING : null,
+    };
 
   switch (state) {
     case 'edit':
@@ -204,6 +254,8 @@ export function organisationStart(
       return { ...page, screen: 'delete', deleteMistyped: true };
     case 'domainBoth':
       return { ...page, proved: [YOUR_DOMAIN] };
+    default:
+      return page;
   }
 }
 

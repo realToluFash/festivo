@@ -1,4 +1,9 @@
-import { formattingLocale, type OrganisationDetails, organisationChanges } from '@soirely/domain';
+import {
+  formattingLocale,
+  type OrganisationDetails,
+  organisationChanges,
+  withCurrent,
+} from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -39,9 +44,11 @@ import { HandoverAsk } from './MembersHandover.tsx';
 import { HANDOVER_WORDS } from './MembersHandoverWords.ts';
 import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
 import type { LeadsCheck } from './leadsCheck.ts';
-import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
+import { Ask, FocusedScreen, RowList, SectionHead } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
+import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 
 /** The board's mismatch: Delete pressed with a lowercase e. */
 const MISTYPED = 'Ire events';
@@ -70,15 +77,30 @@ export function OrganisationSection() {
 const ORGANISATION = { id: 'org_ire', name: SAMPLE.organisation };
 
 function OrganisationPage({ start, manages }: { start: OrganisationStart; manages: boolean }) {
+  const { t } = useTranslation();
   const shell = useShell();
   const { looking } = shell;
   const pane = shell.layout === 'landscape';
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const calls = useMemo(() => sampleCalls(start, locale), [start, locale]);
-  const [details, setDetails] = useState<OrganisationDetails>(
-    start.currencyBlank ? { ...SAMPLE_DETAILS, currency: '' } : SAMPLE_DETAILS,
+  const [details, setDetails] = useState<OrganisationDetails>({
+    ...SAMPLE_DETAILS,
+    ...(start.currencyBlank && { currency: '' }),
+    ...(start.timezone != null && { timezone: start.timezone }),
+  });
+  const offered = useOrganisationChoices(SAMPLE_DETAILS);
+  const [zoneList, setZoneList] = useState(start.zone);
+  const [zoneChosen, setZoneChosen] = useState(details.timezone);
+  const choices = useMemo(
+    () => ({
+      ...offered,
+      timezone: withCurrent(
+        ZONE_LISTS.en.map((zone) => zone.id),
+        details.timezone,
+      ).map((code) => ({ code, name: heldZoneName(code, ZONE_LISTS.en) })),
+    }),
+    [offered, details.timezone],
   );
-  const choices = useOrganisationChoices(SAMPLE_DETAILS);
   const [said, setSaid] = useState<CardSaid | null>(start.said);
   const [role, setRole] = useState(start.role);
   const [editing, setEditing] = useState(start.screen === 'details');
@@ -283,10 +305,34 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           testID="organisation.leave"
         />
       )}
-      {manages && (
+      {manages && zoneList != null && (
+        <FocusedScreen
+          open={editing}
+          title={t('orgGeneral.timezone')}
+          back={t('orgGeneral.editTitle')}
+          verb={null}
+          onCancel={() => setZoneList(null)}
+          cancelTestID="organisation.zone.back"
+          opener={cardStep}
+          fills
+        >
+          <ZoneSearchList
+            value={zoneChosen}
+            search={t('orgGeneral.searchTimezone')}
+            language={zoneList.language}
+            startTyped={zoneList.typed}
+            testID="organisation.zone"
+            onChoose={(zone) => {
+              setZoneChosen(zone);
+              setZoneList(null);
+            }}
+          />
+        </FocusedScreen>
+      )}
+      {manages && zoneList == null && (
         <DetailsScreen
-          key={editVisit}
-          saved={details}
+          key={`${editVisit}:${zoneChosen}`}
+          saved={{ ...details, timezone: zoneChosen }}
           choices={choices}
           open={editing}
           opening={opening}
