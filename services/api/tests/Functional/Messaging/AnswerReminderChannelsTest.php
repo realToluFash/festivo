@@ -8,6 +8,7 @@ use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Guest\Reminder\AnswerReminder;
 use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Domain\Organisation\OrganisationFounder;
@@ -20,6 +21,7 @@ use App\Entity\User;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\WhatsAppConsentHow;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -128,6 +130,25 @@ final class AnswerReminderChannelsTest extends ApiTestCase
 
         self::assertSame(['ada@example.test'], $this->emailed());
         self::assertSame([], $this->texted());
+    }
+
+    #[Test]
+    public function aGuestMarkedInvitedByHandWithANumberAndWhatsAppConsentIsRemindedByEmailAlone(): void
+    {
+        $ada = $this->add('Ada Obi', 'ada@example.test', '+447700900001');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $consents = self::service(WhatsAppConsents::class);
+        $consents->byHost(self::em()->find(Guest::class, $ada) ?? self::fail('no guest'), $owner, WhatsAppConsentHow::InPerson);
+        self::em()->clear();
+        self::assertNotNull($consents->inForce(self::em()->find(Guest::class, $ada) ?? self::fail('no guest')));
+        $this->as('PUT', '/api/events/' . $this->eventId . '/guests/' . $ada . '/invitation', ['how' => 'whatsapp']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->remindAt(self::FIRST_DAY);
+
+        self::assertSame(['ada@example.test'], $this->emailed());
+        self::assertSame([], $this->texted());
+        self::assertSame([$ada => [['email', 'sent', null]]], $this->deliveries());
     }
 
     #[Test]
