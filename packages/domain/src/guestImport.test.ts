@@ -1,0 +1,384 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  type ImportColumn,
+  type ImportContext,
+  type ReadSheet,
+  analyse,
+  chooseMeaning,
+  closestGroup,
+  columnsMissing,
+  columnsOf,
+  decide,
+  decidedFix,
+  emailSuggestion,
+  fileRefusal,
+  firstColumnMissing,
+  headingMeaning,
+  likelyNumbers,
+  planOf,
+  readDietary,
+  sheetRefusal,
+  shownProblems,
+  stillRefused,
+  undecide,
+  withRefusals,
+} from './guestImport.ts';
+
+const CONTEXT: ImportContext = {
+  groups: [
+    { id: 'grp_bride', name: 'Bride’s family' },
+    { id: 'grp_friends', name: 'Friends' },
+  ],
+  guests: [{ id: 'g_emeka', fullName: 'Emeka Obi', email: null, mobile: '+447700900789' }],
+  homeCountry: null,
+};
+
+const HEADINGS = ['Name', 'Email', 'Mobile', 'Group', 'Plus ones', 'Diet', 'Notes'];
+
+function sheetOf(...rows: string[][]): ReadSheet {
+  return { headings: HEADINGS, rows: rows.map((cells, at) => ({ row: at + 2, cells })) };
+}
+
+function analysed(...rows: string[][]) {
+  const sheet = sheetOf(...rows);
+
+  return analyse(sheet.rows, columnsOf(sheet), CONTEXT);
+}
+
+const FINE = ['Ada Obi', 'ada@mail.com', '+44 7700 900123', 'Friends', '1', 'Vegetarian', ''];
+
+describe('headingMeaning', () => {
+  it.each([
+    ['Full name', 'name'],
+    ['Nombre', 'name'],
+    ['Nom complet', 'name'],
+    ['Nome completo', 'name'],
+    ['E-mail', 'email'],
+    ['Correo electrónico', 'email'],
+    ['Courriel', 'email'],
+    ['Téléphone', 'phone'],
+    ['Telemóvel', 'phone'],
+    ['Teléfono', 'phone'],
+    ['Plus ones', 'companions'],
+    ['Acompañantes', 'companions'],
+    ['Accompagnants', 'companions'],
+    ['Acompanhantes', 'companions'],
+    ['Grupo', 'group'],
+    ['Groupe', 'group'],
+    ['Régime alimentaire', 'dietary'],
+    ['Alergias', 'dietary'],
+    ['Remarques', 'note'],
+    ['Observações', 'note'],
+  ])('reads “%s” as %s', (heading, meaning) => {
+    expect(headingMeaning(heading)).toBe(meaning);
+  });
+
+  it('leaves a heading it does not know to decide', () => {
+    expect(headingMeaning('Table pref')).toBeNull();
+  });
+});
+
+describe('columnsOf', () => {
+  it('lists each column with its first three values and how its meaning was found', () => {
+    const columns = columnsOf({
+      headings: ['Nombre', 'Table pref'],
+      rows: [
+        { row: 2, cells: ['Ada', 'Window'] },
+        { row: 3, cells: ['Tomás', ''] },
+        { row: 4, cells: ['Claire', 'Band'] },
+        { row: 5, cells: ['Femi', 'Door'] },
+      ],
+    });
+
+    expect(columns).toEqual([
+      { heading: 'Nombre', firsts: ['Ada', 'Tomás', 'Claire'], meaning: 'name', how: 'heading' },
+      { heading: 'Table pref', firsts: ['Window', '', 'Band'], meaning: null, how: null },
+    ]);
+  });
+
+  it('takes only the first heading that means Full name', () => {
+    const columns = columnsOf({
+      headings: ['Name', 'Guest'],
+      rows: [{ row: 2, cells: ['a', 'b'] }],
+    });
+
+    expect(columns.map((one) => one.meaning)).toEqual(['name', null]);
+  });
+});
+
+describe('columnsMissing', () => {
+  const columns: ImportColumn[] = [
+    { heading: 'Name', firsts: [], meaning: 'name', how: 'heading' },
+    { heading: 'Table', firsts: [], meaning: null, how: null },
+  ];
+
+  it('asks for the column still to decide, and points at it', () => {
+    expect(columnsMissing(columns)).toEqual({ kind: 'undecided', count: 1 });
+    expect(firstColumnMissing(columns)).toBe(1);
+  });
+
+  it('asks for exactly one Full name', () => {
+    expect(columnsMissing(chooseMeaning(columns, 1, 'name'))).toEqual({ kind: 'twoNames' });
+    expect(firstColumnMissing(chooseMeaning(columns, 1, 'name'))).toBe(1);
+    expect(columnsMissing(chooseMeaning(chooseMeaning(columns, 1, 'skip'), 0, 'note'))).toEqual({
+      kind: 'noName',
+    });
+    expect(columnsMissing(chooseMeaning(columns, 1, 'note'))).toBeNull();
+  });
+});
+
+describe('analyse: each problem in the AC’s table', () => {
+  it('passes a row with nothing wrong', () => {
+    const { drafts, problems } = analysed(FINE);
+
+    expect(problems).toEqual([]);
+    expect(drafts[0]).toMatchObject({
+      fullName: 'Ada Obi',
+      email: 'ada@mail.com',
+      mobile: { countryCode: 'GB', number: '+447700900123' },
+      companions: 1,
+      diet: ['vegetarian'],
+      group: { id: 'grp_friends' },
+    });
+  });
+
+  it('no name: use the email for now, or drop', () => {
+    const [problem] = analysed(['', 'ada@mail.com', '', '', '', '', '']).problems;
+
+    expect(problem?.kind).toBe('noName');
+    expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
+      ['useEmail', 'ada@mail.com'],
+    ]);
+  });
+
+  it('no name and no email: use the phone for now', () => {
+    const [problem] = analysed(['', '', '+44 7700 900123', '', '', '', '']).problems;
+
+    expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
+      ['usePhone', '+447700900123'],
+    ]);
+  });
+
+  it('a name over 200 characters: cut to 200', () => {
+    const [problem] = analysed(['x'.repeat(230), '', '', '', '', '', '']).problems;
+
+    expect(problem?.kind).toBe('longName');
+    expect(problem?.detail.count).toBe(230);
+    expect(problem?.fixes[0]?.patch?.fullName).toHaveLength(200);
+    expect(problem?.name).toBe(`${'x'.repeat(36)}…`);
+    expect(problem?.inFile).toBe(`${'x'.repeat(36)}…`);
+  });
+
+  it('a likely email typo: the suggestion, as typed, or empty', () => {
+    const [problem] = analysed(['Tomás', 'tomas@gmial.con', '', '', '', '', '']).problems;
+
+    expect(problem?.kind).toBe('email');
+    expect(problem?.detail.suggestion).toBe('tomas@gmail.com');
+    expect(problem?.fixes.map((fix) => fix.key)).toEqual(['suggest', 'asTyped', 'emailEmpty']);
+  });
+
+  it('an email that isn’t one cannot be kept as typed', () => {
+    const [problem] = analysed(['Tomás', 'tomas at mail', '', '', '', '', '']).problems;
+
+    expect(problem?.fixes.map((fix) => fix.key)).toEqual(['emailEmpty']);
+  });
+
+  it('a phone with no country code: add the file’s most common one, or leave empty', () => {
+    const { problems } = analysed(FINE, ['Bisi', '', '07700 900456', '', '', '', '']);
+    const problem = problems[0];
+
+    expect(problem?.kind).toBe('noCode');
+    expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
+      ['addCode', '+44'],
+      ['phoneEmpty', undefined],
+    ]);
+    expect(problem?.fixes[0]?.patch?.mobile).toEqual({
+      countryCode: 'GB',
+      number: '+447700900456',
+    });
+  });
+
+  it('a phone too short for its country: leave empty, or drop', () => {
+    const [problem] = analysed(['Claire', '', '+44 7700 90', '', '', '', '']).problems;
+
+    expect(problem).toMatchObject({ kind: 'phoneLength', detail: { too: 'short', country: 'GB' } });
+    expect(problem?.fixes.map((fix) => fix.key)).toEqual(['phoneEmpty']);
+  });
+
+  it('companions that aren’t a number from 0 to 10: each likely number, or none', () => {
+    const [problem] = analysed(['Ngozi', '', '', '', 'yes, 2 kids', '', '']).problems;
+
+    expect(problem?.kind).toBe('companions');
+    expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
+      ['companions', 2],
+      ['companionsNone', undefined],
+    ]);
+  });
+
+  it('a dietary value that could be an allergy or a preference', () => {
+    const [problem] = analysed(['Pedro', '', '', '', '', 'no nuts!!', '']).problems;
+
+    expect(problem).toMatchObject({ kind: 'dietary', detail: { ambiguous: true } });
+    expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
+      ['allergy', 'tree_nuts'],
+      ['preference', 'no nuts!!'],
+      ['noteOnly', 'no nuts!!'],
+    ]);
+  });
+
+  it('a dietary value it does not recognise: as a note', () => {
+    const [problem] = analysed(['Pedro', '', '', '', '', 'Raw food', '']).problems;
+
+    expect(problem?.fixes.map((fix) => fix.key)).toEqual(['noteOnly']);
+  });
+
+  it('a group that does not exist: the closest, or create it', () => {
+    const [problem] = analysed(['Sade', '', '', 'Brides familly', '', '', '']).problems;
+
+    expect(problem?.kind).toBe('group');
+    expect(problem?.fixes.map((fix) => [fix.key, fix.value])).toEqual([
+      ['closest', 'Bride’s family'],
+      ['createGroup', 'Brides familly'],
+    ]);
+  });
+
+  it('twice in the file: keep one', () => {
+    const { problems } = analysed(FINE, ['Ada O.', 'ADA@mail.com', '', '', '', '', '']);
+
+    expect(problems).toHaveLength(1);
+    expect(problems[0]).toMatchObject({
+      row: 3,
+      kind: 'twice',
+      detail: { first: 2, same: 'email' },
+      inFile: 'ADA@mail.com',
+    });
+  });
+
+  it('already on the list: skip, or update their details', () => {
+    const [problem] = analysed([
+      'Emeka Obi',
+      '',
+      '+44 7700 900789',
+      'Friends',
+      '',
+      'Vegetarian',
+      '',
+    ]).problems;
+
+    expect(problem).toMatchObject({
+      kind: 'onList',
+      detail: { listed: 'Emeka Obi', same: 'mobile', group: 'Friends', typed: 'Vegetarian' },
+      inFile: '+44 7700 900789',
+    });
+    expect(problem?.fixes.map((fix) => fix.key)).toEqual(['skip', 'update']);
+  });
+});
+
+describe('planOf', () => {
+  const analysis = analysed(
+    FINE,
+    ['Tomás', 'tomas@gmial.con', '', '', '', '', ''],
+    ['Claire', '', '+44 7700 90', '', '', '', ''],
+    ['Emeka Obi', '', '+44 7700 900789', 'Friends', '', '', ''],
+    ['Ada O.', 'ada@mail.com', '', '', '3', '', ''],
+  );
+  const decided = {
+    '3:email': 'suggest',
+    '4:phoneLength': 'drop',
+    '5:onList': 'update',
+    '6:twice': 'keepOne',
+  };
+
+  it('counts each row by what was decided', () => {
+    const plan = planOf(analysis, decided);
+
+    expect(plan).toMatchObject({
+      created: 2,
+      fixed: 3,
+      updated: 1,
+      dropped: 1,
+      skipped: 0,
+      open: 0,
+    });
+    expect(plan.rows.map((row) => row.row)).toEqual([2, 3, 5]);
+    expect(plan.rows[1]?.email).toBe('tomas@gmail.com');
+    expect(plan.rows[2]?.update).toBe('g_emeka');
+    expect(plan.rows[0]?.companions).toBe(3);
+    expect(plan.people).toBe(1 + 3 + 1);
+  });
+
+  it('leaves a row with a problem undecided open, and sends none of it', () => {
+    const plan = planOf(analysis, undecide(decided, '3:email'));
+
+    expect(plan.open).toBe(1);
+    expect(plan.openRows).toEqual([3]);
+    expect(plan.rows.map((row) => row.row)).toEqual([2, 5]);
+  });
+
+  it('drops the whole row when one of its problems is dropped', () => {
+    const two = analysed(['', 'bad', '', '', '', '', '']);
+    const plan = planOf(two, decide({}, '2:noName', 'drop'));
+
+    expect(plan.dropped).toBe(1);
+    const email = two.problems.find((one) => one.kind === 'email');
+    expect(
+      email == null ? null : decidedFix(email, two.problems, { '2:noName': 'drop' })?.key,
+    ).toBe('drop');
+    expect(shownProblems(two.problems, { '2:noName': 'drop' }, 'open')).toEqual([]);
+  });
+
+  it('sends nothing the API’s checks would refuse', () => {
+    expect(stillRefused(planOf(analysis, decided))).toEqual([]);
+  });
+});
+
+describe('withRefusals', () => {
+  it('reopens a row the API refused, which the device found nothing wrong with', () => {
+    const analysis = withRefusals(analysed(FINE), new Map([[2, new Set(['email'])]]));
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:refused:email', kind: 'refused', detail: { field: 'email' } },
+    ]);
+    expect(planOf(analysis, {}).open).toBe(1);
+  });
+});
+
+describe('the small readers', () => {
+  it('finds each likely number in words or digits', () => {
+    expect(likelyNumbers('yes, 2 kids')).toEqual([2]);
+    expect(likelyNumbers('dos')).toEqual([2]);
+    expect(likelyNumbers('12')).toEqual([]);
+  });
+
+  it('suggests a fix for a typo only', () => {
+    expect(emailSuggestion('ada@hotmial.com')).toBe('ada@hotmail.com');
+    expect(emailSuggestion('ada@mail.com')).toBeNull();
+  });
+
+  it('reads a diet named alone and an allergen named with an allergy', () => {
+    expect(readDietary('Vegan; nut allergy')).toEqual({
+      allergies: ['tree_nuts'],
+      diet: ['vegan'],
+      open: [],
+    });
+  });
+
+  it('finds the closest group by a letter or two', () => {
+    expect(closestGroup(CONTEXT.groups, 'Frends')?.id).toBe('grp_friends');
+    expect(closestGroup(CONTEXT.groups, 'Work')).toBeNull();
+  });
+
+  it('refuses a file by its type and size, and a sheet by its rows', () => {
+    expect(fileRefusal('plan.pdf', 10)).toBe('type');
+    expect(fileRefusal('Guests.xlsx', 6 * 1024 * 1024)).toBe('size');
+    expect(fileRefusal('Guests.CSV', 10)).toBeNull();
+    expect(sheetRefusal({ headings: ['Name'], rows: [] })).toBe('empty');
+    expect(
+      sheetRefusal({
+        headings: ['Name'],
+        rows: Array.from({ length: 5_001 }, (_, at) => ({ row: at + 2, cells: ['x'] })),
+      }),
+    ).toBe('rows');
+  });
+});

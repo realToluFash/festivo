@@ -21,6 +21,7 @@ import {
   type PushHere,
   pushHereAt,
   SYSTEM_ALERT,
+  turnOnPressed,
 } from './NotAskedModel.ts';
 import { SummaryPage } from './SummaryPage.tsx';
 
@@ -75,7 +76,10 @@ function NotificationsScreen({
           client={client}
           start={start}
           device={here.device}
-          onTurnOn={() => askLikeTheSystem((answer) => setHere(alertAnswered(answer)))}
+          onTurnOn={() => {
+            setHere(turnOnPressed);
+            askLikeTheSystem((answer) => setHere(alertAnswered(answer)));
+          }}
           locale={locale}
         />
       </I18nextProvider>
@@ -91,8 +95,8 @@ const EVENT_DAY_NOTE = `Event day’s description is sc-66580’s, in ${CW.settl
 /** sc-113227: what the demo cannot show, the device's own alert and the bell, said in words. */
 function notAskedNote(here: PushHere): string {
   const bell = bellOffers(here)
-    ? 'The bell would still offer Turn on push?.'
-    : 'The bell no longer offers Turn on push?: pressing Turn on push answered it.';
+    ? 'Until Turn on push is pressed, the bell still offers Turn on push?; once it is pressed, the bell offers it no more, whatever the alert’s outcome.'
+    : 'The bell no longer offers Turn on push?: pressing Turn on push answered it, whatever the alert’s outcome.';
   const after =
     here.device === 'notAsked'
       ? 'Turn on push shows a stand-in for the system’s alert: Allow takes the line and step away, Don’t Allow leaves the push-off line and Open device settings.'

@@ -410,11 +410,26 @@ describe('the states the work list and the refusal add (sc-614)', () => {
     expect(EVENTS.filter(calledOff).map(({ id: event }) => event)).toContain(led.at(-1)?.id);
   });
 
-  it('holds Remove and Leave on the work list', () => {
-    expect(membersStart('handoverLoading').handover?.phase).toBe('checking');
-    expect(membersStart('handoverLoadFailed').handover?.phase).toBe('notLoaded');
-    expect(organisationStart('leaveLoading', 'Member').leaving?.phase).toBe('checking');
-    expect(organisationStart('leaveLoadFailed', 'Member').leaving?.phase).toBe('notLoaded');
+  it('holds Remove and Leave on their own rows until the work list is in, with no Ask open (sc-120407)', () => {
+    expect(membersStart('removeChecking')).toMatchObject({
+      open: PRIYA,
+      step: 'resting',
+      check: 'checking',
+    });
+    expect(membersStart('handoverLoadFailed')).toMatchObject({
+      open: PRIYA,
+      step: 'resting',
+      check: 'notLoaded',
+    });
+    expect(organisationStart('leaveChecking', 'Member')).toMatchObject({
+      ask: null,
+      leaveCheck: 'checking',
+    });
+    expect(organisationStart('leaveLoadFailed', 'Member')).toMatchObject({
+      ask: null,
+      leaveCheck: 'notLoaded',
+    });
+    expect(organisationStart('leave', 'Member')).toMatchObject({ ask: 'leave', leaveCheck: null });
     expect(organisationStart('leaveOne', 'Member')).toMatchObject({
       ask: 'leave',
       leadsAny: true,

@@ -14,6 +14,7 @@ import {
   primaryEmailAddress,
 } from '@soirely/api-client';
 import {
+  NO_ANSWER_MS,
   chooseOrganisation,
   choosePaused,
   forgetEventsTab,
@@ -30,6 +31,8 @@ import { GATED, SIGNED_OUT, api } from './api.ts';
 import { followAccountScheme, schemeIn } from './colourScheme.ts';
 import { currentLocale } from './i18n/index.ts';
 import { forgetKept } from './tabKept.ts';
+import { forgetImportsKept } from './guestImportKept.ts';
+import { startZoneCities } from './zoneCities.ts';
 
 export interface Session {
   /** The account's id, which names its own realtime topics. */
@@ -142,13 +145,15 @@ export function outsideOn(
 }
 
 let restoring: Promise<void> = Promise.resolve();
+let restored: () => void = () => undefined;
 
-/** Settles once the cookie's account is known, so a page that called it second still waits for the first ask. */
+/** Settles once an ask for the cookie's account has, a Try again's included, so a page that called it second still waits for the first answer (sc-123011). */
 export function restoreSession(): Promise<void> {
   if (state.status !== 'unknown') return restoring;
 
   set({ status: 'checking' });
-  restoring = askForAccount();
+  restoring = new Promise((resolve) => (restored = resolve));
+  void askWithinSilence(restored);
 
   return restoring;
 }
@@ -158,16 +163,38 @@ export async function retrySession(): Promise<void> {
   if (state.status !== 'unreachable' || state.retrying) return;
 
   set({ status: 'unreachable', retrying: true });
-  await askForAccount();
+  await askWithinSilence(restored);
 }
+
+/** An ask with no answer reads as unreachable after the silence, so Try again can ask again; a late answer still counts (sc-123011). */
+async function askWithinSilence(settled: () => void): Promise<void> {
+  const asked = generation;
+  const silence = setTimeout(() => {
+    const stillAsking =
+      state.status === 'checking' || (state.status === 'unreachable' && state.retrying);
+    if (generation === asked && stillAsking) set({ status: 'unreachable', retrying: false });
+  }, NO_ANSWER_MS);
+
+  try {
+    await askForAccount();
+  } finally {
+    clearTimeout(silence);
+    settled();
+  }
+}
+
+let asks = 0;
 
 async function askForAccount(): Promise<void> {
   const asked = generation;
+  const ask = (asks += 1);
 
   try {
     await adoptAccount(await api.me(), asked);
+    asks += 1;
   } catch (error) {
-    if (generation !== asked) return;
+    // An ask that went silent and failed later says nothing over a newer ask, or over any answer since it was sent.
+    if (generation !== asked || ask !== asks) return;
 
     set(
       error instanceof ApiUnreachableError
@@ -185,6 +212,7 @@ export async function adoptAccount(account: Account, asked = generation): Promis
       ? await api.organisationsWithPaused()
       : { organisations: [], paused: [] };
   await followAccount(account);
+  await startZoneCities();
   if (generation !== asked) return;
 
   // A sign-in's answer carries the colours as /me does, so a new browser opens in them without a reload.
@@ -365,6 +393,7 @@ export function forgetSession(ended = false, why?: Problem): void {
 
   generation += 1;
   forgetKept();
+  forgetImportsKept();
   set({
     status: 'signedOut',
     ended,

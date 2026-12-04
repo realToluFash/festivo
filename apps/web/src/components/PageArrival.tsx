@@ -1,15 +1,7 @@
 import { type Ref, useContext, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Outlet, useLocation, useNavigationType } from 'react-router';
 
-import {
-  Arriving,
-  arriveAt,
-  currentSection,
-  enter,
-  pageStart,
-  sharesHeading,
-  unasked,
-} from '../pageArrival.ts';
+import { Arriving, arriveAt, enter, pageStart, unasked } from '../pageArrival.ts';
 import { retitle } from '../pageTitle.ts';
 import { SkipLinkSlot } from '../skipLinkSlot.ts';
 import { ReleaseBand } from './ReleaseBand.tsx';
@@ -44,9 +36,7 @@ export function PageArrival() {
   }, []);
 
   useLayoutEffect(() => {
-    const from = shown.current;
-
-    if (from === location.pathname) return;
+    if (shown.current === location.pathname) return;
 
     // A page that sends the person straight on, before its heading shows, passes their click to the next.
     const redirected = stopArriving.current != null;
@@ -62,13 +52,10 @@ export function PageArrival() {
     window.scrollTo(0, 0);
     enter(document.getElementById('content'), navigationType === 'POP');
     setArriving(true);
-    stopArriving.current = arriveAt(
-      sharesHeading(from, location.pathname) ? currentSection : pageStart,
-      () => {
-        stopArriving.current = null;
-        setArriving(false);
-      },
-    );
+    stopArriving.current = arriveAt(pageStart, () => {
+      stopArriving.current = null;
+      setArriving(false);
+    });
   }, [location, navigationType]);
 
   return (

@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { RunningNormally } from '../../../components/BillingStatus.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
@@ -31,6 +32,7 @@ import { PausedRow } from './PauseEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { GuestsArea, GuestsGone } from './GuestsArea.tsx';
+import { GuestImport } from './GuestImport.tsx';
 import { RunArea } from './RunArea.tsx';
 import { BudgetArea } from './BudgetArea.tsx';
 import { MenuArea } from './MenuArea.tsx';
@@ -67,6 +69,7 @@ type Load =
 type Page =
   | 'event'
   | 'guests'
+  | 'guestImport'
   | 'dates'
   | 'people'
   | 'run'
@@ -84,6 +87,11 @@ export function EventView() {
 
 export function EventGuests() {
   return <ForEvent page="guests" />;
+}
+
+/** Import guests from a spreadsheet (sc-3781), for anyone with guests.manage. */
+export function EventGuestImport() {
+  return <ForEvent page="guestImport" />;
 }
 
 export function EventDates() {
@@ -435,6 +443,9 @@ function EventOf({
       <Withheld />
     );
 
+  if (page === 'guestImport' && load.kind === 'loaded')
+    return canOn(load.event, 'guests.manage') ? <GuestImport event={load.event} /> : <Withheld />;
+
   if (page === 'guests' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.guests) ? (
       <GuestsArea
@@ -612,6 +623,7 @@ function EventTop({
             {event.name}
           </h1>
           <StatusPill phase={phase} />
+          <RunningNormally phase={phase} />
           <PhaseChange key={loadedAt.getTime()} phase={phase} />
         </div>
         {phase === 'finished' && canOn(event, 'events.create') && (

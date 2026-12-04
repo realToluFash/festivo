@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { DrawnGlyph, LockTag, PageLoading } from '../../../components/DataControlParts.tsx';
+import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
@@ -50,7 +51,7 @@ export function DataAndControl() {
 
 function Hub({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
-  const { layers } = useDeskLayers();
+  const { layers, covered, setHost } = useDeskLayers();
   const title = useRef<HTMLHeadingElement>(null);
   const [both, setBoth] = useState(false);
   const exported = useOrganisationExport(organisation.id, title, both);
@@ -65,7 +66,7 @@ function Hub({ organisation }: { organisation: Membership }) {
 
   return (
     <DeskPage layers={layers}>
-      <div className="desk-column">
+      <div className="desk-column" inert={covered}>
         {(exported.refreshing || domains.refreshing) && <Refreshing />}
         <TitleRow title={t('dataControl.title')} titleRef={title} />
         {!failed && (exported.load.kind === 'loading' || domains.load.kind === 'loading') && (
@@ -87,6 +88,7 @@ function Hub({ organisation }: { organisation: Membership }) {
           />
         )}
       </div>
+      <div ref={setHost} className="desk-layers" />
     </DeskPage>
   );
 }
@@ -132,6 +134,7 @@ function Loaded({
           <Says>{ask.says}</Says>
           {ask.line != null && <OnCard>{ask.line}</OnCard>}
         </div>
+        {ask.does === 'enterprise' && <EnterpriseLockStep page="data_and_control" />}
         {ask.does === 'download' && exported != null && (
           <CardStep
             label={t('exportAllData.download')}

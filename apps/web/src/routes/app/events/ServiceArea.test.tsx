@@ -74,11 +74,18 @@ function json(body: unknown, status = 200): Response {
 
 type Answer = (body: unknown) => Response | Promise<Response>;
 
-const hub = vi.hoisted(() => ({ message: (_data: unknown) => {} }));
+const hub = vi.hoisted(() => {
+  const heard = new Map<string, (data: unknown) => void>();
+
+  return {
+    heard,
+    message: (data: unknown) => heard.forEach((onMessage) => onMessage(data)),
+  };
+});
 
 vi.mock('./useHubTopics.ts', () => ({
   useHubTopics: (_topics: unknown, _subscribe: unknown, onMessage: (data: unknown) => void) => {
-    hub.message = onMessage;
+    hub.heard.set(onMessage.toString(), onMessage);
   },
 }));
 
@@ -142,6 +149,8 @@ async function onService(
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, permissions, phase } });
+    if (line === 'GET /api/events/ev_1/service/floor')
+      return json({ event: EVENT.name, courses: [], yours: [], floorLead: null, manage: true });
 
     return json({});
   });
@@ -156,6 +165,7 @@ async function onService(
 
 afterEach(() => {
   vi.restoreAllMocks();
+  hub.heard.clear();
 });
 
 describe('Service on the web (sc-4009)', () => {

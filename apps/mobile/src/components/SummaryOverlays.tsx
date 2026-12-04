@@ -17,8 +17,12 @@ import {
   Modal,
   Platform,
   Pressable,
+  type LayoutChangeEvent,
+  type NativeScrollEvent,
+  type NativeSyntheticEvent,
   ScrollView,
   type ScrollViewInstance,
+  type ScrollViewProps,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -30,7 +34,14 @@ import { useTranslation } from 'react-i18next';
 
 import { remeasureAfter } from './anchorRemeasure.ts';
 import { windowArrival, WindowArriving } from './openedFocus.ts';
-import { BodyTop, SETTLED_MS, bothRefs, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
+import {
+  BodyTop,
+  OwnWindowOrigin,
+  SETTLED_MS,
+  bothRefs,
+  useFocusOnAnswer,
+  useWindowOrigin,
+} from './Screen.tsx';
 import { useFocusedFieldInSight } from './focusedFieldInSight.ts';
 import { reachableOffset } from './reachableOffset.ts';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
@@ -112,6 +123,7 @@ function Window({
   slides = false,
   waitsAway = false,
   onShow,
+  origin,
   children,
 }: {
   open: boolean;
@@ -120,6 +132,8 @@ function Window({
   slides?: boolean;
   waitsAway?: boolean;
   onShow?: () => void;
+  /** Kept at where this window's top measures, as `useWindowOrigin` reads it inside. */
+  origin?: RefObject<number> | undefined;
   children: ReactNode;
 }) {
   useFocusBack(open, opener);
@@ -161,7 +175,9 @@ function Window({
     >
       {Platform.OS === 'android' && <SilentWindowName />}
       <WindowArriving.Provider value={windowArrival(slidesIn, arriving)}>
-        {children}
+        <OwnWindowOrigin arrived={shown && !arriving} originRef={origin}>
+          {children}
+        </OwnWindowOrigin>
       </WindowArriving.Provider>
       <EscapeAsBack />
     </Modal>
@@ -175,10 +191,17 @@ export function Ask({
   open,
   opener,
   over,
+  origin,
   ...ask
-}: AskProps & { open: boolean; opener: Opener; over?: Layer | null }) {
+}: AskProps & {
+  open: boolean;
+  opener: Opener;
+  over?: Layer | null;
+  /** Kept at where the Ask's window's top measures. */
+  origin?: RefObject<number> | undefined;
+}) {
   return (
-    <Window open={open} onClose={over?.onClose ?? ask.onKeep} opener={opener}>
+    <Window open={open} onClose={over?.onClose ?? ask.onKeep} opener={opener} origin={origin}>
       {open && <AskLayer covered={over != null} {...ask} />}
       {open && over?.layer}
     </Window>
@@ -190,6 +213,24 @@ export type { FocusVerb } from './FocusNav.tsx';
 export interface Layer {
   layer: ReactNode;
   onClose: () => void;
+}
+
+interface BodyScroll {
+  ref: RefObject<ScrollViewInstance | null>;
+  scrollEventThrottle: number;
+  onLayout: (event: LayoutChangeEvent) => void;
+  onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+}
+
+const BodyScrollContext = createContext<BodyScroll | null>(null);
+
+/** A `fills` body's own scroller: the focused screen keeps a tapped field, its label and the line under it, above the keys and any bar pinned under the scroller (sc-116514). */
+export function FocusedBodyScroll(
+  props: Omit<ScrollViewProps, 'ref' | 'scrollEventThrottle' | 'onLayout' | 'onScroll'>,
+) {
+  const body = useContext(BodyScrollContext);
+
+  return <ScrollView {...props} {...body} />;
 }
 
 /** A task's own screen: Cancel, the title and the verb across the top; the whole screen on a phone, a sheet on an iPad. */
@@ -236,7 +277,7 @@ export function FocusedScreen({
   scrollRef?: Ref<ScrollViewInstance>;
   /** Each time it changes, the body goes back to its top, where a notice answering the verb shows (sc-74540). */
   toTop?: number;
-  /** The body brings its own scroller, sized `flexGrow: 1, flexShrink: 1`: a tablet sheet takes its height from it, so `flex: 1` draws it at none. */
+  /** The body brings its own scroller, sized `flexGrow: 1, flexShrink: 1`: a tablet sheet takes its height from it, so `flex: 1` draws it at none. A FocusedBodyScroll keeps its focused field above the keys. */
   fills?: boolean;
   gap?: number;
   children: ReactNode;
@@ -258,7 +299,16 @@ export function FocusedScreen({
   const close = asking ? ask.onKeep : over != null ? over.onClose : cancel;
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
-  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset);
+  const origin = useRef(0);
+  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset, origin);
+  const [bodyScroll] = useState<BodyScroll>(() => ({
+    ref: scroll,
+    scrollEventThrottle: 16,
+    onLayout: () => resized(),
+    onScroll: (event) => {
+      offset.current = event.nativeEvent.contentOffset.y;
+    },
+  }));
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);
 
@@ -278,6 +328,7 @@ export function FocusedScreen({
       slides={phone}
       waitsAway
       onShow={() => setOnScreen(true)}
+      origin={origin}
     >
       {/* Whatever the keys take from the bottom stays the screen's white, or the dimmed page on an iPad. */}
       <KeyboardAvoidingView
@@ -315,17 +366,15 @@ export function FocusedScreen({
               <View
                 style={[phone ? styles.fill : styles.sheetFill, { paddingBottom: pinnedBottom }]}
               >
-                <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                <BodyScrollContext.Provider value={bodyScroll}>
+                  <TitleFocus.Provider value={focus}>{children}</TitleFocus.Provider>
+                </BodyScrollContext.Provider>
               </View>
             ) : (
               <ScrollView
+                {...bodyScroll}
                 ref={bothRefs(scroll, scrollRef)}
                 style={phone ? styles.fill : styles.sheetBody}
-                scrollEventThrottle={16}
-                onLayout={resized}
-                onScroll={(event) => {
-                  offset.current = event.nativeEvent.contentOffset.y;
-                }}
                 contentContainerStyle={[
                   styles.body,
                   { gap, paddingBottom: bottom + tokens.space5xl },

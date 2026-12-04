@@ -2,6 +2,7 @@ import { type RefObject, useEffect } from 'react';
 import type { ViewInstance } from 'react-native';
 
 let focused: ViewInstance | null = null;
+let focusedTextTop = 0;
 let owed: ViewInstance | null = null;
 let arriving = false;
 const watchers = new Set<() => void>();
@@ -13,8 +14,19 @@ export function focusedField(): ViewInstance | null {
   return focused;
 }
 
-export function fieldFocused(field: ViewInstance | null): void {
+/** How far into the focused field its typed text starts, under a label drawn inside the box; 0 where the label sits outside. */
+export function focusedFieldTextTop(): number {
+  return focusedTextTop;
+}
+
+/** The focused field's typed text has moved within it, its label rewrapping on a rotation or a text-size change. */
+export function focusedTextMoved(field: ViewInstance | null, textTop: number): void {
+  if (field != null && field === focused) focusedTextTop = textTop;
+}
+
+export function fieldFocused(field: ViewInstance | null, textTop = 0): void {
   focused = field;
+  focusedTextTop = textTop;
   arriving = field != null && field === owed;
   if (arriving) owed = null;
   watchers.forEach((moved) => moved());
@@ -65,6 +77,22 @@ export function watchFocusedFieldReshaped(reshaped: () => void): () => void {
   reshapes.add(reshaped);
 
   return () => reshapes.delete(reshaped);
+}
+
+const listers = new Set<(first: ViewInstance, fresh: boolean) => void>();
+
+/** Suggestions have arrived under the focused field, `first` the first of them; `fresh` when none showed before (sc-123666). */
+export function fieldListed(first: ViewInstance | null, fresh: boolean): void {
+  if (first != null && focused != null) listers.forEach((listed) => listed(first, fresh));
+}
+
+/** Calls `listed` each time suggestions arrive under the focused field. Returns the unsubscribe. */
+export function watchFocusedFieldListed(
+  listed: (first: ViewInstance, fresh: boolean) => void,
+): () => void {
+  listers.add(listed);
+
+  return () => listers.delete(listed);
 }
 
 const typers = new Set<() => void>();

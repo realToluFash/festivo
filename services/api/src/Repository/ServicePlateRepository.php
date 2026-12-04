@@ -32,6 +32,12 @@ final class ServicePlateRepository extends ServiceEntityRepository
         return $this->findBy(['course' => $course], ['id' => 'ASC']);
     }
 
+    /** @return list<ServicePlate> every plate of the event, of any course, oldest first */
+    public function findOnEvent(Event $event): array
+    {
+        return $this->findBy(['event' => $event], ['id' => 'ASC']);
+    }
+
     /** @return list<ServicePlate> every plate for the table, of any course, oldest first */
     public function findAtTable(Event $event, string $tableKey): array
     {

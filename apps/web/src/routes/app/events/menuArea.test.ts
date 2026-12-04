@@ -14,7 +14,6 @@ import {
   menuCounts,
   moveTarget,
   servedTime,
-  zoneCity,
 } from './menuArea.ts';
 
 const dish = (id: string, picked = false): MenuDish => ({
@@ -120,11 +119,6 @@ describe('the menu', () => {
     expect(moveTarget(0, -1, 3)).toBeNull();
     expect(moveTarget(2, 3, 3)).toBeNull();
     expect(moveTarget(1, 0, 3)).toBe(0);
-  });
-
-  it('names the zone by its city', () => {
-    expect(zoneCity('Africa/Lagos')).toBe('Lagos');
-    expect(zoneCity('America/Argentina/Buenos_Aires')).toBe('Buenos Aires');
   });
 
   it('writes the close day in the event’s zone as each locale writes it', () => {

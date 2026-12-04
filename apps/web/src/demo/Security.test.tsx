@@ -1,4 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,9 +12,10 @@ import { NEW_PASSWORD, SECURITY_STATES, WEB_MOMENTS } from './security.ts';
 const tested = config();
 const WAIT = { timeout: 3000 };
 
-async function security(path: string) {
+async function security(path: string, strict = false) {
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  const view = render(<RouterProvider router={router} />);
+  const app = <RouterProvider router={router} />;
+  const view = render(strict ? <StrictMode>{app}</StrictMode> : app);
   await screen.findByRole('heading', { level: 1, name: 'Security' });
 
   return { router, view };
@@ -532,5 +534,73 @@ describe('Security at a desk (sc-30223)', () => {
     type('Enter the 6-digit code the app shows', SAMPLE.authenticator);
     fireEvent.click(within(dialog()).getByRole('button', { name: P.addAppVerb }));
     expect(await screen.findByText(/^Authenticator app added\./, {}, WAIT)).toBeDefined();
+  });
+
+  describe('Try again (sc-110203)', () => {
+    function retry(section: string): void {
+      fireEvent.click(within(block(section)).getByRole('button', { name: 'Try again' }));
+    }
+
+    it('fails again in both sections, every time, with the notice back in its place', async () => {
+      await security('/demo/settings/security?state=failedAgain', true);
+      for (let round = 0; round < 2; round += 1) {
+        retry('Two-factor authentication');
+        retry('Signed in on');
+        expect(
+          await within(block('Two-factor authentication')).findByText(
+            'Two-factor did not load',
+            undefined,
+            WAIT,
+          ),
+        ).toBeDefined();
+        expect(
+          await within(block('Signed in on')).findByText(
+            'The devices could not be listed',
+            undefined,
+            WAIT,
+          ),
+        ).toBeDefined();
+      }
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
+
+    it('lists This device alone after Sign out everywhere else, once the list loads', async () => {
+      await security('/demo/settings/security?state=everywhereListFailed', true);
+      expect(screen.getByText('Your 2 other devices are signed out.')).toBeDefined();
+      expect(within(block('Signed in on')).queryByRole('alert')).toBeNull();
+
+      retry('Signed in on');
+      const rows = await within(block('Signed in on')).findAllByRole('button', {}, WAIT);
+      expect(rows.map((row) => row.textContent)).toEqual([expect.stringMatching(/This device/)]);
+    });
+
+    it('setupKeyFailed: the key fails once, then the code field shows', async () => {
+      await security('/demo/settings/security?state=setupKeyFailed', true);
+      expect(
+        await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+      ).toBeDefined();
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Try again' }));
+      expect(
+        await within(dialog()).findByLabelText(
+          'Enter the 6-digit code the app shows',
+          undefined,
+          WAIT,
+        ),
+      ).toBeDefined();
+    });
+
+    it('setupKeyFailedAgain: the key fails again inside the dialog', async () => {
+      await security('/demo/settings/security?state=setupKeyFailedAgain', true);
+      for (let round = 0; round < 2; round += 1) {
+        expect(
+          await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+        ).toBeDefined();
+        fireEvent.click(within(dialog()).getByRole('button', { name: 'Try again' }));
+      }
+      expect(
+        await within(dialog()).findByText('Two-factor did not load', undefined, WAIT),
+      ).toBeDefined();
+      expect(within(dialog()).queryByLabelText('Enter the 6-digit code the app shows')).toBeNull();
+    });
   });
 });

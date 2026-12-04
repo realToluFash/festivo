@@ -72,6 +72,7 @@ const PLAIN: PersonOpening = {
   picked: null,
   handover: null,
   leadsLoad: 'loaded',
+  check: null,
   said: null,
 };
 

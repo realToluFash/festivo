@@ -206,6 +206,11 @@
   background: var(--colorAccent);
 }
 
+.flr-clock {
+  flex: none;
+  color: var(--colorInkSecondary);
+}
+
 .flr-flagged {
   padding: var(--spaceLg);
   border-radius: 16px;

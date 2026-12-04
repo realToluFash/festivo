@@ -12,6 +12,10 @@ export function pushHereAt(device: DevicePush): PushHere {
   return { device, bellAnswered: device !== 'notAsked' };
 }
 
+export function turnOnPressed(here: PushHere): PushHere {
+  return { ...here, bellAnswered: true };
+}
+
 /** Pressing Turn on push answers the bell's card whatever the alert says; the alert's answer is the device's. */
 export function alertAnswered(answer: AlertAnswer): PushHere {
   return { device: answer === 'allow' ? 'allowed' : 'blocked', bellAnswered: true };

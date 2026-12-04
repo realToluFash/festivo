@@ -192,13 +192,11 @@ export function GuestsScreen({
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
     pasted.recorded
       ? { words: W.recorded }
-      : start.toast === 'saved'
-        ? { words: W.saved }
-        : start.toast === 'copied'
-          ? { words: W.linkCopied, mark: true }
-          : start.toast === 'manyAdded'
-            ? { words: say.manyAdded(start.added) }
-            : null,
+      : start.toast === 'copied'
+        ? { words: W.linkCopied, mark: true }
+        : start.toast === 'manyAdded'
+          ? { words: say.manyAdded(start.added) }
+          : null,
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
@@ -206,7 +204,9 @@ export function GuestsScreen({
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
   const [unmarked, setUnmarked] = useState(start.unmarked);
-  const [status, setStatus] = useState<string | null>(start.recorded ? W.recorded : null);
+  const [status, setStatus] = useState<string | null>(
+    start.recorded ? W.recorded : start.saved ? W.saved : null,
+  );
   const exported = useMemo(() => exportStart(state), [state]);
   const [exporting, setExporting] = useState(exported.open);
   const [exportRound, setExportRound] = useState(0);
@@ -646,7 +646,7 @@ export function GuestsScreen({
             onSaved={(next) => {
               replace(next);
               close();
-              setToast({ words: W.saved });
+              setStatus(W.saved);
             }}
           />
           <RecordReply
@@ -676,7 +676,7 @@ export function GuestsScreen({
               replace(next);
               from.current = 'whatsAppRow';
               close();
-              setToast({ words: W.saved });
+              setStatus(W.saved);
             }}
           />
           <MarkInvited

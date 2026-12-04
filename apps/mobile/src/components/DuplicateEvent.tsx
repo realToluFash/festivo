@@ -1,5 +1,5 @@
 import type { OrganisationEvent } from '@soirely/api-client';
-import { type LimitRefusal, copyEndsLine, roleHolds } from '@soirely/domain';
+import { type LimitRefusal, type ReadOnlyRefusal, copyEndsLine, roleHolds } from '@soirely/domain';
 import { router } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -25,6 +25,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { EventNotice } from './EventNotice.tsx';
 import { LimitRefusalLayer } from './LimitRefusal.tsx';
+import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -65,6 +66,7 @@ export function DuplicateEvent({
   const [ticked, setTicked] = useState(false);
   const [copied, setCopied] = useState<number | null>(null);
   const [refusal, setRefusal] = useState<LimitRefusal | null>(null);
+  const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const allowed = roleHolds(event, 'guests.manage') && roleHolds(event, 'events.create');
   const guests = guestsToCopy(listed, event);
   const copying = ticked && guests != null;
@@ -104,11 +106,21 @@ export function DuplicateEvent({
   async function create(): Promise<void> {
     const { date, time } = run.starts;
     if (date !== '' && time !== '') setRun({ ...run, status: 'creating', error: null });
-    const answer = await duplicateEvent(api, event.id, date, time, t, copying, dateLocale());
+    const answer = await duplicateEvent(
+      api,
+      event.id,
+      date,
+      time,
+      t,
+      copying,
+      dateLocale(),
+      organisation?.name ?? '',
+    );
 
     setRun((now) => answeredRun(now, answer));
     if (answer.kind === 'refused') setRefusals((count) => count + 1);
     if (answer.kind === 'limited') setRefusal(answer.refusal);
+    if (answer.kind === 'readOnly') setReadOnly(answer.refusal);
     if (answer.kind === 'created') {
       setCopied(answer.copied);
       setLanding(answer.href);
@@ -126,11 +138,16 @@ export function DuplicateEvent({
       ticked={ticked}
       copied={copied}
       refusal={refusal}
+      readOnly={readOnly}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      eventId={event.id}
       opener={opener}
       onClose={onClose}
       onTick={() => setTicked((was) => !was)}
-      onBack={() => setRefusal(null)}
+      onBack={() => {
+        setRefusal(null);
+        setReadOnly(null);
+      }}
       onPick={(starts) => setRun((now) => pickedRun(now, starts))}
       onCreate={() => void create()}
       testID="eventDuplicate"
@@ -149,7 +166,9 @@ export function DuplicateScreen({
   ticked = false,
   copied = null,
   refusal = null,
+  readOnly = null,
   billing = false,
+  eventId,
   opener,
   onClose,
   onPick,
@@ -170,8 +189,12 @@ export function DuplicateScreen({
   /** The count the API says it copied. */
   copied?: number | null;
   refusal?: LimitRefusal | null;
+  /** New work refused while the organisation is read-only (sc-3937). */
+  readOnly?: ReadOnlyRefusal | null;
   /** Holds billing.manage, so a plan limit says the plan cannot be changed here. */
   billing?: boolean;
+  /** The event being duplicated, which Ask an owner's email names. */
+  eventId?: string;
   opener: Opener;
   onClose: () => void;
   onPick: (starts: Starts) => void;
@@ -230,26 +253,43 @@ export function DuplicateScreen({
       opener={opener}
       toast={status === 'created' ? { words: createdLine(copied, t), onClose: () => {} } : null}
       over={
-        refusal != null
+        readOnly != null
           ? {
               layer: (
-                <LimitRefusalLayer
-                  refusal={refusal}
+                <ReadOnlyRefusalLayer
+                  refusal={readOnly}
                   billing={billing}
                   onBack={onBack}
-                  testID={`${testID}.limit`}
+                  testID={`${testID}.readOnly`}
                 />
               ),
               onClose: onBack,
             }
-          : picking == null
-            ? null
-            : {
+          : refusal != null
+            ? {
                 layer: (
-                  <PickerLayer picking={picking} locale={locale} onClose={() => setPicking(null)} />
+                  <LimitRefusalLayer
+                    refusal={refusal}
+                    billing={billing}
+                    eventId={eventId}
+                    onBack={onBack}
+                    testID={`${testID}.limit`}
+                  />
                 ),
-                onClose: () => setPicking(null),
+                onClose: onBack,
               }
+            : picking == null
+              ? null
+              : {
+                  layer: (
+                    <PickerLayer
+                      picking={picking}
+                      locale={locale}
+                      onClose={() => setPicking(null)}
+                    />
+                  ),
+                  onClose: () => setPicking(null),
+                }
       }
       testID={testID}
     >

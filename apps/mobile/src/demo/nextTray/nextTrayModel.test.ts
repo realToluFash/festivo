@@ -144,6 +144,14 @@ describe('the check', () => {
     expect(unsettled(s).map((u) => `${u.plate.id}.${u.item}`)).toEqual(['ao.Chicken', 'hs.Beef']);
   });
 
+  it('at 320 dp, leaves items to settle and keeps one mark waiting to send (sc-125245)', () => {
+    const s = seed('narrow');
+    expect(s.tray?.check).toBe('failed');
+    expect(s.online).toBe(false);
+    expect(s.waiting).toEqual(['ao.Chicken']);
+    expect(unsettled(s).map((u) => `${u.plate.id}.${u.item}`)).toContain('hs.Beef');
+  });
+
   it('passes with every item On or Bring after, and every plate goes to Checked', () => {
     const s = seed('checked');
     expect(s.tray?.check).toBe('passed');
@@ -270,7 +278,7 @@ describe('undo', () => {
 
 describe('no connection', () => {
   it('reads the AC’s line while connected', () => {
-    expect(stripLine(seed('route'))).toBe('Connected · up to date 20:24');
+    expect(stripLine(seed('route'))).toBe('Connected · up to date at 20:24');
   });
 
   it('keeps plates per trip, with the count in the strip', () => {

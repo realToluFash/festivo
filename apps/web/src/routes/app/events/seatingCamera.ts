@@ -2,7 +2,10 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 
 import { AT_100, LARGEST_SCALE, SMALLEST_SCALE, ZOOMS, percentOf } from './seatingDraw.ts';
 
-const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+/** The select bar's bottom in the canvas until it is measured (sc-115089). */
+export const CHOOSE_BOTTOM = 124;
+const UNDER_CHOOSE = 32;
 const STEP_SLACK = 0.5;
 
 export type Point = [number, number];
@@ -19,23 +22,44 @@ interface Kept extends Camera {
   lengthCm: number;
 }
 
-export function fitOf(width: number, height: number, room: { w: number; l: number }) {
-  const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+/** The opening view's top margin: with a select bar, the room fits under it, so its caption is clear of the bar (sc-115089). */
+export function fitTop(chooseBottom: number | null): number {
+  return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
+}
 
-  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)));
+export function fitOf(
+  width: number,
+  height: number,
+  room: { w: number; l: number },
+  top: number = FIT_PAD.top,
+) {
+  const w = width - FIT_PAD.left - FIT_PAD.right;
+  const h = height - top - FIT_PAD.bottom;
+
+  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)), top);
 }
 
 /** The plan's Fit the room, held to the zoom bar's 25% to 400%: a room too large to fit at 25% shows its centre (sc-57678). */
-export function planFitOf(width: number, height: number, room: { w: number; l: number }) {
-  return centred(width, height, room, clampScale(fitOf(width, height, room).s));
+export function planFitOf(
+  width: number,
+  height: number,
+  room: { w: number; l: number },
+  top: number = FIT_PAD.top,
+) {
+  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
 }
 
-function centred(width: number, height: number, room: { w: number; l: number }, s: number) {
+function centred(
+  width: number,
+  height: number,
+  room: { w: number; l: number },
+  s: number,
+  top: number,
+) {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: FIT_PAD.top + (h - room.l * s) / 2 };
+  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: top + (h - room.l * s) / 2 };
 }
 
 export interface Box {
@@ -150,18 +174,34 @@ function keepView(eventId: string, room: { w: number; l: number }, camera: Camer
   }
 }
 
-/** The plan's view (sc-4007): fitted until zoomed or moved, and kept per event on this device for as long as the room keeps its size. */
+/** The plan's view (sc-4007): fitted until zoomed or moved, and kept per event on this device for as long as the room keeps its size. `chooseBottom` is the select bar's bottom, null with no select bar; the fitted view holds when the bar comes or goes with the room's first or last item (sc-115089). */
 export function useCamera(
   eventId: string,
   room: { w: number; l: number } | null,
   size: { w: number; h: number },
+  chooseBottom: number | null = null,
 ) {
   const w = room?.w ?? 0;
   const l = room?.l ?? 0;
   const [camera, setCamera] = useState<Camera | null>(() =>
     room == null ? null : keptView(eventId, room),
   );
-  const fit = planFitOf(size.w, size.h, { w: w || 1, l: l || 1 });
+  const fit = planFitOf(size.w, size.h, { w: w || 1, l: l || 1 }, fitTop(chooseBottom));
+  const choosing = chooseBottom != null;
+  const fitView: Camera = {
+    s: fit.s,
+    cx: (size.w / 2 - fit.ox) / fit.s,
+    cy: (size.h / 2 - fit.oy) / fit.s,
+  };
+  const lastFit = useRef({ choosing, w, l, camera: fitView });
+
+  useLayoutEffect(() => {
+    const was = lastFit.current;
+
+    lastFit.current = { choosing, w, l, camera: { s: fitView.s, cx: fitView.cx, cy: fitView.cy } };
+    if (was.choosing === choosing || was.w !== w || was.l !== l || w === 0) return;
+    setCamera((now) => now ?? was.camera);
+  }, [choosing, fitView.s, fitView.cx, fitView.cy, w, l]);
   const s = camera?.s ?? fit.s;
   const ox = camera == null ? fit.ox : size.w / 2 - camera.cx * s;
   const oy = camera == null ? fit.oy : size.h / 2 - camera.cy * s;

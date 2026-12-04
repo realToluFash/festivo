@@ -452,6 +452,11 @@ export interface SecurityStart {
   open: string | null;
   ask: AskKind | null;
   dialog: DialogStart | null;
+  devices: 'loaded' | 'loading' | 'failed';
+  /** sc-110203: Try again on the page fails again, every time. */
+  again: boolean;
+  /** How many times the new authenticator key fails to load before it arrives. */
+  keyFails: number;
 }
 
 /** The app's states after the page at rest, then the moments only the web links to. */
@@ -508,6 +513,11 @@ export const WEB_MOMENTS = [
   'factorLoadingSignedOut',
   'loading',
   'failed',
+  'devicesFailed',
+  'failedAgain',
+  'everywhereListFailed',
+  'setupKeyFailed',
+  'setupKeyFailedAgain',
 ] as const;
 
 /** sc-86885: two-factor with a passkey, on the web. */
@@ -576,7 +586,16 @@ export const REST_PAGE: SecurityPage = {
 export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): SecurityStart {
   const name = stateOf(state);
   const { email } = yourSecurity(viewer);
-  const REST: SecurityStart = { page: REST_PAGE, said: null, open: null, ask: null, dialog: null };
+  const REST: SecurityStart = {
+    page: REST_PAGE,
+    said: null,
+    open: null,
+    ask: null,
+    dialog: null,
+    devices: 'loaded',
+    again: false,
+    keyFails: 0,
+  };
   const page = (more: Partial<SecurityPage>) => ({ ...REST_PAGE, ...more });
   const googleOnly = page({ ways: { password: false, Google: true, Apple: false }, ...OFF });
   const kept = page({ providerRule: true, twoFactorRule: true });
@@ -735,10 +754,26 @@ export function securityStart(state: string, viewer: Viewer = VIEWERS.folake): S
         said: RESULT_WORDS.everywhere(ALL_DEVICES.length - here.length),
       };
     case 'factorFailed':
-    case 'failed':
       return { ...REST, page: page({ factor: 'failed' }) };
+    case 'failed':
+      return { ...REST, page: page({ factor: 'failed' }), devices: 'failed' };
     case 'loading':
-      return { ...REST, page: page({ factor: 'loading' }) };
+      return { ...REST, page: page({ factor: 'loading' }), devices: 'loading' };
+    case 'devicesFailed':
+      return { ...REST, devices: 'failed' };
+    case 'failedAgain':
+      return { ...REST, page: page({ factor: 'failed' }), devices: 'failed', again: true };
+    case 'everywhereListFailed':
+      return {
+        ...REST,
+        page: page({ devices: here }),
+        said: RESULT_WORDS.everywhere(ALL_DEVICES.length - here.length),
+        devices: 'failed',
+      };
+    case 'setupKeyFailed':
+      return { ...REST, page: page({ ...OFF }), dialog: opening('setup'), keyFails: 1 };
+    case 'setupKeyFailedAgain':
+      return { ...REST, page: page({ ...OFF }), dialog: opening('setup'), keyFails: Infinity };
     case 'factorFailedLinked':
       return {
         ...REST,
@@ -957,6 +992,9 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('factorLoadingSignedOut', 'Still loading, a device signed out: the line alone'),
       security('loading', 'Two-factor and the devices loading'),
       security('failed', 'Two-factor and the devices did not load'),
+      security('failedAgain', 'Did not load, and Try again fails again (sc-110203)'),
+      security('setupKeyFailed', 'Set up, the key did not load (sc-110203)'),
+      security('setupKeyFailedAgain', 'Set up, the key fails again (sc-110203)'),
     ],
   },
   {
@@ -1004,6 +1042,8 @@ export const SECURITY_PAGES: readonly { name: string; states: readonly DemoLink[
       security('everywhereProve', 'Everywhere, Confirm it’s you'),
       security('everywhereBlank', 'Everywhere, left blank'),
       security('everywhereDone', 'Everywhere else signed out'),
+      security('devicesFailed', 'The devices did not load (sc-110203)'),
+      security('everywhereListFailed', 'Everywhere else signed out, the list did not load'),
     ],
   },
 ];

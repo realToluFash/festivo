@@ -20,6 +20,9 @@ final readonly class GuestMessagePlan
      * @param int                             $textCredits    what the texts and WhatsApp messages that go take, and $creditsAfter what is free once they have (sc-3946)
      * @param list<PlannedDelivery>           $whatsApp       the same guests as WhatsApp would reach them, when it is ticked (sc-110578)
      * @param int                             $insteadOfTexts how many of them WhatsApp tells and a text would have too: their texts are left out of $texts (sc-3954)
+     * @param list<string>                    $textable       with SMS not ticked, the guests a text would have reached, read by the check only: their why ends in "SMS is off" (sc-3954)
+     * @param list<array<string, ?string>>    $alreadyInvited an invitation's guests already invited, A to Z, each with how and when (sc-3971), read by the check only
+     * @param bool                            $choice         whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody
      */
     public function __construct(
         public array $deliveries,
@@ -29,7 +32,28 @@ final readonly class GuestMessagePlan
         public int $creditsAfter = 0,
         public array $whatsApp = [],
         public int $insteadOfTexts = 0,
+        public array $textable = [],
+        public array $alreadyInvited = [],
+        public bool $choice = false,
     ) {
+    }
+
+    /** @param list<string> $textable */
+    public function withTextable(array $textable): self
+    {
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $textable, $this->alreadyInvited, $this->choice);
+    }
+
+    /** @param list<array<string, ?string>> $alreadyInvited */
+    public function withInvited(array $alreadyInvited, bool $choice): self
+    {
+        return new self($this->deliveries, $this->texts, $this->channels, $this->textCredits, $this->creditsAfter, $this->whatsApp, $this->insteadOfTexts, $this->textable, $alreadyInvited, $choice);
+    }
+
+    /** Nobody a ticked channel reaches: an invitation is refused then, where a message still goes on their pages. */
+    public function reachesNobody(): bool
+    {
+        return Iter\count($this->untold()) === Iter\count($this->deliveries);
     }
 
     public function toldByEmail(): int
@@ -86,12 +110,13 @@ final readonly class GuestMessagePlan
     /**
      * Guests no ticked channel reaches, each with why per channel: a guest who gets the text is not listed for having no email.
      *
-     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>}>
+     * @return list<array{guestId: string, name: string, reasons: list<array{channel: string, reason: ?string}>, smsOff: bool}>
      */
     public function untold(): array
     {
         $texts = self::byRecipient($this->texts());
         $whatsApp = self::byRecipient($this->whatsApp());
+        $textable = Dict\flip($this->textable);
         $untold = [];
 
         foreach ($this->deliveries as $delivery) {
@@ -125,7 +150,7 @@ final readonly class GuestMessagePlan
             }
 
             if ([] !== $reasons) {
-                $untold[] = ['guestId' => $id, 'name' => $delivery->name, 'reasons' => $reasons];
+                $untold[] = ['guestId' => $id, 'name' => $delivery->name, 'reasons' => $reasons, 'smsOff' => isset($textable[$id])];
             }
         }
 

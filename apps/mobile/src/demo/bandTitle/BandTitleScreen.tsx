@@ -8,7 +8,7 @@ import { Confetti, Cover, type Piece } from '../../components/Cover.tsx';
 import { EventMesh } from '../../components/EventMesh.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
-import { BellButton, bandBody, OrgButton } from '../../components/TodayCover.tsx';
+import { bandBody, OrgButton, SearchAndBell } from '../../components/TodayCover.tsx';
 import type { Tell } from '../../components/TodayParts.tsx';
 import { Toast } from '../../components/Toast.tsx';
 import { TodayShellProvider } from '../../components/todayShell.ts';
@@ -27,7 +27,6 @@ import {
 } from '../filterSize/filterSizeRules.ts';
 import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { OrgSwitcherProvider } from '../OrgSwitcher.tsx';
-import { SearchGlass } from '../SearchGlass.tsx';
 import { momentOf, sayIn } from '../today.ts';
 import {
   BAND_CLEAR,
@@ -236,10 +235,7 @@ function BandRowWithTitle({
       </View>
       <View style={styles.grow} />
       <View onLayout={({ nativeEvent: { layout } }) => setSearchStart(layout.x)}>
-        <View style={styles.ends}>
-          <SearchGlass />
-          <BellButton />
-        </View>
+        <SearchAndBell />
       </View>
       <View
         style={[
@@ -283,7 +279,6 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceXxs,
   },
   grow: { flex: 1, minWidth: 0 },
-  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   title: { position: 'absolute', left: 0, right: 0, alignItems: 'center' },
   white: { color: tokens.colorInkOnDark },
   waiting: { opacity: 0 },

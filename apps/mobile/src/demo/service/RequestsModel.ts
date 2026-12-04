@@ -45,7 +45,8 @@ export interface Course {
 
 export interface Table {
   name: string;
-  section: string;
+  /** null: the table is on no section. */
+  section: string | null;
   staffed: string[];
   courses: Course[];
   seats: Seat[];
@@ -54,7 +55,7 @@ export interface Table {
 export interface GuestRequest {
   id: string;
   table: string;
-  section: string;
+  section: string | null;
   seat: number | null;
   kind: Kind;
   words: string;
@@ -196,6 +197,10 @@ export function table12(): Table {
   return { ...table9(), name: 'Table 12', section: 'C', staffed: [] };
 }
 
+export function table14(): Table {
+  return { ...table9(), name: 'Table 14', section: null, staffed: [] };
+}
+
 export function who(seat: Seat): string {
   return seat.name ?? `seat ${seat.n}`;
 }
@@ -294,6 +299,42 @@ export const FIELD_ERROR: Record<FieldName, string> = {
   words: 'Say what they asked for',
 };
 
+export const QUICK_MAX = 4;
+export const QUICK_LONGEST = 40;
+export const QUICK_LABEL = 'Asked at this event';
+export const quickName = (words: string) => `Use ${words}`;
+
+export function quickWords(asked: readonly GuestRequest[]): string[] {
+  const seen = new Map<string, { tables: Set<string>; count: number; at: string; words: string }>();
+  for (const r of asked) {
+    const words = r.words.trim();
+    if (r.kind !== 'table' || words === '') continue;
+    const key = words.toLowerCase();
+    const g = seen.get(key) ?? { tables: new Set<string>(), count: 0, at: '', words };
+    g.tables.add(r.table);
+    g.count += 1;
+    if (r.opened >= g.at) Object.assign(g, { at: r.opened, words });
+    seen.set(key, g);
+  }
+  return [...seen.values()]
+    .filter((g) => g.tables.size >= 2 && g.words.length <= QUICK_LONGEST)
+    .sort((a, b) => b.count - a.count || b.at.localeCompare(a.at))
+    .slice(0, QUICK_MAX)
+    .map((g) => g.words);
+}
+
+export function quickShown(form: Form, quick: readonly string[] | null): readonly string[] {
+  if (quick == null || (form.kind != null && form.kind !== 'table')) return [];
+  return quick;
+}
+
+export function takeQuick(form: Form, words: string): Form {
+  return { kind: 'table', who: form.who ?? 'table', dish: null, words };
+}
+
+export const quickChosen = (form: Form, words: string) =>
+  form.kind === 'table' && form.words === words;
+
 /** Shown in the New dish's place when the seats' dishes could not be loaded; Try again loads them again. */
 export const unreadLine = (table: Table) => `The dishes for ${table.name} could not be loaded.`;
 export const UNREAD_ERROR = 'The new dish cannot be chosen until the dishes are loaded';
@@ -319,10 +360,23 @@ function optionAllowed(table: Table, seat: Seat, dish: string | null): boolean {
   );
 }
 
-export function routeLine(form: Form, table: Table, me = ME): string {
-  if (form.kind === 'moment') return `Goes to ${LEAD}, floor lead, and onto the run of show.`;
+/** Where a request goes when nobody leads the floor (sc-114607): it names nobody, and says who will have it. */
+export const NO_LEAD = {
+  unstaffed: (section: string) =>
+    `Nobody is on Section ${section}. Whoever on the floor takes it first has it.`,
+  noSection: 'This table is not on a section. Whoever on the floor takes it first has it.',
+  moment: 'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
+  owner: 'With whoever manages service',
+} as const;
+
+export function routeLine(form: Form, table: Table, me = ME, lead: string | null = LEAD): string {
+  if (form.kind === 'moment') return lead == null ? NO_LEAD.moment : `Goes to ${lead}, floor lead.`;
+  if (table.section == null)
+    return lead == null ? NO_LEAD.noSection : `Goes to ${lead}, floor lead.`;
   if (table.staffed.length === 0)
-    return `Goes to ${LEAD}, floor lead. Nobody is on Section ${table.section}.`;
+    return lead == null
+      ? NO_LEAD.unstaffed(table.section)
+      : `Goes to ${lead}, floor lead. Nobody is on Section ${table.section}.`;
   const people = table.staffed.map((p) => (p === me.name ? 'you' : p)).join(' and ');
   return `Goes to Section ${table.section}: ${people}. Whoever takes it first has it.`;
 }
@@ -334,18 +388,24 @@ export const ACTION_WORD: Record<Action, string> = {
   decline: 'Decline',
 };
 
-/** The buttons a person has on a request: anyone takes an open one, its taker closes it, and service.manage closes any; a moment is the floor lead's alone, whoever else has service.manage. */
-export function actions(r: GuestRequest, v: Viewer): Action[] {
+/** The buttons a person has on a request: anyone takes an open one, its taker closes it, and service.manage closes any; a moment is the floor lead's alone, or service.manage's while nobody leads the floor (sc-114604). */
+export function actions(r: GuestRequest, v: Viewer, lead: string | null = LEAD): Action[] {
   if (r.closed != null) return [];
-  if (r.kind === 'moment') return v.lead ? ['done', 'decline'] : [];
+  if (r.kind === 'moment') return (lead == null ? v.manage : v.lead) ? ['done', 'decline'] : [];
   if (r.owner === v.name) return ['done', 'decline'];
   if (r.owner == null) return v.manage ? ['take', 'done', 'decline'] : ['take', 'decline'];
   return v.manage ? ['done', 'decline'] : [];
 }
 
-export function ownerLine(r: GuestRequest, v: Viewer, now = NOW): string {
+export function ownerLine(
+  r: GuestRequest,
+  v: Viewer,
+  lead: string | null = LEAD,
+  now = NOW,
+): string {
   const open = `open ${openFor(r, now)} min`;
-  if (r.kind === 'moment') return `With ${LEAD}, floor lead · ${open}`;
+  if (r.kind === 'moment')
+    return lead == null ? `${NO_LEAD.owner} · ${open}` : `With ${lead}, floor lead · ${open}`;
   if (r.owner == null) return `Nobody on it · ${open}`;
   if (r.owner === v.name) return `You’re on it · ${open}`;
   return `${r.owner} is on it · ${open}`;
@@ -365,7 +425,7 @@ export function owns(r: GuestRequest, v: Viewer, staffed: Record<string, boolean
   if (r.closed != null || r.kind === 'moment') return false;
   if (r.owner != null) return r.owner === v.name;
   if (r.section === v.section) return true;
-  return v.lead && staffed[r.section] === false;
+  return v.lead && (r.section == null || staffed[r.section] === false);
 }
 
 export interface Tray {
@@ -491,6 +551,46 @@ export const TRAYS = {
   next: { table: 'Table 10', plates: 4, line: 'Mains · Start the tray' },
 } as const;
 
+const asked = (
+  table: string,
+  words: string,
+  opened: string,
+  kind: Kind = 'table',
+): GuestRequest => ({
+  id: `asked-${table}-${opened}`,
+  table,
+  section: null,
+  seat: null,
+  kind,
+  words,
+  opened,
+  owner: OTHER,
+  closed: { outcome: 'Done', by: OTHER, at: opened },
+});
+
+export const EVENT_ASKED: readonly GuestRequest[] = [
+  asked('Table 3', 'high chair ', '19:40'),
+  asked('Table 2', 'Jug of water', '19:45'),
+  asked('Table 11', 'High chair', '19:52'),
+  asked('Table 5', 'Extra napkins', '20:01'),
+  asked('Table 8', 'extra napkins', '20:06'),
+  asked('Table 14', 'Extra napkins', '20:09'),
+  asked('Table 6', 'Jug of water', '20:11'),
+  asked('Table 4', 'A cushion to raise the child in seat two', '19:50'),
+  asked('Table 10', 'A cushion to raise the child in seat two', '20:03'),
+  asked('Table 4', 'Vegetable stew instead', '19:55', 'plate'),
+  asked('Table 10', 'Vegetable stew instead', '20:02', 'plate'),
+  asked('Table 2', 'Lemon slices', '20:00'),
+  asked('Table 2', 'Lemon slices', '20:07'),
+];
+
+export const EVENT_ASKED_LONG: readonly GuestRequest[] = [
+  'A cushion to raise the child in seat two',
+  'Another bottle of sparkling water, chill',
+  'A clean set of cutlery for the whole row',
+  'Some extra bread and butter for the side',
+].flatMap((words, i) => [asked('Table 3', words, `19:4${i}`), asked('Table 5', words, `19:5${i}`)]);
+
 export const OFFLINE_ACTION =
   'Needs a connection to take, finish or decline a request. Nothing is kept to send later.';
 export const OFFLINE_ADD = 'Needs a connection to add a request. Nothing is kept to send later.';
@@ -557,6 +657,18 @@ export const REQUEST_STATES = [
   'addNoPlate',
   'addPlateUnread',
   'addNobody',
+  'addNoSection',
+  'noLeadMoment',
+  'noLeadAddNobody',
+  'noLeadAddNoSection',
+  'noLeadAddMoment',
+  'noLeadAddStaffed',
+  'addQuick',
+  'addQuickUsed',
+  'addQuickTyped',
+  'addQuickFolded',
+  'addQuickUnread',
+  'addQuickLong',
 ] as const;
 export type RequestStateName = (typeof REQUEST_STATES)[number];
 
@@ -592,6 +704,27 @@ export const REQUEST_STATE_WHAT: Record<RequestStateName, readonly [string, stri
   addNoPlate: ['Change a plate · no seat', 'Table 7: no plate can change'],
   addPlateUnread: ['Change a plate · dishes not read', 'The read failed: one line and Try again'],
   addNobody: ['Add request · nobody on the section', 'Goes to the floor lead'],
+  addNoSection: ['Add request · a table on no section', 'Goes to the floor lead, no section named'],
+  noLeadMoment: [
+    'No floor lead · a moment',
+    'With whoever manages service, who has Done and Decline',
+  ],
+  noLeadAddNobody: [
+    'No floor lead · Add request, nobody on the section',
+    'Nobody is on Section C: whoever takes it first has it',
+  ],
+  noLeadAddNoSection: [
+    'No floor lead · Add request, a table on no section',
+    'Whoever takes it first has it, no section named',
+  ],
+  noLeadAddMoment: ['No floor lead · Add request, a moment', 'Goes to whoever manages service'],
+  noLeadAddStaffed: ['No floor lead · Add request, a staffed section', 'Unchanged: Section B'],
+  addQuick: ['Add request · quick words', 'Words asked at two tables, one tap each'],
+  addQuickUsed: ['Add request · a quick word used', 'The kind and the words set, focus kept'],
+  addQuickTyped: ['Add request · edited after a tap', 'The chosen mark clears'],
+  addQuickFolded: ['Add request · quick words folded', 'Another kind: no row, no label'],
+  addQuickUnread: ['Add request · quick words not read', 'No row: the form as sc-4023'],
+  addQuickLong: ['Add request · four long quick words', '40 characters each, wrapped in full'],
 };
 
 export type View = 'floor' | 'next' | 'alerts';
@@ -599,6 +732,10 @@ export type View = 'floor' | 'next' | 'alerts';
 export interface Demo {
   view: View;
   viewer: Viewer;
+  /** null: nobody leads the floor at this event. */
+  lead: string | null;
+  /** The lead's own view, kept while the switch shows the floor with nobody leading it. */
+  leadViewer: Viewer | null;
   table: Table;
   list: GuestRequest[];
   online: boolean;
@@ -613,10 +750,31 @@ export interface Demo {
   tried: boolean;
   unread: boolean;
   say: string;
+  asked: readonly GuestRequest[];
+  /** The quick words as of when Add request opened; null when they could not be read. */
+  quick: string[] | null;
+  quickFails: boolean;
+}
+
+export function readQuick(d: Demo): string[] | null {
+  return d.online && !d.quickFails ? quickWords([...d.asked, ...d.list]) : null;
+}
+
+export function openForm(d: Demo): Demo {
+  if (d.form != null) return d;
+  return { ...d, form: { ...EMPTY_FORM }, quick: readQuick(d) };
+}
+
+export function toggleLead(d: Demo): Demo {
+  if (d.lead == null)
+    return { ...d, lead: LEAD, viewer: d.leadViewer ?? d.viewer, leadViewer: null };
+  return d.viewer.lead
+    ? { ...d, lead: null, viewer: HOST, leadViewer: d.viewer }
+    : { ...d, lead: null, leadViewer: null };
 }
 
 export function offered(r: GuestRequest, d: Demo): Action[] {
-  return actions(r, d.viewer).filter((a) => !(a === 'done' && d.noDone.includes(r.id)));
+  return actions(r, d.viewer, d.lead).filter((a) => !(a === 'done' && d.noDone.includes(r.id)));
 }
 
 function close(
@@ -636,6 +794,8 @@ export function requestSeed(name: RequestStateName): Demo {
   const base: Demo = {
     view: 'floor',
     viewer: ME,
+    lead: LEAD,
+    leadViewer: null,
     table: table9(),
     list: requests(),
     online: true,
@@ -650,6 +810,13 @@ export function requestSeed(name: RequestStateName): Demo {
     tried: false,
     unread: false,
     say: '',
+    asked: [],
+    quick: [],
+    quickFails: false,
+  };
+  const quick = (asked: readonly GuestRequest[], form: Form, quickFails = false): Demo => {
+    const d = { ...base, asked, quickFails };
+    return { ...d, form, quick: readQuick(d) };
   };
   const own = (owner: string | null) =>
     base.list.map((r) => (r.id === 'chair' ? { ...r, owner } : r));
@@ -718,6 +885,33 @@ export function requestSeed(name: RequestStateName): Demo {
       return { ...base, unread: true, form: { ...EMPTY_FORM, kind: 'plate', who: null } };
     case 'addNobody':
       return { ...base, table: table12(), form: { ...EMPTY_FORM, kind: 'table' } };
+    case 'addNoSection':
+      return { ...base, table: table14(), form: { ...EMPTY_FORM, kind: 'table' } };
+    case 'noLeadMoment':
+      return { ...base, viewer: HOST, lead: null };
+    case 'noLeadAddNobody':
+      return { ...base, lead: null, table: table12(), form: { ...EMPTY_FORM, kind: 'table' } };
+    case 'noLeadAddNoSection':
+      return { ...base, lead: null, table: table14(), form: { ...EMPTY_FORM, kind: 'table' } };
+    case 'noLeadAddMoment':
+      return { ...base, lead: null, form: { ...EMPTY_FORM, kind: 'moment', who: 4 } };
+    case 'noLeadAddStaffed':
+      return { ...base, lead: null, form: { ...EMPTY_FORM, kind: 'table' } };
+    case 'addQuick':
+      return quick(EVENT_ASKED, { ...EMPTY_FORM });
+    case 'addQuickUsed':
+      return quick(EVENT_ASKED, takeQuick(EMPTY_FORM, 'High chair'));
+    case 'addQuickTyped':
+      return quick(EVENT_ASKED, {
+        ...takeQuick(EMPTY_FORM, 'High chair'),
+        words: 'High chair and a bib',
+      });
+    case 'addQuickFolded':
+      return quick(EVENT_ASKED, { ...EMPTY_FORM, kind: 'other' });
+    case 'addQuickUnread':
+      return quick(EVENT_ASKED, { ...EMPTY_FORM }, true);
+    case 'addQuickLong':
+      return quick(EVENT_ASKED_LONG, { ...EMPTY_FORM });
   }
 }
 
@@ -852,4 +1046,13 @@ export function add(d: Demo): { d: Demo; wrong: FieldName[] } {
 export function readAgain(d: Demo): Demo {
   if (!d.online) return { ...d, say: OFFLINE_FORM };
   return { ...d, unread: false, say: `The dishes for ${d.table.name} are loaded.` };
+}
+
+export function viewerLine(d: Demo): string {
+  const who = d.viewer.lead
+    ? 'You are the floor lead (service.manage).'
+    : d.viewer.manage
+      ? 'You have service.manage.'
+      : 'You have service.work.';
+  return d.lead == null ? `${who} Nobody leads the floor.` : who;
 }

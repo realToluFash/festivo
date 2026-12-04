@@ -14,6 +14,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\Subscription;
 use App\Entity\User;
+use App\Enum\BillingInterval;
 use App\Enum\CataloguePart;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
@@ -23,6 +24,7 @@ use App\Enum\SeededRole;
 use App\Enum\SubscriptionSource;
 use App\Enum\SubscriptionStatus;
 use App\Integrations\Paddle\PaddleApi;
+use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\CatalogueVersionRepository;
 use App\Repository\SubscriptionRepository;
@@ -115,6 +117,24 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     #[Test]
+    public function theSubscriptionKeepsTheIntervalPaddleBillsItAtAndAnEventWithoutOneLeavesIt(): void
+    {
+        $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'month'));
+        self::assertSame(BillingInterval::Month, $this->subscription()->getBillingInterval());
+
+        self::mockTime(new DateTimeImmutable('2027-02-10T09:00:05Z'));
+        $this->deliver($this->subscriptionEvent('evt_yearly', 'subscription.updated', '2027-02-10T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z', 'year'));
+        self::mockTime(new DateTimeImmutable('2027-02-11T09:00:05Z'));
+        $this->deliver($this->subscriptionEvent('evt_silent', 'subscription.updated', '2027-02-11T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
+
+        self::assertSame(BillingInterval::Year, $this->subscription()->getBillingInterval());
+        self::assertSame(
+            [['evt_created', 'billing_interval', null, 'month', '2027-01-31 09:00:00'], ['evt_yearly', 'billing_interval', 'month', 'year', '2027-02-10 09:00:00']],
+            Vec\values(Vec\filter($this->history(), static fn (array $line): bool => 'billing_interval' === $line[1])),
+        );
+    }
+
+    #[Test]
     public function aCreatedSubscriptionBilledFromANewDateWritesTheMovedEndAndTheMovedStartEachUnderItsOwnLine(): void
     {
         $this->deliver($this->subscriptionEvent('evt_created', 'subscription.created', '2027-01-31T09:00:00Z', 'active', '2027-02-03T09:00:00Z', '2027-03-03T09:00:00Z'));
@@ -142,6 +162,8 @@ final class PaddleWebhookTest extends ApiTestCase
             ['evt_past_due', 'status', 'active', 'past_due', '2027-02-28 09:00:00'],
             ['evt_paid', 'period_end', '2027-02-28T09:00:00+00:00', '2027-03-31T09:00:00+00:00', '2027-03-01 09:00:00'],
             ['evt_paid', 'status', 'past_due', 'active', '2027-03-01 09:00:00'],
+            ['evt_cancelled', 'plan', 'enterprise', 'free', '2027-03-05 09:00:00'],
+            ['evt_cancelled', 'period_end', '2027-03-31T09:00:00+00:00', null, '2027-03-05 09:00:00'],
             ['evt_cancelled', 'status', 'active', 'cancelled', '2027-03-05 09:00:00'],
         ], $this->history());
     }
@@ -156,7 +178,7 @@ final class PaddleWebhookTest extends ApiTestCase
         $this->deliver($this->subscriptionEvent('evt_late', 'subscription.updated', '2027-02-01T09:00:00Z', 'active', '2027-01-31T09:00:00Z', '2027-02-28T09:00:00Z'));
 
         self::assertSame(SubscriptionStatus::Cancelled, $this->subscription()->getStatus());
-        self::assertSame(['plan', 'period_end', 'status'], Vec\map($this->history(), static fn (array $line): ?string => $line[1]));
+        self::assertSame(['plan', 'period_end', 'plan', 'period_end', 'status'], Vec\map($this->history(), static fn (array $line): ?string => $line[1]));
         self::assertSame(3, self::connection()->fetchOne('SELECT count(*) FROM provider_events'));
     }
 
@@ -180,7 +202,12 @@ final class PaddleWebhookTest extends ApiTestCase
         $this->deliver($this->transaction('evt_other', 'transaction.completed', 'captured', ['type' => 'unknown', 'card' => null]));
         self::assertSame('other', $this->paymentMethod()['type'] ?? null);
 
-        // A refund changes nothing here: a cancellation that follows it arrives as its own subscription.canceled.
+        // A refund changes no subscription: a cancellation that follows it arrives as its own subscription.canceled. Its transaction is read again for the invoice list (sc-3940).
+        $this->client->disableReboot();
+        $refunded = ['id' => 'txn_evt_3ds', 'status' => 'completed', 'subscription_id' => 'sub_1', 'custom_data' => null];
+        /** @var Ref<list<array{0: string, 1: mixed}>> $sent */
+        $sent = new Ref([]);
+        self::getContainer()->set(PaddleApi::class, $this->paddleAnswering($sent, ['data' => $refunded], ['data' => $refunded]));
         $this->deliver(['event_id' => 'evt_refund', 'event_type' => 'adjustment.created', 'occurred_at' => '2027-02-02T09:00:00Z', 'data' => ['id' => 'adj_1', 'action' => 'refund', 'status' => 'approved', 'transaction_id' => 'txn_evt_3ds', 'subscription_id' => 'sub_1']]);
         $this->deliver(['event_id' => 'evt_refunded', 'event_type' => 'adjustment.updated', 'occurred_at' => '2027-02-02T09:05:00Z', 'data' => ['id' => 'adj_1', 'action' => 'refund', 'status' => 'approved', 'transaction_id' => 'txn_evt_3ds', 'subscription_id' => 'sub_1']]);
 
@@ -387,6 +414,7 @@ final class PaddleWebhookTest extends ApiTestCase
             new MockHttpClient([new MockResponse('', ['http_code' => 429]), new MockResponse('', ['error' => 'timed out'])]),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',
@@ -427,7 +455,7 @@ final class PaddleWebhookTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt): array
+    private function subscriptionEvent(string $id, string $type, string $occurredAt, string $status, ?string $startsAt, ?string $endsAt, ?string $interval = null): array
     {
         return [
             'event_id' => $id,
@@ -440,6 +468,7 @@ final class PaddleWebhookTest extends ApiTestCase
                 'customer_id' => 'ctm_1',
                 'custom_data' => ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'plan' => 'enterprise'],
                 'current_billing_period' => null === $startsAt ? null : ['starts_at' => $startsAt, 'ends_at' => $endsAt],
+                ...(null === $interval ? [] : ['billing_cycle' => ['interval' => $interval, 'frequency' => 1]]),
             ],
         ];
     }
@@ -514,6 +543,7 @@ final class PaddleWebhookTest extends ApiTestCase
             }),
             self::em(),
             self::service(PaddleSubscriptions::class),
+            self::service(PaddleInvoices::class),
             self::service(ClockInterface::class),
             'https://paddle.test',
             'test-key',

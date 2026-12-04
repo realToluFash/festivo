@@ -8,6 +8,7 @@ use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Entity\Event;
 use App\Entity\Organisation;
+use App\Enum\CatalogueLimit;
 
 /** Allows everything unless a test calls `enforce()`, then holds the real limits; counts each moment a limit was asked about. */
 final class ScriptedHardLimits implements HardLimitsInterface
@@ -49,6 +50,16 @@ final class ScriptedHardLimits implements HardLimitsInterface
     public function peopleRoom(Event $event): array
     {
         return $this->hardLimits->peopleRoom($event);
+    }
+
+    public function seatsUsed(Organisation $organisation): int
+    {
+        return $this->hardLimits->seatsUsed($organisation);
+    }
+
+    public function standing(Organisation $organisation, CatalogueLimit $limit, ?Event $event): array
+    {
+        return $this->hardLimits->standing($organisation, $limit, $event);
     }
 
     public function requireRoomForCopy(Organisation $organisation, int $people): void

@@ -78,11 +78,15 @@ import {
   fsay,
   newFeature,
   theOf,
+  withSpace,
 } from './roomFeatures.ts';
 import { CHIP_NAMES } from './featureChip.ts';
 import {
+  cornerPillar,
   crowded,
   densePlan,
+  edgePillar,
+  hemmedPillar,
   longNames,
   printedRoom,
   turnedOval,
@@ -97,6 +101,12 @@ import {
   numberedHall,
   renamedHall,
   smallHall,
+  denseHall,
+  namedGrid,
+  LONG_ROOM,
+  SMALL_ROOM,
+  addedTables,
+  gridHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
@@ -113,14 +123,27 @@ import {
   withMoved,
 } from './selection.ts';
 
+/** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
+const SIX_PITCH = 190;
+
 export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
 export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
-export type DocState = 'idle' | 'preparing' | 'done' | 'failed';
+export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
-  'floor' | 'floorLetter' | 'floorImage' | 'lists' | 'listsEnd' | 'nobody' | 'card' | 'cardTop';
+  | 'floor'
+  | 'floorLetter'
+  | 'floorImage'
+  | 'parts'
+  | 'partsLetter'
+  | 'partsImage'
+  | 'lists'
+  | 'listsEnd'
+  | 'nobody'
+  | 'card'
+  | 'cardTop';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -194,6 +217,9 @@ export interface Ui {
     paper: 'A4' | 'Letter';
     usual: 'A4' | 'Letter';
     docs: Record<Doc, DocState>;
+    tooDense: boolean;
+    /** sc-124567: the floor plan prints on several pages, so its Image (PNG) is a .zip and its refusal says so. */
+    parts: boolean;
   };
   picked: string | null;
   moving: { table: string; chair: number } | null;
@@ -286,7 +312,14 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS } },
+    print: {
+      open: false,
+      paper: usual,
+      usual,
+      docs: { ...NO_DOCS },
+      tooDense: false,
+      parts: false,
+    },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -482,6 +515,24 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'crumbWidths':
     case 'crumbFocus':
       return ui;
+    case 'planWide':
+    case 'planTall':
+    case 'planNarrow':
+    case 'planLongRoom': {
+      const room = {
+        planWide: { ...ROOM, w: 4000 },
+        planTall: { ...ROOM, w: 1800, l: 2400 },
+        planNarrow: { ...ROOM, w: 1000, l: 3000 },
+        planLongRoom: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+      }[state];
+      const items = plan.items.filter((item) => item.x + 150 <= room.w && item.y + 150 <= room.l);
+      const ids = new Set(items.map((item) => item.sec));
+
+      return {
+        ...ui,
+        plan: { ...plan, room, items, sections: plan.sections.filter((one) => ids.has(one.id)) },
+      };
+    }
     case 'presenceOne':
       return { ...ui, people: [], joining: PRIYA };
     case 'noPlan':
@@ -511,6 +562,34 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [],
         bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
       };
+    case 'featuresNoTable':
+    case 'featuresNoTableWide':
+    case 'featuresNoTableTall':
+    case 'featuresNoTableNarrow':
+    case 'featuresNoTableLong':
+    case 'featuresNoTableLongWide': {
+      const room = {
+        featuresNoTable: plan.room,
+        featuresNoTableWide: { ...ROOM, w: 4000 },
+        featuresNoTableTall: { ...ROOM, w: 1800, l: 2400 },
+        featuresNoTableNarrow: { ...ROOM, w: 1000, l: 3000 },
+        featuresNoTableLong: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+        featuresNoTableLongWide: { name: 'The Grand Ballroom, North Wing', w: 4000, l: 1800 },
+      }[state];
+      const bare: Plan = { room, items: [], sections: [], features: [] };
+      const stage = newFeature('stage', '', bare).feature;
+      const features =
+        state === 'featuresNoTable'
+          ? [stage, newFeature('bar', '', { ...bare, features: [stage] }).feature]
+          : [stage];
+
+      return {
+        ...ui,
+        plan: { ...bare, features },
+        people: [],
+        bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
+      };
+    }
     case 'loading':
       return { ...ui, load: 'loading', people: [] };
     case 'failed':
@@ -1470,6 +1549,12 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: longNames(plan), paper: 'floor' };
     case 'paperFeaturesCrowded':
       return { ...ui, plan: crowded(plan), paper: 'floor' };
+    case 'paperFeaturesHemmed':
+      return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
+    case 'paperFeaturesEdge':
+      return { ...ui, plan: edgePillar(plan), paper: 'floor' };
+    case 'paperFeaturesCorner':
+      return { ...ui, plan: cornerPillar(plan), paper: 'floor' };
     case 'paperFeaturesDense':
       return { ...ui, plan: densePlan(), paper: 'floor' };
     case 'paperFeaturesWide':
@@ -1496,6 +1581,52 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: featuredHall(), paper: 'floorLetter' };
     case 'crowdedSmall':
       return { ...ui, plan: smallHall(), paper: 'floor' };
+    case 'crowdedRefused':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
+    case 'crowdedNamesRefused':
+      return {
+        ...ui,
+        plan: namedGrid(),
+        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
+    case 'partsA4':
+      return { ...ui, plan: denseHall(), paper: 'parts' };
+    case 'partsSmallRoom':
+      return { ...ui, plan: addedTables(SMALL_ROOM, 200), paper: 'parts' };
+    case 'partsLetter':
+      return { ...ui, plan: denseHall(), paper: 'partsLetter' };
+    case 'partsSpace':
+      return { ...ui, plan: withSpace(denseHall(), 'q8', 0), paper: 'parts' };
+    case 'partsTwo':
+      return { ...ui, plan: addedTables(LONG_ROOM, 120), paper: 'parts' };
+    case 'partsSix':
+      return { ...ui, plan: gridHall(SIX_PITCH), paper: 'parts' };
+    case 'partsNine':
+      return { ...ui, plan: gridHall(180), paper: 'parts' };
+    case 'partsImage':
+      return { ...ui, plan: denseHall(), paper: 'partsImage' };
+    case 'partsRefused':
+      return {
+        ...ui,
+        plan: gridHall(160),
+        print: {
+          ...ui.print,
+          open: true,
+          tooDense: true,
+          parts: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
+      };
+    case 'partsPreparing':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, parts: true, docs: { ...NO_DOCS, floor: 'preparing' } },
+      };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':

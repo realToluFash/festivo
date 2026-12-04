@@ -99,6 +99,16 @@ final class GuestChannelRuleTest extends ApiTestCase
     }
 
     #[Test]
+    public function whoATextWouldHaveReachedIsMarkedSmsOffWhileSmsIsNotTicked(): void
+    {
+        $this->everyKindOfGuest();
+
+        self::assertSame([['Dayo', true], ['Ebere', true], ['Femi', false]], self::smsOff($this->check(['email'])));
+        self::assertSame([['Bisi', true], ['Chidi', false], ['Ebere', true], ['Femi', false]], self::smsOff($this->check(['whatsapp'])));
+        self::assertSame([['Femi', false]], self::smsOff($this->check(['email', 'sms'])));
+    }
+
+    #[Test]
     public function aPersonWhoAgreedToWhatsAppGetsItAndNotTheText(): void
     {
         $this->add('Ada', 'ada@example.test', '+2348031234567', agreed: true);
@@ -222,6 +232,12 @@ final class GuestChannelRuleTest extends ApiTestCase
     private static function reasons(mixed $rows): array
     {
         return Vec\map(self::rows($rows), static fn (array $row): array => [$row['name'], $row['reason']]);
+    }
+
+    /** @return list<array{mixed, mixed}> */
+    private static function smsOff(mixed $check): array
+    {
+        return Vec\sort(Vec\map(self::rows(Type\dict(Type\string(), Type\mixed())->coerce($check)['cantBeTold'] ?? null), static fn (array $row): array => [$row['name'], $row['smsOff']]));
     }
 
     /** @return list<array<string, mixed>> */

@@ -1,3 +1,5 @@
+import type { PlanRowWords } from '../../components/PlanParts.tsx';
+
 /** sc-3948: Settings › Plan in the app, read only. The app shows the plan and never sells it. */
 
 export const PLAN_STATES = [
@@ -139,13 +141,6 @@ export function statusOf(
 /** One line below the rows, for whoever reads it; billing.manage is never told to ask. */
 export function readerLine(manages: boolean): string {
   return manages ? PW.manages : PW.asks;
-}
-
-export interface PlanRowWords {
-  key: 'liveEvents' | 'seats' | 'peoplePerEvent';
-  label: string;
-  figure: string;
-  source: string;
 }
 
 export function planRows(sample: PlanSample): PlanRowWords[] {

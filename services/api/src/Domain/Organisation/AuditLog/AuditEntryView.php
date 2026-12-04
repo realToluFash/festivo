@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\AuditLog;
 
+use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\User\Mail\UserMailer;
@@ -41,11 +42,20 @@ final readonly class AuditEntryView
     /** The filters in the order their menu buttons stand. */
     private const array FILTERS = ['person', 'type', 'event'];
 
+    private const string GUEST = 'Guest';
+
+    private const string DISH = 'Dish';
+
     private const string DAY = '/^\\d{4}-\\d{2}-\\d{2}$/';
 
     private const array FORMATS = ['csv', 'jsonl'];
 
     private const array ROLE_FIELDS = ['role', 'roleId'];
+
+    /** A code that means something else in one action than in the rest, so it reads from audit.value.* under a name of its own there: an organisation's active is not a member's access (sc-121466). */
+    private const array OWN_WORDS = [
+        StatusChangeEffects::CHANGED => ['active' => 'billing_active'],
+    ];
 
     private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith'];
 
@@ -88,7 +98,7 @@ final readonly class AuditEntryView
         return Vec\map($entries, function (AuditEntry $entry) use ($context, $locale): array {
             $facts = $this->facts($entry, $context, $locale);
             $who = Type\shape(['kind' => Type\string(), 'name' => Type\nullable(Type\string()), 'email' => Type\nullable(Type\string())])->coerce($facts['who']);
-            $on = Type\nullable(Type\shape(['name' => Type\string(), 'eventId' => Type\nullable(Type\string()), 'gone' => Type\bool()]))->coerce($facts['on']);
+            $on = Type\nullable(Type\shape(['name' => Type\string(), 'eventId' => Type\nullable(Type\string()), 'gone' => Type\bool()], true))->coerce($facts['on']);
 
             return [
                 'occurred_at' => $entry->getOccurredAt()->format('Y-m-d\TH:i:s\Z'),
@@ -133,7 +143,7 @@ final readonly class AuditEntryView
     }
 
     /**
-     * @param array{emails: array<string, ?string>, live: array<string, true>, roles: array<string, string>} $context
+     * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, organisations: array<string, string>, roles: array<string, string>} $context
      *
      * @return array<string, mixed>
      */
@@ -143,6 +153,8 @@ final readonly class AuditEntryView
         $actorId = $entry->getActorId()?->toRfc4122();
         $eventId = $entry->getEventId()?->toRfc4122();
         $whereFrom = $type->showsWhereFrom();
+        $guestGone = self::GUEST === $entry->getSubjectType() && !Iter\contains_key($context['guests'], $entry->getSubjectId()->toRfc4122());
+        $target = self::GUEST === $entry->getSubjectType() ? $context['guests'][$entry->getSubjectId()->toRfc4122()] ?? null : $entry->getTarget();
 
         return [
             'who' => match ($entry->getActorType()) {
@@ -155,15 +167,15 @@ final readonly class AuditEntryView
                 Actor::System, Actor::ApiClient => ['kind' => 'system', 'name' => null, 'email' => null],
             },
             'what' => $this->translator->trans('audit.what.' . $entry->getAction(), [
-                'target' => $entry->getTarget() ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
+                'target' => match (true) {
+                    $guestGone => $this->translator->trans('audit.a_guest', [], 'messages', $locale),
+                    default => $target ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
+                },
                 'event' => $entry->getEventName() ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
+                'organisation' => $context['organisations'][$entry->getOrganisationId()?->toRfc4122() ?? ''] ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
             ], 'messages', $locale),
-            'on' => null === $eventId ? null : [
-                'name' => $entry->getEventName() ?? $this->translator->trans('audit.unnamed', [], 'messages', $locale),
-                'eventId' => Iter\contains_key($context['live'], $eventId) ? $eventId : null,
-                'gone' => !Iter\contains_key($context['live'], $eventId),
-            ],
-            'changes' => $this->changes($entry, $context['roles'], $locale, $reader),
+            'on' => $this->on($entry, $type, $guestGone, $target, $context, $locale),
+            'changes' => $guestGone ? [] : $this->changes($entry, $context['roles'], $locale, $reader),
             'recorded' => $this->recorded($entry, $locale),
             'type' => $type->value,
             'action' => $entry->getAction(),
@@ -171,6 +183,40 @@ final readonly class AuditEntryView
             'device' => $whereFrom && null !== $entry->getUserAgent() ? $this->userMailer->named($entry->getUserAgent(), $locale) : null,
             'reference' => $entry->getCorrelationId() ?? $entry->getId()->toRfc4122(),
         ];
+    }
+
+    /**
+     * What an entry was done to and where that is seen (sc-71986): a guest opens the guest, an organisation's dish the Menu library, an entry of an event's section that section, any other the event. A guest's name is read while they are still on an event that is not deleted, since an entry never records it.
+     *
+     * @param array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, organisations: array<string, string>, roles: array<string, string>} $context
+     *
+     * @return ?array{name: string, eventId: ?string, gone: bool, kind: string, section: ?string, guestId: ?string}
+     */
+    private function on(AuditEntry $entry, AuditType $type, bool $guestGone, ?string $target, array $context, string $locale): ?array
+    {
+        $eventId = $entry->getEventId()?->toRfc4122();
+        $live = null !== $eventId && Iter\contains_key($context['live'], $eventId);
+        $unnamed = $this->translator->trans('audit.unnamed', [], 'messages', $locale);
+        $subjectId = $entry->getSubjectId()->toRfc4122();
+
+        return match (true) {
+            $guestGone => ['name' => $this->translator->trans('audit.a_guest_on', [], 'messages', $locale), 'eventId' => null, 'gone' => true, 'kind' => 'guest', 'section' => null, 'guestId' => null],
+            self::GUEST === $entry->getSubjectType() => ['name' => $target ?? $unnamed, 'eventId' => $live ? $eventId : null, 'gone' => !$live, 'kind' => 'guest', 'section' => null, 'guestId' => $live ? $subjectId : null],
+            self::DISH === $entry->getSubjectType() => ['name' => $entry->getTarget() ?? $unnamed, 'eventId' => null, 'gone' => !Iter\contains_key($context['dishes'], $subjectId), 'kind' => 'dish', 'section' => null, 'guestId' => null],
+            null === $eventId => null,
+            $type->isAnEventSection() => [
+                'name' => $this->translator->trans('audit.on_section', [
+                    'event' => $entry->getEventName() ?? $unnamed,
+                    'section' => $this->translator->trans('audit.type.' . $type->value, [], 'messages', $locale),
+                ], 'messages', $locale),
+                'eventId' => $live ? $eventId : null,
+                'gone' => !$live,
+                'kind' => 'section',
+                'section' => $type->value,
+                'guestId' => null,
+            ],
+            default => ['name' => $entry->getEventName() ?? $unnamed, 'eventId' => $live ? $eventId : null, 'gone' => !$live, 'kind' => 'event', 'section' => null, 'guestId' => null],
+        };
     }
 
     /**
@@ -195,8 +241,8 @@ final readonly class AuditEntryView
                 continue;
             }
 
-            $was = $this->value($field, $before, $roles, $locale, $reader);
-            $now = $this->value($field, $after, $roles, $locale, $reader);
+            $was = $this->value($entry->getAction(), $field, $before, $roles, $locale, $reader);
+            $now = $this->value($entry->getAction(), $field, $after, $roles, $locale, $reader);
 
             if (null === $was || null === $now || $was === $now) {
                 continue;
@@ -305,7 +351,7 @@ final readonly class AuditEntryView
      *
      * @return ?string null for a value no reader could make sense of, such as another record's id; a role since removed reads as none
      */
-    private function value(string $field, mixed $value, array $roles, string $locale, ?User $reader): ?string
+    private function value(string $action, string $field, mixed $value, array $roles, string $locale, ?User $reader): ?string
     {
         $isRole = Iter\contains(self::ROLE_FIELDS, $field);
         $coded = Iter\contains(self::CODED_FIELDS, $field);
@@ -319,7 +365,7 @@ final readonly class AuditEntryView
             \is_string($value) && Regex\matches($value, self::UUID) => null,
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),
             \is_string($value) && $isRole && null !== SeededRole::tryFrom($value) => $this->role($value, $locale),
-            \is_string($value) => $coded ? $this->code($value, $locale) : $value,
+            \is_string($value) => $coded ? $this->code($value, $locale, self::OWN_WORDS[$action][$value] ?? $value) : $value,
             \is_array($value) && Iter\all($value, static fn (mixed $one): bool => \is_string($one)) => Str\join(Type\vec(Type\string())->coerce($value), ', '),
             default => Json\encode($value),
         };
@@ -335,9 +381,9 @@ final readonly class AuditEntryView
     }
 
     /** A stored code in words: "can_edit" reads "Can edit", from audit.value.* where it has a word of its own. */
-    private function code(string $code, string $locale): string
+    private function code(string $code, string $locale, string $word): string
     {
-        $key = 'audit.value.' . $code;
+        $key = 'audit.value.' . $word;
         $named = $this->translator->trans($key, [], 'messages', $locale);
 
         return $named !== $key ? $named : Str\capitalize(Str\replace($code, '_', ' '));
@@ -351,7 +397,7 @@ final readonly class AuditEntryView
             : $this->userMailer->stamp($at, $reader, $locale);
     }
 
-    /** @return array{emails: array<string, ?string>, live: array<string, true>, roles: array<string, string>} */
+    /** @return array{emails: array<string, ?string>, live: array<string, true>, guests: array<string, ?string>, dishes: array<string, ?string>, organisations: array<string, string>, roles: array<string, string>} */
     private function context(AuditEntry ...$entries): array
     {
         $actors = Vec\unique(Vec\filter_nulls(Vec\map($entries, static fn (AuditEntry $entry): ?string => Actor::User === $entry->getActorType() ? $entry->getActorId()?->toRfc4122() : null)));
@@ -386,6 +432,16 @@ final readonly class AuditEntryView
 
         $organisations = Vec\unique(Vec\filter_nulls(Vec\map($entries, static fn (AuditEntry $entry): ?string => $entry->getOrganisationId()?->toRfc4122())));
 
+        $names = [] === $organisations ? [] : Dict\pull(
+            Type\vec(Type\shape(['id' => Type\string(), 'name' => Type\string()]))->coerce($this->connection->fetchAllAssociative(<<<'SQL'
+                SELECT id::text AS id, name
+                FROM   organisations
+                WHERE  id::text IN (:ids)
+                SQL, ['ids' => $organisations], ['ids' => ArrayParameterType::STRING])),
+            static fn (array $row): string => $row['name'],
+            static fn (array $row): string => $row['id'],
+        );
+
         $roles = [] === $roleIds || [] === $organisations ? [] : Dict\pull(
             Type\vec(Type\shape(['id' => Type\string(), 'seeded_as' => Type\string()]))->coerce($this->connection->fetchAllAssociative(<<<'SQL'
                 SELECT id::text AS id, seeded_as
@@ -397,6 +453,29 @@ final readonly class AuditEntryView
             static fn (array $row): string => $row['id'],
         );
 
-        return ['emails' => $emails, 'live' => Type\dict(Type\string(), Type\literal_scalar(true))->coerce($live), 'roles' => $roles];
+        return [
+            'emails' => $emails,
+            'live' => Type\dict(Type\string(), Type\literal_scalar(true))->coerce($live),
+            'guests' => $this->stillThere('SELECT g.id::text AS id, g.full_name AS name FROM guests g JOIN events e ON e.id = g.event_id WHERE g.id::text IN (:ids) AND g.removed_at IS NULL AND e.deleted_at IS NULL', self::GUEST, ...$entries),
+            'dishes' => $this->stillThere('SELECT id::text AS id, name FROM dishes WHERE id::text IN (:ids)', self::DISH, ...$entries),
+            'organisations' => $names,
+            'roles' => $roles,
+        ];
+    }
+
+    /**
+     * @param non-empty-string $sql the id and name of each among :ids still there
+     *
+     * @return array<string, ?string>
+     */
+    private function stillThere(string $sql, string $subjectType, AuditEntry ...$entries): array
+    {
+        $ids = Vec\unique(Vec\filter_nulls(Vec\map($entries, static fn (AuditEntry $entry): ?string => $subjectType === $entry->getSubjectType() ? $entry->getSubjectId()->toRfc4122() : null)));
+
+        return [] === $ids ? [] : Dict\pull(
+            Type\vec(Type\shape(['id' => Type\string(), 'name' => Type\nullable(Type\string())]))->coerce($this->connection->fetchAllAssociative($sql, ['ids' => $ids], ['ids' => ArrayParameterType::STRING])),
+            static fn (array $row): ?string => $row['name'],
+            static fn (array $row): string => $row['id'],
+        );
     }
 }

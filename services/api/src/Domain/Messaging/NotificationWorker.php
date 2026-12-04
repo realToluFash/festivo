@@ -12,9 +12,11 @@ use App\Domain\Messaging\Exception\Unreachable;
 use App\Domain\Messaging\GuestMessages\GuestMessagesChanged;
 use App\Domain\Messaging\GuestMessages\GuestReach;
 use App\Domain\Messaging\Interfaces\AudienceResolverInterface;
+use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
 use App\Domain\Messaging\Model\EventVerdict;
@@ -41,7 +43,6 @@ use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use LogicException;
-use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\PseudoRandom;
@@ -71,7 +72,13 @@ final class NotificationWorker
     /** @var array<string, AudienceResolverInterface> */
     private array $resolvers = [];
 
-    /** @param iterable<AudienceResolverInterface> $resolvers */
+    /** @var array<string, ReleasesDueInterface> */
+    private array $releasers = [];
+
+    /**
+     * @param iterable<AudienceResolverInterface> $resolvers
+     * @param iterable<ReleasesDueInterface>      $releasers
+     */
     public function __construct(
         private readonly Connection $connection,
         private readonly NotificationRegistry $notificationRegistry,
@@ -87,9 +94,17 @@ final class NotificationWorker
         private readonly LoggerInterface $logger,
         #[AutowireIterator(AudienceResolverInterface::TAG)]
         iterable $resolvers,
+        #[AutowireIterator(ReleasesDueInterface::TAG)]
+        iterable $releasers = [],
     ) {
         foreach ($resolvers as $resolver) {
             $this->resolvers[$resolver->kind()->value] = $resolver;
+        }
+
+        foreach ($releasers as $releaser) {
+            foreach ($releaser->types() as $name) {
+                $this->releasers[$name] = $releaser;
+            }
         }
     }
 
@@ -119,7 +134,7 @@ final class NotificationWorker
                     LIMIT 1
                     FOR UPDATE SKIP LOCKED
                 )
-                RETURNING id, type, event_id, organisation_id, due_at, send_by, audience, payload, priority, fanned_out_after
+                RETURNING id, type, source_id, event_id, organisation_id, due_at, send_by, audience, payload, priority, fanned_out_after
                 SQL,
             [
                 'now' => $now,
@@ -158,10 +173,11 @@ final class NotificationWorker
         }
 
         $type = $this->notificationRegistry->type($typeName);
+        $releaser = $this->releasers[$typeName] ?? null;
         $sendBy = self::moment($row['send_by']);
 
         if (null !== $sendBy && $sendBy < $now) {
-            $this->finishScheduled($id, ScheduledNotificationStatus::TooLate, 'too late');
+            $this->stop($id, $row, $releaser, ScheduledNotificationStatus::TooLate, 'too late', $now);
 
             return;
         }
@@ -176,13 +192,24 @@ final class NotificationWorker
         };
 
         if (EventVerdict::Cancel === $verdict) {
-            $this->finishScheduled($id, ScheduledNotificationStatus::Cancelled, 'the event no longer takes it');
+            $this->stop($id, $row, $releaser, ScheduledNotificationStatus::Cancelled, 'the event no longer takes it', $now);
 
             return;
         }
 
-        if (EventVerdict::Hold === $verdict && $deleted) {
-            $this->holdScheduled($id, $now);
+        if (EventVerdict::Hold === $verdict && ($deleted || null !== $releaser)) {
+            $this->holdScheduled($id, $now, $deleted ? NotificationHold::Deleted : NotificationHold::Paused);
+
+            return;
+        }
+
+        if (null !== $releaser) {
+            $this->connection->transactional(function () use ($id, $row, $releaser, $now): void {
+                if ($this->lockPending($id)) {
+                    $releaser->release(Type\string()->coerce($row['source_id']), $now);
+                    $this->finishScheduled($id, ScheduledNotificationStatus::FannedOut, null);
+                }
+            });
 
             return;
         }
@@ -223,13 +250,30 @@ final class NotificationWorker
         });
     }
 
-    /** Before fan-out, because a deleted event's or organisation's audience resolves to nobody (sc-104, sc-17126). Its lease is its recheck. */
-    private function holdScheduled(string $id, DateTimeImmutable $now): void
+    /** @param array<string, mixed> $row */
+    private function stop(string $id, array $row, ?ReleasesDueInterface $releaser, ScheduledNotificationStatus $status, string $outcome, DateTimeImmutable $now): void
+    {
+        if (null === $releaser) {
+            $this->finishScheduled($id, $status, $outcome);
+
+            return;
+        }
+
+        $this->connection->transactional(function () use ($id, $row, $releaser, $status, $outcome, $now): void {
+            if ($this->lockPending($id)) {
+                $releaser->stopped(Type\string()->coerce($row['source_id']), $status, $now);
+                $this->finishScheduled($id, $status, $outcome);
+            }
+        });
+    }
+
+    /** Before fan-out, because a deleted event's or organisation's audience resolves to nobody (sc-104, sc-17126), and a released type decides its audience as it goes (sc-3963). Its lease is its recheck. */
+    private function holdScheduled(string $id, DateTimeImmutable $now, NotificationHold $held = NotificationHold::Deleted): void
     {
         $this->connection->executeStatement(
             'UPDATE scheduled_notifications SET held = :held, claimed_until = :recheck WHERE id = :id AND status = :pending',
             [
-                'held' => NotificationHold::Deleted->value,
+                'held' => $held->value,
                 'recheck' => $now->add(new DateInterval(self::HOLD_RECHECK)),
                 'id' => $id,
                 'pending' => ScheduledNotificationStatus::Pending->value,
@@ -248,7 +292,7 @@ final class NotificationWorker
     }
 
     /**
-     * A guest's email is decided as it fans out, through the rule a message's Send reads (sc-3974): one the organisation can't reach is recorded Not sent with why, while it is still due to them.
+     * A guest's channels are decided as it fans out, through the rule a message's Send reads (sc-3974, sc-112821): their invitation's, or email, and one the organisation can't reach is recorded Not sent with why, while it is still due to them. A text waits for the morning their time, and lapses once what it is about closes for them.
      *
      * @param list<Uuid>           $recipients
      * @param array<string, mixed> $payload
@@ -257,15 +301,8 @@ final class NotificationWorker
     {
         $sourceId = Type\string()->coerce($this->connection->fetchOne('SELECT source_id FROM scheduled_notifications WHERE id = :id', ['id' => $scheduledId]));
         $now = $this->clock->now();
-        $muted = null === $eventId || NotificationAudienceKind::Member !== $kind ? [] : $this->eventMuteRepository->findMutedAmong($eventId, $recipients);
-        $organisationId = null === $eventId || NotificationAudienceKind::Guest !== $kind ? null : $this->connection->fetchOne('SELECT organisation_id FROM events WHERE id = :id', ['id' => $eventId]);
-        $reach = !\is_string($organisationId) ? [] : Dict\from_entries(Vec\map(
-            $this->guestReach->deliveries(Uuid::fromString($organisationId), $recipients),
-            static fn (PlannedDelivery $planned): array => [$planned->recipientId->toRfc4122(), $planned],
-        ));
-
         $values = [];
-        $types = ['due' => Types::DATETIME_IMMUTABLE, 'sendBy' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE];
+        $types = ['due' => Types::DATETIME_IMMUTABLE, 'now' => Types::DATETIME_IMMUTABLE];
         $parameters = [
             'scheduled' => $scheduledId,
             'event' => $eventId,
@@ -274,30 +311,30 @@ final class NotificationWorker
             'kind' => $kind->value,
             'collapse' => $type->collapseKey($payload),
             'due' => $dueAt,
-            'sendBy' => $sendBy,
             'now' => $now,
         ];
 
-        foreach ($recipients as $recipient) {
-            foreach ($this->channelSelector->select($kind, $recipient, $type->category(), $type->channels(), Iter\contains($muted, $recipient->toRfc4122())) as $channel) {
-                $row = Iter\count($values);
-                $urgent = NotificationPriority::Urgent === $type->priority() || NotificationChannel::InApp === $channel;
-                $planned = NotificationChannel::Email === $channel ? $reach[$recipient->toRfc4122()] ?? null : null;
-                $notSent = null !== $planned && !$planned->isQueued() && $type->isStillDue($payload, $recipient) ? $planned->notSent : null;
-                $values[] = Str\format(
-                    '(:id%1$d, :scheduled, :event, :type, :source, :kind, :recipient%1$d, :channel%1$d, :priority%1$d, :collapse, :status%1$d, :notSent%1$d, :address%1$d, :due, :due, :sendBy, 0, :now, :finished%1$d)',
-                    $row,
-                );
-                $parameters['status' . $row] = (null === $notSent ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value;
-                $parameters['notSent' . $row] = $notSent?->value;
-                $parameters['address' . $row] = $planned?->address;
-                $parameters['finished' . $row] = null === $notSent ? null : $now;
-                $types['finished' . $row] = Types::DATETIME_IMMUTABLE;
-                $parameters['id' . $row] = Uuid::v7()->toRfc4122();
-                $parameters['recipient' . $row] = $recipient->toRfc4122();
-                $parameters['channel' . $row] = $channel->value;
-                $parameters['priority' . $row] = ($urgent ? NotificationPriority::Urgent : $type->priority())->value;
-            }
+        foreach ($this->planned($type, $kind, $recipients, $eventId, $payload, $sendBy) as [$recipient, $channel, $planned, $rowSendBy]) {
+            $row = Iter\count($values);
+            $urgent = NotificationPriority::Urgent === $type->priority() || NotificationChannel::InApp === $channel;
+            $notSent = null !== $planned && !$planned->isQueued() && $type->isStillDue($payload, $recipient) ? $planned->notSent : null;
+            $values[] = Str\format(
+                '(:id%1$d, :scheduled, :event, :type, :source, :kind, :recipient%1$d, :channel%1$d, :priority%1$d, :collapse, :status%1$d, :notSent%1$d, :address%1$d, :due, :next%1$d, :sendBy%1$d, 0, :now, :finished%1$d)',
+                $row,
+            );
+            $parameters['status' . $row] = (null === $notSent ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value;
+            $parameters['notSent' . $row] = $notSent?->value;
+            $parameters['address' . $row] = $planned?->address;
+            $parameters['next' . $row] = null === $notSent ? $planned?->notBefore ?? $dueAt : $dueAt;
+            $parameters['sendBy' . $row] = $rowSendBy?->setTimezone(new DateTimeZone('UTC'));
+            $parameters['finished' . $row] = null === $notSent ? null : $now;
+            $types['next' . $row] = Types::DATETIME_IMMUTABLE;
+            $types['sendBy' . $row] = Types::DATETIME_IMMUTABLE;
+            $types['finished' . $row] = Types::DATETIME_IMMUTABLE;
+            $parameters['id' . $row] = Uuid::v7()->toRfc4122();
+            $parameters['recipient' . $row] = $recipient->toRfc4122();
+            $parameters['channel' . $row] = $channel->value;
+            $parameters['priority' . $row] = ($urgent ? NotificationPriority::Urgent : $type->priority())->value;
         }
 
         if ([] === $values) {
@@ -318,6 +355,40 @@ final class NotificationWorker
             $parameters,
             $types,
         );
+    }
+
+    /**
+     * @param list<Uuid>           $recipients
+     * @param array<string, mixed> $payload
+     *
+     * @return list<array{Uuid, NotificationChannel, ?PlannedDelivery, ?DateTimeImmutable}>
+     */
+    private function planned(NotificationTypeInterface $type, NotificationAudienceKind $kind, array $recipients, ?string $eventId, array $payload, ?DateTimeImmutable $sendBy): array
+    {
+        if (null !== $eventId && NotificationAudienceKind::Guest === $kind) {
+            $closes = $type instanceof ClosesForGuestsInterface ? $type->closesFor($payload, $recipients) : [];
+
+            return Vec\map(
+                $this->guestReach->automatic(Uuid::fromString($eventId), $recipients, $type->channels()),
+                static fn (array $row): array => [
+                    $row[1]->recipientId,
+                    $row[0],
+                    $row[1],
+                    NotificationChannel::Sms === $row[0] ? $closes[$row[1]->recipientId->toRfc4122()] ?? $sendBy : $sendBy,
+                ],
+            );
+        }
+
+        $muted = null === $eventId || NotificationAudienceKind::Member !== $kind ? [] : $this->eventMuteRepository->findMutedAmong($eventId, $recipients);
+        $rows = [];
+
+        foreach ($recipients as $recipient) {
+            foreach ($this->channelSelector->select($kind, $recipient, $type->category(), $type->channels(), Iter\contains($muted, $recipient->toRfc4122())) as $channel) {
+                $rows[] = [$recipient, $channel, null, $sendBy];
+            }
+        }
+
+        return $rows;
     }
 
     private function sendNext(NotificationPriority $atMost): bool
@@ -428,7 +499,7 @@ final class NotificationWorker
             default => null,
         };
         $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
-            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress)
+            ? $this->guestReach->refusalAtHandOver($organisation, $guestChannel, $recipient->emailAddress, $type->isGuestMessage())
             : null;
 
         if (null !== $refused) {
@@ -472,10 +543,16 @@ final class NotificationWorker
             }
         }
 
+        // Set aside before it was queued (sc-14611): it goes on that hold whatever the credits do now.
+        $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && \is_string($row['usage_reservation_id'] ?? null)
+            ? Uuid::fromString($row['usage_reservation_id'])
+            : null;
+
         try {
             $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
         } catch (Unreachable $unreachable) {
             $this->giveBackCredits($reservation);
+            $this->giveBackHeldBefore($id, $heldBefore);
 
             if ($unreachable->providerBlocked && !$type->isGuestMessage()) {
                 $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $unreachable->getPrevious() ?? $unreachable);
@@ -501,6 +578,15 @@ final class NotificationWorker
 
         if (null !== $reservation && null !== $use && NotificationChannel::WhatsApp !== $channel) {
             $this->usageMeter->settle($reservation->reservationId, $id, $use);
+        }
+
+        $settledBefore = null !== $heldBefore && NotificationChannel::Sms === $channel ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts) : null;
+
+        if (null !== $heldBefore && null !== $settledBefore) {
+            $this->usageMeter->settle($heldBefore, $id, $settledBefore);
+            // Set aside at the most a text can take: what it did not take goes back now.
+            $this->usageMeter->release($heldBefore);
+            $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
         }
 
         // Meta's status settles a WhatsApp hold at the category it billed, and a failed one gives it back, so the delivery carries its hold from the moment it reads Sent (sc-110578).
@@ -551,6 +637,17 @@ final class NotificationWorker
             ['morning' => $morning, 'id' => $id],
             ['morning' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    /** A hold made before the delivery was queued, given back with the send that failed for good. */
+    private function giveBackHeldBefore(string $id, ?Uuid $hold): void
+    {
+        if (null === $hold) {
+            return;
+        }
+
+        $this->usageMeter->release($hold);
+        $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
     }
 
     private function giveBackCredits(?Hold $reservation): void
@@ -872,7 +969,7 @@ final class NotificationWorker
                     finished_at = :now,
                     claimed_until = NULL
                 WHERE id = :id
-                RETURNING type, event_id, scheduled_notification_id
+                RETURNING type, event_id, scheduled_notification_id, recipient_id
                 SQL,
             [
                 'status' => $status->value,
@@ -894,7 +991,8 @@ final class NotificationWorker
             $type = $this->notificationRegistry->has($typeName) ? $this->notificationRegistry->type($typeName) : null;
 
             if ($type instanceof FollowsDeliveryInterface) {
-                $type->finished(self::dict($this->connection->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $finished['scheduled_notification_id']])), $status);
+                $recipient = Type\nullable(Type\string())->coerce($finished['recipient_id']);
+                $type->finished(self::dict($this->connection->fetchOne('SELECT payload FROM scheduled_notifications WHERE id = :id', ['id' => $finished['scheduled_notification_id']])), $status, null === $recipient ? null : Uuid::fromString($recipient));
             }
         }
 
@@ -923,14 +1021,15 @@ final class NotificationWorker
         );
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<string, mixed> its organisation's from the event when an event's guest audience names none, so a text is metered (sc-112821) */
     private function delivery(string $id): array
     {
         $row = $this->connection->fetchAssociative(
             <<<'SQL'
-                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, s.organisation_id, s.audience, s.payload
+                SELECT d.id, d.type, d.source_id, d.event_id, d.created_at, d.recipient_kind, d.recipient_id, d.channel, d.address, d.send_by, d.attempts, d.usage_reservation_id, COALESCE(s.organisation_id, e.organisation_id) AS organisation_id, s.audience, s.payload
                 FROM notification_deliveries d
                 JOIN scheduled_notifications s ON s.id = d.scheduled_notification_id
+                LEFT JOIN events e ON e.id = d.event_id
                 WHERE d.id = :id
                 SQL,
             ['id' => $id],

@@ -1,10 +1,12 @@
 import { ApiError } from '@soirely/api-client';
 import {
   type LimitRefusal,
+  type ReadOnlyRefusal,
   type Translate,
   addDays,
   copyStartRefusal,
   limitRefusalOf,
+  readOnlyRefusalOf,
   localDateTime,
   roleHolds,
 } from '@soirely/domain';
@@ -63,6 +65,7 @@ export function answeredRun(run: DuplicateRun, answer: DuplicateAnswer): Duplica
     case 'created':
       return { ...run, status: 'created', error: null, focus: null };
     case 'limited':
+    case 'readOnly':
       return { ...run, status: 'editing', error: null, focus: null };
   }
 }
@@ -79,6 +82,7 @@ export type DuplicateAnswer =
   | { kind: 'refused'; message: string; focus: 'date' | 'time' }
   | { kind: 'created'; href: `/events/${string}`; copied: number | null }
   | { kind: 'limited'; refusal: LimitRefusal }
+  | { kind: 'readOnly'; refusal: ReadOnlyRefusal }
   | { kind: 'failed' };
 
 /** The box shows only with a guest left on the list, and for somebody holding Create events and guests.manage (sc-101394). */
@@ -145,6 +149,7 @@ export async function duplicateEvent(
   t: Translate,
   copyGuests = false,
   locale = 'en',
+  organisation = '',
 ): Promise<DuplicateAnswer> {
   const refusal = copyStartRefusal(date, time, t);
 
@@ -163,6 +168,10 @@ export async function duplicateEvent(
 
     return { kind: 'created', href: copyHref(copy.id, originalId), copied: null };
   } catch (error) {
+    const readOnly = readOnlyRefusalOf(error, 'createEvent', t, organisation);
+
+    if (readOnly != null) return { kind: 'readOnly', refusal: readOnly };
+
     const limit = copyGuests ? limitRefusalOf(error, 'copy', t, locale) : null;
 
     if (limit != null) return { kind: 'limited', refusal: limit };

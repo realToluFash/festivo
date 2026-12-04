@@ -111,10 +111,21 @@ interface Formatter {
 /** i18next writes `{{count, number}}` in the bare language, so each client routes it through pluralLocale too (sc-15361). */
 export function followNumberLocales(formatter: Formatter): void {
   formatter.addCached('number', (lng, options) => {
-    const format = numberFormat(lng, options);
+    const format = numberFormat(lng, numberOptions(options));
 
     return (value) => format.format(value as number);
   });
+}
+
+/** i18next hands the formatter every value of the sentence too, so a `{{unit}}` beside a number became its Intl unit, which threw and left the number ungrouped (sc-114679). */
+function numberOptions(options: Intl.NumberFormatOptions): Intl.NumberFormatOptions {
+  const { unit, currency, ...rest } = options;
+
+  return {
+    ...rest,
+    ...(rest.style === 'unit' ? { unit } : {}),
+    ...(rest.style === 'currency' ? { currency } : {}),
+  };
 }
 
 function language(locale: string): string {

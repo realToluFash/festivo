@@ -15,7 +15,22 @@ function json(body: unknown): Response {
   });
 }
 
-function browser(held: { key: number[] } | null) {
+function startingWorker() {
+  const worker = new EventTarget() as EventTarget & { state: ServiceWorkerState };
+  worker.state = 'installing';
+  const listens = vi.spyOn(worker, 'addEventListener');
+
+  return {
+    worker,
+    listening: () => vi.waitFor(() => expect(listens).toHaveBeenCalled()),
+    becomes(state: ServiceWorkerState) {
+      worker.state = state;
+      worker.dispatchEvent(new Event('statechange'));
+    },
+  };
+}
+
+function browser(held: { key: number[] } | null, installing: EventTarget | null = null) {
   const sent: { line: string; body: unknown }[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     sent.push({
@@ -38,6 +53,9 @@ function browser(held: { key: number[] } | null) {
           toJSON: () => SUBSCRIPTION,
         };
   const register = vi.fn(async () => ({
+    active: installing == null ? {} : null,
+    installing,
+    waiting: null,
     pushManager: { getSubscription: async () => existing, subscribe },
   }));
 
@@ -91,6 +109,38 @@ describe('Web Push on this browser (sc-3980)', () => {
 
     expect(unsubscribe).toHaveBeenCalledOnce();
     expect(subscribe).toHaveBeenCalledOnce();
+  });
+
+  it('waits for a push worker not yet running, then registers the subscription (sc-119635)', async () => {
+    const starting = startingWorker();
+    const { sent, subscribe } = browser(null, starting.worker);
+
+    const subscribed = subscribeWebPush();
+    await starting.listening();
+    expect(subscribe).not.toHaveBeenCalled();
+
+    starting.becomes('installed');
+    starting.becomes('activating');
+    expect(subscribe).not.toHaveBeenCalled();
+
+    starting.becomes('activated');
+    await subscribed;
+
+    expect(subscribe).toHaveBeenCalledOnce();
+    expect(sent.at(-1)?.line).toBe('PUT /api/auth/push-targets');
+  });
+
+  it('registers nothing when the push worker cannot start (sc-119635)', async () => {
+    const starting = startingWorker();
+    const { sent, subscribe } = browser(null, starting.worker);
+
+    const subscribed = subscribeWebPush();
+    await starting.listening();
+    starting.becomes('redundant');
+
+    await expect(subscribed).rejects.toThrow();
+    expect(subscribe).not.toHaveBeenCalled();
+    expect(sent.map(({ line }) => line)).toEqual(['GET /api/auth/push-targets']);
   });
 
   it('does nothing until push is allowed here', async () => {

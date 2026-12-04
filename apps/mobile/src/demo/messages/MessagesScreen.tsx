@@ -24,6 +24,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
+import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -40,6 +41,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
+import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -72,6 +74,7 @@ import {
   toChip,
 } from './MessagesModel.ts';
 import { FilterPicker, MatchPicker, ToPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
   GUESTS,
@@ -109,7 +112,7 @@ import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
-import { openOnceSettled } from '../menuSettles.ts';
+import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
 import {
   type AutoState,
@@ -198,8 +201,28 @@ export function MessagesScreen({
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
+  const [offlineAsOf] = useState(() => {
+    const day = new Date();
+    day.setHours(9, 40, 0, 0);
+
+    return day;
+  });
+  const previewing = m.preview;
+  // sc-124562: the preview failed offline, so the band's Try again is the only one; its retry reaches no server.
+  const band =
+    previewing?.offline == null ? null : (
+      <OfflineBand
+        stale={{
+          at: offlineAsOf,
+          unanswered: previewing.offline.unanswered,
+          retry: () => dispatch({ type: 'previewing', previewing: bandTried(previewing) }),
+        }}
+        inFront
+      />
+    );
   const phone = shell.layout === 'phone';
   const wide = !phone;
+  const sheetSettled = useSheetSettles(phone);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
@@ -712,7 +735,7 @@ export function MessagesScreen({
   const overlays = (
     <>
       <ToPicker
-        open={m.picking && (phone || toAt != null)}
+        open={m.picking && (phone ? sheetSettled : toAt != null)}
         to={draft?.to ?? 'all'}
         zero={draft?.zero ?? []}
         phone={phone}
@@ -722,7 +745,7 @@ export function MessagesScreen({
         onClose={() => dispatch({ type: 'picking', open: false })}
       />
       <InsertMenu
-        open={m.inserting === true && (phone || insertAt != null)}
+        open={m.inserting === true && (phone ? sheetSettled : insertAt != null)}
         phone={phone}
         at={m.inserting === true ? insertAt : null}
         opener={openerRef}
@@ -733,7 +756,7 @@ export function MessagesScreen({
         }}
       />
       <FilterPicker
-        open={m.filtering && view != null && (phone || filterAt != null)}
+        open={m.filtering && view != null && (phone ? sheetSettled : filterAt != null)}
         options={view?.options ?? []}
         on={view?.filterOn ?? 'notReached'}
         phone={phone}
@@ -822,7 +845,7 @@ export function MessagesScreen({
         }}
       />
       <StopActions
-        open={stop.menu && stopKey != null && (phone || actionsAt != null)}
+        open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
@@ -894,6 +917,7 @@ export function MessagesScreen({
                   <PhoneConversation
                     talk={talk}
                     open={m.open}
+                    band={band}
                     headRef={headRef}
                     onBack={() => dispatch({ type: 'back' })}
                   />
@@ -983,26 +1007,29 @@ export function MessagesScreen({
           <Refusal />
         </View>
       ) : (
-        <View style={[styles.panes, !landscape && styles.panesUp]}>
-          <ScrollView
-            style={[styles.listPane, { width: landscape ? 330 : 320 }]}
-            contentContainerStyle={styles.listBody}
-            showsVerticalScrollIndicator={false}
-          >
-            {list}
-          </ScrollView>
-          <View
-            style={[
-              styles.pane,
-              {
-                paddingHorizontal: landscape ? 28 : 24,
-                paddingBottom: Math.max(insets.bottom, 22),
-              },
-            ]}
-          >
-            {pane}
+        <>
+          {band != null && <View style={landscape ? undefined : styles.bandUp}>{band}</View>}
+          <View style={[styles.panes, !landscape && band == null && styles.panesUp]}>
+            <ScrollView
+              style={[styles.listPane, { width: landscape ? 330 : 320 }]}
+              contentContainerStyle={styles.listBody}
+              showsVerticalScrollIndicator={false}
+            >
+              {list}
+            </ScrollView>
+            <View
+              style={[
+                styles.pane,
+                {
+                  paddingHorizontal: landscape ? 28 : 24,
+                  paddingBottom: Math.max(insets.bottom, 22),
+                },
+              ]}
+            >
+              {pane}
+            </View>
           </View>
-        </View>
+        </>
       )}
     </EventFrame>
   );
@@ -1102,11 +1129,14 @@ type Opened = Exclude<Open, null | { kind: 'reached' }>;
 function PhoneConversation({
   talk,
   open,
+  band,
   headRef,
   onBack,
 }: {
   talk: Talk;
   open: Opened;
+  /** Under the one bar, across the screen, as the product's New message has it. */
+  band: ReactNode;
   headRef: RefObject<TextHandle | null>;
   onBack: () => void;
 }) {
@@ -1115,8 +1145,8 @@ function PhoneConversation({
   const keysUp = useKeysUp();
   const stream = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
-  const room = sides.nav - sides.left - Math.max(sides.left, sides.right) - 2 * tokens.spaceXl;
-  const moved = parts.right != null && sides.nav > 0 && sides.title > room;
+  const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
+  const { moved } = place;
   const rightAt = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
@@ -1181,10 +1211,8 @@ function PhoneConversation({
         <View
           style={[
             styles.navTitle,
-            {
-              left: sides.left + tokens.spaceXl,
-              right: (moved ? sides.left : Math.max(sides.left, sides.right)) + tokens.spaceXl,
-            },
+            !place.centred && styles.navTitleStart,
+            { left: place.left, right: place.right },
           ]}
           pointerEvents="none"
         >
@@ -1195,6 +1223,7 @@ function PhoneConversation({
         <View style={styles.grow} />
         {!moved && rightAt}
       </View>
+      {band}
       {(headFixed || (parts.head == null && parts.line != null) || moved) && (
         <View style={styles.phoneHead}>
           {headFixed
@@ -1370,6 +1399,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navTitleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   movedRight: { alignSelf: 'flex-end' },
   phoneHead: {
@@ -1401,6 +1431,7 @@ const styles = StyleSheet.create({
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
+  bandUp: { marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22 },

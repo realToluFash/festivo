@@ -195,7 +195,11 @@ export function NoticeLines({
             size={13}
             weight={line.mark == null ? 'regular' : 'semibold'}
             accessible={false}
-            style={[styles.shrink, line.mark == null && styles.secondary]}
+            style={[
+              styles.shrink,
+              line.mark == null && styles.secondary,
+              line.mark === 'cant' && styles.attention,
+            ]}
           >
             {line.words}
           </Text>
@@ -271,6 +275,7 @@ const styles = StyleSheet.create({
   stop: { width: 6, height: 6, borderRadius: 1, backgroundColor: tokens.colorInkSecondary },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },
+  attention: { color: tokens.colorAttentionText },
   accent: { color: tokens.colorAccentText },
   shrink: { flexShrink: 1 },
 });

@@ -9,7 +9,6 @@ import { moneyLanguage } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   CardStep,
@@ -21,6 +20,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
+import { can, useSession } from '../../../session.ts';
 import { minorMoney, wholeMoney } from './budgetArea.ts';
 import { AmendInPlace } from './QuoteForms.tsx';
 import {
@@ -227,10 +227,16 @@ function DifferenceMark({ kind }: { kind: Difference }) {
 
 export function ReadOnlyLine() {
   const { t } = useTranslation();
+  const session = useSession();
 
   return (
     <div className="bt-plan-line" role="status">
       <p>{t('quotes.readOnlyLine')}</p>
+      {can(session, 'billing.manage') && (
+        <Link className="desk-text" to="/app/settings/plan-and-billing?plans=compare">
+          {t('quotes.seePlans')}
+        </Link>
+      )}
     </div>
   );
 }
@@ -836,15 +842,17 @@ function ScheduleRow({
           }
           lit={lit}
           end={
-            <>
-              {added && <Amount value={minorMoney(paid.amount, currency, locale)} />}
-              {writes && (
-                <button type="button" className="desk-text" onClick={onUndo}>
-                  <Glyph name="undo" size={16} weight={2.4} />
-                  {t('quotes.undo')}
-                </button>
-              )}
-            </>
+            added || writes ? (
+              <span className="bt-row-end">
+                {added && <Amount value={minorMoney(paid.amount, currency, locale)} />}
+                {writes && (
+                  <button type="button" className="desk-text" onClick={onUndo}>
+                    <Glyph name="undo" size={16} weight={2.4} />
+                    {t('quotes.undo')}
+                  </button>
+                )}
+              </span>
+            ) : undefined
           }
         />
       </li>

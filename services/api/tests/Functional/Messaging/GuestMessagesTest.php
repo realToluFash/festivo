@@ -8,6 +8,7 @@ use App\Deletion\Pruner;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
@@ -21,6 +22,8 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
+use App\Enum\GuestSuppressionReason;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
@@ -99,9 +102,8 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame(422, $this->statusCode(), Json\encode($sent));
         self::assertSame(['channels'], $this->paths($sent['violations'] ?? null));
-        self::assertStringContainsString('telegram', Json\encode($sent));
+        self::assertStringContainsString('“telegram” is not a way to tell guests. Use email, sms or whatsapp.', Json\encode($sent));
         self::assertStringContainsString('"code":"channel_unknown"', Json\encode($sent));
-        self::assertStringContainsString('Use email, sms or whatsapp.', Json\encode($sent));
         self::assertSame(0, $this->messageCount());
     }
 
@@ -130,6 +132,8 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame(202, $this->statusCode(), Json\encode($sent));
         self::assertSame([], $sent['queued']);
+        self::assertStringContainsString('"queued":{}', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('"notSent":{}', (string) $this->client->getResponse()->getContent());
         self::assertSame([], $this->states(Type\string()->coerce($sent['id'])));
         self::assertSame(1, $this->messageCount());
     }
@@ -786,6 +790,43 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anImportedAddressOnTheSuppressionListStaysOnItAndItsNextMessageIsNotMade(): void
+    {
+        $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
+        $this->work();
+        $this->complain($first);
+        $this->as($this->owner, 'DELETE', '/api/events/' . $this->eventId . '/guests/' . $guest);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $guest . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Email, 'ada@example.test', GuestSuppressionReason::OptedOut);
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348031234567', GuestSuppressionReason::OptedOut);
+        $kept = self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions ORDER BY address_hash');
+
+        $imported = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/import', ['rows' => [
+            ['row' => 2, 'fullName' => 'Emeka Nwosu', 'email' => 'Emeka@example.test'],
+            ['row' => 3, 'fullName' => 'Ada Obi', 'email' => 'ada@example.test'],
+            ['row' => 4, 'fullName' => 'Kemi Bello', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348031234567']],
+        ]]);
+        self::assertSame(201, $this->statusCode(), Json\encode($imported));
+        self::assertSame($kept, self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions ORDER BY address_hash'));
+
+        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two', 'channels' => ['email', 'sms']])['id']);
+
+        self::assertSame(
+            [
+                ['Ada Obi', 'not_sent', 'no_address'],
+                ['Ada Obi', 'not_sent', 'opted_out'],
+                ['Emeka Nwosu', 'not_sent', 'complained'],
+                ['Emeka Nwosu', 'not_sent', 'no_address'],
+                ['Kemi Bello', 'not_sent', 'no_address'],
+                ['Kemi Bello', 'not_sent', 'opted_out'],
+            ],
+            Vec\sort($this->states($second)),
+        );
+    }
+
+    #[Test]
     public function aComplaintOutlivesItsEventsPurge(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -859,7 +900,7 @@ final class GuestMessagesTest extends ApiTestCase
             {
                 throw new TransportException('Expected response code "250" but got code "406", with message "406 You tried to send to a recipient that has been marked as inactive."', 406);
             }
-        }, 'notices@soirely.test');
+        }, 'notices@soirely.test', self::service(MemberEmailHtml::class));
         $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
         $this->work();
         $sender->through = null;

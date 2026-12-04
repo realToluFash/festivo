@@ -99,7 +99,7 @@ final class HardLimitsTest extends ApiTestCase
         $event = $this->event();
         $this->seed($event, 96);
 
-        self::assertSame(['plan' => 'free', 'allowed' => 100, 'people' => 96], $this->as('GET', '/api/events/' . $event . '/guests/room'));
+        self::assertSame(['plan' => 'free', 'allowed' => 100, 'people' => 96, 'organisationId' => $this->organisation->getId()->toRfc4122(), 'onContract' => false], $this->as('GET', '/api/events/' . $event . '/guests/room'));
 
         $this->as('POST', '/api/events/' . $event . '/guests/from-contacts', ['guests' => [
             ['fullName' => 'Bisi Okoro', 'companions' => 2],

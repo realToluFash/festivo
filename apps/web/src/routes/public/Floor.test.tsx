@@ -1,4 +1,5 @@
 import type { FloorRead, ServiceGuestRead, ServiceTableRead } from '@soirely/domain';
+import { SERVICE_SILENCE_MS } from '@soirely/domain';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
@@ -91,6 +92,7 @@ vi.mock('../app/events/useHubTopics.ts', () => ({
 }));
 
 const heartbeat = () => act(() => hub.message({ type: 'heartbeat' }));
+const lose = () => act(() => void window.dispatchEvent(new Event('offline')));
 
 const ME = {
   userId: 'u_bisi',
@@ -268,6 +270,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('keeps a sent-back plate with its reason until it can send, once a reason is chosen', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 10,/ }));
+    lose();
     press('Send back');
 
     const sheet = screen.getByRole('dialog');
@@ -315,6 +318,23 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.queryByRole('button', { name: 'Send back' })).toBeNull();
   });
 
+  it('says No section under the name and in On it for a table on no section (sc-119089)', async () => {
+    const floor = structuredClone(FLOOR);
+    floor.courses[0]!.tables.push({
+      ...table('Table 4', 'D', [guest('o', 1, 'Ola Bello', 'served')]),
+      section: null,
+      people: [],
+    });
+    open(floor);
+    const row = await screen.findByRole('button', { name: /^Table 4,/ });
+
+    expect(row.getAttribute('aria-label')).not.toMatch(/section/iu);
+    fireEvent.click(row);
+
+    expect(screen.getByText('1 cover · No section')).toBeTruthy();
+    expect(screen.getByText('On it · No section · Nobody on it')).toBeTruthy();
+  });
+
   it('reads a table in order, its held guest and a plate owed from an earlier course', async () => {
     open(twoCourses());
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
@@ -340,6 +360,7 @@ describe('Floor in the browser (sc-4021)', () => {
     });
     open(floor);
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     const pressed = (name: string) =>
       screen.getByRole('button', { name }).getAttribute('aria-pressed');
 
@@ -407,6 +428,7 @@ describe('Floor in the browser (sc-4021)', () => {
     vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
 
     await screen.findByText('Undo until 19:07');
@@ -420,6 +442,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('draws Undo after the Not sent card (sc-102799)', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
     await screen.findAllByText('Waiting to send');
     refusal = {
@@ -475,11 +498,34 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(sent).toHaveLength(1);
   });
 
+  it('opens Connected as of its first read, with no heartbeat yet (sc-115070)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    open();
+
+    expect(await screen.findByText('Connected · up to date at 19:05')).toBeTruthy();
+    expect(screen.queryByText(/^No connection/)).toBeNull();
+  });
+
+  it('draws no strip while its first read is still on its way (sc-115070)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise<Response>(() => {}));
+    render(
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/floor/e1'] })} />,
+    );
+    await act(async () => void vi.advanceTimersByTime(SERVICE_SILENCE_MS));
+
+    expect(fetch).toHaveBeenCalled();
+    expect(screen.queryByText(/^Connected|^No connection/)).toBeNull();
+  });
+
   it('counts the kept taps on a 24-hour strip, then reads connected', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date(2026, 10, 27, 19, 5));
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    act(() => void vi.advanceTimersByTime(SERVICE_SILENCE_MS));
     press('Wait for all');
 
     expect(await screen.findByText('No connection · as of 19:05 · 1 tap waiting')).toBeTruthy();
@@ -490,6 +536,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('draws a refused tap’s Not sent line, naming who, in the table in front', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
     await screen.findAllByText('Waiting to send');
     refusal = {
@@ -516,6 +563,7 @@ describe('Floor in the browser (sc-4021)', () => {
   it('says a kept undo was too late', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
     press('Wait for all');
     await screen.findAllByText('Waiting to send');
     refusal = { type: 'https://soirely.com/errors/undo_expired', title: 'Late', status: 409 };
@@ -632,5 +680,224 @@ describe('Floor in the browser (sc-4021)', () => {
     await waitFor(() => expect(JSON.stringify({ ...localStorage })).toContain('dropped'));
 
     expect(JSON.stringify({ ...localStorage })).not.toContain('Ada Obi');
+  });
+});
+
+describe('Floor that never loaded (sc-123011)', () => {
+  const FAILED = 'Floor did not load. Try again.';
+  let waiting: { floor: boolean; resolve: (response: Response) => void }[] = [];
+  const answer = (response: () => Response, floor = true) => {
+    for (const one of waiting.filter((asked) => asked.floor === floor)) one.resolve(response());
+    waiting = waiting.filter((asked) => asked.floor !== floor);
+  };
+
+  const JSON_OK = { status: 200, headers: { 'Content-Type': 'application/json' } };
+  /** As /api/me answers for an account still behind its gate, so the restore asks for nothing more. */
+  const ACCOUNT = {
+    id: 'u_bisi',
+    name: 'Bisi Lawal',
+    countryCode: 'PT',
+    organisationCountry: null,
+    locale: 'en',
+    timezone: null,
+    waitingFor: null,
+    verified: false,
+    complete: false,
+    needsOrganisation: false,
+    hasPassword: false,
+    emailAddresses: [],
+    phoneNumbers: [],
+    outsideEvents: [],
+  };
+  const floorAnswer = () =>
+    new Response(JSON.stringify(FLOOR), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    });
+  const silence = () => act(async () => void vi.advanceTimersByTime(SERVICE_SILENCE_MS));
+  const unanswered = () =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(
+      (input) =>
+        new Promise<Response>((resolve) => {
+          waiting.push({
+            floor: new URL(String(input)).pathname.endsWith('/service/floor'),
+            resolve,
+          });
+        }),
+    );
+  const visit = () =>
+    render(
+      <RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/floor/e1'] })} />,
+    );
+
+  beforeEach(() => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    waiting = [];
+    tokens.clear();
+    localStorage.clear();
+    __setSessionState({ status: 'signedIn', session: ME });
+  });
+  afterEach(async () => {
+    cleanup();
+    // A session restore left unanswered would hold the next test's reads behind it.
+    await act(async () => answer(() => new Response(null, { status: 503 }), false));
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it('reads Floor while its first read is on its way, then says it did not load after 20 seconds', async () => {
+    unanswered();
+    visit();
+    await act(async () => void vi.advanceTimersByTime(SERVICE_SILENCE_MS - 1_000));
+
+    expect(screen.getByRole('status').textContent).toBe('Floor');
+    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+
+    await silence();
+
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy();
+  });
+
+  it('says it did not load at once when the browser is offline', async () => {
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    visit();
+
+    expect(await screen.findByText(FAILED)).toBeTruthy();
+  });
+
+  it('says it did not load, and does not ask for a sign-in, when restoring the session gets no answer', async () => {
+    __setSessionState({ status: 'unknown' });
+    unanswered();
+    visit();
+    await silence();
+
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Enter a door code' })).toBeNull();
+  });
+
+  it('says it did not load at once when restoring the session cannot reach the API', async () => {
+    __setSessionState({ status: 'unreachable', retrying: false });
+    vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('Failed to fetch'));
+    visit();
+
+    expect(screen.getByText(FAILED)).toBeTruthy();
+    expect(screen.queryByRole('link', { name: 'Enter a door code' })).toBeNull();
+  });
+
+  it('reads again on Try again, says Floor while it reads, and shows the room once it answers', async () => {
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    expect(screen.getByRole('status').textContent).toBe('Floor');
+
+    await act(async () => answer(floorAnswer));
+
+    expect(await screen.findByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('says it did not load again 20 seconds after a Try again with still no answer', async () => {
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await silence();
+
+    expect(screen.getByText(FAILED)).toBeTruthy();
+  });
+
+  it('asks for the session again on Try again after restoring it got no answer, and shows the room once that answers', async () => {
+    __setSessionState({ status: 'unknown' });
+    const fetching = unanswered();
+    const askedForMe = () =>
+      fetching.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/me'))
+        .length;
+    visit();
+    await silence();
+
+    expect(askedForMe()).toBe(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await waitFor(() => expect(askedForMe()).toBe(2));
+    expect(screen.getByRole('status').textContent).toBe('Floor');
+
+    // The session's answer opens the Floor, whose own read is sent a moment later.
+    await waitFor(async () => {
+      await act(async () => {
+        answer(() => new Response(JSON.stringify(ACCOUNT), JSON_OK), false);
+        answer(floorAnswer);
+      });
+      expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    });
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('reads Floor once a Try again restores the session while the first ask never answers', async () => {
+    __setSessionState({ status: 'unknown' });
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(waiting.filter((asked) => !asked.floor)).toHaveLength(2));
+    const [, second] = waiting.filter((asked) => !asked.floor);
+    await act(async () => second!.resolve(new Response(JSON.stringify(ACCOUNT), JSON_OK)));
+
+    await waitFor(() => expect(waiting.filter((asked) => asked.floor)).toHaveLength(1));
+    await act(async () => answer(floorAnswer));
+
+    expect(await screen.findByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('keeps the room when the first session ask answers after Try again and the second then fails', async () => {
+    __setSessionState({ status: 'unknown' });
+    unanswered();
+    visit();
+    await silence();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(waiting.filter((asked) => !asked.floor)).toHaveLength(2));
+    const [first, second] = waiting.filter((asked) => !asked.floor);
+    waiting = waiting.filter((asked) => asked.floor);
+
+    await waitFor(async () => {
+      await act(async () => {
+        first!.resolve(new Response(JSON.stringify(ACCOUNT), JSON_OK));
+        answer(floorAnswer);
+      });
+      expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    });
+    await act(async () => second!.resolve(new Response(null, { status: 503 })));
+
+    expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('shows the room when a first read answers after the line has shown', async () => {
+    unanswered();
+    visit();
+    await silence();
+    expect(screen.getByText(FAILED)).toBeTruthy();
+
+    await act(async () => answer(floorAnswer));
+
+    expect(await screen.findByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
+    expect(screen.queryByText(FAILED)).toBeNull();
+  });
+
+  it('keeps the room with No connection when a later read gets no answer, never the line', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(floorAnswer());
+    unanswered();
+    visit();
+    await screen.findByRole('heading', { name: 'Yours · Section B' });
+    await silence();
+    await silence();
+
+    expect(screen.queryByText(FAILED)).toBeNull();
+    expect(screen.getByText(/^No connection/)).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Yours · Section B' })).toBeTruthy();
   });
 });

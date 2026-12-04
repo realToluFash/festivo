@@ -1152,6 +1152,8 @@ export interface MembersStart {
   /** The work list a suspended member's page waits on. */
   leadsLoad: Load;
   handed: Handed | null;
+  /** Remove's row checking what the person leads, held for the link to show it, before its Ask opens (sc-120407). */
+  removeChecking: boolean;
 }
 
 export const MEMBERS_STATES = [
@@ -1218,7 +1220,7 @@ export const MEMBERS_STATES = [
   'handoverLong',
   'handoverOne',
   'handoverLongNames',
-  'handoverLoading',
+  'removeChecking',
   'handoverLoadFailed',
   'handoverRefused',
   'handoverSearch',
@@ -1382,8 +1384,6 @@ function dialogOf(state: MembersState, viewer: Pick<Viewer, 'id'>): MembersDialo
     case 'handoverOne':
     case 'handoverLongNames':
       return remove();
-    case 'handoverLoading':
-      return remove({ phase: 'checking' });
     case 'handoverLoadFailed':
       return remove({ phase: 'notLoaded' });
     case 'handoverRefused':
@@ -1456,7 +1456,7 @@ function openOf(state: MembersState, viewer: Pick<Viewer, 'id'>): string | null 
     case 'handoverFailed':
     case 'handoverOne':
     case 'handoverLongNames':
-    case 'handoverLoading':
+    case 'removeChecking':
     case 'handoverLoadFailed':
       return PRIYA;
     case 'handoverLong':
@@ -1637,6 +1637,7 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     leads: sampleLeads(),
     leadsLoad: 'loaded',
     handed: null,
+    removeChecking: false,
   };
 
   if (state == null) return start;
@@ -1650,6 +1651,7 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     more: state === 'moreLoading' ? 'loading' : state === 'moreFailed' ? 'failed' : 'idle',
     leadsLoad:
       state === 'martaLoading' ? 'loading' : state === 'martaLoadFailed' ? 'failed' : 'loaded',
+    removeChecking: state === 'removeChecking',
     people: peopleOf(state, viewer),
     invitations: invitationsOf(state, viewer),
     filter: FILTERS[state] ?? 'all',

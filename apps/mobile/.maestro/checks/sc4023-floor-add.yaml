@@ -34,7 +34,7 @@ appId: host.exp.Exponent
 - inputText: ${WORDS}
 - waitForAnimationToEnd: { timeout: 2000 }
 - takeScreenshot: addFilled-keyboard-${L}-product
-- hideKeyboard
+- tapOn: { id: floor.requests.route }
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - takeScreenshot: addFilled-${L}-product
 - tapOn: { id: floor.requests.send }

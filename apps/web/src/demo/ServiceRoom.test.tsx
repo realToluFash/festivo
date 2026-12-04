@@ -81,12 +81,16 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(within(first() as HTMLElement).getByText('Nothing waiting')).toBeTruthy();
   });
 
-  it('takes a request nobody has', async () => {
+  it('takes a request nobody has, which also offers Done', async () => {
     await open('reqNobody');
     const card = within(panel())
       .getByText('A high chair for seat 6, please.')
       .closest('li') as HTMLElement;
-    expect(within(card).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['I’ll do it', 'Done', 'Decline']);
     fireEvent.click(within(card).getByRole('button', { name: 'I’ll do it' }));
     expect(within(card).getByText(/You’re on it/)).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Done' })).toBeTruthy();
@@ -132,7 +136,9 @@ describe('/demo/service-room (sc-4026)', () => {
   it('shows no buttons and no Alerts without service.manage', async () => {
     await open('noManage');
     expect(within(panel()).queryByRole('button', { name: /I’ll do it|Done|Decline/ })).toBeNull();
-    expect(screen.getByText('Handling requests on any table needs Run the service.')).toBeTruthy();
+    expect(
+      screen.getByText('Only someone who can run the floor handles requests on any table.'),
+    ).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Alerts' })).toBeNull();
   });
 

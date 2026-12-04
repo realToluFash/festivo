@@ -2,6 +2,7 @@ import type {
   DishOption,
   FloorRead,
   FloorTable,
+  Freshness,
   GuestRequestRead,
   RequestForm,
   SeatPlateOptions,
@@ -17,12 +18,18 @@ import {
   closedFirstByOther,
   closedWords,
   dishLines,
+  headerWords,
+  heldItem,
+  onItWords,
+  peopleOf,
   otherAllergyWords,
+  ownerWords,
   refusalWords,
   refusedWords,
   routeWords,
   seatWhyWords,
   shownOpenAt,
+  shownOpenOn,
   withoutNotClosed,
 } from './floorRequestWords.ts';
 
@@ -53,6 +60,76 @@ function table(...people: { name: string; you?: boolean }[]): FloorTable {
   } as unknown as FloorTable;
 }
 
+describe('headerWords (sc-114607)', () => {
+  it('names the table’s section after its covers', async () => {
+    const onB = { covers: 2, section: { id: 's', name: 'Section B' } } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(headerWords(i18n.t, onB)).toBe('2 covers · Section B');
+  });
+
+  it('reads No section for a table on none, never a separator with nothing after it', async () => {
+    const onNone = { covers: 2, section: null } as unknown as FloorTable;
+
+    for (const locale of ['en', 'es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+      const line = headerWords(i18n.t, onNone);
+
+      expect(line).toContain(i18n.t('service.room.noSection'));
+      expect(line).not.toMatch(/·\s*$/u);
+    }
+    await i18n.changeLanguage('pt');
+    expect(headerWords(i18n.t, onNone)).toBe('2 convidados · Sem zona');
+  });
+});
+
+describe('heldItem and peopleOf (sc-4026)', () => {
+  it('names an item holding a guest, Chef’s choice for one with no name, and its key once the course drops it', async () => {
+    await i18n.changeLanguage('en');
+
+    expect(heldItem(i18n.t, { name: 'Plantain' }, 'plantain')).toBe('Plantain');
+    expect(heldItem(i18n.t, { name: null }, 'chefs-choice')).toBe('Chef’s choice');
+    expect(heldItem(i18n.t, undefined, 'plantain')).toBe('plantain');
+  });
+
+  it('lists people as the short unit list: commas in English, the locale’s own joiner elsewhere', () => {
+    expect(peopleOf([{ name: 'Funmi Bakare' }, { name: 'Grace Udo' }], 'en')).toBe(
+      'Funmi Bakare, Grace Udo',
+    );
+    expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }, { name: 'Chidi' }], 'en')).toBe(
+      'Ada, Bisi, Chidi',
+    );
+    expect(peopleOf([{ name: 'Ada' }, { name: 'Bisi' }], 'es')).toBe('Ada y Bisi');
+  });
+});
+
+describe('onItWords (sc-114607)', () => {
+  it('names the section and its people', async () => {
+    const onB = {
+      section: { id: 's', name: 'Section B' },
+      people: [{ name: 'Ada' }, { name: 'Bisi' }],
+    } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(onItWords(i18n.t, onB, 'en')).toBe('On it · Section B · Ada, Bisi');
+  });
+
+  it('reads No section for a table on none, with people and without', async () => {
+    const nobody = { section: null, people: [] } as unknown as FloorTable;
+    const ada = { section: null, people: [{ name: 'Ada' }] } as unknown as FloorTable;
+
+    await i18n.changeLanguage('en');
+    expect(onItWords(i18n.t, nobody, 'en')).toBe('On it · No section · Nobody on it');
+    expect(onItWords(i18n.t, ada, 'en')).toBe('On it · No section · Ada');
+    for (const locale of ['es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+
+      expect(onItWords(i18n.t, nobody, locale)).toContain(i18n.t('service.room.noSection'));
+      expect(onItWords(i18n.t, nobody, locale)).not.toMatch(/·\s*·/u);
+    }
+  });
+});
+
 describe('routeWords', () => {
   it('joins the section’s people as a list in the shown language', async () => {
     const three = table({ name: 'Ada' }, { name: 'Bisi' }, { name: 'Grace' });
@@ -75,6 +152,110 @@ describe('routeWords', () => {
 
       expect(line).toContain(you);
       expect(line).not.toContain('Bisi Lawal');
+    }
+  });
+});
+
+describe('routeWords with and without a floor lead (sc-114607)', () => {
+  const noLead = { ...read, floorLead: null } as FloorRead;
+  const unstaffed = table();
+  const noSection = { section: null, people: [] } as unknown as FloorTable;
+  const staffed = table({ name: 'Ada' });
+  const moment: RequestForm = { ...form, kind: 'moment' };
+  const kinds: RequestForm[] = [form, { ...form, kind: 'other' }, { ...form, kind: 'plate' }];
+
+  it('says who has a request at each route while Ifeoma leads the floor', async () => {
+    await i18n.changeLanguage('en');
+    for (const one of kinds) {
+      expect(routeWords(i18n.t, read, staffed, one, 'en')).toBe(
+        'Goes to Section B: Ada. Whoever takes it first has it.',
+      );
+      expect(routeWords(i18n.t, read, unstaffed, one, 'en')).toBe(
+        'Goes to Ifeoma Nduka, floor lead. Nobody is on Section B.',
+      );
+      expect(routeWords(i18n.t, read, noSection, one, 'en')).toBe(
+        'Goes to Ifeoma Nduka, floor lead.',
+      );
+    }
+    expect(routeWords(i18n.t, read, unstaffed, moment, 'en')).toBe(
+      'Goes to Ifeoma Nduka, floor lead.',
+    );
+  });
+
+  it('names nobody and says who has it when nobody leads the floor', async () => {
+    await i18n.changeLanguage('en');
+    for (const one of kinds) {
+      expect(routeWords(i18n.t, noLead, staffed, one, 'en')).toBe(
+        'Goes to Section B: Ada. Whoever takes it first has it.',
+      );
+      expect(routeWords(i18n.t, noLead, unstaffed, one, 'en')).toBe(
+        'Nobody is on Section B. Whoever on the floor takes it first has it.',
+      );
+      expect(routeWords(i18n.t, noLead, noSection, one, 'en')).toBe(
+        'This table is not on a section. Whoever on the floor takes it first has it.',
+      );
+    }
+    for (const where of [staffed, unstaffed, noSection])
+      expect(routeWords(i18n.t, noLead, where, moment, 'en')).toBe(
+        'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
+      );
+  });
+
+  it('has each no-lead line in every language, with no blank name or section', async () => {
+    const cases = [
+      [unstaffed, form],
+      [noSection, form],
+      [unstaffed, moment],
+    ] as const;
+    await i18n.changeLanguage('en');
+    const english = cases.map(([where, one]) => routeWords(i18n.t, noLead, where, one, 'en'));
+
+    for (const locale of ['es', 'fr', 'pt']) {
+      await i18n.changeLanguage(locale);
+      cases.forEach(([where, one], at) => {
+        const line = routeWords(i18n.t, noLead, where, one, locale);
+
+        expect(line).not.toMatch(/service\.floor|\{\{| ,|\s\./);
+        expect(line).not.toBe(english[at]);
+      });
+      expect(routeWords(i18n.t, noLead, unstaffed, form, locale)).toContain('Section B');
+    }
+  });
+});
+
+describe('ownerWords on a moment (sc-114607)', () => {
+  const now = new Date('2026-11-29T20:12:00');
+  const moment = {
+    kind: 'moment',
+    openedAt: '2026-11-29T20:00:00',
+    takenBy: null,
+  } as unknown as GuestRequestRead;
+  const connected: Freshness = { state: 'connected', asOf: now };
+
+  it('names the floor lead while one is set', async () => {
+    await i18n.changeLanguage('en');
+    expect(ownerWords(i18n.t, moment, read, connected, now, 'en')).toBe(
+      'With Ifeoma Nduka, floor lead · open 12 min',
+    );
+  });
+
+  it('says whoever manages service has it when nobody leads the floor, in every language', async () => {
+    const noLead = { ...read, floorLead: null } as FloorRead;
+
+    await i18n.changeLanguage('en');
+    expect(ownerWords(i18n.t, moment, noLead, connected, now, 'en')).toBe(
+      'With whoever manages service · open 12 min',
+    );
+    await i18n.changeLanguage('pt');
+    expect(ownerWords(i18n.t, moment, noLead, connected, now, 'pt')).toBe(
+      'Com quem gere o serviço · aberto há 12 min',
+    );
+    for (const locale of ['es', 'fr']) {
+      await i18n.changeLanguage(locale);
+      const line = ownerWords(i18n.t, moment, noLead, connected, now, locale);
+
+      expect(line).not.toMatch(/service\.floor|\{\{| ,|whoever/);
+      expect(line).toContain('12');
     }
   });
 });
@@ -172,6 +353,19 @@ describe('closing words', () => {
 
     expect(shownOpenAt(floor, 't4', lines).map((one) => one.id)).toEqual(['open', 'theirs']);
     expect(shownOpenAt(floor, 't4', {}).map((one) => one.id)).toEqual(['open']);
+  });
+
+  it('lists a request somebody else closed first only under Closed on Service’s panel, where Floor keeps its slot (sc-4026)', () => {
+    const floor = {
+      requests: [
+        { ...open, id: 'open', table: 't4' },
+        { ...done, id: 'theirs', table: 't4' },
+      ],
+    } as unknown as FloorRead;
+    const lines = { theirs: 'notClosed' } as const;
+
+    expect(shownOpenOn(floor, 't4', lines, true).map((one) => one.id)).toEqual(['open']);
+    expect(shownOpenOn(floor, 't4', lines, false).map((one) => one.id)).toEqual(['open', 'theirs']);
   });
 
   it('says a close that failed was not closed, and to try again', async () => {

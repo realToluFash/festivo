@@ -37,7 +37,7 @@ final readonly class InvitationMailer
         ];
         $paragraphs = [
             $this->userMailer->line('invitation.body', $locale, $parameters),
-            $this->link($token),
+            $this->userMailer->line('invitation.accept', $locale, ['{link}' => $this->link($token)]),
             $this->userMailer->line('invitation.expiry', $locale, ['{date}' => $this->date($invitation, $organisation->getTimezone(), $locale)]),
         ];
 

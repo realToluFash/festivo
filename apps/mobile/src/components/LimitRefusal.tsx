@@ -3,16 +3,18 @@ import {
   type LimitRefusal,
   limitRefusalOf,
   type LimitWay,
+  planStepOf,
   sayPlanFixedElsewhere,
 } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
 import { layerSheetFoot } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
+import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
 import { SheetLayer } from './FormLayers.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { Glyph } from './Glyph.tsx';
@@ -26,6 +28,8 @@ interface RefusalProps {
   refusal: LimitRefusal;
   /** Holds billing.manage, so a plan limit says the plan cannot be changed here. */
   billing: boolean;
+  /** The event whose people met the limit, which Ask an owner's email names. */
+  eventId?: string | undefined;
   /** Remove a guest's link, closing the refusal onto the guest list. */
   onGuestList?: (() => void) | undefined;
   /** Withdraw an invitation's and Remove a member's rows, closing the refusal onto Members. */
@@ -85,7 +89,7 @@ export function SeatsFullSheet({
 /** The same refusal over a focused screen, in that screen's window: its `over` layer. */
 export function LimitRefusalLayer(props: RefusalProps) {
   return (
-    <SheetLayer label={props.refusal.back} alert onClose={props.onBack}>
+    <SheetLayer label={props.refusal.back} alert scrolls={false} onClose={props.onBack}>
       <LimitRefusalBody {...props} inLayer />
     </SheetLayer>
   );
@@ -94,6 +98,7 @@ export function LimitRefusalLayer(props: RefusalProps) {
 function LimitRefusalBody({
   refusal,
   billing,
+  eventId,
   onGuestList,
   onMembers,
   onBack,
@@ -103,21 +108,40 @@ function LimitRefusalBody({
   const { t } = useTranslation();
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
+  const { ask, press } = useOwnerAsk(refusal.planWay, eventId);
+  const [linesHeight, setLinesHeight] = useState(0);
+  const [titleLine, setTitleLine] = useState(0);
   const foot = inLayer
     ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
     : null;
 
   return (
     <View style={[styles.sheet, foot != null && { paddingBottom: foot }]} accessibilityRole="alert">
-      <View style={styles.titleRow}>
-        <View style={styles.hard}>
-          <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
+      <ScrollView
+        style={[styles.title, { minHeight: Math.max(titleLine, GLYPH_ROW) }]}
+        bounces={false}
+      >
+        <View style={styles.titleRow}>
+          <View style={styles.hard}>
+            <Glyph name="x" size={14} ink={tokens.colorInk} weight={2.6} />
+          </View>
+          <Text
+            size={20}
+            weight="bold"
+            accessibilityRole="header"
+            style={styles.grow}
+            testID={`${testID}.title`}
+            onTextLayout={(event) => setTitleLine(event.nativeEvent.lines[0]?.height ?? 0)}
+          >
+            {refusal.title}
+          </Text>
         </View>
-        <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
-          {refusal.title}
-        </Text>
-      </View>
-      <SheetScrollView contentContainerStyle={styles.lines}>
+      </ScrollView>
+      <SheetScrollView
+        style={[styles.linesBox, { minHeight: Math.min(linesHeight, LINES_FLOOR) }]}
+        contentContainerStyle={styles.lines}
+        onContentSizeChange={(_, height) => setLinesHeight(height)}
+      >
         {refusal.line != null && <Text size={15.5}>{refusal.line}</Text>}
         {refusal.figure != null && (
           <Text size={14} style={[styles.secondary, styles.figures]}>
@@ -171,11 +195,15 @@ function LimitRefusalBody({
             {t('limitReached.inApp')}
           </Text>
         )}
+        {planStepOf(refusal, billing) === 'ask' && (
+          <AskOwner ask={ask} onPress={press} testID={`${testID}.ask`} />
+        )}
       </SheetScrollView>
       <Pill
         label={refusal.back}
         kind="secondary"
         height={tokens.sizeHitPhonePrimary}
+        grows
         onPress={onBack}
         testID={`${testID}.back`}
       />
@@ -214,8 +242,22 @@ function SeatWay({
   );
 }
 
+/** Room the lines keep however long the title runs, so a way past the limit can always be scrolled to (sc-100169). */
+const LINES_FLOOR = 140;
+
+/** The close glyph's circle and its top margin: with the title's first line, the least the title's box shrinks to. */
+const GLYPH_ROW = 26;
+
 const styles = StyleSheet.create({
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 22, paddingBottom: 34 },
+  sheet: {
+    flexShrink: 1,
+    gap: 14,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: 22,
+    paddingBottom: 34,
+  },
+  title: { flexGrow: 0, flexShrink: 1 },
+  linesBox: { flexGrow: 0, flexShrink: 1 },
   lines: { gap: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   hard: {

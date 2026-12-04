@@ -1,10 +1,12 @@
-import { ApiError, ApiUnreachableError, type GuestRoom } from '@soirely/api-client';
+import { type GuestRoom } from '@soirely/api-client';
 import {
   type ContactNumber,
   GUEST_NAME_MAXIMUM,
   type PickedPerson,
+  type ReadOnlyRefusal,
   type ReviewRow,
   countryChoices,
+  contactsAddFailureOf,
   contactsBody,
   numberFields,
   peopleIn,
@@ -46,15 +48,19 @@ import { DoneLine, SheetBody, SheetLayer } from './FormLayers.tsx';
 import { Glyph } from './Glyph.tsx';
 import { LineIcon } from './AccountCard.tsx';
 import { PhoneEntry } from './PhoneEntry.tsx';
+import { blurOnPurpose } from './keyboardWatch.ts';
 import { RadioMark } from './RadioMark.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
+import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { type AskProps, ASK_WIDTH, FocusedScreen } from './SummaryOverlays.tsx';
 import { TextAction, TurningMark } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
+import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
 import { WholeWords } from './Title.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { useSignedIn } from '../signedIn.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 
@@ -455,6 +461,8 @@ export function ContactsReview({
   const [adding, setAdding] = useState(false);
   const [failed, setFailed] = useState<Failure>(null);
   const [refused, setRefused] = useState(false);
+  const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
+  const { organisation } = useSignedIn();
   const [choosing, setChoosing] = useState<string | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const names = useRef(new Map<string, TextInputInstance>());
@@ -507,6 +515,13 @@ export function ContactsReview({
     if (field != null) focusChecked({ current: field });
   };
 
+  const owners = useOwnerAsk(
+    room?.organisationId == null
+      ? null
+      : { organisationId: room.organisationId, limit: 'guests_per_event' },
+    eventId,
+  );
+
   async function add() {
     if (problems.fix > 0) {
       setPressed(true);
@@ -525,10 +540,12 @@ export function ContactsReview({
       onAdded(added);
     } catch (error) {
       setAdding(false);
-      if (error instanceof ApiError && error.is('plan_limit_reached')) {
+      const failure = contactsAddFailureOf(error, t, organisation?.name ?? '');
+      if (failure.kind === 'readOnly') setReadOnly(failure.refusal);
+      else if (failure.kind === 'planLimit') {
         setRoom(await api.guestRoom(eventId).catch(() => room));
         setRefused(true);
-      } else setFailed(error instanceof ApiUnreachableError ? 'offline' : 'failed');
+      } else setFailed(failure.kind);
     }
   }
 
@@ -564,7 +581,11 @@ export function ContactsReview({
     failed === 'offline'
       ? { said: t('guestList.offlineRefused'), kept: t('fromContacts.offlineKept') }
       : { said: t('guestList.notAdded'), kept: t('fromContacts.everyoneKept') };
-  const way = billing ? <AmberLine ink text={t('limitReached.inApp')} /> : null;
+  const way = billing ? (
+    <AmberLine ink text={t('limitReached.inApp')} />
+  ) : room == null || room.organisationId == null || room.onContract ? null : (
+    <AskOwner ask={owners.ask} onPress={owners.press} testID="guests.review.ask" />
+  );
   const figure =
     plan == null
       ? ''
@@ -696,55 +717,67 @@ export function ContactsReview({
               ),
               onClose: () => setChoosing(null),
             }
-          : refused && plan != null
+          : readOnly != null
             ? {
                 layer: (
-                  <SheetLayer
-                    onClose={() => setRefused(false)}
-                    label={t('fromContacts.backToList')}
-                    alert
-                  >
-                    <SheetBody
-                      title={t('fromContacts.notAddedTitle')}
-                      close={t('fromContacts.backToList')}
-                      onClose={() => setRefused(false)}
-                    >
-                      <Refused
-                        line={
-                          companions === 0
-                            ? t('fromContacts.notAddedLinePeople', {
-                                count,
-                                event: eventName,
-                                listed: t('fromContacts.notAddedListed', {
-                                  count: room?.people ?? 0,
-                                }),
-                              })
-                            : t('fromContacts.notAddedLine', {
-                                count,
-                                companions: t('fromContacts.notAddedCompanions', {
-                                  count: companions,
-                                }),
-                                event: eventName,
-                                listed: t('fromContacts.notAddedListed', {
-                                  count: room?.people ?? 0,
-                                }),
-                              })
-                        }
-                        figure={figure}
-                        way={way}
-                      />
-                      <Pill
-                        label={t('fromContacts.backToList')}
-                        grows
-                        onPress={() => setRefused(false)}
-                        testID="guests.review.backToList"
-                      />
-                    </SheetBody>
-                  </SheetLayer>
+                  <ReadOnlyRefusalLayer
+                    refusal={readOnly}
+                    billing={billing}
+                    onBack={() => setReadOnly(null)}
+                    testID="guests.review.readOnly"
+                  />
                 ),
-                onClose: () => setRefused(false),
+                onClose: () => setReadOnly(null),
               }
-            : null
+            : refused && plan != null
+              ? {
+                  layer: (
+                    <SheetLayer
+                      onClose={() => setRefused(false)}
+                      label={t('fromContacts.backToList')}
+                      alert
+                    >
+                      <SheetBody
+                        title={t('fromContacts.notAddedTitle')}
+                        close={t('fromContacts.backToList')}
+                        onClose={() => setRefused(false)}
+                      >
+                        <Refused
+                          line={
+                            companions === 0
+                              ? t('fromContacts.notAddedLinePeople', {
+                                  count,
+                                  event: eventName,
+                                  listed: t('fromContacts.notAddedListed', {
+                                    count: room?.people ?? 0,
+                                  }),
+                                })
+                              : t('fromContacts.notAddedLine', {
+                                  count,
+                                  companions: t('fromContacts.notAddedCompanions', {
+                                    count: companions,
+                                  }),
+                                  event: eventName,
+                                  listed: t('fromContacts.notAddedListed', {
+                                    count: room?.people ?? 0,
+                                  }),
+                                })
+                          }
+                          figure={figure}
+                          way={way}
+                        />
+                        <Pill
+                          label={t('fromContacts.backToList')}
+                          grows
+                          onPress={() => setRefused(false)}
+                          testID="guests.review.backToList"
+                        />
+                      </SheetBody>
+                    </SheetLayer>
+                  ),
+                  onClose: () => setRefused(false),
+                }
+              : null
       }
       foot={foot}
       scrollRef={scroll}
@@ -883,7 +916,7 @@ export function ContactsReview({
                   }}
                   onCountry={(country) => change(row.key, { country })}
                   onNumber={(number) => change(row.key, { number })}
-                  onSubmit={() => numbers.current.get(row.key)?.blur()}
+                  onSubmit={() => blurOnPurpose(numbers.current.get(row.key))}
                   testID={`guests.review.${index}.phone`}
                 />
                 {row.numbers.length > 1 && (

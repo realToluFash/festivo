@@ -2,10 +2,16 @@ import {
   ApiError,
   type KeptServiceTap,
   type FloorTapStep,
+  type ServiceTapStep,
+  type ServiceTapsSent,
+  answeredTaps,
+  createKeptSender,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
-  sendServiceTaps,
   realtimeTopic,
+  sendServiceTaps,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type Freshness,
@@ -16,22 +22,27 @@ import {
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
+  connection,
   createServiceFreshness,
   addAttempt,
   declineAttempt,
   takeAttempt,
   tapNow,
+  withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { api } from '../api.ts';
 import { type RequestClosing, closeRequest } from './closeRequest.ts';
 import { type RequestTaking, takeRequest as takeRequestWithin } from './takeRequest.ts';
-import type { PlatesRead } from './plateDishes.ts';
+import { type PlatesRead, readPlates } from './plateDishes.ts';
+import { type QuickWords, readQuickWords } from './quickWords.ts';
 import { followTopic } from '../followTopic.ts';
 import { type FloorSeen, floorSeenOrder } from './floorReadOrder.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from './keptSender.ts';
 import { storedServiceTaps } from './serviceTaps.ts';
 
 export type { FloorSeen } from './floorReadOrder.ts';
@@ -55,67 +66,99 @@ export function useFloor(eventId: string) {
     waiting: 0,
   });
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
+  const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const floor = await reads.read(() => api.serviceFloor(eventId));
+  const keptSender = useMemo(() => createKeptSender(), []);
+  const readFloor = useMemo(
+    () =>
+      sentAfterRead(
+        (signal) => answers.read(() => reads.read(() => api.serviceFloor(eventId, { signal }))),
+        keptSender.send,
+      ),
+    [answers, eventId, keptSender, reads],
+  );
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const floor = await readFloor(signal);
 
-      return floor.courses[0]?.phase ?? 'on';
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
-      else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
-      throw error;
-    }
-  }, [eventId, reads]);
+        return floor.courses[0]?.phase ?? 'on';
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
+        else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
+        throw error;
+      }
+    },
+    [readFloor],
+  );
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
-  const flush = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
-    setKept(sent.left);
-    fresh.waiting(sent.left.length);
-    if (sent.refused.length > 0)
-      setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-    if (sent.refetch) void read().catch(() => undefined);
-  }, [fresh, read, store]);
+  const send = useCallback(async () => {
+    await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), { freshness: fresh });
+  }, [fresh, store]);
+
+  const heard = useCallback(
+    (sent: ServiceTapsSent) => {
+      setKept(sent.left);
+      answers.answered(sent.accepted);
+      fresh.waiting(sent.left.length);
+      if (sent.refused.length > 0)
+        setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+      if (sent.refetch) void read().catch(() => undefined);
+    },
+    [answers, fresh, read],
+  );
 
   useEffect(() => {
+    keptSender.use(send);
+    const unheard = hearServiceTaps(store, heard);
     const off = fresh.subscribe(setFreshness);
     fresh.start();
     void store.load().then((taps) => {
       setKept(taps);
       fresh.waiting(taps.length);
     });
-    const line = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onGap: () => {
-        void read().catch(() => undefined);
-        void flush();
-      },
-      onDrop: () => fresh.deviceOffline(),
-      onData: (data) => {
-        const message = parse(data);
-        if (message?.type === 'heartbeat') {
-          fresh.message('heartbeat');
-          return;
-        }
-        fresh.message('data');
-        // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
-        void read().catch(() => undefined);
-      },
-    });
+    const stopReturn = sendKeptOnReturn(keptSender.send, AppState, connection);
+    const line = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
+          onGap: () => void read().catch(() => undefined),
+          onDrop: () => fresh.deviceOffline(),
+          onData: (data) => {
+            const message = parse(data);
+            if (message?.type === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            fresh.message('data');
+            // ponytail: reads Floor again on each patch rather than applying it; apply sc-4005's patches if a busy room makes this too many reads.
+            void read().catch(() => undefined);
+          },
+        },
+        keptSender.send,
+      ),
+    );
+
+    const unsilent = fresh.whenSilent(line.reconnect);
 
     return () => {
+      unheard();
       off();
+      unsilent();
+      stopReturn();
       line.stop();
       fresh.stop();
     };
-  }, [eventId, flush, fresh, read, store]);
+  }, [eventId, fresh, heard, keptSender, read, send, store]);
 
   const tap = useCallback(
-    async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {
+    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<boolean> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return false;
       const taps = await keepServiceTap(
@@ -124,11 +167,11 @@ export function useFloor(eventId: string) {
       );
       setKept(taps);
       fresh.waiting(taps.length);
-      if (now === 'send') await flush();
+      if (now === 'send') await keptSender.send();
 
       return true;
     },
-    [eventId, flush, fresh, store],
+    [eventId, fresh, keptSender, store],
   );
 
   const setRequests = reads.wroteRequests;
@@ -195,20 +238,30 @@ export function useFloor(eventId: string) {
   );
 
   const plateOptions = useCallback(
-    async (table: string): Promise<PlatesRead> => {
-      if (takeAttempt(fresh.state()) === 'offline') return 'offline';
-      try {
-        return await api.servicePlateOptions(eventId, table);
-      } catch {
-        return 'unread';
-      }
-    },
+    async (table: string): Promise<PlatesRead> =>
+      readPlates(
+        { eventId, table },
+        () => api.servicePlateOptions(eventId, table),
+        () => fresh.state(),
+      ),
+    [eventId, fresh],
+  );
+
+  const quickWords = useCallback(
+    async (): Promise<QuickWords> =>
+      readQuickWords(
+        () => api.serviceQuickWords(eventId),
+        () => fresh.state(),
+      ),
     [eventId, fresh],
   );
 
   const shown = useMemo<FloorSeen>(
-    () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
-    [seen, kept],
+    () =>
+      seen.kind === 'shown'
+        ? { ...seen, floor: withKeptTaps(withAnsweredTaps(seen.floor, answered), kept) }
+        : seen,
+    [seen, answered, kept],
   );
 
   return {
@@ -219,6 +272,7 @@ export function useFloor(eventId: string) {
     dismissNotSent: () => setNotSent([]),
     tap,
     addRequest,
+    quickWords,
     takeRequest,
     finishRequest,
     declineRequest,

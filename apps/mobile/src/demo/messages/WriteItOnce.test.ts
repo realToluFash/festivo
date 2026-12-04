@@ -18,8 +18,14 @@ import { W } from './MessagesWords.ts';
 import {
   FIRST_PREVIEW,
   PREVIEW_AS,
+  alertTriesAgain,
+  bandTried,
   chosen,
+  connectionBack,
+  connectionDropped,
+  connectionFoundNext,
   coverFor,
+  fieldHint,
   filledAs,
   filledIn,
   languageLine,
@@ -32,7 +38,7 @@ import {
   retried,
   typedBraces,
 } from './PreviewModel.ts';
-import { BRACED_BODY, DATED_BODY, PREVIEW_PEOPLE } from './PreviewSample.ts';
+import { BRACED_BODY, DATED_BODY, FRENCH, PREVIEW_PEOPLE } from './PreviewSample.ts';
 import { PW, TOKEN_LINE, sayPreview } from './PreviewWords.ts';
 
 const SC_3960 = [
@@ -42,6 +48,7 @@ const SC_3960 = [
   'previewChose',
   'previewLoading',
   'previewFailed',
+  'previewFailedNoBand',
   'previewGone',
   'previewGoneLast',
   'previewNobody',
@@ -181,10 +188,12 @@ describe('Preview as (sc-3960)', () => {
     expect(previewOf(actions.reduce(reduce, m)).who).toBe('camille');
   });
 
-  it('says it could not fill it in for Camille Dubois, and Try again fills it in for her', () => {
-    const { as } = opened('previewFailed');
+  it('says it could not fill it in for Camille Dubois, and with no band its Try again fills it in for her', () => {
+    const { as } = opened('previewFailedNoBand');
 
     expect(as).toMatchObject({ who: 'camille', failed: true, filling: false });
+    expect(as.offline).toBeUndefined();
+    expect(alertTriesAgain(as)).toBe(true);
     expect(sayPreview.failed('Camille Dubois')).toBe('We could not fill it in for Camille Dubois.');
     expect(PW.failedLine).toBe('Check your connection and try again.');
     expect(W.tryAgain).toBe('Try again');
@@ -192,6 +201,51 @@ describe('Preview as (sc-3960)', () => {
     expect(retried(as).failed).toBeUndefined();
     expect(chosen(as, 'camille')).toMatchObject({ who: 'camille', filling: true });
     expect(chosen(as, 'bisi').failed).toBeUndefined();
+  });
+
+  it('offline, has one Try again, the band’s, and the alert none (sc-124562)', () => {
+    const { as } = opened('previewFailed');
+
+    expect(as).toMatchObject({ who: 'camille', failed: true, filling: false });
+    expect(as.offline).toEqual({ unanswered: 0, back: false });
+    expect(alertTriesAgain(as)).toBe(false);
+    expect(alertTriesAgain(connectionDropped(opened('previewFailedNoBand').as))).toBe(false);
+  });
+
+  it('pressed while still offline, the band’s Try again changes nothing but its read-out', () => {
+    const { as } = opened('previewFailed');
+    const pressed = bandTried(as);
+
+    expect(pressed).toEqual({ ...as, offline: { unanswered: 1, back: false } });
+    expect(bandTried(pressed).offline?.unanswered).toBe(2);
+  });
+
+  it('with the connection back, one press of the band’s Try again clears it and fills it in for the same guest', () => {
+    const pressed = bandTried(connectionFoundNext(opened('previewFailed').as));
+
+    expect(pressed.offline).toBeUndefined();
+    expect(pressed).toMatchObject({ who: 'camille', filling: true });
+    expect(pressed.failed).toBeUndefined();
+    expect(filledIn(pressed)).toMatchObject({ who: 'camille', filling: false });
+    expect(filledIn(pressed).failed).toBeUndefined();
+  });
+
+  it('fills it in for the same guest when the connection comes back by itself', () => {
+    const back = connectionBack(opened('previewFailed').as);
+
+    expect(back.offline).toBeUndefined();
+    expect(back).toMatchObject({ who: 'camille', filling: true });
+    expect(filledIn(back)).toMatchObject({ who: 'camille', filling: false });
+  });
+
+  it('names whoever Preview as shows, a guest chosen while offline included', () => {
+    const bisi = chosen(opened('previewFailed').as, 'bisi');
+
+    expect(bisi).toMatchObject({ who: 'bisi', filling: true, offline: { back: false } });
+    expect(filledIn(bisi)).toMatchObject({ who: 'bisi', failed: true, filling: false });
+    expect(sayPreview.failed(PREVIEW_PEOPLE.bisi.name)).toBe(
+      'We could not fill it in for Bisi Adewale.',
+    );
   });
 
   it('drops someone no longer a guest from Preview as and fills it in for the first left, A to Z', () => {
@@ -299,10 +353,27 @@ describe('the preview’s lines, in sc-3960’s order', () => {
     expect(coverFor(person)).toBe('[jeu. 5 nov.] · 18:00 · The Landmark');
     expect(coverFor(PREVIEW_PEOPLE.kwame)).toBe('Thu, Nov 5 · 18:00 · The Landmark');
     expect(noticeFor(person).button).toBe('[Le lire sur votre page]');
+    expect(noticeFor(person).text.split('\n\n')).toEqual([
+      '[Bonjour Camille Dubois,]',
+      FRENCH.noticeBody,
+      '[Le lire sur votre page] : https://soirely.app/i/…',
+      FRENCH.noticeFooter,
+      '[Ne plus recevoir les e-mails envoyés par Ire Events] : https://soirely.app/your-messages#…',
+    ]);
     expect(previewLines(body, person)).toEqual([
       'Greeted as Camille Dubois, their full name. They have no Greet as.',
       'In French, the language they chose on their page.',
       ONLY_OURS,
+    ]);
+  });
+
+  it('give the email notice as sent, its links as text lines and no button (sc-93683, #117753)', () => {
+    expect(noticeFor(PREVIEW_PEOPLE.kwame).text.split('\n\n')).toEqual([
+      'Dear Kwame Mensah,',
+      'Adaeze Obi and Tunde Bakare sent you a message about Adaeze & Tunde’s wedding. It is on your page.',
+      'Read it on your page: https://soirely.app/i/…',
+      'To answer Adaeze Obi and Tunde Bakare, reply on your page. This email cannot take replies.',
+      'Stop emails from Ire Events: https://soirely.app/your-messages#…',
     ]);
   });
 
@@ -339,6 +410,17 @@ describe('the preview’s lines, in sc-3960’s order', () => {
     expect(PW.braces).toBe(
       'Anything you type in braces shows exactly as typed. To fill something in for each guest, use Insert.',
     );
+  });
+
+  it("say the braces line on the Message field while typed braces stand, after the tokens' lines", () => {
+    expect(fieldHint(['Greeting'], typedBraces(BRACED_BODY))).toBe(
+      `Greeting, filled in for each guest. ${PW.braces}`,
+    );
+    expect(fieldHint([], typedBraces('Bring a {plus one}'))).toBe(PW.braces);
+    expect(fieldHint(['Event', 'Greeting'], typedBraces(DATED_BODY))).toBe(
+      'Event, filled in for each guest. Greeting, filled in for each guest.',
+    );
+    expect(fieldHint([], false)).toBeUndefined();
   });
 
   it('say there is nothing to fill in, and no Greeted line, for a message with no token', () => {

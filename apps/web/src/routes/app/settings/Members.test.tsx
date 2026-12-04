@@ -205,6 +205,13 @@ function json(body: unknown, status = 200): Response {
 }
 
 const NO_RECOVERIES = { 'GET /api/auth/recovery-requests': () => json({ requests: [] }) };
+// The shell's own reads, answered as the server would: one left to fail is a lost connection, and the offline band shows over a loaded list (sc-120640).
+const SHELL_READS = {
+  'GET /api/invitations': () => json({ invitations: [] }),
+  'GET /api/join-offers': () => json({ domain: null, offers: [], request: null, managed: null }),
+  'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }),
+  'GET /api/orgs/org_1/events': () => json({ events: [], total: 0 }),
+};
 
 function answering(answers: Record<string, () => Response | Promise<Response>>) {
   const sent: { line: string; body: unknown }[] = [];
@@ -214,6 +221,7 @@ function answering(answers: Record<string, () => Response | Promise<Response>>) 
     sent.push({ line, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null });
 
     const served: Record<string, () => Response | Promise<Response>> = {
+      ...SHELL_READS,
       ...NO_RECOVERIES,
       ...answers,
     };
@@ -623,6 +631,112 @@ describe('Members at a desk (sc-34200)', () => {
     fireEvent.click(page().getByRole('button', { name: 'Try again' }));
 
     expect(await page().findByText('2 people')).toBeDefined();
+  });
+
+  it('holds focus on Members from Try again until the list shows (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json(LIST));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    const retry = page().getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
+
+    const waiting = page().getByRole('heading', { level: 1, name: 'Members' });
+    expect(document.activeElement).toBe(waiting);
+    await waitFor(() => expect(list.send).toBeDefined());
+    expect(document.activeElement).toBe(waiting);
+
+    list.send?.();
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(document.activeElement).toBe(page().getByRole('heading', { level: 1, name: 'Members' }));
+  });
+
+  it('leaves focus where the person moved it while the list loads, and says a second failure as a status (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json({ title: 'Down' }, 500));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(list.send).toBeDefined());
+    const elsewhere = document.createElement('button');
+    document.body.append(elsewhere);
+    elsewhere.focus();
+
+    list.send?.();
+    await waitFor(() =>
+      expect(page().getByRole('status').textContent).toContain('We could not load the members.'),
+    );
+    expect(page().queryByRole('alert')).toBeNull();
+    expect(document.activeElement).toBe(elsewhere);
+    elsewhere.remove();
+  });
+
+  it('keeps the header the wait showed once the list answers, so what the person focused in it stays focused (sc-119000)', async () => {
+    signedIn();
+    const list: { send?: () => void } = {};
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/members': () =>
+        asked++ === 0
+          ? json({ title: 'Down' }, 500)
+          : new Promise<Response>((resolve) => {
+              list.send = () => resolve(json(LIST));
+            }),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(list.send).toBeDefined());
+    const header = document.querySelector('.members-desk header');
+    const placed = document.createElement('button');
+    header?.append(placed);
+    placed.focus();
+
+    list.send?.();
+    expect(await page().findByText('2 people')).toBeDefined();
+    expect(document.querySelector('.members-desk header')).toBe(header);
+    expect(document.activeElement).toBe(placed);
+  });
+
+  it('moves focus from Members to the notice when Try again fails again (sc-119000)', async () => {
+    signedIn();
+    answering({
+      'GET /api/orgs/org_1/members': () => json({ title: 'Down' }, 500),
+      'GET /api/orgs/org_1/roles': () => json(ROLES),
+    });
+    open();
+
+    await page().findByText('We could not load the members.');
+    fireEvent.click(page().getByRole('button', { name: 'Try again' }));
+
+    const notice = await page().findByRole('heading', { name: 'We could not load the members.' });
+    await waitFor(() => expect(document.activeElement).toBe(notice));
+    expect(page().queryByRole('alert')).toBeNull();
   });
 });
 
@@ -2258,6 +2372,15 @@ describe('the Members title from 961 px (sc-61150)', () => {
   });
 });
 
+describe('the Members title holding focus while Try again loads (sc-119000)', () => {
+  it('is left to the global :focus-visible ring, which no rule of its own hides', () => {
+    const PARTS_CSS = stylesheet(import.meta.dirname, '../../../components/SettingsParts.css');
+
+    expect(cssRule(':focus-visible')).toContain('outline: 2px solid var(--colorAccent);');
+    expect(PARTS_CSS).not.toMatch(/\.desk-title:focus\b/u);
+  });
+});
+
 describe('handing over a departing member’s events (sc-614)', () => {
   const LED = {
     events: [
@@ -2328,7 +2451,7 @@ describe('handing over a departing member’s events (sc-614)', () => {
     );
     expect(failed.queryByRole('button', { name: 'Remove' })).toBeNull();
     fails = false;
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
 
     expect(await screen.findByText('Bisi Adeyemi leads 2 events. Hand them to:')).toBeDefined();
   });

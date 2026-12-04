@@ -48,7 +48,14 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale, useShownLanguage } from '../../../i18n/index.ts';
-import { focusWhenFree, LayersContext, useDeskLayers, useDeskSplit } from '../../../layers.ts';
+import {
+  focusWhenFree,
+  LayersContext,
+  stillHeld,
+  useDeskLayers,
+  useDeskSplit,
+  useHandOver,
+} from '../../../layers.ts';
 import { useOffline } from '../../../offline.ts';
 import { dropProviderReturn } from '../../../providerSignIn.ts';
 import { useDeskTop } from '../../../deskTop.ts';
@@ -81,7 +88,7 @@ import './members.css';
 
 type Load =
   | { kind: 'loading' }
-  | { kind: 'failed'; retried: boolean }
+  | { kind: 'failed'; announce: 'alert' | 'status' | null }
   | {
       kind: 'loaded';
       list: MembersList;
@@ -108,6 +115,21 @@ const FILTERS: readonly MemberFilter[] = [
   'former',
 ];
 
+const UNREAD = {
+  list: {
+    members: [],
+    next: null,
+    counts: { all: 0, active: 0, waiting: 0, suspended: 0, former: 0 },
+    owners: 0,
+    faces: [],
+    waiting: [],
+    invitations: [],
+  },
+  listed: 'all',
+  roles: [],
+  recoveries: [],
+} satisfies Omit<Extract<Load, { kind: 'loaded' }>, 'kind'>;
+
 const title = () => document.querySelector<HTMLElement>('.members-desk h1');
 const cardWords = () => document.querySelector<HTMLElement>('.members-desk .desk-said-lines');
 const requestOf = (id: string) => document.getElementById(`request-${id}`);
@@ -132,6 +154,7 @@ export function Members() {
   const retrying = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const failedTitle = useRef<HTMLHeadingElement>(null);
+  const handOver = useHandOver();
   const { layers, covered, setHost } = useDeskLayers();
   const { watch, refreshing } = useOffline({
     loaded: load.kind === 'loaded',
@@ -169,24 +192,28 @@ export function Members() {
           roles: catalogue.roles,
           recoveries: recoveryShownIn(recoveries, organisationId),
         }));
-        if (retrying.current) focusWhenFree(title);
+        // The title the wait held goes with the wait, so the list's own takes focus in the same commit.
+        if (retrying.current && stillHeld(title())) handOver(title);
         retrying.current = false;
       },
       () => {
         if (!current) return;
         const retried = retrying.current;
+        const held = retried && stillHeld(title());
         retrying.current = false;
         setLoad((before) =>
-          askedAgain && before.kind === 'loaded' ? before : { kind: 'failed', retried },
+          askedAgain && before.kind === 'loaded'
+            ? before
+            : { kind: 'failed', announce: !retried ? 'alert' : held ? null : 'status' },
         );
-        if (retried) focusWhenFree(() => failedTitle.current);
+        if (held) focusWhenFree(() => failedTitle.current);
       },
     );
 
     return () => {
       current = false;
     };
-  }, [organisationId, manages, attempt, refresh, language, watch]);
+  }, [organisationId, manages, attempt, refresh, language, watch, handOver]);
 
   useEffect(() => {
     shown.current = load.kind === 'loaded' ? { list: load.list, listed: load.listed } : null;
@@ -207,46 +234,42 @@ export function Members() {
   if (organisation == null) return null;
   if (!can(session, 'members.read')) return <Forbidden />;
 
+  const read = load.kind === 'loaded' ? load : UNREAD;
+
   return (
     <LayersContext value={layers}>
       <div className="desk members-desk">
         <div className="members-room" inert={covered}>
           {refreshing && <Refreshing />}
-          {load.kind === 'loading' && (
-            <Column>
-              <TitleRow title={t('membersScreen.title')} />
-              <MembersLoading words={t('membersScreen.loading')} />
-            </Column>
-          )}
-          {load.kind === 'failed' && (
-            <Column>
-              <TitleRow title={t('membersScreen.title')} />
-              <MembersFailed
-                heading={failedTitle}
-                alert={!load.retried}
-                onRetry={() => {
-                  retrying.current = true;
-                  setLoad({ kind: 'loading' });
-                  setAttempt((n) => n + 1);
-                }}
-              />
-            </Column>
-          )}
-          {load.kind === 'loaded' && (
-            <MembersLoaded
-              key={organisation.id}
-              organisation={organisation}
-              list={load.list}
-              listed={load.listed}
-              roles={load.roles}
-              recoveries={load.recoveries}
-              manages={manages}
-              onChange={onChange}
-              onRecoveries={(recoveries) =>
-                setLoad((was) => (was.kind === 'loaded' ? { ...was, recoveries } : was))
-              }
-            />
-          )}
+          <MembersLoaded
+            key={organisation.id}
+            organisation={organisation}
+            list={read.list}
+            listed={read.listed}
+            roles={read.roles}
+            recoveries={read.recoveries}
+            waiting={
+              load.kind === 'loaded' ? null : load.kind === 'loading' ? (
+                <MembersLoading words={t('membersScreen.loading')} />
+              ) : (
+                <MembersFailed
+                  heading={failedTitle}
+                  announce={load.announce}
+                  onRetry={() => {
+                    retrying.current = true;
+                    handOver(title);
+                    setLoad({ kind: 'loading' });
+                    setAttempt((n) => n + 1);
+                  }}
+                />
+              )
+            }
+            manages={manages}
+            onChange={onChange}
+            onRecoveries={(recoveries) =>
+              setLoad((was) => (was.kind === 'loaded' ? { ...was, recoveries } : was))
+            }
+          />
         </div>
         <div ref={setHost} className="desk-layers" />
       </div>
@@ -255,12 +278,12 @@ export function Members() {
 }
 
 /** A member Search opened (sc-39534): their row, or their invitation's, in view and focused, once. */
-function useSearchedMember(): void {
+function useSearchedMember(listed: boolean): void {
   const [params, setParams] = useSearchParams();
   const searched = params.get(SEARCHED_MEMBER);
 
   useEffect(() => {
-    if (searched == null) return;
+    if (!listed || searched == null) return;
 
     const row = () =>
       document.querySelector<HTMLElement>(
@@ -278,7 +301,7 @@ function useSearchedMember(): void {
       },
       { replace: true },
     );
-  }, [searched, setParams]);
+  }, [listed, searched, setParams]);
 }
 
 function Column({ children }: { children: ReactNode }) {
@@ -291,6 +314,7 @@ function MembersLoaded({
   listed,
   roles,
   recoveries,
+  waiting,
   manages,
   onChange,
   onRecoveries,
@@ -300,6 +324,8 @@ function MembersLoaded({
   listed: MembersShow;
   roles: OrganisationRole[];
   recoveries: RecoveryRequest[];
+  /** Loading or failed in place of the list, under the header the list keeps, so what the person focused there stays focused. */
+  waiting: ReactNode;
   manages: boolean;
   onChange: (list: MembersList, listed?: MembersShow) => void;
   onRecoveries: (recoveries: RecoveryRequest[]) => void;
@@ -324,7 +350,7 @@ function MembersLoaded({
   const claim = useOwnerClaim(
     organisation.id,
     organisation.name,
-    organisation.role.seededAs === 'administrator',
+    waiting == null && organisation.role.seededAs === 'administrator',
   );
   const moved = useRef(false);
   const toSays = useRef(false);
@@ -345,8 +371,8 @@ function MembersLoaded({
 
   // Removed only once committed: React may abandon a render and run the initializer again.
   useEffect(() => {
-    if (returned != null) dropProviderReturn();
-  }, [returned]);
+    if (waiting == null && returned != null) dropProviderReturn();
+  }, [waiting, returned]);
 
   // Another option under Show starts again from its own first page (sc-49170).
   useEffect(() => {
@@ -404,7 +430,7 @@ function MembersLoaded({
     setFilter(next);
   };
 
-  useSearchedMember();
+  useSearchedMember(waiting == null);
 
   useEffect(() => {
     if (!moved.current) return;
@@ -562,6 +588,15 @@ function MembersLoaded({
       {claim.dialog}
     </>
   );
+
+  if (waiting != null) {
+    return (
+      <Column>
+        <TitleRow title={t('membersScreen.title')} />
+        {waiting}
+      </Column>
+    );
+  }
 
   if (person != null) {
     const page = (

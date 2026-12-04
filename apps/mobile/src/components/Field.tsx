@@ -50,6 +50,7 @@ import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
 import { raiseKeysOn } from './keyboardWatch.ts';
+import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   arrivedFocusStep,
@@ -64,7 +65,8 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
-import { drawnScale, grownField } from './grownField.ts';
+import { drawnScale, grownIn } from './grownField.ts';
+import { FIELD_BOX, FIELD_BOX_LIT } from './fieldBox.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -380,6 +382,13 @@ export function focusChecked(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
+/** To a field from a control beside it, as a found paste: a field already holding the keys is left as it is, since a check's scroll would bring the field alone and push the control under the keys (sc-99215). */
+export function focusBeside(field: RefObject<TextInputInstance | null>): void {
+  const input = field.current;
+  if (input == null || (input.isFocused() && Keyboard.isVisible())) return;
+  focusChecked(field);
+}
+
 /** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
 const NEW_FIELD_BOUND_MS = 150;
 
@@ -463,6 +472,7 @@ export function useOpenedFocus(
 
 /** At a submit the client checks passed: keys hidden over a focused field stay hidden while it runs and after it. */
 export function keysStayDown(): void {
+  endRaiseWatch();
   // A header tap on an iPhone hides the keys and leaves the field focused, and iOS raises them again as the held field changes.
   // Android reads the keys as hidden over a Modal, so there the blur would put them down on a return-key submit.
   if (Platform.OS === 'ios' && !Keyboard.isVisible())
@@ -498,23 +508,22 @@ export function FocusEdge({ wrong = false }: { wrong?: boolean }) {
   return <View pointerEvents="none" style={[fieldStyles.over, wrong && fieldStyles.wrong]} />;
 }
 
-/** A wrapping field pads from the box it is drawn in, so a caller's taller box or thicker border keeps its one line where the box's words would be. */
-function grownIn(grows: number | true, drawn: StyleProp<TextStyle>, scale: number): TextStyle {
-  const box = StyleSheet.flatten(drawn) ?? {};
-
-  return grownField(
-    grows === true ? undefined : grows,
-    Number(box.minHeight),
-    box.borderWidth ?? 0,
-    scale,
-  );
-}
-
 /** Under a frame's title, typed text grows no larger than the title does, as a `Text` there does. */
 function useUnderTitle(size: number, own: number | undefined): number | undefined {
   const cap = useContext(TitleCap);
 
   return cap == null ? own : capUnderTitle(cap, size, own);
+}
+
+/** The most a field's words grow, under a title no larger than it, and the scale they are drawn at. */
+export function useDrawnSize(
+  style: StyleProp<TextStyle>,
+  own: number | undefined,
+): { most: number | undefined; scale: number } {
+  const { fontScale } = useWindowDimensions();
+  const most = useUnderTitle(StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE, own);
+
+  return { most, scale: drawnScale(fontScale, most) };
 }
 
 export function TextField({
@@ -533,11 +542,7 @@ export function TextField({
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
   const bold = useBoldText();
   const opened = useOpenedFocus(rest.autoFocus, focused);
-  const { fontScale } = useWindowDimensions();
-  const most = useUnderTitle(
-    StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
-    rest.maxFontSizeMultiplier,
-  );
+  const { most, scale } = useDrawnSize(style, rest.maxFontSizeMultiplier);
 
   return (
     <TextInput
@@ -557,8 +562,9 @@ export function TextField({
           grows != null &&
             grownIn(
               grows,
-              [styles.input, focusEdge(focused, wrong), style],
-              drawnScale(fontScale, most),
+              StyleSheet.flatten([styles.input, focusEdge(focused, wrong), style]) ?? {},
+              scale,
+              Platform.OS,
             ),
           style,
         ],
@@ -614,23 +620,8 @@ export function CodeField({
 }
 
 export const fieldStyles = StyleSheet.create({
-  input: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    paddingHorizontal: tokens.spaceLg,
-    paddingVertical: tokens.spaceSm,
-    borderWidth: 1,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: tokens.radiusField,
-    backgroundColor: tokens.colorCard,
-    color: tokens.colorInk,
-    fontSize: CONTROL_TEXT_SIZE,
-  },
-  edge: {
-    paddingHorizontal: tokens.spaceLg - 1,
-    paddingVertical: tokens.spaceSm - 1,
-    borderWidth: 2,
-    borderColor: tokens.colorAccent,
-  },
+  input: { ...FIELD_BOX },
+  edge: { ...FIELD_BOX_LIT },
   over: {
     position: 'absolute',
     top: -1,

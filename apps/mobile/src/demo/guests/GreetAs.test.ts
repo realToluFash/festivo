@@ -37,7 +37,7 @@ describe('Greet as on the guest (sc-3960)', () => {
     expect(areaStart('greetAsEdit').overlay).toBe('edit');
     expect(areaStart('greetAsLong').overlay).toBe('edit');
     expect(areaStart('greetAs').overlay).toBeNull();
-    expect(areaStart('greetAsSpaces')).toMatchObject({ overlay: null, toast: 'saved' });
+    expect(areaStart('greetAsSpaces')).toMatchObject({ overlay: null, toast: null, saved: true });
     expect(roleOf('greetAsViewer')).toBe('viewer');
     expect(roleOf('greetAs')).toBe('owner');
   });

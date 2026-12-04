@@ -19,6 +19,7 @@ import {
   UNDO_MINUTES,
   floorGroups,
   freshnessKey,
+  showsStrip,
   orderWaits,
   owesSentBack,
   refusalKey,
@@ -35,7 +36,8 @@ import { Link, useParams, useSearchParams } from 'react-router';
 import { Glyph } from '../../components/Glyph.tsx';
 import { useDialogKeys } from '../../dialogFocus.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { restoreSession, useSessionState } from '../../session.ts';
+import { sectionName } from '../../sectionName.ts';
+import { restoreSession, retrySession, useSessionState } from '../../session.ts';
 import { NotSignedIn } from './DoorCheckIn.tsx';
 import { shiftAddress } from './doorCheckIn.ts';
 import { useFloor } from './useFloor.ts';
@@ -44,9 +46,10 @@ import './floor.css';
 /** Tablet landscape keeps the list beside the open table; floor.css draws the same width. */
 export const FLOOR_WIDE = '(orientation: landscape) and (min-width: 900px)';
 
-type Shape = 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
+type Shape = 'clock' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
 
 const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+  behind: 'clock',
   toServe: 'ring',
   onATray: 'dot',
   waitingOnTheKitchen: 'hatched',
@@ -131,7 +134,7 @@ function noSectionLine(t: TFunction, lead: string | null): string {
 }
 
 function wordSaid(t: TFunction, table: FloorTable): string {
-  const word = t(`service.floor.word.${table.word}`);
+  const word = t(`service.floor.word.${table.word}`, { count: table.wait ?? 0 });
 
   return table.earlierCourse == null
     ? word
@@ -161,9 +164,28 @@ export function FloorPage() {
 
   // Floor shows names, so it asks for sc-4235's sign-in before it reads anything.
   if (session.status === 'signedOut') return <NotSignedIn />;
-  if (session.status !== 'signedIn') return null;
+  if (session.status === 'signedIn') return <Floor key={eventId} eventId={eventId} />;
 
-  return <Floor key={eventId} eventId={eventId} />;
+  // A session the API never answers is not a sign-out: it reads as a Floor that did not load (sc-123011).
+  const failed = session.status === 'unreachable' && !session.retrying;
+
+  return <Unread unread={failed ? 'failed' : 'loading'} onRetry={() => void retrySession()} />;
+}
+
+function Unread({ unread, onRetry }: { unread: keyof typeof SAID_UNREAD; onRetry: () => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <main id="content" className="flr flr-centred">
+      <p role="status">{t(SAID_UNREAD[unread])}</p>
+      {unread === 'refused' && <p>{t('service.floor.refused.line')}</p>}
+      {unread === 'failed' && (
+        <button type="button" className="flr-button" onClick={onRetry}>
+          {t('service.floor.tryAgain')}
+        </button>
+      )}
+    </main>
+  );
 }
 
 function Floor({ eventId }: { eventId: string }) {
@@ -230,17 +252,7 @@ function Floor({ eventId }: { eventId: string }) {
   if (floor.seen.kind !== 'shown' || read == null) {
     const unread = floor.seen.kind === 'shown' ? 'loading' : floor.seen.kind;
 
-    return (
-      <main id="content" className="flr flr-centred">
-        <p role="status">{t(SAID_UNREAD[unread])}</p>
-        {unread === 'refused' && <p>{t('service.floor.refused.line')}</p>}
-        {unread === 'failed' && (
-          <button type="button" className="flr-button" onClick={floor.retry}>
-            {t('service.floor.tryAgain')}
-          </button>
-        )}
-      </main>
-    );
+    return <Unread unread={unread} onRetry={floor.retry} />;
   }
 
   const groups = floorGroups(read, dateLocale());
@@ -388,12 +400,15 @@ function Floor({ eventId }: { eventId: string }) {
 
 function Strip({ freshness }: { freshness: Freshness }) {
   const { t } = useTranslation();
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
+  if (!showsStrip(freshness)) return null;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
 
   return (
     <p className={`flr-strip is-${freshness.state}`}>
-      {t(freshnessKey(freshness), { time: asOf == null ? '–' : clock(asOf), count })}
+      {t(freshnessKey(freshness), {
+        time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf),
+        count,
+      })}
     </p>
   );
 }
@@ -448,7 +463,11 @@ function NotSent({
 function WordLine({ shape, said }: { shape: Shape; said: string }) {
   return (
     <span className="flr-word">
-      <span className={`flr-shape is-${shape}`} aria-hidden="true" />
+      {shape === 'clock' ? (
+        <Glyph name="clock" size={14} weight={2.2} className="flr-clock" />
+      ) : (
+        <span className={`flr-shape is-${shape}`} aria-hidden="true" />
+      )}
       <span>{said}</span>
     </span>
   );
@@ -610,7 +629,7 @@ function TableView({
 }) {
   const { t } = useTranslation();
   const { flagged, trays } = table;
-  const section = table.section?.name ?? '';
+  const section = sectionName(t, table.section);
   const Title = wide ? 'h2' : 'h1';
 
   return (

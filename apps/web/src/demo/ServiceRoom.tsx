@@ -20,6 +20,7 @@ import {
   COURSE,
   DECLINE_BLANK,
   EVENT,
+  FLAGGED_KEY,
   KEY,
   NO_MANAGE,
   type Request,
@@ -210,7 +211,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                   </div>
                 )}
                 {!r.started && <NotStarted />}
-                <div className="sr-room" data-panel={open != null || undefined}>
+                <div className="sr-room sr-room-demo" data-panel={open != null || undefined}>
                   <div className="sr-floor">
                     <Sections r={r} />
                     {showing === 'plan' ? (
@@ -470,7 +471,7 @@ function Key() {
         </li>
         <li className="sr-extra sr-flagged">
           <Glyph paths={FLAG_GLYPH} size={14} />
-          {'{n}'} flagged: guests with a flag still to serve
+          {FLAGGED_KEY}
         </li>
       </ul>
     </div>

@@ -6,6 +6,9 @@
  * stable identifier it should branch on.
  */
 
+/** A limit a plan refuses past, as `plan_limit_reached` names it. */
+export type HardLimitKey = 'live_events' | 'guests_per_event' | 'team_seats';
+
 export const ERROR_TYPE_PREFIX = 'https://soirely.com/errors/';
 
 export interface Violation {
@@ -26,7 +29,10 @@ export interface Problem {
   /** On a refused two-factor code after the first factor passed: send it back with the next code instead. */
   pendingProof?: string;
   /** On `plan_limit_reached`: which limit was met (sc-3930). */
-  limit?: 'live_events' | 'guests_per_event' | 'team_seats';
+  limit?: HardLimitKey;
+  /** On `plan_limit_reached`: the organisation whose limit it is, which Ask an owner sends to, and whether it is on a contract (sc-100169). */
+  organisationId?: string;
+  onContract?: boolean;
   /** On `plan_limit_reached`: the plan's key, such as `free` (sc-3930). */
   plan?: string;
   /** On `plan_limit_reached`: how many the limit counts now, and how many the plan allows. */
@@ -50,8 +56,14 @@ export interface Problem {
   /** On `session_timed_out`: the limit that ended it. With `oauth_only` too, the address to sign back in with. */
   days?: number;
   email?: string;
+  /** On a contract the invoice provider refused (sc-613): its reason, in its own words. On a `service_unavailable` for a tax ID (sc-3940): `tax_id_unchecked` when the provider could not check the number, rather than our side failing. */
+  reason?: string;
+  /** On an `internal_error` saving a contract (sc-121133): the provider had issued the invoice, and it has been cancelled. */
+  invoice?: 'cancelled';
   /** On a `validation_failed` shift (sc-3908): how many people are on it as the API now has them. */
   onShift?: number;
+  /** On a 409 for a Scheduled message (sc-3963): what it became instead. */
+  state?: 'sent' | 'cancelled' | 'too_late';
   /** On `join_request_cooling_off`: when they may ask that organisation again (sc-562). */
   until?: string;
   /** On `provider_kept_by_rule`: the provider that must stay linked. On `sso_sign_in_required`, with `organisation` and `email`: the identity provider's name (sc-610). */
@@ -60,7 +72,7 @@ export interface Problem {
   permission?: string;
   /** On a service's `permission_required` for the half a level does not work: the half it does (sc-4015). */
   worksAt?: 'floor' | 'pass';
-  /** On a seating plan's `precondition_failed`: who changed it since (sc-3998). */
+  /** On a seating plan's or a Scheduled message's `precondition_failed`: who changed it since (sc-3998, sc-3963). */
   changedBy?: string;
   /** On a Floor plan step's `precondition_failed`: every item a colleague changed since, so the whole step was refused (sc-5028). */
   stale?: string[];
@@ -98,6 +110,12 @@ export interface Problem {
   allergens?: string[];
   /** On a night-screen press that changed nothing: the earlier press it lost to, its presser's name and when, in the event's zone (sc-3895). */
   superseded_by?: { name: string; at: string };
+  /** On a 422 whose violation is `invitation_unreachable` (sc-3971): every guest the invitation would go to, none of whom a ticked channel reaches, with `count`. */
+  guests?: {
+    guestId: string;
+    name: string;
+    reasons: { channel: string; reason: string | null }[];
+  }[];
 }
 
 /**
@@ -133,6 +151,11 @@ export class ApiError extends Error {
 
   is(code: string): boolean {
     return this.code === code;
+  }
+
+  /** A 422 that names this reason among its violations, such as an invitation nobody can be reached by. */
+  violated(code: string): boolean {
+    return (this.problem.violations ?? []).some((violation) => violation.code === code);
   }
 
   /** Violations keyed by field, for marking inputs in a form. */

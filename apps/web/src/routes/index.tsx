@@ -14,6 +14,7 @@ import { EditRedirect } from './app/events/EditRedirect.tsx';
 import {
   EventAreaPage,
   EventBudget,
+  EventGuestImport,
   EventGuests,
   EventDates,
   EventPeoplePage,
@@ -38,6 +39,7 @@ import { ExportAllData } from './app/settings/ExportAllData.tsx';
 import { General } from './app/settings/General.tsx';
 import { Members } from './app/settings/Members.tsx';
 import { PaymentReminders } from './app/settings/PaymentReminders.tsx';
+import { PlanAndBilling } from './app/settings/PlanAndBilling.tsx';
 import { SignInRules } from './app/settings/SignInRules.tsx';
 import { SingleSignOn } from './app/settings/SingleSignOn.tsx';
 import { Vendors } from './app/settings/Vendors.tsx';
@@ -52,7 +54,10 @@ import {
   YourMessagesFromText,
 } from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
+import { StaffContract } from './support/StaffContract.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
+import { CuePageRoute } from './cue/CuePage.tsx';
+import { CuePreview } from './app/events/CuePreview.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
 import { FloorPage } from './public/Floor.tsx';
@@ -85,6 +90,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId', element: <EventView /> },
   { path: 'events/:eventId/edit', element: <EditRedirect /> },
   { path: 'events/:eventId/guests', element: <EventGuests /> },
+  { path: 'events/:eventId/guests/import', element: <EventGuestImport /> },
   { path: 'events/:eventId/dates', element: <EventDates /> },
   { path: 'events/:eventId/people', element: <EventPeoplePage /> },
   { path: 'events/:eventId/staff', element: <EventStaff /> },
@@ -114,6 +120,7 @@ const appPages: RouteObject[] = [
       { path: 'settings', element: <General /> },
       { path: 'settings/members', element: <Members /> },
       { path: 'settings/sign-in-rules', element: <SignInRules /> },
+      { path: 'settings/plan-and-billing', element: <PlanAndBilling /> },
       { path: 'settings/sign-in-rules/single-sign-on', element: <SingleSignOn /> },
       { path: 'settings/vendors', element: <Vendors /> },
       { path: 'settings/vendors/payment-reminders', element: <PaymentReminders /> },
@@ -173,9 +180,19 @@ export const routes = [
         children: appPages,
       },
       {
+        path: '/app/events/:eventId/schedule/cues/:owner',
+        element: <AppLayout bare />,
+        children: [{ index: true, element: <CuePreview /> }],
+      },
+      {
         path: '/preview',
         element: <AppLayout bare />,
         children: [{ path: 'events/:eventId/meals', element: <MealPreview /> }],
+      },
+      {
+        path: '/support',
+        element: <AppLayout bare />,
+        children: [{ path: 'organisations/:organisationId/contract', element: <StaffContract /> }],
       },
       {
         path: '/i/:token',
@@ -186,6 +203,7 @@ export const routes = [
         ],
       },
       { path: '/s/:token', element: <RoomScreenPage /> },
+      { path: '/c/:token', element: <CuePageRoute /> },
       { path: '/w/:token', element: <StaffLinkPage /> },
       { path: '/floor/:eventId', element: <FloorPage /> },
       { path: '/d', element: <RedeemPage /> },

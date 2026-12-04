@@ -681,12 +681,17 @@ export interface ScheduleStart {
   failed: Failure | null;
   focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | null;
   screens: ScreensStart | null;
+  cues: CuesStart | null;
   courses: Course[];
   menuRead: boolean;
   courseOpen: boolean;
   moveTo: string | null;
   unlinked: string | null;
 }
+
+/** Where Cue links opens (sc-3896). */
+export type CuesStart =
+  'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed' | 'replaceFailed';
 
 /** Where Show on a screen opens (sc-3897). */
 export type ScreensStart =
@@ -712,6 +717,7 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     failed: null,
     focus: null,
     screens: null,
+    cues: null,
     courses: sampleCourses(),
     menuRead: true,
     courseOpen: false,
@@ -963,6 +969,21 @@ const STATES = {
   screensFailed: () => start({ name: 'The links did not load, with Try again', screens: 'failed' }),
   screensReplaceFailed: () =>
     start({ name: 'Replace link failed: the old link kept', screens: 'replaceFailed' }),
+  cues: () => start({ name: 'Cue links: a link for each owner', cues: 'list' }),
+  cuesReplace: () =>
+    start({ name: 'Replace link for Kemi Adebayo, asking first in the row', cues: 'replace' }),
+  cuesReplaced: () => start({ name: 'Kemi Adebayo’s cue link replaced', cues: 'replaced' }),
+  cuesRefused: () =>
+    start({ name: 'Copy refused by the browser: the link selected', cues: 'refused' }),
+  cuesLoading: () => start({ name: 'The cue links loading', cues: 'loading' }),
+  cuesFailed: () => start({ name: 'The cue links did not load, with Try again', cues: 'failed' }),
+  cuesReplaceFailed: () =>
+    start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
+  noOwners: () =>
+    start({
+      name: 'No item has an owner: no Cue links offered',
+      items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
+    }),
 } satisfies Record<string, () => ScheduleStart>;
 
 export type ScheduleStateName = keyof typeof STATES;
@@ -1062,6 +1083,24 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         'screensReplaceFailed',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'Cue links: each owner’s own cues on their phone (sc-3896)',
+    states: [
+      ...(
+        [
+          'cues',
+          'cuesReplace',
+          'cuesReplaced',
+          'cuesRefused',
+          'cuesLoading',
+          'cuesFailed',
+          'cuesReplaceFailed',
+          'noOwners',
+        ] as const
+      ).map(link),
+      { to: scheduleAt('readOnly'), name: 'Read only: no Cue links, as no Show on a screen' },
+    ],
   },
   {
     name: 'At 40rem and under (narrow the window)',

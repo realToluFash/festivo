@@ -36,18 +36,38 @@ export function useFontsArrived(): void {
 }
 
 const CAPTION_INSET = 12;
+const CAPTION_HALF = 8;
+const BANNER_GAP = 12;
 
-/** The room's caption (sc-92246): only the name gives way, so the size stays whole. */
+/** The first-table banner's box in the frame once it sits at the top (sc-114994). */
+export type Banner = { left: number; top: number; bottom: number };
+
+/** The room's caption (sc-92246): only the name gives way, so the size stays whole. On the banner's rows it ends 12 px before the banner (sc-114994). */
 export function roomCaption(
   name: string,
   width: string,
   length: string,
   ox: number,
   frame: number,
-  widthOf: (text: string) => number = (text) => textWidth(text, CAPTION_FONT, 6.6),
+  {
+    widthOf = (text) => textWidth(text, CAPTION_FONT, 6.6),
+    clear = null,
+  }: {
+    widthOf?: (text: string) => number;
+    clear?: { y: number; banner: Banner | null } | null;
+  } = {},
 ): { x: number; text: string } {
   const x = Math.max(ox, CAPTION_INSET);
-  const room = frame - CAPTION_INSET - x;
+  const banner = clear?.banner;
+  const onRows =
+    clear != null &&
+    banner != null &&
+    clear.y - CAPTION_HALF < banner.bottom &&
+    clear.y + CAPTION_HALF > banner.top;
+  const end = onRows
+    ? Math.min(banner.left - BANNER_GAP, frame - CAPTION_INSET)
+    : frame - CAPTION_INSET;
+  const room = end - x;
   const whole = name.trim();
   const line = (shown: string) =>
     shown === ''

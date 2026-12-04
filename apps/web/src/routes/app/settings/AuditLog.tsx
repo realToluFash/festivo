@@ -14,6 +14,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import {
   DatesDialog,
@@ -150,6 +151,7 @@ function AuditDesk({ organisation }: { organisation: Membership }) {
           <Card>
             <Says>{t('auditLog.locked')}</Says>
             <OnCard>{t('auditLog.lockedLine', { organisation: organisation.name })}</OnCard>
+            <EnterpriseLockStep page="audit_log" />
           </Card>
         )}
         {load.kind === 'loaded' && (

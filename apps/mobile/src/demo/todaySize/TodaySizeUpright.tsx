@@ -6,13 +6,12 @@ import { Glass } from '../../components/Glass.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
 import { MeasuredWords } from '../../components/Title.tsx';
-import { BellButton, TABS, type Tab } from '../../components/TodayCover.tsx';
+import { SearchAndBell, TABS, type Tab } from '../../components/TodayCover.tsx';
 import { CAPSULE_LABEL } from '../../layout/capsuleFit.ts';
 import { nameStart } from '../../layout/pillFit.ts';
 import { atAccessibilitySizes, nameLines } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useCurrentPlace } from '../OrgSwitcher.tsx';
-import { SearchGlass } from '../SearchGlass.tsx';
 import { Pill } from './TodaySizePill.tsx';
 import { PILL_NAME, PILL_WAITING, uprightTile, uprightTop } from './todaySizeRules.ts';
 
@@ -103,10 +102,7 @@ export function UprightRow({
       </View>
       {known && <StandInCapsule labels={labels} size={top.labelSize} onTab={onTab} />}
       <View style={[styles.side, styles.end]}>
-        <View style={styles.ends}>
-          <SearchGlass />
-          <BellButton />
-        </View>
+        <SearchAndBell />
       </View>
     </View>
   );
@@ -167,7 +163,6 @@ const styles = StyleSheet.create({
   side: { flex: 1, minWidth: 0, flexDirection: 'row' },
   end: { justifyContent: 'flex-end' },
   pillAt: { flexDirection: 'row', flexShrink: 1, minWidth: 0 },
-  ends: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   capsule: {
     paddingHorizontal: tokens.spaceXxs,
     paddingVertical: tokens.spaceXxs,

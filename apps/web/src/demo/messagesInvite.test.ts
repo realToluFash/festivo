@@ -20,6 +20,8 @@ import {
   NOTE_MOST,
   NOT_YET_INVITED,
   REPLY_BY,
+  SMS_DATE,
+  SMS_REPLY_BY,
   TOO_LONG_NOTE,
   firstOf,
   greetingOf,
@@ -54,6 +56,7 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
     expect(FOURTEEN.filter((one) => one.email)).toHaveLength(13);
     expect(FOURTEEN.filter((one) => one.mobile)).toHaveLength(1);
     expect(REPLY_BY).toBe('Wednesday, Nov 4');
+    expect([SMS_DATE, SMS_REPLY_BY]).toEqual(['November 5, 2026', 'November 4, 2026']);
   });
 
   it('counts To on an invitation as the Guests demo’s 101 main guests and its Not yet invited as 14, every other row as Messages does', () => {
@@ -177,17 +180,17 @@ describe('send invitations from the composer, the rules (sc-3971)', () => {
     });
   });
 
-  it('counts the text with sc-1526’s 65-character link: 208 with a reply-by date, 188 without, 231 with the first text’s STOP line, two parts each', () => {
+  it('counts the text with sc-1526’s 65-character link and no weekday: 209 with a reply-by date, 189 without, 232 with the first text’s STOP line, two parts each', () => {
     const yusuf = FOURTEEN.find((one) => one.id === 'yusuf');
 
     if (yusuf == null) throw new Error('Yusuf');
     const first = inviteSmsOf(yusuf, weddingAbout());
 
     expect(first.text.endsWith('at [their own link]\nReply STOP to opt out.')).toBe(true);
-    expect([first.chars, first.parts]).toEqual([231, 2]);
-    expect(inviteSmsOf(yusuf, weddingAbout(), false)).toMatchObject({ chars: 208, parts: 2 });
+    expect([first.chars, first.parts]).toEqual([232, 2]);
+    expect(inviteSmsOf(yusuf, weddingAbout(), false)).toMatchObject({ chars: 209, parts: 2 });
     expect(inviteSmsOf(yusuf, { ...weddingAbout(), replyBy: null }, false)).toMatchObject({
-      chars: 188,
+      chars: 189,
       parts: 2,
     });
     expect(

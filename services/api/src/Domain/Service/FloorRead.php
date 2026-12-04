@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Service;
 
 use App\Domain\Menu\Interfaces\ServingStationsInterface;
+use App\Domain\Staff\RosterNames;
 use App\Domain\Staff\Station\ServiceTables;
 use App\Entity\Event;
 use App\Entity\SeatingSection;
@@ -19,7 +20,7 @@ use App\Repository\StaffMemberRepository;
 use Psl\Iter;
 use Psl\Vec;
 
-/** Floor (sc-4021): every course's read as the caller sees it, the sections they are on, and the floor lead who puts people on one. The client works each table's word out of the reads, as the room does (sc-4026). */
+/** Floor (sc-4021) and the room (sc-4026): every course's read as the caller sees it, the sections they are on, the floor lead who puts people on one, each table's wait and Behind, and the caller's plates per trip for Next (sc-1361). The client works each table's word out of the reads. */
 final readonly class FloorRead
 {
     public function __construct(
@@ -30,6 +31,9 @@ final readonly class FloorRead
         private SeatingPlanRepository $seatingPlanRepository,
         private SeatingSectionRepository $seatingSectionRepository,
         private StaffMemberRepository $staffMemberRepository,
+        private RoomWaits $roomWaits,
+        private ServiceSteps $serviceSteps,
+        private RosterNames $rosterNames,
     ) {
     }
 
@@ -50,8 +54,13 @@ final readonly class FloorRead
                 static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],
             ),
             'floorLead' => $lead?->getFullName(),
+            'you' => $user->getId()->toRfc4122(),
+            'yourName' => $this->rosterNames->of($event)($user),
+            'leadsFloor' => null !== $lead && $this->rosterNames->isTheirs($event, $user)($lead),
+            'platesPerTrip' => $this->serviceSteps->platesPerTrip($event, $user),
             'requests' => $this->guestRequests->of($event, $grants, $user),
             'manage' => $grants->holds(Permission::ServiceManage),
+            'room' => $this->roomWaits->of($event, $grants->holds(Permission::ServiceManage)),
         ];
     }
 }

@@ -1,36 +1,57 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
-import { GROWN_LINE, grownField } from './grownField.ts';
+import { FIELD_BOX, FIELD_BOX_LIT } from './fieldBox.ts';
+import { FACE_LINE, drawnScale, grownIn } from './grownField.ts';
+import { CONTROL_TEXT_SIZE, capUnderTitle } from '../layout/textSize.ts';
 
-function drawn(style: ReturnType<typeof grownField>, border: number, lines: number) {
-  return 2 * border + Number(style.paddingTop) + Number(style.paddingBottom) + GROWN_LINE * lines;
-}
+const SCALES = [1, 1.3, 2];
+const TITLES = [null, 22, 34];
+const BOXES = [
+  ['unfocused', FIELD_BOX],
+  ['focused', { ...FIELD_BOX, ...FIELD_BOX_LIT }],
+] as const;
 
-describe('a growing field at one line is the single-line field’s height (sc-7579)', () => {
-  it('comes to 48 unfocused, with its 1pt border', () => {
-    expect(drawn(grownField(6, 48, 1, 1), 1, 1)).toBe(48);
+const field = readFileSync(join('src', 'components', 'Field.tsx'), 'utf8');
+const box = readFileSync(join('src', 'components', 'MomentPick.tsx'), 'utf8');
+
+describe('a TextField with grows at one line is a TextField without it (sc-115536)', () => {
+  for (const scale of SCALES)
+    for (const title of TITLES)
+      for (const [state, drawnBox] of BOXES) {
+        it(`at ${scale}, ${title == null ? 'with no title' : `under a ${title} title`}, ${state}`, () => {
+          const drawn = drawnScale(
+            scale,
+            title == null ? undefined : capUnderTitle(title, CONTROL_TEXT_SIZE),
+          );
+          const { borderWidth: border, paddingVertical: padding } = drawnBox;
+          const line = FACE_LINE * CONTROL_TEXT_SIZE * drawn;
+          const single = Math.max(drawnBox.minHeight, 2 * (border + padding) + line);
+
+          const android = grownIn(1, drawnBox, drawn, 'android');
+          expect(android.paddingTop).toBeUndefined();
+          expect(android.maxHeight).toBeCloseTo(2 * (padding + border) + line);
+
+          const ios = grownIn(1, drawnBox, drawn, 'ios');
+          const height = 2 * border + Number(ios.paddingTop) + Number(ios.paddingBottom) + line;
+          expect(height).toBeCloseTo(single);
+          expect(ios.paddingTop).toBe(ios.paddingBottom);
+        });
+      }
+
+  it('has no most height when it grows to every line', () => {
+    expect(grownIn(true, FIELD_BOX, 1, 'android')).not.toHaveProperty('maxHeight');
   });
 
-  it('comes to 48 focused, with its 2pt border', () => {
-    expect(drawn(grownField(6, 48, 2, 1), 2, 1)).toBe(48);
-  });
-
-  it('shows its last line whole at its most lines, border included', () => {
-    for (const [lines, border] of [
-      [6, 1],
-      [6, 2],
-      [4, 1],
-      [4, 2],
-    ] as const) {
-      expect(grownField(lines, 48, border, 1).maxHeight).toBe(
-        drawn(grownField(lines, 48, border, 1), border, lines),
-      );
-    }
-  });
-});
-
-describe('a field that grows to every line its text needs (sc-7579, #109892)', () => {
-  it('has no most height, so a long name is never cut', () => {
-    expect(grownField(undefined, 48, 1, 1)).not.toHaveProperty('maxHeight');
+  it('draws TextField from that box, and pads both fields for the capped scale', () => {
+    expect(field).toContain('input: { ...FIELD_BOX }');
+    expect(field).toContain('edge: { ...FIELD_BOX_LIT }');
+    expect(field).toMatch(
+      /grownIn\(\s*grows,\s*StyleSheet\.flatten\(\[styles\.input, focusEdge\(focused, wrong\), style\]\) \?\? \{\},\s*scale,\s*Platform\.OS,?\s*\)/,
+    );
+    expect(box).toContain('grownIn(grows, box, scale, Platform.OS)');
+    expect(field).toMatch(/const \{ most, scale \} = useDrawnSize\(style/);
   });
 });

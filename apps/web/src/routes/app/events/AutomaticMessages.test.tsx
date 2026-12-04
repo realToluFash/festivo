@@ -211,8 +211,13 @@ describe('The Automatic messages card (sc-3974)', () => {
     expect(screen.getByText('Sent at 10:00, the event’s time.')).toBeTruthy();
     expect(screen.getByText('Next on Thursday, Dec 5, to 3 guests as things stand.')).toBeTruthy();
     expect(
-      screen.getAllByText(/These go by email, to every guest with an email address/),
+      screen.getAllByText(
+        'Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.',
+      ),
     ).toHaveLength(1);
+    expect(
+      screen.queryByText(/These go by email, to every guest with an email address/),
+    ).toBeNull();
     expect(screen.queryByText(/Before you come/)).toBeNull();
   });
 

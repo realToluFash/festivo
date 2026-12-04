@@ -385,6 +385,11 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
   it('notices a Modal without it', () => {
     expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
     expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
+    expect(
+      escapesAsBack(
+        '<Modal visible={open}>\n  <EscapeAsBack backBeneath leaving={!open} />\n</Modal>',
+      ),
+    ).toBe(1);
   });
 });
 
@@ -897,7 +902,9 @@ const bareFocus = (file: string, text: string) =>
     .map(({ at }) => at);
 
 const keysDropped = (file: string, text: string) =>
-  linesOf(file, text).filter(({ line }) => /Keyboard\.dismiss\(|\.current\?\.blur\(\)/u.test(line));
+  linesOf(file, text).filter(({ line }) =>
+    /Keyboard\.dismiss\(|putKeysAway\(|\.current\?\.blur\(\)/u.test(line),
+  );
 
 describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter says the name cannot fix it', () => {
   // sc-9471: a field disabled while saving lost its focus, so a server refusal closed the keyboard and a client one did not.
@@ -966,7 +973,7 @@ describe('a refused submit leaves the keyboard as it was, unless dropsKeysAfter 
     expect(
       keysDropped(file, text)
         .filter(({ line }) => !line.includes('dropsKeysAfter('))
-        .filter(({ line }) => line.trim() !== 'useEffect(() => Keyboard.dismiss(), []);'),
+        .filter(({ line }) => line.trim() !== 'useEffect(() => putKeysAway(), []);'),
       'Drop the keys only through dropsKeysAfter, or as a step a success opens mounts: sc-9442 is the one exception to sc-9471.',
     ).toEqual([]);
   });
@@ -1711,7 +1718,7 @@ function modalsOpened(text: string): number {
 }
 
 function escapesAsBack(text: string): number {
-  return [...text.matchAll(/(?<![\w.])<EscapeAsBack \/>/gu)].length;
+  return [...text.matchAll(/(?<![\w.])<EscapeAsBack(?: [^<>]*)? \/>/gu)].length;
 }
 
 /** How many Modals take their visible from somewhere other than useModalOpen, or have none. */
@@ -2279,5 +2286,47 @@ describe("a field's label inside the box wraps and the box grows (sc-13281)", ()
     expect(text).toMatch(/minHeight: restingHeight/u);
     expect(text).toMatch(/\(restingHeight - labelHeight\) \/ 2/u);
     expect(text).toMatch(/\(labelHeight \* LABEL_SMALL\) \/ LABEL_LARGE/u);
+  });
+});
+
+describe('the Next tab draws each name through useNameColumn (sc-125245)', () => {
+  const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
+  const body = (opening: string) => {
+    const from = tray.slice(tray.indexOf(opening));
+
+    return from.slice(0, from.indexOf('\n}\n'));
+  };
+  const item = body('function ItemRow(');
+  const toFollow = item.slice(item.indexOf('if (item.toFollow) {'), item.indexOf('const notOn'));
+  const marked = item.slice(item.indexOf('const notOn'));
+
+  it('in ItemRow, so Plantain never reads Plantai / n beside On / Not on', () => {
+    expect(item).toMatch(/const column = useNameColumn\(/u);
+    expect(item).toContain('const nameColumn = [styles.name, { minWidth: column.minWidth }];');
+    expect(marked).toContain('onLayout={column.onRow}');
+    expect(marked).toContain('<View style={nameColumn}>');
+  });
+
+  it('in its To follow branch, so the name never breaks beside To follow', () => {
+    expect(toFollow).toContain('onLayout={column.onRow}');
+    expect(toFollow).toContain('style={nameColumn}');
+  });
+
+  it('in the at-table row, so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo beside the stage', () => {
+    const guest = body('function GuestBeside(');
+
+    expect(body('function AtTable(')).toContain('<GuestBeside name={who}>');
+    expect(guest).toMatch(/const column = useNameColumn\(/u);
+    expect(guest).toContain('onLayout={column.onRow}');
+    expect(guest).toContain('style={[styles.name, { minWidth: column.minWidth }]}');
+  });
+});
+
+describe('useNameColumn measures each name through namePieces (sc-125245)', () => {
+  const hook = readFileSync(join(__dirname, 'components', 'NameColumn.tsx'), 'utf8');
+
+  it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
+    expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
+    expect(hook).not.toMatch(/piecesIn\(/u);
   });
 });

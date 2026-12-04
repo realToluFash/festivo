@@ -6,6 +6,7 @@ import { choiceOf } from '@soirely/domain';
 
 import {
   EVENT_AREA,
+  EVENT_MESSAGE,
   FROM_HAPPENING_NOW,
   GUESTS_FILTER,
   areaOf,
@@ -22,6 +23,7 @@ export default function EventPage() {
     id = '',
     [COPIED_FROM]: from,
     [EVENT_AREA]: area,
+    [EVENT_MESSAGE]: message,
     [FROM_HAPPENING_NOW]: now,
     [GUESTS_FILTER]: filter,
     [GUESTS_SINCE]: since,
@@ -35,6 +37,7 @@ export default function EventPage() {
     id?: string;
     [COPIED_FROM]?: string;
     [EVENT_AREA]?: string;
+    [EVENT_MESSAGE]?: string;
     [FROM_HAPPENING_NOW]?: string;
     [GUESTS_FILTER]?: string;
     [GUESTS_SINCE]?: string;
@@ -51,6 +54,7 @@ export default function EventPage() {
       key={id}
       eventId={id}
       area={areaOf(area)}
+      opensMessage={message}
       filter={filter === CHANGED ? 'all' : choiceOf(filter ?? null)}
       changedSince={filter === CHANGED ? (since ?? 'all') : undefined}
       copiedFrom={from}

@@ -15,7 +15,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'floor.requests.who.${SEAT}' }
 - tapOn: { id: floor.requests.words }
 - inputText: ${WORDS}
-- hideKeyboard
+- tapOn: { id: floor.requests.route }
 - takeScreenshot: draft-tabportrait-product
 - evalScript: "${http.get(HELPER_URL + '/landscape').body}"
 - waitForAnimationToEnd: { timeout: 4000 }

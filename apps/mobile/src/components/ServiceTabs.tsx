@@ -1,61 +1,115 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { OPENS_ON, type ServiceTabId, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
+import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
+import { type ServiceTabId, firstTab, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
+import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { Text } from './Text.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
-const TAB_WORD = { floor: 'service.floor.title', service: 'service.run.title' } as const;
+const TAB_WORD = {
+  next: 'service.next.title',
+  floor: 'service.floor.title',
+  service: 'service.run.title',
+} as const;
 
-/** The service's own tabs (sc-4009). Both stay mounted, so switching needs no connection. */
+interface Read {
+  manage: boolean;
+  event: string;
+  onSection: boolean;
+}
+
+/** The service's own tabs (sc-4009): Next (sc-1361), Floor, and Service for service.manage. Each stays mounted once shown, so switching needs no connection. */
 export function ServiceTabs({
   eventId,
   onBack,
   from,
+  opensOn,
 }: {
   eventId: string;
   onBack: () => void;
   from: 'overview' | 'night' | null;
+  /** The tab the link names, or null for the one this person opens on (sc-1361). */
+  opensOn: ServiceTabId | null;
 }) {
   const insets = useSafeAreaInsets();
-  const [tab, setTab] = useState<ServiceTabId>(OPENS_ON);
-  const [managed, setManaged] = useState<{ manage: boolean; event: string } | null>(null);
+  const [tab, setTab] = useState<ServiceTabId | null>(opensOn);
+  const [read, setRead] = useState<Read | null>(null);
+  const [last, setLast] = useState<{ tab: ServiceTabId | null } | null>(null);
   const back = { onBack, label: useBackLabel(from), from };
-  const onRead = useCallback((manage: boolean, event: string) => setManaged({ manage, event }), []);
-  const tabs = serviceTabs(managed?.manage ?? false);
+  const onRead = useCallback(
+    (manage: boolean, event: string, onSection: boolean) => setRead({ manage, event, onSection }),
+    [],
+  );
+  const tabs = serviceTabs(read?.manage ?? false);
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
   const { t } = useTranslation();
-  useShownTitle(serviceTitle({ tabs, tab, floor: floorTitle }, t('service.run.title')));
+
+  useEffect(() => {
+    void lastServiceTab(eventId).then((was) => setLast({ tab: was }));
+  }, [eventId]);
+
+  const chosen =
+    read == null || last == null
+      ? tab
+      : (tab ?? firstTab({ named: opensOn, onSection: read.onSection, last: last.tab, tabs }));
+
+  useShownTitle(
+    serviceTitle(
+      { tabs, tab: chosen ?? 'floor', floor: floorTitle },
+      { service: t('service.run.title'), next: t('service.next.title') },
+    ),
+  );
+
+  const pick = (next: ServiceTabId) => {
+    setTab(next);
+    void choseServiceTab(eventId, next);
+  };
+
+  const bar = chosen != null && (
+    <TabBar
+      tabs={tabs}
+      current={chosen}
+      onPick={pick}
+      bottom={Math.max(insets.bottom, tokens.spaceSm)}
+    />
+  );
 
   return (
     <View style={styles.page}>
-      <View style={[styles.page, tabs.length > 0 && tab !== 'floor' && styles.hidden]}>
+      <View style={[styles.page, chosen !== 'floor' && styles.hidden]}>
         <FloorScreen
           eventId={eventId}
           onBack={onBack}
           from={from}
           onRead={onRead}
           onTitle={setFloorTitle}
+          blank={chosen == null || (chosen === 'service' && read == null)}
+          saysMoved={chosen !== 'next'}
         />
       </View>
-      {managed != null && tabs.includes('service') && (
+      {read != null && chosen != null && (
         <>
-          <View
-            style={[styles.page, { paddingTop: insets.top }, tab !== 'service' && styles.hidden]}
-          >
-            <ServiceTab eventId={eventId} event={managed.event} back={back} />
+          <View style={[styles.page, chosen !== 'next' && styles.hidden]}>
+            <NextScreen eventId={eventId} saysMoved={chosen === 'next'} />
           </View>
-          <TabBar
-            tabs={tabs}
-            current={tab}
-            onPick={setTab}
-            bottom={Math.max(insets.bottom, tokens.spaceSm)}
-          />
+          {tabs.includes('service') && (
+            <View
+              style={[
+                styles.page,
+                { paddingTop: insets.top },
+                chosen !== 'service' && styles.hidden,
+              ]}
+            >
+              <ServiceTab eventId={eventId} event={read.event} back={back} />
+            </View>
+          )}
+          {bar}
         </>
       )}
     </View>

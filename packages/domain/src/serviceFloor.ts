@@ -2,6 +2,7 @@ import type { GuestRequestRead } from './serviceRequests.ts';
 import type { ServicePhase } from './serviceFreshness.ts';
 import type {
   HeldChoice,
+  ItemMark,
   ItemState,
   NoOrderReason,
   OwedReason,
@@ -19,6 +20,10 @@ export interface ServicePlateRead {
   items: { key: string; name: string | null; state: ItemState }[];
   trayId: string | null;
   owedReason: OwedReason | null;
+  /** When it came to be owed; Next offers the table with the oldest owed plate first (sc-1361). */
+  owedAt?: string | null;
+  toFollow?: string[];
+  steps?: { stage: PlateStage; at: string; by: string | null }[];
   sentBack: { reason: SentBackReason; at: string; by: string | null }[];
 }
 
@@ -57,6 +62,23 @@ export interface ServiceTableRead {
   people: { id: string; name: string; you?: boolean }[];
   firedAt: string | null;
   guests: ServiceGuestRead[];
+  /** The plates a tray started here now would take, in order: owed plates oldest first, then this course's orders in seat order (sc-4005). */
+  plates?: ServicePlateRead[];
+}
+
+export interface ServiceTrayMarkRead {
+  plateId: string;
+  item: string;
+  mark: ItemMark | null;
+}
+
+/** A stop on the tray's route (sc-4005): the Pass first, then each station that dishes an item on it, in the walking order. */
+export interface ServiceTrayStopRead {
+  id: string;
+  name: string;
+  /** Who dishes there, for "{cook} dishes here" on Next (sc-1361). */
+  cooks?: string[];
+  marks: ServiceTrayMarkRead[];
 }
 
 export interface ServiceTrayRead {
@@ -66,24 +88,62 @@ export interface ServiceTrayRead {
   waiter: { id: string; name: string };
   plates: string[];
   done: boolean;
+  stops?: ServiceTrayStopRead[];
+  /** Paused by its waiter until Carry on (sc-1361). */
+  paused?: { at: string; by: { id: string; name: string } } | null;
 }
 
 export interface ServiceCourseRead {
   phase?: ServicePhase;
   course: { id: string; name: string };
-  items: { key: string; name: string | null; state: ItemState; readyIn: number | null }[];
+  items: {
+    key: string;
+    name: string | null;
+    state: ItemState;
+    readyIn: number | null;
+    station?: { id: string; name: string } | null;
+  }[];
   tables: ServiceTableRead[];
   trays: ServiceTrayRead[];
 }
+
+/** Each table's wait and Behind, each section's Behind, and the floor lead's alerts, as the API works them out (sc-4026). */
+export interface RoomWaitsRead {
+  tables: { key: string; wait: number | null; behind: boolean }[];
+  sections: { id: string; behind: boolean }[];
+  /** The wait in minutes from which a table with nothing on its way is Behind. */
+  behindAfter: number;
+  /** Null without service.manage; newest first. */
+  alerts: RoomAlertRead[] | null;
+}
+
+export type RoomAlertRead =
+  | {
+      kind: 'behind';
+      id: string;
+      table: string;
+      section: { id: string; name: string };
+      wait: number;
+      since: string;
+    }
+  | { kind: 'request'; id: string; table: string; request: string; words: string; since: string }
+  | { kind: 'allergy'; id: string; table: string; plate: string; guestId: string; since: string };
 
 export interface FloorRead {
   event: string;
   courses: ServiceCourseRead[];
   yours: { id: string; name: string }[];
   floorLead: string | null;
+  you?: string;
+  /** The caller's name as the event's roster has it, so a person on no section still sees whose Next it is (sc-1361). */
+  yourName?: string;
+  /** Whether the caller is the floor lead, who owns the requests at a table nobody is on (sc-4023). */
+  leadsFloor?: boolean;
+  platesPerTrip?: number;
   /** Guest requests (sc-4023), oldest first. */
   requests?: GuestRequestRead[];
   manage: boolean;
+  room?: RoomWaitsRead;
 }
 
 export interface FloorGuest extends ServiceGuestRead {
@@ -98,6 +158,7 @@ export interface FloorTray {
 }
 
 export const FLOOR_WORDS = [
+  'behind',
   'toServe',
   'onATray',
   'waitingOnTheKitchen',
@@ -119,6 +180,8 @@ export interface FloorTable {
   section: { id: string; name: string } | null;
   people: { id: string; name: string; you?: boolean }[];
   word: FloorWord;
+  /** Minutes the longest-waiting guest has waited, from the API; null while nothing waits. */
+  wait: number | null;
   /** The latest course fired for the table, named only when it is not the room's. */
   earlierCourse: string | null;
   served: number;
@@ -174,7 +237,13 @@ export function hasFlags(guest: ServiceGuestRead): boolean {
   return allergens.length > 0 || diet.length > 0 || allergenOther != null || dietOther != null;
 }
 
-export function floorWord(fired: readonly ServiceTableRead[], any: ServiceTableRead): FloorWord {
+/** Behind comes from the API (sc-4026) and goes first; the rest rank what the table needs from the floor. */
+export function floorWord(
+  fired: readonly ServiceTableRead[],
+  any: ServiceTableRead,
+  behind = false,
+): FloorWord {
+  if (behind) return 'behind';
   const guests = fired.flatMap((table) => table.guests);
   const held = (guest: ServiceGuestRead) => guest.order?.held === true;
 
@@ -238,9 +307,11 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       fired.at(-1) ??
       reads.find((r) => r.course === room) ?? { course: first, table: any };
     const ordered = latest.table.guests.filter((g) => g.order != null);
+    const waits = floor.room?.tables.find((one) => one.key === any.key);
     const word = floorWord(
       fired.map(({ table }) => table),
       any,
+      waits?.behind === true,
     );
 
     const theirs = fired.flatMap(({ table }) => table.guests);
@@ -269,6 +340,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       section: any.section,
       people: any.people,
       word,
+      wait: waits?.wait ?? null,
       earlierCourse:
         fired.length > 0 && room != null && latest.course.course.id !== room.course.id
           ? latest.course.course.name
@@ -394,6 +466,9 @@ export function withKeptTaps(floor: FloorRead, kept: readonly FloorKeptTap[]): F
       );
     }
 
+    const onTrayTap = withTrayTap(read, tap, id);
+    if (onTrayTap != null) return onTrayTap;
+
     if (tap.kind !== 'sendBack') return read;
     const { reason } = tap.body as { reason: SentBackReason };
 
@@ -405,6 +480,143 @@ export function withKeptTaps(floor: FloorRead, kept: readonly FloorKeptTap[]): F
       owedReason: 'sentBack',
       sentBack: [...plate.sentBack, { reason, at: tap.tappedAt, by: null }],
     }));
+  }, floor);
+}
+
+function onTray(
+  floor: FloorRead,
+  id: string,
+  change: (tray: ServiceTrayRead) => ServiceTrayRead,
+): FloorRead {
+  return {
+    ...floor,
+    courses: floor.courses.map((course) => ({
+      ...course,
+      trays: course.trays.map((tray) => (tray.id === id ? change(tray) : tray)),
+    })),
+  };
+}
+
+function trayOf(floor: FloorRead, id: string): ServiceTrayRead | null {
+  for (const course of floor.courses)
+    for (const tray of course.trays) if (tray.id === id) return tray;
+
+  return null;
+}
+
+function onTrayPlates(
+  floor: FloorRead,
+  trayId: string,
+  change: (plate: ServicePlateRead, guest: ServiceGuestRead) => ServicePlateRead,
+): FloorRead {
+  const ids = new Set(trayOf(floor, trayId)?.plates ?? []);
+  const changed = <T extends ServicePlateRead>(plate: T, guest: ServiceGuestRead): T =>
+    ids.has(plate.id) ? ({ ...plate, ...change(plate, guest) } as T) : plate;
+
+  return {
+    ...floor,
+    courses: floor.courses.map((course) => ({
+      ...course,
+      tables: course.tables.map((table) => ({
+        ...table,
+        guests: table.guests.map((guest) =>
+          guest.order == null
+            ? guest
+            : {
+                ...guest,
+                order: changed(
+                  { ...guest.order, owed: guest.order.owed.map((one) => changed(one, guest)) },
+                  guest,
+                ),
+              },
+        ),
+      })),
+    })),
+  };
+}
+
+const TRAY_STEP_STAGE: Partial<Record<string, PlateStage>> = {
+  check: 'checked',
+  takeToTable: 'onItsWay',
+};
+
+/** A kept step on Next's tray shown as made (sc-1361): its marks, its plates' stages, a plate taken off, its pause, and the waiter's plates per trip. */
+function withTrayTap(read: FloorRead, tap: FloorKeptTap, id: string): FloorRead | null {
+  const plateId = tap.path.split('/')[4] ?? '';
+
+  switch (tap.kind) {
+    case 'mark': {
+      const body = tap.body as { plateId: string; item: string; mark: ItemMark | null };
+
+      return onTray(read, id, (tray) =>
+        tray.stops == null
+          ? tray
+          : {
+              ...tray,
+              stops: tray.stops.map((stop) => ({
+                ...stop,
+                marks: stop.marks.map((one) =>
+                  one.plateId === body.plateId && one.item === body.item
+                    ? { ...one, mark: body.mark }
+                    : one,
+                ),
+              })),
+            },
+      );
+    }
+    case 'check':
+    case 'takeToTable': {
+      const stage = TRAY_STEP_STAGE[tap.kind] ?? 'dishing';
+
+      return onTrayPlates(read, id, (plate) => ({ ...plate, stage }));
+    }
+    case 'tick':
+      return onPlate(read, plateId, (plate) => ({ ...plate, stage: 'served' }));
+    case 'allServed':
+      return onTrayPlates(read, id, (plate, guest) =>
+        plate.stage === 'onItsWay' && !hasFlags(guest) ? { ...plate, stage: 'served' } : plate,
+      );
+    case 'takeOff':
+      return onTray(
+        onPlate(read, plateId, (plate) => ({ ...plate, stage: 'toServe', trayId: null })),
+        id,
+        (tray) => ({ ...tray, plates: tray.plates.filter((one) => one !== plateId) }),
+      );
+    case 'pauseTray':
+      return onTray(read, id, (tray) => ({
+        ...tray,
+        paused: { at: tap.tappedAt, by: { id: read.you ?? '', name: tray.waiter.name } },
+      }));
+    case 'carryOn':
+      return onTray(read, id, (tray) => ({ ...tray, paused: null }));
+    case 'platesPerTrip':
+      return { ...read, platesPerTrip: (tap.body as { plates: number }).plates };
+    default:
+      return null;
+  }
+}
+
+function stageOf(floor: FloorRead, id: string): PlateStage | null {
+  for (const course of floor.courses)
+    for (const table of course.tables)
+      for (const guest of table.guests)
+        for (const plate of guest.order == null ? [] : [guest.order, ...guest.order.owed])
+          if (plate.id === id) return plate.stage;
+
+  return null;
+}
+
+/** Taps the server accepted, shown as made over a read that does not have them yet (sc-123009): one whose plates are no longer at the stages it expected is in the read already, or changed under it since, so the read stands. */
+export function withAnsweredTaps(
+  floor: FloorRead,
+  answered: readonly (FloorKeptTap & { expected: { plates?: Record<string, PlateStage> } })[],
+): FloorRead {
+  return answered.reduce((read, tap) => {
+    const unmoved = Object.entries(tap.expected.plates ?? {}).every(
+      ([id, stage]) => stageOf(read, id) === stage,
+    );
+
+    return unmoved ? withKeptTaps(read, [tap]) : read;
   }, floor);
 }
 

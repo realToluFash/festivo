@@ -6,6 +6,7 @@ namespace App\Domain\Billing;
 
 use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
+use App\Domain\Billing\PlanChange\Contracts;
 use App\Entity\Event;
 use App\Entity\Organisation;
 use App\Enum\CatalogueLimit;
@@ -16,11 +17,14 @@ use App\Repository\EventRepository;
 use App\Repository\GuestRepository;
 use App\Repository\InvitationRepository;
 use App\Repository\MembershipRepository;
+use App\Repository\SubscriptionRepository;
 use DateTimeInterface;
 use DateTimeZone;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
+use LogicException;
 use Psl\Str;
+use Psl\Type;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -38,6 +42,8 @@ final readonly class HardLimits implements HardLimitsInterface
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
+        private SubscriptionRepository $subscriptionRepository,
+        private Contracts $contracts,
     ) {
     }
 
@@ -59,7 +65,7 @@ final readonly class HardLimits implements HardLimitsInterface
 
         $first = $this->eventRepository->findFirstToCloseIn($organisation, $now);
 
-        throw $this->reached(CatalogueLimit::LiveEvents, $plan, $used, $allowance, 'event.plan_limit', [
+        throw $this->reached($organisation, CatalogueLimit::LiveEvents, $plan, $used, $allowance, 'event.plan_limit', [
             'event' => null === $first ? null : [
                 'id' => $first->getId()->toRfc4122(),
                 'name' => $first->getName(),
@@ -82,7 +88,15 @@ final readonly class HardLimits implements HardLimitsInterface
     {
         [$plan, $allowance] = $this->allowance($event->getOrganisation(), CatalogueLimit::GuestsPerEvent);
 
-        return ['plan' => $plan->value, 'allowed' => $allowance->amount, 'people' => $this->guestRepository->countPeople($event)];
+        $organisation = $event->getOrganisation();
+
+        return [
+            'plan' => $plan->value,
+            'allowed' => $allowance->amount,
+            'people' => $this->guestRepository->countPeople($event),
+            'organisationId' => $organisation->getId()->toRfc4122(),
+            'onContract' => $this->onContract($organisation),
+        ];
     }
 
     public function requireRoomForCopy(Organisation $organisation, int $people): void
@@ -126,7 +140,7 @@ final readonly class HardLimits implements HardLimitsInterface
         throw new ApiException(
             ErrorCode::PlanLimitReached,
             $this->translator->trans('invitations.seats_in_use', ['organisation' => $organisation->getName()]),
-            members: [...self::members(CatalogueLimit::TeamSeats, $plan, $used, $allowance), 'organisation' => $organisation->getName()],
+            members: [...$this->members($organisation, CatalogueLimit::TeamSeats, $plan, $used, $allowance), 'organisation' => $organisation->getName()],
         );
     }
 
@@ -147,7 +161,7 @@ final readonly class HardLimits implements HardLimitsInterface
             return;
         }
 
-        throw $this->reached(CatalogueLimit::GuestsPerEvent, $plan, $people, $allowance, $overPlan, ['adding' => $adding]);
+        throw $this->reached($organisation, CatalogueLimit::GuestsPerEvent, $plan, $people, $allowance, $overPlan, ['adding' => $adding]);
     }
 
     private function requireSeatToAdd(Organisation $organisation, string $key): void
@@ -164,7 +178,25 @@ final readonly class HardLimits implements HardLimitsInterface
             return;
         }
 
-        throw $this->reached(CatalogueLimit::TeamSeats, $plan, $used, $allowance, $key);
+        throw $this->reached($organisation, CatalogueLimit::TeamSeats, $plan, $used, $allowance, $key);
+    }
+
+    public function seatsUsed(Organisation $organisation): int
+    {
+        return $this->membershipRepository->countActiveIn($organisation) + $this->invitationRepository->countPendingIn($organisation, $this->clock->now());
+    }
+
+    public function standing(Organisation $organisation, CatalogueLimit $limit, ?Event $event): array
+    {
+        [$plan, $allowance] = $this->allowance($organisation, $limit);
+        $used = match ($limit) {
+            CatalogueLimit::LiveEvents => $this->eventRepository->countActiveIn($organisation, $this->clock->now()),
+            CatalogueLimit::GuestsPerEvent => $this->guestRepository->countPeople(Type\instance_of(Event::class)->coerce($event)),
+            CatalogueLimit::TeamSeats => $this->seatsUsed($organisation),
+            default => throw new LogicException('Only a hard limit has a standing.'),
+        };
+
+        return ['plan' => $plan->value, 'used' => $used, 'allowed' => $allowance->amount];
     }
 
     /** Taken under a lock on the organisation, held to the end of the caller's transaction. */
@@ -172,7 +204,7 @@ final readonly class HardLimits implements HardLimitsInterface
     {
         $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
 
-        return $this->membershipRepository->countActiveIn($organisation) + $this->invitationRepository->countPendingIn($organisation, $this->clock->now());
+        return $this->seatsUsed($organisation);
     }
 
     /** @return array{Plan, Allowance} */
@@ -184,18 +216,34 @@ final readonly class HardLimits implements HardLimitsInterface
     }
 
     /** @param array<string, mixed> $extra */
-    private function reached(CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance, string $key, array $extra = []): ApiException
+    private function reached(Organisation $organisation, CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance, string $key, array $extra = []): ApiException
     {
         return new ApiException(
             ErrorCode::PlanLimitReached,
             $this->translator->trans($key, ['plan' => Str\capitalize($plan->value), 'limit' => $allowance->amount ?? 0, 'count' => $extra['adding'] ?? $used]),
-            members: [...self::members($limit, $plan, $used, $allowance), ...$extra],
+            members: [...$this->members($organisation, $limit, $plan, $used, $allowance), ...$extra],
         );
     }
 
-    /** @return array{limit: string, plan: string, used: int, allowed: int} */
-    private static function members(CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance): array
+    /**
+     * The organisation and whether it is on a contract go too: Ask an owner names the first and never shows on the second (sc-100169).
+     *
+     * @return array{limit: string, plan: string, used: int, allowed: int, organisationId: string, onContract: bool}
+     */
+    private function members(Organisation $organisation, CatalogueLimit $limit, Plan $plan, int $used, Allowance $allowance): array
     {
-        return ['limit' => $limit->value, 'plan' => $plan->value, 'used' => $used, 'allowed' => $allowance->amount ?? 0];
+        return [
+            'limit' => $limit->value,
+            'plan' => $plan->value,
+            'used' => $used,
+            'allowed' => $allowance->amount ?? 0,
+            'organisationId' => $organisation->getId()->toRfc4122(),
+            'onContract' => $this->onContract($organisation),
+        ];
+    }
+
+    private function onContract(Organisation $organisation): bool
+    {
+        return $this->contracts->covers($this->subscriptionRepository->findCurrentOf($organisation->getId()));
     }
 }

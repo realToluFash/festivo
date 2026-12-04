@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
@@ -43,6 +44,7 @@ final readonly class EventLifecycle
     public function __construct(
         private EntityManagerInterface $entityManager,
         private HardLimitsInterface $hardLimits,
+        private BillingReadOnlyInterface $billingReadOnly,
         private Auditor $auditor,
         private ClockInterface $clock,
         private TranslatorInterface $translator,
@@ -138,6 +140,7 @@ final readonly class EventLifecycle
                 ? null
                 : throw new ApiException(ErrorCode::EventHostRequired, $this->translator->trans('event.host_required')),
             EventGuard::PhaseAllows => $this->phaseOf($event, $now)->allows($action) ? null : throw $this->stateInvalid($event, $now),
+            EventGuard::BillingWritable => $this->billingReadOnly->requireNewWork($event->getOrganisation()),
             EventGuard::PlanLimit => $this->hardLimits->requireLiveRoom($event->getOrganisation()),
         };
     }

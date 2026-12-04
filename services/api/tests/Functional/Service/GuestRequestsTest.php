@@ -240,6 +240,72 @@ final class GuestRequestsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function withNobodyLeadingTheFloorAMomentOffersDoneAndDeclineToServiceManageAndNoButtonToServiceWorkAlone(): void
+    {
+        $this->add('moment');
+
+        foreach (['owner' => true, 'bisi' => false] as $reader => $offered) {
+            $this->caller = $this->who($reader);
+            $moment = $this->floorRequests()[0];
+            self::assertSame([false, $offered, $offered], [$moment['canTake'], $moment['canDone'], $moment['canDecline']], $reader);
+        }
+    }
+
+    #[Test]
+    public function withNobodyLeadingTheFloorServiceManageMarksAMomentDoneAndServiceWorkAloneIsRefused(): void
+    {
+        $id = $this->add('moment');
+
+        $this->caller = $this->bisi;
+        $this->post('/requests/' . $id . '/done');
+        $this->assertRefused(403, ErrorCode::Forbidden->type());
+        self::assertSame('Nobody leads the floor, so a moment is closed by somebody who manages service.', $this->last()['detail'] ?? null);
+        $this->post('/requests/' . $id . '/declined', ['reason' => 'Not tonight']);
+        $this->assertRefused(403, ErrorCode::Forbidden->type());
+        self::assertNull($this->floorRequests()[0]['closed']);
+
+        $this->caller = $this->owner;
+        $this->post('/requests/' . $id . '/done');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $closed = Type\shape(['outcome' => Type\string(), 'by' => Type\mixed(), 'at' => Type\string(), 'reason' => Type\nullable(Type\string())])->coerce($this->floorRequests()[0]['closed']);
+        self::assertSame(['done', ['name' => 'Ifeoma Nduka', 'you' => true], null], [$closed['outcome'], $closed['by'], $closed['reason']]);
+        self::assertNotSame('', $closed['at']);
+    }
+
+    #[Test]
+    public function withNobodyLeadingTheFloorServiceManageDeclinesAMomentWithItsReason(): void
+    {
+        $id = $this->add('moment');
+
+        $this->caller = $this->owner;
+        $this->post('/requests/' . $id . '/declined', ['reason' => 'The band has packed up']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $this->caller = $this->bisi;
+        $closed = Type\shape(['outcome' => Type\string(), 'by' => Type\shape(['name' => Type\string(), 'you' => Type\bool()]), 'reason' => Type\nullable(Type\string())], true)->coerce($this->floorRequests()[0]['closed']);
+        self::assertSame(['declined', false, 'The band has packed up'], [$closed['outcome'], $closed['by']['you'], $closed['reason']]);
+    }
+
+    #[Test]
+    public function onceAFloorLeadIsSetAnOpenMomentIsTheirsAloneAgainAndServiceManageIsRefused(): void
+    {
+        $id = $this->add('moment');
+        $this->caller = $this->owner;
+        self::assertTrue($this->floorRequests()[0]['canDone']);
+
+        $this->makeFloorLead();
+
+        $moment = $this->floorRequests()[0];
+        self::assertSame([false, false, false], [$moment['canTake'], $moment['canDone'], $moment['canDecline']]);
+        $this->post('/requests/' . $id . '/done');
+        $this->assertRefused(403, ErrorCode::Forbidden->type());
+        self::assertSame('A moment is the floor lead’s, and only they close it.', $this->last()['detail'] ?? null);
+        $this->post('/requests/' . $id . '/declined', ['reason' => 'Not tonight']);
+        $this->assertRefused(403, ErrorCode::Forbidden->type());
+        self::assertNull($this->floorRequests()[0]['closed']);
+    }
+
+    #[Test]
     public function aRequestSomebodyElseHasTakenIsClosedWithServiceManageAndRefusedWithServiceWorkAlone(): void
     {
         $id = $this->takenBy($this->grace);

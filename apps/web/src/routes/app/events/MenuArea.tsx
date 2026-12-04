@@ -79,6 +79,7 @@ import { useDeskTop } from '../../../deskTop.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { canOn, outsideOn, useSession } from '../../../session.ts';
 import {
   type CourseForm,
@@ -90,7 +91,6 @@ import {
   menuCounts,
   moveTarget,
   servedTime,
-  zoneCity,
 } from './menuArea.ts';
 import { type ChoiceAsk, ChoiceFields, ChoiceIntro } from './ChoiceParts.tsx';
 import { allergensInSentence } from './allergenWords.ts';
@@ -388,6 +388,7 @@ function Courses({
   onMenu: (menu: EventMenu) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const zone = useZoneCity(event.timeZone);
   const session = useSession();
   const organisation = session.organisation;
   const language = moneyLanguage(i18n.language);
@@ -2020,7 +2021,7 @@ function Courses({
                   form={open.form}
                   adding={open.kind === 'addCourse'}
                   problems={open.pressed ? courseProblems(open.form) : null}
-                  zone={zoneCity(event.timeZone)}
+                  zone={zone}
                   linked={
                     open.kind === 'editCourse' &&
                     openCourse?.scheduleItem != null &&
@@ -2047,7 +2048,7 @@ function Courses({
                       ? checkDefault(open.pair, openCourse, datesOf(openCourse), t, day)
                       : null
                   }
-                  zone={zoneCity(event.timeZone)}
+                  zone={zone}
                   day={day}
                   onPatch={(pair) => setOpen({ ...open, pair, move: null })}
                 />

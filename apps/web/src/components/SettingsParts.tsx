@@ -321,17 +321,22 @@ export function Tag({ kind, word }: { kind: MarkKind | 'now'; word: string }) {
 export function Head({
   title,
   level = 2,
+  headingRef,
   children,
 }: {
   title: ReactNode;
   level?: 2 | 3;
+  /** A heading that can be sent focus, as a retry's answer lands under it (sc-11369). */
+  headingRef?: Ref<HTMLHeadingElement>;
   children?: ReactNode;
 }) {
   const Heading = level === 2 ? 'h2' : 'h3';
 
   return (
     <div className="desk-head">
-      <Heading>{title}</Heading>
+      <Heading ref={headingRef} tabIndex={headingRef == null ? undefined : -1}>
+        {title}
+      </Heading>
       {children}
     </div>
   );
@@ -643,7 +648,7 @@ interface DialogProps {
   on?: boolean;
   red?: boolean;
   locked?: boolean;
-  first?: RefObject<HTMLElement | null>;
+  first?: RefObject<HTMLElement | null> | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
   children: ReactNode;
@@ -761,6 +766,10 @@ interface AskProps {
   children?: ReactNode;
   /** The body sits at the dialog's own gap rather than its wider one, as Make live's question with Host 1 does. */
   flat?: boolean | undefined;
+  /** The verb is long: in a narrow window the two wrap onto two rows, the verb on top, as the billing demo's refused charge does. */
+  wraps?: boolean | undefined;
+  /** The two share a row only while each label fits on one line; otherwise they stack, the verb on top, at any width, as Switch to yearly's refusal does. */
+  fits?: boolean | undefined;
   /** Ids in that body that describe the dialog too, after the line, as Delete event's list and restore window do. */
   describedBy?: string | undefined;
   onKeep: () => void;
@@ -790,6 +799,8 @@ function AskBox(props: AskProps) {
     titleFirst = false,
     children,
     flat = false,
+    wraps = false,
+    fits = false,
     describedBy,
     onKeep,
     onGo,
@@ -864,8 +875,8 @@ function AskBox(props: AskProps) {
           </div>
         )}
         <ActionPair
-          className="desk-ask-pair"
-          stacks={false}
+          className={wraps ? 'desk-ask-pair is-two-rows' : 'desk-ask-pair'}
+          stacks={fits ? 'unfit' : false}
           dismiss={
             <button
               ref={keepButton}

@@ -5,10 +5,12 @@ declare(strict_types=1);
 namespace App\Domain\User\Mail;
 
 use App\Domain\Messaging\Model\Audience;
+use App\Domain\Messaging\Model\MailAttachment;
 use App\Domain\Messaging\NotificationScheduler;
 use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Locale\SupportedLocales;
+use App\Locale\TwoDigitHour;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -45,8 +47,9 @@ final readonly class UserMailer
      * @param list<string>          $paragraphs        already in the person's locale, joined by a blank line
      * @param array<string, string> $subjectParameters
      * @param ?string               $source            what it is about, when a second queueing of it must not send again
+     * @param ?MailAttachment       $attachment        held in the queued payload until the worker sends it
      */
-    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null): void
+    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null, ?MailAttachment $attachment = null): void
     {
         ($this->notificationScheduler)()->scheduleForPerson(
             $mail->typeName(),
@@ -56,7 +59,12 @@ final readonly class UserMailer
                 default => Uuid::v7()->toRfc4122(),
             },
             Audience::person(self::person($address), $address, $locale ?? SupportedLocales::DEFAULT),
-            ['subject' => $this->line($subjectKey, $locale, $subjectParameters), 'body' => Str\join($paragraphs, "\n\n")],
+            [
+                'subject' => $this->line($subjectKey, $locale, $subjectParameters),
+                'body' => Str\join($paragraphs, "\n\n"),
+                ...(null === $attachment ? [] : ['attachment' => $attachment->stored()]),
+                ...(null === $code ? [] : ['code' => $code->code]),
+            ],
             null === $code ? null : $this->clock->now()->modify(Str\format('+%d minutes', $code->lifetimeMinutes)),
         );
     }
@@ -115,7 +123,7 @@ final readonly class UserMailer
             return $local->format('Y-m-d H:i') . ' ' . $label;
         }
 
-        $formatter->setPattern(self::twentyFourHour($formatter->getPattern()));
+        $formatter->setPattern(TwoDigitHour::pattern($formatter->getPattern()));
 
         return ($formatter->format($local) ?: $local->format('Y-m-d H:i')) . ' ' . $label;
     }
@@ -185,20 +193,6 @@ final readonly class UserMailer
                 $this->send($mail, $address->getAddress(), $this->localeFor($user), $subjectKey, $paragraphs);
             }
         }
-    }
-
-    /** CLDR's date and wording for the locale, on a two-digit 24-hour clock: its short time is 12-hour in en and "H:mm" in es. Quoted text is left alone. */
-    private static function twentyFourHour(string $pattern): string
-    {
-        return Str\trim(Regex\replace_with(
-            $pattern,
-            '/\'[^\']*\'|[hHkK]+|[\s\x{00A0}\x{202F}]*a+/u',
-            static fn (array $found): string => match (true) {
-                Str\starts_with($found[0], "'") => $found[0],
-                Regex\matches($found[0], '/^[hHkK]+$/') => 'HH',
-                default => '',
-            },
-        ));
     }
 
     /** @param array<string, int|string> $parameters a count is an int, for a catalogue's plural */

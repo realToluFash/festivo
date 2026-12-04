@@ -1,8 +1,8 @@
 import { ApiError } from '@soirely/api-client';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { type Translate } from './eventWords.ts';
-import { limitRefusalOf } from './limitRefusal.ts';
+import { limitRefusalOf, type OwnerAsk, ownerAskPress, planStepOf } from './limitRefusal.ts';
 
 const t = ((key: string, values?: Record<string, string | number>) =>
   values == null ? key : `${key} ${JSON.stringify(values)}`) as Translate;
@@ -50,6 +50,7 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: [],
       untick: null,
       planLimit: true,
+      planWay: null,
       back: 'limitReached.back.draft',
     });
   });
@@ -89,6 +90,7 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: ['withdraw', 'removeMember'],
       untick: null,
       planLimit: true,
+      planWay: null,
       back: 'limitReached.back.notNow',
     });
   });
@@ -108,6 +110,7 @@ describe('limitRefusalOf (sc-3930)', () => {
       safe: 'limitReached.safe.restore {"name":"Chidi Okoro"}',
       ways: ['withdraw', 'removeMember'],
       planLimit: true,
+      planWay: null,
       back: 'limitReached.back.notNow',
     });
   });
@@ -121,6 +124,41 @@ describe('limitRefusalOf (sc-3930)', () => {
     );
 
     expect(refusal).toMatchObject({ ways: ['removeGuest'], planLimit: false });
+  });
+
+  it('gives an import its people, the room left, and its way back (sc-3781)', () => {
+    const plan = limitRefusalOf(
+      refused('plan_limit_reached', {
+        ...PLAN,
+        limit: 'guests_per_event',
+        used: 62,
+        allowed: 100,
+        adding: 50,
+      }),
+      'guestImport',
+      t,
+      'en-GB',
+    );
+    const ceiling = limitRefusalOf(
+      refused('event_capacity_reached', { ceiling: 10_000, onEvent: 9_820, adding: 400 }),
+      'guestImport',
+      t,
+      'en-GB',
+    );
+
+    expect(plan).toMatchObject({
+      line: 'limitReached.importOver {"count":50,"room":38}',
+      figure: 'limitReached.figure.import {"count":62,"allowed":100,"plan":"Free"}',
+      safe: 'limitReached.safe.import',
+      ways: ['removeGuest'],
+      back: 'limitReached.back.import',
+    });
+    expect(ceiling).toMatchObject({
+      line: 'limitReached.importOver {"count":400,"room":180}',
+      figure: 'limitReached.figure.ceilingImport {"count":9820,"ceiling":10000}',
+      ways: ['removeGuest'],
+      planLimit: false,
+    });
   });
 
   it('gives a copy the untick line and never Remove a guest', () => {
@@ -141,5 +179,117 @@ describe('limitRefusalOf (sc-3930)', () => {
       ways: [],
       untick: 'limitReached.copy.untick',
     });
+  });
+});
+
+describe('the plan’s way past (sc-100169)', () => {
+  const met = (members: Record<string, unknown>, at: 'makeLive' | 'seatAccept' = 'makeLive') =>
+    limitRefusalOf(
+      refused('plan_limit_reached', { ...PLAN, organisationId: 'org_1', ...members }),
+      at,
+      t,
+      'en-GB',
+    ) ?? expect.fail('no refusal');
+
+  it('is Change plan with billing.manage and Ask an owner without it', () => {
+    const refusal = met({});
+
+    expect(refusal.planWay).toEqual({
+      organisationId: 'org_1',
+      limit: 'live_events',
+      enterpriseKey: 'limitReached.enterprise.live',
+    });
+    expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual(['change', 'ask']);
+  });
+
+  it('is Ask an owner for an invitee whatever their role would be', () => {
+    expect(planStepOf(met({ limit: 'team_seats' }, 'seatAccept'), true)).toBe('ask');
+  });
+
+  it('is neither on a contract', () => {
+    const refusal = met({ onContract: true });
+
+    expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual([null, null]);
+  });
+
+  it('is neither on the ceiling', () => {
+    const refusal =
+      limitRefusalOf(
+        refused('event_capacity_reached', { ceiling: 10_000, onEvent: 10_000, adding: 1 }),
+        'guestAdded',
+        t,
+        'en-GB',
+      ) ?? expect.fail('no refusal');
+
+    expect([planStepOf(refusal, true), planStepOf(refusal, false)]).toEqual([null, null]);
+  });
+
+  it('names Enterprise only on Free', () => {
+    expect(met({ plan: 'enterprise' }).planWay?.enterpriseKey).toBeNull();
+  });
+});
+
+describe('ownerAskPress (sc-100169)', () => {
+  const seats = { organisationId: 'org_1', limit: 'team_seats' } as const;
+
+  function pressing(...answers: (() => Promise<number>)[]) {
+    const shown: OwnerAsk[] = [];
+    const send = vi.fn(() => (answers.shift() ?? (() => new Promise<number>(() => undefined)))());
+    const press = ownerAskPress((ask) => shown.push(ask));
+
+    return {
+      shown,
+      send,
+      press: async () => {
+        press(seats, 'ev_9', send);
+        await new Promise((done) => setTimeout(done));
+      },
+    };
+  }
+
+  it.each([1, 2])('reads a send to %i as sent, and a later press sends nothing', async (owners) => {
+    const { shown, send, press } = pressing(() => Promise.resolve(owners));
+
+    await press();
+    await press();
+
+    expect(shown).toEqual([{ now: 'sending' }, { now: 'sent', owners }]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['no owner to send to', () => Promise.resolve(0)],
+    ['a failure', () => Promise.reject(new Error('offline'))],
+  ])('reads %s as not sent, and the next press sends again', async (_, answer) => {
+    const { shown, send, press } = pressing(answer, () => Promise.resolve(1));
+
+    await press();
+    expect(shown.at(-1)).toEqual({ now: 'notSent' });
+    await press();
+
+    expect(shown.at(-1)).toEqual({ now: 'sent', owners: 1 });
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing more on a second press while the first is under way', async () => {
+    const { shown, send, press } = pressing();
+
+    await press();
+    await press();
+
+    expect(shown).toEqual([{ now: 'sending' }]);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('names the event for the people limit only', () => {
+    const send = vi.fn(() => Promise.resolve(1));
+
+    ownerAskPress(() => undefined)(seats, 'ev_9', send);
+    ownerAskPress(() => undefined)({ ...seats, limit: 'guests_per_event' }, 'ev_9', send);
+
+    expect(send.mock.calls).toEqual([
+      ['org_1', 'team_seats', undefined],
+      ['org_1', 'guests_per_event', 'ev_9'],
+    ]);
   });
 });

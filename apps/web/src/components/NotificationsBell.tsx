@@ -207,12 +207,11 @@ export function NotificationsBell({
 
   async function answerPush(turnOn: boolean): Promise<void> {
     markPushAnswered();
-    if (turnOn) {
-      const answer = await Notification.requestPermission().catch(() => undefined);
-      if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
-    }
     setAsking(false);
     heading.current?.focus();
+    if (!turnOn) return;
+    const answer = await Notification.requestPermission().catch(() => undefined);
+    if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
   }
 
   useEffect(() => {

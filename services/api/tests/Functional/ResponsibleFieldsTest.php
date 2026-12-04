@@ -35,6 +35,7 @@ use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
 use App\Entity\PhoneNumber;
 use App\Entity\PlateChange;
+use App\Entity\PlatesPerTrip;
 use App\Entity\ProviderIdentity;
 use App\Entity\PushTarget;
 use App\Entity\RecoveryCode;
@@ -59,6 +60,7 @@ use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
+use App\Entity\SupportGrant;
 use App\Entity\TwoFactorChallenge;
 use App\Entity\TwoFactorFactor;
 use App\Entity\TwoFactorRecovery;
@@ -103,6 +105,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Guest::class . '::arrivedBy' => self::HISTORY,
         Guest::class . '::invitedBy' => self::HISTORY,
         Guest::class . '::removedBy' => self::HISTORY,
+        GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
         GuestRequest::class . '::raisedBy' => self::HISTORY,
@@ -129,6 +132,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         PasswordSetCode::class . '::user' => self::ACCOUNT,
         PhoneNumber::class . '::user' => self::ACCOUNT,
         PlateChange::class . '::madeBy' => self::HISTORY,
+        PlatesPerTrip::class . '::waiter' => self::ON_THE_NIGHT,
         ProviderIdentity::class . '::user' => self::ACCOUNT,
         PushTarget::class . '::user' => self::ACCOUNT,
         RecoveryCode::class . '::user' => self::ACCOUNT,
@@ -159,6 +163,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         StaffMember::class . '::member' => self::ROSTER,
         StaffMember::class . '::walkOnBy' => self::HISTORY,
         StaffRate::class . '::setBy' => self::HISTORY,
+        SupportGrant::class . '::user' => self::ACCOUNT,
         TwoFactorChallenge::class . '::user' => self::ACCOUNT,
         TwoFactorFactor::class . '::user' => self::ACCOUNT,
         TwoFactorRecovery::class . '::decidedBy' => self::HISTORY,

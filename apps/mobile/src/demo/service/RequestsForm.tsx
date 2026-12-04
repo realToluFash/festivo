@@ -23,6 +23,7 @@ import {
   KIND_WORD,
   NO_SEAT_LINE,
   OFFLINE_FORM,
+  QUICK_LABEL,
   UNREAD_ERROR,
   WORDS_MAX,
   add,
@@ -30,9 +31,13 @@ import {
   dishOptions,
   noSeatCanChange,
   otherLine,
+  quickChosen,
+  quickName,
+  quickShown,
   readAgain,
   routeLine,
   seatWhy,
+  takeQuick,
   unreadLine,
 } from './RequestsModel.ts';
 
@@ -70,6 +75,7 @@ export function AddRequest({
   const seatOk = seat != null && (d.unread || seatWhy(table, seat) == null);
   const set = (f: Partial<Form>) => setD({ ...d, form: { ...form, ...f } });
   const close = () => setD({ ...d, form: null, tried: false, refused: '' });
+  const quick = quickShown(form, d.quick);
   const whys = plate && !unread ? table.seats.flatMap((s) => seatWhy(table, s) ?? []) : [];
 
   function send(): void {
@@ -246,8 +252,25 @@ export function AddRequest({
           testID="requests.words"
         />
       </Field>
+      {quick.length > 0 && (
+        <Field label={QUICK_LABEL}>
+          <View style={styles.choices} testID="requests.quick">
+            {quick.map((q, i) => (
+              <Choice
+                key={q}
+                word={q}
+                name={quickName(q)}
+                role="button"
+                on={quickChosen(form, q)}
+                onPress={() => set(takeQuick(form, q))}
+                testID={`requests.quick.${i}`}
+              />
+            ))}
+          </View>
+        </Field>
+      )}
       <Text size={14} style={shared.secondary}>
-        {routeLine(form, table, d.viewer)}
+        {routeLine(form, table, d.viewer, d.lead)}
       </Text>
       <View style={framed === 'sheet' ? styles.stacked : styles.row}>
         {framed !== 'sheet' && (
@@ -269,12 +292,16 @@ export function AddRequest({
 
 function Choice({
   word,
+  name,
+  role = 'radio',
   on,
   off = false,
   onPress,
   testID,
 }: {
   word: string;
+  name?: string;
+  role?: 'radio' | 'button';
   on: boolean;
   off?: boolean;
   onPress: () => void;
@@ -283,13 +310,16 @@ function Choice({
   return (
     <Pressable
       onPress={off ? undefined : onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on, disabled: off }}
+      accessibilityRole={role}
+      accessibilityLabel={name}
+      accessibilityState={
+        role === 'radio' ? { checked: on, disabled: off } : { selected: on, disabled: off }
+      }
       style={[styles.choice, on && styles.on, off && styles.off]}
       testID={testID}
     >
       {on && <Glyph paths={PATHS.check} ink={tokens.colorAccentText} side={14} />}
-      <Text size={15} weight="semibold" style={off ? shared.secondary : undefined}>
+      <Text size={15} weight="semibold" style={[styles.word, off && shared.secondary]}>
         {word}
       </Text>
     </Pressable>
@@ -309,7 +339,9 @@ const styles = StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
     minHeight: tokens.sizeHitPhonePrimary,
+    maxWidth: '100%',
     paddingHorizontal: 16,
+    paddingVertical: tokens.spaceSm,
     borderRadius: tokens.radiusPill,
     borderWidth: 1,
     borderColor: tokens.colorControlBorder,
@@ -318,6 +350,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  word: { flexShrink: 1 },
   on: { borderColor: tokens.colorAccent, borderWidth: 2, backgroundColor: tokens.colorAccentTint },
   off: { borderStyle: 'dashed', backgroundColor: tokens.colorInset },
   dishes: { gap: tokens.spaceSm },

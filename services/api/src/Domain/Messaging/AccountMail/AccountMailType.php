@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\AccountMail;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Model\EventTimes;
+use App\Domain\Messaging\Model\MailAttachment;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Enum\AccountMail;
@@ -132,8 +133,8 @@ final readonly class AccountMailType implements NotificationTypeInterface
 
     public function render(NotificationChannel $channel, Recipient $recipient, array $payloads): RenderedNotification
     {
-        $written = Type\shape(['subject' => Type\string(), 'body' => Type\string()])->coerce($payloads[0]);
+        $written = Type\shape(['subject' => Type\string(), 'body' => Type\string(), 'attachment' => Type\optional(Type\mixed()), 'code' => Type\optional(Type\string())])->coerce($payloads[0]);
 
-        return new RenderedNotification($written['subject'], $written['body']);
+        return new RenderedNotification($written['subject'], $written['body'], attachment: MailAttachment::fromStored($written['attachment'] ?? null), code: $written['code'] ?? null);
     }
 }

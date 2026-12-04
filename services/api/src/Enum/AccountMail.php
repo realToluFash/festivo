@@ -33,9 +33,13 @@ enum AccountMail: string
     case OrganisationExport = 'organisation_export';
     case AuditExportReady = 'audit_export_ready';
     case PlanDowngraded = 'plan_downgraded';
+    case PlanEnquiry = 'plan_enquiry';
+    case PlanAsk = 'plan_ask';
     case DomainListingStopped = 'domain_listing_stopped';
     case DomainRecordGone = 'domain_record_gone';
     case ManagedNotice = 'managed_notice';
+    case ContractInvoice = 'contract_invoice';
+    case ContractRenewal = 'contract_renewal';
 
     public function typeName(): string
     {

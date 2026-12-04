@@ -6,6 +6,7 @@ import {
   KEPT_TAPS,
   type KeptTap,
   type ReadyIn,
+  type ServiceFreshness,
   type SentBackReason,
   type TapExpected,
   type TapRefusal,
@@ -36,6 +37,8 @@ export type ServiceTapStep =
   | { kind: 'takeOff' | 'tick'; trayId: string; plateId: string }
   | { kind: 'sendBack'; plateId: string; reason: SentBackReason }
   | { kind: 'choice'; plateId: string; choice: HeldChoice }
+  | { kind: 'pauseTray' | 'carryOn'; trayId: string }
+  | { kind: 'platesPerTrip'; waiterId: string; plates: number }
   | {
       kind: 'itemState';
       courseId: string;
@@ -83,6 +86,16 @@ function request(step: ServiceTapStep): Pick<KeptServiceTap, 'method' | 'path' |
         method: 'POST',
         path: `/plates/${id(step.plateId)}/sent-back`,
         body: { reason: step.reason },
+      };
+    case 'pauseTray':
+      return { method: 'POST', path: `/trays/${id(step.trayId)}/pause`, body: {} };
+    case 'carryOn':
+      return { method: 'DELETE', path: `/trays/${id(step.trayId)}/pause`, body: {} };
+    case 'platesPerTrip':
+      return {
+        method: 'PUT',
+        path: `/waiters/${id(step.waiterId)}/plates-per-trip`,
+        body: { plates: step.plates },
       };
     case 'choice':
       return {
@@ -182,6 +195,8 @@ export interface ServiceTapRefused {
 }
 
 export interface ServiceTapsSent {
+  /** Answered by the server, in the order sent: a view still shows each as made until a read that started after its answer lands (sc-123009). */
+  accepted: KeptServiceTap[];
   refused: ServiceTapRefused[];
   /** Dropped unsent because a tap before them was refused or dropped, and they rested on what it acted on (sc-97571). They add no line of their own. */
   dropped: KeptServiceTap[];
@@ -193,14 +208,31 @@ export interface ServiceTapsSent {
 
 export interface SendServiceTapsOptions {
   wait?: (seconds: number) => Promise<void>;
+  /** The view's freshness, told of each send and whether it was answered, so a send with no answer turns its strip (sc-106642). */
+  freshness?: Pick<ServiceFreshness, 'sending' | 'sent'> | null;
 }
 
 const wait = (seconds: number) =>
   new Promise<void>((done) => setTimeout(done, Math.max(1, seconds) * 1_000));
 
 const sending = new WeakMap<ServiceTapStore, Promise<ServiceTapsSent>>();
+const hearing = new WeakMap<ServiceTapStore, Set<(sent: ServiceTapsSent) => void>>();
 
-/** Oldest first, a tap kept mid-send going too; a second call while one runs waits and sends nothing, so no tap or refusal line comes twice. */
+/** Tells a view what each send on its store came to, whichever view sent it: Floor and a station, or two Floors, share one store, and the one in front is not always the one that sent (sc-106642). */
+export function hearServiceTaps(
+  store: ServiceTapStore,
+  heard: (sent: ServiceTapsSent) => void,
+): () => void {
+  const views = hearing.get(store) ?? new Set();
+  views.add(heard);
+  hearing.set(store, views);
+
+  return () => {
+    views.delete(heard);
+  };
+}
+
+/** Oldest first, a tap kept mid-send going too; a second call while one runs waits and sends nothing, so no tap or refusal line comes twice. Every view hearing the store is told what the send came to. */
 export async function sendServiceTaps(
   store: ServiceTapStore,
   send: SendServiceTap,
@@ -211,10 +243,14 @@ export async function sendServiceTaps(
   if (running != null) {
     await running.catch(() => undefined);
 
-    return { refused: [], dropped: [], left: await store.load(), refetch: false };
+    return { accepted: [], refused: [], dropped: [], left: await store.load(), refetch: false };
   }
 
-  const run = sendInOrder(store, send, options);
+  const run = sendInOrder(store, send, options).then((sent) => {
+    for (const heard of hearing.get(store) ?? []) heard(sent);
+
+    return sent;
+  });
   sending.set(store, run);
 
   try {
@@ -230,6 +266,7 @@ async function sendInOrder(
   options: SendServiceTapsOptions,
 ): Promise<ServiceTapsSent> {
   const pause = options.wait ?? wait;
+  const accepted: KeptServiceTap[] = [];
   const refused: ServiceTapRefused[] = [];
   const dropped: KeptServiceTap[] = [];
   const touched = new Set<string>();
@@ -242,6 +279,8 @@ async function sendInOrder(
 
     let error: unknown = null;
 
+    options.freshness?.sending();
+
     try {
       await send(tap);
     } catch (thrown) {
@@ -251,6 +290,8 @@ async function sendInOrder(
     const outcome = tapOutcome(
       error == null ? 200 : error instanceof ApiError ? error.status : null,
     );
+
+    options.freshness?.sent(outcome !== 'keep');
 
     if (outcome === 'keep') break;
     if (outcome === 'wait') {
@@ -269,6 +310,8 @@ async function sendInOrder(
       refused.push({ tap, lines: tapRefusals(problem) });
 
       for (const name of actedOn(tap)) touched.add(name);
+    } else {
+      accepted.push(tap);
     }
 
     sent = true;
@@ -291,7 +334,7 @@ async function sendInOrder(
 
   const left = await store.load();
 
-  return { refused, dropped, left, refetch: sent && left.length === 0 };
+  return { accepted, refused, dropped, left, refetch: sent && left.length === 0 };
 }
 
 const PLATE = /\/plates\/([^/]+)/;

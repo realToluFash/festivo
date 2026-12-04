@@ -3,26 +3,33 @@ import {
   type KeptServiceTap,
   type KitchenStationsRead,
   type ServiceRead,
+  answeredTaps,
+  createKeptSender,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
   realtimeTopic,
   sendServiceTaps,
+  sentAfterRead,
 } from '@soirely/api-client';
 import {
   type Freshness,
   type ServiceFreshness,
   type ItemState,
   type ServicePhase,
+  type ShownFreshness,
   type TapRefusal,
   UNDO_MINUTES,
+  connection,
   createServiceFreshness,
   freshnessKey,
+  showsStrip,
   serverClock,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { AppState, Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -47,9 +54,11 @@ import {
   undoCloses,
   undoOpen,
   undoPlan,
+  marksStanding,
   undoWords,
   withoutRefused,
 } from '../../kit/kitchenStation.ts';
+import { sendKeptOnReturn, sendingKeptOnTopic } from '../../kit/keptSender.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { storedServiceTaps } from '../../kit/serviceTaps.ts';
 import { trayArrivals } from '../../kit/trayArrivals.ts';
@@ -86,6 +95,7 @@ interface Mine {
   state: ItemState;
   readyIn: Eta;
   at: number;
+  tapKey: string | null;
 }
 
 interface Sizes {
@@ -150,6 +160,13 @@ export function KitchenStationView({
   const [choosing, setChoosing] = useState<string | null>(null);
   const opener = useRef<ViewInstance | null>(null);
   const freshRef = useRef<ServiceFreshness | null>(null);
+  const keptNow = useRef<readonly KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(), []);
+  const keep = useCallback((taps: KeptServiceTap[]) => {
+    keptNow.current = taps;
+    setKept(taps);
+    freshRef.current?.waiting(taps.length);
+  }, []);
   const yours = useRef<string | null | undefined>(undefined);
   const lastReads = useRef<readonly ServiceRead[]>([]);
   const [arrivals] = useState(() => trayArrivals<StationTray>());
@@ -164,44 +181,73 @@ export function KitchenStationView({
     item: phone ? 20 : 24,
   };
 
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const list = await api.kitchenStations(eventId);
-      const reads = await Promise.all(
-        list.fired.map((course) => api.serviceRead(eventId, course.id)),
-      );
-      phase.current = reads.at(-1)?.phase ?? 'on';
-      lastReads.current = reads;
-      setLoaded({ state: 'ok', list, reads });
-      setMine(new Map());
-      return phase.current;
-    } catch (error) {
-      const access = refusedAccess(error);
-      if (access != null) {
-        setLoaded({ state: 'refused', access });
-        return phase.current;
-      }
-      setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
-      throw error;
-    }
-  }, [eventId]);
+  const keptSender = useMemo(() => createKeptSender(), []);
+  const readStations = useMemo(
+    () =>
+      sentAfterRead(
+        (signal) =>
+          answers.read(async () => {
+            const list = await api.kitchenStations(eventId, { signal });
+            const reads = await Promise.all(
+              list.fired.map((course) => api.serviceRead(eventId, course.id, { signal })),
+            );
 
-  const send = useCallback(async () => {
-    const sent = await sendServiceTaps(store, (tap) => api.sendServiceTap(tap));
-    setKept(sent.left);
-    if (sent.refused.length > 0) {
-      setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-      setUndoable((was) =>
-        withoutRefused(was, [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))]),
-      );
-    }
-    if (sent.refetch) await read().catch(() => undefined);
-  }, [store, read]);
+            return { list, reads };
+          }),
+        keptSender.send,
+      ),
+    [answers, eventId, keptSender],
+  );
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const { list, reads } = await readStations(signal);
+        phase.current = reads.at(-1)?.phase ?? 'on';
+        lastReads.current = reads;
+        setLoaded({ state: 'ok', list, reads });
+        const standing = new Set([...keptNow.current, ...answers.held()].map((tap) => tap.key));
+        setMine((was) => marksStanding(was, standing));
+        return phase.current;
+      } catch (error) {
+        const access = refusedAccess(error);
+        if (access != null) {
+          setLoaded({ state: 'refused', access });
+          return phase.current;
+        }
+        setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
+        throw error;
+      }
+    },
+    [answers, readStations],
+  );
+
+  const sendNow = useCallback(async () => {
+    await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
+      freshness: freshRef.current,
+    });
+  }, [store]);
+  const send = keptSender.send;
+  useEffect(() => keptSender.use(sendNow), [keptSender, sendNow]);
+  useEffect(
+    () =>
+      hearServiceTaps(store, (sent) => {
+        keep(sent.left);
+        answers.answered(sent.accepted);
+        const gone = [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))];
+        if (gone.length > 0) setMine((was) => withoutRefused(was, gone));
+        if (sent.refused.length > 0) {
+          setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+          setUndoable((was) => withoutRefused(was, gone));
+        }
+        if (sent.refetch) void read().catch(() => undefined);
+      }),
+    [answers, store, read, keep],
+  );
 
   useEffect(() => {
     if (accountId != null) void readPick(AsyncStorage, accountId, eventId).then(setPicked);
-    void store.load().then(setKept);
-  }, [accountId, eventId, store]);
+    void store.load().then(keep);
+  }, [accountId, eventId, store, keep]);
 
   useEffect(() => {
     const fresh = createServiceFreshness({ read });
@@ -213,29 +259,37 @@ export function KitchenStationView({
       timer = setTimeout(() => void read().catch(() => undefined), REFETCH_AFTER_MS);
     };
     fresh.start();
-    const live = followTopic(realtimeTopic('EventService', eventId), {
-      subscribe: () => api.serviceSubscription(eventId),
-      onData: (data) => {
-        const message = topicMessage(data);
-        if (message.kind === 'heartbeat') {
-          fresh.message('heartbeat');
-          return;
-        }
-        if (message.kind === 'phase') {
-          fresh.message('phase', message.phase);
-          return;
-        }
-        fresh.message('data');
-        soon();
-      },
-      onGap: () => {
-        soon();
-        void send();
-      },
-    });
+    const stopReturn = sendKeptOnReturn(send, AppState, connection);
+    const live = followTopic(
+      realtimeTopic('EventService', eventId),
+      sendingKeptOnTopic(
+        {
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
+          onData: (data) => {
+            const message = topicMessage(data);
+            if (message.kind === 'heartbeat') {
+              fresh.message('heartbeat');
+              return;
+            }
+            if (message.kind === 'phase') {
+              fresh.message('phase', message.phase);
+              return;
+            }
+            fresh.message('data');
+            soon();
+          },
+          onGap: soon,
+        },
+        send,
+      ),
+    );
+
+    const unsilent = fresh.whenSilent(live.reconnect);
 
     return () => {
       clearTimeout(timer);
+      stopReturn();
+      unsilent();
       live.stop();
       unsubscribe();
       fresh.stop();
@@ -322,7 +376,7 @@ export function KitchenStationView({
       randomUUID(),
     );
     setChoosing(null);
-    setMine((was) => new Map(was).set(key, { state, readyIn, at }));
+    setMine((was) => new Map(was).set(key, { state, readyIn, at, tapKey: tap.key }));
     setUndoable((was) =>
       new Map(was).set(key, {
         courseId: line.courseId,
@@ -333,7 +387,7 @@ export function KitchenStationView({
         at,
       }),
     );
-    setKept(await keepServiceTap(store, tap));
+    keep(await keepServiceTap(store, tap));
     await send();
   };
 
@@ -346,9 +400,16 @@ export function KitchenStationView({
       next.delete(key);
       return next;
     });
-    setMine((was) =>
-      new Map(was).set(key, { state: one.was, readyIn: null, at: serverClock.now().getTime() }),
-    );
+    const undone = (tapKey: string | null) =>
+      setMine((was) =>
+        new Map(was).set(key, {
+          state: one.was,
+          readyIn: null,
+          at: serverClock.now().getTime(),
+          tapKey,
+        }),
+      );
+    undone(null);
     await send();
     let plan = undoPlan(one, await store.load(), lastReads.current);
     if (plan.kind === 'unknown') {
@@ -358,7 +419,7 @@ export function KitchenStationView({
     if (plan.kind === 'drop') {
       const left = (await store.load()).filter((tap) => tap.key !== plan.tapKey);
       await store.save(left);
-      setKept(left);
+      keep(left);
       return;
     }
     if (plan.kind === 'send') {
@@ -368,7 +429,8 @@ export function KitchenStationView({
         plan.expected,
         randomUUID(),
       );
-      setKept(await keepServiceTap(store, tap));
+      undone(tap.key);
+      keep(await keepServiceTap(store, tap));
       await send();
     }
   };
@@ -471,7 +533,10 @@ export function KitchenStationView({
             .map((person) => (person.you ? t('station.you', { name: person.name }) : person.name))
             .join(', '),
   }));
-  const strip = freshness == null ? null : <Strip freshness={freshness} time={time} />;
+  const strip =
+    freshness == null || !showsStrip(freshness) ? null : (
+      <Strip freshness={freshness} time={time} />
+    );
 
   if (station == null || view == null) {
     return page(
@@ -618,11 +683,11 @@ export function KitchenStationView({
   );
 }
 
-function Strip({ freshness, time }: { freshness: Freshness; time: (at: Date) => string }) {
+function Strip({ freshness, time }: { freshness: ShownFreshness; time: (at: Date) => string }) {
   const { t } = useTranslation();
   const connected = freshness.state === 'connected';
   const words = t(freshnessKey(freshness), {
-    time: freshness.state === 'notStarted' || freshness.asOf == null ? '' : time(freshness.asOf),
+    time: freshness.state === 'notStarted' ? '' : time(freshness.asOf),
     count: freshness.state === 'noConnection' ? freshness.waiting : 0,
   });
   return (
@@ -708,7 +773,7 @@ function trayReading(
     .map((plate) =>
       t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
-        flags: flagWords(t, plate.flags).join(', '),
+        flags: flagWords(t, plate.flags, 'name').join(', '),
       }),
     );
   const plates = faced.map((plate) =>
@@ -796,7 +861,9 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                         </View>
                       ))
                     )}
-                    {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.flagged && (
+                      <FlagLine flags={flagWords(t, plate.flags, 'name')} size={z.line} />
+                    )}
                     {plate.markThis && (
                       <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
                         <Text size={z.line} weight="bold" style={styles.grow}>

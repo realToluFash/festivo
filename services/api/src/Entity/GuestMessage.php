@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Entity;
 
+use App\Enum\GuestMessageKind;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
@@ -28,6 +29,23 @@ class GuestMessage
     public const string CHOSEN = 'chosen';
 
     public const string CONDITIONS = 'conditions';
+
+    /** Fanned out in the request that sent it: the briefing's confirm (sc-3917), and every send before sc-3963. */
+    public const string NOW = 'now';
+
+    /** Goes at the end of the ten seconds Send gives to change one's mind (sc-3963). */
+    public const string COUNTDOWN = 'countdown';
+
+    /** Goes at a time the host chose (sc-3963). */
+    public const string LATER = 'later';
+
+    public const string CANCELLED = 'cancelled';
+
+    public const string EVENT_FINISHED = 'event_finished';
+
+    public const string TOO_LATE = 'too_late';
+
+    public const string NOBODY_MATCHED = 'nobody_matched';
 
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
@@ -73,6 +91,48 @@ class GuestMessage
     #[ORM\JoinColumn(nullable: true, onDelete: 'CASCADE')]
     private ?GuestMessage $follows = null;
 
+    /** @var list<string> what the host ticked, resolved again when it goes */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '["email"]'])]
+    private array $channels = ['email'];
+
+    /** @var list<string> the paid channels a Send without took off what was ticked; their people are told on no other instead (sc-114844) */
+    #[ORM\Column(type: Types::JSON, options: ['jsonb' => true, 'default' => '[]'])]
+    private array $droppedChannels = [];
+
+    #[ORM\Column(type: Types::STRING, length: 10, options: ['default' => self::NOW])]
+    private string $goes = self::NOW;
+
+    /** A Later message's time; the countdown's end lives on its due row. */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $goesAt = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $wentAt = null;
+
+    /** Why it never went: cancelled, event_finished, too_late or nobody_matched; null while it waits and once it has gone. */
+    #[ORM\Column(type: Types::STRING, length: 20, nullable: true)]
+    private ?string $outcome = null;
+
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $outcomeAt = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
+    private ?User $cancelledBy = null;
+
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $cancelledByName = null;
+
+    /** @var ?array<string, mixed> the check as it stood when it went (sc-3957) */
+    #[ORM\Column(type: Types::JSON, nullable: true, options: ['jsonb' => true])]
+    private ?array $wentCheck = null;
+
+    #[ORM\Column(type: Types::INTEGER, options: ['default' => 1])]
+    private int $version = 1;
+
+    #[ORM\Column(type: Types::STRING, length: 255, nullable: true)]
+    private ?string $changedByName = null;
+
     /** The sender's Idempotency-Key, so a retried Send answers as the send that reached Soirely. */
     #[ORM\Column(type: Types::STRING, length: self::IDEMPOTENCY_KEY_MAXIMUM, nullable: true)]
     private ?string $idempotencyKey = null;
@@ -80,6 +140,13 @@ class GuestMessage
     /** What the Send asked for, so the same key on a different message is refused rather than answered with the first. */
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $requestFingerprint = null;
+
+    #[ORM\Column(type: Types::STRING, length: 12, enumType: GuestMessageKind::class, options: ['default' => 'message'])]
+    private GuestMessageKind $kind = GuestMessageKind::Message;
+
+    /** An invitation that goes to the guests of its audience already invited too (Send again), rather than leaving them out. */
+    #[ORM\Column(type: Types::BOOLEAN, options: ['default' => false])]
+    private bool $again = false;
 
     public function getId(): Uuid
     {
@@ -151,6 +218,84 @@ class GuestMessage
     public function getRequestFingerprint(): ?string
     {
         return $this->requestFingerprint;
+    }
+
+    /** @return list<string> */
+    public function getChannels(): array
+    {
+        return $this->channels;
+    }
+
+    /** @return list<string> */
+    public function getDroppedChannels(): array
+    {
+        return $this->droppedChannels;
+    }
+
+    public function getGoes(): string
+    {
+        return $this->goes;
+    }
+
+    public function getGoesAt(): ?DateTimeImmutable
+    {
+        return $this->goesAt;
+    }
+
+    public function getWentAt(): ?DateTimeImmutable
+    {
+        return $this->wentAt;
+    }
+
+    public function getOutcome(): ?string
+    {
+        return $this->outcome;
+    }
+
+    public function getOutcomeAt(): ?DateTimeImmutable
+    {
+        return $this->outcomeAt;
+    }
+
+    public function getCancelledBy(): ?User
+    {
+        return $this->cancelledBy;
+    }
+
+    public function getCancelledByName(): ?string
+    {
+        return $this->cancelledByName;
+    }
+
+    /** @return ?array<string, mixed> */
+    public function getWentCheck(): ?array
+    {
+        return $this->wentCheck;
+    }
+
+    public function getVersion(): int
+    {
+        return $this->version;
+    }
+
+    public function getChangedByName(): ?string
+    {
+        return $this->changedByName;
+    }
+
+    public function getKind(): GuestMessageKind
+    {
+        return $this->kind;
+    }
+
+    public function isInvitation(): bool
+    {
+        return GuestMessageKind::Invitation === $this->kind;
+    }
+
+    public function isAgain(): bool
+    {
+        return $this->again;
     }
 
     /** The conversation's first message, which names it. */

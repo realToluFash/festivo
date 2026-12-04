@@ -13,16 +13,14 @@ import {
   type SeatPlateOptions,
   changeableSeats,
   closedRequestsAt,
-  formatTimeOfDay,
   missingRequestFields,
   openRequestsAt,
-  ownerLine,
+  panelRequests,
   requestActions,
   takeAttempt,
   typedWithin,
   visibleLength,
 } from '@soirely/domain';
-import { type TFunction } from 'i18next';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -40,12 +38,13 @@ import {
   closedWords,
   dishLines,
   otherAllergyWords,
+  ownerWords,
   plateName,
   refusalWords,
   refusedWords,
   routeWords,
   seatWhyWords,
-  shownOpenAt,
+  shownOpenOn,
 } from '../kit/floorRequestWords.ts';
 import {
   type PlateDishesState,
@@ -54,6 +53,12 @@ import {
   dishesOnOpen,
   dishesUnread,
 } from '../kit/plateDishes.ts';
+import {
+  type QuickWords,
+  quickWordChosen,
+  quickWordsShown,
+  takeQuickWord,
+} from '../kit/quickWords.ts';
 import type { RequestAdded, RequestClosing } from '../kit/useFloor.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
@@ -64,32 +69,7 @@ import { AboveKeyboardView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type TextHandle, Text } from './Text.tsx';
 
-/** The line a request's owner reads as: nobody, you, somebody, or the lead's for a moment; "as of" when the device has no connection (sc-4028). */
-export function ownerWords(
-  t: TFunction,
-  request: GuestRequestRead,
-  read: FloorRead,
-  freshness: Freshness,
-  now: Date,
-): string {
-  const owner = ownerLine(request, read, freshness, now);
-  const line =
-    owner.kind === 'lead'
-      ? t('service.floor.requests.lead', { lead: owner.lead ?? '', minutes: owner.minutes })
-      : t(`service.floor.requests.${owner.kind}`, {
-          name: owner.kind === 'other' ? owner.name : '',
-          minutes: owner.minutes,
-        });
-
-  return freshness.state === 'noConnection' && freshness.asOf != null
-    ? t('service.floor.requests.asOf', {
-        line,
-        time: formatTimeOfDay(freshness.asOf, dateLocale()),
-      })
-    : line;
-}
-
-/** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). */
+/** A table's requests at the top of its view, under its flagged guests (sc-4023), then Closed at this table (sc-105569). Service's panel (sc-4026) adds none, puts an alert's request first, offers no action without service.manage, and shows Closed at this table further down. */
 export function RequestsPart({
   read,
   table,
@@ -98,6 +78,7 @@ export function RequestsPart({
   lines,
   addRef,
   onAdd,
+  room,
   onTake,
   onDone,
   onDecline,
@@ -109,9 +90,10 @@ export function RequestsPart({
   phone: boolean;
   /** The refusal a card or the add button shows, by the request's id or "add". */
   lines: Readonly<Record<string, RequestLine>>;
-  /** Add request, where focus goes back to once the form has gone. */
-  addRef: RefObject<ViewInstance | null>;
-  onAdd: () => void;
+  /** Add request, where focus goes back to once the form has gone; Service's panel has none. */
+  addRef?: RefObject<ViewInstance | null>;
+  onAdd?: () => void;
+  room?: { top: string | null; manage: boolean };
   onTake: (request: GuestRequestRead) => void;
   onDone: (request: GuestRequestRead) => void;
   onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
@@ -119,8 +101,10 @@ export function RequestsPart({
 }) {
   const { t } = useTranslation();
   const open = openRequestsAt(read, table.key);
-  const closed = closedRequestsAt(read, table.key);
-  const shownOpen = shownOpenAt(read, table.key, lines);
+  const shownOpen = panelRequests(
+    shownOpenOn(read, table.key, lines, room != null),
+    room?.top ?? null,
+  );
   const now = new Date();
   const locale = dateLocale();
   const [declining, setDeclining] = useState<string | null>(null);
@@ -176,20 +160,35 @@ export function RequestsPart({
   return (
     <>
       <View style={styles.part} testID="floor.requests">
-        <View style={styles.head}>
-          <Text size={20} weight="bold" accessibilityRole="header">
-            {t('service.floor.requests.title')}
-          </Text>
-          <OpenChip count={open.length} />
-          <View style={styles.grow} />
-          <SecondaryButton
-            label={t('service.floor.requests.add')}
-            tall={phone}
-            ref={addRef}
-            onPress={onAdd}
-            testID="floor.requests.add"
-          />
-        </View>
+        {room == null ? (
+          <View style={styles.head}>
+            <Text size={20} weight="bold" accessibilityRole="header">
+              {t('service.floor.requests.title')}
+            </Text>
+            <OpenChip count={open.length} />
+            <View style={styles.grow} />
+            {onAdd != null && (
+              <SecondaryButton
+                label={t('service.floor.requests.add')}
+                tall={phone}
+                ref={addRef}
+                onPress={onAdd}
+                testID="floor.requests.add"
+              />
+            )}
+          </View>
+        ) : (
+          <>
+            <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
+              {t('service.room.requests', { count: open.length })}
+            </Text>
+            {!room.manage && (
+              <Text size={14} style={styles.secondary} testID="room.noManage">
+                {t('service.room.noManage')}
+              </Text>
+            )}
+          </>
+        )}
         {lines.add != null && (
           <Text size={14} weight="semibold" accessibilityRole="alert" style={styles.refusal}>
             {t('service.floor.requests.offlineAdd')}
@@ -197,7 +196,7 @@ export function RequestsPart({
         )}
         {shownOpen.length === 0 && (
           <Text size={15} style={styles.secondary} testID="floor.requests.none">
-            {t('service.floor.requests.none')}
+            {t(room == null ? 'service.floor.requests.none' : 'service.room.noRequests')}
           </Text>
         )}
         {shownOpen.map((request) => {
@@ -254,11 +253,11 @@ export function RequestsPart({
                       dish: plateName(t, request.plate.next),
                     })}
                   </Text>
-                  <FlagLines words={flagWords(t, request.plate.flags)} />
+                  <FlagLines words={flagWords(t, request.plate.flags, 'meal')} />
                 </View>
               )}
               <Text size={14} weight="medium" style={styles.secondary}>
-                {ownerWords(t, request, read, freshness, now)}
+                {ownerWords(t, request, read, freshness, now, locale)}
               </Text>
               {refusal != null && (
                 <View accessibilityRole="alert" style={styles.warn}>
@@ -302,19 +301,54 @@ export function RequestsPart({
                   </View>
                 </AboveKeyboardView>
               ) : (
-                <RequestButtons
-                  request={request}
-                  phone={phone}
-                  onTake={() => onTake(request)}
-                  onDone={() => onDone(request)}
-                  onDecline={() => openDecline(request)}
-                  declineRef={(node) => declineRefs.current.set(request.id, node)}
-                />
+                room?.manage !== false && (
+                  <RequestButtons
+                    request={request}
+                    phone={phone}
+                    onTake={() => onTake(request)}
+                    onDone={() => onDone(request)}
+                    onDecline={() => openDecline(request)}
+                    declineRef={(node) => declineRefs.current.set(request.id, node)}
+                  />
+                )
               )}
             </View>
           );
         })}
       </View>
+      {room == null && <ClosedRequests read={read} table={table} />}
+    </>
+  );
+}
+
+/** Closed at this table (sc-105569): each closed request, with who closed it, when, and a decline's reason. On Service's panel (sc-4026), a Done or Decline somebody else beat says so above the request it closed. */
+export function ClosedRequests({
+  read,
+  table,
+  lines,
+}: {
+  read: FloorRead;
+  table: FloorTable;
+  lines?: Readonly<Record<string, RequestLine>>;
+}) {
+  const { t } = useTranslation();
+  const closed = closedRequestsAt(read, table.key);
+  const locale = dateLocale();
+  const noticeRefs = useRef(new Map<string, ViewInstance | null>());
+  const heard = useRef(new Set<string>());
+  const beaten = closed
+    .filter((one) => lines?.[one.id] === 'notClosed')
+    .map((one) => one.id)
+    .join(' ');
+  useEffect(() => {
+    const ids = beaten === '' ? [] : beaten.split(' ');
+    const fresh = ids.find((id) => !heard.current.has(id));
+    heard.current = new Set(ids);
+    if (fresh != null) moveScreenReaderFocus(noticeRefs.current.get(fresh) ?? null);
+  }, [beaten]);
+
+  return (
+    <>
       {closed.length > 0 && (
         <View style={styles.part} testID="floor.requests.closed">
           <Text size={17} weight="bold" accessibilityRole="header">
@@ -323,26 +357,44 @@ export function RequestsPart({
           {closed.map((request, at) => (
             <View
               key={request.id}
-              style={[styles.closed, at > 0 && styles.sep]}
+              style={[styles.closedEntry, at > 0 && styles.sep]}
               testID={`floor.request.closed.${request.id}`}
             >
-              <Glyph
-                name={request.closed?.outcome === 'done' ? 'tick' : 'x'}
-                ink={tokens.colorInkSecondary}
-                size={16}
-              />
-              <View style={styles.grow}>
-                <Text size={15} weight="semibold">
-                  {request.words}
-                </Text>
-                <Text size={14} style={styles.secondary}>
-                  {closedWords(t, request, locale)}
-                </Text>
-                {request.closed?.reason != null && (
-                  <Text size={14} style={styles.secondary}>
-                    {t('service.floor.requests.reasonLine', { reason: request.closed.reason })}
+              {lines?.[request.id] === 'notClosed' && (
+                <View
+                  ref={(node) => {
+                    noticeRefs.current.set(request.id, node);
+                  }}
+                  accessible
+                  accessibilityRole="alert"
+                  style={styles.warn}
+                  testID={`floor.request.notClosed.${request.id}`}
+                >
+                  <Glyph name="warn" ink={tokens.colorAttentionText} />
+                  <Text size={16} weight="semibold" style={styles.grow}>
+                    {refusalWords(t, request, 'notClosed', locale)}
                   </Text>
-                )}
+                </View>
+              )}
+              <View style={styles.closed}>
+                <Glyph
+                  name={request.closed?.outcome === 'done' ? 'tick' : 'x'}
+                  ink={tokens.colorInkSecondary}
+                  size={16}
+                />
+                <View style={styles.grow}>
+                  <Text size={15} weight="semibold">
+                    {request.words}
+                  </Text>
+                  <Text size={14} style={styles.secondary}>
+                    {closedWords(t, request, locale)}
+                  </Text>
+                  {request.closed?.reason != null && (
+                    <Text size={14} style={styles.secondary}>
+                      {t('service.floor.requests.reasonLine', { reason: request.closed.reason })}
+                    </Text>
+                  )}
+                </View>
               </View>
             </View>
           ))}
@@ -436,6 +488,7 @@ export function AddRequestForm({
   docked,
   form,
   onForm,
+  quick,
 }: {
   read: FloorRead;
   table: FloorTable;
@@ -452,6 +505,8 @@ export function AddRequestForm({
   /** Held by the screen, so a turn between the docked panel and the sheet keeps what was typed. */
   form: RequestForm;
   onForm: (form: RequestForm) => void;
+  /** As of when the form opened, held by the screen beside the draft. */
+  quick: QuickWords;
 }) {
   const { t, i18n } = useTranslation();
   const [wrong, setWrong] = useState<RequestField[]>([]);
@@ -473,6 +528,7 @@ export function AddRequestForm({
   };
   const chosen = plate ? plates?.find((one) => one.seat === form.seat) : undefined;
   const chosenOk = chosen != null && seatWhy(chosen.seat) == null;
+  const quickShown = quickWordsShown(form.kind, quick);
   const head = useRef<TextHandle | null>(null);
   useEffect(() => {
     if (!docked) return;
@@ -658,6 +714,24 @@ export function AddRequestForm({
           testID="floor.requests.words"
         />
       </Field>
+      {quickShown.length > 0 && (
+        <Field label={t('service.floor.requests.quick')}>
+          <View style={styles.choices} testID="floor.requests.quick">
+            {quickShown.map((words, at) => (
+              <Choice
+                key={words}
+                word={words}
+                name={t('service.floor.requests.useQuick', { words })}
+                role="button"
+                on={quickWordChosen(form, words)}
+                phone={phone}
+                onPress={() => set(takeQuickWord(form, words))}
+                testID={`floor.requests.quick.${at}`}
+              />
+            ))}
+          </View>
+        </Field>
+      )}
       <Text size={14} style={styles.secondary} testID="floor.requests.route">
         {routeWords(t, read, table, form, i18n.language)}
       </Text>
@@ -714,7 +788,7 @@ function DishChoices({
 
   return (
     <View style={styles.dishes}>
-      <FlagLines words={flagWords(t, seat.flags)} />
+      <FlagLines words={flagWords(t, seat.flags, 'meal')} />
       {other != null && (
         <Text size={14} style={styles.secondary}>
           {other}
@@ -798,6 +872,8 @@ function FlagLines({ words }: { words: readonly string[] }) {
 
 function Choice({
   word,
+  name,
+  role = 'radio',
   on,
   off = false,
   phone,
@@ -807,6 +883,9 @@ function Choice({
 }: {
   ref?: RefObject<ViewInstance | null> | undefined;
   word: string;
+  /** The screen reader's name, when it says more than the words. */
+  name?: string;
+  role?: 'radio' | 'button';
   on: boolean;
   off?: boolean;
   phone: boolean;
@@ -817,13 +896,16 @@ function Choice({
     <Pressable
       ref={ref}
       onPress={off ? undefined : onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on, disabled: off }}
+      accessibilityRole={role}
+      accessibilityLabel={name}
+      accessibilityState={
+        role === 'radio' ? { checked: on, disabled: off } : { selected: on, disabled: off }
+      }
       style={[styles.choice, phone && styles.phoneHit, on && styles.choiceOn, off && styles.off]}
       testID={testID}
     >
       {on && <Glyph name="tick" size={14} ink={tokens.colorAccentText} />}
-      <Text size={15} weight="semibold" style={off ? styles.secondary : undefined}>
+      <Text size={15} weight="semibold" style={[styles.word, off && styles.secondary]}>
         {word}
       </Text>
     </Pressable>
@@ -862,7 +944,8 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAttentionTint,
   },
-  closed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, paddingVertical: 8 },
+  closedEntry: { gap: tokens.spaceSm, paddingVertical: 8 },
+  closed: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
   sep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   card: {
     gap: tokens.spaceSm,
@@ -874,7 +957,9 @@ const styles = StyleSheet.create({
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
     minHeight: tokens.sizeHit,
+    maxWidth: '100%',
     paddingHorizontal: 16,
+    paddingVertical: tokens.spaceSm,
     borderRadius: tokens.radiusPill,
     borderWidth: 1,
     borderColor: tokens.colorControlBorder,
@@ -883,6 +968,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
   },
+  word: { flexShrink: 1 },
   choiceOn: {
     borderColor: tokens.colorAccent,
     borderWidth: 2,

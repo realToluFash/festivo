@@ -1395,7 +1395,7 @@ export type Overlay =
   | 'replace'
   | null;
 
-export type GuestToastKind = 'saved' | 'copied' | 'manyAdded' | null;
+export type GuestToastKind = 'copied' | 'manyAdded' | null;
 
 export interface AreaStart {
   filter: ListFilter;
@@ -1424,6 +1424,7 @@ export interface AreaStart {
   /** Where screen reader focus starts, when the state stands for the moment after a press. */
   focus: string | null;
   recorded: boolean;
+  saved: boolean;
   /** sc-3788: Mark as not invited landed, was refused because the guest replied first (409), or failed on a server error. */
   unmarked: 'done' | 'refused' | 'notSaved' | null;
   marked: boolean;
@@ -1459,6 +1460,7 @@ const QUIET: AreaStart = {
   copyFailed: false,
   focus: null,
   recorded: false,
+  saved: false,
   unmarked: null,
   marked: false,
   added: 0,
@@ -1657,7 +1659,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'greetAsSpaces':
     case 'whatsAppRecorded':
     case 'needsSaved':
-      return { ...base, toast: 'saved' };
+      return { ...base, saved: true };
     case 'linkCopied':
       return { ...base, toast: 'copied' };
     case 'replaceAsk':

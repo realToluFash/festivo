@@ -301,11 +301,40 @@ export interface ContactGuest {
   companions: number;
 }
 
+/** One row of a spreadsheet import as the host left it (sc-3781): `row` is its number in the file, which a refusal names (`rows.<row>.email`); `update` is the guest of this event it adds to, absent for a guest to create. */
+export interface ImportRow {
+  row: number;
+  fullName: string;
+  email: string | null;
+  mobile: { countryCode: string; number: string } | null;
+  companions: number;
+  needs: { allergies: Allergen[]; diet: Diet[]; note: string | null } | null;
+  group: { id: string } | { name: string } | null;
+  update?: string | null;
+}
+
+/** What the import left out, for its one audit entry: counts only. */
+export interface ImportCounts {
+  fixed: number;
+  skipped: number;
+  dropped: number;
+  kept: number;
+}
+
+/** The guests the import created, by id, which Invite the new guests writes to; and how many it updated. */
+export interface ImportedGuests {
+  created: string[];
+  updated: number;
+}
+
 /** The plan's people per event, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
   allowed: number | null;
   people: number;
+  /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
+  organisationId: string | null;
+  onContract: boolean;
 }
 
 /** One guest as their details show them (sc-3773). */

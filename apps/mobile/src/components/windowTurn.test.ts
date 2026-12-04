@@ -104,7 +104,7 @@ describe('a focused screen whose title takes focus with each new step (sc-11032)
 
   it('gives every Android window it opens, an ask and a menu too, a name TalkBack speaks as nothing, above every other text in it (#41817)', () => {
     expect(screen).toMatch(
-      /onDismiss=\{gone\}\s*>\s*\{Platform\.OS === 'android' && <SilentWindowName \/>\}\s*<WindowArriving\.Provider value=\{windowArrival\(slidesIn, arriving\)\}>\s*\{children\}/,
+      /onDismiss=\{gone\}\s*>\s*\{Platform\.OS === 'android' && <SilentWindowName \/>\}\s*<WindowArriving\.Provider value=\{windowArrival\(slidesIn, arriving\)\}>\s*<OwnWindowOrigin[^>]*>\s*\{children\}/,
     );
     expect(screen.match(/<SilentWindowName \/>/g)).toHaveLength(1);
   });
@@ -223,13 +223,13 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       );
       expect(picker.match(/setOpen\(false\)/g)).toHaveLength(1);
       expect(picker).toMatch(
-        /onRequestClose=\{\(\{ timeStamp \}\) => \{[^}]*if \(!pickerTookBack\(timeStamp\)\) close\(\);/,
+        /onRequestClose=\{\(\{ timeStamp \}\) => \{[^}]*if \(pickerTookBack\(timeStamp\)\) return;\s*if \(open\) close\(\);/,
       );
       expect(picker).toContain('onAccessibilityEscape={close}');
       expect(picker).toMatch(/onPress=\{close\}[^>]*testID=\{`\$\{testID\}\.close`\}/);
       expect(picker).toMatch(/onChange\(item\.code\);[^}]*\bclose\(\);/);
       expect(picker).toContain('const takeBack = useEarlyBack(open, inPlace, close);');
-      expect(picker).toContain('const focusBack = usePickerFocusBack(!windowShown);');
+      expect(picker).toContain('const focusBack = usePickerFocusBack(!windowShown, false, true);');
       expect(picker).toMatch(
         /onPress=\{\(\) => \{\s*controlTaken\(\);\s*focusBack\.opening\(field\);\s*takeBack\(\);\s*setOpen\(true\);/,
       );
@@ -245,7 +245,7 @@ describe('a window that opens through a Modal of its own (sc-42690)', () => {
       expect(focusBack).not.toMatch(/\.blur\(\)/);
       const watch = readFileSync(join(import.meta.dirname, 'keyboardWatch.ts'), 'utf8');
       expect(watch).toMatch(
-        /export function blurNatively\(field: HostInstance\): void \{\s*textInput\.blur\(field\);\s*\}/,
+        /export function blurNatively\(field: HostInstance\): void \{\s*endRaiseWatch\(\);\s*textInput\.blur\(field\);\s*\}/,
       );
       expect(watch).toMatch(/const textInput = codegenNativeCommands</);
     });

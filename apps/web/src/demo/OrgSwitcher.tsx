@@ -430,7 +430,7 @@ const PAUSED_SAMPLE: PausedOrganisation = {
   contactAddress: '',
   locale: 'es',
   plan: 'free',
-  subscription: { status: 'active', periodEnd: null },
+  subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
   suspension: {
     reason: 'address_gone',
     domain: PAUSED.domain,

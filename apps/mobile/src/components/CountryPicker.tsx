@@ -7,7 +7,7 @@ import { currentLocale } from '../i18n/index.ts';
 import { saidInFullMs } from '../kit/readOut.ts';
 import { fieldChecked, watchMovedOn } from './focusedField.ts';
 import { holdFocus } from './heldFocus.ts';
-import { onceKeysDownThen } from './keyboardWatch.ts';
+import { onceKeysDownThen, putKeysAway } from './keyboardWatch.ts';
 import { ListPicker } from './ListPicker.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -85,7 +85,7 @@ export function focusPicker(
   ended: () => void = () => {},
 ): () => void {
   const keyboardClosing = Keyboard.isVisible();
-  Keyboard.dismiss();
+  putKeysAway();
   if (field == null) {
     moveScreenReaderFocus(picker.current);
     return () => {};

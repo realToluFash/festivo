@@ -9,6 +9,7 @@ import {
   isQuiet,
   resendOf,
   seedOf,
+  tellHref,
   textedOf,
   textedPerson,
   trySmsOf,
@@ -69,7 +70,45 @@ describe('Who it reached, every reason and Try SMS instead (sc-3966)', () => {
 
   it('offers Try SMS instead by the person, whatever their email line reads', () => {
     expect(offered(reasons)).toEqual(['olumide', 'chidi', 'rafael', 'sophie', 'yuki']);
-    expect(personIn(reasons, 'olumide')?.fixes).toEqual(['trySms', 'fixEmail', 'toldInPerson']);
+    expect(personIn(reasons, 'olumide')?.fixes).toEqual([
+      'trySms',
+      'fixEmail',
+      'tellWhatsApp',
+      'toldInPerson',
+    ]);
+  });
+
+  it('offers Tell on WhatsApp beside Mark as told in person, to a mobile number that takes texts (sc-115363)', () => {
+    const told = who(reasons)
+      .groups.flatMap((group) => group.people)
+      .filter((one) => one.fixes.includes('tellWhatsApp'))
+      .map((one) => one.id);
+
+    expect(told).toEqual(['olumide', 'chidi', 'rafael', 'sophie', 'yuki']);
+    expect(personIn(reasons, 'diego')?.fixes).not.toContain('tellWhatsApp');
+    expect(
+      personIn(changed(reasons, { kind: 'textSms', id: 'olumide' }), 'olumide')?.fixes,
+    ).toEqual(['tellWhatsApp', 'toldInPerson']);
+    expect(personIn(reasons, 'joaquin')?.fixes).not.toContain('tellWhatsApp');
+
+    const olumide = personIn(reasons, 'olumide');
+    const href = olumide == null ? '' : tellHref(olumide);
+
+    expect(href.startsWith('whatsapp://send?phone=2348035550142&text=')).toBe(true);
+    expect(href).not.toMatch(/wa\.me|whatsapp\.com/u);
+    expect(decodeURIComponent(href)).toContain('a new message about');
+  });
+
+  it('writes the notice in the language sc-3790 picks for each guest', () => {
+    const notice = (id: string) => {
+      const one = REASONS_UNREACHED.find((guest) => guest.id === id);
+
+      return one == null ? '' : decodeURIComponent(tellHref(one));
+    };
+
+    expect(notice('rafael')).toContain('uma nova mensagem sobre');
+    expect(notice('sophie')).toContain('un nouveau message à propos de');
+    expect(notice('chidi')).toContain('a new message about');
   });
 
   it('never offers it without a mobile, to one who stopped texts, or once a text went', () => {

@@ -1,4 +1,4 @@
-# sc-4023: ${TBL} open on Floor for ${EV}; the harness stops the API (and brings it back on completion), then Add request and I'll do it each refuse in one line and the owner lines read "as of". L names the layout.
+# sc-4023: ${TBL} open on Floor for ${EV}; the harness stops the API (and brings it back on completion), then Add request and I'll do it each refuse in one line and the owner lines read "as of". L names the layout. Before service starts the strip reads "Not started yet": make the event live and start service first. Stopping the API alone leaves the strip on Connected (mercure and service-heartbeat keep answering); the flow does not stop them: stop mercure and service-heartbeat by hand (`docker compose stop mercure service-heartbeat`) after `/api?to=stopped`, and start them again afterwards, since `/api?to=up` brings back the API only.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
@@ -34,7 +34,7 @@ onFlowComplete:
 - scrollUntilVisible: { element: { id: floor.requests.words }, timeout: 10000 }
 - tapOn: { id: floor.requests.words }
 - inputText: Offline napkins
-- hideKeyboard
+- tapOn: { id: floor.requests.route }
 - scrollUntilVisible: { element: { id: floor.requests.send }, timeout: 10000 }
 - tapOn: { id: floor.requests.send }
 - extendedWaitUntil: { visible: '{{t:service.floor.requests.offlineAdd}}', timeout: 10000 }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Messaging;
 
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Enum\NotificationAudienceKind;
@@ -14,6 +15,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
 use Symfony\Component\Mime\RawMessage;
+use Symfony\Component\Translation\Translator;
 use Symfony\Component\Uid\Uuid;
 
 final class EmailSenderTest extends TestCase
@@ -27,7 +29,7 @@ final class EmailSenderTest extends TestCase
             $sent = $message;
         });
 
-        new EmailSender($mailer, 'hello@soirely.com')->send(
+        new EmailSender($mailer, 'hello@soirely.com', new MemberEmailHtml(new Translator('en')))->send(
             Uuid::v7(),
             new Recipient(NotificationAudienceKind::Guest, Uuid::v7(), 'Ada', 'en', 'ada@example.com'),
             NotificationCategory::Messages,

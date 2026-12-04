@@ -205,8 +205,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   A renewal moves only the period end; only `subscription.created` sets the period start.
 - A completed transaction finds its account by its own subscription, or the organisation in
   its `custom_data`, never by Paddle customer: one founder's email is the customer of every
-  organisation they found. A refund (`adjustment.*`) is stored and changes nothing; a
-  cancellation that follows arrives as `subscription.canceled`.
+  organisation they found. A refund (`adjustment.*`) changes no subscription; a
+  cancellation that follows arrives as `subscription.canceled`. Since sc-3940 an approved
+  refund reads its transaction again for the invoice list.
 - The payment method is what Paddle returns on a completed transaction and no more: a card's
   brand (null for `unknown`), last four and expiry month and year, a wallet's type alone, or
   `other`.
@@ -216,3 +217,66 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   when their last attempt was in the past day). It never corrects.
 - Credit packs (sc-3932) and the Plan and billing page (sc-3934) are not built yet, so there is
   no pack checkout or ledger line, and no screen opens these endpoints.
+
+## Built, sc-3935: changing plan
+
+- `App\Domain\Billing\PlanChange` and Plan and billing's **Compare plans**, for **billing.manage**.
+  `GET /billing/plans` gives each plan's terms (the organisation's own as sold, the others as in
+  force) and what would change in the organisation's numbers; the web words those facts, and the
+  Talk to us email to `SUPPORT_EMAIL` words the same ones in English. Talk to us sends once in 24
+  hours (`subscriptions.enquiry_sent_at`, under a row lock).
+- No call here changes a plan. An upgrade opens the hosted checkout, Switch to yearly charges the
+  saved payment method (`on_payment_failure=prevent_change`, a decline answered
+  `payment_refused`), and the webhook applies both. A switch from monthly to yearly moves the
+  period start to the new billing period's; a change on the current cycle keeps it (sc-3929).
+- A downgrade or cancellation is Paddle's scheduled cancellation, held on the subscription
+  (`scheduled_plan`, `scheduled_at`) until `subscription.canceled` moves it to **Free**, with no
+  period end and no interval, its status `cancelled`. Only Free is below any plan today; a
+  second paid plan needs a scheduled plan change of its own, which Paddle does not hold.
+- A provider's plan change is audited, and switching settings off emails the administrators, as
+  staff's `app:set-plan` does (`ProviderStates`).
+- A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
+  Compare plans. A contract plan's "From … a month" line follows `list_price_published` in the
+  plans catalogue; a version without it reads as published.
+- The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).
+
+## Built, sc-3940: tax, currency and invoices by country
+
+- **The per-country table** is `services/api/config/billing/countries.yaml`, read by
+  `App\Domain\Billing\Tax\CountryTable`: per country the currency (one the catalogue prices),
+  the tax's name (`vat`, `gst`, `iva`, `sales_tax`, worded by each client), whether prices are
+  shown with tax, whether a tax ID is offered, and whether plans are sold there. A country with
+  no row takes `default` (USD, with tax, no tax ID, sold). A row is configuration ops review; a
+  malformed table fails the container's boot. A new billing account takes its currency from the
+  table, not from the organisation.
+- **The tax ID** is the billing account's one (`tax_id`, `tax_id_country_code`,
+  `provider_tax_ref`), saved only once Paddle accepts it as a business of the customer's, which
+  every later invoice of the subscription carries (`business_id`). `PUT /billing/tax-id` answers
+  a number Paddle refuses 422 (a `number` violation coded `tax_id_rejected`), one it cannot check
+  in 10 seconds 503 with `reason: tax_id_unchecked`, and any other failure a plain 503; nothing is
+  saved in any of them. `DELETE` archives the business and answers 204 when there is none, so a
+  retry after a lost answer ends as removed. Both need **billing.manage**; the read,
+  **billing.read**.
+- **Invoices** are Paddle's transactions as its `transaction.*` webhooks last described them
+  (`invoices`), listed once billed: `billed` is Due, `past_due` Failed, `paid` and `completed`
+  Paid, or Refunded once the adjusted total is nothing. Drafts are not listed, and any other
+  status is not listed and logged as a warning naming it. `GET /billing/invoices` pages them
+  newest first with `filter`, `offset` and `limit`; `/pdf` gives Paddle's PDF (billing.read) and
+  `/pay` the transaction for its hosted payment (billing.manage, Due or Failed only, never a
+  contract's).
+- **What for** (`whatFor`) is stored as the first that fits any of the transaction's items: a
+  contract's (`custom_data.contract_id`, sc-613), a plan (the price's description starting with
+  the plan, its `billing_cycle` the interval), a credits pack (the price's
+  `custom_data.credits`, which sc-3932's pack prices must carry), else the first line item's
+  product name, as Paddle's PDF prints it.
+- **A contract's invoice** is listed here too, as Plan and billing's one list (the contract
+  card has none of its own). It reads Due while `past_due`, since no payment of it failed, and
+  `contract_invoices` still follows it for the contract's standing. One issued before this list
+  existed is listed by `bin/console app:invoices:list-contract-invoices`, which reads each from
+  Paddle once; run it once on a stack that has contracts, and again changes only what Paddle did.
+- **Prices follow the buyer** on Compare plans: `tax.shown` is `plus` (before tax, "plus" its
+  name) with a tax ID or where the table shows prices before tax, and `included` otherwise, the
+  prices then previewed by Paddle with its tax; a preview that fails falls back to `plus`.
+- **Where plans are not sold**, the plan read says `sold: false`, checkout is refused
+  `plan_change_unavailable`, and Talk to us sends the account's country where it would send what
+  changes.

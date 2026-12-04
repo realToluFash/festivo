@@ -40,7 +40,7 @@ def search_path():
     """The PATH the units run with: a user unit starts with systemd's short default, which
     finds neither claude nor a version manager's node."""
     found = [str(pathlib.Path(shutil.which(tool)).parent)
-             for tool in ("claude", "gh", "git", "docker", "python3") if shutil.which(tool)]
+             for tool in ("claude", "codex", "gh", "git", "docker", "python3") if shutil.which(tool)]
     return ":".join(dict.fromkeys(machine.tool_folders() + found +
                                   ["/usr/local/bin", "/usr/bin", "/bin"]))
 

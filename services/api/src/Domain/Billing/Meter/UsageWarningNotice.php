@@ -17,14 +17,18 @@ use App\Enum\NotificationPriority;
 use App\Enum\UsageKind;
 use App\Locale\SupportedLocales;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use Locale;
 use NumberFormatter;
 use Psl\Dict;
 use Psl\Math;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -39,6 +43,8 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
     public function __construct(
         private EntityManagerInterface $entityManager,
         private TranslatorInterface $translator,
+        #[Autowire(env: 'CORS_WEB_ORIGIN')]
+        private string $webOrigin,
     ) {
     }
 
@@ -154,11 +160,16 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
                 $this->trans('usage_warning.storage.next', [], $locale),
             ];
 
+        // The organisation goes with the address, so a reader working in another is switched to the one warned about (sc-3934).
+        $place = '/app/settings/plan-and-billing?organisation=' . $warning['organisationId'] . '#usage-this-period';
+
         if (NotificationChannel::Email === $channel) {
-            return new RenderedNotification($title, Str\join([$title, '', ...$lines], "\n"));
+            $link = $this->trans('payment_reminder.email.link', ['label' => $this->trans('usage_warning.email.open', [], $locale), 'url' => Str\trim_right($this->webOrigin, '/') . $place], $locale);
+
+            return new RenderedNotification($title, Str\join([$title, '', ...$lines, '', $link], "\n"));
         }
 
-        return new RenderedNotification($title, Str\join($lines, "\n"), $lines);
+        return new RenderedNotification($title, Str\join($lines, "\n"), $lines, $place);
     }
 
     /** In the largest of MB, GB and TB in which it is at least 1 (MB below 1 MB), at most one decimal, rounded down: a size never reads as the included amount before it is reached. */
@@ -193,7 +204,12 @@ final readonly class UsageWarningNotice implements NotificationTypeInterface
     {
         $dates = SupportedLocales::dates($locale);
         $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('dMMMM');
-        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, false === $pattern ? 'd MMMM' : $pattern);
+        $pattern = false === $pattern ? 'd MMMM' : $pattern;
+        if ('fr' === Locale::getPrimaryLanguage($dates) && '1' === $at->setTimezone(new DateTimeZone($timezone))->format('j')) {
+            $pattern = Regex\replace($pattern, '/(?<![A-Za-z\'])d(?![A-Za-z])/', "'1er'");
+        }
+
+        $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $timezone, null, $pattern);
 
         return $formatter?->format($at) ?: $at->format('Y-m-d');
     }

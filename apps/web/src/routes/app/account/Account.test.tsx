@@ -3,12 +3,21 @@ import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { api } from '../../../api.ts';
 import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { atPhoneWidth } from '../../../test-widths.ts';
 import { tokens } from '../../../tokens.ts';
 import { routes } from '../../index.tsx';
+
+// The cities a city line names are asked for by language on signing in; this card asks for its own list.
+beforeEach(() => {
+  const listed = Object.getPrototypeOf(api).timezones as typeof api.timezones;
+  vi.spyOn(api, 'timezones').mockImplementation(async (language) =>
+    language == null ? listed.call(api) : [],
+  );
+});
 
 const MEMBERSHIP = membership({ id: 'acc_1', name: 'Ire Events' });
 

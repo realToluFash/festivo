@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -15,8 +15,9 @@ async function billing(query: string, title = 'Plan and billing') {
   await screen.findByRole('heading', { level: 1, name: title }, FIRST_LOAD);
 }
 
-function card(name: string): HTMLElement {
-  return screen.getByRole('heading', { level: 2, name }).closest('section') as HTMLElement;
+/** Your plan on sc-3934's card, which names it in a label rather than a heading. */
+function yourPlan(): HTMLElement {
+  return screen.getByText('Your plan', { selector: '.pb-label' }).closest('section') as HTMLElement;
 }
 
 function box(plan: string): HTMLElement {
@@ -31,7 +32,9 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Change plan' }));
 
     const dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
-    expect(within(dialog).getByText('From $249 a month')).toBeDefined();
+    expect(within(dialog).getByText('From $249 plus sales tax a month')).toBeDefined();
+    expect(within(dialog).getByText('$0 a month')).toBeDefined();
+    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
     expect(within(dialog).queryByRole('button', { name: 'Upgrade' })).toBeNull();
     expect(
       within(box('Enterprise')).getByText(
@@ -40,6 +43,42 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     ).toBeDefined();
     expect(
       within(box('Free')).getByText('Nothing. This is the plan Ire Events is on.'),
+    ).toBeDefined();
+  });
+
+  it('names the tax under the table only where the prices include it (sc-3940, 2 Dec)', async () => {
+    await billing('?state=compare&currency=GBP');
+    let dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(dialog).getByText('From £238.80 a month')).toBeDefined();
+    expect(within(dialog).getByText('£0 a month')).toBeDefined();
+    expect(within(dialog).getByText('Prices include VAT.')).toBeDefined();
+    expect(within(dialog).queryByText(/business buyers/u)).toBeNull();
+    cleanup();
+
+    await billing('?state=compare&currency=GBP&taxid=1');
+    dialog = await screen.findByRole('dialog', { name: 'Compare plans' });
+    expect(within(dialog).getByText('From £199 plus VAT a month')).toBeDefined();
+    expect(within(dialog).getByText('£0 a month')).toBeDefined();
+    expect(within(dialog).queryByText(/^Prices /u)).toBeNull();
+  });
+
+  it('asks the same buyer the same prices the table showed (sc-3940, 2 Dec)', async () => {
+    await billing('?state=self_serve&currency=GBP');
+    fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
+    let ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
+    await waitFor(() => expect(within(ask).getByText('£238.80')).toBeDefined());
+    cleanup();
+
+    await billing('?state=self_serve&currency=GBP&taxid=1');
+    fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
+    ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
+    await waitFor(() => expect(within(ask).getByText('£199 plus VAT')).toBeDefined());
+    cleanup();
+
+    await billing('?state=yearly_ask&currency=GBP');
+    ask = await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
+    expect(
+      within(ask).getByText(/^£2,388 a year, billed from today: £[\d,.]+ due today/u),
     ).toBeDefined();
   });
 
@@ -96,14 +135,14 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(within(box('Enterprise')).getByRole('button', { name: 'Upgrade' }));
 
     const ask = await screen.findByRole('alertdialog', { name: 'Upgrade to Enterprise?' });
-    await waitFor(() => expect(within(ask).getByText('$249')).toBeDefined());
+    await waitFor(() => expect(within(ask).getByText('$249 plus sales tax')).toBeDefined());
     fireEvent.click(within(ask).getByRole('button', { name: 'Continue to payment' }));
 
     const hosted = await screen.findByRole('dialog', {
       name: 'Paddle’s hosted checkout, not ours',
     });
     fireEvent.click(within(hosted).getByRole('button', { name: 'Pay' }));
-    expect(within(card('Your plan')).getByText('Confirming your payment…')).toBeDefined();
+    expect(within(yourPlan()).getByText('Confirming your payment…')).toBeDefined();
   });
 
   it('asks a downgrade once, with what changes and the day it takes effect', async () => {
@@ -119,7 +158,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     expect(within(ask).getByText(/^3 of your events have more than 100 people/u)).toBeDefined();
     fireEvent.click(within(ask).getByRole('button', { name: 'Downgrade' }));
 
-    const plan = card('Your plan');
+    const plan = yourPlan();
     expect(within(plan).getByText('Moving to Free on Wednesday, Dec 2.')).toBeDefined();
     fireEvent.click(within(plan).getByRole('button', { name: 'Keep Enterprise' }));
     expect(within(plan).queryByText('Moving to Free on Wednesday, Dec 2.')).toBeNull();
@@ -133,7 +172,7 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     fireEvent.click(within(ask).getByRole('button', { name: 'Cancel plan' }));
     fireEvent.click(screen.getByRole('button', { name: /2026 comes$/u }));
 
-    const plan = card('Your plan');
+    const plan = yourPlan();
     expect(within(plan).getByText('Free')).toBeDefined();
     expect(within(plan).getByText(/^Nothing was deleted\./u)).toBeDefined();
   });
@@ -141,10 +180,14 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
   it('switches to yearly from today', async () => {
     await billing('?state=yearly_ask');
     const ask = await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
-    expect(within(ask).getByText(/\$2,456\.80 due today/u)).toBeDefined();
+    expect(
+      within(ask).getByText(
+        /^\$2,490 plus sales tax a year, .*\$2,456\.80 plus sales tax due today/u,
+      ),
+    ).toBeDefined();
     fireEvent.click(within(ask).getByRole('button', { name: 'Switch to yearly' }));
 
-    const plan = card('Your plan');
+    const plan = yourPlan();
     expect(within(plan).getByText('Confirming your payment…')).toBeDefined();
     expect(within(plan).queryByRole('button', { name: 'Cancel plan…' })).toBeNull();
     fireEvent.click(within(plan).getByRole('button', { name: 'Webhook: the year is paid' }));
@@ -162,6 +205,33 @@ describe('Plan and billing › Compare plans (sc-3935)', () => {
     expect(
       await screen.findByRole('dialog', { name: 'Paddle’s hosted page, not ours' }),
     ).toBeDefined();
-    expect(within(card('Your plan')).getByText(/^\$249 a month, renews /u)).toBeDefined();
+    expect(within(yourPlan()).getByText(/^\$249 a month, renews /u)).toBeDefined();
+  });
+
+  it('draws every state on sc-3934’s Plan and billing, Your plan as its card (qa2, #122771)', async () => {
+    for (const state of [
+      'confirming_plan',
+      'plan_slow',
+      'scheduled',
+      'downgraded',
+      'on_enterprise',
+    ]) {
+      await billing(`?state=${state}`);
+      expect(yourPlan().classList.contains('desk-summary')).toBe(true);
+      expect(screen.queryByRole('heading', { level: 2, name: 'Your plan' })).toBeNull();
+      expect(screen.getByRole('heading', { level: 2, name: 'Usage this period' })).toBeDefined();
+      cleanup();
+    }
+  });
+
+  it('marks the refused charge so its two actions stack at 320, Update payment method on top', async () => {
+    await billing('?state=yearly_refused');
+    await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
+    expect(document.querySelector('.cp-plan.is-refused')).not.toBeNull();
+    cleanup();
+
+    await billing('?state=yearly_ask');
+    await screen.findByRole('alertdialog', { name: 'Switch to yearly?' });
+    expect(document.querySelector('.cp-plan.is-refused')).toBeNull();
   });
 });

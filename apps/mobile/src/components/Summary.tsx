@@ -82,6 +82,7 @@ export {
   AskLayer,
   type AskProps,
   FilterMenu,
+  FocusedBodyScroll,
   FocusedScreen,
   type FocusVerb,
   type Layer,

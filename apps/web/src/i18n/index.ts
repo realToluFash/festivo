@@ -82,8 +82,19 @@ export function dateLocale(): string {
   return formattingLocale(currentLocale(), navigator.language);
 }
 
+type Preparing = (language: string) => Promise<void> | undefined;
+
+let prepare: Preparing = () => undefined;
+
+/** What has to be there before a language is shown: the zone cities a line names in it (sc-120018); undefined when it already is. */
+export function prepareLanguagesWith(preparing: Preparing): void {
+  prepare = preparing;
+}
+
 /** Null clears the override and goes back to what the browser says. */
 export async function setLanguage(locale: string | null): Promise<void> {
+  const preparing = prepare(narrowLocale(locale ?? navigator.language));
+  if (preparing != null) await preparing;
   if (locale == null) {
     localStorage.removeItem(LANGUAGE_KEY);
     await i18next.changeLanguage(undefined);
@@ -97,6 +108,8 @@ export async function setLanguage(locale: string | null): Promise<void> {
 
 /** Shows a language without keeping it on this device; null goes back to the device's own (sc-3790). */
 export async function showLanguage(locale: string | null): Promise<void> {
+  const preparing = prepare(narrowLocale(locale ?? storedLanguage() ?? navigator.language));
+  if (preparing != null) await preparing;
   await i18next.changeLanguage(locale ?? storedLanguage() ?? undefined);
 
   applyDirection(currentLocale());

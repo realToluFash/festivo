@@ -2,6 +2,7 @@ import {
   ApiError,
   type DeliveryState,
   type GuestCondition,
+  type GuestMessageChannel,
   type GuestMessageCheck,
   type GuestMessageDelivery,
   type GuestMessageInput,
@@ -13,13 +14,17 @@ import {
 import {
   DELIVERY_STATE_KEY,
   bounceKey,
+  listFormat,
+  numberFormat,
   messageSegments,
   neverReached,
   notSentKey,
   overLimits,
   shortTitle,
-  smsFailureKey,
+  smsFailed,
+  smsFailureLine,
   byGuest,
+  untoldKeys,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -53,14 +58,19 @@ export function inputOf({ to, subject, message }: Written): GuestMessageInput {
   };
 }
 
-/** The same key while what would be sent is the same, so a Send repeated after a lost answer is one send; changed words are a new one. */
+/** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */
 export interface SendKey {
   of: string;
   key: string;
 }
 
-export function sendKey(was: SendKey | null, written: Written, mint: () => string): SendKey {
-  const of = JSON.stringify(inputOf(written));
+export function sendKey(
+  was: SendKey | null,
+  written: Written,
+  mint: () => string,
+  at: string | null = null,
+): SendKey {
+  const of = JSON.stringify({ ...inputOf(written), at });
 
   return was?.of === of ? was : { of, key: mint() };
 }
@@ -168,6 +178,47 @@ export function toWords(
   return t('eventMessages.toAudience', { audience });
 }
 
+const CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  email: 'eventMessages.email',
+  sms: 'eventMessages.sms',
+  whatsapp: 'eventMessages.whatsApp',
+};
+
+const HEAD_CHANNEL_WORD: Record<GuestMessageChannel, string> = {
+  ...CHANNEL_WORD,
+  email: 'eventMessages.headEmail',
+};
+
+const ENDED_WORD: Partial<Record<GuestMessageSummary['state'], string>> = {
+  scheduled: 'eventMessages.scheduled',
+  cancelled: 'eventMessages.cancelledTag',
+  too_late: 'eventMessages.notSentTooLate',
+};
+
+/** "To all guests · 96 · on their page · told by Email", the line under an opened message's title; one that never went says only where it stands (sc-117928). */
+export function headLine(
+  t: TFunction,
+  message: Pick<GuestMessageSummary, 'audience' | 'conditions' | 'state' | 'people' | 'channels'>,
+  locale: string,
+): string {
+  const to = toWords(t, message);
+  const ended = ENDED_WORD[message.state];
+
+  if (ended != null) return `${to} · ${t(ended)}`;
+  if (message.people == null) return to;
+
+  const page =
+    message.channels.length === 0
+      ? t('eventMessages.headOnTheirPage')
+      : t('eventMessages.headToldBy', {
+          channels: listFormat(locale, { type: 'conjunction' }).format(
+            message.channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+          ),
+        });
+
+  return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
+}
+
 export function rowLine(t: TFunction, row: GuestMessageRow): string {
   const counts = { count: row.reached, total: row.deliveries };
 
@@ -221,25 +272,12 @@ export function smsFailureWords(
   reason: NotSentReason | null,
   code: string | null,
 ): string {
-  if (code == null) return t('eventMessages.smsNoReasonGiven');
+  const line = smsFailureLine(reason, code);
 
-  return t(`eventMessages.${smsFailureKey(reason) ?? 'smsNoReasonGivenCode'}`, { code });
+  return t(`eventMessages.${line.key}`, { code: line.code });
 }
 
-/** On a text, Not sent is only Soirely's choice not to send; any other unsent text was tried and failed (sc-105367, after sc-3946). */
-function smsFailed(delivery: GuestMessageDelivery): boolean {
-  if (delivery.channel !== 'sms') return false;
-  if (delivery.state === 'bounced') return true;
-
-  return (
-    delivery.state === 'not_sent' &&
-    delivery.reason !== 'opted_out' &&
-    delivery.reason !== 'no_address' &&
-    delivery.reason !== 'too_late'
-  );
-}
-
-/** A text to a guest with no number was never tried, so it has no state, only the number it lacks (sc-105367). */
+/** A text to a guest with no number was never tried, so it has no state and no time, only the number it lacks beside its channel (sc-105367). */
 function noPhone(delivery: GuestMessageDelivery): boolean {
   return (
     delivery.channel === 'sms' && delivery.state === 'not_sent' && delivery.reason === 'no_address'
@@ -251,7 +289,6 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
-  if (noPhone(delivery)) return t('eventMessages.noPhone');
   if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
@@ -283,6 +320,7 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
       ? reasonWords(t, delivery.reason)
       : providerWords(t, delivery.state, delivery.code);
   }
+  if (noPhone(delivery)) return t('eventMessages.noPhone');
   if (smsFailed(delivery)) return smsFailureWords(t, delivery.reason, delivery.code);
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out')
     return t('eventMessages.stoppedTexts');
@@ -307,7 +345,7 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null ? null : when(delivery.at),
+    delivery.at == null || noPhone(delivery) ? null : when(delivery.at),
     addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
 }
@@ -337,12 +375,13 @@ export function reachPeople(
     guestId: told[0]?.guestId ?? '',
     name: told[0]?.name ?? '',
     lines: told.map((delivery) => {
+      const channel = t(`eventMessages.${delivery.channel}`);
       const state = stateWords(t, delivery);
 
       return {
         channel: delivery.channel,
         mark: markOf(delivery),
-        word: named ? `${t(`eventMessages.${delivery.channel}`)} · ${state}` : state,
+        word: noPhone(delivery) ? channel : named ? `${channel} · ${state}` : state,
         details: deliveryLines(t, delivery, when),
       };
     }),
@@ -350,5 +389,7 @@ export function reachPeople(
 }
 
 export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
-  return check.cantBeTold.map((one) => `${one.name} · ${reasonWords(t, one.reason)}`);
+  return check.cantBeTold.map((one) =>
+    [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
+  );
 }

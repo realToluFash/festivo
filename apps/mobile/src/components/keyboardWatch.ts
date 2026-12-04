@@ -1,6 +1,7 @@
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import {
   codegenNativeCommands,
+  Dimensions,
   type HostInstance,
   Keyboard,
   type KeyboardEvent,
@@ -9,9 +10,11 @@ import {
 } from 'react-native';
 
 import {
+  endRaiseWatch,
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
+  keysOnScreen,
   keysOver,
   SETTLED_MS,
 } from '../kit/keyboard.ts';
@@ -142,6 +145,33 @@ export function useKeysUp(): boolean {
   return up;
 }
 
+function onScreen(frame: { screenY: number; height: number } | null | undefined): boolean {
+  return frame != null && keysOnScreen(frame, Dimensions.get('screen').height);
+}
+
+/** `useKeysUp`, false while the keys are only a bar: iOS 26 floats one with Go over a hardware keyboard and reports it as keys showing, and the iPad's hide key shrinks its keys to one, which says so only as a frame change (sc-121298, sc-67886). */
+export function useOnScreenKeysUp(): boolean {
+  const [up, setUp] = useState(() => Keyboard.isVisible() && onScreen(Keyboard.metrics()));
+
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const keysAt = (event: KeyboardEvent) => setUp(onScreen(event.endCoordinates));
+    const shown = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', keysAt);
+    const moved = ios ? Keyboard.addListener('keyboardWillChangeFrame', keysAt) : null;
+    const hidden = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setUp(false),
+    );
+
+    return () => {
+      shown.remove();
+      moved?.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  return up;
+}
+
 export interface SettledLift {
   lift(): void;
   cancel(): void;
@@ -174,9 +204,71 @@ export function raiseKeysOn(field: HostInstance): void {
   textInput.focus(field);
 }
 
+/** Makes the field under an ask take no focus or typing, then lets go of its focus once that has landed: out of touch mode, as with TalkBack on, Android hands a field that lets go straight back, and anything restarting input on the window then raises its keys over the ask (sc-117893). The blur waits as a command can reach the field before the prop. Returns what makes it editable again. */
+export function inertUnderAsk(field: HostInstance): () => void {
+  field.setNativeProps({ editable: false });
+  const letGo = setTimeout(() => textInput.blur(field), INERT_LANDED_MS);
+
+  return () => {
+    clearTimeout(letGo);
+    field.setNativeProps({ editable: true });
+  };
+}
+
+const INERT_LANDED_MS = 100;
+
+/** `inertUnderAsk` for a field let go of for good, as under a menu that has closed: it is blurred once `editable` has landed, and made editable again only once that blur has landed and `gone` has been called, so a call before the blur neither skips it nor leaves the field a focus to take back (sc-104924). */
+export function letGoInert(field: HostInstance): () => void {
+  const connected = () => (field as unknown as { isConnected: boolean }).isConnected;
+  let blurred = false;
+  let away = false;
+  const editableAgain = () => {
+    if (blurred && away && connected()) field.setNativeProps({ editable: true });
+  };
+  field.setNativeProps({ editable: false });
+  setTimeout(() => {
+    if (connected()) blurNatively(field);
+    setTimeout(() => {
+      blurred = true;
+      editableAgain();
+    }, INERT_LANDED_MS);
+  }, INERT_LANDED_MS);
+
+  return () => {
+    away = true;
+    editableAgain();
+  };
+}
+
+/** Gives a field input focus with the keys left down, as Keep editing does for a field whose keys were put away before the ask (sc-123319). It waits for `editable` to land first, as a disabled field takes no focus, and takes the focus command's keys away only for that command. */
+export function focusKeysDown(field: HostInstance): void {
+  const connected = () => (field as unknown as { isConnected: boolean }).isConnected;
+  field.setNativeProps({ showSoftInputOnFocus: false });
+  setTimeout(() => {
+    if (!connected()) return;
+    textInput.focus(field);
+    setTimeout(() => {
+      if (connected()) field.setNativeProps({ showSoftInputOnFocus: true });
+    }, INERT_LANDED_MS);
+  }, INERT_LANDED_MS);
+}
+
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */
 export function blurNatively(field: HostInstance): void {
+  endRaiseWatch();
   textInput.blur(field);
+}
+
+/** Keyboard.dismiss() for the app's own use: it also ends the raises that follow Keep editing, which would bring the keys back (sc-108268). */
+export function putKeysAway(): void {
+  endRaiseWatch();
+  Keyboard.dismiss();
+}
+
+/** A field's blur() for the app's own use, ended for as `putKeysAway`. */
+export function blurOnPurpose(field: { blur(): void } | null | undefined): void {
+  endRaiseWatch();
+  field?.blur();
 }
 
 /** Puts the keys down and calls `then` once they are and the scroll they move has landed after `settledMs`, as `keysDownThen`. With `field`, the one that raised them, they go down without moving input focus: once the field has given focus up, its blur only hides the keys, where Keyboard.dismiss no longer counts it as focused (sc-18587). Returns what cancels the call still to come. */
@@ -185,6 +277,8 @@ export function putKeysDownThen(
   settledMs: number,
   field?: HostInstance | null,
 ): () => void {
+  endRaiseWatch();
+
   return keysDownThen(
     {
       up: () => Keyboard.isVisible(),

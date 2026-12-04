@@ -1,3 +1,5 @@
+import type { GuestInvitationMethod } from './guests.ts';
+
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
 export type GuestMessageAudience = 'all' | 'chosen' | 'conditions';
 
@@ -80,7 +82,27 @@ export interface GuestMessageSummary {
   sending: boolean;
   /** The conversation's first message, on a follow-up; null on the first itself. */
   follows: string | null;
+  /** Where it stands (sc-3963): in its ten seconds, Scheduled for Later, or ended without going. */
+  state: GuestMessageState;
+  goes: 'now' | 'countdown' | 'later';
+  goesAt: string | null;
+  sendsAt: string | null;
+  wentAt: string | null;
+  /** How many guests it is on the page of: its check's count in its ten seconds, who matches now while Scheduled, the guests it went to once it has gone, null when it never went; null on a list's row, where nothing shows it (sc-117928, sc-3963). */
+  people: number | null;
+  paused: boolean;
+  /** How long after its time a Later message waits for its event before it is Not sent: too late. */
+  tooLateAfterHours: number;
+  cancelledBy: string | null;
+  reason: 'event_finished' | null;
+  endedAt: string | null;
+  version: number;
+  /** Soirely's invitation, whose conversation is named Invitation (sc-3971), or the hosts' own message. */
+  kind: GuestMessageKind;
 }
+
+export type GuestMessageState =
+  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
 
 export interface GuestMessageRow extends GuestMessageSummary {
   /** The guests it went to, each once however many ways. */
@@ -95,6 +117,8 @@ export interface GuestMessageDelivery {
   reason: NotSentReason | null;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). */
   held?: 'credits' | null;
+  /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */
+  waitsForMorning?: boolean;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
   at: string | null;
@@ -104,6 +128,8 @@ export interface GuestMessageDelivery {
 
 export interface GuestMessageDetails extends GuestMessageSummary {
   message: string;
+  /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
+  guestIds: string[];
   deliveries: GuestMessageDelivery[];
 }
 
@@ -114,7 +140,8 @@ export type GuestMessageChannel = 'email' | 'sms' | 'whatsapp';
 export interface AutomaticSendRow {
   id: string;
   name: 'reminders';
-  channels: string[];
+  /** The channels it went by, email first (sc-112821). */
+  channels: GuestMessageChannel[];
   sentAt: string;
   reached: number;
   /** Everyone in its audience, the guests it could not reach included. */
@@ -141,6 +168,8 @@ export interface GuestMessageCheck {
     name: string;
     reason: NotSentReason;
     reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+    /** SMS is not ticked and a text would have reached them (sc-3954). */
+    smsOff: boolean;
   }[];
   /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
   toldByTexts: number;
@@ -158,7 +187,23 @@ export interface GuestMessageCheck {
   /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
   peopleWaiting: number;
   credits: { used: number; after: number } | null;
+  /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
+  alreadyInvited?: AlreadyInvited[];
+  /** Whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody. */
+  alreadyInvitedChoice?: boolean;
 }
+
+/** One guest of an invitation's audience who already has theirs: `how` is how they were marked invited, or `reply` when they answered first; `at` in the event's time zone. */
+export interface AlreadyInvited {
+  guestId: string;
+  name: string;
+  how: GuestInvitationMethod | null;
+  by: string | null;
+  at: string | null;
+}
+
+/** What a guest message is: the hosts' own words, or Soirely's invitation with the hosts' optional note (sc-3971). */
+export type GuestMessageKind = 'message' | 'invitation';
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
 export interface PickableGuest {
@@ -183,7 +228,7 @@ export interface GuestMessagePreview {
     languageFrom: LanguageFrom;
   };
   notices: (
-    | { channel: 'email'; subject: string; text: string }
+    | { channel: 'email'; subject: string; text: string; from?: string }
     | {
         channel: 'sms';
         subject: null;
@@ -204,14 +249,32 @@ export interface GuestMessageInput {
   subject?: string | null;
   message: string;
   follows?: string | null;
+  /** Left out, it goes at once; `countdown` waits ten seconds, `later` until `at` (sc-3963). */
+  goes?: 'now' | 'countdown' | 'later';
+  at?: string | null;
   /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
   channels?: GuestMessageChannel[];
+  /** Send without (sc-114844): ticked paid channels left out, whose people are told on no other instead. */
+  without?: GuestMessageChannel[];
+  /** An invitation goes by email and SMS only, never later, with `note` in place of `message` (sc-3971). */
+  kind?: GuestMessageKind;
+  /** An invitation that goes to the guests already invited too: Send again, not Leave them out. */
+  again?: boolean;
+  note?: string | null;
 }
 
 export interface GuestMessageSent {
   id: string;
+  goesAt: string | null;
   queued: { email?: number; sms?: number; whatsapp?: number };
   notSent: { email?: number; sms?: number; whatsapp?: number };
+}
+
+/** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */
+export interface GuestMessageEdit {
+  subject: string | null;
+  message: string;
+  at?: string | null;
 }
 
 /** What a message is called where it has no Subject: its first line. */

@@ -23,10 +23,11 @@ services:
       # The database name is named explicitly: pg_isready succeeds against the
       # cluster before the database itself is created on first boot.
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-soirely} -d ${POSTGRES_DB:-soirely}']
-      interval: 5s
+      interval: 1h
       timeout: 3s
-      retries: 10
-      start_period: 10s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   redis:
@@ -38,9 +39,11 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
+      interval: 1h
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   mercure:
@@ -68,10 +71,11 @@ services:
       - mercure-config:/config
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost/healthz']
-      interval: 5s
+      interval: 1h
       timeout: 3s
-      retries: 10
-      start_period: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   api:
@@ -85,6 +89,7 @@ services:
       EVENT_STATES_FILE: /event-states.json
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
+      GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
       ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
       ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
@@ -113,11 +118,16 @@ services:
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-development-token}
       WHATSAPP_CODE_TEMPLATE: ${WHATSAPP_CODE_TEMPLATE:-soirely_code}
       WHATSAPP_NOTICE_TEMPLATE: ${WHATSAPP_NOTICE_TEMPLATE:-soirely_host_message}
+      WHATSAPP_CUE_TEMPLATE: ${WHATSAPP_CUE_TEMPLATE:-soirely_cue_soon}
+      WHATSAPP_CUE_PLACE_TEMPLATE: ${WHATSAPP_CUE_PLACE_TEMPLATE:-soirely_cue_soon_place}
       WHATSAPP_NOTICE_CATEGORY: ${WHATSAPP_NOTICE_CATEGORY:-utility}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-development-verify-token}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-development-app-secret}
       EXPO_PUSH_API_BASE: ${EXPO_PUSH_API_BASE:-http://smocker:8080/expo}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      PADDLE_API_BASE: ${PADDLE_API_BASE:-http://smocker:8080/paddle}
+      PADDLE_API_KEY: ${PADDLE_API_KEY:-development-key}
+      PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-test-paddle-webhook-secret}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:support@soirely.com}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-BBpYfItL5wn_y4dZQoAxhKNxQup_zKeE5dUv3zoDguW0AC4cono-vAc8oqOMJfhYH2f7FUUznnupcaK4l_yyV_g}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-sbAmiJbBNzz1IjLSMxtnbf8NDlZPnh4ew19FjP4XbZA}
@@ -183,6 +193,8 @@ services:
       - ./quiet-hours.json:/quiet-hours.json:ro
       # Which language a guest reads in, whose cases the clients test against too (sc-3790).
       - ./guest-language.json:/guest-language.json:ro
+      # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
+      - ./guest-import-rows.json:/guest-import-rows.json:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:
@@ -207,7 +219,7 @@ services:
       - >-
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -220,10 +232,11 @@ services:
         - CMD-SHELL
         - >-
           test $$(( $$(date +%s) - $$(stat -c %Y /app/var/notifications-worker.heartbeat) )) -lt 30
-      interval: 10s
+      interval: 1h
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 5m
+      start_interval: 2s
     stop_grace_period: 10s
     restart: unless-stopped
 
@@ -237,7 +250,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:service:heartbeat --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -253,10 +266,11 @@ services:
           'CMD-SHELL',
           "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
         ]
-      interval: 10s
+      interval: 1h
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 5m
+      start_interval: 2s
     stop_grace_period: 10s
     restart: unless-stopped
 
@@ -273,10 +287,11 @@ services:
         - python
         - -c
         - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
-      interval: 10s
+      interval: 1h
       timeout: 3s
-      retries: 5
-      start_period: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   # S3, locally.
@@ -307,10 +322,11 @@ services:
         - >-
           curl -sf http://localhost:4566/_localstack/health | grep -qE
           '"s3": ?"(available|running)"'
-      interval: 5s
+      interval: 1h
       timeout: 5s
-      retries: 20
-      start_period: 15s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   # Creates the buckets and exits. Re-run after changing them:
@@ -399,6 +415,8 @@ services:
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       # The API's SUPPORT_EMAIL, so a page that asks the API nothing names the same address.
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
+      # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
+      SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
     ports:
       - '${WEB_PORT:-5173}:80'
     healthcheck:
@@ -410,10 +428,11 @@ services:
       # listens on IPv4 only, and the check failed forever against a container
       # serving perfectly well.
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/config.json | grep -q apiBaseUrl']
-      interval: 10s
+      interval: 1h
       timeout: 3s
-      retries: 5
-      start_period: 5s
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   # ── Local provider sinks ────────────────────────────────────────────────────
@@ -431,9 +450,11 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8025/readyz']
-      interval: 5s
+      interval: 1h
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   smocker:
@@ -443,9 +464,11 @@ services:
       - '${SMOCKER_UI_PORT:-8088}:8081'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8081/version']
-      interval: 5s
+      interval: 1h
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 5m
+      start_interval: 2s
     restart: unless-stopped
 
   # Loads the provider mock definitions, then exits. `docker compose up smocker-init`
@@ -490,10 +513,10 @@ services:
           '-Xmx64m',
           '/config/Healthcheck.java',
         ]
-      interval: 60s
+      interval: 1h
       timeout: 30s
       retries: 3
-      start_period: 60s
+      start_period: 5m
       start_interval: 2s
     restart: unless-stopped
 

@@ -22,6 +22,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { ConfirmItsYou } from '../../../components/ConfirmItsYou.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import {
   Ask,
@@ -71,6 +72,7 @@ export function InviteDialog({
   const [fromTrip, setFromTrip] = useState(() => signInOnReturn(returned));
   const [asking, setAsking] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const readOnly = useReadOnlyRefusal('invite', () => field.current?.focus());
   const role = roles.find((one) => one.id === picked);
   const toOwner = role?.seededAs === 'owner';
   const changed = email !== start.email || picked !== (first?.id ?? '');
@@ -117,6 +119,7 @@ export function InviteDialog({
         dropProof();
         return confirmFirst();
       }
+      if (readOnly.refuse(error)) return;
       const limit = limitRefusalOf(error, 'seatInvite', t, dateLocale());
       if (limit != null) return setLimited(limit);
       if (
@@ -235,6 +238,7 @@ export function InviteDialog({
           onWay={onClose}
         />
       )}
+      {readOnly.dialog}
     </>
   );
 }

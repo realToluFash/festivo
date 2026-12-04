@@ -92,6 +92,7 @@ import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../t
 import { GlassMark } from '../../../components/EventCard.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import {
@@ -112,7 +113,7 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
-import { writingToNotReplied } from './messagesArea.ts';
+import { sendingInvitations, writingToNotReplied } from './messagesArea.ts';
 import { ExportDialog } from './GuestExport.tsx';
 import { GroupChips, GroupField, GroupTag, GroupsColumn } from './GuestGroups.tsx';
 import {
@@ -1172,6 +1173,15 @@ export function GuestsArea({
   }
 
   const card = shows === 'loaded' && counts != null ? cover(counts) : null;
+  const sendsMessages = canOn(event, 'messages.manage');
+  // A companion is never Not yet invited on their own: their invitation is the main guest's.
+  const sendsInvitations =
+    sendsMessages && invites && guests.some((guest) => shownReply(guest) === 'notYetInvited');
+
+  function sendInvitations(guestId: string | null): void {
+    const send = sendingInvitations(event.id, guestId);
+    void navigate(send.to, { state: send.state });
+  }
   const said = (
     <div className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
       {assigned != null && (
@@ -1251,6 +1261,25 @@ export function GuestsArea({
               >
                 {t('guestExport.export')}
               </button>
+            )}
+            {shows === 'loaded' && sendsInvitations && (
+              <button
+                type="button"
+                className="gs-pill is-secondary"
+                data-focus="send-invitations"
+                onClick={() => sendInvitations(null)}
+              >
+                {t('guestList.sendInvitations')}
+              </button>
+            )}
+            {manages && card != null && card.step !== 'add' && (
+              <Link
+                className="gs-pill is-secondary"
+                data-focus="import"
+                to={`/app/events/${encodeURIComponent(event.id)}/guests/import`}
+              >
+                {t('guestImport.import')}
+              </Link>
             )}
             {manages && card != null && card.step !== 'add' && (
               <button type="button" className="ev-new" data-focus="add" onClick={startAdd}>
@@ -1557,6 +1586,7 @@ export function GuestsArea({
                                   });
                                 }
                           }
+                          onSendInvitation={sendsMessages ? () => sendInvitations(open) : null}
                           onCopy={() => api.guestLink(event.id, open).catch(phaseRefused)}
                           onLink={() => api.guestLink(event.id, open)}
                           onMark={(how) => api.markInvited(event.id, open, how).catch(phaseRefused)}
@@ -2242,6 +2272,7 @@ function AddForm({
   const [duplicate, setDuplicate] = useState(false);
   const [failed, setFailed] = useState(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const readOnly = useReadOnlyRefusal('guestNotLive', () => focus('fullName'));
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState<GroupChoice | undefined>(undefined);
@@ -2342,6 +2373,8 @@ function AddForm({
       setDuplicate(false);
       focus('fullName');
     } catch (error) {
+      if (readOnly.refuse(error)) return;
+
       const limit = limitRefusalOf(error, 'guestAdded', t, dateLocale());
 
       if (limit != null) {
@@ -2523,12 +2556,14 @@ function AddForm({
         <LimitRefusalDialog
           refusal={limited}
           guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
           onBack={() => {
             setLimited(null);
             focus('fullName');
           }}
         />
       )}
+      {readOnly.dialog}
     </div>
   );
 }

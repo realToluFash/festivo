@@ -363,7 +363,7 @@ abstract class ServiceTestCase extends ApiTestCase
             return ['plates' => [] !== $onTray ? $onTray : $this->stagesOf([$subject])];
         }
 
-        $matches = Regex\first_match($path, '#/trays/([^/]+)/(check|take-to-table|all-served)$#');
+        $matches = Regex\first_match($path, '#/trays/([^/]+)/(check|take-to-table|all-served|pause)$#');
 
         if (null !== $matches) {
             return ['plates' => $this->stagesOnTray($matches[1])];

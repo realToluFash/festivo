@@ -58,6 +58,7 @@ import {
 } from './scheduleArea.ts';
 import { NightSwitch } from './NightSwitch.tsx';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
+import { CueLinks } from './CueLinks.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import { useDeskTop } from '../../../deskTop.ts';
 import '../../../components/SettingsParts.css';
@@ -243,6 +244,7 @@ function ScheduleView({
   const [unrestored, setUnrestored] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [screens, setScreens] = useState(false);
+  const [cues, setCues] = useState(false);
   const [courses, setCourses] = useState<readonly MenuCourse[] | null>(null);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
@@ -528,6 +530,17 @@ function ScheduleView({
               {t('showOnScreen.open')}
             </button>
           )}
+          {manage && items.some((one) => (one.ownerName ?? '').trim() !== '') && (
+            <button
+              id="ro-cues"
+              type="button"
+              className="gs-pill is-secondary ro-run"
+              onClick={() => setCues(true)}
+            >
+              <Glyph name="link" size={17} weight={2.2} />
+              {t('cueLinks.open')}
+            </button>
+          )}
           {manage && (
             <button
               id="ro-add"
@@ -730,6 +743,15 @@ function ScheduleView({
           onClose={() => {
             setScreens(false);
             focusAfter.current = 'ro-screens';
+          }}
+        />
+      )}
+      {cues && (
+        <CueLinks
+          eventId={event.id}
+          onClose={() => {
+            setCues(false);
+            focusAfter.current = 'ro-cues';
           }}
         />
       )}

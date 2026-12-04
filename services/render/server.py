@@ -22,6 +22,8 @@ class Refused(Exception):
 
 class Refusing(URLFetcher):
     def fetch(self, url, headers=None):
+        if url.startswith("data:image/svg+xml,"):
+            return super().fetch(url, headers)
         raise Refused(url)
 
 

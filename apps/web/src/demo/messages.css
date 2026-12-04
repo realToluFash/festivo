@@ -890,6 +890,23 @@
   color: var(--colorInkSecondary);
 }
 
+.mg-acts a.desk-text {
+  text-decoration: none;
+}
+
+.mg-acts a.desk-text:hover {
+  text-decoration: underline;
+}
+
+.mg-acts .desk-text[data-off] {
+  color: var(--colorInkTertiary);
+  cursor: default;
+}
+
+.mg-acts .desk-text[data-off]:hover {
+  text-decoration: none;
+}
+
 .mg-answer {
   display: flex;
   flex-direction: column;
@@ -2020,6 +2037,24 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceSm);
+}
+
+.mg-told-ask {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  max-width: 520px;
+  margin-top: var(--spaceXs);
+}
+
+.mg .mg-told-ask-question {
+  color: var(--colorInk);
+  font: 600 15px/1.4 var(--fontFamily);
+  overflow-wrap: anywhere;
+}
+
+.mg-told-ask .mg-acts {
+  row-gap: var(--spaceSm);
 }
 
 .mg .mg-try-sms-wait {

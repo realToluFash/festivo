@@ -501,6 +501,15 @@ export const ZOOMS: readonly number[] = [25, 40, 50, 75, 100, 150, 200, 300, 400
 export const SMALLEST_SCALE = 0.25 * AT_100;
 export const LARGEST_SCALE = 4 * AT_100;
 export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+/** sc-115089 */
+export const CHOOSE_BOTTOM = 124;
+/** sc-115089 */
+export const UNDER_CHOOSE = 32;
+
+/** sc-115089 */
+export function fitTop(chooseBottom: number | null): number {
+  return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
+}
 
 export type Point = readonly [number, number];
 
@@ -707,51 +716,75 @@ function axesOf(rot: number): Point[] {
   return [turn([1, 0], rot), turn([0, 1], rot)];
 }
 
-function cornersOf(item: Item): Point[] {
+/** An item with what overlap needs of it worked out once: its extent, and a box's turned corners and axes. */
+type Outline = { item: Item; extent: Point; corners: Point[]; axes: Point[] };
+
+function outlineOf(item: Item): Outline {
   const [ex, ey] = extent(item);
 
-  return (
+  if (isRound(item)) return { item, extent: [ex, ey], corners: [], axes: [] };
+  const corners = (
     [
       [-ex, -ey],
       [ex, -ey],
       [ex, ey],
       [-ex, ey],
     ] as const
-  ).map((corner) => {
+  ).map((corner): Point => {
     const [x, y] = turn(corner, item.rot);
 
-    return [item.x + x, item.y + y] as const;
+    return [item.x + x, item.y + y];
   });
+
+  return { item, extent: [ex, ey], corners, axes: axesOf(item.rot) };
+}
+
+/** The outline of an item drawn at the origin, moved to x and y, as outlineOf would draw it there. */
+function outlineAt(origin: Outline, x: number, y: number): Outline {
+  return {
+    ...origin,
+    item: { ...origin.item, x, y },
+    corners: origin.corners.map(([cx, cy]): Point => [x + cx, y + cy]),
+  };
 }
 
 function project(points: readonly Point[], axis: Point): [number, number] {
-  const values = points.map(([x, y]) => x * axis[0] + y * axis[1]);
+  let low = Infinity;
+  let high = -Infinity;
 
-  return [Math.min(...values), Math.max(...values)];
+  for (const [x, y] of points) {
+    const value = x * axis[0] + y * axis[1];
+
+    if (value < low) low = value;
+    if (value > high) high = value;
+  }
+  return [low, high];
 }
 
 export function overlap(a: Item, b: Item): boolean {
+  return outlinesOverlap(outlineOf(a), outlineOf(b));
+}
+
+function outlinesOverlap(a: Outline, b: Outline): boolean {
   const gap = 1;
 
-  if (isRound(a) && isRound(b)) {
-    return Math.hypot(a.x - b.x, a.y - b.y) < extent(a)[0] + extent(b)[0] - gap;
+  if (a.axes.length === 0 && b.axes.length === 0) {
+    return Math.hypot(a.item.x - b.item.x, a.item.y - b.item.y) < a.extent[0] + b.extent[0] - gap;
   }
-  if (isRound(a) !== isRound(b)) {
-    const circle = isRound(a) ? a : b;
-    const box = isRound(a) ? b : a;
-    const [ex, ey] = extent(box);
-    const [lx, ly] = turn([circle.x - box.x, circle.y - box.y], -box.rot);
+  if (a.axes.length === 0 || b.axes.length === 0) {
+    const circle = a.axes.length === 0 ? a : b;
+    const box = a.axes.length === 0 ? b : a;
+    const [ex, ey] = box.extent;
+    const [lx, ly] = turn([circle.item.x - box.item.x, circle.item.y - box.item.y], -box.item.rot);
     const nx = Math.max(-ex, Math.min(ex, lx));
     const ny = Math.max(-ey, Math.min(ey, ly));
 
-    return Math.hypot(lx - nx, ly - ny) < extent(circle)[0] - gap;
+    return Math.hypot(lx - nx, ly - ny) < circle.extent[0] - gap;
   }
-  const pa = cornersOf(a);
-  const pb = cornersOf(b);
 
-  return [...axesOf(a.rot), ...axesOf(b.rot)].every((axis) => {
-    const [a0, a1] = project(pa, axis);
-    const [b0, b1] = project(pb, axis);
+  return [...a.axes, ...b.axes].every((axis) => {
+    const [a0, a1] = project(a.corners, axis);
+    const [b0, b1] = project(b.corners, axis);
 
     return a1 - gap > b0 && b1 - gap > a0;
   });
@@ -801,6 +834,39 @@ function preferred([dx, dy]: Point): number {
 
 const RING_STEP = 10;
 const CLEAR_REACH = Math.ceil((PLACE_CLEAR + SEAT_NAME_ROOM) / RING_STEP);
+const NEAR_CELL = 100;
+
+/** The boxes that an own box moved to a point could come within clear of, looked up by the point's cell, so a full room is not searched box by box at every point. */
+function nearOf(
+  boxes: readonly Box[],
+  own: Box,
+  clear: number,
+): (x: number, y: number) => number[] {
+  const cells = new Map<number, number[]>();
+  const cell = (v: number) => Math.floor(v / NEAR_CELL);
+  const key = (cx: number, cy: number) => cx * 1_000_000 + cy;
+
+  boxes.forEach((box, i) => {
+    for (
+      let cx = cell(box.x0 - clear - own.x1 - 1);
+      cx <= cell(box.x1 + clear - own.x0 + 1);
+      cx += 1
+    )
+      for (
+        let cy = cell(box.y0 - clear - own.y1 - 1);
+        cy <= cell(box.y1 + clear - own.y0 + 1);
+        cy += 1
+      ) {
+        const near = cells.get(key(cx, cy));
+
+        if (near == null) cells.set(key(cx, cy), [i]);
+        else near.push(i);
+      }
+  });
+
+  return (x, y) => cells.get(key(cell(x), cell(y))) ?? [];
+}
+
 const rings: Point[][] = [];
 
 function ringOf(ring: number): Point[] {
@@ -809,10 +875,12 @@ function ringOf(ring: number): Point[] {
   if (known != null) return known;
   const tries: Point[] = [];
 
-  for (let dx = -ring; dx <= ring; dx += 1)
-    for (let dy = -ring; dy <= ring; dy += 1)
-      if (Math.max(Math.abs(dx), Math.abs(dy)) === ring)
-        tries.push([dx * RING_STEP, dy * RING_STEP]);
+  for (let dx = -ring; dx <= ring; dx += 1) {
+    const edge = Math.abs(dx) === ring;
+
+    for (let dy = -ring; dy <= ring; dy += edge ? 1 : 2 * ring)
+      tries.push([dx * RING_STEP, dy * RING_STEP]);
+  }
   tries.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || preferred(a) - preferred(b));
   rings[ring] = tries;
 
@@ -823,9 +891,18 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   const others = items.filter((other) => other.id !== item.id);
   const spaces = others.map((other) => placingBox(other));
   const bodies = others.map((other) => bounds(other));
+  const outlines = others.map((other) => outlineOf(other));
   const space = placingBox(item, [0, 0]);
   const body = bounds(item, [0, 0]);
-  const last = Math.ceil(Math.max(room.w, room.l) / RING_STEP);
+  const outline = outlineOf({ ...item, x: 0, y: 0 });
+  const crowding = nearOf(spaces, space, PLACE_CLEAR);
+  const touching = nearOf(bodies, body, 0);
+  const reachX = Math.max(room.w + 0.5 - body.x1 - from[0], from[0] + 0.5 + body.x0);
+  const reachY = Math.max(room.l + 0.5 - body.y1 - from[1], from[1] + 0.5 + body.y0);
+  const last = Math.min(
+    Math.ceil(Math.max(room.w, room.l) / RING_STEP),
+    Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
+  );
   let free: Point | null = null;
   let freeRing = 0;
 
@@ -839,11 +916,15 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
       if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
       const mine = shifted(space, x, y);
 
-      if (spaces.every((other) => apart(mine, other, PLACE_CLEAR))) return [x, y];
+      if (crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR))) return [x, y];
       if (free != null) continue;
-      const moved = { ...item, x, y };
+      const moved = outlineAt(outline, x, y);
 
-      if (others.every((other, i) => apart(at, bodies[i]!, 0) || !overlap(moved, other))) {
+      if (
+        touching(x, y).every(
+          (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
+        )
+      ) {
         free = [x, y];
         freeRing = ring;
       }
@@ -874,11 +955,12 @@ export function fitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)));
+  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)), top);
 }
 
 export function clampScale(s: number): number {
@@ -890,15 +972,16 @@ export function planFitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room).s));
+  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
 }
 
-function centred(width: number, height: number, room: Room, s: number) {
+function centred(width: number, height: number, room: Room, s: number, top: number) {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: FIT_PAD.top + (h - room.l * s) / 2 };
+  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: top + (h - room.l * s) / 2 };
 }
 
 /** How far to slide the picture, in screen px, so a focused box (canvas px) shows clear of the floating bars (WCAG 2.2 2.4.11). Each axis is decided on its own: one where the box is larger than the view lines up with its top or left edge, and the bars are cleared along the other (sc-57361). */
@@ -1562,13 +1645,64 @@ const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
 const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
 const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
+const PRINT_PARTS = 'The plan on several pages (sc-124567)';
 
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
+  {
+    key: 'planWide',
+    name: 'A 40 m × 18 m room: the caption under the select bar (sc-115089)',
+    group: 'The plan',
+  },
+  {
+    key: 'planTall',
+    name: 'An 18 m × 24 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planNarrow',
+    name: 'A 10 m × 30 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planLongRoom',
+    name: 'A long room name under the select bar',
+    group: 'The plan',
+  },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
   { key: 'startBlank', name: 'Start the plan, Length blank', group: 'The plan' },
   { key: 'startRange', name: 'Start the plan, out of range', group: 'The plan' },
   { key: 'newPlan', name: 'A new plan, an empty room', group: 'The plan' },
+  {
+    key: 'featuresNoTable',
+    name: 'A stage and a bar, no table yet: the banner at the top (sc-114994)',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableWide',
+    name: 'A 40 m room with a stage, no table yet: the banner clears the caption',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableTall',
+    name: 'An 18 m × 24 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableNarrow',
+    name: 'A 10 m × 30 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLong',
+    name: 'A long room name with a stage, no table yet: the name gives way before the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLongWide',
+    name: 'A long room name, 40 m, with a stage: the caption below the banner, whole',
+    group: 'The plan',
+  },
   { key: 'loading', name: 'Loading', group: 'The plan' },
   { key: 'failed', name: 'Could not load', group: 'The plan' },
   { key: 'readOnly', name: 'Read only, Can view', group: 'The plan' },
@@ -1929,6 +2063,21 @@ export const SEATING_STATES = [
     name: 'A bar whose middle falls under Table 10’s name',
     group: PRINT_FEATURES,
   },
+  {
+    key: 'paperFeaturesHemmed',
+    name: 'A small pillar with names between it and every spot beside it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesEdge',
+    name: 'A pillar whose edge Table 9’s name covers, its only clear spot beyond that name',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCorner',
+    name: 'A pillar whose far corner Table 2’s name clips, named just below it',
+    group: PRINT_FEATURES,
+  },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
   {
     key: 'paperFeaturesWide',
@@ -1970,7 +2119,7 @@ export const SEATING_STATES = [
   },
   {
     key: 'crowdedFeaturesLetter',
-    name: 'The 120 tables with the features on Letter: 21 references on a line',
+    name: 'The 120 tables with the features on Letter: two names above the plan',
     group: PRINT_CROWDED,
   },
   {
@@ -1978,6 +2127,50 @@ export const SEATING_STATES = [
     name: '120 tables of 40 cm, A4: every reference on a line',
     group: PRINT_CROWDED,
   },
+  {
+    key: 'crowdedRefused',
+    name: '200 tables of 40 cm: Print refuses the floor plan (before sc-124567)',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedNamesRefused',
+    name: 'sc-110753’s named grid: Print refuses the floor plan, feature names with no place',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'partsA4',
+    name: '200 tables of 40 cm in 60 × 40 m, A4: the overview and 4 parts',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsSmallRoom',
+    name: '200 tables of 40 cm in 40 × 26 m, A4: 2 upright parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsLetter', name: 'The 200 tables on US Letter', group: PRINT_PARTS },
+  {
+    key: 'partsSpace',
+    name: 'The 200 tables with a wheelchair space at Table 8, in Part A',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsTwo',
+    name: '120 tables in a 60 × 20 m room: 2 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsSix', name: 'Tables set out over the whole hall: 6 parts', group: PRINT_PARTS },
+  {
+    key: 'partsNine',
+    name: 'Tables 1.8 m apart over the whole hall: 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
+  {
+    key: 'partsRefused',
+    name: 'Tables 1.6 m apart: refused even on 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsPreparing', name: 'Print, preparing the floor plan', group: PRINT_PARTS },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },

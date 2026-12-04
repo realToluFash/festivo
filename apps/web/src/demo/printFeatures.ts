@@ -166,7 +166,16 @@ export function grown(box: Box, by: number): Box {
   return { x0: box.x0 - by, y0: box.y0 - by, x1: box.x1 + by, y1: box.y1 + by };
 }
 
-function apart(a: Box, b: Box): number {
+export function between(a: Box, b: Box): Box {
+  const span = (a0: number, a1: number, b0: number, b1: number): [number, number] =>
+    a1 <= b0 ? [a1, b0] : b1 <= a0 ? [b1, a0] : [Math.max(a0, b0), Math.min(a1, b1)];
+  const [x0, x1] = span(a.x0, a.x1, b.x0, b.x1);
+  const [y0, y1] = span(a.y0, a.y1, b.y0, b.y1);
+
+  return { x0, y0, x1, y1 };
+}
+
+export function apart(a: Box, b: Box): number {
   const dx = Math.max(0, a.x0 - b.x1, b.x0 - a.x1);
   const dy = Math.max(0, a.y0 - b.y1, b.y0 - a.y1);
 
@@ -180,6 +189,45 @@ export const PRINTABLE = 12;
 export const CHIP_MOST = 132;
 export const EXIT_MARK = 13;
 const RINGS = [3, 22, 44] as const;
+export const BESIDE_MOST = RINGS[2];
+
+const SLIVER = 1;
+
+/** What of a feature's upright box no name covers, as boxes; a part under 1 pt across is not hatching a reader can see. */
+export function uncovered(own: Box, names: readonly Box[]): Box[] {
+  const kept = (one: Box) => one.x1 >= one.x0 && one.y1 >= one.y0;
+  let corners: Box[] = [{ ...own, x1: own.x1 - SLIVER, y1: own.y1 - SLIVER }].filter(kept);
+
+  for (const name of names) {
+    const reach = { ...name, x0: name.x0 - SLIVER, y0: name.y0 - SLIVER };
+
+    corners = corners.flatMap((part) => {
+      if (!crosses(part, reach)) return [part];
+      const y0 = Math.max(part.y0, reach.y0);
+      const y1 = Math.min(part.y1, reach.y1);
+
+      return [
+        { ...part, y1: reach.y0 },
+        { ...part, y0: reach.y1 },
+        { x0: part.x0, y0, x1: reach.x0, y1 },
+        { x0: reach.x1, y0, x1: part.x1, y1 },
+      ].filter(kept);
+    });
+  }
+  return corners.map((one) => ({ ...one, x1: one.x1 + SLIVER, y1: one.y1 + SLIVER }));
+}
+
+/** Just beside: within 44 pt of the whole box, with a band clear of words from the chip to a part of the feature no name covers. */
+export function besideClear(chip: Box, own: Box, names: readonly Box[]): boolean {
+  return (
+    apart(chip, own) <= BESIDE_MOST + 0.01 &&
+    uncovered(own, names).some((part) => {
+      const strip = between(chip, part);
+
+      return names.every((one) => !crosses(strip, one));
+    })
+  );
+}
 
 export function chipLines(words: string, most = CHIP_MOST): string[] {
   const lines: string[] = [];
@@ -202,7 +250,7 @@ export interface Chip {
   y: number;
   w: number;
   h: number;
-  where: 'on' | 'beside' | 'margin';
+  where: 'on' | 'beside' | 'margin' | 'band';
   leader: Point[] | null;
   fits: boolean;
 }
@@ -211,27 +259,33 @@ type Segment = readonly [Point, Point];
 
 /** Whether a segment passes through a box's inside (Liang–Barsky); touching an edge does not count. */
 export function cuts([[ax, ay], [bx, by]]: Segment, box: Box): boolean {
+  if (
+    Math.max(ax, bx) < box.x0 - 1 ||
+    Math.min(ax, bx) > box.x1 + 1 ||
+    Math.max(ay, by) < box.y0 - 1 ||
+    Math.min(ay, by) > box.y1 + 1
+  )
+    return false;
   const dx = bx - ax;
   const dy = by - ay;
-  let t0 = 0;
-  let t1 = 1;
+  const clip = { t0: 0, t1: 1 };
 
-  for (const [p, q] of [
-    [-dx, ax - box.x0],
-    [dx, box.x1 - ax],
-    [-dy, ay - box.y0],
-    [dy, box.y1 - ay],
-  ] as const) {
-    if (p === 0) {
-      if (q <= 0) return false;
-    } else {
-      const t = q / p;
+  return (
+    narrows(clip, -dx, ax - box.x0) &&
+    narrows(clip, dx, box.x1 - ax) &&
+    narrows(clip, -dy, ay - box.y0) &&
+    narrows(clip, dy, box.y1 - ay) &&
+    clip.t1 - clip.t0 > 1e-6
+  );
+}
 
-      if (p < 0) t0 = Math.max(t0, t);
-      else t1 = Math.min(t1, t);
-    }
-  }
-  return t1 - t0 > 1e-6;
+function narrows(clip: { t0: number; t1: number }, p: number, q: number): boolean {
+  if (p === 0) return q > 0;
+  const t = q / p;
+
+  if (p < 0) clip.t0 = Math.max(clip.t0, t);
+  else clip.t1 = Math.min(clip.t1, t);
+  return true;
 }
 
 function side([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point): number {
@@ -262,9 +316,9 @@ export function chipBox(x: number, y: number, w: number, h: number): Box {
   return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
 }
 
-/** Whether the chip sits wholly on its feature, 2 pt in from the edge, whatever the feature's turn. */
+/** Whether the chip sits wholly inside its feature's 1.2 pt edge, 0.6 pt in from the outline, whatever the feature's turn. */
 function holds(feature: Feature, box: Box, fit: Fit): boolean {
-  const pad = 0.5 / fit.s;
+  const pad = 0.6 / fit.s;
   const points: Point[] = [
     [box.x0, box.y0],
     [box.x1, box.y0],
@@ -352,11 +406,12 @@ function besideFeature(
   ];
 }
 
-/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count. */
+/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count, and on a keyed sheet never over a table or chair either (sc-111738, AC bullet 1). */
 export function placeChips(
   plan: Plan,
   fit: Fit,
   marks: readonly Box[] = labelsOf(plan, fit).map((label) => label.box),
+  bands: Bands | null = null,
 ): Chip[] {
   const room = plan.room;
   const features = plan.features ?? [];
@@ -388,6 +443,8 @@ export function placeChips(
     box.y0 >= fit.oy &&
     box.y1 <= fit.oy + room.l * fit.s + 12;
   const room0 = wallsOf(room, fit);
+  const beside = (box: Box, own: Box) =>
+    besideClear(box, own, [...marks, ...placed.map((one) => chipBox(one.x, one.y, one.w, one.h))]);
 
   for (const feature of features) {
     const { lines, w, h } = sized(feature);
@@ -401,6 +458,7 @@ export function placeChips(
       return besideFeature(feature, fit, room, w, h, gap)
         .filter(({ at }) => !crosses(chipBox(at[0], at[1], w, h), grown(own, 1)))
         .filter(({ at, out }) => out !== true || sheet(chipBox(at[0], at[1], w, h)))
+        .filter(({ at }) => beside(chipBox(at[0], at[1], w, h), own))
         .sort(
           (a, b) =>
             Number(b.side === first) - Number(a.side === first) ||
@@ -412,8 +470,12 @@ export function placeChips(
     const tiers: { spots: Point[]; strict: boolean; where: Chip['where'] }[] = [
       { spots: on, strict: true, where: 'on' },
       ...rings.map((spots) => ({ spots, strict: true, where: 'beside' as const })),
-      { spots: on, strict: false, where: 'on' },
-      ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+      ...(fit.mid === undefined
+        ? [
+            { spots: on, strict: false, where: 'on' as const },
+            ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+          ]
+        : []),
     ];
     let chip: Chip | null = null;
 
@@ -441,6 +503,8 @@ export function placeChips(
       }
     }
     chip ??= inMargin(feature, fit, room0, placed, labels);
+    if (bands != null && (!chip.fits || overrun([chip], fit) > 0))
+      chip = inBand(feature, fit, room, placed, labels, furniture, bands) ?? chip;
     placed.push(chip);
   }
   return placed;
@@ -555,7 +619,132 @@ function inMargin(
   };
 }
 
-function overrun(chips: readonly Chip[], fit: Fit): number {
+/** sc-111738 ('Decided, 3 Dec'): on a keyed sheet, the band above the plan or the one below it, the nearer to the feature first (above when tied); with `near`, that band only. */
+export type Bands = 'near' | 'any';
+
+const BAND_GAP = 4;
+const BAND_STEP = 2;
+const BAND_REACH = 120;
+
+function bandSides(feature: Feature, room: Room, bands: Bands): ('above' | 'below')[] {
+  const nearer = feature.y <= room.l - feature.y ? 'above' : 'below';
+  const other = nearer === 'above' ? 'below' : 'above';
+
+  return bands === 'near' ? [nearer] : [nearer, other];
+}
+
+function bends(path: readonly Point[]): number {
+  return Math.max(0, path.length - 2);
+}
+
+/** A name that a side margin could hold only by drawing the plan smaller: in the band above or below the plan, 12 pt, 12 pt from the paper's edge, clear of every name, reference and chip, with sc-110753's line and dot, at most four right-angle bends, crossing no line. */
+function inBand(
+  feature: Feature,
+  fit: Fit,
+  room: Room,
+  placed: readonly Chip[],
+  labels: readonly Box[],
+  furniture: readonly Solid[],
+  bands: Bands,
+): Chip | null {
+  const walls = wallsOf(room, fit);
+  const { lines, w, h } = sized(feature);
+  const chips = [
+    ...placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2)),
+    scaleBar(fit, walls).box,
+  ];
+  const drawn = placed.flatMap((one) => segmentsOf(one.leader));
+  const solids = furniture.map((one) =>
+    one.round
+      ? { x0: one.x - one.r, y0: one.y - one.r, x1: one.x + one.r, y1: one.y + one.r }
+      : one,
+  );
+  const own = featureBox(feature, fit);
+  const clearOf = (path: readonly Point[]) =>
+    bends(path) <= 4 &&
+    segmentsOf(path as Point[]).every(
+      (line) =>
+        labels.every((one) => !cuts(line, one)) &&
+        chips.every((one) => !cuts(line, one)) &&
+        drawn.every((one) => !meets(line, one) && !touches(line, one)) &&
+        solids.every((one) => crosses(one, own) || !cuts(line, one)),
+    );
+  const left = PRINTABLE + w / 2;
+  const right = rightOf(fit) - w / 2;
+  const foot = fit.h - PLAN_FOOT + 12;
+
+  if (left > right) return null;
+  for (const where of bandSides(feature, room, bands)) {
+    const above = where === 'above';
+    const ys: number[] = [];
+
+    if (above)
+      for (let y = walls.y0 - BAND_GAP - h / 2; y - h / 2 >= TOP; y -= BAND_STEP) ys.push(y);
+    else for (let y = walls.y1 + BAND_GAP + h / 2; y + h / 2 <= foot; y += BAND_STEP) ys.push(y);
+    const dots = dotsOn(feature, fit);
+
+    for (const y of ys) {
+      const edge = above ? y + h / 2 : y - h / 2;
+      const turnAt = above ? walls.y0 - BAND_GAP / 2 : walls.y1 + BAND_GAP / 2;
+
+      for (const shift of reach())
+        for (const dot of dots) {
+          const x = Math.min(Math.max(dot[0] + shift, left), right);
+          const box = chipBox(x, y, w, h);
+
+          if (
+            chips.some((one) => crosses(box, grown(one, 1))) ||
+            labels.some((one) => crosses(box, one)) ||
+            drawn.some((one) => cuts(one, grown(box, 2)))
+          )
+            continue;
+          const paths: Point[][] =
+            Math.abs(x - dot[0]) < 0.01
+              ? [[[x, edge], dot]]
+              : [
+                  [[x, edge], [x, turnAt], [dot[0], turnAt], dot],
+                  [[x, edge], [x, dot[1]], dot],
+                ];
+          const leader = paths.find(clearOf);
+
+          if (leader != null)
+            return {
+              id: feature.id,
+              kind: feature.kind,
+              lines,
+              x,
+              y,
+              w,
+              h,
+              where: 'band',
+              leader,
+              fits: true,
+            };
+        }
+    }
+  }
+  return null;
+}
+
+function reach(): number[] {
+  const out = [0];
+
+  for (let d = BAND_STEP * 3; d <= BAND_REACH; d += BAND_STEP * 3) out.push(d, -d);
+  return out;
+}
+
+function touches([a, b]: Segment, [c, d]: Segment): boolean {
+  const box = (p: Point, q: Point): Box => ({
+    x0: Math.min(p[0], q[0]) - 1,
+    y0: Math.min(p[1], q[1]) - 1,
+    x1: Math.max(p[0], q[0]) + 1,
+    y1: Math.max(p[1], q[1]) + 1,
+  });
+
+  return crosses(box(a, b), box(c, d)) && (a[0] === b[0]) === (c[0] === d[0]);
+}
+
+export function overrun(chips: readonly Chip[], fit: Fit): number {
   return Math.max(
     0,
     ...chips.map((one) =>
@@ -607,6 +796,14 @@ export function printLayout(
       const next = besideKey(fit, chips, room.w);
 
       if (next == null) break;
+      if (next.s < fit.s) {
+        const banded = intoBands(plan, fit, marks);
+
+        if (banded != null) {
+          ({ fit, chips } = banded);
+          break;
+        }
+      }
       fit = next;
       chips = placeChips(plan, fit, marks?.(fit));
       continue;
@@ -620,6 +817,26 @@ export function printLayout(
     chips = placeChips(plan, fit, marks?.(fit));
   }
   return { fit, chips };
+}
+
+/** sc-111738: before a keyed plan draws smaller for a margin name, the plan moves down into the height the sheet leaves free, only as far as the band above needs, so the name goes in the band nearer its feature; else the other band. */
+function intoBands(plan: Plan, fit: Fit, marks?: (fit: Fit) => Box[]): Layout | null {
+  const room = plan.room!;
+  const slack = Math.max(0, fit.h - PLAN_FOOT - (fit.oy + room.l * fit.s));
+
+  const first = Math.max(0, TOP + CHIP_LINE + 3 + BAND_GAP - fit.oy);
+  const drops = [0];
+
+  for (let d = first; d < slack; d += BAND_STEP * 2) if (d > 0) drops.push(d);
+  if (slack > 0) drops.push(slack);
+  for (const bands of ['near', 'any'] as const)
+    for (const d of drops) {
+      const at = { ...fit, oy: fit.oy + d };
+      const chips = placeChips(plan, at, marks?.(at), bands);
+
+      if (overrun(chips, at) <= 0 && chips.every((one) => one.fits)) return { fit: at, chips };
+    }
+  return null;
 }
 
 export function printFit(plan: Plan, size: readonly [number, number]): Fit {
@@ -708,6 +925,21 @@ export function longNames(start?: Plan): Plan {
 
 export function crowded(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f3', { x: 2050, y: 1200, w: 500 });
+}
+
+/** A 30 cm pillar whose top edge Table 9's name covers: the only clear spot above it is beyond that name, so its name goes to the margin. */
+export function edgePillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1250, w: 30, l: 30 });
+}
+
+/** A pillar whose top-left corner Table 2's name clips: the chip below it reaches the uncovered part with nothing between, so it stays beside. */
+export function cornerPillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 985, y: 905 });
+}
+
+/** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
+export function hemmedPillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
 }
 
 function round(id: string, name: string, x: number, y: number, taken: number): Item {
