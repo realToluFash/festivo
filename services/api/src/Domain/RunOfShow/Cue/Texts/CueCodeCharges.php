@@ -105,6 +105,22 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         $this->codeOf($phone)?->texted($sid);
     }
 
+    /** A cue code's SMS the provider would not take failed as a report would say, so the card shows the number unreachable (4c). */
+    public function textRefused(TextableContact $phone): bool
+    {
+        $code = $this->codeOf($phone);
+
+        if (null === $code) {
+            return false;
+        }
+
+        $code->texted(null);
+        $code->smsReported(false, $this->clock->now());
+        $this->chargeIfSettled($code, final: false);
+
+        return true;
+    }
+
     public function sentByWhatsApp(TextableContact $phone, string $messageId): void
     {
         $this->codeOf($phone)?->sentByWhatsApp($messageId);

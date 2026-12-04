@@ -24,6 +24,7 @@ use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
@@ -37,6 +38,7 @@ use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\HttpClient\Response\MockResponse;
 
 /** Text me 10 minutes before I'm on (sc-14611): the code, its caps and refusals, the credits set aside, the texts as the night moves, and the number's erasure. */
 final class CueTextsTest extends ApiTestCase
@@ -652,6 +654,21 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
         self::assertSame($held, $this->holds('whatsapp'), 'the texts are set aside again on the number kept');
         self::assertSame(1, $this->numbers());
+    }
+
+    #[Test]
+    public function aCodeTheSmsProviderRefusesShowsTheNumberUnreachableAndChargesNothing(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        self::service(AnsweringTextMessageSender::class)->answerWith(new MockResponse('{"code":21211,"message":"Invalid To"}', ['http_code' => 400]));
+
+        $this->sendCode($token, '(650) 253-0000', 'US');
+
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        $code = Type\dict(Type\string(), Type\mixed())->coerce($this->texts($token)['code']);
+        self::assertSame([true, 'sms'], [$code['unreachable'], $code['channel']]);
+        self::assertSame(0, $this->holds('sms'));
+        self::assertSame([], $this->charged());
     }
 
     #[Test]
