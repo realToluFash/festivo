@@ -967,11 +967,27 @@ export function UndoLine({
   if (undo == null) {
     return (
       <View
-        style={[styles.undo, roomHeld]}
+        style={[styles.undo, styles.undoHeld, roomHeld]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
         testID="floor.undo.slot"
-      />
+      >
+        <View style={styles.grow}>
+          <Text size={15} weight="semibold">
+            {' '}
+          </Text>
+          <Text size={13} weight="medium">
+            {' '}
+          </Text>
+        </View>
+        <View style={[styles.undoButton, phone && styles.phoneHit]}>
+          <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
+          <Text size={15} weight="semibold">
+            {t('service.floor.undo')}
+          </Text>
+        </View>
+      </View>
     );
   }
 
@@ -1610,6 +1626,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
   },
   undoShown: { backgroundColor: tokens.colorInset },
+  undoHeld: { opacity: 0 },
   undoButton: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
