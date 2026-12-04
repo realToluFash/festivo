@@ -7846,7 +7846,7 @@
     },
     "receipt": {
       "inProgress": "En curso",
-      "held": "En espera",
+      "held": "Retenido",
       "bounced": "Rebotado",
       "failed": "Fallido",
       "notSent": "No enviado",
