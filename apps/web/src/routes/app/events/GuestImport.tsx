@@ -719,9 +719,10 @@ function ColumnsStep({
         title={t('guestImport.columnsTitle')}
         line={t('guestImport.columnsLine', {
           file: source.file,
-          rows: source.sheet.rows.length,
-          columns: columns.length,
+          rows: t('guestImport.columnsRows', { count: source.sheet.rows.length }),
+          columns: t('guestImport.columnsColumns', { count: columns.length }),
           count: byHeading,
+          next: t('guestImport.columnsNext', { count: counts.toDecide }),
         })}
       />
       <div
@@ -936,7 +937,7 @@ function useFixWords() {
   const allergens = (value: string) =>
     value
       .split(',')
-      .map((code) => t(`guestNeeds.allergen.${code}`))
+      .map((code) => t(`guestNeeds.allergen.${code}`).toLocaleLowerCase(currentLocale()))
       .join(', ');
 
   return (fix: ImportFix, words: 'fix' | 'done'): string => {
@@ -945,6 +946,30 @@ function useFixWords() {
       return t(`guestImport.${words}.companions`, { count: Number(fix.value) });
 
     return t(`guestImport.${words}.${fix.key}`, { value });
+  };
+}
+
+function useInFile() {
+  const { t } = useTranslation();
+
+  return (problem: ImportProblem): string => {
+    const { detail } = problem;
+    if (problem.kind === 'twice')
+      return t('guestImport.inFileTwice', {
+        value: problem.inFile,
+        first: detail.first,
+        row: problem.row,
+      });
+    if (problem.kind === 'onList')
+      return [
+        problem.inFile,
+        detail.group == null ? '' : t('guestImport.inFileGroup', { name: detail.group }),
+        detail.typed ?? '',
+      ]
+        .filter((one) => one !== '')
+        .join(' · ');
+
+    return problem.inFile;
   };
 }
 
@@ -1039,6 +1064,7 @@ function ProblemRow({
   const { t } = useTranslation();
   const words = useFixWords();
   const sentence = useSentence();
+  const inFile = useInFile();
 
   return (
     <li className={done == null ? 'gi-row' : 'gi-row is-decided'} data-problem={problem.id}>
@@ -1053,7 +1079,7 @@ function ProblemRow({
       {problem.inFile !== '' && (
         <p className="gi-in-file">
           <span className="gi-in-file-word">{t('guestImport.inFile')}</span>
-          <span className="gi-in-file-value">{problem.inFile}</span>
+          <span className="gi-in-file-value">{inFile(problem)}</span>
         </p>
       )}
       {done == null ? (
