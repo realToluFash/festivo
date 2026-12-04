@@ -64,7 +64,7 @@ function you(read: FloorRead): string | null {
     for (const table of course.tables)
       for (const person of table.people) if (person.you === true) return person.name;
 
-  return null;
+  return read.yourName ?? null;
 }
 
 function closedLines(
