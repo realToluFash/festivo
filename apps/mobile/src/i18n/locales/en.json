@@ -4899,7 +4899,7 @@
     "automatic": {
       "heading": "Automatic messages",
       "draft": "These are off while the event is a draft, and turn on when you publish it.",
-      "footerByEmail": "These go by email, to every guest with an email address. Every message sent appears in All messages, with who it reached.",
+      "footerByInvitation": "Each guest gets these by email, text or both, as their invitation went, and by email if it went another way. Every message sent appears in All messages, with who it reached.",
       "reminders": "Reminders to answer",
       "remindersWhen": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 3 days before replies close.",
       "remindersWhenNoDate": "To guests who still owe a reply, meal choices or names, 7 days and 1 day before each closes. Guests who answered Not sure yet are asked once more, 14 days before the event.",
@@ -4925,6 +4925,7 @@
     },
     "receipt": {
       "inProgress": "In progress",
+      "held": "Held",
       "bounced": "Bounced",
       "failed": "Failed",
       "notSent": "Not sent",
@@ -4940,6 +4941,7 @@
     "smsIsOff": "SMS is off",
     "heldForCredits": "Held: waiting for credits",
     "notSentTooLate": "Not sent: too late",
+    "waitingUntil": "Waiting until {{time}}, their time",
     "stoppedTexts": "Stopped texts",
     "smsNumberNotInUse": "Number not in use ({{code}})",
     "smsNumberCannotReceiveTexts": "Number cannot receive texts ({{code}})",
