@@ -3,6 +3,7 @@ package expo.modules.escapeasback
 import android.content.Context
 import android.view.KeyEvent
 import android.view.Window
+import android.view.WindowManager.LayoutParams
 import androidx.activity.ComponentActivity
 import androidx.activity.ComponentDialog
 import androidx.activity.OnBackPressedCallback
@@ -18,11 +19,14 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
    * Set once what the window holds has closed and the window is only leaving: its Back goes
    * straight to the screen beneath, here rather than through JS. A closing window can keep focus
    * past the moment JS lets go of its Modal, and the Modal's close then reaches no one (sc-104924).
+   * The window also stops taking focus, so input moves to the screen while the window can still
+   * pass a Back on: one handed to it as it was torn down was lost (qa2 #126023).
    */
   var backBeneath = false
     set(value) {
       field = value
       passing.isEnabled = value
+      leaving()
     }
 
   private val passing =
@@ -45,6 +49,13 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
     val window = owner.window ?: return
     // React Native's key listener answers Back's key before any dispatcher callback is asked.
     window.callback = BackKeyBeneath(window.callback)
+    leaving()
+  }
+
+  private fun leaving() {
+    val window = dialog?.window ?: return
+    val passThrough = LayoutParams.FLAG_NOT_FOCUSABLE or LayoutParams.FLAG_NOT_TOUCHABLE
+    if (backBeneath) window.addFlags(passThrough) else window.clearFlags(passThrough)
   }
 
   private fun passBack() {
