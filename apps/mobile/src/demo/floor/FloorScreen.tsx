@@ -1,6 +1,13 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -19,11 +26,19 @@ import {
   type CountKey,
   CountShape,
   PATHS,
-  TabBar,
-  type TabId,
   TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
+import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  type TabLanguage,
+  type UndoSize,
+  tabLanguageOf,
+  undoDocks,
+  undoScale,
+  undoSizeOf,
+} from '../undoDock/undoDockRules.ts';
 import {
   EVENT,
   type Floor,
@@ -83,27 +98,52 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. */
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439). */
 export function FloorRoute() {
-  const params = useLocalSearchParams<{ state?: string; from?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    from?: string;
+    size?: string;
+    lang?: string;
+  }>();
   const state = floorStateOf(params.state);
+  const size = undoSizeOf(params.size);
+  const language = tabLanguageOf(params.lang);
 
   return (
-    <FloorDemo key={`${state}:${params.from ?? ''}`} start={state} back={wayBackOf(params.from)} />
+    <FloorDemo
+      key={`${state}:${params.from ?? ''}:${size}:${language}`}
+      start={state}
+      back={wayBackOf(params.from)}
+      size={size}
+      language={language}
+      manage={params.size != null}
+    />
   );
 }
 
 function FloorDemo({
   start,
   back,
+  size,
+  language,
+  manage,
 }: {
   start: ReturnType<typeof floorStateOf>;
   back: string | null;
+  size: UndoSize;
+  language: TabLanguage;
+  manage: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
+  const { fontScale } = useWindowDimensions();
   const phone = kind === 'phone';
   const wide = kind === 'tabletLandscape';
+  const scale = undoScale(size, fontScale);
+  const docked = undoDocks(phone, scale);
+  const [room, setRoom] = useState(0);
+  const { foot, onBand } = useFoot();
   const [f, setF] = useState<Floor>(() => floorSeed(start));
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
@@ -113,37 +153,65 @@ function FloorDemo({
   useReadOut(f.said === 0 ? null : f.heard, { answer: f.said });
   useSystemBack(inFront, () => setF(closeTable(f)));
 
-  const tabs: TabId[] = f.manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
+  const tabs: ServiceTab[] = f.manage || manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
+  const footSpace = docked && (
+    <View style={{ height: foot }} {...hidden} testID="floor.undo.foot" />
+  );
   const pad = phone ? tokens.spaceXl : 28;
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <View style={styles.row}>
-        {(wide || f.open == null) && (
-          <ScrollView
-            style={wide ? styles.listPane : shared.grow}
-            contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
-            testID="floor.list"
-          >
-            <FloorList f={f} setF={setF} wide={wide} phone={phone} start={start} back={back} />
-          </ScrollView>
-        )}
-        {(wide || f.open != null) && shown != null && (
-          <ScrollView
-            style={shared.grow}
-            contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
-            testID="floor.table"
-          >
-            <TableView
-              f={f}
-              p={shown}
-              setF={setF}
-              wide={wide}
-              phone={phone}
-              headingRef={headingRef}
-              openerRef={openerRef}
-            />
-          </ScrollView>
+      <View style={shared.grow} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+        <View style={styles.row}>
+          {(wide || f.open == null) && (
+            <ScrollView
+              style={wide ? styles.listPane : shared.grow}
+              contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
+              testID="floor.list"
+            >
+              <FloorList
+                f={f}
+                setF={setF}
+                wide={wide}
+                phone={phone}
+                start={start}
+                back={back}
+                docked={docked}
+              />
+              {footSpace}
+            </ScrollView>
+          )}
+          {(wide || f.open != null) && shown != null && (
+            <ScrollView
+              style={shared.grow}
+              contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
+              testID="floor.table"
+            >
+              <TableView
+                f={f}
+                p={shown}
+                setF={setF}
+                wide={wide}
+                phone={phone}
+                headingRef={headingRef}
+                openerRef={openerRef}
+                docked={docked}
+              />
+              {footSpace}
+            </ScrollView>
+          )}
+        </View>
+        {docked && f.undo != null && (
+          <DockedUndo
+            line={f.undo.line}
+            until={f.undo.until}
+            kept={f.undo.kept}
+            scale={scale}
+            room={room}
+            onUndo={() => setF(undo(f))}
+            onHeight={onBand}
+            testID="floor.undo"
+          />
         )}
       </View>
       <Sheet
@@ -162,11 +230,13 @@ function FloorDemo({
           }}
         />
       </Sheet>
-      <TabBar
+      <FitTabBar
         tabs={tabs}
         current="floor"
         onPick={() => undefined}
         bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        scale={scale}
+        language={language}
       />
     </View>
   );
@@ -278,6 +348,7 @@ function FloorList({
   phone,
   start,
   back,
+  docked,
 }: {
   f: Floor;
   setF: (f: Floor) => void;
@@ -285,6 +356,7 @@ function FloorList({
   phone: boolean;
   start: ReturnType<typeof floorStateOf>;
   back: string | null;
+  docked: boolean;
 }) {
   return (
     <>
@@ -317,7 +389,7 @@ function FloorList({
         </View>
       )}
       <NotSent f={f} setF={setF} />
-      {!wide && <UndoLine f={f} setF={setF} />}
+      {!wide && !docked && <UndoLine f={f} setF={setF} />}
       {groupsOf(f).map((g) =>
         g.kind === 'none' ? (
           <View key="none" style={styles.none} testID="floor.none">
@@ -444,6 +516,7 @@ function TableView({
   phone,
   headingRef,
   openerRef,
+  docked,
 }: {
   f: Floor;
   p: Place;
@@ -452,6 +525,7 @@ function TableView({
   phone: boolean;
   headingRef: React.RefObject<ViewInstance | null>;
   openerRef: React.RefObject<ViewInstance | null>;
+  docked: boolean;
 }) {
   const flagged = flaggedOpen(p);
   const names = namesShown(f, p);
@@ -483,7 +557,7 @@ function TableView({
         <FloorStrip f={f} />
       </View>
       <NotSent f={f} setF={setF} />
-      <UndoLine f={f} setF={setF} />
+      {!docked && <UndoLine f={f} setF={setF} />}
       {flagged.length > 0 && (
         <Part title="Flagged guests">
           {flagged.map((g) => (
