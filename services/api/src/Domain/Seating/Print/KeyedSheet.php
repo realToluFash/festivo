@@ -126,7 +126,7 @@ final readonly class KeyedSheet
         }
 
         if (null === $best || 0 < $fewest || $this->unplaced($best[0], ...$best[1])) {
-            throw new ApiException(ErrorCode::SeatingPlanTooDense);
+            throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
         }
 
         return $best;
