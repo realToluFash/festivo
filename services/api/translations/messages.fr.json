@@ -676,5 +676,11 @@
     "validation.contract_discount_reason": "Saisissez le motif de la remise.",
     "validation.contract_purchase_order_long": "Raccourcissez le numéro du bon de commande à 100 caractères au maximum.",
     "validation.contract_contact_none": "Saisissez au moins un contact de facturation.",
-    "validation.contract_reason_blank": "Saisissez le motif de la modification. Il figure dans le journal d’audit."
+    "validation.contract_reason_blank": "Saisissez le motif de la modification. Il figure dans le journal d’audit.",
+    "cue_texts.number_stopped": "This number stopped texts from this organiser. Text START to get them again.",
+    "cue_texts.codes_today": "Too many codes for this link today.",
+    "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
+    "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
+    "cue_texts.cannot_move": "Your texts cannot move to this number.",
+    "cue_texts.too_close": "Your next cue is too close for a text."
 }

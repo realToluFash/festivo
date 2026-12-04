@@ -10,7 +10,9 @@ import { NotFound } from '../public/NotFound.tsx';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
 import { screenTime } from '../screen/roomScreen.ts';
 import { useLinkAnswer } from '../screen/useLinkAnswer.ts';
+import { TextMeCard, TextMePreview } from './TextMeCard.tsx';
 import { cueLanguage } from './cuePage.ts';
+import { textLine } from './textMe.ts';
 import { type Wake, useWakeLock } from './useWakeLock.ts';
 import './cuePage.css';
 
@@ -50,7 +52,12 @@ function CueLive({ token }: { token: string }) {
       <meta name="robots" content="noindex, nofollow" />
       <meta name="referrer" content="no-referrer" />
       {load.kind === 'shown' && (
-        <CueView page={load.answer} asOf={load.offline ? load.answer.at : null} wake={wake} />
+        <CueView
+          page={load.answer}
+          asOf={load.offline ? load.answer.at : null}
+          wake={wake}
+          texting={{ token, onChanged: ask }}
+        />
       )}
     </div>
   );
@@ -61,8 +68,18 @@ function ended(page: Page): boolean {
   return page.kind === 'ended';
 }
 
-/** The page as the owner sees it; Preview as shows the same, with the wake-held line. */
-export function CueView({ page, asOf, wake }: { page: Page; asOf: string | null; wake: Wake }) {
+/** The page as the owner sees it; Preview as shows the same, with the wake-held line and a Text me that does nothing. */
+export function CueView({
+  page,
+  asOf,
+  wake,
+  texting,
+}: {
+  page: Page;
+  asOf: string | null;
+  wake: Wake;
+  texting?: { token: string; onChanged: () => void };
+}) {
   const { t } = useTranslation();
   const time = (at: string) => screenTime(at, dateLocale());
 
@@ -129,6 +146,24 @@ export function CueView({ page, asOf, wake }: { page: Page; asOf: string | null;
               </p>
             )}
           </section>
+          {page.texts?.preview === true || texting == null ? (
+            <TextMePreview
+              line={textLine(
+                [page.on, ...page.later].map((one) => ({ ...one, text: null })),
+                page.at,
+              )}
+            />
+          ) : (
+            page.texts != null && (
+              <TextMeCard
+                token={texting.token}
+                texts={page.texts}
+                at={page.at}
+                offline={asOf != null}
+                onChanged={texting.onChanged}
+              />
+            )
+          )}
         </div>
         {page.later.length > 0 && (
           <section className="cue-later" aria-labelledby="cue-later-h">
