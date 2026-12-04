@@ -139,7 +139,7 @@ import {
   useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
-import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
+import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
 import {
   Bubble,
   CheckCard,
@@ -1033,7 +1033,7 @@ export function EventMessages({
       id: `automatic.${row.id}`,
       title: sentTitle(t),
       line: [
-        t('eventMessages.email'),
+        sentChannels(t, row.channels),
         row.sending
           ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
           : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
@@ -1366,7 +1366,7 @@ export function EventMessages({
               {sentTitle(t)}
             </Text>
             <Text size={14} weight="medium" style={styles.secondary}>
-              {`${t('eventMessages.email')} · ${sentWhen(open.row.sentAt, event.timeZone)}`}
+              {`${sentChannels(t, open.row.channels)} · ${sentWhen(open.row.sentAt, event.timeZone)}`}
             </Text>
           </View>
         </View>
