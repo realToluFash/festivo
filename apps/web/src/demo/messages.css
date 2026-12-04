@@ -2362,3 +2362,21 @@
   font-weight: 600;
   font-size: 15px;
 }
+
+/* The bell at the right end of the pane's top row, where an open conversation's header puts it (sc-125908). */
+.mg-bell-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.mg-pane.is-loading > .mg-bell-row {
+  margin-bottom: auto;
+}
+
+.mg-bell-row > .mg-bell-at,
+.mg-to-row > .mg-bell-at {
+  margin-inline-start: auto;
+}

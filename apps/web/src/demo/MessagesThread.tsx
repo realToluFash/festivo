@@ -96,7 +96,7 @@ import {
 import { useStopWriting } from './MessagesStop.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
-import { MessagesBell } from './MessagesBell.tsx';
+import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { newestInView } from './newestInView.ts';
 
@@ -117,11 +117,12 @@ export function ConversationPane({
 
   if (inbox.loading)
     return (
-      <section className="mg-pane is-loading" aria-hidden="true">
-        <span className="mg-bone-bubble is-right b1" />
-        <span className="mg-bone-bubble b2" />
-        <span className="mg-bone-bubble is-right b3" />
-        <span className="mg-bone-bubble b4" />
+      <section className="mg-pane is-loading">
+        <BellRow />
+        <span className="mg-bone-bubble is-right b1" aria-hidden="true" />
+        <span className="mg-bone-bubble b2" aria-hidden="true" />
+        <span className="mg-bone-bubble is-right b3" aria-hidden="true" />
+        <span className="mg-bone-bubble b4" aria-hidden="true" />
       </section>
     );
 
@@ -148,7 +149,9 @@ function Idle() {
 
   return (
     <div className="mg-in is-idle">
-      <h2 className="desk-unseen">{MW.newMessage}</h2>
+      <BellRow>
+        <h2 className="desk-unseen">{MW.newMessage}</h2>
+      </BellRow>
       <p className="mg-idle-line">{inbox.present.length === 0 ? MW.noneLine : pick}</p>
       <MiniComposer to={{ kind: 'all' }} placeholder={MW.writeToGuests} thread={freshId(inbox)} />
     </div>
