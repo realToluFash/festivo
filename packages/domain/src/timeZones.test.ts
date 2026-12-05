@@ -385,6 +385,13 @@ describe('the shared time zone list (sc-125903)', () => {
     expect(ids('Tehran', null)).toEqual(['Asia/Tehran']);
     expect(ids('Asia/Kolkata', null)).toEqual(['Asia/Kolkata']);
     expect(ids('+03:30', null)).toEqual([]);
+    expect(ids('Tehran', [])).toEqual(['Asia/Tehran']);
+  });
+
+  it('lists Account’s zones once named, not the browser’s other spellings of them', () => {
+    expect(
+      pickerZones(['Asia/Calcutta', ...offered], named, 'Asia/Tehran', 'Calcutta', 'pt', words),
+    ).toEqual([{ id: 'Asia/Kolkata', title: 'Calcutá (UTC+05:30)', line: 'Índia · ex-Calcutta' }]);
   });
 
   it('puts a held zone the list lacks first, as its city alone', () => {

@@ -139,7 +139,7 @@ function unnamed(id: string): ZoneRow {
   return { id, city: zoneCity(id), country: '', offset: '' };
 }
 
-/** The shared list's rows (sc-125903): every zone offered, A to Z by city in `language`, named and found as Account's list does once `named` has come; until then, or for a zone it lacks, the city alone, found by its city and its identifier. A held zone the list lacks comes first. */
+/** The shared list's rows (sc-125903): Account's zones once `named` has come, A to Z by city in `language`, each named and found as Account's list does; until then every zone `offered`, as its city alone, found by its city and its identifier. A held zone the named list lacks comes first, as its city alone. */
 export function pickerZones(
   offered: readonly string[],
   named: readonly ZoneRow[] | null,
@@ -149,10 +149,12 @@ export function pickerZones(
   words: FormerWords,
 ): PickerZone[] {
   const byId = new Map((named ?? []).map((zone) => [zone.id, zone]));
-  const ids = offered.includes(held) ? offered : [held, ...offered];
+  // Once named, the list is Account's: the browser's own still lists Asia/Calcutta beside Asia/Kolkata. An empty answer names nothing.
+  const base = byId.size === 0 ? offered : [...byId.keys()];
+  const ids = held === '' || base.includes(held) ? base : [held, ...base];
   const order = new Intl.Collator(language, { sensitivity: 'base' });
   const zones = ids.map((id) => byId.get(id) ?? unnamed(id));
-  const first = named != null && !byId.has(held) ? zones.filter((zone) => zone.id === held) : [];
+  const first = byId.size > 0 && !byId.has(held) ? zones.filter((zone) => zone.id === held) : [];
   const rest = zones
     .filter((zone) => !first.includes(zone))
     .sort((a, b) => order.compare(a.city, b.city));

@@ -1,3 +1,4 @@
+import { type TimeZoneOption } from '@soirely/api-client';
 import {
   formattingLocale,
   listedZoneCity,
@@ -79,6 +80,14 @@ export function useZoneCity(timeZone: string): ZoneLine {
     }),
     [city, timeZone, language, shown],
   );
+}
+
+/** The shared time zone list's names in the shown language, as Account's list has them (sc-125903); null until they come, while each zone shows its city alone. */
+export function useNamedZones(): { named: readonly TimeZoneOption[] | null; language: string } {
+  const shown = useShownLanguage();
+  useListedCities(shown);
+
+  return { named: zoneCities.rows(shown), language: shown };
 }
 
 /** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */

@@ -5,7 +5,6 @@ import {
   initials,
   keptBackBy,
   roleName,
-  timezoneLabel,
 } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -35,6 +34,7 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
+import { useZoneTitle } from '../../../components/ZonePicker.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { useOffline } from '../../../offline.ts';
@@ -43,7 +43,6 @@ import { AddDomainDialog, DetailsDialog } from './GeneralDeskDialogs.tsx';
 import { Ownership } from './GeneralDeskOwnership.tsx';
 import { languageName, rereadOrganisation } from './organisationDetails.ts';
 import { SECURITY, securityOn } from './signInRulesDesk.ts';
-import { usePickerZoneCity } from '../../../zoneCities.ts';
 import '../../../components/SettingsParts.css';
 
 type Said = { kind: 'saved'; line: string } | { kind: 'transferred'; to: string };
@@ -204,7 +203,7 @@ function OrganisationCard({
 
 function Details({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
-  const zoneCity = usePickerZoneCity();
+  const zoneTitle = useZoneTitle(organisation.timezone);
   const locale = currentLocale();
   const country =
     countryChoices(locale).find(({ code }) => code === organisation.countryCode)?.name ??
@@ -219,7 +218,7 @@ function Details({ organisation }: { organisation: Membership }) {
     },
     {
       label: t('orgGeneral.timezone'),
-      value: timezoneLabel(organisation.timezone, zoneCity(organisation.timezone)),
+      value: zoneTitle,
     },
     { label: t('orgGeneral.language'), value: languageName(t, organisation.locale) },
   ];
