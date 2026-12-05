@@ -628,7 +628,7 @@ function CodeStep({
   );
   const whatsApp = code.channel === 'whatsapp';
   const dead = status.kind === 'expired' || status.kind === 'exhausted' ? status.kind : null;
-  const waited = resending.status !== '';
+  const waiting = resending.cooldown > 0;
   const wrong =
     status.kind === 'wrong'
       ? t('cueTexts.wrong')
@@ -734,15 +734,18 @@ function CodeStep({
       )}
       {dead != null ? (
         <div className="tm-acts">
-          <button
-            className="button button-primary tm-button tm-primary"
-            type="button"
-            aria-describedby={pressLine == null ? undefined : 'tm-press'}
-            {...(waited ? resending.button : {})}
-            onClick={resend}
-          >
-            {waited ? resending.label : t('verifyPhone.resend')}
-          </button>
+          {waiting ? (
+            <p>{resending.label}</p>
+          ) : (
+            <button
+              className="button button-primary tm-button tm-primary"
+              type="button"
+              aria-describedby={pressLine == null ? undefined : 'tm-press'}
+              onClick={resend}
+            >
+              {resending.label}
+            </button>
+          )}
           {pressLine}
           <p className="tm-said" role="status">
             {resending.status}
