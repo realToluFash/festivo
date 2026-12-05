@@ -178,6 +178,15 @@ describe('Against plan at a desk (sc-89)', () => {
     },
   );
 
+  it('reads Not priced on a category with nothing priced, never £0', SLOW, async () => {
+    await open('plan_unpriced');
+
+    const transport = within(block('By category · planned')).getByText('Transport').closest('li');
+    expect(transport?.textContent).toContain('Not priced');
+    expect(transport?.textContent).toContain('2 costs not priced yet');
+    expect(transport?.textContent).not.toContain('£0.00');
+  });
+
   it('gives a quote over a plan of £0 the amount alone', SLOW, async () => {
     await open('plan_zero_heads');
 
