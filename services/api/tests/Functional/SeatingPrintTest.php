@@ -1116,6 +1116,127 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPillarsNameThatWouldCoverAWheelchairSpaceTakesTheNextSpotBesideItEmptyOrTakenOnA4AndLetter(): void
+    {
+        [$near, $far] = $this->ringOfTablesRoundAPillar();
+        $today = [];
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $today[$paper] = $this->pillarChip($html);
+            self::assertTrue($today[$paper]->crosses($this->chairOf($html, 'T4', 2)), $paper . ': with no space there, the name sits over chair 2');
+        }
+
+        $this->patch($far, ['wheelchairSpaces' => [1]]);
+        foreach (['a4', 'letter'] as $paper) {
+            self::assertEquals($today[$paper], $this->pillarChip($this->print('floor-plan', '?paper=' . $paper)), $paper . ': a space no name touches moves nothing');
+        }
+
+        $this->patch($near, ['wheelchairSpaces' => [2]]);
+        foreach ([false, true] as $taken) {
+            if ($taken) {
+                $this->seat($this->guest('Ada Obi'), $near, 2);
+            }
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper);
+                $chip = $this->pillarChip($html);
+                $space = $this->spaceOf($html, 'T4', $taken);
+
+                self::assertFalse($chip->crosses($space), $paper . ($taken ? ', taken' : ', empty') . ': the name covers the wheelchair space');
+                self::assertStringNotContainsString(\rawurlencode('<polyline '), $html, $paper . ': the name stays beside the pillar');
+                self::assertLessThanOrEqual(45 * 25.4 / 72, $chip->gapTo(Box::around(960 * $this->mmPerCm($html), 700 * $this->mmPerCm($html), 30 * $this->mmPerCm($html), 30 * $this->mmPerCm($html))), $paper . ': within 44 pt of the pillar');
+                $this->assertNoNameUnderAChipOrALine($html);
+            }
+        }
+    }
+
+    #[Test]
+    public function onAKeyedSheetAPillarsNameStaysOffTheWheelchairSpaceBesideIt(): void
+    {
+        [$near] = $this->ringOfTablesRoundAPillar(' ' . Str\repeat('W', 27));
+        $this->patch($near, ['wheelchairSpaces' => [2]]);
+
+        foreach ([false, true] as $taken) {
+            if ($taken) {
+                $this->seat($this->guest('Ada Obi'), $near, 2);
+            }
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper);
+                $state = $paper . ($taken ? ', taken' : ', empty');
+
+                self::assertStringContainsString('class="ref', $html, $state . ': keyed');
+                self::assertFalse($this->pillarChip($html)->crosses($this->spaceOf($html, null, $taken)), $state . ': the name covers the wheelchair space');
+            }
+        }
+    }
+
+    /** @return array{string, string} eight round tables of 8 round a 30 cm pillar, up and right of the fourth, whose chairs 2 and 3 its name covers today; and the eighth, far from it */
+    private function ringOfTablesRoundAPillar(string $after = ''): array
+    {
+        $this->startPlan();
+        $at = [[800, 500], [1200, 500], [1600, 500], [800, 900], [1600, 900], [800, 1300], [1200, 1300], [1600, 1300]];
+        $ids = Vec\map($at, fn (array $_): string => $this->addTable(8));
+        foreach ($ids as $i => $id) {
+            $this->rename($id, 'T' . ($i + 1) . $after);
+        }
+        foreach ($at as $i => [$x, $y]) {
+            (self::em()->find(SeatingTable::class, $ids[$i]) ?? self::fail('no table'))->moveTo($x, $y);
+        }
+        self::em()->flush();
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Rectangle, 30, 30, 960, 700);
+
+        return [$ids[3], $ids[7]];
+    }
+
+    private function pillarChip(string $html): Box
+    {
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+
+        return new Box($f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4]));
+    }
+
+    /** The table's nth chair as drawn, in millimetres from the room's inside top-left. */
+    private function chairOf(string $html, string $table, int $nth): Box
+    {
+        return $this->seatsOf($html, $table, 'chair[^"]*')[$nth - 1] ?? self::fail('no chair ' . $nth);
+    }
+
+    /** The one wheelchair space drawn, on the table named or on any. */
+    private function spaceOf(string $html, ?string $table, bool $taken): Box
+    {
+        $spaces = $this->seatsOf($html, $table, $taken ? 'space taken' : 'space');
+        self::assertCount(1, $spaces, 'one ' . ($taken ? 'taken' : 'empty') . ' space');
+
+        return $spaces[0];
+    }
+
+    /** @return list<Box> */
+    private function seatsOf(string $html, ?string $table, string $class): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $seats = [];
+        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;[^"]*"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $one) {
+            if (null !== $table && \html_entity_decode($one[3], \ENT_QUOTES) !== $table) {
+                continue;
+            }
+            foreach (Regex\every_match($one[4], '~<span class="' . $class . '" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [] as $seat) {
+                $x = $f($one[1]) + $f($seat[1]);
+                $y = $f($one[2]) + $f($seat[2]);
+                $seats[] = new Box($x, $y, $x + $f($seat[3]), $y + $f($seat[3]));
+            }
+        }
+
+        return $seats;
+    }
+
+    private function mmPerCm(string $html): float
+    {
+        $width = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
+
+        return Type\float()->coerce($width) / 2400;
+    }
+
+    #[Test]
     public function sixExitsLowOnTheRightWallBesideLongTableNamesKeepTheirChipsApartAndOffEveryName(): void
     {
         $this->startPlan();

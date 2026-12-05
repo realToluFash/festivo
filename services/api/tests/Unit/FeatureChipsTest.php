@@ -488,6 +488,54 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aPillarWhoseFirstSpotBesideCoversAWheelchairSpaceTakesTheNextSpotClearOfIt(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30);
+
+        foreach ([false, true] as $keyed) {
+            [$plain] = new FeatureChips([$pillar], [], [], $this->sheet(), keyed: $keyed)->place();
+            $space = Box::around($plain->x, $plain->y, 44.0, 44.0);
+
+            [$chip] = new FeatureChips([$pillar], [], [], $this->sheet(), keyed: $keyed, spaces: [$space])->place();
+
+            self::assertSame('beside', $plain->where, 'with no space there, it sits just beside the pillar');
+            self::assertSame('beside', $chip->where);
+            self::assertFalse($chip->box()->crosses($space), 'the name covers the wheelchair space');
+            self::assertLessThanOrEqual(44.01, $chip->box()->gapTo($pillar->box), 'still just beside the pillar');
+        }
+    }
+
+    #[Test]
+    public function aChipMayTouchAWheelchairSpacesEdge(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30);
+        [$plain] = $this->place([$pillar]);
+        $touching = new Box($plain->box()->x1, $plain->box()->y0 - 44.0, $plain->box()->x1 + 44.0, $plain->box()->y0);
+
+        [$chip] = new FeatureChips([$pillar], [], [], $this->sheet(), spaces: [$touching])->place();
+
+        self::assertSame([$plain->x, $plain->y], [$chip->x, $chip->y]);
+    }
+
+    #[Test]
+    public function aPillarWhoseEverySpotWithin44PtCoversAWheelchairSpaceOrANameIsNamedInTheMarginWithItsLineAndDot(): void
+    {
+        $pillar = $this->feature(RoomFeatureKind::Pillar, 300, 200, 30, 30);
+        $label = new Box(200.0, 240.0, 400.0, 256.0);
+        $spaces = Vec\flat_map(Vec\range(0, 8), static fn (int $i): array => Vec\map(Vec\range(0, 5), static fn (int $j): Box => new Box(102.0 + 44 * $i, 90.0 + 44 * $j, 146.0 + 44 * $i, 134.0 + 44 * $j)));
+
+        foreach ([false, true] as $keyed) {
+            [$chip] = new FeatureChips([$pillar], [$label], [], $this->sheet(), keyed: $keyed, spaces: $spaces)->place();
+
+            self::assertSame('margin', $chip->where);
+            self::assertTrue($pillar->covers(Iter\last($chip->leader ?? []) ?? self::fail('no line')), 'the dot is on the pillar');
+            foreach ($spaces as $space) {
+                self::assertFalse($chip->box()->crosses($space), 'the name covers a wheelchair space');
+            }
+        }
+    }
+
+    #[Test]
     public function aMarginTooNarrowForTheNameReachesIntoThePapersLast12Pt(): void
     {
         $sheet = new Sheet(600.0, 400.0, 34.0, 842.0, 6.0);
