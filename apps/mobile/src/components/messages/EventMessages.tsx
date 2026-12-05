@@ -883,6 +883,8 @@ export function EventMessages({
 
   const retryPreview = () => setPreviewing((was) => (was == null ? was : previewRetried(was)));
   const bandUp = offline != null;
+  const inFront = useContext(ReadsAloud);
+  const bandHere = kind === 'tabletPortrait' ? offline : null;
   const bandWasUp = useRef(bandUp);
 
   useEffect(() => {
@@ -1272,6 +1274,7 @@ export function EventMessages({
   if (!reads || list.kind === 'forbidden')
     return (
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+        <OfflineBand stale={bandHere} inFront={inFront} />
         <View style={styles.bellRow}>
           <BellRow />
         </View>
@@ -1670,6 +1673,7 @@ export function EventMessages({
   if (pushes)
     return (
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
+        <OfflineBand stale={bandHere} inFront={inFront} />
         {whenItGoes}
         {page}
       </Screen>
@@ -1679,7 +1683,12 @@ export function EventMessages({
     <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
       {insertMenu}
       {whenItGoes}
-      <View style={[styles.panes, !landscape && styles.panesUp]}>
+      {bandHere != null && (
+        <View style={styles.bandUp}>
+          <OfflineBand stale={bandHere} inFront={inFront} />
+        </View>
+      )}
+      <View style={[styles.panes, !landscape && bandHere == null && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
           contentContainerStyle={styles.listBody}
@@ -2079,6 +2088,7 @@ const styles = StyleSheet.create({
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
+  bandUp: { marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22, paddingBottom: 22 },

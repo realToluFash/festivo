@@ -590,6 +590,8 @@ export function EventScreen({
 
   // New message on a phone draws its own one bar, and the as-of band goes under it rather than under the clock (sc-32077).
   const ownBar = phone && messages && messagesBack?.ownBar === true;
+  // On an upright iPad Messages draws the band itself, a gap under the area pills and over both panes (sc-124562).
+  const bandInMessages = kind === 'tabletPortrait' && messages && event != null;
 
   return (
     <AppFrame
@@ -599,7 +601,13 @@ export function EventScreen({
       untitled={cardNamed || titledInList}
       shownTitle={cardNamed ? null : t(`eventNav.${area}`)}
       bareList={!top.inEvent}
-      offline={guests ? (guestsOffline.stale ?? opened.stale) : ownBar ? null : opened.stale}
+      offline={
+        guests
+          ? (guestsOffline.stale ?? opened.stale)
+          : ownBar || bandInMessages
+            ? null
+            : opened.stale
+      }
       besideBack={
         besideBackRow === 'givingWay'
           ? { status: refreshing, onPlaced: setRefreshingBesideBack }
