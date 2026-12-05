@@ -5,7 +5,13 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { refusedHandTo } from '../kit/handover.ts';
-import { HandoverAsk, type HandoverWords, type Sending, useWork } from './Handover.tsx';
+import {
+  HandoverAsk,
+  type HandoverWords,
+  type LeadsWork,
+  NotLoadedAsk,
+  type Sending,
+} from './Handover.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 
 /** Who took the events, by name, or null for the viewer, and how many. */
@@ -14,11 +20,12 @@ export interface Handed {
   count: number;
 }
 
-/** Remove's and Hand over now's Ask (sc-614): the work list first, then who takes it, or Remove as it was when they lead nothing. */
+/** Remove's and Hand over now's Ask (sc-614): the work list first, then who takes it, or Remove as it was when they lead nothing. It opens once `leads` is in, or the failed Ask does (sc-120407). */
 export function MemberHandover({
   kind,
   open,
   opener,
+  leads,
   organisation,
   member,
   onKeep,
@@ -28,6 +35,7 @@ export function MemberHandover({
   kind: 'remove' | 'hand';
   open: boolean;
   opener: RefObject<ScreenReaderTarget | null>;
+  leads: LeadsWork;
   organisation: Membership;
   member: OrganisationMember;
   onKeep: () => void;
@@ -37,11 +45,10 @@ export function MemberHandover({
 }) {
   const { t } = useTranslation();
   const name = member.user.name;
-  const { work, retry } = useWork(organisation.id, member.id, open);
+  const loaded = leads.work;
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [sending, setSending] = useState<Sending>('asking');
   const [failed, setFailed] = useState<string | null>(null);
-  const loaded = work.state === 'loaded' ? work : null;
   const count = loaded?.events.length ?? 0;
   const to = picked === undefined ? (loaded?.viewer ?? null) : picked;
 
@@ -73,9 +80,8 @@ export function MemberHandover({
       : { label: t('handover.handOver'), testID: 'members.handOver.confirm', removes: false },
     busy: removing ? t('handover.busyRemove') : t('handover.busyHand'),
     failed: failed ?? (removing ? t('handover.failedRemove') : t('handover.failedHand')),
-    checking: t('handover.checking', { name }),
-    notLoaded: t('handover.notLoaded', { name }),
   };
+  const testID = removing ? 'members.remove.ask' : 'members.handOver.ask';
 
   async function go(): Promise<void> {
     if (sending === 'sending' || loaded == null) return;
@@ -95,7 +101,7 @@ export function MemberHandover({
       if (refusedHandTo(error)) {
         setPicked(undefined);
         setSending('refused');
-        retry();
+        leads.reread();
 
         return;
       }
@@ -114,27 +120,41 @@ export function MemberHandover({
   }
 
   return (
-    <HandoverAsk
-      open={open}
-      opener={opener}
-      work={work}
-      words={words}
-      plain={
-        removing
-          ? {
-              line: t('membersScreen.removeBody', { organisation: organisation.name }),
-              verb: words.verb,
-            }
-          : null
-      }
-      organisation={organisation.name}
-      to={to}
-      sending={sending}
-      onPick={setPicked}
-      onKeep={onKeep}
-      onConfirm={() => void go()}
-      onRetry={retry}
-      testID={removing ? 'members.remove.ask' : 'members.handOver.ask'}
-    />
+    <>
+      <NotLoadedAsk
+        open={leads.check === 'notLoaded'}
+        opener={opener}
+        title={words.title}
+        line={words.tail}
+        failed={t('handover.notLoaded', { name })}
+        keep={words.keep}
+        onKeep={leads.close}
+        onTryAgain={leads.tryAgain}
+        testID={testID}
+      />
+      {loaded != null && (
+        <HandoverAsk
+          open={open}
+          opener={opener}
+          work={loaded}
+          words={words}
+          plain={
+            removing
+              ? {
+                  line: t('membersScreen.removeBody', { organisation: organisation.name }),
+                  verb: words.verb,
+                }
+              : null
+          }
+          organisation={organisation.name}
+          to={to}
+          sending={sending}
+          onPick={setPicked}
+          onKeep={onKeep}
+          onConfirm={() => void go()}
+          testID={testID}
+        />
+      )}
+    </>
   );
 }
