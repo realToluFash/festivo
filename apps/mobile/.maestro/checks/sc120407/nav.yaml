@@ -15,5 +15,6 @@ appId: host.exp.Exponent
       true: ${NAV == 'leavehere'}
     commands:
       - openLink: ${METRO_URL}/--/settings/organisation
-      - scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, centerElement: true, timeout: 30000 }
+      - scrollUntilVisible:
+          { element: { id: 'organisation.ownership.leave' }, centerElement: true, timeout: 30000 }
       - waitForAnimationToEnd: { timeout: 4000 }
