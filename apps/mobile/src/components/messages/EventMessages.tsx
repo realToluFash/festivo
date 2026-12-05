@@ -1038,7 +1038,7 @@ export function EventMessages({
           ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
           : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
       ].join(' · '),
-      when: rowWhen(row.sentAt, now, currentLocale()),
+      when: rowWhen(row.sentAt, now, currentLocale(), event.timeZone),
       tag: undefined,
       selected: !phone && sentDay === row.id,
       onPress: () => setOpen({ kind: 'sent', row }),
@@ -1091,7 +1091,7 @@ export function EventMessages({
                     row.state === 'countdown'
                       ? `${audience} · ${t('eventMessages.sending')}`
                       : rowLine(t, row),
-                  when: rowWhen(row.sentAt, now, locale),
+                  when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
                     missed > 0
                       ? ({
@@ -1372,6 +1372,7 @@ export function EventMessages({
         </View>
         <AutomaticSent
           send={sentSend?.id === open.row.id ? sentSend : null}
+          timeZone={event.timeZone}
           failed={
             sentFailed === open.row.id ? (
               <Failed
@@ -1547,9 +1548,13 @@ export function EventMessages({
             />
           </View>
         ) : open.kind === 'message' ? (
-          <SentMessage message={message} onWho={() => setOpen({ kind: 'reached', id: open.id })} />
+          <SentMessage
+            message={message}
+            timeZone={event.timeZone}
+            onWho={() => setOpen({ kind: 'reached', id: open.id })}
+          />
         ) : (
-          <Reached message={message} headRef={phone ? null : headRef} />
+          <Reached message={message} timeZone={event.timeZone} headRef={phone ? null : headRef} />
         )}
       </ScrollView>
     );
