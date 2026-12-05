@@ -1,4 +1,5 @@
 import {
+  type AgainstPlan,
   ApiError,
   type BudgetLine,
   type BudgetMargin,
@@ -104,6 +105,7 @@ import {
   type QuoteForm,
   budgetPath,
   budgetView,
+  againstPlanPath,
   payersPath,
   staffRatesPath,
   cardDue,
@@ -112,6 +114,7 @@ import {
   todayIn,
   vendorPagePath,
 } from './quotesArea.ts';
+import { AgainstPlanArea, AgainstPlanBlock } from './AgainstPlanArea.tsx';
 import { PayersArea, WhoIsPaying } from './PayersArea.tsx';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
@@ -152,6 +155,7 @@ export function BudgetArea({ event }: { event: OrganisationEvent }) {
 
   if (kind === 'payers') return <PayersArea event={event} />;
   if (kind === 'staffRates') return <StaffRatesArea event={event} />;
+  if (kind === 'plan') return <AgainstPlanArea event={event} />;
 
   return <BudgetHome event={event} />;
 }
@@ -190,6 +194,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const viewKey = view.kind === 'vendor' ? `vendor:${view.vendorId}` : view.kind;
   const [quotesLoad, setQuotesLoad] = useState<QuotesLoad>({ kind: 'loading' });
   const [payers, setPayers] = useState<EventPayers | null>(null);
+  const [plan, setPlan] = useState<AgainstPlan | null>(null);
   const [quoting, setQuoting] = useState<Quoting | null>(null);
   const [paying, setPaying] = useState<EventQuote | null>(null);
   const [amending, setAmending] = useState<Amending | null>(null);
@@ -238,6 +243,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
 
   const readPayers = useCallback(() => {
     api.payers(event.id).then(setPayers, () => undefined);
+    api.againstPlan(event.id).then(setPlan, () => undefined);
   }, [event.id]);
 
   useEffect(readPayers, [readPayers, attempt, answeredAgain]);
@@ -624,6 +630,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const quoteColumn = (
     <div className="ev-right">
       {quotesShown && dueNext}
+      {plan?.entitled === true && <AgainstPlanBlock plan={plan} to={againstPlanPath(event.id)} />}
       {whoIsPaying}
       {quotesShown && vendorsQuoted}
     </div>
@@ -1293,7 +1300,7 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
     .join('. ');
 }
 
-function CostEnd({ line }: { line: BudgetLine }) {
+export function CostEnd({ line }: { line: BudgetLine }) {
   const { t } = useTranslation();
   const state = lineState(line);
 

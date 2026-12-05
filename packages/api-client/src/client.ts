@@ -242,6 +242,7 @@ import {
 } from './serviceRead.ts';
 import { type CueLink, type CuePage, asCueLinks, asCuePage } from './cues.ts';
 import { type RoomScreen, type ScreenLink, asRoomScreen, asScreenLinks } from './screens.ts';
+import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
 import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
@@ -5949,6 +5950,11 @@ export class ApiClient {
   /** The range, per head, the count not priced, what each basis counts today and every line with its cost (sc-84, sc-85); 403 without budget.read. */
   async budget(eventId: string): Promise<EventBudget> {
     return asEventBudget(await this.get<unknown>(this.budgetPath(eventId)));
+  }
+
+  /** Planned against committed and paid (sc-89); without `vendors` only the count of costs not priced yet. 403 without budget.read. */
+  async againstPlan(eventId: string): Promise<AgainstPlan> {
+    return asAgainstPlan(await this.get<unknown>(`${this.budgetPath(eventId)}/against-plan`));
   }
 
   /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. */

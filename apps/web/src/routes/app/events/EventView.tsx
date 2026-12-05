@@ -11,11 +11,10 @@ import {
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { RunningNormally } from '../../../components/BillingStatus.tsx';
-import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { keepLoaded, keptFor, keptKeys, rekeep } from '../../../tabKept.ts';
@@ -35,6 +34,7 @@ import { GuestsArea, GuestsGone } from './GuestsArea.tsx';
 import { GuestImport } from './GuestImport.tsx';
 import { RunArea } from './RunArea.tsx';
 import { BudgetArea } from './BudgetArea.tsx';
+import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { MenuArea } from './MenuArea.tsx';
 import { SeePicksArea } from './SeePicksArea.tsx';
 import { KitchenSheetArea, KitchenSheetRefused } from './KitchenSheetArea.tsx';
@@ -223,32 +223,6 @@ function Withheld() {
     <div className="event-page">
       <EventCrumb name={null} />
       <NotFound />
-    </div>
-  );
-}
-
-/** Without budget.read, as the Budget's demo draws it (sc-85, sc-101): the event's name, then Not available, and no word of what is withheld. */
-function BudgetWithheld({ event }: { event: OrganisationEvent }) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="event-page">
-      <EventCrumb
-        name={event.name}
-        area={{
-          label: t('eventPage.notAvailable'),
-          event: `/app/events/${encodeURIComponent(event.id)}`,
-        }}
-      />
-      <div className="bt-gone ev">
-        <h1 className="bt-title" tabIndex={-1}>
-          {t('eventPage.notFound')}
-        </h1>
-        <Link className="desk-text" to="/app/events">
-          <Glyph name="back" size={17} weight={2.4} />
-          {t('eventPage.backToEvents')}
-        </Link>
-      </div>
     </div>
   );
 }
