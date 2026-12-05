@@ -471,7 +471,6 @@ export function summaryOf(on: Import, decisions: Decisions): Summary {
 
 export type Will = { verb: Exclude<Verb, 'nothing'>; count: number } | null;
 
-/** sc-127304: the step bar counts what the Create step's button will do, so no zero sits beside Update or nothing to add. */
 export function willOf(summary: Summary): Will {
   const verb = verbOf(summary);
   if (verb === 'nothing') return null;
