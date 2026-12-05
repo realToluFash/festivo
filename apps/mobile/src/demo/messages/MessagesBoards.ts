@@ -76,6 +76,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   checkAll: ['the check, all guests', 'Sending to 142 people; 9 can’t be told'],
   checkNotReplied: ['the check, hasn’t replied', 'Sending to 25 people; 1 can’t be told'],
   checkChannels: ['the check, SMS off', 'Email · 92; 4 can’t be told; no credits'],
+  checkNoTicks: [
+    'the check, nothing ticked',
+    'Soirely tells nobody; no counts, no credits; Send to 96 people',
+  ],
   noSubject: ['no subject', 'Named by its first line, shortened'],
   followUp: ['a follow-up', 'Under the first message, to the same 96'],
   tellPlace: ['tell guests, a new place', 'The venue is now Rosewood London'],
