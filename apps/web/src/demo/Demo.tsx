@@ -1111,8 +1111,7 @@ function Row({ to, name }: { to: string; name: string }) {
   return (
     <li>
       <Link className="demo-home-row" to={to} onClick={leave}>
-        <span>{name}</span>
-        <span aria-hidden="true">›</span>
+        {name}
       </Link>
     </li>
   );

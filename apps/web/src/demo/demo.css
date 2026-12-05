@@ -113,6 +113,10 @@
   text-decoration: none;
 }
 
+.demo-home-row::after {
+  content: '›' / '';
+}
+
 .demo-home-row:hover {
   background: var(--colorInset);
 }
