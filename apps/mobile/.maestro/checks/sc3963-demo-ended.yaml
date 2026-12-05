@@ -27,10 +27,7 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: scheduledPaused-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduledPausedLate
@@ -39,10 +36,7 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: scheduledPausedLate-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduledPausedEdit
@@ -51,10 +45,7 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: scheduledPausedEdit-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduledFinished
@@ -63,10 +54,7 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: scheduledFinished-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduledTooLate
@@ -75,10 +63,7 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: scheduledTooLate-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=nobodyDue
@@ -87,9 +72,6 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: nobodyDue-${LAYOUT}-demo

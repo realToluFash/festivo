@@ -67,9 +67,6 @@ appId: host.exp.Exponent
     timeout: 9000
     optional: true
 - extendedWaitUntil:
-    {
-      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
-      timeout: 15000,
-    }
+    { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: cancelled-${LAYOUT}-demo
