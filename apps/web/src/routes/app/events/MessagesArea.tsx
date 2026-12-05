@@ -3062,6 +3062,7 @@ function MessagePane({
           </h2>
           <p>{headWords(message, t)}</p>
         </div>
+        <PaneBell />
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
         {dayRule(message)}
@@ -3534,6 +3535,7 @@ function ReachedPane({
           <Glyph name="back" size={17} weight={2.4} />
           {titleOf(message, t)}
         </button>
+        <PaneBell />
       </div>
       <div className="mg-reached-body">
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
@@ -3689,6 +3691,7 @@ function AutomaticSentPane({
             {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
           </p>
         </div>
+        <PaneBell />
       </header>
       <div className="mg-reached-body">
         <p className="mg-reached-line">{t('eventMessages.automatic.sentWhat')}</p>
