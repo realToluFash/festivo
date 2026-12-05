@@ -33,6 +33,9 @@ afterEach(() => {
 describe('an answer link from the invitation, on the guest’s page (sc-1291)', () => {
   it('lists every state once on the demo home', async () => {
     await open('/demo');
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }),
+    );
     const hrefs = screen.getAllByRole('link').map((one) => one.getAttribute('href'));
 
     for (const state of GUEST_LINK_PAGES.flatMap((one) => one.states))

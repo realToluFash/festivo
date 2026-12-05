@@ -61,6 +61,10 @@ describe('Send invitations from Messages at a desk (sc-3971)', () => {
     SLOW,
     async () => {
       open('/demo');
+      fireEvent.click(
+        await screen.findByRole('button', { name: '36 · Messaging · Messages on an event' }, WAIT),
+      );
+      fireEvent.click(screen.getByRole('button', { name: '30 · Guests · the planner’s side' }));
       const groups = (
         await screen.findAllByRole(
           'heading',
