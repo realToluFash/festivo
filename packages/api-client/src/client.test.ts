@@ -4110,6 +4110,31 @@ describe("the guest's calendar on their page (sc-3627)", () => {
     expect((await answering(older).guestPage('tok')).onTheDay).toBe(false);
   });
 
+  test('reads when a Not sure yet guest may be asked again, leaving out an option it does not know', async () => {
+    const askAgain = {
+      state: 'question',
+      on: null,
+      options: [
+        { key: 'week', on: '2030-10-22' },
+        { key: 'someday', on: '2030-10-23' },
+        { key: 'never', on: null },
+      ],
+      replyBy: true,
+    };
+    const { askAgain: _omitted, ...older } = { ...PAGE, askAgain };
+
+    expect((await answering({ ...PAGE, askAgain }).guestPage('tok')).askAgain).toEqual({
+      state: 'question',
+      on: null,
+      options: [
+        { key: 'week', on: '2030-10-22' },
+        { key: 'never', on: null },
+      ],
+      replyBy: true,
+    });
+    expect((await answering(older).guestPage('tok')).askAgain).toBeNull();
+  });
+
   test('refuses a feed that is not a path', async () => {
     await expect(
       answering({ ...PAGE, calendarFeed: 'https://elsewhere.test/x.ics' }).guestPage('tok'),

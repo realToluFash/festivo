@@ -6,6 +6,8 @@ namespace App\Domain\Guest\Http;
 
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
+use App\Domain\Guest\Reminder\AskAgainSends;
+use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Entity\Event;
@@ -30,6 +32,7 @@ use DateTimeZone;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
+use Psr\Clock\ClockInterface;
 
 /** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969) and the WhatsApp agreement (sc-3950). */
 final readonly class GuestSerialiser
@@ -42,6 +45,8 @@ final readonly class GuestSerialiser
         private MealAnswerRepository $mealAnswerRepository,
         private GuestSuppressions $guestSuppressions,
         private WhatsAppConsents $whatsAppConsents,
+        private AskAgainSends $askAgainSends,
+        private ClockInterface $clock,
     ) {
     }
 
@@ -49,6 +54,7 @@ final readonly class GuestSerialiser
     public function list(Event $event, bool $contacts): array
     {
         $everybody = $this->guestRepository->findOnList($event);
+        $sends = $this->askAgainSends->of($event, $this->clock->now());
         $hosts = Vec\filter($everybody, static fn (Guest $guest): bool => null === $guest->getHost());
         $companions = Dict\group_by(
             Vec\filter($everybody, static fn (Guest $guest): bool => null !== $guest->getHost()),
@@ -65,7 +71,7 @@ final readonly class GuestSerialiser
         };
 
         return [
-            'guests' => Vec\map($hosts, static fn (Guest $host): array => self::guest($host, $companions[$host->getId()->toRfc4122()] ?? [], $needs, $seats, $meals)),
+            'guests' => Vec\map($hosts, static fn (Guest $host): array => self::guest($host, $companions[$host->getId()->toRfc4122()] ?? [], $needs, $seats, $meals, $sends[$host->getId()->toRfc4122()] ?? null)),
             'counts' => $countOf($hosts),
             'groups' => Vec\map($this->guestGroupRepository->findOnEvent($event), static fn (GuestGroup $group): array => [
                 ...self::group($group),
@@ -130,10 +136,11 @@ final readonly class GuestSerialiser
      * @param ?array<string, GuestNeeds>                       $needs      everybody's by id for a reader with guests.manage, null for anyone else
      * @param array<string, array{kind: string, name: string}> $seats      where each seated companion sits, by id
      * @param array<string, true>                              $meals      the companions with a meal chosen, by id
+     * @param ?array{sent: bool, pending: bool}                $send       their own day's ask, once its 10:00 has come (sc-1363)
      *
      * @return array<string, mixed>
      */
-    private static function guest(Guest $host, array $companions, ?array $needs, array $seats, array $meals): array
+    private static function guest(Guest $host, array $companions, ?array $needs, array $seats, array $meals, ?array $send): array
     {
         $reply = $host->getReply() ?? GuestReply::NoReply;
         $contacts = null !== $needs;
@@ -165,6 +172,7 @@ final readonly class GuestSerialiser
                 'by' => $host->getReplyRecordedBy() ?? '',
                 'how' => $recordedHow->value,
             ],
+            'askAgain' => GuestAskAgain::host($host, $send),
             'repliesReopened' => null === $reopenedAt ? null : [
                 'by' => $host->getRepliesReopenedBy() ?? '',
                 'at' => $reopenedAt->setTimezone($zone)->format(\DATE_ATOM),
@@ -226,7 +234,7 @@ final readonly class GuestSerialiser
         $companions = $this->guestRepository->findCompanionsOf($host);
 
         return [
-            ...self::guest($host, $companions, $contacts ? $this->guestNeedsRecord->of([$host, ...$companions]) : null, $this->seatsOf($companions), $this->mealsOf($companions)),
+            ...self::guest($host, $companions, $contacts ? $this->guestNeedsRecord->of([$host, ...$companions]) : null, $this->seatsOf($companions), $this->mealsOf($companions), $this->askAgainSends->of($host->getEvent(), $this->clock->now())[$host->getId()->toRfc4122()] ?? null),
             ...$contacts ? [
                 'organisationLanguage' => SupportedLocales::narrow($host->getEvent()->getOrganisation()->getLocale()),
                 'optOuts' => $this->optOuts($host),

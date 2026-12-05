@@ -64,6 +64,7 @@
     "replies_closed": "Answers have closed.",
     "replies_open": "Replies are still open.",
     "reply_is_theirs": "They replied themselves. Confirm to replace their reply.",
+    "reply_changed": "Your answer has changed since you opened this page.",
     "whatsapp_opted_out": "Only the guest can agree to WhatsApp again once they have stopped it.",
     "guest_replied": "They have replied, so they stay invited.",
     "guest_not_marked_by_hand": "Only an invitation marked by hand can be undone.",

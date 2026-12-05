@@ -2694,6 +2694,12 @@
     "reopenNotSaved": "Not saved. Check your connection and try again.",
     "askedBy": "{{reply}} · asked to decide by {{date}}",
     "askedByOn": "asked to decide by {{date}}",
+    "willBeAskedAgain": "will be asked again {{date}}",
+    "askedAgain": "asked again {{date}}",
+    "wontBeAskedAgain": "won’t be asked again",
+    "willBeAskedAgainRow": "{{reply}} · will be asked again {{date}}",
+    "askedAgainRow": "{{reply}} · asked again {{date}}",
+    "wontBeAskedAgainRow": "{{reply}} · won’t be asked again",
     "companionStays": "{{name}} has arrived, so they stay on the list.",
     "changed": {
       "filter": "Changed since you looked",

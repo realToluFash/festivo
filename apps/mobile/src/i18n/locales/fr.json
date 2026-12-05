@@ -2801,6 +2801,12 @@
     "reopenNotSaved": "Non enregistré. Vérifiez votre connexion et réessayez.",
     "askedBy": "{{reply}} · réponse attendue d’ici le {{date}}",
     "askedByOn": "réponse attendue d’ici le {{date}}",
+    "willBeAskedAgain": "will be asked again {{date}}",
+    "askedAgain": "asked again {{date}}",
+    "wontBeAskedAgain": "won’t be asked again",
+    "willBeAskedAgainRow": "{{reply}} · will be asked again {{date}}",
+    "askedAgainRow": "{{reply}} · asked again {{date}}",
+    "wontBeAskedAgainRow": "{{reply}} · won’t be asked again",
     "companionStays": "Arrivée enregistrée pour {{name}}, qui reste donc sur la liste.",
     "changed": {
       "filter": "Changements depuis votre dernière visite",
