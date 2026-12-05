@@ -100,8 +100,8 @@ interface Created {
 
 type HeadingRef = RefObject<HTMLHeadingElement | null>;
 
-const byHeading = (columns: readonly ImportColumn[]) =>
-  columns.filter((column) => column.how === 'heading').length;
+const byHeading = (headings: readonly string[]) =>
+  columnsOf({ headings, rows: [] }).filter((column) => column.how === 'heading').length;
 
 /** Import guests from a spreadsheet (sc-3781): the four steps on this device, and nothing created until the last button. */
 export function GuestImport({ event }: { event: OrganisationEvent }) {
@@ -125,7 +125,9 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         },
   );
   const [columns, setColumns] = useState<readonly ImportColumn[]>(kept?.columns ?? []);
-  const [matched, setMatched] = useState(() => byHeading(kept?.columns ?? []));
+  const [matched, setMatched] = useState(() =>
+    byHeading(kept?.columns.map((column) => column.heading) ?? []),
+  );
   const [decisions, setDecisions] = useState<Decisions>(kept?.decisions ?? {});
   const [filter, setFilter] = useState<ImportFilter>('all');
   const [load, setLoad] = useState<ContextLoad>({ kind: 'loading' });
@@ -227,7 +229,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     const read = columnsOf(sheet);
     setSource({ file: name, sheet });
     setColumns(read);
-    setMatched(byHeading(read));
+    setMatched(byHeading(sheet.headings));
     setDecisions({});
     setRefused(new Map());
     setFilter('all');

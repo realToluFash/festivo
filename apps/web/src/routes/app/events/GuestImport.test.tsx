@@ -467,6 +467,35 @@ describe('An import with nothing to create (sc-127304)', () => {
     ).toBeTruthy();
   });
 
+  it('reopens a kept import whose matched columns changed on Fix rows, with no way back to Columns', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () => json({ created: ['g_ada'], updated: 0 }, 201),
+    });
+    await choose('Guests.csv', FILE);
+    await screen.findByRole('heading', { name: 'Which column means what' });
+    for (const [heading, meaning] of [
+      ['Email', 'note'],
+      ['Group', 'note'],
+      ['Plus ones', 'skip'],
+      ['Table pref', 'note'],
+    ])
+      fireEvent.change(screen.getByRole('combobox', { name: `Means: ${heading}` }), {
+        target: { value: meaning },
+      });
+    fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+    await screen.findByRole('heading', { name: /rows? need a look/u });
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: /keep \d+ for later$/u }));
+    await screen.findByRole('heading', { name: '1 guest created' });
+    cleanup();
+    vi.restoreAllMocks();
+
+    onImport();
+    await screen.findByRole('heading', { name: /rows? need a look/u });
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByText(/headings? didn’t match|None of the headings matched/u)).toBeNull();
+  });
+
   it('goes from Columns straight to Create when no row needs a look', async () => {
     onImport();
     await choose(
