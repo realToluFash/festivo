@@ -946,9 +946,9 @@ function Codes({
                       {sent}
                     </span>
                   )}
-                  {field !== 'emailCode' && <PasteCode field={field} />}
                 </div>
               ))}
+              {hasPhone && <PasteCode field="phoneCode" />}
             </div>
 
             <button className="button button-primary" type="submit" aria-busy={asking}>
