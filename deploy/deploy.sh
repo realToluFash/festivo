@@ -21,8 +21,8 @@ git -c advice.detachedHead=false checkout --quiet --detach "$sha"
 
 export DEPLOY_SHA="$sha"
 compose=(docker compose --project-directory "$here" --env-file "$here/.env" -f "$here/compose.yaml")
-# The inbox runs on a QA deploy only (DEPLOY_KIND=qa, which preflight has checked).
-if grep -qE '^DEPLOY_KIND=qa([[:space:]#]|$)' "$here/.env"; then
+# The inbox runs on a QA deploy only: the kind is read as preflight read it, so the two agree.
+if [ "$("$here/preflight.sh" --kind)" = qa ]; then
   compose+=(--profile qa)
 fi
 

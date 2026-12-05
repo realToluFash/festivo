@@ -30,6 +30,18 @@ POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECR
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
 OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY"
 
+# The keys of one channel's entry in $channels: its names, and each @PREFIX expanded from env.example.
+keys_of_channel() {
+  local key
+  for key in ${1#*:}; do
+    if [[ "$key" == @* ]]; then
+      sed -nE "s/^(${key#@}[A-Z0-9_]*)=[[:space:]]*(#.*)?$/\1/p" "$here/env.example"
+    else
+      printf '%s\n' "$key"
+    fi
+  done
+}
+
 keys_of() { sed -nE 's/^([A-Z0-9_]+)=.*/\1/p' "$1"; }
 
 value_of() {
@@ -44,6 +56,11 @@ value_of() {
   printf '%s' "$line"
 }
 
+if [ "${1:-}" = --kind ]; then
+  value_of DEPLOY_KIND
+  exit 0
+fi
+
 if [ ! -f "$env_file" ]; then
   fail "deploy/.env exists (copy deploy/env.example)"
   exit 1
@@ -54,13 +71,7 @@ mode="$(stat -c %a "$env_file")"
 # The keys a QA deploy may leave empty, from the channels above.
 qa_off=" "
 while IFS= read -r line; do
-  for key in ${line#*:}; do
-    if [[ "$key" == @* ]]; then
-      for found in $(sed -nE "s/^(${key#@}[A-Z0-9_]*)=[[:space:]]*(#.*)?$/\\1/p" "$here/env.example"); do qa_off+="$found "; done
-    else
-      qa_off+="$key "
-    fi
-  done
+  for key in $(keys_of_channel "$line"); do qa_off+="$key "; done
 done <<<"$channels"
 
 kind="$(value_of DEPLOY_KIND)"
@@ -90,12 +101,8 @@ if [ "$qa" = 1 ]; then
   done
   while IFS= read -r line; do
     off=1 name="${line%%:*}"
-    for key in ${line#*:}; do
-      if [[ "$key" == @* ]]; then
-        for found in $(sed -nE "s/^(${key#@}[A-Z0-9_]*)=[[:space:]]*(#.*)?$/\\1/p" "$here/env.example"); do [ -z "$(value_of "$found")" ] || off=0; done
-      else
-        [ -z "$(value_of "$key")" ] || off=0
-      fi
+    for key in $(keys_of_channel "$line"); do
+      [ -z "$(value_of "$key")" ] || off=0
     done
     [ "$off" = 1 ] && ok "$name is off (QA)"
   done <<<"$channels"

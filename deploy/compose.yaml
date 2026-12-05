@@ -254,7 +254,7 @@ services:
     profiles: [qa]
     image: axllent/mailpit:v1.21.8
     environment:
-      MP_UI_AUTH: inbox:${INBOX_PASSWORD:?}
+      MP_UI_AUTH: inbox:${INBOX_PASSWORD:-}
       MP_DATABASE: /data/mailpit.db
       MP_MAX_MESSAGES: 5000
     volumes:
