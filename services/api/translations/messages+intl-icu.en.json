@@ -899,5 +899,10 @@
     "limits.plan_ask": "Too many requests to the owners. Try again {hour, plural, other {at {time}}}.",
     "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract",
     "cue_texts.text": "{host}: {name}, {title} at {place} is on at about {time}. Your cues: {link}",
-    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}"
+    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}",
+    "audit.what.guest.data_exported": "Exported a guest’s data",
+    "audit.what.guest.data_downloaded": "Downloaded a guest’s data",
+    "audit.what.guest.erased": "Erased a guest",
+    "audit.field.guestRecords": "Guest records",
+    "audit.field.eventsCovered": "Events"
 }

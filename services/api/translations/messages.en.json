@@ -684,5 +684,10 @@
     "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
     "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
     "cue_texts.cannot_move": "Your texts cannot move to this number.",
-    "cue_texts.too_close": "Your next cue is too close for a text."
+    "cue_texts.too_close": "Your next cue is too close for a text.",
+    "their_data.contact_required": "Enter their email address or mobile number.",
+    "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
+    "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
+    "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
+    "their_data.export_used": "This download has been used or has expired."
 }

@@ -36,6 +36,7 @@ export * from './shiftHours.ts';
 export * from './whosHere.ts';
 export * from './emailDomains.ts';
 export * from './organisationExport.ts';
+export * from './theirData.ts';
 export * from './auditLog.ts';
 export * from './dishes.ts';
 export * from './yourMessages.ts';

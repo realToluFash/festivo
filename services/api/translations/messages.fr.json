@@ -684,5 +684,10 @@
     "cue_texts.link_codes_spent": "Trop de codes pour ce lien. Demandez un nouveau lien à l’organisation.",
     "cue_texts.no_credits": "Impossible d’envoyer des messages aujourd’hui. Gardez cet écran ouvert.",
     "cue_texts.cannot_move": "Vos messages ne peuvent pas passer sur ce numéro.",
-    "cue_texts.too_close": "Votre prochaine consigne est trop proche pour un message."
+    "cue_texts.too_close": "Votre prochaine consigne est trop proche pour un message.",
+    "their_data.contact_required": "Enter their email address or mobile number.",
+    "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
+    "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
+    "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
+    "their_data.export_used": "This download has been used or has expired."
 }

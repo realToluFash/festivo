@@ -200,5 +200,9 @@
     "request_not_taken": "Somebody has already taken this request, or it is a moment, which nobody takes.",
     "request_not_closed": "Somebody has already closed this request.",
     "dish_not_for_guest": "A flag recorded for this guest rules that dish out.",
-    "staff_shift_started": "This shift has already started."
+    "staff_shift_started": "This shift has already started.",
+    "guest_erased": "This guest has been erased.",
+    "covered_records_changed": "The records this covers have changed.",
+    "contact_required": "Enter their email address or mobile number.",
+    "contact_invalid": "Enter an email address, or a mobile number with its country code."
 }

@@ -154,6 +154,7 @@ final readonly class GuestSerialiser
         return [
             'id' => $host->getId()->toRfc4122(),
             'fullName' => $host->getFullName(),
+            'erased' => $host->isErased(),
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
             'walkIn' => $host->isWalkIn(),
@@ -188,6 +189,7 @@ final readonly class GuestSerialiser
                 'meal' => $meals[$companion->getId()->toRfc4122()] ?? false,
                 'id' => $companion->getId()->toRfc4122(),
                 'fullName' => $companion->getFullName(),
+                'erased' => $companion->isErased(),
                 'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest())),
                 'coming' => !$companion->isNotComingByGuest(),
                 'namedByGuest' => $companion->isNamedByGuest(),

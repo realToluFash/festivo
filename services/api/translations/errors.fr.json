@@ -200,5 +200,9 @@
     "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un temps fort, que personne ne prend.",
     "request_not_closed": "Quelqu’un a déjà clôturé cette demande.",
     "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat.",
-    "staff_shift_started": "Ce service a déjà commencé."
+    "staff_shift_started": "Ce service a déjà commencé.",
+    "guest_erased": "This guest has been erased.",
+    "covered_records_changed": "The records this covers have changed.",
+    "contact_required": "Enter their email address or mobile number.",
+    "contact_invalid": "Enter an email address, or a mobile number with its country code."
 }

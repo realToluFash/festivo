@@ -200,5 +200,9 @@
     "request_not_taken": "Alguém já assumiu este pedido, ou é um momento especial, que ninguém assume.",
     "request_not_closed": "Alguém já fechou este pedido.",
     "dish_not_for_guest": "Uma indicação registada para este convidado exclui esse prato.",
-    "staff_shift_started": "Este turno já começou."
+    "staff_shift_started": "Este turno já começou.",
+    "guest_erased": "This guest has been erased.",
+    "covered_records_changed": "The records this covers have changed.",
+    "contact_required": "Enter their email address or mobile number.",
+    "contact_invalid": "Enter an email address, or a mobile number with its country code."
 }

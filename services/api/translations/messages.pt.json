@@ -684,5 +684,10 @@
     "cue_texts.link_codes_spent": "Demasiados códigos para esta ligação. Peça uma nova à organização.",
     "cue_texts.no_credits": "Hoje não é possível enviar avisos. Mantenha este ecrã aberto.",
     "cue_texts.cannot_move": "Os seus avisos não podem passar para este número.",
-    "cue_texts.too_close": "A sua próxima indicação está demasiado perto para um aviso."
+    "cue_texts.too_close": "A sua próxima indicação está demasiado perto para um aviso.",
+    "their_data.contact_required": "Enter their email address or mobile number.",
+    "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
+    "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
+    "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
+    "their_data.export_used": "This download has been used or has expired."
 }

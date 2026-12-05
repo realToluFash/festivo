@@ -899,5 +899,10 @@
     "limits.plan_ask": "Demasiadas peticiones a los propietarios. Inténtelo de nuevo {hour, plural, =1 {a la {time}} other {a las {time}}}.",
     "audit.what.organisation.contract_set_up": "Configuró el contrato Enterprise de {target}",
     "cue_texts.text": "{host}: {name}, le toca aprox. {time}: {title} ({place}). Ver: {link}",
-    "cue_texts.text_no_place": "{host}: {name}, le toca aprox. {time}: {title}. Ver: {link}"
+    "cue_texts.text_no_place": "{host}: {name}, le toca aprox. {time}: {title}. Ver: {link}",
+    "audit.what.guest.data_exported": "Exported a guest’s data",
+    "audit.what.guest.data_downloaded": "Downloaded a guest’s data",
+    "audit.what.guest.erased": "Erased a guest",
+    "audit.field.guestRecords": "Guest records",
+    "audit.field.eventsCovered": "Events"
 }
