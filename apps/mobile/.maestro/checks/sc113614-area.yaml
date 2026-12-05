@@ -1,0 +1,36 @@
+# sc-113614: inside the event held from outside (${B}), opened over ${UNDER}, Guests' ‹ reads Overview and goes back to the Overview, which still reads ‹ to the screen behind.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/${UNDER}
+- extendedWaitUntil:
+    visible:
+      id: '${WAIT}'
+    timeout: 30000
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-over
+- tapOn:
+    id: event.nav.guests
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+      text: '.*{{t:eventNav.overview}}.*'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: ${P}-guests
+- tapOn:
+    id: frame.back
+- extendedWaitUntil:
+    visible:
+      id: outside.overview
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+    text: '${EXPECT}'
+- takeScreenshot: ${P}-overview-again

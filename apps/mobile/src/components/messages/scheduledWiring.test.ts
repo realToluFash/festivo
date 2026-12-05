@@ -1,0 +1,111 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
+const page = read('EventMessages.tsx');
+const unsent = read('Unsent.tsx');
+const scheduled = unsent.slice(unsent.indexOf("if (message.state === 'scheduled')"));
+const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === 'nobody_matched')"));
+
+describe('Send and Later in the app (sc-3963)', () => {
+  it('sends through the ten seconds, never at once', () => {
+    expect(page).toContain("{ ...inputOf(written), goes: 'countdown' }");
+    expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
+  });
+
+  it('schedules with Later at the time chosen, with no countdown', () => {
+    expect(page).toContain("{ ...inputOf(written), goes: 'later', at }");
+  });
+
+  it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
+    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at);');
+    expect(page).toMatch(/goes: 'later', at \}, key\.current\.key\)/);
+    expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
+  });
+
+  it('saves an edit against the version it opened, so a colleague’s save since is refused', () => {
+    expect(page).toMatch(/editGuestMessage\(event\.id, editing\.id, editing\.version,/);
+  });
+});
+
+describe('the edit box of a Scheduled message', () => {
+  const edit = page.slice(page.indexOf('if (editingOpen && previewing != null'));
+
+  it('keeps Preview beside Change when and Save, as the demo draws it', () => {
+    expect(edit).toContain('onPreview={openPreview}');
+    expect(edit).not.toContain('onPreview={() => undefined}');
+    expect(edit).not.toContain('previewOff={{ quiet: true }}');
+  });
+
+  it('previews the words being edited, with Edit and Save under them', () => {
+    expect(edit).toMatch(
+      /subject=\{editing\.written\.subject\}\s*wire=\{editing\.written\.message\}/,
+    );
+    expect(edit).toMatch(/<PreviewBar\s*onEdit=\{editAgain\}/);
+    expect(edit).toContain('testID="messages.preview.saveScheduled"');
+  });
+});
+
+describe('a Scheduled message while its event is paused', () => {
+  it('has no "Goes …" line, the paused line in its place, and Editing. with no time', () => {
+    expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{zone\.t\('eventMessages\.goesAt'/);
+    expect(pausedPart).toContain('{paused && <PausedLine hours={message.tooLateAfterHours} />}');
+    expect(pausedPart).toMatch(/paused\s*\?\s*t\('eventMessages\.editingPaused'\)/);
+  });
+
+  it('keeps Edit, Send now and Cancel…', () => {
+    expect(pausedPart).toContain('testID="messages.sched.edit"');
+    expect(pausedPart).toContain('testID="messages.sched.now"');
+    expect(pausedPart).toContain('testID="messages.sched.cancel"');
+  });
+});
+
+describe('a message that ended without going', () => {
+  const ended = unsent.slice(unsent.indexOf("if (message.state === 'nobody_matched')"));
+
+  it('has nothing to do: no Edit, Send now or Cancel…', () => {
+    expect(ended).not.toContain('messages.sched.');
+  });
+});
+
+describe('Past too few credits in the app (sc-114844)', () => {
+  const ways = read('WaysPast.tsx');
+  const thread = read('Thread.tsx');
+
+  it('puts the ways past under the wait lines, above Send', () => {
+    expect(thread.indexOf('<WaysPast')).toBeGreaterThan(
+      thread.indexOf('creditLines(check, channels)'),
+    );
+    expect(thread.indexOf('<WaysPast')).toBeLessThan(thread.indexOf('testID="messages.check.go"'));
+  });
+
+  it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
+    expect(page).toContain('onWithout: (without) => goNow(message.id, without)');
+    expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
+  });
+
+  it('tells whoever holds billing.manage credits are not added in the app, with no button, and asks for anyone else', () => {
+    expect(page).toContain(
+      "billing: organisation != null && roleHolds(organisation, 'billing.manage')",
+    );
+    expect(ways).toContain("t('eventMessages.creditsNotInApp')");
+    expect(ways).not.toContain('addCredits');
+    expect(ways).toContain('api.askOwnersForCredits(event.organisationId, event.id)');
+  });
+});
+
+describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
+  it('mounts When it goes on the phone, a pushed page and the iPad’s two panes', () => {
+    expect(page.match(/\{whenItGoes\}/g)).toHaveLength(3);
+    const panes = page.slice(
+      page.indexOf("const landscape = kind === 'tabletLandscape';"),
+      page.indexOf('function SectionTitle('),
+    );
+    const twoPanes = panes.slice(panes.lastIndexOf('return ('));
+
+    expect(twoPanes).toContain('styles.panes');
+    expect(twoPanes).toContain('{whenItGoes}');
+  });
+});
