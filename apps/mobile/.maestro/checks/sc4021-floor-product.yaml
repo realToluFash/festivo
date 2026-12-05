@@ -12,8 +12,8 @@ appId: host.exp.Exponent
 - runFlow:
     when: { true: "${typeof TABLE !== 'undefined' && TABLE}" }
     commands:
-      - scrollUntilVisible: { element: { id: "floor.row.${TABLE}" }, timeout: 10000 }
-      - tapOn: { id: "floor.row.${TABLE}" }
+      - scrollUntilVisible: { element: { id: 'floor.row.${TABLE}' }, timeout: 10000 }
+      - tapOn: { id: 'floor.row.${TABLE}' }
       - extendedWaitUntil: { visible: { id: floor.table }, timeout: 10000 }
       - extendedWaitUntil: { visible: { id: never.there }, timeout: 1500, optional: true }
       - takeScreenshot: ${TSTATE}-${L}-product
@@ -24,11 +24,11 @@ appId: host.exp.Exponent
           when: { visible: { id: floor.table.back } }
           commands:
             - tapOn: { id: floor.table.back }
-      - scrollUntilVisible: { element: { id: "floor.row.${SBTABLE}" }, timeout: 10000 }
-      - tapOn: { id: "floor.row.${SBTABLE}" }
+      - scrollUntilVisible: { element: { id: 'floor.row.${SBTABLE}' }, timeout: 10000 }
+      - tapOn: { id: 'floor.row.${SBTABLE}' }
       - extendedWaitUntil: { visible: { id: floor.table }, timeout: 10000 }
-      - scrollUntilVisible: { element: { id: "floor.sendBack.${SB}" }, timeout: 10000 }
-      - tapOn: { id: "floor.sendBack.${SB}" }
+      - scrollUntilVisible: { element: { id: 'floor.sendBack.${SB}' }, timeout: 10000 }
+      - tapOn: { id: 'floor.sendBack.${SB}' }
       - extendedWaitUntil: { visible: { id: floor.sendBack.sheet }, timeout: 10000 }
       - tapOn: { id: floor.reason.notRight }
       - extendedWaitUntil: { visible: { id: floor.sendBack.send }, timeout: 5000 }
