@@ -6,7 +6,8 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/settings/members
 - runFlow:
     when:
-      visible: 'Remove from.*'
+      visible:
+        id: 'members.remove'
     commands:
       - back
 - extendedWaitUntil:
@@ -21,7 +22,7 @@ appId: host.exp.Exponent
     text: '${MEMBER}.*'
 - extendedWaitUntil:
     visible:
-      text: 'Remove from.*'
+      id: 'members.remove'
     timeout: 20000
 - waitForAnimationToEnd:
     timeout: 3000

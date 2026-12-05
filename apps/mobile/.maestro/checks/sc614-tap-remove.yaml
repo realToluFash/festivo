@@ -1,14 +1,14 @@
-# sc-614: on a member's page, press Remove from… and photograph the Ask once T shows.
+# sc-614: on a member's page, press Remove and photograph the Ask once T shows.
 #
 #   node .qa/bin/qa-env.mjs maestro checks/sc614-tap-remove T='<pattern>' N=<shot> [--android]
 appId: host.exp.Exponent
 ---
 - scrollUntilVisible:
     element:
-      text: 'Remove from.*'
+      id: 'members.remove'
     timeout: 10000
 - tapOn:
-    text: 'Remove from.*'
+    id: 'members.remove'
 - extendedWaitUntil:
     visible:
       text: ${T}
