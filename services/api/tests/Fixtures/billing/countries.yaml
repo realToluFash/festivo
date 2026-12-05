@@ -1,0 +1,10 @@
+# The country table for tests (sc-3940): Australia offers a tax ID and shows prices with GST,
+# the United States shows them before sales tax, and North Korea is not sold to.
+default: { currency: USD, tax_name: sales_tax, with_tax: true, tax_id: false, sold: true }
+
+countries:
+    AU: { currency: USD, tax_name: gst, with_tax: true, tax_id: true, sold: true }
+    FR: { currency: EUR, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    GB: { currency: GBP, tax_name: vat, with_tax: true, tax_id: true, sold: true }
+    US: { currency: USD, tax_name: sales_tax, with_tax: false, tax_id: false, sold: true }
+    KP: { currency: USD, tax_name: vat, with_tax: true, tax_id: false, sold: false }
