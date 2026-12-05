@@ -23,6 +23,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  deliveredReport,
   talkbackSaid,
   talkbackSteps,
   TALKBACK_HOLD_MS,
@@ -5384,5 +5385,14 @@ describe('serviceStatement', () => {
     expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
     expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
     expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
+  });
+});
+
+describe('deliveredReport', () => {
+  it('names the message and the status as Meta sends them (sc-99215)', () => {
+    const { entry } = JSON.parse(deliveredReport('wamid.development'));
+    expect(entry[0].changes[0].value.statuses).toEqual([
+      { id: 'wamid.development', status: 'delivered' },
+    ]);
   });
 });

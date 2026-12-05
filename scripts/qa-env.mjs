@@ -3773,6 +3773,37 @@ async function code(args) {
   console.log(value);
 }
 
+// The local WhatsApp mock answers every send with one message id and Meta's webhook is not running
+// here, so a code falls back to SMS after 30 s. This is Meta's "delivered" report, signed as Meta
+// signs it, so a tester can keep a code on WhatsApp the way production does (sc-99215).
+export function deliveredReport(messageId, status = 'delivered') {
+  return JSON.stringify({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'development',
+        changes: [{ field: 'messages', value: { statuses: [{ id: messageId, status }] } }],
+      },
+    ],
+  });
+}
+
+async function whatsappDelivered(args) {
+  const { ID: id = 'wamid.development', STATUS: status = 'delivered' } = parseVars(args);
+  const secret = process.env.WHATSAPP_APP_SECRET ?? 'development-app-secret';
+  const body = deliveredReport(id, status);
+  const response = await fetch(`${CONFIG.urls.api}/api/webhooks/whatsapp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Hub-Signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`,
+    },
+    body,
+  });
+  if (!response.ok) throw new Error(`the webhook answered ${response.status}`);
+  console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
+}
+
 async function signIn(email, password, secret) {
   const answer = await api('/api/auth/login', { body: { email, password } });
   if (typeof answer.twoFactorChallenge !== 'string') return answer;
