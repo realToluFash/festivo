@@ -28,12 +28,12 @@ export interface ZoneLine {
 }
 
 /** The cities in the shown language once they have come, asking again until they do. */
-function useListedCities(shown: string, wanted = true): ReadonlyMap<string, string> | null {
+function useListedCities(shown: string): ReadonlyMap<string, string> | null {
   const [attempt, again] = useState(0);
   const cities = zoneCities.known(shown);
 
   useEffect(() => {
-    if (cities != null || !wanted) return undefined;
+    if (cities != null) return undefined;
     let live = true;
     let retry: ReturnType<typeof setTimeout> | undefined;
     zoneCities.ask(shown).then(
@@ -47,7 +47,7 @@ function useListedCities(shown: string, wanted = true): ReadonlyMap<string, stri
       live = false;
       clearTimeout(retry);
     };
-  }, [shown, cities, attempt, wanted]);
+  }, [shown, cities, attempt]);
 
   return cities;
 }
