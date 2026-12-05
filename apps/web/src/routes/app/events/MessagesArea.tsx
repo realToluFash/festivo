@@ -80,6 +80,7 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
+import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
@@ -961,7 +962,9 @@ function Idle({
 
   return (
     <div className="mg-in is-idle">
-      <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+      <BellRow>
+        <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+      </BellRow>
       <p className="mg-idle-line">{line}</p>
       <MiniComposer
         desk={desk}
@@ -1334,6 +1337,7 @@ function ComposePane({
     return (
       <div className="mg-in is-compose">
         <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+        <BellRow />
         <div className="mg-compose-body is-top">
           <MessagePreview
             event={desk.event}
@@ -1394,6 +1398,7 @@ function ComposePane({
   return (
     <div className="mg-in is-compose">
       <h2 className="desk-unseen">{t('eventMessages.newMessage')}</h2>
+      {first.follows != null && <BellRow />}
       {first.follows == null && (
         <header className="mg-to-head">
           <div className="mg-to-row">
@@ -1446,6 +1451,7 @@ function ComposePane({
                 />
               )}
             </div>
+            <PaneBell />
           </div>
           <ChosenChips
             ids={chosen}
@@ -1845,6 +1851,7 @@ function InviteCompose({
     return (
       <div className="mg-in is-compose">
         <h2 className="desk-unseen">{t('eventMessages.invite.title')}</h2>
+        <BellRow />
         <div className="mg-compose-body is-top">
           <MessagePreview
             event={desk.event}
@@ -1954,6 +1961,7 @@ function InviteCompose({
               />
             )}
           </div>
+          <PaneBell />
         </div>
         {chosen.length > 1 && (
           <ChosenChips
@@ -3374,9 +3382,10 @@ function Said({
 
 function Bones() {
   return (
-    <div className="mg-pane is-loading" aria-hidden="true">
-      <span className="mg-bone-bubble is-right b1" />
-      <span className="mg-bone-bubble b2" />
+    <div className="mg-pane is-loading">
+      <BellRow />
+      <span className="mg-bone-bubble is-right b1" aria-hidden="true" />
+      <span className="mg-bone-bubble b2" aria-hidden="true" />
     </div>
   );
 }
