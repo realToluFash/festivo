@@ -2,10 +2,10 @@
 appId: host.exp.Exponent
 ---
 - runFlow: sc116514/open.yaml
-- scrollUntilVisible: { element: { id: 'eventForm.venueAddress' }, direction: DOWN, timeout: 15000 }
-- tapOn: { id: 'eventForm.venueAddress' }
+- scrollUntilVisible: { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
 - inputText: 'Hox'
-- extendedWaitUntil: { visible: { id: 'eventForm.venueSuggestion.0' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'eventForm\.venue\.suggestion\..*' }, timeout: 15000 }
 - evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js

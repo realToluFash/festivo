@@ -9,14 +9,14 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=note-first
-- tapOn: { id: 'eventForm.venueAddress' }
+- tapOn: { id: 'eventForm.venue.address' }
 - evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: /shot?name=address
 - inputText: 'Hox'
-- tapOn: { id: 'eventForm.arrivalNote' }
+- tapOn: { point: '50%,41%' }
 - runScript:
     file: ../batch/helper.js
     env:
@@ -26,4 +26,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=settled
-- assertVisible: { id: 'eventForm.venueAddress', text: 'Hox' }
+- assertVisible: { id: 'eventForm.venue.address', text: 'Hox' }
