@@ -10,6 +10,7 @@ import { TextAction } from '../../components/Summary.tsx';
 import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
 import { AnswerBox, MiniComposer, NewComposer, PreviewBar, ToHead } from './Composers.tsx';
+import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
@@ -611,6 +612,9 @@ function SentMessage({
           seen={result.seen}
           onWho={talk.onWhoSent}
         />
+      )}
+      {last && draft.step === 'sent' && talk.m.heldWhatsApp != null && (
+        <HeldSentLine count={talk.m.heldWhatsApp} />
       )}
       {last && draft.step === 'failed' && (
         <FailedLine retryRef={talk.refFor('retry')} onRetry={talk.onRetry} />
