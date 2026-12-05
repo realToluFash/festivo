@@ -315,6 +315,7 @@ describe('Import guests from a spreadsheet (sc-3781)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
     await screen.findByRole('heading', { name: 'Check it before anything is created' });
 
+    expect(screen.getByText('Decide them first, or keep them for later.')).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: 'Create 1 guest · 2 rows still to decide' }),
     );
