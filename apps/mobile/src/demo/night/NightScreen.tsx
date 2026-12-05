@@ -4,7 +4,7 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewInstance } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
-import { Back } from '../../components/SettingsParts.tsx';
+import { NameOrBack } from '../../components/SettingsParts.tsx';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
@@ -172,18 +172,24 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
       more={more}
       onMore={setMore}
       fill
-      phoneBack={{ label: NW.backToEvent, onPress: goBack }}
+      phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
     >
       <View style={styles.split}>
         <ScrollView
           style={styles.grow}
           contentContainerStyle={[
             styles.body,
-            phone ? styles.bodyPhone : styles.bodyTablet,
+            phone
+              ? styles.bodyPhone
+              : kind === 'tabletPortrait'
+                ? styles.bodyUpright
+                : styles.bodyTablet,
             { paddingBottom: bottom },
           ]}
         >
-          {!phone && <Back label={NW.backToEvent} onPress={goBack} testID="night.back" />}
+          {!phone && (
+            <NameOrBack place={null} plain={NW.backToEvent} onPress={goBack} testID="night.back" />
+          )}
           <Head
             night={night}
             view={first.loading ? null : view}
@@ -1071,6 +1077,7 @@ const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
   bodyTablet: { paddingHorizontal: tokens.space3xl },
+  bodyUpright: { paddingHorizontal: tokens.space5xl },
   accentText: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
