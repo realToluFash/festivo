@@ -1709,20 +1709,24 @@ function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
 
 /** sc-5031: Kwame Mensah beside his unnamed companion at Table 10, and Amaka Eze's two unnamed companions seated without her, in Row A and at Table 8. */
 function companionsSeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
-  const seat = (id: string, at: number, who: string, party: string) => (item: Item) =>
+  const seat = (id: string, at: number, who: Chair) => (item: Item) =>
     item.id !== id
       ? item
       : {
           ...item,
-          chairs: item.chairs.map((chair, index) =>
-            index === at - 1 ? { state: 'taken' as const, who, party } : chair,
-          ),
+          chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)),
         };
+  const guestOf = (name: string, party: string): Chair => ({
+    state: 'taken',
+    who: say(SW.guestOf, { name }),
+    party,
+    unnamed: true,
+  });
   const items = [
-    seat('t10', 1, 'Kwame Mensah', 'kwame'),
-    seat('t10', 2, say(SW.guestOf, { name: 'Kwame Mensah' }), 'kwame'),
-    seat('t8', 6, say(SW.guestOf, { name: 'Amaka Eze' }), 'amaka'),
-    seat('rowA', 5, say(SW.guestOf, { name: 'Amaka Eze' }), 'amaka'),
+    seat('t10', 1, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }),
+    seat('t10', 2, guestOf('Kwame Mensah', 'kwame')),
+    seat('t8', 6, guestOf('Amaka Eze', 'amaka')),
+    seat('rowA', 5, guestOf('Amaka Eze', 'amaka')),
   ].reduce((now, step) => now.map(step), ui.plan.items);
 
   return {

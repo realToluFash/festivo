@@ -1,4 +1,12 @@
-import { type Party, type Plan, SW, planSummary, readerLocale, say } from './seating.ts';
+import {
+  type Party,
+  type Plan,
+  SW,
+  planSummary,
+  readerLocale,
+  sampleTray,
+  say,
+} from './seating.ts';
 import { A4, LETTER } from './printParts.ts';
 import { PaperFoot, PaperHead, Sheet } from './SeatingPrint.tsx';
 import type { Paper } from './seatingSeed.ts';
@@ -47,7 +55,7 @@ export function WhoDocument({
 }) {
   const letter = paper.endsWith('Letter');
   const size = letter ? LETTER : A4;
-  const lines = whoSitsWhere(plan, readerLocale());
+  const lines = whoSitsWhere(plan, [...sampleTray(), ...tray], readerLocale());
   const pages = whoPages(lines, WHO_ROWS[letter ? 'Letter' : 'A4']);
   const { seated, coming } = planSummary(plan, tray);
   const count = say(SW.whoSeatedOf, { seated, coming });

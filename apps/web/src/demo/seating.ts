@@ -34,6 +34,8 @@ export interface Chair {
   state: ChairState;
   who?: string | undefined;
   party?: string | undefined;
+  /** sc-5031: a companion entered with no name; `who` is the words the room prints for them, and their host is their party's name. */
+  unnamed?: true | undefined;
   reply?: Reply | undefined;
   /** Auto-seat's proposal on an Empty chair (sc-4019): the seat stays free until it is accepted. */
   proposed?: string | undefined;
@@ -87,6 +89,8 @@ export interface Party {
   group: string | null;
   reply: Reply;
   behind?: boolean;
+  /** How many of `companions`, counted from the last, came with no name of their own. */
+  unnamed?: number;
 }
 
 export function freedParty(who: string): Party {
@@ -409,23 +413,24 @@ function party(
   companions: readonly string[],
   group: string | null,
   reply: Reply = 'coming',
+  unnamed = 0,
 ): Party {
-  return { id, name, companions: [...companions], group, reply };
+  return { id, name, companions: [...companions], group, reply, ...(unnamed > 0 && { unnamed }) };
 }
 
 const FAMILY = 'Adaeze’s family';
 
 export function sampleTray(): Party[] {
   return [
-    party('kwame', 'Kwame Mensah', ['Guest of Kwame Mensah'], 'Friends'),
+    party('kwame', 'Kwame Mensah', ['Guest of Kwame Mensah'], 'Friends', 'coming', 1),
     party('ines', 'Inês Duarte', ['Rui Duarte'], 'Friends'),
     party('lucia', 'Lucía Ortega', [], 'Friends'),
     party('tomas', 'Tomás Ferreira', [], 'Friends'),
-    party('amaka', 'Amaka Eze', ['Guest of Amaka Eze', 'Guest of Amaka Eze'], FAMILY),
+    party('amaka', 'Amaka Eze', ['Guest of Amaka Eze', 'Guest of Amaka Eze'], FAMILY, 'coming', 2),
     party('sophie', 'Sophie Laurent', ['Marc Laurent'], 'Work'),
     party('marta', 'Marta Silva', [], 'Work'),
     party('hugo', 'Hugo Lambert', [], 'Work', 'notSure'),
-    party('nadia', 'Nadia Rahman', ['Guest of Nadia Rahman'], 'Friends', 'noReply'),
+    party('nadia', 'Nadia Rahman', ['Guest of Nadia Rahman'], 'Friends', 'noReply', 1),
   ];
 }
 
@@ -1627,6 +1632,7 @@ export function membersOf(party: Party): string[] {
 
 export function seatAt(item: Item, party: Party, chairs: readonly number[]): Item {
   const who = membersOf(party);
+  const named = who.length - Math.min(party.unnamed ?? 0, party.companions.length);
 
   return {
     ...item,
@@ -1635,7 +1641,13 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 
       return at < 0 || who[at] == null
         ? chair
-        : { state: 'taken', who: who[at], party: party.id, reply: party.reply };
+        : {
+            state: 'taken',
+            who: who[at],
+            party: party.id,
+            reply: party.reply,
+            ...(at >= named && { unnamed: true as const }),
+          };
     }),
   };
 }
@@ -2178,16 +2190,24 @@ export const SEATING_STATES = [
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
   { key: 'paperCard', name: 'Paper: a table card', group: 'Print and paper' },
   { key: 'paperCardTop', name: 'Paper: the head table’s card', group: 'Print and paper' },
-  { key: 'paperWho', name: 'Paper: who sits where, page 1, A4', group: 'Print and paper' },
   {
-    key: 'paperWhoLetter',
-    name: 'Paper: who sits where, page 1, US Letter',
+    key: 'paperWho',
+    name: 'Paper: who sits where, page 1, A4, page breaks estimated',
     group: 'Print and paper',
   },
-  { key: 'paperWhoEnd', name: 'Paper: who sits where, last page, A4', group: 'Print and paper' },
+  {
+    key: 'paperWhoLetter',
+    name: 'Paper: who sits where, page 1, US Letter, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoEnd',
+    name: 'Paper: who sits where, last page, A4, page breaks estimated',
+    group: 'Print and paper',
+  },
   {
     key: 'paperWhoEndLetter',
-    name: 'Paper: who sits where, last page, US Letter',
+    name: 'Paper: who sits where, last page, US Letter, page breaks estimated',
     group: 'Print and paper',
   },
   {

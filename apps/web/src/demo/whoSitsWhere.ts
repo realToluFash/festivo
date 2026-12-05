@@ -1,4 +1,4 @@
-import { type Item, type Plan, SW, say, sectionName } from './seating.ts';
+import { type Item, type Party, type Plan, SW, say, sectionName } from './seating.ts';
 
 export interface WhoLine {
   name: string;
@@ -9,11 +9,10 @@ export interface WhoLine {
 }
 
 interface Seated extends WhoLine {
+  party: string | null;
   place: string;
   seat: number;
 }
-
-const UNNAMED = new RegExp(`^${SW.guestOf.replace('{{name}}', '(.+)')}$`, 'u');
 
 function whereOf(item: Item, seat: number): string {
   return item.kind === 'row'
@@ -21,21 +20,23 @@ function whereOf(item: Item, seat: number): string {
     : item.name;
 }
 
-/** sc-5031: everyone Table lists names in a chair, a line each, in the guest list's order (CLDR collation of the reader's language). An unnamed companion follows their host, or sits where the host's name would when the host has no chair; two of one host follow by place in natural order, then seat. */
-export function whoSitsWhere(plan: Plan, locale: string): WhoLine[] {
+/** sc-5031: everyone Table lists names in a chair, a line each, in the guest list's order (CLDR collation of the reader's language). An unnamed companion is known by their chair's flag, tied to their host by the chair's party, and follows that party's host, or sits where the host's name would when the host has no chair; two of one host follow by place in natural order, then seat. */
+export function whoSitsWhere(plan: Plan, parties: readonly Party[], locale: string): WhoLine[] {
   const byName = new Intl.Collator(locale);
   const byPlace = new Intl.Collator(locale, { numeric: true });
+  const hostOf = new Map(parties.map((party) => [party.id, party.name]));
   const seated: Seated[] = plan.items.flatMap((item) =>
     item.chairs.flatMap((chair, index) => {
       if (chair.state !== 'taken' || chair.who == null) return [];
-      const host = UNNAMED.exec(chair.who)?.[1] ?? null;
+      const party = chair.party ?? null;
 
       return [
         {
           name: chair.who,
           where: whereOf(item, index + 1),
           section: item.sec == null ? '' : sectionName(plan, item),
-          host,
+          host: chair.unnamed === true && party != null ? (hostOf.get(party) ?? null) : null,
+          party,
           place: item.name,
           seat: index + 1,
         },
@@ -44,24 +45,32 @@ export function whoSitsWhere(plan: Plan, locale: string): WhoLine[] {
   );
   const named = seated.filter((line) => line.host == null);
   const unnamed = seated.filter((line) => line.host != null);
-  const keys = new Set([...named.map((line) => line.name), ...unnamed.map((line) => line.host!)]);
-  const lines: WhoLine[] = [];
-
-  for (const key of [...keys].sort(byName.compare)) {
-    for (const line of named.filter((one) => one.name === key)) lines.push(strip(line));
+  const companionsOf = (party: string | null) =>
     unnamed
-      .filter((one) => one.host === key)
-      .sort((a, b) => byPlace.compare(a.place, b.place) || a.seat - b.seat)
-      .forEach((line) => lines.push(strip(line)));
-  }
-  return lines;
+      .filter((one) => one.party === party)
+      .sort((a, b) => byPlace.compare(a.place, b.place) || a.seat - b.seat);
+  const isHost = (line: Seated) => line.party != null && hostOf.get(line.party) === line.name;
+  const hosted = new Set(named.filter(isHost).map((line) => line.party));
+  const blocks = [
+    ...named.map((line) => ({
+      key: line.name,
+      lines: [line, ...(isHost(line) ? companionsOf(line.party) : [])],
+    })),
+    ...[...new Set(unnamed.map((line) => line.party))]
+      .filter((party) => !hosted.has(party))
+      .map((party) => ({ key: hostOf.get(party!)!, lines: companionsOf(party) })),
+  ];
+
+  return blocks
+    .sort((a, b) => byName.compare(a.key, b.key))
+    .flatMap((block) => block.lines.map(strip));
 }
 
 function strip({ name, where, section, host }: Seated): WhoLine {
   return { name, where, section, host };
 }
 
-/** A line's height in rows: a long name wraps in its column rather than running into where they sit. */
+/** An estimate of a line's height in rows, for the demo's page breaks only: the name column holds about 44 average Latin characters of Instrument Sans 500 at 12px, fewer wide ones. The product measures the rendered rows instead. */
 export function rowsOf(line: WhoLine): number {
   return Math.max(1, Math.ceil(line.name.length / NAME_CHARS));
 }

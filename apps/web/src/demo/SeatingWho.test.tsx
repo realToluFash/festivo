@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { samplePlan } from './seating.ts';
+import { type Plan, samplePlan, sampleTray } from './seating.ts';
 import { whoPages, whoSitsWhere } from './whoSitsWhere.ts';
 
 const tested = config();
@@ -35,7 +35,7 @@ beforeEach(() => {
 
 describe('Who sits where (sc-5031)', () => {
   it('lists everyone in a chair once, by full name, with where they sit', () => {
-    const lines = whoSitsWhere(samplePlan(), 'en');
+    const lines = whoSitsWhere(samplePlan(), sampleTray(), 'en');
 
     expect(lines).toHaveLength(84);
     expect(lines.map((line) => line.name)).toEqual(
@@ -55,10 +55,60 @@ describe('Who sits where (sc-5031)', () => {
     expect(lines.find((line) => line.name === 'Sofia Rossi')).toBeDefined();
   });
 
-  it('counts the lines a 120-character name wraps to when filling a page', () => {
+  it('breaks a page early for a name its estimate says wraps to three lines', () => {
     const long = { name: 'A'.repeat(120), where: 'Table 1', section: '', host: null };
 
     expect(whoPages([long, long, long], 7).map((page) => page.length)).toEqual([2, 1]);
+  });
+
+  it('ties an unnamed companion to their own party, not to a host of the same name', () => {
+    const plan: Plan = { room: null, sections: [], items: [] };
+    const taken = (who: string, party: string, unnamed?: true) => ({
+      state: 'taken' as const,
+      who,
+      party,
+      ...(unnamed && { unnamed }),
+    });
+
+    plan.items.push(
+      {
+        id: 't1',
+        kind: 'round',
+        name: 'Table 1',
+        x: 0,
+        y: 0,
+        rot: 0,
+        sec: null,
+        chairs: [taken('Grace Obi', 'a'), taken('Guest of Grace Obi', 'a', true)],
+      },
+      {
+        id: 't2',
+        kind: 'round',
+        name: 'Table 2',
+        x: 0,
+        y: 0,
+        rot: 0,
+        sec: null,
+        chairs: [
+          taken('Grace Obi', 'b'),
+          taken('Guest of Ada Obi', 'c'),
+          taken('Guest of Grace Obi', 'b', true),
+        ],
+      },
+    );
+    const parties = [
+      { id: 'a', name: 'Grace Obi', companions: [], group: null, reply: 'coming' as const },
+      { id: 'b', name: 'Grace Obi', companions: [], group: null, reply: 'coming' as const },
+      { id: 'c', name: 'Guest of Ada Obi', companions: [], group: null, reply: 'coming' as const },
+    ];
+
+    expect(whoSitsWhere(plan, parties, 'en').map((line) => `${line.name}, ${line.where}`)).toEqual([
+      'Grace Obi, Table 1',
+      'Guest of Grace Obi, Table 1',
+      'Grace Obi, Table 2',
+      'Guest of Grace Obi, Table 2',
+      'Guest of Ada Obi, Table 2',
+    ]);
   });
 
   it('offers Who sits where as a PDF and names the file it downloaded', SLOW, async () => {
