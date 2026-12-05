@@ -149,6 +149,7 @@ import {
   SendingLine,
   SentMessage,
 } from './Thread.tsx';
+import { useTextsReach } from './LetThemKnowBy.tsx';
 import { CountdownLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -184,9 +185,10 @@ type ListLoad =
 type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
-  | { kind: 'check'; check: GuestMessageCheck }
-  | { kind: 'sending'; people: number }
-  | { kind: 'lost'; people: number };
+  /** `channels` are those the figures were worked out for, which a tick in the check asks again. */
+  | { kind: 'check'; check: GuestMessageCheck; channels: readonly GuestMessageChannel[] }
+  | { kind: 'sending'; people: number; without: GuestMessageChannel[] }
+  | { kind: 'lost'; people: number; without: GuestMessageChannel[] };
 
 interface Draft {
   written: Written;
@@ -298,6 +300,12 @@ export function EventMessages({
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
   const keysUp = useKeysUp();
+  const checkAsk = useRef(0);
+  const textsReach = useTextsReach(
+    event.id,
+    draft?.written.to ?? 'all',
+    draft == null || open?.kind !== 'new' ? [] : draft.written.channels,
+  );
 
   useEffect(() => {
     if (!reads) return undefined;
@@ -577,16 +585,22 @@ export function EventMessages({
       return;
     }
     change((was) => ({ ...was, step: { kind: 'checking' }, refused: {}, line: null }));
+    const asked = ++checkAsk.current;
+
     answeredWithin(api.guestMessageCheck(event.id, inputOf(written)), () => new NotReached()).then(
       (found) => {
+        if (asked !== checkAsk.current) return;
         if (found.people === 0) nobody(written.to);
         else
           // A check answered after the words changed is dropped.
           change((was) =>
-            was.step.kind === 'checking' ? { ...was, step: { kind: 'check', check: found } } : was,
+            was.step.kind === 'checking'
+              ? { ...was, step: { kind: 'check', check: found, channels: written.channels } }
+              : was,
           );
       },
       (error: unknown) => {
+        if (asked !== checkAsk.current) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -601,11 +615,56 @@ export function EventMessages({
     );
   };
 
-  const send = (written: Written, people: number) => {
+  /** A tick in the check: the chips change at once, and the figures follow the last tick's answer. */
+  const recheck = (channels: GuestMessageChannel[]) => {
+    if (draft == null) return;
+    const written = { ...draft.written, channels };
+    const asked = ++checkAsk.current;
+
+    change((was) => ({ ...was, written: { ...was.written, channels } }));
+    answeredWithin(api.guestMessageCheck(event.id, inputOf(written)), () => new NotReached()).then(
+      (found) => {
+        if (asked !== checkAsk.current) return;
+        change((was) =>
+          was.step.kind === 'check'
+            ? { ...was, step: { kind: 'check', check: found, channels } }
+            : was,
+        );
+      },
+      (error: unknown) => {
+        if (asked !== checkAsk.current) return;
+        const problem = sendProblem(error);
+
+        if (problem.kind === 'nobody') nobody(written.to);
+        else if (problem.kind === 'lost')
+          change((was) => ({
+            ...was,
+            step: { kind: 'write' },
+            line: t('eventMessages.figuresFailed'),
+          }));
+        else refuse(problem);
+      },
+    );
+  };
+
+  /** Under To the ticks only change what is written; in the check they ask its figures again. */
+  const tick = (channels: GuestMessageChannel[]) => {
+    if (draft?.step.kind === 'check') recheck(channels);
+    else {
+      checkAsk.current += 1;
+      write({ channels });
+    }
+  };
+
+  const send = (written: Written, people: number, without: GuestMessageChannel[] = []) => {
     key.current = sendKey(key.current, written, randomUUID);
-    change((was) => ({ ...was, step: { kind: 'sending', people }, line: null }));
+    change((was) => ({ ...was, step: { kind: 'sending', people, without }, line: null }));
     answeredWithin(
-      api.sendGuestMessage(event.id, { ...inputOf(written), goes: 'countdown' }, key.current.key),
+      api.sendGuestMessage(
+        event.id,
+        { ...inputOf(written), ...(without.length > 0 ? { without } : {}), goes: 'countdown' },
+        key.current.key,
+      ),
       () => new NotReached(),
     ).then(
       (answer) => {
@@ -619,7 +678,8 @@ export function EventMessages({
       (error: unknown) => {
         const problem = sendProblem(error);
 
-        if (problem.kind === 'lost') change((was) => ({ ...was, step: { kind: 'lost', people } }));
+        if (problem.kind === 'lost')
+          change((was) => ({ ...was, step: { kind: 'lost', people, without } }));
         else if (problem.kind === 'nobody') nobody(written.to);
         else refuse(problem);
       },
@@ -1435,7 +1495,11 @@ export function EventMessages({
           editAgain();
           check();
         }}
-        onGo={(count) => send(draft.written, count)}
+        onGo={(count, without) => send(draft.written, count, without)}
+        onChannels={tick}
+        reach={textsReach}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        event={event}
         onLater={() => openLater('new', null)}
         laterRef={laterRef}
         onChangeIt={() => {
@@ -1771,6 +1835,10 @@ function NewPage({
   onSend,
   onSendPreviewed,
   onGo,
+  onChannels,
+  reach,
+  billing,
+  event,
   onChangeIt,
   onLater,
   laterRef,
@@ -1801,7 +1869,12 @@ function NewPage({
   onPreview: () => void;
   onSend: () => void;
   onSendPreviewed: () => void;
-  onGo: (people: number) => void;
+  onGo: (people: number, without?: GuestMessageChannel[]) => void;
+  onChannels: (next: GuestMessageChannel[]) => void;
+  /** The figures under the chips while writing; none until they load. */
+  reach: GuestMessageCheck | null;
+  billing: boolean;
+  event: { id: string; organisationId: string };
   onChangeIt: () => void;
   onLater: () => void;
   laterRef: RefObject<ViewInstance | null>;
@@ -1825,7 +1898,16 @@ function NewPage({
   for (const field of draft.over) refused[field] = limits[field];
 
   const toHead = gone ? null : (
-    <ToHead to={written.to} picking={picks} counts={counts} chipRef={chipRef} onPicking={onPicks} />
+    <ToHead
+      to={written.to}
+      picking={picks}
+      counts={counts}
+      chipRef={chipRef}
+      onPicking={onPicks}
+      channels={written.channels}
+      onChannels={onChannels}
+      reach={reach}
+    />
   );
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
@@ -1944,6 +2026,14 @@ function NewPage({
           >
             <CheckCard
               check={step.check}
+              channels={step.channels}
+              ticked={written.channels}
+              onChannels={onChannels}
+              waysPast={{
+                event,
+                billing,
+                onWithout: (without) => onGo(step.check.people, without),
+              }}
               headRef={checkRef}
               onGo={() => onGo(step.check.people)}
               onChange={onChangeIt}
@@ -1958,7 +2048,7 @@ function NewPage({
             {step.kind === 'sending' ? (
               <SendingLine words={t('eventMessages.sending')} />
             ) : (
-              <LostSend onRetry={() => onGo(step.people)} />
+              <LostSend onRetry={() => onGo(step.people, step.without)} />
             )}
           </>
         )}

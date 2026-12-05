@@ -24,6 +24,7 @@ import {
   sendKey,
   sendProblem,
   toWords,
+  toggled,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -47,7 +48,12 @@ describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
     const written = { ...BLANK, message: 'Hello' };
 
-    expect(inputOf(written)).toEqual({ audience: 'all', subject: null, message: 'Hello' });
+    expect(inputOf(written)).toEqual({
+      audience: 'all',
+      subject: null,
+      message: 'Hello',
+      channels: ['email'],
+    });
     expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
@@ -172,8 +178,14 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(head({ channels: [...channels] })).toBe(line);
   });
 
-  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
-    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
+  it('opens with Email ticked and sends what is ticked, nothing ticked included', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' }).channels).toEqual(['email']);
+    expect(inputOf({ ...BLANK, message: 'Hello', channels: [] }).channels).toEqual([]);
+  });
+
+  it('keeps the chips in their order whatever order they are ticked in', () => {
+    expect(toggled(toggled(['email'], 'whatsapp'), 'sms')).toEqual(['email', 'sms', 'whatsapp']);
+    expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
   });
 
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {

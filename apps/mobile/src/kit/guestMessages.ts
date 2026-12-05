@@ -44,18 +44,37 @@ export interface Written {
   to: ToChoice;
   subject: string;
   message: string;
+  /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
+  channels: readonly GuestMessageChannel[];
 }
 
-export const BLANK: Written = { to: 'all', subject: '', message: '' };
+export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
-export function inputOf({ to, subject, message }: Written): GuestMessageInput {
+export const BLANK: Written = { to: 'all', subject: '', message: '', channels: ['email'] };
+
+export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' | 'conditions'> {
+  return to === 'all'
+    ? { audience: 'all' as const }
+    : { audience: 'conditions' as const, conditions: [{ type: to }] };
+}
+
+export function inputOf({ to, subject, message, channels }: Written): GuestMessageInput {
   return {
-    ...(to === 'all'
-      ? { audience: 'all' as const }
-      : { audience: 'conditions' as const, conditions: [{ type: to }] }),
+    ...audienceInput(to),
     subject: subject.trim() === '' ? null : subject,
     message,
+    channels: [...channels],
   };
+}
+
+/** A chip ticked or unticked, the rest kept, always in the chips' order. */
+export function toggled(
+  channels: readonly GuestMessageChannel[],
+  channel: GuestMessageChannel,
+): GuestMessageChannel[] {
+  const on = channels.includes(channel);
+
+  return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
 }
 
 /** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */

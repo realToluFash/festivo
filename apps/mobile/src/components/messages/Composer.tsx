@@ -1,3 +1,4 @@
+import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +35,7 @@ import { Sheet } from '../Sheet.tsx';
 import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { MeasuredWords } from '../Title.tsx';
+import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -123,48 +125,58 @@ function ToChip({
   );
 }
 
-/** The To line. Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
+/** The To line, then Let them know by and what the ticks reach (sc-126757). Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
 export function ToHead({
   to,
   counts,
   picking,
   chipRef,
   onPicking,
+  channels,
+  onChannels,
+  reach,
 }: {
   to: ToChoice;
   picking: boolean;
   counts: Counts;
   chipRef: RefObject<ViewInstance | null>;
   onPicking: (picking: boolean) => void;
+  channels: readonly GuestMessageChannel[];
+  onChannels: (next: GuestMessageChannel[]) => void;
+  reach: GuestMessageCheck | null;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
   const phone = useLayout().kind === 'phone';
 
   return (
-    <View style={styles.headRow}>
-      <View style={styles.toWord}>
-        <Text size={14} weight="semibold" style={styles.secondary}>
-          {t('eventMessages.to')}
-        </Text>
-      </View>
-      <ToChip
-        ref={chipRef}
-        text={chip(to, counts)}
-        open={picking}
-        onPress={() => {
-          if (phone) putKeysAway();
-          onPicking(true);
-        }}
-      />
-      {counts[to] === 0 && (
-        <View style={styles.nobody} testID="messages.nobody">
-          <Glyph name="info" size={15} ink={INK2} weight={2.2} />
-          <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
-            {t('eventMessages.nobodyMatches')}
+    <View style={styles.head}>
+      <View style={styles.headRow}>
+        <View style={styles.toWord}>
+          <Text size={14} weight="semibold" style={styles.secondary}>
+            {t('eventMessages.to')}
           </Text>
         </View>
-      )}
+        <ToChip
+          ref={chipRef}
+          text={chip(to, counts)}
+          open={picking}
+          onPress={() => {
+            if (phone) putKeysAway();
+            onPicking(true);
+          }}
+        />
+        {counts[to] === 0 && (
+          <View style={styles.nobody} testID="messages.nobody">
+            <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+            <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
+              {t('eventMessages.nobodyMatches')}
+            </Text>
+          </View>
+        )}
+      </View>
+      <LetThemKnowBy channels={channels} onChange={onChannels} />
+      {reach != null && counts[to] !== 0 && <ReachLines check={reach} channels={channels} />}
     </View>
   );
 }
@@ -697,6 +709,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorAccentTint,
   },
+  head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   toWord: { minWidth: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
   nobody: {
