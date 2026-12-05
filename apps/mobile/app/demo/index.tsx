@@ -2958,6 +2958,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'Overview · All dates (sc-129079) · phone, tablet portrait and landscape',
+    boards: [
+      {
+        title: 'All dates · live, 20:40',
+        what: 'Pushed inside the event’s frame: Back to event above the title, as the night',
+        href: '/demo/all-dates?state=liveOneDay' as Href,
+      },
+      {
+        title: 'All dates · live, 21:15',
+        what: 'Next up on Run of show begins, the rows before it passed',
+        href: '/demo/all-dates?state=liveOneDaySpeeches' as Href,
+      },
+    ],
+  },
+  {
     page: 'Staffing · the event’s Staff, its roster in the app (sc-77903) · phone, tablet portrait and landscape',
     boards: STAFF_ROSTER_BOARDS.map(({ title, what, href }) => ({
       title,
