@@ -398,7 +398,7 @@ export function askWords(
         title: `Require sign-on through ${name}?`,
         lines: [
           `People at ${domain} will sign in only through ${name}. A password, Google and Apple will be refused.`,
-          `Owners keep their own sign-in, so a broken provider cannot lock ${ORG} out. Every owner sign-in that skips ${name} is recorded and emailed to the other owners.`,
+          `Owners keep their own sign-in, so a broken provider cannot lock ${ORG} out. When an owner at ${domain} signs in without ${name}, it is recorded and emailed to the other owners.`,
         ],
         keep: 'Keep it optional',
         go: 'Require sign-on',
