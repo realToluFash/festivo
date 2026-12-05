@@ -645,6 +645,7 @@ function TablePane({ pad, children }: { pad: number; children: React.ReactNode }
 export function Moved({ line, testID }: { line: string; testID: string }) {
   return (
     <View style={styles.moved} testID={testID}>
+      <Glyph name="person" size={18} ink={tokens.colorAccentText} />
       <Text size={15} weight="semibold" style={styles.grow}>
         {line}
       </Text>
@@ -821,6 +822,7 @@ function Group({
   if (group.kind === 'noSection') {
     return (
       <View style={styles.none} testID="floor.none">
+        <Glyph name="person" size={18} ink={tokens.colorInkSecondary} />
         <Text size={15} weight="medium" style={styles.grow}>
           {noSectionLine(t, group.lead)}
         </Text>
@@ -1116,9 +1118,16 @@ function TableView({
               style={styles.flagged}
               testID={`floor.flagged.${String(guest.seat)}`}
             >
-              <Text size={16} weight="bold">
-                {seatName(t, guest)}
-              </Text>
+              <View style={styles.wrap}>
+                <Text size={16} weight="bold">
+                  {seatName(t, guest)}
+                </Text>
+                {guest.name != null && (
+                  <Text size={14} weight="medium" style={styles.secondary}>
+                    {t('service.floor.seat', { seat: guest.seat })}
+                  </Text>
+                )}
+              </View>
               <FlagWords guest={guest} />
               {guest.order != null && (
                 <Text size={14} weight="medium">
@@ -1404,7 +1413,7 @@ function SendBackSheet({
               testID={`floor.reason.${one}`}
             >
               <View style={[styles.radio, on && styles.radioOn]} {...hidden} />
-              <View style={styles.grow}>
+              <View style={[styles.grow, styles.reasonText]}>
                 <Text size={16} weight="semibold">
                   {t(`service.sentBack.${one}`)}
                 </Text>
@@ -1477,6 +1486,7 @@ const styles = StyleSheet.create({
   moved: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAccentTint,
@@ -1485,6 +1495,8 @@ const styles = StyleSheet.create({
   },
   none: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
     padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorCard,
@@ -1642,8 +1654,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.spaceLg,
   },
-  reasons: { gap: tokens.spaceXs },
-  reason: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd, minHeight: 48 },
+  reasons: { gap: tokens.spaceSm },
+  reason: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    minHeight: 52,
+    paddingVertical: tokens.spaceMd,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  reasonText: { gap: 2 },
   radio: {
     width: 22,
     height: 22,

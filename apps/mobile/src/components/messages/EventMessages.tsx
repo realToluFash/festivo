@@ -118,6 +118,7 @@ import {
   anchorUnder,
 } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { Toast } from '../Toast.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
@@ -150,7 +151,7 @@ import {
   SentMessage,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
-import { CountdownLine, Unsent, laterParts } from './Unsent.tsx';
+import { CountdownLine, EditingLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
@@ -250,6 +251,8 @@ export function EventMessages({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
+  const [told, setTold] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<{
     id: string;
@@ -268,6 +271,8 @@ export function EventMessages({
   const [editing, setEditing] = useState<{
     id: string;
     version: number;
+    /** The message as Edit opened it, kept on screen once it has gone or ended, so the refusal shows where the Editing line was until Reload. */
+    was: GuestMessageDetails;
     written: Written;
     refused: SaveRefusal | null;
     wrong: string | null;
@@ -704,7 +709,8 @@ export function EventMessages({
             setDraft({ ...NEW_DRAFT, written });
             focusBody.current = true;
             setOpen({ kind: 'new' });
-            readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
+            if (phone) setTold(t('eventMessages.cancelledBack'));
+            else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
           }
         },
         () => undefined,
@@ -748,6 +754,7 @@ export function EventMessages({
   const endsAt = event.concludedAt ?? event.endsAt;
   const message = detail?.id === openId ? detail : null;
   const editingOpen = editing != null && message?.id === editing.id && open?.kind === 'message';
+  const shown = editingOpen && message.state !== 'scheduled' ? editing.was : message;
 
   const openLater = (forWhat: 'new' | 'edit', at: string | null) =>
     setLater({
@@ -1510,7 +1517,7 @@ export function EventMessages({
       />
     );
   else if (open != null && open.kind !== 'new') {
-    const title = message == null ? '' : messageTitle(t, message);
+    const title = shown == null ? '' : messageTitle(t, shown);
 
     page = (
       <ScrollView
@@ -1532,43 +1539,45 @@ export function EventMessages({
             <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
               {title}
             </Text>
-            {message != null && (
+            {shown != null && (
               <Text size={14} weight="medium" style={styles.secondary}>
-                {headLine(t, message, currentLocale())}
+                {headLine(t, shown, currentLocale())}
               </Text>
             )}
           </View>
         )}
-        {message != null && open.kind === 'message' && (
-          <DayRule message={message} now={now} timeZone={event.timeZone} />
+        {shown != null && open.kind === 'message' && (
+          <DayRule message={shown} now={now} timeZone={event.timeZone} />
         )}
-        {message == null ? (
+        {shown == null ? (
           waiting
-        ) : open.kind === 'message' && unsent(message.state) ? (
+        ) : open.kind === 'message' && unsent(shown.state) ? (
           <>
             <Unsent
-              message={message}
+              message={shown}
               title={title}
               held={{
                 eventId: event.id,
                 timeZone: event.timeZone,
-                manage: writes && sendNow?.id !== message.id,
+                phone,
+                manage: writes && sendNow?.id !== shown.id,
                 editing: editingOpen ? { refused: editing.refused } : null,
                 alertRef,
                 onEdit: () => {
                   setSendNow(null);
                   setPreviewing(null);
                   setEditing({
-                    id: message.id,
-                    version: message.version,
-                    written: writtenOf(message),
+                    id: shown.id,
+                    version: shown.version,
+                    was: shown,
+                    written: writtenOf(shown),
                     refused: null,
                     wrong: null,
                     busy: false,
                   });
                   setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
                 },
-                onSendNow: () => checkNow(message.id),
+                onSendNow: () => checkNow(shown.id),
                 onReload: reloadEdit,
                 onChanged: (said) => {
                   if (said != null) readOut(said);
@@ -1577,7 +1586,7 @@ export function EventMessages({
                 },
               }}
             />
-            {sendNow?.id === message.id &&
+            {sendNow?.id === shown.id &&
               (sendNow.check == null ? (
                 <RowShapes words={t('eventMessages.loading')} />
               ) : (
@@ -1586,34 +1595,38 @@ export function EventMessages({
                   headRef={checkRef}
                   instead={t(
                     'eventMessages.goesNowInstead',
-                    laterParts(message.goesAt ?? message.sentAt, event.timeZone),
+                    laterParts(shown.goesAt ?? shown.sentAt, event.timeZone),
                   )}
-                  onGo={() => goNow(message.id)}
+                  onGo={() => goNow(shown.id)}
                   onChange={keepScheduled}
                   changeLabel={t('eventMessages.keepScheduled')}
-                  channels={message.channels}
+                  channels={shown.channels}
                   waysPast={{
                     event,
                     billing: organisation != null && roleHolds(organisation, 'billing.manage'),
-                    onWithout: (without) => goNow(message.id, without),
+                    onWithout: (without) => goNow(shown.id, without),
                   }}
                 />
               ))}
           </>
-        ) : open.kind === 'message' && message.state === 'countdown' && message.sendsAt != null ? (
+        ) : open.kind === 'message' && shown.state === 'countdown' && shown.sendsAt != null ? (
           <View style={styles.gap}>
-            <Bubble subject={message.subject} message={message.message} />
+            <Bubble
+              subject={shown.subject}
+              message={shown.message}
+              line={laterParts(shown.sentAt, event.timeZone).time}
+            />
             <CountdownLine
-              key={message.sendsAt}
-              sendsAt={message.sendsAt}
+              key={shown.sendsAt}
+              sendsAt={shown.sendsAt}
               cancelRef={cancelRef}
-              onCancel={() => stopCountdown(message, message.id)}
+              onCancel={() => stopCountdown(shown, shown.id)}
             />
           </View>
         ) : open.kind === 'message' ? (
-          <SentMessage message={message} onWho={() => setOpen({ kind: 'reached', id: open.id })} />
+          <SentMessage message={shown} onWho={() => setOpen({ kind: 'reached', id: open.id })} />
         ) : (
-          <Reached message={message} headRef={phone ? null : headRef} />
+          <Reached message={shown} headRef={phone ? null : headRef} />
         )}
       </ScrollView>
     );
@@ -1663,6 +1676,9 @@ export function EventMessages({
         <KeysClear style={[styles.fill, phone && styles.phonePad]}>
           {page}
           {editing.wrong != null && <RefusedLine words={editing.wrong} />}
+          {phone && editing.refused == null && shown != null && (
+            <EditingLine message={shown} timeZone={event.timeZone} overBox />
+          )}
           <NewComposer
             written={editing.written}
             refused={{}}
@@ -1724,6 +1740,14 @@ export function EventMessages({
               {listColumn}
             </ScrollView>
             <View style={styles.phoneFoot}>{mini}</View>
+          </View>
+        )}
+        {told != null && (
+          <View
+            style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+            pointerEvents="box-none"
+          >
+            <Toast key={told} words={told} onClose={() => setTold(null)} />
           </View>
         )}
       </Screen>
@@ -2093,6 +2117,12 @@ function NewPage({
 }
 
 const styles = StyleSheet.create({
+  topToast: {
+    position: 'absolute',
+    left: tokens.spaceXl,
+    right: tokens.spaceXl,
+    alignItems: 'center',
+  },
   sectionHead: {
     minHeight: 36,
     flexDirection: 'row',

@@ -351,6 +351,15 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByText('On it · Section B · Bisi Lawal')).toBeTruthy();
   });
 
+  it('names a flagged guest with their seat, as the seats do', async () => {
+    open(twoCourses());
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+
+    const flagged = screen.getByRole('heading', { name: 'Flagged guests' }).parentElement!;
+    expect(within(flagged).getByText('Kemi Oke')).toBeTruthy();
+    expect(within(flagged).getByText('Seat 1')).toBeTruthy();
+  });
+
   it('marks a choice as made and then changed, each waiting to send', async () => {
     const floor = structuredClone(FLOOR);
     floor.courses[0]!.tables[1]!.guests[0]!.order!.items.push({
