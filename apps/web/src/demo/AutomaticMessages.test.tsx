@@ -321,6 +321,10 @@ describe('An automatic send in the Messages list (sc-3974, #108088)', () => {
       'Email · Delivered · 10:00',
       'SMS · Not sent: too late',
     ]);
+    expect(linesOf('Camille Dubois')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: stopped after 24 hours',
+    ]);
     expect(linesOf('Bruno Alves')[1]).toBe('SMS · Not sent · Stopped texts');
     expect(linesOf('Hana Sato')[1]).toMatch(/^SMS · Waiting until 09:00/);
     expect(linesOf('Chidi Okeke')[1]).toMatch(/^SMS · Failed · /);
