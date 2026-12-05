@@ -2,7 +2,8 @@
 appId: host.exp.Exponent
 ---
 - runFlow: sc116514/open.yaml
-- scrollUntilVisible: { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
 - tapOn: { id: 'eventForm.venue.address' }
 - inputText: 'Hoxton'
 - extendedWaitUntil: { visible: { id: 'eventForm\.venue\.suggestion\..*' }, timeout: 15000 }
