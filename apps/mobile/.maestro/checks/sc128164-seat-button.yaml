@@ -23,4 +23,6 @@ appId: host.exp.Exponent
     visible:
       id: 'guest.seat.seat'
     timeout: 5000
+- assertVisible: '{{t:seating.seatGuest}}'
+- assertVisible: '{{t:seating.seatBlock}}'
 - takeScreenshot: seat-card
