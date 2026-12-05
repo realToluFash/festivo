@@ -279,6 +279,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       openRows('open', shownProblems(analysis.problems, decisions, 'open'));
       return;
     }
+    const pressed = importVerbOf(plan);
     setBusy(true);
     setFailed(false);
     try {
@@ -330,7 +331,12 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         if (analysis != null) setDecisions((was) => undecideRefused(analysis, was, rows));
         setRefused(rows);
         setAttempt((was) => was + 1);
-        setSaid(t('guestImport.reopened', { count: rows.size, rows: [...rows.keys()].join(', ') }));
+        setSaid(
+          t(pressed === 'update' ? 'guestImport.reopenedUpdate' : 'guestImport.reopened', {
+            count: rows.size,
+            rows: [...rows.keys()].join(', '),
+          }),
+        );
         setStep('fix');
         setFilter('open');
         return;

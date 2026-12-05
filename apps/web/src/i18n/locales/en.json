@@ -8881,6 +8881,8 @@
     "failedUpdate": "Nothing was updated. Try again.",
     "reopened_one": "Row {{rows}} was not accepted, so nothing was created. It is open in Fix rows.",
     "reopened_other": "Rows {{rows}} were not accepted, so nothing was created. They are open in Fix rows.",
+    "reopenedUpdate_one": "Row {{rows}} was not accepted, so nothing was updated. It is open in Fix rows.",
+    "reopenedUpdate_other": "Rows {{rows}} were not accepted, so nothing was updated. They are open in Fix rows.",
     "createdTitle_one": "{{count, number}} guest created",
     "createdTitle_other": "{{count, number}} guests created",
     "createdLine": "They’re in Guests as “No reply · not yet invited”. {{skipped}} {{dropped}}",
