@@ -1151,6 +1151,16 @@ export function planOf(analysis: Analysis, decisions: Decisions): ImportPlan {
   };
 }
 
+/** What Create's primary button does: create someone, only update, or nothing at all (sc-127304). */
+export type ImportVerb = 'create' | 'update' | 'nothing';
+
+export function importVerbOf(plan: Pick<ImportPlan, 'created' | 'updated' | 'open'>): ImportVerb {
+  if (plan.created > 0) return 'create';
+  if (plan.updated > 0) return 'update';
+
+  return plan.open > 0 ? 'create' : 'nothing';
+}
+
 export function importRowOf(draft: Draft): ImportRow {
   const hasNeeds = draft.allergies.length > 0 || draft.diet.length > 0 || draft.note != null;
 
