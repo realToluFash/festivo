@@ -1,0 +1,16 @@
+# The Service tab beside Floor (sc-4009), in the account's language, as it stands: for sc-106397's wording. Needs ${METRO_URL}, ${EVENT}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.service'
+    timeout: 30000
+- tapOn:
+    id: 'service.tab.service'
+- extendedWaitUntil:
+    visible:
+      id: 'service.line'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: service-tab
