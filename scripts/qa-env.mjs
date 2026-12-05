@@ -2066,12 +2066,19 @@ export function withoutRunMark(env) {
   return rest;
 }
 
+// Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
+function bundlerLog(root) {
+  mkdirSync(join(root, '.qa'), { recursive: true });
+  return openSync(join(root, '.qa/metro.log'), 'a');
+}
+
 async function startBundler(root, env = process.env, args = []) {
+  const log = bundlerLog(root);
   const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
   const metro = spawn(command, bundler, {
     cwd: join(root, 'apps/mobile'),
     detached: true,
-    stdio: ['ignore', 'inherit', 'inherit'],
+    stdio: ['ignore', log, log],
     env: bundlerEnv(env, CONFIG.app),
   });
   // The whole group: npx dies on a signal and leaves the bundler it started holding the port.
@@ -2083,6 +2090,8 @@ async function startBundler(root, env = process.env, args = []) {
     }
   };
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop(signal));
+  // A closed terminal or a finished parent shell must not take the bundler from a batch under way.
+  process.on('SIGHUP', () => {});
   process.on('exit', () => stop('SIGTERM'));
 
   await bundlerUp();
