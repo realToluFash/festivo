@@ -4,6 +4,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewInstance } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
+import { Back } from '../../components/SettingsParts.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
@@ -13,6 +15,9 @@ import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { EventFrame } from '../events/EventFrame.tsx';
+import { clockOf, shownEvent } from '../events/EventsModel.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 import { RunCardView } from './LockScreenCard.tsx';
@@ -109,6 +114,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [back, setBack] = useState<{ id: string } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
   const [pushOn, setPushOn] = useState(true);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     if (back == null) return;
@@ -150,28 +156,31 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     },
   };
   const phone = kind === 'phone';
+  const bottom = phone
+    ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
+    : insets.bottom + tokens.space4xl;
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <EventFrame
+      event={RUN_SHOWN}
+      now={RUN_NOW}
+      area="schedule"
+      onArea={toArea}
+      more={more}
+      onMore={setMore}
+      fill
+      phoneBack={{ label: NW.backToEvent, onPress: goBack }}
+    >
       <View style={styles.split}>
         <ScrollView
           style={styles.grow}
           contentContainerStyle={[
             styles.body,
             phone ? styles.bodyPhone : styles.bodyTablet,
-            { paddingBottom: insets.bottom + tokens.space4xl },
+            { paddingBottom: bottom },
           ]}
         >
-          <Pressable
-            onPress={goBack}
-            accessibilityRole="button"
-            style={styles.back}
-            testID="night.back"
-          >
-            <Text size={15} weight="semibold" style={styles.accent}>
-              Back
-            </Text>
-          </Pressable>
+          {!phone && <Back label={NW.backToEvent} onPress={goBack} testID="night.back" />}
           <Head
             night={night}
             view={first.loading ? null : view}
@@ -358,8 +367,23 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           </View>
         </Modal>
       )}
-    </View>
+    </EventFrame>
   );
+}
+
+/** The run event as Schedule shows it while it is happening, the frame the product's night sits in (sc-3898). */
+const RUN_NOW = clockOf('now');
+const RUN_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, RUN_NOW);
+
+/** Schedule is the page the night was pushed from, so it goes back to it; any other area opens over it, as the product's goToArea. */
+function toArea(area: AreaKey) {
+  if (area === 'schedule') goBack();
+  else
+    router.push(
+      area === 'overview'
+        ? `/demo/events/${RUN_EVENT}?state=now`
+        : `/demo/events/${RUN_EVENT}?state=now&area=${area}`,
+    );
 }
 
 interface Acts {
@@ -389,15 +413,13 @@ function Head({
 
   return (
     <View style={styles.head}>
+      <Text size={28} weight="bold" accessibilityRole="header">
+        {NW.title}
+      </Text>
       <View style={styles.headTop}>
-        <View style={styles.grow}>
-          <Text size={28} weight="bold" accessibilityRole="header">
-            {NW.title}
-          </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
-          </Text>
-        </View>
+        <Text size={15} weight="medium" style={[styles.secondary, styles.grow]}>
+          {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
+        </Text>
         {words != null && view != null && (
           <View
             style={[styles.pill, view.header.kind === 'behind' ? styles.behind : styles.onTime]}
@@ -1026,7 +1048,6 @@ function CourseTag({ item }: { item: NightItem }) {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: tokens.colorPage },
   titleLine: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1047,8 +1068,6 @@ const styles = StyleSheet.create({
   body: { gap: tokens.spaceLg },
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
   bodyTablet: { paddingHorizontal: tokens.space3xl },
-  back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  accent: { color: tokens.colorAccent },
   accentText: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
