@@ -214,6 +214,7 @@ export const MESSAGES_STATES = [
   'automaticSentOpen',
   'automaticSentLoading',
   'automaticSentBoth',
+  'checkNoTicks',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
 ] as const;
@@ -544,6 +545,7 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
   checkAll: { ...sampleDraft('check'), to: 'all' },
   checkNotReplied: { ...sampleDraft('check'), to: 'notReplied' },
   checkChannels: { ...sampleDraft('check'), channels: { email: true, sms: false, wa: false } },
+  checkNoTicks: { ...sampleDraft('check'), channels: { email: false, sms: false, wa: false } },
   noSubject: { ...sampleDraft('sent'), subject: '', seen: 12 },
   insert: sampleDraft('write'),
   previewAs: { ...sampleDraft('preview'), body: DATED_BODY },
@@ -1623,9 +1625,10 @@ export function checkOf(draft: Draft): Check {
   const credits =
     (draft.channels.sms ? counts.sms : 0) +
     (draft.channels.wa && !nobody ? whatsAppOf(draft.to).credits : 0);
-  const smsOff = draft.channels.sms ? 0 : SMS_ONLY[draft.to].length;
-  const names = (smsOff > 0 ? SMS_ONLY[draft.to] : CANT_TELL[draft.to]).slice(0, 2);
-  const cantTell = figures.cantTell + smsOff;
+  const smsOff = draft.channels.sms || ticked.length === 0 ? 0 : SMS_ONLY[draft.to].length;
+  const names =
+    ticked.length === 0 ? [] : (smsOff > 0 ? SMS_ONLY[draft.to] : CANT_TELL[draft.to]).slice(0, 2);
+  const cantTell = ticked.length === 0 ? 0 : figures.cantTell + smsOff;
   const instead = nobody ? null : insteadOf(draft);
 
   return {

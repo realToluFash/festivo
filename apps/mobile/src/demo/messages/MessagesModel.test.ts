@@ -69,8 +69,8 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three and sc-124562’s one, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(206);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one and sc-126757’s nothing ticked, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(207);
     expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-15, -12)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
@@ -673,6 +673,15 @@ describe('the check, three more ways', () => {
     const off = checkOf(startOf('checkChannels', false).draft ?? blankDraft());
     expect(off).toMatchObject({ cantTell: 4, smsOff: 2, credits: 0, seeAll: true });
     expect(off.told).toEqual([{ key: 'email', count: 92 }]);
+  });
+
+  it('with nothing ticked still sends to 96, with no counts, no can’t-be-told list and no credits', () => {
+    const none = checkOf(startOf('checkNoTicks', false).draft ?? blankDraft());
+    expect(none).toMatchObject({ count: 96, cantTell: 0, smsOff: 0, credits: 0, seeAll: false });
+    expect(none.told).toEqual([]);
+    expect(none.names).toEqual([]);
+    expect(none.smsReach).toBeUndefined();
+    expect(none.reach).toBeUndefined();
   });
 });
 
