@@ -430,6 +430,31 @@ describe('Text me before each cue (sc-14611)', () => {
     expect(screen.getByRole('status').textContent).toBe('');
   });
 
+  it('does not say the code is on its way again on the number step after Change it', async () => {
+    answering({ '/api/cue-links/texts/code': () => json(null, 204) });
+    const { rerender } = card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByText('Your code is on its way.');
+    rerender(
+      <TextMeCard
+        token="tok_tunde"
+        texts={{ ...OFF, code: { ...CODE, unreachable: true } }}
+        at={AT}
+        offline={false}
+        onChanged={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+
+    expect(screen.getByRole('textbox', { name: 'Mobile number' })).toBeDefined();
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
   it('still announces the texts staying put when a change from 4c is refused for credits', async () => {
     answering({ '/api/cue-links/texts/code': () => refused('no_credits') });
     card({
