@@ -262,12 +262,16 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
     expect(listedIn.mock.calls[1]?.slice(1)).toEqual([field, box, first, false]);
   });
 
-  it('follows the field again as typed in once its suggestions go', () => {
+  it('brings the field back as its suggestions go, the answer to the key that emptied them, and follows it as typed in after', () => {
     fieldListed(box, first, true);
-    fieldUnlisted();
     fieldTyped();
+    expect(brought).not.toHaveBeenCalled();
 
+    fieldUnlisted();
     expect(brought).toHaveBeenCalledOnce();
+
+    fieldTyped();
+    expect(brought).toHaveBeenCalledTimes(2);
   });
 
   it('holds the picks while its own scroll to the list moves, until 0.5 s after it rests', () => {
