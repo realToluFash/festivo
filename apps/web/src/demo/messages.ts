@@ -1551,6 +1551,10 @@ const SMS_WAITING: Line = {
 };
 const SMS_HELD: Line = { mark: 'held', word: `${MW.sms} · ${MW.heldForCredits}` };
 const SMS_TOO_LATE: Line = { mark: 'notsent', word: `${MW.sms} · ${MW.notSentTooLate}` };
+const SMS_STOPPED_AFTER_A_DAY: Line = {
+  mark: 'notsent',
+  word: `${MW.sms} · ${MW.notSentStoppedAfterADay}`,
+};
 const SMS_FAILED_LINE = (code: '30003' | '30005'): Line => ({
   mark: 'bounced',
   word: `${MW.sms} · ${MW.failedReceipt}`,
@@ -1560,6 +1564,7 @@ const SMS_FAILED_LINE = (code: '30003' | '30005'): Line => ({
 /** sc-112821: the reached guests whose channels are not email alone, each line as Who it reached words it for a manual send (sc-3942, sc-3946). */
 const BOTH_LINES: Readonly<Record<string, readonly Line[]>> = {
   'Bruno Alves': [emailAt('10:00'), optedOut('sms')],
+  'Camille Dubois': [emailAt('10:00'), SMS_STOPPED_AFTER_A_DAY],
   'Chidi Okeke': [emailAt('10:00'), SMS_FAILED_LINE('30005')],
   'Gabriel Mendes': [smsAt('10:01')],
   'Hana Sato': [emailAt('10:00'), SMS_WAITING],

@@ -5,6 +5,7 @@ import { HostOneField } from '../components/HostOneField.tsx';
 import { Ask, AskAlert } from '../components/SettingsParts.tsx';
 import type { SampleEvent } from './events.ts';
 import { type Offer, type Phase, LW, costOf, hostTyped, lw } from './makeLive.ts';
+import { MW } from './messagesWords.ts';
 import './messagesWaits.css';
 import './makeLive.css';
 
@@ -122,7 +123,7 @@ export function MakeLiveAsk({
     >
       {turned &&
         (phase.at === 'cannot' ? (
-          <AskAlert>{phase.why === 'forbidden' ? LW.forbidden : lw.many('nobody', count)}</AskAlert>
+          <AskAlert>{cannotLine(phase.why, count)}</AskAlert>
         ) : (
           cost != null && (
             <div className="ml-cost">
@@ -162,4 +163,11 @@ export function MakeLiveAsk({
       )}
     </Ask>
   );
+}
+
+function cannotLine(why: Extract<Phase, { at: 'cannot' }>['why'], count: number): string {
+  if (why === 'forbidden') return LW.forbidden;
+  if (why === 'notAvailable') return MW.failDeleted;
+
+  return lw.many('nobody', count);
 }

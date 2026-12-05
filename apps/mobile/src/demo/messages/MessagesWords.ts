@@ -24,6 +24,7 @@ export const W = {
   tellNowBy: 'Or tell them now by:',
   heldForCredits: 'Held: waiting for credits',
   tooLate: 'Not sent: too late',
+  stoppedAfterADay: 'Not sent: stopped after 24 hours',
   cameBySms:
     'This came by SMS, in answer to the text. Your answer goes on their page, and Soirely texts them that it is there.',
   notSeenYet: 'Not seen yet',
