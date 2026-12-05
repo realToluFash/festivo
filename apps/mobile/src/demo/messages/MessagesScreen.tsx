@@ -277,6 +277,7 @@ export function MessagesScreen({
     from('row.automatic');
     if (m.open != null) dispatch({ type: 'back' });
     setAutoOpen(true);
+    if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
   };
   const closeAutomatic = () => {
     setAutoOpen(false);
