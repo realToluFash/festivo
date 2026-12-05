@@ -453,7 +453,7 @@ final class AskAgainTest extends ApiTestCase
         self::assertSame([
             ['Tolu Bello chose when to be asked again', ['When to ask again: None → Oct 22, 2030']],
             ['Tolu Bello chose when to be asked again', ['When to ask again: Oct 22, 2030 → Oct 29, 2030']],
-            ['Tolu Bello chose when to be asked again', ['When to ask again: Oct 29, 2030 → Don\'t ask me again']],
+            ['Tolu Bello chose when to be asked again', ['When to ask again: Oct 29, 2030 → Don’t ask me again']],
         ], Vec\reverse(Vec\map($chosen, static fn (array $entry): array => [$entry['what'], $entry['changes']])));
     }
 
