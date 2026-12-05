@@ -15,6 +15,7 @@ import {
   useState,
 } from 'react';
 import { createPortal, flushSync } from 'react-dom';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
@@ -31,6 +32,7 @@ import {
   type CategoryRow,
   type Fact,
   type Pair,
+  type QuoteRow,
   acrossRows,
   afterPairs,
   categoryRows,
@@ -416,6 +418,23 @@ function ByCategory({
               ) : (
                 <BudgetRow {...said} to={vendorPagePath(eventId, row.vendorId)} />
               )}
+              {row.quotes.length > 0 && (
+                <div className="plan-costs">
+                  <Rows label={t('againstPlan.quotesIn', { category: row.name })}>
+                    {row.quotes.map((quote) => (
+                      <li key={quote.id}>
+                        <QuoteLine
+                          eventId={eventId}
+                          row={quote}
+                          lines={quoteLines(t, quote)}
+                          currency={currency}
+                          paper={paper}
+                        />
+                      </li>
+                    ))}
+                  </Rows>
+                </div>
+              )}
             </li>
           );
         })}
@@ -424,24 +443,73 @@ function ByCategory({
   );
 }
 
-function acrossEnd(
-  t: (key: string) => string,
-  row: AcrossRow,
-  money: (amount: string) => string,
-  count: string,
-): ReactNode {
+function quoteEnd(t: TFunction, row: QuoteRow, money: (amount: string) => string): ReactNode {
   if (row.planned == null)
     return <span className="plan-nothing">{t('againstPlan.nothingPlannedShort')}</span>;
 
+  const planned = <span className="visually-hidden">{t('againstPlan.planned')}</span>;
+
+  if (row.unpriced)
+    return (
+      <>
+        {planned}
+        <span className="bt-mark-word">
+          <span className="bt-dashed" aria-hidden="true" />
+          {t('budget.notPriced')}
+        </span>
+      </>
+    );
+
   return (
     <>
-      <span className="visually-hidden">{t('againstPlan.planned')}</span>
+      {planned}
       {row.notPriced === 0 ? (
         <Amount value={money(row.planned)} />
       ) : (
-        <Amount value={money(row.planned)} line={count} />
+        <Amount
+          value={money(row.planned)}
+          line={t('budget.notPricedCount', { count: row.notPriced })}
+        />
       )}
     </>
+  );
+}
+
+function quoteLines(t: TFunction, row: QuoteRow): ReactNode[] {
+  return [
+    row.figures,
+    <span key="against">
+      {t('againstPlan.againstPlanIs')} <Facts facts={row.against} />
+    </span>,
+  ];
+}
+
+/** A quote's own row: it opens that quote's vendor, and on paper it is text. */
+function QuoteLine({
+  eventId,
+  row,
+  lines,
+  currency,
+  paper,
+}: {
+  eventId: string;
+  row: QuoteRow;
+  lines: readonly ReactNode[];
+  currency: string;
+  paper: boolean;
+}) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const said = {
+    title: row.vendor,
+    lines: [...lines],
+    end: quoteEnd(t, row, (amount) => wholeMoney(amount, currency, locale)),
+  };
+
+  return paper ? (
+    <BudgetRow {...said} />
+  ) : (
+    <BudgetRow {...said} to={vendorPagePath(eventId, row.vendorId)} />
   );
 }
 
@@ -458,7 +526,6 @@ function Across({
   paper?: boolean;
 }) {
   const { t } = useTranslation();
-  const locale = dateLocale();
   const [opened, setOpened] = useState<ReadonlySet<string>>(new Set());
   const id = useId();
 
@@ -476,22 +543,6 @@ function Across({
     <Block title={t('againstPlan.across')}>
       <Rows>
         {rows.map((row) => {
-          const said = {
-            title: row.vendor,
-            lines: [
-              row.categories,
-              row.figures,
-              <span key="against">
-                {t('againstPlan.againstPlanIs')} <Facts facts={row.against} />
-              </span>,
-            ],
-            end: acrossEnd(
-              t,
-              row,
-              (amount) => wholeMoney(amount, currency, locale),
-              t('budget.notPricedCount', { count: row.notPriced }),
-            ),
-          };
           const opens = row.costs.length > 0;
           const open = paper || opened.has(row.id);
           const costsId = `${id}-${row.id}`;
@@ -499,11 +550,13 @@ function Across({
           return (
             <li key={row.id}>
               <div className="plan-quote">
-                {paper ? (
-                  <BudgetRow {...said} />
-                ) : (
-                  <BudgetRow {...said} to={vendorPagePath(eventId, row.vendorId)} />
-                )}
+                <QuoteLine
+                  eventId={eventId}
+                  row={row}
+                  lines={[row.categories, ...quoteLines(t, row)]}
+                  currency={currency}
+                  paper={paper}
+                />
                 {opens && !paper && (
                   <button
                     type="button"

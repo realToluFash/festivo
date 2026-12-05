@@ -19,12 +19,27 @@ export interface Pair {
 
 export type Fact = { words: string; notKnown?: boolean };
 
+/** A quote as a row of its own: its figures and its Against plan, never split over its costs. */
+export interface QuoteRow {
+  id: string;
+  vendorId: string;
+  vendor: string;
+  planned: string | null;
+  notPriced: number;
+  /** None of its costs is priced: Planned reads Not priced, never 0. */
+  unpriced: boolean;
+  figures: string;
+  against: readonly Fact[];
+}
+
+/** A category's row; with two or more quotes wholly in it, it names how many and each quote is a row under it. */
 export interface CategoryRow {
   category: string;
   name: string;
   planned: string;
   facts: readonly Fact[];
   vendorId: string | null;
+  quotes: readonly QuoteRow[];
 }
 
 export interface PlanCost {
@@ -34,15 +49,8 @@ export interface PlanCost {
   budgetLine: BudgetLine;
 }
 
-export interface AcrossRow {
-  id: string;
-  vendorId: string;
-  vendor: string;
+export interface AcrossRow extends QuoteRow {
   categories: string;
-  planned: string | null;
-  notPriced: number;
-  figures: string;
-  against: readonly Fact[];
   costs: readonly PlanCost[];
 }
 
@@ -190,6 +198,24 @@ function moneyFacts(
   ];
 }
 
+function quoteRow(
+  t: TFunction,
+  quote: AgainstPlanQuote,
+  currency: string,
+  locale: string,
+): QuoteRow {
+  return {
+    id: quote.id,
+    vendorId: quote.vendor.id,
+    vendor: quote.vendor.name,
+    planned: quote.coversNoCost ? null : quote.planned,
+    notPriced: quote.notPriced,
+    unpriced: !quote.coversNoCost && quote.notPriced === quote.lines.length,
+    figures: moneyFacts(t, quote, currency, locale).join(' · '),
+    against: againstFacts(t, quote, currency, locale),
+  };
+}
+
 /** One row per category in sc-82's order, as the API returns them; a quote's figures are never split. */
 export function categoryRows(
   t: TFunction,
@@ -201,31 +227,37 @@ export function categoryRows(
       category: row.category,
       name: t(`vendors.categories.${row.category}`),
       planned: row.planned,
+      quotes: [] as QuoteRow[],
     };
     const loose = row.lines.filter((line) => line.notPriced).length;
     const count = loose === 0 ? [] : [{ words: t('budget.notPricedCount', { count: loose }) }];
+    const [quote, ...others] = row.quotes;
 
-    if (row.quotes.length === 0)
+    if (quote == null)
       return { ...base, vendorId: null, facts: [{ words: t('againstPlan.noQuote') }, ...count] };
 
-    const facts = row.quotes.flatMap((quote): Fact[] => {
-      const against = againstFacts(t, quote, plan.currency, locale);
-      const vendor = { words: quote.vendor.name };
+    if (others.length > 0)
+      return {
+        ...base,
+        vendorId: null,
+        facts: [{ words: t('againstPlan.quotesCount', { count: row.quotes.length }) }, ...count],
+        quotes: [...row.quotes]
+          .sort((a, b) => a.vendor.name.localeCompare(b.vendor.name, locale))
+          .map((one) => quoteRow(t, one, plan.currency, locale)),
+      };
 
-      if (against[0]?.notKnown === true) return [vendor, ...against];
+    const against = againstFacts(t, quote, plan.currency, locale);
+    const vendor = { words: quote.vendor.name };
+    const facts: Fact[] =
+      against[0]?.notKnown === true
+        ? [vendor, ...against]
+        : [
+            vendor,
+            ...moneyFacts(t, quote, plan.currency, locale).map((words) => ({ words })),
+            ...against,
+          ];
 
-      return [
-        vendor,
-        ...moneyFacts(t, quote, plan.currency, locale).map((words) => ({ words })),
-        ...against,
-      ];
-    });
-
-    return {
-      ...base,
-      vendorId: row.quotes.length === 1 ? (row.quotes[0]?.vendor.id ?? null) : null,
-      facts: [...facts, ...count],
-    };
+    return { ...base, vendorId: quote.vendor.id, facts: [...facts, ...count] };
   });
 }
 
@@ -248,17 +280,11 @@ export function planCost(
 
 export function acrossRows(t: TFunction, plan: AgainstPlanComparison, locale: string): AcrossRow[] {
   return plan.across.map((quote) => ({
-    id: quote.id,
-    vendorId: quote.vendor.id,
-    vendor: quote.vendor.name,
+    ...quoteRow(t, quote, plan.currency, locale),
     categories:
       quote.categories.length === 0
         ? t('againstPlan.coversNoCost')
         : quote.categories.map((one) => t(`vendors.categories.${one}`)).join(' · '),
-    planned: quote.coversNoCost ? null : quote.planned,
-    notPriced: quote.notPriced,
-    figures: moneyFacts(t, quote, plan.currency, locale).join(' · '),
-    against: againstFacts(t, quote, plan.currency, locale),
     costs: quote.lines.map((line) => planCost(t, line, locale, true)),
   }));
 }

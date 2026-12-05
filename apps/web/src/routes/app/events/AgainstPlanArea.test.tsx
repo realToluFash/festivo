@@ -235,6 +235,54 @@ describe('Against plan (sc-89)', () => {
     );
   });
 
+  it('with two quotes wholly in one category, names how many and opens each quote from its own row', async () => {
+    const bridal = line('bridal', 'Bridal flowers', 'flowers', '800.00');
+    const stem = {
+      id: 'q_stem',
+      vendor: { id: 'v_stem', name: 'Stem & Petal' },
+      categories: ['flowers'],
+      ...figures('0.00', '700.00', '200.00', '500.00', 1),
+      variance: null,
+      lines: [ARCH],
+    };
+    const bloom = {
+      id: 'q_bloom',
+      vendor: { id: 'v_bloom', name: 'Bloom & Co' },
+      categories: ['flowers'],
+      ...figures('800.00', '900.00', '900.00', '0.00'),
+      variance: { amount: '100.00', percent: '12.5' },
+      lines: [bridal],
+    };
+    serve(
+      plan({
+        categories: [
+          {
+            category: 'flowers',
+            ...figures('800.00', '1600.00', '1100.00', '500.00', 1),
+            quotes: [stem, bloom],
+            lines: [bridal, ARCH],
+          },
+        ],
+        across: [],
+      }),
+    );
+
+    const quotes = await screen.findByRole('list', { name: 'Quotes in Flowers' });
+    const category = quotes.closest('li')?.querySelector('.bt-row');
+    expect(category?.tagName).not.toBe('A');
+    expect(category?.textContent).toContain('2 quotes · 1 cost not priced yet');
+    expect(category?.textContent).toContain('£800');
+    const rows = within(quotes).getAllByRole('link');
+    expect(rows.map((one) => one.getAttribute('href'))).toEqual([
+      '/app/events/ev_1/budget/vendors/v_bloom',
+      '/app/events/ev_1/budget/vendors/v_stem',
+    ]);
+    expect(rows[0]?.textContent).toContain('£100 over, 12.5%');
+    expect(rows[1]?.textContent).toContain('Not known · 1 cost not priced yet');
+    expect(rows[1]?.textContent).toContain('Not priced');
+    expect(rows[1]?.textContent).not.toContain('£0');
+  });
+
   it('reads a quote over a cost not priced as Not known, and one over no cost as nothing planned', async () => {
     serve(plan());
 
