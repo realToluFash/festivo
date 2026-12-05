@@ -223,6 +223,9 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         self::assertSame(204, $this->statusCode());
         self::assertCount(1, $this->mailsTo(self::ADDRESS, 'Your request was approved'));
         self::assertCount(1, $this->mailsTo(self::ADDRESS, 'Two-factor is off for your Soirely account'));
+        $off = $this->htmlTo(self::ADDRESS, 'Two-factor is off for your Soirely account');
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Two-factor is off<\\/h1>/', $off);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">Your recovery codes no longer work\\./', $off, 'the preview skips the heading line');
 
         self::assertNull(self::service(TwoFactorFactorRepository::class)->findActiveFor($this->fresh($this->person)));
         self::assertSame($sessions, $this->revoked(), 'every session ended');
@@ -847,6 +850,16 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         );
 
         return Vec\map($mails, static fn (Email $mail): string => Type\string()->coerce($mail->getTextBody()));
+    }
+
+    private function htmlTo(string $address, string $subject): string
+    {
+        $mail = Iter\last(Vec\filter(
+            Type\vec(Type\instance_of(Email::class))->coerce(self::getMailerMessages()),
+            static fn (Email $mail): bool => $mail->getSubject() === $subject && Iter\any($mail->getTo(), static fn ($to): bool => $to->getAddress() === $address),
+        )) ?? self::fail('no "' . $subject . '" to ' . $address);
+
+        return Type\string()->coerce($mail->getHtmlBody());
     }
 
     /** @return list<string> */

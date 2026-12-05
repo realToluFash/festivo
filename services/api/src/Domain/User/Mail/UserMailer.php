@@ -48,8 +48,9 @@ final readonly class UserMailer
      * @param array<string, string> $subjectParameters
      * @param ?string               $source            what it is about, when a second queueing of it must not send again
      * @param ?MailAttachment       $attachment        held in the queued payload until the worker sends it
+     * @param bool                  $headed            the first paragraph is the email's heading line
      */
-    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null, ?MailAttachment $attachment = null): void
+    public function send(AccountMail $mail, string $address, ?string $locale, string $subjectKey, array $paragraphs, array $subjectParameters = [], ?MailCode $code = null, ?string $source = null, ?MailAttachment $attachment = null, bool $headed = false): void
     {
         ($this->notificationScheduler)()->scheduleForPerson(
             $mail->typeName(),
@@ -64,6 +65,7 @@ final readonly class UserMailer
                 'body' => Str\join($paragraphs, "\n\n"),
                 ...(null === $attachment ? [] : ['attachment' => $attachment->stored()]),
                 ...(null === $code ? [] : ['code' => $code->code]),
+                ...($headed ? ['headed' => true] : []),
             ],
             null === $code ? null : $this->clock->now()->modify(Str\format('+%d minutes', $code->lifetimeMinutes)),
         );
@@ -80,12 +82,12 @@ final readonly class UserMailer
      *
      * @param list<string> $paragraphs
      */
-    public function sendTo(AccountMail $mail, User $user, string $subjectKey, array $paragraphs, ?string $asked = null, ?MailCode $code = null): void
+    public function sendTo(AccountMail $mail, User $user, string $subjectKey, array $paragraphs, ?string $asked = null, ?MailCode $code = null, bool $headed = false): void
     {
         $address = $user->getPrimaryEmailAddress()?->getAddress();
 
         if (null !== $address) {
-            $this->send($mail, $address, $this->localeFor($user, $asked), $subjectKey, $paragraphs, code: $code);
+            $this->send($mail, $address, $this->localeFor($user, $asked), $subjectKey, $paragraphs, code: $code, headed: $headed);
         }
     }
 
@@ -186,11 +188,11 @@ final readonly class UserMailer
      *
      * @param list<string> $paragraphs
      */
-    public function sendToEveryVerified(AccountMail $mail, User $user, string $subjectKey, array $paragraphs): void
+    public function sendToEveryVerified(AccountMail $mail, User $user, string $subjectKey, array $paragraphs, bool $headed = false): void
     {
         foreach ($user->getEmailAddresses() as $address) {
             if ($address->isVerified()) {
-                $this->send($mail, $address->getAddress(), $this->localeFor($user), $subjectKey, $paragraphs);
+                $this->send($mail, $address->getAddress(), $this->localeFor($user), $subjectKey, $paragraphs, headed: $headed);
             }
         }
     }
