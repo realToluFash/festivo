@@ -1006,6 +1006,24 @@ export function withRefusals(
   return { drafts: analysis.drafts, problems };
 }
 
+/** The decisions left once the API refused fields the host had already decided a fix for, so those rows open again in Fix rows. */
+export function undecideRefused(
+  analysis: Analysis,
+  decisions: Decisions,
+  refused: ReadonlyMap<number, ReadonlySet<string>>,
+): Decisions {
+  const reopened = new Set(
+    analysis.problems
+      .filter((one) => {
+        const field = FIELD_OF_KIND[one.kind];
+        return field != null && refused.get(one.row)?.has(field) === true;
+      })
+      .map((one) => one.id),
+  );
+
+  return Object.fromEntries(Object.entries(decisions).filter(([id]) => !reopened.has(id)));
+}
+
 function inFileOf(draft: Draft, field: string): string {
   switch (field) {
     case 'email':

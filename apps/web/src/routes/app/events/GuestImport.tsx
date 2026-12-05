@@ -35,6 +35,7 @@ import {
   shownPhase,
   shownProblems,
   undecide,
+  undecideRefused,
   withRefusals,
 } from '@soirely/domain';
 import {
@@ -326,6 +327,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
           ? refusedRows(error.problem.violations ?? [])
           : new Map<number, Set<string>>();
       if (rows.size > 0) {
+        if (analysis != null) setDecisions((was) => undecideRefused(analysis, was, rows));
         setRefused(rows);
         setAttempt((was) => was + 1);
         setSaid(t('guestImport.reopened', { count: rows.size, rows: [...rows.keys()].join(', ') }));

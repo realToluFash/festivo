@@ -23,6 +23,7 @@ import {
   shownProblems,
   stillRefused,
   undecide,
+  undecideRefused,
   withRefusals,
 } from './guestImport.ts';
 
@@ -384,6 +385,19 @@ describe('withRefusals', () => {
     );
 
     expect(analysis.problems.map((one) => one.kind)).toEqual(['email']);
+  });
+
+  it('reopens a field the host decided a fix for when the API refuses it', () => {
+    const sheet = sheetOf(['Ada Obi', '', '07700 900123', '', '', '', '']);
+    const analysis = analyse(sheet.rows, columnsOf(sheet), { ...CONTEXT, homeCountry: 'GB' });
+    const refused = new Map([[2, new Set(['mobile'])]]);
+    const decided = { '2:noCode': 'addCode' };
+    expect(planOf(withRefusals(analysis, refused), decided).openRows).toEqual([]);
+
+    const decisions = undecideRefused(analysis, decided, refused);
+
+    expect(decisions).toEqual({});
+    expect(planOf(withRefusals(analysis, refused), decisions).openRows).toEqual([2]);
   });
 });
 
