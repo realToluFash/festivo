@@ -659,7 +659,51 @@ describe('Settings > General at a desk (sc-30191)', () => {
     );
   });
 
-  it('offers no Leave while what the leaver leads is checked, nor once it fails to load (sc-614)', async () => {
+  it('checks what the leaver leads on the row, and opens the Ask only once it is in (sc-120407)', async () => {
+    signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
+    const answers: ((response: Response) => void)[] = [];
+    let asked = 0;
+    answering({
+      'GET /api/orgs/org_1/work': () => {
+        asked += 1;
+
+        return new Promise<Response>((resolve) => {
+          answers.push(resolve);
+        });
+      },
+    });
+    settings();
+
+    const leave = await screen.findByRole('button', { name: 'Leave Ìrè Events…' });
+    fireEvent.click(leave);
+    fireEvent.click(leave);
+    expect((await screen.findByRole('status')).textContent).toBe('Checking what you lead…');
+    expect(leave.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(asked).toBe(1);
+
+    answers[0]?.(new Response(null, { status: 500 }));
+
+    const failed = within(await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect(failed.getByRole('alert').textContent).toBe(
+      'What you lead did not load. Nothing was changed.',
+    );
+    expect(failed.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
+    expect(failed.queryByText('Checking what you lead…')).toBeNull();
+
+    fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect((await screen.findByRole('status')).textContent).toBe('Checking what you lead…');
+
+    answers[1]?.(json({ events: [], takers: [] }));
+
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect(ask.getByRole('button', { name: 'Stay' })).toBeDefined();
+    expect(ask.getByRole('button', { name: 'Leave Ìrè Events' })).toBeDefined();
+    expect(ask.queryByText('Checking what you lead…')).toBeNull();
+  });
+
+  it('opens no Ask once the leaver has gone elsewhere while it checks (sc-120407)', async () => {
     signedIn(membership({ role: MEMBER, permissions: ['events.read'] }));
     let answer: (response: Response) => void = () => {};
     answering({
@@ -668,20 +712,17 @@ describe('Settings > General at a desk (sc-30191)', () => {
           answer = resolve;
         }),
     });
-    settings();
+    const router = settings();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Leave Ìrè Events…' }));
-    const ask = within(screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
-    expect((await ask.findByRole('status')).textContent).toBe('Checking what you lead…');
-    expect(ask.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
+    await screen.findByRole('status');
+    await act(() => router.navigate('/app/settings/members'));
+    await act(async () => answer(json({ events: [], takers: [] })));
+    await act(() => router.navigate('/app/settings'));
 
-    answer(new Response(null, { status: 500 }));
-
-    expect((await ask.findByRole('alert')).textContent).toBe(
-      'What you lead did not load. Nothing was changed.',
-    );
-    expect(ask.queryByRole('button', { name: 'Leave Ìrè Events' })).toBeNull();
-    expect(ask.getByRole('button', { name: 'Try again' })).toBeDefined();
+    await screen.findByRole('button', { name: 'Leave Ìrè Events…' });
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByText('Checking what you lead…')).toBeNull();
   });
 
   it('keeps a failed leave in the confirm, with its words', async () => {

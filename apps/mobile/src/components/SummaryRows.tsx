@@ -34,6 +34,7 @@ import { titleAtWidth, titleWithInkRoom, UNMEASURED_TITLE } from './titleWidth.t
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { ReadOut } from './ReadOut.tsx';
 import { type MarkKind, ShapeMark } from './StatusMark.tsx';
 
 const hidden = {
@@ -547,6 +548,7 @@ export function TextAction({
   wraps = false,
   drawnAt,
   consequence,
+  checking,
   accessibilityLabel,
   maxFontSizeMultiplier,
   testID,
@@ -566,6 +568,8 @@ export function TextAction({
   /** The label's size already grown to the text size by the caller, drawn as it is (sc-75214). */
   drawnAt?: number | undefined;
   consequence?: string;
+  /** Checking before it opens its Ask: the label stays with the turning mark after it, these words take the consequence's place and are read out, and a tap does nothing (sc-120407). */
+  checking?: string | null | undefined;
   accessibilityLabel?: string;
   /** Set by a caller that steps its labels down to keep each word whole (sc-13496). */
   maxFontSizeMultiplier?: number | undefined;
@@ -581,14 +585,20 @@ export function TextAction({
         : plain
           ? tokens.colorInk
           : tokens.colorAccentText;
+  const busy = checking != null;
   const action = (
     <Pressable
       ref={ref}
-      onPress={off ? undefined : onPress}
+      onPress={off || busy ? undefined : onPress}
       disabled={off}
-      style={({ pressed }) => [styles.action, wraps && styles.wraps, pressed && styles.pressed]}
+      style={({ pressed }) => [
+        styles.action,
+        (wraps || busy) && styles.wraps,
+        busy && styles.checking,
+        pressed && !busy && styles.pressed,
+      ]}
       accessibilityRole="button"
-      accessibilityState={off ? { disabled: true } : undefined}
+      accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
     >
@@ -604,24 +614,42 @@ export function TextAction({
           { color: ink },
           figures && styles.figures,
           onFill && styles.onFill,
-          wraps && styles.wrapsLabel,
+          (wraps || busy) && styles.wrapsLabel,
           drawnAt != null && { lineHeight: Math.ceil(drawnAt * LABEL_LINE) },
         ]}
       >
         {label}
       </Text>
       {after != null && <Glyph name={after} size={16} ink={ink} weight={2.4} />}
+      {busy && <TurningMark side={14} />}
     </Pressable>
   );
+  const line = (words: string) => (
+    <Text size={14} weight="medium" style={[styles.secondary, styles.consequence]}>
+      {words}
+    </Text>
+  );
 
-  if (consequence == null) return action;
+  if (consequence == null)
+    return busy ? (
+      <>
+        {action}
+        <ReadOut words={checking} />
+      </>
+    ) : (
+      action
+    );
 
   return (
     <View>
       {action}
-      <Text size={14} weight="medium" style={[styles.secondary, styles.consequence]}>
-        {consequence}
-      </Text>
+      {busy ? (
+        <ReadOut words={checking} testID={testID == null ? undefined : `${testID}.checking`}>
+          {line(checking)}
+        </ReadOut>
+      ) : (
+        line(consequence)
+      )}
     </View>
   );
 }
@@ -695,5 +723,6 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   wraps: { maxWidth: '100%', paddingVertical: 11 },
+  checking: { gap: tokens.spaceSm },
   wrapsLabel: { flexShrink: 1, lineHeight: 22 },
 });

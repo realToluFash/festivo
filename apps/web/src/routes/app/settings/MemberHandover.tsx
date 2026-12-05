@@ -7,10 +7,10 @@ import { api } from '../../../api.ts';
 import {
   type AskWords,
   HandoverAsk,
+  NotLoadedAsk,
   type Sending,
-  WorkNotIn,
+  type Work,
   refusedHandTo,
-  useWork,
 } from '../../../components/Handover.tsx';
 
 /** Who took the events, by name, or null for the viewer, and how many. */
@@ -19,27 +19,32 @@ export interface Handed {
   count: number;
 }
 
-/** Remove's and Hand over now's confirm (sc-614): the work list first, then who takes it, or Remove as it was when they lead nothing. */
+/** Remove's and Hand over now's confirm (sc-614), opened once the work list is in (sc-120407): who leads what, then who takes it, or Remove as it was when they lead nothing. */
 export function MemberHandover({
   kind,
   organisation,
   member,
+  work,
   renderPlain,
   onKeep,
+  onTryAgain,
+  onReread,
   onDone,
   onFailed,
 }: {
   kind: 'remove' | 'hand';
   organisation: Membership;
   member: OrganisationMember;
+  work: Work;
   renderPlain: (go: () => void, busy: boolean, failed: string | null) => ReactNode;
   onKeep: () => void;
+  onTryAgain: () => void;
+  onReread: () => void;
   onDone: (handed: Handed | null) => void;
   onFailed: (error: unknown) => string | null;
 }) {
   const { t } = useTranslation();
   const name = member.user.name;
-  const { work, retry } = useWork(organisation.id, member.id);
   const [picked, setPicked] = useState<string | null | undefined>(undefined);
   const [sending, setSending] = useState<Sending>('asking');
   const [failed, setFailed] = useState<string | null>(null);
@@ -55,7 +60,6 @@ export function MemberHandover({
           red: true,
           busy: t('handover.busyRemove'),
           failed: failed ?? t('handover.failedRemove'),
-          checking: t('handover.checking', { name }),
           notLoaded: t('handover.notLoaded', { name }),
         }
       : {
@@ -67,12 +71,11 @@ export function MemberHandover({
           red: false,
           busy: t('handover.busyHand'),
           failed: failed ?? t('handover.failedHand'),
-          checking: t('handover.checking', { name }),
           notLoaded: t('handover.notLoaded', { name }),
         };
 
   if (work.state !== 'loaded')
-    return <WorkNotIn work={work} words={words} onKeep={onKeep} onRetry={retry} />;
+    return <NotLoadedAsk words={words} onKeep={onKeep} onTryAgain={onTryAgain} />;
 
   const to = picked === undefined ? work.viewer : picked;
 
@@ -104,7 +107,7 @@ export function MemberHandover({
     } catch (error) {
       if (refusedHandTo(error)) {
         setSending('refused');
-        retry();
+        onReread();
 
         return;
       }

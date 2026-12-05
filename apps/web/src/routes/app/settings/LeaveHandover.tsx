@@ -7,28 +7,31 @@ import { api } from '../../../api.ts';
 import {
   type AskWords,
   HandoverAsk,
-  WorkNotIn,
+  NotLoadedAsk,
+  type Work,
   refusedHandTo,
-  useWork,
 } from '../../../components/Handover.tsx';
 import { Ask } from '../../../components/SettingsParts.tsx';
 import { refreshAccount } from '../../../session.ts';
 
-/** Leave's confirm (sc-614), at every width (sc-105426): what the leaver leads first, then who takes it, nobody meaning every other owner; Leave as it was when they lead nothing. */
+/** Leave's confirm (sc-614), at every width (sc-105426), opened once what the leaver leads is in (sc-120407): what they lead first, then who takes it, nobody meaning every other owner; Leave as it was when they lead nothing. */
 export function LeaveHandover({
   organisation,
-  holding = false,
+  work,
   onKeep,
+  onTryAgain,
+  onReread,
   onLastOwner,
 }: {
   organisation: Membership;
-  holding?: boolean;
+  work: Work;
   onKeep: () => void;
+  onTryAgain: () => void;
+  onReread: () => void;
   onLastOwner: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { work, retry } = useWork(organisation.id, 'self');
   const [to, setTo] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -43,7 +46,6 @@ export function LeaveHandover({
     red: true,
     busy: t('handover.busyLeave'),
     failed: t('handover.failedLeave'),
-    checking: t('handover.checkingYou'),
     notLoaded: t('handover.notLoadedYou'),
   };
 
@@ -60,16 +62,14 @@ export function LeaveHandover({
       setLeaving(false);
       if (refusedHandTo(error)) {
         setRefused(true);
-        retry();
+        onReread();
       } else if (error instanceof ApiError && error.is('last_owner')) onLastOwner();
       else setFailed(true);
     }
   }
 
-  if (holding)
-    return <WorkNotIn work={{ state: 'checking' }} words={words} onKeep={onKeep} onRetry={retry} />;
   if (work.state !== 'loaded')
-    return <WorkNotIn work={work} words={words} onKeep={onKeep} onRetry={retry} />;
+    return <NotLoadedAsk words={words} onKeep={onKeep} onTryAgain={onTryAgain} />;
   if (work.events.length === 0)
     return (
       <Ask

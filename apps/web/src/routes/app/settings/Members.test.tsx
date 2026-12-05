@@ -2392,10 +2392,14 @@ describe('handing over a departing member’s events (sc-614)', () => {
   it('asks who takes what they lead before removing, sends the choice, and says who leads them now', async () => {
     signedIn();
     let list: unknown = listWith(ACTIVE_BISI);
+    let answer: (response: Response) => void = () => {};
     const sent = answering({
       'GET /api/orgs/org_1/members': () => json(list),
       'GET /api/orgs/org_1/roles': () => json(ROLES),
-      'GET /api/orgs/org_1/members/m_bisi/work': () => json(LED),
+      'GET /api/orgs/org_1/members/m_bisi/work': () =>
+        new Promise<Response>((resolve) => {
+          answer = resolve;
+        }),
       'DELETE /api/orgs/org_1/members/m_bisi': () => {
         list = listWith(member({ ...ACTIVE_BISI, status: 'left_or_removed', former: 'removed' }));
         return done();
@@ -2405,11 +2409,11 @@ describe('handing over a departing member’s events (sc-614)', () => {
 
     await openPerson('Bisi Adeyemi');
     fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
-    const checking = within(screen.getByRole('alertdialog'));
-    expect((await checking.findByRole('status')).textContent).toBe(
+    expect((await page().findByRole('status')).textContent).toBe(
       'Checking what Bisi Adeyemi leads…',
     );
-    expect(checking.queryByRole('button', { name: 'Remove' })).toBeNull();
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    answer(json(LED));
     const ask = within(
       await screen
         .findByText('Bisi Adeyemi leads 2 events. Hand them to:')
@@ -2432,7 +2436,7 @@ describe('handing over a departing member’s events (sc-614)', () => {
     });
   });
 
-  it('keeps the confirm with its way back when the work list does not load, and tries again', async () => {
+  it('opens the failed Ask with only its way back when the work list does not load, and Try again checks on the row (sc-120407)', async () => {
     signedIn();
     let fails = true;
     answering({
@@ -2445,15 +2449,43 @@ describe('handing over a departing member’s events (sc-614)', () => {
 
     await openPerson('Bisi Adeyemi');
     fireEvent.click(page().getByRole('button', { name: 'Remove from Ìrè Events…' }));
-    const failed = within(screen.getByRole('alertdialog'));
-    expect((await failed.findByRole('alert')).textContent).toBe(
+    const failed = within(await screen.findByRole('alertdialog'));
+    expect(failed.getByRole('alert').textContent).toBe(
       'What Bisi Adeyemi leads did not load. Nothing was changed.',
     );
-    expect(failed.queryByRole('button', { name: 'Remove' })).toBeNull();
+    expect(failed.getAllByRole('button').map((one) => one.textContent)).toEqual([
+      'Try again',
+      'Keep Bisi',
+    ]);
     fails = false;
     fireEvent.click(failed.getByRole('button', { name: 'Try again' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
 
     expect(await screen.findByText('Bisi Adeyemi leads 2 events. Hand them to:')).toBeDefined();
+  });
+
+  it('says Hand over now is checking what a suspended member leads, as the other checks do (sc-120407)', async () => {
+    signedIn();
+    let reads = 0;
+    answering({
+      ...READS,
+      'GET /api/orgs/org_1/members': () => json(listWith(SUSPENDED_BISI)),
+      'GET /api/orgs/org_1/members/m_bisi/work': () => {
+        reads += 1;
+        return reads === 1
+          ? json({ events: [{ id: 'evt_owambe', title: 'Owambe' }] })
+          : new Promise<Response>(() => {});
+      },
+    });
+    open();
+
+    await openPerson('Bisi Adeyemi');
+    expect(await page().findByRole('heading', { name: 'Leads 1 event' })).toBeDefined();
+    fireEvent.click(page().getByRole('button', { name: 'Hand over now' }));
+
+    expect((await page().findByRole('status')).textContent).toBe(
+      'Checking what Bisi Adeyemi leads…',
+    );
   });
 
   it('lists what a suspended member leads, and Hand over now moves it while they stay suspended', async () => {
