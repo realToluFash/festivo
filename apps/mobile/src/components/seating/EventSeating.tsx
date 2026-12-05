@@ -398,18 +398,25 @@ export function EventSeating({
       .filter(Boolean)
       .join('\n');
     const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
-    const action = t(party == null ? 'seating.seats' : 'seating.seatHere');
+    const picked = party != null;
 
-    const onPress = () => {
-      if (party != null) {
-        seatAt(row, null);
-        return;
-      }
+    const openSheet = () => {
       setMessage(null);
       setChair(null);
       setRefused(null);
       setOpen({ kind: 'place', id: row.id });
     };
+
+    const seats = (
+      <RowButton
+        label={t('seating.seats')}
+        name={name}
+        on={false}
+        offline={offline}
+        onPress={openSheet}
+        testID={picked ? `seating.act.${row.id}.seats` : `seating.act.${row.id}`}
+      />
+    );
 
     return (
       <Row
@@ -419,34 +426,27 @@ export function EventSeating({
         selected={lit.includes(row.id)}
         accessibilityLabel={[name, line, count].join('. ')}
         testID={`seating.row.${row.id}`}
+        below={
+          picked ? (
+            <View style={styles.rowButtons}>
+              <RowButton
+                label={t('seating.seatHere')}
+                name={name}
+                on
+                offline={offline}
+                onPress={() => seatAt(row, null)}
+                testID={`seating.act.${row.id}`}
+              />
+              {seats}
+            </View>
+          ) : undefined
+        }
         trail={
           <View style={styles.trail}>
             <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
               {count}
             </Text>
-            <Pressable
-              onPress={onPress}
-              disabled={offline}
-              style={({ pressed }) => [
-                styles.button,
-                party == null ? styles.buttonQuiet : styles.buttonOn,
-                offline && styles.buttonOff,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: offline }}
-              accessibilityLabel={`${action}, ${name}`}
-              testID={`seating.act.${row.id}`}
-            >
-              <Text
-                size={14}
-                weight="semibold"
-                accessible={false}
-                style={offline ? styles.off : party == null ? undefined : styles.onDark}
-              >
-                {action}
-              </Text>
-            </Pressable>
+            {!picked && seats}
           </View>
         }
       />
@@ -705,6 +705,48 @@ export function EventSeating({
   );
 }
 
+function RowButton({
+  label,
+  name,
+  on,
+  offline,
+  onPress,
+  testID,
+}: {
+  label: string;
+  name: string;
+  on: boolean;
+  offline: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={offline}
+      style={({ pressed }) => [
+        styles.button,
+        on ? styles.buttonOn : styles.buttonQuiet,
+        offline && styles.buttonOff,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: offline }}
+      accessibilityLabel={`${label}, ${name}`}
+      testID={testID}
+    >
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={offline ? styles.off : on ? styles.onDark : undefined}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -729,6 +771,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spacePillEnd,
     borderRadius: tokens.radiusPill,
     justifyContent: 'center',
+  },
+  rowButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
   },
   buttonOn: { backgroundColor: tokens.colorAccent },
   buttonQuiet: { backgroundColor: tokens.colorInset },
