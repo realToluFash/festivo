@@ -12,6 +12,7 @@ import {
   MADE_AT,
   asOf,
   usualPaper,
+  countryName,
   eventDay,
   SEATING_PAGES,
   CRUMB_WORDS,
@@ -665,20 +666,32 @@ describe('a Tables card’s chairs (sc-4013)', () => {
   });
 });
 
-describe('usualPaper (sc-4024: Paper size defaults by locale)', () => {
+describe('usualPaper (sc-127585: the organisation’s country picks the paper)', () => {
   it.each([
-    ['en-US', 'Letter'],
-    ['en-CA', 'Letter'],
-    ['fr-CA', 'Letter'],
-    ['es-MX', 'Letter'],
-    ['en', 'Letter'],
-    ['en-GB', 'A4'],
-    ['fr', 'A4'],
-    ['es', 'A4'],
-    ['pt', 'A4'],
-    ['pt-BR', 'A4'],
-    ['not a tag', 'A4'],
-  ])('%s prints on %s', (locale, paper) => {
-    expect(usualPaper(locale)).toBe(paper);
+    ['US', 'Letter'],
+    ['CA', 'Letter'],
+    ['MX', 'Letter'],
+    ['PH', 'Letter'],
+    ['us', 'Letter'],
+    ['GB', 'A4'],
+    ['NG', 'A4'],
+    ['FR', 'A4'],
+    ['BR', 'A4'],
+    ['ZZ', 'A4'],
+  ])('%s prints on %s', (country, paper) => {
+    expect(usualPaper(country)).toBe(paper);
+  });
+});
+
+describe('countryName (sc-127585)', () => {
+  it.each([
+    ['GB', 'en-US', 'United Kingdom'],
+    ['US', 'en-GB', 'United States'],
+    ['us', 'en-US', 'United States'],
+    ['NG', 'fr-FR', 'Nigeria'],
+    ['BR', 'pt-BR', 'Brasil'],
+    ['not a code', 'en-US', 'not a code'],
+  ])('%s reads %s in %s', (country, locale, name) => {
+    expect(countryName(country, locale)).toBe(name);
   });
 });

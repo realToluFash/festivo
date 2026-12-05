@@ -220,14 +220,19 @@ interface BodyScroll {
   scrollEventThrottle: number;
   onLayout: (event: LayoutChangeEvent) => void;
   onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+  onTouchStart: () => void;
+  onTouchEnd: () => void;
+  onTouchCancel: () => void;
+  onScrollBeginDrag: () => void;
+  onScrollEndDrag: () => void;
+  onMomentumScrollBegin: () => void;
+  onMomentumScrollEnd: () => void;
 }
 
 const BodyScrollContext = createContext<BodyScroll | null>(null);
 
 /** A `fills` body's own scroller: the focused screen keeps a tapped field, its label and the line under it, above the keys and any bar pinned under the scroller (sc-116514). */
-export function FocusedBodyScroll(
-  props: Omit<ScrollViewProps, 'ref' | 'scrollEventThrottle' | 'onLayout' | 'onScroll'>,
-) {
+export function FocusedBodyScroll(props: Omit<ScrollViewProps, keyof BodyScroll>) {
   const body = useContext(BodyScrollContext);
 
   return <ScrollView {...props} {...body} />;
@@ -300,14 +305,29 @@ export function FocusedScreen({
   const scroll = useRef<ScrollViewInstance>(null);
   const offset = useRef(0);
   const origin = useRef(0);
-  const { hold: holdField, resized } = useFocusedFieldInSight(scroll, offset, origin);
+  const {
+    hold: holdField,
+    resized,
+    scrolled,
+    touched,
+    dragged,
+    glided,
+  } = useFocusedFieldInSight(scroll, offset, origin);
   const [bodyScroll] = useState<BodyScroll>(() => ({
     ref: scroll,
     scrollEventThrottle: 16,
     onLayout: () => resized(),
     onScroll: (event) => {
       offset.current = event.nativeEvent.contentOffset.y;
+      scrolled();
     },
+    onTouchStart: () => touched(true),
+    onTouchEnd: () => touched(false),
+    onTouchCancel: () => touched(false),
+    onScrollBeginDrag: () => dragged(true),
+    onScrollEndDrag: () => dragged(false),
+    onMomentumScrollBegin: () => glided(true),
+    onMomentumScrollEnd: () => glided(false),
   }));
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);

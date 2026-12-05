@@ -73,7 +73,10 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
   it('is linked from the demo home, every state once, in a Guest’s page group', SLOW, async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
-    const head = await screen.findByRole('heading', { level: 3, name: /^Guest’s page/u }, SLOW);
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }, SLOW),
+    );
+    const head = screen.getByRole('heading', { level: 3, name: /^Guest’s page/u });
 
     expect(head.textContent).toBe('Guest’s page in A · The cover card · phone, tablet and desk');
     const hrefs = screen.getAllByRole('link').map((one) => one.getAttribute('href'));

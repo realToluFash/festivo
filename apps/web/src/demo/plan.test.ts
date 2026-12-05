@@ -185,6 +185,26 @@ describe('Quotes not wholly in one category (sc-89, plan_across)', () => {
   });
 });
 
+describe('A category with nothing priced (sc-89, plan_unpriced)', () => {
+  const sample = sampleOf('plan_unpriced');
+  const transport = () => planRows(sample).find((row) => row.category === 'transport');
+
+  it('marks the row as not priced and keeps its count, the others as priced', () => {
+    expect(transport()?.unpriced).toBe(true);
+    expect(transport()?.planned).toBe(0);
+    expect(said('plan_unpriced')[5]).toEqual(['Transport', 'No quote · 2 costs not priced yet']);
+    expect(planRows(sample).filter((row) => row.unpriced)).toHaveLength(1);
+    expect(planRows().some((row) => row.unpriced)).toBe(false);
+  });
+
+  it('adds the rows up to the event, figures and counts', () => {
+    const rows = planRows(sample);
+
+    expect(rows.reduce((sum, row) => sum + row.planned, 0)).toBe(fourOf(sample).planned);
+    expect(fourOf(sample).notPriced).toBe(3);
+  });
+});
+
 describe('Two quotes wholly in one category (sc-89, plan_two_quotes)', () => {
   const sample = sampleOf('plan_two_quotes');
   const flowers = () => planRows(sample).find((row) => row.category === 'flowers');

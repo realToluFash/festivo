@@ -608,4 +608,33 @@ describe('a feature’s name never hides a wheelchair space (sc-126585)', () => 
       expect(chip.leader).not.toBeNull();
     }
   });
+
+  it('draws these rooms without sections, as the build prints them unkeyed', () => {
+    for (const plan of [
+      spacePillar(),
+      spacePillar(undefined, true),
+      plainPillar(),
+      boxedPillar(),
+    ]) {
+      expect(plan.sections).toEqual([]);
+      expect(plan.items.every((item) => item.sec == null)).toBe(true);
+    }
+  });
+
+  it('keeps the boxed pillar beside when its chair is not a wheelchair space', () => {
+    const boxed = boxedPillar();
+    const plain: Plan = {
+      ...boxed,
+      items: boxed.items.map((item) =>
+        item.id === 't5'
+          ? {
+              ...item,
+              chairs: item.chairs.map((one, i) => (i === 7 ? { ...one, space: false } : one)),
+            }
+          : item,
+      ),
+    };
+
+    for (const size of [A4, LETTER]) expect(pillarOf(plain, size).where).toBe('beside');
+  });
 });

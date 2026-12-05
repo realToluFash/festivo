@@ -161,9 +161,9 @@ describe('nothing leaves the demo', () => {
 describe('the plan and the room (sc-3998, sc-4007)', () => {
   it('links every state from the demo’s home, under page 31', SLOW, async () => {
     open('/demo');
-    const page = (
-      await screen.findByRole('heading', { level: 2, name: /^31 · Venue and seating/u }, WAIT)
-    ).parentElement as HTMLElement;
+    const toggle = await screen.findByRole('button', { name: /^31 · Venue and seating/u }, WAIT);
+    fireEvent.click(toggle);
+    const page = toggle.closest('section') as HTMLElement;
     const links = within(page).getAllByRole('link');
 
     expect(links).toHaveLength(SEATING_STATES.length);
@@ -2288,8 +2288,10 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     await seating('print');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('US Letter is the usual size where you are.')).toBeDefined();
+    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+    expect(
+      within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
+    ).toBeDefined();
     expect(within(print).getByRole('button', { name: 'Who sits where, PDF' })).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
@@ -2351,15 +2353,38 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     expect(within(print).queryByText(/Preparing/u)).toBeNull();
   });
 
-  it('chooses A4 where A4 is usual, and either can still be chosen', SLOW, async () => {
-    await seating('printA4');
+  it(
+    'opens on A4 for an organisation in Nigeria, and either can still be chosen',
+    SLOW,
+    async () => {
+      await seating('printA4');
+      const print = screen.getByRole('dialog', { name: 'Print' });
+
+      expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
+      expect(
+        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+      ).toBeDefined();
+      fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
+      expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty(
+        'checked',
+        true,
+      );
+      expect(
+        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+      ).toBeDefined();
+    },
+  );
+
+  it('opens on US Letter for an organisation in the United States', SLOW, async () => {
+    await seating('printLetter');
     const print = screen.getByRole('dialog', { name: 'Print' });
 
-    expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
-    fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
     expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('A4 is the usual size where you are.')).toBeDefined();
+    expect(
+      within(print).getByText(
+        'US Letter is the usual size where Ire Events is based (United States).',
+      ),
+    ).toBeDefined();
   });
 
   it('says a document could not be made, and that read only can print', SLOW, async () => {

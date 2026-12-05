@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setConfig, config } from '../config.ts';
@@ -44,10 +44,11 @@ function linkInRow(section: HTMLElement, name: string): HTMLElement {
   return within(row).getByRole('link', { name: new RegExp(name) });
 }
 
-/** A link query over the whole demo home names each of its thousands of links, seconds under load (sc-120325). */
+/** The demo home with one page's boards drawn, the way a person opens it (sc-124967). */
 async function demoHome(page: string): Promise<HTMLElement> {
   at('/demo');
   await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+  fireEvent.click(screen.getByRole('button', { name: page }));
 
   return screen.getByRole('region', { name: page });
 }
@@ -111,6 +112,8 @@ describe('the demo', () => {
 
     fireEvent.click(screen.getByRole('link', { name: 'Design demo' }));
     await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+    fireEvent.click(screen.getByRole('button', { name: '27 · Sign in · desktop polish' }));
+    fireEvent.click(screen.getByRole('button', { name: '29 · Today · where signing in lands' }));
     const signIn = screen.getByRole('region', { name: '27 · Sign in · desktop polish' });
     const today = screen.getByRole('region', { name: '29 · Today · where signing in lands' });
 
@@ -267,6 +270,173 @@ describe('the demo', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Sign in with another account' }));
     expect(screen.getByLabelText('Password')).toBeDefined();
+  });
+});
+
+describe('the demo home draws a page’s boards when its heading is pressed (sc-124967)', () => {
+  const SIGN_IN = '27 · Sign in · desktop polish';
+  const TODAY = '29 · Today · where signing in lands';
+  const PAGES = [
+    '26 · Foundation',
+    '31221 · Enquiries',
+    TODAY,
+    '30 · Guests · the planner’s side',
+    '32 · Menu',
+    '32 · Menu · the Menu library',
+    '32 · Menu · the kitchen sheet',
+    '32 · Menu · the kitchen sheet by station',
+    '33 · Run of show',
+    '34 · Staffing',
+    '35 · Service · the pass',
+    '81 · Budget and costs',
+    '81 · Budget and costs · quotes and what is due',
+    '81 · Budget and costs · Budget in A · Summary first',
+    '36 · Messaging · Messages on an event',
+    '31 · Venue and seating · Seating on an event',
+    '28 · Organisations and access · Settings at a desk',
+    '37 · Billing',
+    SIGN_IN,
+  ];
+
+  beforeEach(() => inEnvironment('development'));
+
+  async function home() {
+    const router = at('/demo');
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+    return router;
+  }
+
+  function heading(name: string): HTMLElement {
+    return screen.getByRole('button', { name });
+  }
+
+  it('opens drawing at most 4,500 elements, every page heading in order and none drawn', async () => {
+    await home();
+
+    expect(document.body.querySelectorAll('*').length).toBeLessThanOrEqual(4500);
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    expect(headings.map((one) => one.textContent?.replace('›', ''))).toEqual(PAGES);
+    for (const one of headings) {
+      const button = within(one).getByRole('button');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(button.hasAttribute('aria-controls')).toBe(false);
+    }
+    expect(document.querySelectorAll('.demo-home-row')).toHaveLength(0);
+  });
+
+  it('draws a page under its heading, leaves the others, and removes it on a second press', async () => {
+    await home();
+    const signIn = heading(SIGN_IN);
+    signIn.focus();
+
+    fireEvent.click(signIn);
+    expect(signIn.getAttribute('aria-expanded')).toBe('true');
+    expect(signIn.getAttribute('aria-controls')).toBe('demo-page-27-boards');
+    expect(document.getElementById('demo-page-27-boards')).not.toBeNull();
+    expect(document.activeElement).toBe(signIn);
+
+    fireEvent.click(heading(TODAY));
+    expect(signIn.getAttribute('aria-expanded')).toBe('true');
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+    expect(heading('34 · Staffing').getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(signIn);
+    expect(signIn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('demo-page-27-boards')).toBeNull();
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows every board from the header, then hides them all, with focus kept on the button', async () => {
+    await home();
+    const header = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
+    const all = within(header).getByRole('button', { name: 'Show every board' });
+    expect(all.nextElementSibling?.textContent).toBe('Close');
+    const buttons = PAGES.map((name) => heading(name));
+    const signIn = heading(SIGN_IN);
+    all.focus();
+
+    fireEvent.click(all);
+    expect(all.textContent).toBe('Hide every board');
+    expect(document.activeElement).toBe(all);
+    for (const button of buttons) expect(button.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(signIn);
+    expect(all.textContent).toBe('Show every board');
+    fireEvent.click(signIn);
+    expect(all.textContent).toBe('Hide every board');
+
+    fireEvent.click(all);
+    expect(all.textContent).toBe('Show every board');
+    expect(document.querySelectorAll('.demo-home-row')).toHaveLength(0);
+  });
+
+  it('keeps the drawn pages when a board’s way back returns, with focus on the page it opened from', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const router = await home();
+    fireEvent.click(heading(TODAY));
+    fireEvent.click(heading(SIGN_IN));
+    const terms = document
+      .getElementById('demo-page-27-boards')
+      ?.querySelector('a[href="/demo/terms"]') as HTMLElement;
+
+    fireEvent.click(terms);
+    const way = await screen.findByRole('link', { name: 'All states in the demo' });
+    scroll.mockClear();
+    fireEvent.click(way);
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+    expect(router.state.location.pathname).toBe('/demo');
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+    expect(heading(SIGN_IN).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(heading(SIGN_IN));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('region', { name: SIGN_IN }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('keeps the drawn pages on the browser’s Back, with focus on the page it opened from', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const router = await home();
+    fireEvent.click(heading(TODAY));
+    fireEvent.click(linkInRow(screen.getByRole('region', { name: TODAY }), 'A quiet week'));
+    await screen.findByRole('navigation', { name: 'Soirely' });
+    scroll.mockClear();
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(heading(TODAY));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('region', { name: TODAY }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('draws a page whose rows share an href with no React warning', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await home();
+      fireEvent.click(heading('33 · Run of show'));
+
+      const picker = document.querySelectorAll(
+        'a[href="/demo/events/evt-wed-4/schedule?state=coursePicker"]',
+      );
+      expect(picker).toHaveLength(2);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
   });
 });
 
