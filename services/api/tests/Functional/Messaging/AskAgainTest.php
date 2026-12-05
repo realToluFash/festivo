@@ -11,6 +11,8 @@ use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\Guest;
 use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
@@ -328,6 +330,102 @@ final class AskAgainTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextHeldForCreditsKeepsTheHostsLineAtWillAndAnotherGuestsDayDoesNotAskThemTwice(): void
+    {
+        $this->publish();
+        $this->setCredits(100000);
+        $guest = $this->textOnly('Tolu Bello', '+2348031234567');
+        $kemi = $this->guest('Kemi Bello', 'kemi@example.test');
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($this->token($guest), 'maybe');
+        $this->choose($this->token($guest), 'week');
+        self::mockTime(new DateTimeImmutable('2030-10-16T08:00:00Z'));
+        $this->answer($this->token($kemi), 'maybe');
+        $this->choose($this->token($kemi), 'week');
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2030-10-22T09:30:00Z'));
+        $this->work();
+
+        self::assertSame([], $this->texted());
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-23T09:30:00Z'));
+        $this->work();
+
+        self::assertSame(['kemi@example.test'], $this->sentTo());
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2030-10-23T09:40:00Z'));
+        $this->work();
+
+        self::assertSame(['+2348031234567'], $this->texted());
+        self::assertSame(['kind' => 'asked', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-31T09:00:00Z'));
+        $this->work();
+        self::assertSame(['+2348031234567'], $this->texted());
+    }
+
+    #[Test]
+    public function aTextHeldPastReplyByLapsesThereAndLeavesTheHostsLineWithoutTheAsk(): void
+    {
+        $this->patch(['replyBy' => '2030-10-23']);
+        $this->publish();
+        $this->setCredits(100000);
+        $guest = $this->textOnly('Tolu Bello', '+2348031234567');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+        $this->choose($token, 'week');
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2030-10-22T09:30:00Z'));
+        $this->work();
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2030-10-24T08:00:00Z'));
+        $this->work();
+
+        self::assertSame([], $this->texted());
+        self::assertNull($this->row($guest)['askAgain'] ?? null);
+        self::assertContains(['guestId' => $guest, 'channel' => 'sms', 'state' => 'not_sent', 'reason' => 'too_late'], Vec\map(
+            Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as('GET', '/api/events/' . $this->eventId . '/messages/automatic/reminders/2030-10-22')['send']['deliveries'] ?? []),
+            static fn (array $one): array => Dict\select_keys($one, ['guestId', 'channel', 'state', 'reason']),
+        ));
+    }
+
+    #[Test]
+    public function whileTheirTextWaitsAnotherGuestsDayDoesNotEmailThemTheAskAgain(): void
+    {
+        $this->publish();
+        $this->setCredits(100000);
+        $guest = $this->invitedBy('Tolu Bello', 'tolu@example.test', '+2348031234567', ['email', 'sms']);
+        $kemi = $this->guest('Kemi Bello', 'kemi@example.test');
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($this->token($guest), 'maybe');
+        $this->choose($this->token($guest), 'week');
+        self::mockTime(new DateTimeImmutable('2030-10-16T08:00:00Z'));
+        $this->answer($this->token($kemi), 'maybe');
+        $this->choose($this->token($kemi), 'week');
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2030-10-22T09:30:00Z'));
+        $this->work();
+        self::assertSame(['tolu@example.test'], $this->sentTo());
+        self::assertSame(['kind' => 'asked', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-23T09:30:00Z'));
+        $this->work();
+
+        self::assertSame(['tolu@example.test', 'kemi@example.test'], $this->sentTo());
+        self::assertSame([], $this->texted());
+    }
+
+    #[Test]
     public function eachSaveThatChangesTheChoiceIsAuditedOnTheGuestWithItsDateBeforeAndAfter(): void
     {
         $this->publish();
@@ -354,6 +452,43 @@ final class AskAgainTest extends ApiTestCase
             $row['subject_id'],
             Json\decode(Type\string()->coerce($row['changes'])),
         ]));
+    }
+
+    /** Invited by text alone, with no email, so every ask to them is a text. */
+    private function textOnly(string $name, string $mobile): string
+    {
+        return $this->invitedBy($name, null, $mobile, ['sms']);
+    }
+
+    /** @param list<string> $channels */
+    private function invitedBy(string $name, ?string $email, string $mobile, array $channels): string
+    {
+        $id = $this->guest($name, $email);
+        self::connection()->executeStatement('UPDATE guests SET invited_at = NULL WHERE id = :id', ['id' => $id]);
+        (self::em()->find(Guest::class, $id) ?? self::fail('no guest'))->setMobile($mobile);
+        self::em()->flush();
+        self::em()->clear();
+        $sent = $this->as('POST', '/api/events/' . $this->eventId . '/messages', ['kind' => 'invitation', 'audience' => 'chosen', 'guestIds' => [$id], 'channels' => $channels]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $this->work();
+        self::service(RecordingEmailSender::class)->sent = [];
+        self::service(RecordingTextMessageSender::class)->sent = [];
+
+        return $id;
+    }
+
+    private function setCredits(int $credits): void
+    {
+        self::connection()->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$credits, $this->organisation->getId()->toRfc4122()],
+        );
+    }
+
+    /** @return list<string> */
+    private function texted(): array
+    {
+        return Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $one): string => $one['to']);
     }
 
     /** @return list<?string> */
