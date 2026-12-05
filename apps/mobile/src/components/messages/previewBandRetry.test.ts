@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
 const page = read('EventMessages.tsx');
 const preview = read('WriteItOnce.tsx');
+const screen = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8');
 
 describe('one Try again on a preview failed offline (sc-124562)', () => {
   it('reads the offline the band draws', () => {
@@ -25,5 +26,12 @@ describe('one Try again on a preview failed offline (sc-124562)', () => {
     expect(effect.slice(0, effect.indexOf('}, ['))).toMatch(
       new RegExp(`!${band![1]}\\b[\\s\\S]*previewBandGone\\(`),
     );
+  });
+
+  it('draws the band over both panes on an upright iPad, which then lose their top rule (#128099)', () => {
+    expect(screen).toMatch(/bandInMessages\s*=\s*kind === 'tabletPortrait' && messages/);
+    expect(screen).toMatch(/ownBar \|\| bandInMessages\s*\?\s*null\s*:\s*opened\.stale/);
+    expect(page).toMatch(/<View style=\{styles\.bandUp\}>\s*<OfflineBand stale=\{bandHere\}/);
+    expect(page).toMatch(/!landscape && bandHere == null && styles\.panesUp/);
   });
 });
