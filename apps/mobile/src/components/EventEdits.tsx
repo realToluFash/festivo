@@ -43,7 +43,7 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
-import { fieldListed, holdPicks, picksHeld } from './focusedField.ts';
+import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -594,9 +594,12 @@ export function VenueFieldsView({
     if (!listInSight) return;
     const fresh = !listed.current;
     listed.current = suggestions.length > 0;
-    if (!listed.current) return;
-    holdPicks();
     const box = addressRef?.current ?? null;
+    if (!listed.current) {
+      if (!fresh && box?.isFocused() === true) fieldUnlisted();
+      return;
+    }
+    holdPicks();
     if (box?.isFocused() === true) fieldListed(box, firstSuggestion.current, fresh);
   }, [suggestions, listInSight, addressRef]);
 

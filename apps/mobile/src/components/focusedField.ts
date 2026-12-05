@@ -100,6 +100,20 @@ export function watchFocusedFieldListed(
   return () => listers.delete(listed);
 }
 
+const unlisters = new Set<() => void>();
+
+/** The suggestions under the focused field have gone, as it is deleted back (sc-123666). */
+export function fieldUnlisted(): void {
+  if (focused != null) unlisters.forEach((unlisted) => unlisted());
+}
+
+/** Calls `unlisted` each time the suggestions under the focused field go. Returns the unsubscribe. */
+export function watchFocusedFieldUnlisted(unlisted: () => void): () => void {
+  unlisters.add(unlisted);
+
+  return () => unlisters.delete(unlisted);
+}
+
 /** How long a tap on a suggestion picks nothing after a set arrives, or after the scroll bringing it comes to rest (sc-123666, decided 4 Dec). */
 export const PICKS_HELD_MS = 500;
 let picksHeldUntil = 0;

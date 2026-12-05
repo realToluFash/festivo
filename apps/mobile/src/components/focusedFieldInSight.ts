@@ -8,6 +8,7 @@ import {
   watchFocusedFieldListed,
   watchFocusedFieldReshaped,
   watchFocusedFieldTyped,
+  watchFocusedFieldUnlisted,
 } from './focusedField.ts';
 import { bringIntoView, bringListIntoView, SETTLED_MS } from './intoView.ts';
 import { keyboardTopNow, type SettledLift, settledLift } from './keyboardWatch.ts';
@@ -31,7 +32,7 @@ interface Listed {
   first: ViewInstance;
 }
 
-/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600); suggestions arriving under it rest it at the top of the sight with them under it, once more as Android lays them out late, and that rest is held through typing until focus moves or the keys drop, and never made under a finger on the form (sc-123666). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
+/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600); suggestions arriving under it rest it at the top of the sight with them under it, once more as Android lays them out late, and that rest is held through typing until focus moves, the keys drop or the suggestions go, and never made under a finger on the form, the next set then resting as a new list (sc-123666). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
 export function useFocusedFieldInSight(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
@@ -40,6 +41,7 @@ export function useFocusedFieldInSight(
   const held = useRef(false);
   const listing = useRef(false);
   const resting = useRef<Listed | null>(null);
+  const missed = useRef(false);
   const ownScroll = useRef(false);
   const touching = useRef(false);
   const dragging = useRef(false);
@@ -57,6 +59,7 @@ export function useFocusedFieldInSight(
     const letGo = () => {
       listing.current = false;
       resting.current = null;
+      missed.current = false;
       clearTimeout(settling);
     };
     const unheld = () => {
@@ -92,15 +95,19 @@ export function useFocusedFieldInSight(
       clearTimeout(settling);
       if (touching.current || dragging.current) {
         resting.current = null;
+        missed.current = true;
         return;
       }
+      const afresh = fresh || missed.current;
+      missed.current = false;
       const list = { box, first };
       resting.current = list;
-      rest(list, fresh);
+      rest(list, afresh);
       settling = setTimeout(() => {
-        if (resting.current === list) rest(list, fresh);
+        if (resting.current === list) rest(list, afresh);
       }, SETTLED_MS);
     });
+    const unwatchUnlisted = watchFocusedFieldUnlisted(letGo);
     settled.current = settledLift(unlessHeld);
 
     return () => {
@@ -113,6 +120,7 @@ export function useFocusedFieldInSight(
       unwatchReshaped();
       unwatchTyped();
       unwatchListed();
+      unwatchUnlisted();
     };
   }, [bring, scroll, offset, origin]);
 

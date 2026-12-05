@@ -35,7 +35,7 @@ vi.mock('./intoView.ts', () => ({
   bringListIntoView: listedIn,
 }));
 
-const { fieldFocused, fieldListed, fieldReshaped, fieldTyped, picksHeld } =
+const { fieldFocused, fieldListed, fieldReshaped, fieldTyped, fieldUnlisted, picksHeld } =
   await import('./focusedField.ts');
 const { useFocusedFieldInSight } = await import('./focusedFieldInSight.ts');
 
@@ -255,6 +255,19 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
     fieldListed(box, first, false);
 
     expect(listedIn).toHaveBeenCalledOnce();
+    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, box, first, true]);
+
+    fieldListed(box, first, false);
+
+    expect(listedIn.mock.calls[1]?.slice(1)).toEqual([field, box, first, false]);
+  });
+
+  it('follows the field again as typed in once its suggestions go', () => {
+    fieldListed(box, first, true);
+    fieldUnlisted();
+    fieldTyped();
+
+    expect(brought).toHaveBeenCalledOnce();
   });
 
   it('holds the picks while its own scroll to the list moves, until 0.5 s after it rests', () => {
