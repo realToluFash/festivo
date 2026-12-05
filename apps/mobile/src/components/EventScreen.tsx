@@ -37,6 +37,7 @@ import {
   type EventPlace,
   GUESTS_FILTER,
   areaBack,
+  hiddenPlaces,
 } from '../kit/eventNav.ts';
 import { markDeleted, takeCoverRefused } from '../kit/eventSaved.ts';
 import {
@@ -76,6 +77,7 @@ import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
+import { EventSeating, type SeatingOpens } from './seating/EventSeating.tsx';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
 import { EventNotFound, EventsFailed, OutsideNotFound, usePhaseOf } from './Events.tsx';
 import { Refreshing } from './Refreshing.tsx';
@@ -99,8 +101,6 @@ import { SEARCH_HREF, SEARCH_OPENED_WITH } from '../kit/searchLinks.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
-
-const NO_STAFF: readonly EventPlace[] = ['staff'];
 
 interface Editing {
   part: EditPart;
@@ -256,6 +256,8 @@ export function EventScreen({
   const { cardNamed, areaTitled } = top;
   const event = opened.kind === 'loaded' ? opened.event : null;
   const noStaff = event != null && !event.permissions.includes('staff.read');
+  const noSeating = event != null && !event.permissions.includes('seating.read');
+  const hiddenAreas = event == null ? [] : hiddenPlaces(event.permissions);
   const creates = event != null && roleHolds(event, 'events.create');
   const manages = offersEdit(event);
   const deletes = offersDelete(event);
@@ -305,10 +307,18 @@ export function EventScreen({
   const chooseArea = (next: EventPlace, choice?: Choice) =>
     navigation.setParams({ [EVENT_AREA]: next, [GUESTS_FILTER]: choice });
   const staffClosed = noStaff && area === 'staff';
+  const seatingClosed = noSeating && area === 'seating';
 
   useEffect(() => {
-    if (staffClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
-  }, [staffClosed, navigation]);
+    if (staffClosed || seatingClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
+  }, [staffClosed, seatingClosed, navigation]);
+
+  const [seatingOpens, setSeatingOpens] = useState<SeatingOpens | null>(null);
+  const seatingOpened = useCallback(() => setSeatingOpens(null), []);
+  const toSeating = (opens: SeatingOpens) => {
+    setSeatingOpens(opens);
+    chooseArea('seating');
+  };
   const stack = navigation.getState();
   const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched, titleShown);
   const leave = () => {
@@ -498,6 +508,7 @@ export function EventScreen({
   const guests = area === 'guests' && event != null;
   const menu = area === 'menu' && event != null;
   const messages = area === 'messages' && event != null;
+  const seating = area === 'seating' && event != null && phone && !noSeating;
   const refreshing =
     opened.refreshing || (guests && guestsOffline.refreshing) ? (
       <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
@@ -539,8 +550,8 @@ export function EventScreen({
     besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
       ? refreshing
       : null;
-  const titledInList = areaTitled || guests || menu || messages;
-  const comingArea = event != null && COMING_AREAS.includes(area);
+  const titledInList = areaTitled || guests || menu || messages || seating;
+  const comingArea = event != null && !seating && COMING_AREAS.includes(area);
   const frameBack = !backs
     ? undefined
     : messages && messagesBack != null
@@ -609,7 +620,7 @@ export function EventScreen({
               up:
                 original != null ? { label: t('timeline.backToEvent'), onPress: leave } : undefined,
               outside: outside == null ? undefined : { id: outside.id, role: outside.role },
-              hidden: noStaff ? NO_STAFF : undefined,
+              hidden: hiddenAreas.length === 0 ? undefined : hiddenAreas,
               bare,
             }
           : undefined
@@ -639,6 +650,7 @@ export function EventScreen({
             navigation.setParams({ [EVENT_AREA]: 'messages', [EVENT_MESSAGE]: messageId })
           }
           withdrawAction={withdrawToastAction}
+          onSeating={phone && !noSeating ? toSeating : undefined}
           onTop={setGuestsTop}
           heading={
             <GuestsHeading
@@ -660,6 +672,14 @@ export function EventScreen({
           kind={kind}
           titleRef={title}
           onGuests={() => chooseArea('guests')}
+        />
+      ) : seating && event != null ? (
+        <EventSeating
+          key={event.id}
+          event={event}
+          titleRef={title}
+          opens={seatingOpens}
+          onOpened={seatingOpened}
         />
       ) : messages && event != null ? (
         <EventMessages
