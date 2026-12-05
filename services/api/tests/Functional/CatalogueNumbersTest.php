@@ -57,6 +57,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/VerificationChallenge.php: public const int MAXIMUM_ATTEMPTS = 5;',
         'Entity/GuestGroup.php: public const int MOST_PER_EVENT = 50;',
         'Entity/StaffShift.php: public const int NEEDED_MAXIMUM = 50;',
+        'Domain/Service/ServiceRules.php: public const int PLATES_PER_TRIP_MAX = 8;',
         'WebAuthn/Cbor.php: private const int MAX_DEPTH = 8;',
         'WebAuthn/Cbor.php: if ($value > (\\PHP_INT_MAX >> 8)) {',
         'Domain/Messaging/GuestMessages/GuestEmailUnsubscribe.php: && \\hash_equals($this->signature($guest->getId(), $guest->getEvent()->getOrganisation()->getId(), $channel), Str\\Byte\\slice($token, 22));',
@@ -72,6 +73,7 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Entity/Organisation.php: public const int PAYMENT_REMINDER_DAYS_MAXIMUM = 30;',
         'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
         'Domain/Messaging/GuestMessages/GuestMessageSender.php: public const int LATER_AHEAD_MINUTES = 5;',
+        'Domain/Seating/Print/ReferencePlacement.php: $h = $px * self::CAP / 2;',
     ];
 
     #[Test]

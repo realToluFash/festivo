@@ -1,13 +1,20 @@
 import { describe, expect, it } from 'vitest';
 
+import type { NotSentReason } from '@soirely/api-client';
+
 import {
   bounceKey,
   closedOf,
+  dayLineWords,
+  messageDayAt,
   notSentKey,
+  opensDay,
   overLimits,
   sendWithoutOf,
   shortTitle,
+  smsFailed,
   smsFailureKey,
+  smsFailureLine,
   untoldKeys,
 } from './guestMessages.ts';
 
@@ -72,6 +79,31 @@ describe('a delivery’s words', () => {
     expect(smsFailureKey('provider_blocked')).toBeNull();
     expect(smsFailureKey(null)).toBeNull();
   });
+
+  it('reads a text Soirely chose not to send as not sent, and any other unsent or bounced text as failed', () => {
+    const text = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
+      channel: 'sms' as const,
+      state,
+      reason,
+    });
+
+    expect(smsFailed(text('not_sent', 'opted_out'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'no_address'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'too_late'))).toBe(false);
+    expect(smsFailed(text('not_sent', 'failed'))).toBe(true);
+    expect(smsFailed(text('not_sent', 'provider_blocked'))).toBe(true);
+    expect(smsFailed(text('bounced', null))).toBe(true);
+    expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
+  });
+
+  it('gives a failed text No reason given without a code, and its own words or No reason given with one', () => {
+    expect(smsFailureLine('phone_off', null)).toEqual({ key: 'smsNoReasonGiven', code: null });
+    expect(smsFailureLine('phone_off', '30003')).toEqual({ key: 'smsPhoneOff', code: '30003' });
+    expect(smsFailureLine('failed', '30008')).toEqual({
+      key: 'smsNoReasonGivenCode',
+      code: '30008',
+    });
+  });
 });
 
 describe('sendWithoutOf, past too few credits (sc-114844)', () => {
@@ -129,5 +161,68 @@ describe('untoldKeys (sc-114844, on qa4’s #118739)', () => {
         smsOff: true,
       }),
     ).toEqual(['noEmail', 'noPhone', 'smsIsOff']);
+  });
+});
+
+describe('the day line (sc-124596)', () => {
+  const now = new Date('2026-11-06T10:00:00Z');
+  const sent = (wentAt: string) =>
+    ({ state: 'sent', goesAt: null, wentAt, sentAt: wentAt }) as const;
+
+  it('reads null for today, and CLDR’s short day in the screen’s language otherwise', () => {
+    expect(dayLineWords('2026-11-06T08:00:00Z', now, 'en', 'Europe/Lisbon')).toBeNull();
+    expect(dayLineWords('2026-11-05T12:00:00Z', now, 'en', 'Europe/Lisbon')).toBe('Thu, Nov 5');
+    expect(dayLineWords('2026-11-05T12:00:00Z', now, 'fr', 'Europe/Lisbon')).toBe(
+      new Intl.DateTimeFormat('fr', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+        timeZone: 'Europe/Lisbon',
+      }).format(new Date('2026-11-05T12:00:00Z')),
+    );
+  });
+
+  it('adds the year to a day in another year', () => {
+    expect(dayLineWords('2025-11-06T12:00:00Z', now, 'en', 'Europe/Lisbon')).toBe(
+      'Thu, Nov 6, 2025',
+    );
+  });
+
+  it('counts the day in the event’s zone, whatever the reader’s clock', () => {
+    expect(dayLineWords('2026-11-05T23:30:00Z', now, 'en', 'Europe/Lisbon')).toBe('Thu, Nov 5');
+    expect(dayLineWords('2026-11-05T23:30:00Z', now, 'en', 'Europe/Berlin')).toBeNull();
+  });
+
+  it('files a scheduled message under the day it goes, and a sent one under the day it went', () => {
+    expect(
+      messageDayAt({
+        state: 'scheduled',
+        goesAt: '2026-11-09T18:00:00Z',
+        wentAt: null,
+        sentAt: '2026-11-01T09:00:00Z',
+      }),
+    ).toBe('2026-11-09T18:00:00Z');
+    expect(
+      messageDayAt({
+        state: 'sent',
+        goesAt: '2026-11-09T18:00:00Z',
+        wentAt: '2026-11-06T09:00:00Z',
+        sentAt: '2026-11-01T09:00:00Z',
+      }),
+    ).toBe('2026-11-06T09:00:00Z');
+  });
+
+  it('opens one line a day across a conversation', () => {
+    expect(
+      opensDay(
+        [
+          sent('2026-11-03T09:00:00Z'),
+          sent('2026-11-03T20:00:00Z'),
+          sent('2026-11-04T09:00:00Z'),
+          sent('2026-11-05T23:30:00Z'),
+        ],
+        'Europe/Lisbon',
+      ),
+    ).toEqual([true, false, true, true]);
   });
 });

@@ -2637,7 +2637,11 @@ export const SCREEN_READER_OFF = [
 ];
 
 // A large-text pass leaves the text size up, which pushes buttons a flow taps below the fold (sc-88284).
-export const TEXT_SIZE_RESET = [['shell', 'settings', 'put', 'system', 'font_scale', '1.0']];
+// A display-size override (`wm density`) scales text the same way and font_scale does not undo it (sc-121974).
+export const TEXT_SIZE_RESET = [
+  ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+  ['shell', 'wm', 'density', 'reset'],
+];
 
 // Console-sent touches open Gboard's stylus tryout over the app (sc-43614).
 export const STYLUS_HANDWRITING_OFF = [
@@ -3822,6 +3826,24 @@ export const MEMBERSHIP_CHANGES = [
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire'];
+
+// The service state a refusal check sets behind the open screen, one statement each.
+export function serviceStatement({ change, event, course = '', table = '' }) {
+  if (!SERVICE_CHANGES.includes(change))
+    throw new Error(`no service change ${change}: ${SERVICE_CHANGES.join(', ')}`);
+  if (!UUID.test(event)) throw new Error(`whose service? /service?event=<id> gave ${event}`);
+  if (change === 'fire' && !(UUID.test(course) && UUID.test(table)))
+    throw new Error(`fire which course at which table? gave ${course} and ${table}`);
+  return {
+    reset: `UPDATE events SET status = 'live' WHERE id = '${event}'; DELETE FROM service_firings WHERE event_id = '${event}'; DELETE FROM service_runs WHERE event_id = '${event}'; UPDATE menu_courses SET suggest_at = 80 WHERE event_id = '${event}'`,
+    draft: `UPDATE events SET status = 'draft' WHERE id = '${event}'`,
+    unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
+    end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
+    fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
+  }[change];
+}
+
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
 export function membershipChanges({ email, member, ownerOf, sql, alone }) {
@@ -4194,6 +4216,30 @@ function screenshotDevice(device, onAndroid, file) {
   run(tools.adb, ['-s', device, 'shell', 'rm', onDevice], { env: tools.env, optional: true });
 }
 
+/** Runs one statement in the QA postgres; returns the error text, or null when it ran. */
+function runServiceSql(statement) {
+  const result = spawnSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-U',
+      'soirely',
+      '-d',
+      'soirely',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      statement,
+    ],
+    { encoding: 'utf8', cwd: qaWorktree() },
+  );
+  return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
+}
+
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
@@ -4211,6 +4257,7 @@ export function startHelper({
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
+  runSql = runServiceSql,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4312,6 +4359,19 @@ export function startHelper({
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
         );
+      }
+      if (url.pathname === '/service') {
+        const statement = serviceStatement({
+          change: url.searchParams.get('change'),
+          event: url.searchParams.get('event') ?? '',
+          course: url.searchParams.get('course') ?? '',
+          table: url.searchParams.get('table') ?? '',
+        });
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        const failure = runSql(statement);
+        if (failure)
+          throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
+        return reply(200, { service: url.searchParams.get('change') });
       }
       if (url.pathname === '/schedule') {
         const event = url.searchParams.get('event') ?? '';
@@ -5011,7 +5071,7 @@ export function parsePaddle(args) {
   const [event, ...rest] = args;
   if (!PADDLE_EVENTS.includes(event)) {
     throw new Error(
-      `paddle <event> ORG=<name or id> [PLAN=enterprise] [INTERVAL=month|year] [DECLINED=true] [AMOUNT=…] [CURRENCY=…]; the event is one of ${PADDLE_EVENTS.join(', ')}`,
+      `paddle <event> ORG=<name or id> [PLAN=enterprise] [INTERVAL=month|year] [DECLINED=true|false] [AMOUNT=…] [CURRENCY=…]; the event is one of ${PADDLE_EVENTS.join(', ')}`,
     );
   }
   const values = Object.fromEntries(
@@ -5032,7 +5092,7 @@ export function parsePaddle(args) {
     organisation: values.ORG,
     plan: values.PLAN ?? 'enterprise',
     interval,
-    declined: values.DECLINED === 'true',
+    declined: values.DECLINED === undefined ? null : values.DECLINED === 'true',
     amount: values.AMOUNT ?? null,
     currency: values.CURRENCY ?? null,
   };
@@ -5152,10 +5212,28 @@ function paddleAmount(root, organisationId, { plan, interval, amount, currency }
   return { amount: String(price), currency: billed };
 }
 
+// An event without DECLINED follows the organisation's current subscription, so a cancel after a
+// declined charge reaches the same subscription instead of a new one the API does not know.
+export function declinedFrom(externalRef, organisationId) {
+  return externalRef === paddleSubscriptionId(organisationId, true);
+}
+
 async function paddle(args) {
-  const asked = parsePaddle(args);
+  const parsed = parsePaddle(args);
   const root = qaWorktree();
-  const organisationId = organisationIdOf(root, asked.organisation);
+  const organisationId = organisationIdOf(root, parsed.organisation);
+  const asked = {
+    ...parsed,
+    declined:
+      parsed.declined ??
+      declinedFrom(
+        stackSql(
+          root,
+          `SELECT external_ref FROM subscriptions WHERE organisation_id = '${organisationId}' LIMIT 1`,
+        ),
+        organisationId,
+      ),
+  };
   const priced = paddleAmount(root, organisationId, asked);
   const secret = capture(
     'docker',

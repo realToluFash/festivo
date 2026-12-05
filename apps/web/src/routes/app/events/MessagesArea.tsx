@@ -34,6 +34,7 @@ import {
 } from 'react';
 import {
   DELIVERY_STATE_KEY,
+  hostsLine,
   MESSAGE_MAXIMUM,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
@@ -41,7 +42,9 @@ import {
   bounceKey,
   byGuest,
   closedOf,
+  dayLineWords,
   listFormat,
+  messageDayAt,
   messageSegments,
   messageWire,
   notSentKey,
@@ -51,10 +54,13 @@ import {
   formatEventDate,
   formatEventMoment,
   numberFormat,
+  opensDay,
   receiptGroupOf,
   receiptGroups,
   serverClock,
   shortTitle,
+  smsFailed,
+  smsFailureLine,
   sortedGroups,
   untoldKeys,
 } from '@soirely/domain';
@@ -90,6 +96,7 @@ import {
   fieldOfPath,
   firstRefused,
   invitationTo,
+  writesToGuests,
   listSection,
   matching,
   newestFirst,
@@ -134,7 +141,7 @@ import { Countdown, secondsLeft, useNow } from './MessagesCountdown.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
-import { InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
+import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import './messages.css';
 
@@ -156,12 +163,16 @@ type Draft = {
 };
 
 /** What was in the box when Send was pressed, which Cancel in the ten seconds puts back. */
-type Sent = Omit<Draft, 'openTo' | 'cancelled'> & { id: string };
+type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
+  id: string;
+  /** On an invitation, the guest whose words the composer showed, kept for its card in the ten seconds. */
+  greets?: string | null;
+};
 
 type Pane =
   | { kind: 'idle' }
   | ({ kind: 'compose' } & Draft)
-  | { kind: 'message'; id: string }
+  | { kind: 'message'; id: string; greets?: string | null }
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow };
 
@@ -209,6 +220,11 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
         follows: null,
         invite: true,
       };
+
+    const writing = writesToGuests(arriving);
+
+    if (writing != null)
+      return { kind: 'compose', who: writing, openTo: false, body: '', follows: null };
 
     return writesToNotReplied(arriving)
       ? { kind: 'compose', who: NOT_REPLIED, openTo: false, body: '', follows: null }
@@ -361,6 +377,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const draft =
     pane.kind === 'compose' && pane.follows == null && !automatic
       ? {
+          title: pane.invite ? t('eventMessages.invite.title') : t('eventMessages.newMessage'),
           line: `${
             draftTo.kind === 'conditions'
               ? t('eventMessages.toAudience', {
@@ -472,7 +489,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 onSent={(draft) => {
                   sent.current = draft;
                   say(t('eventMessages.sendingIn', { count: 10 }));
-                  setPane({ kind: 'message', id: draft.id });
+                  setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
                   again();
                   focus('cancel');
                 }}
@@ -513,6 +530,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                     ?.messages.map((one) => one.id) ?? [pane.id]
                 }
                 ask={ask}
+                greets={pane.greets ?? null}
                 onWho={(id) => {
                   setPane({ kind: 'reached', id, of: pane.id });
                   focus('heading');
@@ -738,7 +756,7 @@ function RowTag({ tag }: { tag: EndedTag }) {
 }
 
 /** The new message being written, at the top of the list and lit, as the demo has it until it is sent. */
-type DraftRow = { line: string; when: string };
+type DraftRow = { title: string; line: string; when: string };
 
 function Rows({
   eventId,
@@ -838,7 +856,7 @@ function Rows({
     const on = key === lit;
     const title = sentTitle(t);
     const line = [
-      t('eventMessages.email'),
+      ...channelsWords(send.channels, t),
       send.sending
         ? t('eventMessages.sending')
         : t('eventMessages.reached', { count: send.reached, total: send.deliveries }),
@@ -868,8 +886,6 @@ function Rows({
     );
   };
 
-  const title = t('eventMessages.newMessage');
-
   return (
     <>
       {draft != null && (
@@ -878,14 +894,14 @@ function Rows({
             <button
               type="button"
               className="mg-row is-on"
-              aria-label={[title, draft.line, draft.when].join(', ')}
+              aria-label={[draft.title, draft.line, draft.when].join(', ')}
               aria-current="true"
               onClick={onDraft}
             >
               <GroupMark />
               <span className="desk-row-words">
                 <span className="desk-row-title">
-                  <span className="desk-row-name">{title}</span>
+                  <span className="desk-row-name">{draft.title}</span>
                 </span>
                 <span className="desk-row-line">{draft.line}</span>
               </span>
@@ -1326,10 +1342,10 @@ function ComposePane({
             wire={message}
             channels={channels}
             now={now}
-            onGone={(person) => {
-              setGone((was) => [...was, person.id]);
-              if (people.every((one) => one.id === person.id)) {
-                setNobodyLeft({ name: person.name, who });
+            onGone={(id, asked) => {
+              setGone((was) => [...was, id]);
+              if (people.every((one) => one.id === id)) {
+                setNobodyLeft({ name: asked, who });
                 preview(false);
               }
             }}
@@ -1795,7 +1811,15 @@ function InviteCompose({
         again,
       })
       .then((sent) =>
-        onSent({ id: sent.id, who, body: note, channels, follows: null, invite: true }),
+        onSent({
+          id: sent.id,
+          who,
+          body: note,
+          channels,
+          follows: null,
+          invite: true,
+          greets: firstGuest?.id ?? null,
+        }),
       )
       .catch(fromApi);
   }
@@ -2118,28 +2142,10 @@ function byName<T extends { name: string }>(people: readonly T[]): T[] {
   return [...people].sort((one, other) => order.compare(one.name, other.name));
 }
 
-/** A failed text's reason, the provider's code in brackets (l10n #45569). */
-function smsFailureWords(
-  reason: NotSentReason | null,
-  code: string | null,
-  t: TFunction,
-): string | null {
-  switch (reason) {
-    case 'number_not_in_use':
-      return t('eventMessages.smsNumberNotInUse', { code });
-    case 'number_cannot_receive_texts':
-      return t('eventMessages.smsNumberCannotReceiveTexts', { code });
-    case 'phone_off':
-      return t('eventMessages.smsPhoneOff', { code });
-    case 'blocked_by_network':
-      return t('eventMessages.smsBlockedByNetwork', { code });
-    case 'no_reason_given':
-      return code == null
-        ? t('eventMessages.smsNoReasonGiven')
-        : t('eventMessages.smsNoReasonGivenCode', { code });
-    default:
-      return null;
-  }
+function smsFailureWords(reason: NotSentReason | null, code: string | null, t: TFunction): string {
+  const line = smsFailureLine(reason, code);
+
+  return t(`eventMessages.${line.key}`, { code: line.code });
 }
 
 /** The receiving server's reason in plain words, its enhanced status code (RFC 3463) after it. */
@@ -2874,6 +2880,51 @@ function useMessage(
   return message;
 }
 
+/** A conversation's messages, each as it loads, in the order given. */
+function useMessages(
+  eventId: string,
+  ids: readonly string[],
+  ask: number,
+): (GuestMessageDetails | null | 'failed')[] {
+  const [loaded, setLoaded] = useState<Readonly<Record<string, GuestMessageDetails | 'failed'>>>(
+    {},
+  );
+  const key = ids.join(' ');
+
+  useEffect(() => {
+    let current = true;
+
+    for (const id of key.split(' ')) {
+      api.guestMessage(eventId, id).then(
+        (found) => current && setLoaded((was) => ({ ...was, [id]: found })),
+        () =>
+          current &&
+          setLoaded((was) =>
+            was[id] == null || was[id] === 'failed' ? { ...was, [id]: 'failed' } : was,
+          ),
+      );
+    }
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, key, ask]);
+
+  return ids.map((id) => loaded[id] ?? null);
+}
+
+/** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone. */
+function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
+  const { t } = useTranslation();
+  const now = useServerNow();
+
+  return (
+    <li className="mg-day">
+      <span>{dayLineWords(at, now, currentLocale(), timeZone) ?? t('eventMessages.dayToday')}</span>
+    </li>
+  );
+}
+
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
   return { reached: message.reached, of: byGuest(message.deliveries).length };
 }
@@ -2882,6 +2933,7 @@ function MessagePane({
   desk,
   ids,
   ask,
+  greets,
   onWho,
   onCancelled,
   onFollow,
@@ -2889,15 +2941,16 @@ function MessagePane({
   desk: Desk;
   ids: readonly string[];
   ask: number;
+  greets: string | null;
   onWho: (id: string) => void;
   onCancelled: (message: GuestMessageDetails) => void;
   onFollow: (who: Who, body: string, count: number) => void;
 }) {
   const { t } = useTranslation();
-  const [firstId = '', ...rest] = ids;
   const [over, setOver] = useState(0);
-  const message = useMessage(desk.event.id, firstId, ask + over);
-  const counting = useMessage(desk.event.id, ids.at(-1) ?? '', ask + over);
+  const loaded = useMessages(desk.event.id, ids, ask + over);
+  const [message = null, ...rest] = loaded;
+  const counting = loaded.at(-1) ?? null;
   const last = counting != null && counting !== 'failed' ? counting : null;
   const stopping = useRef(false);
   const [editing, setEditing] = useState<Editing | null>(null);
@@ -2922,9 +2975,13 @@ function MessagePane({
     if (last == null) return;
     if (was.current === 'countdown' && last.state === 'sent')
       desk.say(
-        t(last.kind === 'invitation' ? 'eventMessages.invite.queued' : 'eventMessages.queued', {
-          count: byGuest(last.deliveries).length,
-        }),
+        last.kind === 'invitation'
+          ? t('eventMessages.invite.queued', {
+              count: byGuest(last.deliveries).filter((guest) =>
+                guest.some((one) => one.state !== 'not_sent'),
+              ).length,
+            })
+          : t('eventMessages.queued', { count: byGuest(last.deliveries).length }),
       );
     was.current = last.state;
   }, [last, desk, t]);
@@ -2980,6 +3037,12 @@ function MessagePane({
 
   const title = titleOf(message, t);
   const people = message.people ?? reachedOf(message).of;
+  const shown = [message, ...rest.filter((one) => one != null && one !== 'failed')];
+  const opens = opensDay(shown, desk.event.timeZone);
+  const dayRule = (one: GuestMessageDetails) =>
+    opens[shown.indexOf(one)] === true ? (
+      <DayRule at={messageDayAt(one)} timeZone={desk.event.timeZone} />
+    ) : null;
 
   return (
     <div className="mg-in">
@@ -2993,24 +3056,37 @@ function MessagePane({
         </div>
       </header>
       <ol className="mg-stream" role="log" aria-label={title}>
-        <Said
-          message={message}
-          countdown={counted === message.id ? countdown : null}
-          held={held}
-          onWho={() => onWho(message.id)}
-        />
-        {rest.map((id) => (
-          <FollowUp
-            key={id}
+        {dayRule(message)}
+        {message.kind === 'invitation' ? (
+          <InvitationSaid
+            message={message}
             eventId={desk.event.id}
-            id={id}
-            ask={ask + over}
-            count={people}
-            countdown={counted === id ? countdown : null}
-            held={held}
-            onWho={() => onWho(id)}
+            hosts={desk.event.hosts}
+            greets={greets}
+            countdown={counted === message.id ? countdown : null}
+            onWho={() => onWho(message.id)}
           />
-        ))}
+        ) : (
+          <Said
+            message={message}
+            countdown={counted === message.id ? countdown : null}
+            held={held}
+            onWho={() => onWho(message.id)}
+          />
+        )}
+        {rest.map((one) =>
+          one == null || one === 'failed' ? null : (
+            <FollowUp
+              key={one.id}
+              message={one}
+              count={people}
+              dayRule={dayRule(one)}
+              countdown={counted === one.id ? countdown : null}
+              held={held}
+              onWho={() => onWho(one.id)}
+            />
+          ),
+        )}
       </ol>
       {editing != null && message.id === editing.id && (
         <EditBox
@@ -3056,13 +3132,18 @@ function headWords(message: GuestMessageDetails, t: TFunction): string {
   if (status != null) return `${to} · ${status}`;
   if (message.people == null) return to;
 
+  const count = numberFormat(currentLocale()).format(message.people);
+
+  if (message.kind === 'invitation' && message.goes === 'now')
+    return [to, count, ...channelsWords(message.channels, t)].join(' · ');
+
   const [channels] = channelsWords(message.channels, t, HEAD_CHANNEL_KEY);
   const page =
     channels == null
       ? t('eventMessages.headOnTheirPage')
       : t('eventMessages.headToldBy', { channels });
 
-  return `${to} · ${numberFormat(currentLocale()).format(message.people)} · ${page}`;
+  return `${to} · ${count} · ${page}`;
 }
 
 function statusWord(state: GuestMessageState, t: TFunction): string | null {
@@ -3080,34 +3161,127 @@ function statusWord(state: GuestMessageState, t: TFunction): string | null {
 
 /** A follow-up in its conversation, under the line saying who it went to (Messaging-B-Web, MessagesStream). */
 function FollowUp({
-  eventId,
-  id,
-  ask,
+  message,
   count,
+  dayRule,
   countdown,
   held,
   onWho,
 }: {
-  eventId: string;
-  id: string;
-  ask: number;
+  message: GuestMessageDetails;
   count: number;
+  dayRule: ReactNode;
   countdown: ReactNode;
   held: Held;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
-  const message = useMessage(eventId, id, ask);
-
-  if (message == null || message === 'failed') return null;
 
   return (
     <>
+      {dayRule}
       <li className="mg-system">
         <Glyph name="group" size={15} weight={2.1} />
         <p>{t('eventMessages.followLine', { count: message.people ?? count })}</p>
       </li>
       <Said message={message} countdown={countdown} held={held} onWho={onWho} />
+    </>
+  );
+}
+
+/** Soirely's invitation in its conversation (Messaging-B-Web, `invited`, `inviteCountdown`, `inviteSent`): Make live's send under the line saying so, with no bubble; the composer's with the hosts' note as their own bubble, none when it had no note; then who it reached and who is now Invited. */
+function InvitationSaid({
+  message,
+  eventId,
+  hosts,
+  greets,
+  countdown,
+  onWho,
+}: {
+  message: GuestMessageDetails;
+  eventId: string;
+  hosts: readonly string[];
+  greets: string | null;
+  countdown: ReactNode;
+  onWho: () => void;
+}) {
+  const { t } = useTranslation();
+  const { reached, of } = reachedOf(message);
+  const fromMakeLive = message.goes === 'now';
+  const note = message.message.trim();
+  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt)}`;
+  const guestId =
+    message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
+    message.guestIds[0] ??
+    greets;
+  const counting = message.state === 'countdown';
+
+  return (
+    <>
+      {fromMakeLive && (
+        <li className="mg-system">
+          <Glyph name="events" size={15} weight={2.1} />
+          <p>{t('eventMessages.invite.sentWhenLive', { name: message.sentBy })}</p>
+        </li>
+      )}
+      <InvitationCard eventId={eventId} guestId={guestId} />
+      <li className="mg-said is-host">
+        {note !== '' && (
+          <div className={`mg-bubble is-host ${counting ? 'is-arriving' : 'is-sent'}`}>
+            <p className="mg-subject-line">
+              {t('eventMessages.invite.noteFrom', { hosts: hostsLine(hosts, currentLocale()) })}
+            </p>
+            <p>
+              <MessageWords wire={message.message} />
+            </p>
+          </div>
+        )}
+        {note !== '' && (
+          <p className="mg-meta is-end">
+            {counting ? (
+              <span className="mg-bit">{whenWords(message.sentAt)}</span>
+            ) : (
+              <>
+                <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+                <span aria-hidden="true">·</span>
+                <span className="mg-bit">{sentAt}</span>
+              </>
+            )}
+          </p>
+        )}
+        {countdown}
+        {!counting &&
+          (message.sending ? (
+            <div className="mg-receipt">
+              <p className="mg-sending">
+                <span className="mg-spin" aria-hidden="true" />
+                {t('eventMessages.sending')} ·{' '}
+                {t('eventMessages.reached', { count: reached, total: of })}
+              </p>
+              <button type="button" className="desk-text mg-who" onClick={onWho}>
+                {t('eventMessages.whoItReached')}
+                <Glyph name="chevron" size={15} weight={2.4} />
+              </button>
+            </div>
+          ) : (
+            <div className="mg-receipt">
+              <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+              <p className="mg-receipt-words">
+                {t('eventMessages.reached', { count: reached, total: of })}
+              </p>
+              <button type="button" className="desk-text mg-who" onClick={onWho}>
+                {t('eventMessages.whoItReached')}
+                <Glyph name="chevron" size={15} weight={2.4} />
+              </button>
+            </div>
+          ))}
+      </li>
+      {!counting && !message.sending && (
+        <li className="mg-system">
+          <Glyph name="tick" size={15} weight={2.1} />
+          <p>{t('eventMessages.invite.nowInvited', { count: reached })}</p>
+        </li>
+      )}
     </>
   );
 }
@@ -3211,6 +3385,7 @@ type ReachPart = { group: ReceiptGroup; count: number };
 
 const BAR: Record<ReceiptGroup, string> = {
   inProgress: 'in-progress',
+  held: 'in-progress',
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'not-sent',
@@ -3266,7 +3441,7 @@ function ReachBar({
 const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 const HEAD_CHANNEL_KEY = { ...CHANNEL_KEY, email: 'headEmail' } as const;
 
-type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending';
+type Mark = 'delivered' | 'sent' | 'bounced' | 'notsent' | 'optout' | 'none' | 'sending' | 'held';
 
 const MARKS: Record<GuestMessageDelivery['state'], Mark> = {
   queued: 'sending',
@@ -3295,6 +3470,12 @@ function DeliveryMark({ kind }: { kind: Mark }) {
     return (
       <span className="mg-mark is-optout" aria-hidden="true">
         <Glyph name="slash" size={14} weight={2.2} />
+      </span>
+    );
+  if (kind === 'held')
+    return (
+      <span className="mg-mark is-held" aria-hidden="true">
+        <Glyph name="clock" size={14} weight={2.4} />
       </span>
     );
 
@@ -3392,13 +3573,13 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
   const why =
     stated != null
       ? null
-      : delivery.state === 'not_sent'
-        ? notSentWords(delivery.channel, delivery.reason, t)
-        : byWhatsApp
-          ? null
-          : ((delivery.channel === 'sms' && delivery.state === 'bounced'
-              ? smsFailureWords(delivery.reason, delivery.code, t)
-              : null) ?? providerWords(delivery.state, delivery.code, t));
+      : smsFailed(delivery)
+        ? smsFailureWords(delivery.reason, delivery.code, t)
+        : delivery.state === 'not_sent'
+          ? notSentWords(delivery.channel, delivery.reason, t)
+          : byWhatsApp
+            ? null
+            : providerWords(delivery.state, delivery.code, t);
   const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
@@ -3414,7 +3595,13 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
   return (
     <li>
       <DeliveryMark
-        kind={byWhatsApp && delivery.reason === 'opted_out' ? 'optout' : MARKS[delivery.state]}
+        kind={
+          smsFailed(delivery)
+            ? 'bounced'
+            : byWhatsApp && delivery.reason === 'opted_out'
+              ? 'optout'
+              : MARKS[delivery.state]
+        }
       />
       <span>
         <strong>{lineWords(delivery, stated, texted, t)}</strong>
@@ -3438,7 +3625,7 @@ function lineWords(
 }
 
 function stateKey(delivery: GuestMessageDelivery) {
-  if (delivery.state === 'bounced' && delivery.channel === 'sms') return 'receipt.failed';
+  if (smsFailed(delivery)) return 'receipt.failed';
   if (delivery.state === 'bounced' && delivery.channel === 'whatsapp') return 'stateFailed';
 
   return DELIVERY_STATE_KEY[delivery.state];
@@ -3446,6 +3633,7 @@ function stateKey(delivery: GuestMessageDelivery) {
 
 const RECEIPT_MARK: Record<ReceiptGroup, Mark> = {
   inProgress: 'sending',
+  held: 'held',
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'notsent',
@@ -3488,7 +3676,9 @@ function AutomaticSentPane({
           <h2 tabIndex={-1} data-focus="heading">
             {sentTitle(t)}
           </h2>
-          <p>{`${t('eventMessages.email')} · ${sentWhen(row.sentAt, event.timeZone)}`}</p>
+          <p>
+            {[...channelsWords(row.channels, t), sentWhen(row.sentAt, event.timeZone)].join(' · ')}
+          </p>
         </div>
       </header>
       <div className="mg-reached-body">
@@ -3509,8 +3699,8 @@ function AutomaticSentPane({
 
 function SentReceipt({ send }: { send: AutomaticSendDetails }) {
   const { t } = useTranslation();
-  const of = send.deliveries.length;
   const groups = receiptGroups(send.deliveries);
+  const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
   const count = numberFormat(currentLocale());
 
   return (
@@ -3519,25 +3709,25 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
         {t('eventMessages.reached', { count: send.reached, total: of })}
       </h3>
       <ReachBar
-        parts={legendOrder(groups).map(({ group, deliveries }) => ({
+        parts={legendOrder(groups).map(({ group, guests }) => ({
           group,
-          count: deliveries.length,
+          count: guests.length,
         }))}
         of={of}
         size="big"
       />
       <ul className="mg-legend">
-        {legendOrder(groups).map(({ group, deliveries }) => (
+        {legendOrder(groups).map(({ group, guests }) => (
           <li key={group} className="mg-legend-item">
             <DeliveryMark kind={RECEIPT_MARK[group]} />
-            <strong>{count.format(deliveries.length)}</strong>{' '}
+            <strong>{count.format(guests.length)}</strong>{' '}
             {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
           </li>
         ))}
       </ul>
-      {groups.map(({ group, deliveries }) => {
+      {groups.map(({ group, guests }) => {
         const word = t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`);
-        const people = count.format(deliveries.length);
+        const people = count.format(guests.length);
 
         return (
           <section key={group} className="mg-group-of" aria-label={`${word} · ${people}`}>
@@ -3546,8 +3736,8 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
               <span className="mg-section-count"> · {people}</span>
             </h4>
             <ul className="mg-people">
-              {deliveries.map((delivery) => (
-                <SentTo key={`${delivery.guestId}:${delivery.channel}`} delivery={delivery} />
+              {guests.map((lines) => (
+                <SentTo key={lines[0]?.guestId} lines={lines} />
               ))}
             </ul>
           </section>
@@ -3557,21 +3747,9 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
   );
 }
 
-/** One guest's line: the channel, then their state and why, or when it reached them; a guest with no address has only that. */
-function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
-  const { t } = useTranslation();
-  const name = delivery.name ?? '';
-  const why =
-    delivery.state === 'not_sent'
-      ? reasonWords(delivery.reason, t)
-      : (providerWords(delivery.state, delivery.code, t) ??
-        (delivery.at == null || delivery.state === 'queued' ? null : timeWords(delivery.at)));
-  const word = [
-    t('eventMessages.email'),
-    ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
-      ? []
-      : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
-  ].join(' · ');
+/** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
+function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
+  const name = lines[0]?.name ?? '';
 
   return (
     <li className="mg-person">
@@ -3581,23 +3759,74 @@ function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
       <div className="mg-person-words">
         <p className="mg-person-name">{name}</p>
         <ul className="mg-person-lines">
-          <li>
-            <DeliveryMark
-              kind={
-                delivery.state === 'not_sent'
-                  ? RECEIPT_MARK[receiptGroupOf(delivery)]
-                  : MARKS[delivery.state]
-              }
-            />
-            <span>
-              <strong>{word}</strong>
-              {why != null && why !== '' && ` · ${why}`}
-            </span>
-          </li>
+          {lines.map((delivery) => (
+            <SentLine key={delivery.channel} delivery={delivery} />
+          ))}
         </ul>
       </div>
     </li>
   );
+}
+
+/** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
+function SentLine({ delivery }: { delivery: GuestMessageDelivery }) {
+  const { t } = useTranslation();
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+  const queued = delivery.state === 'queued';
+  const morning = queued && delivery.waitsForMorning === true;
+  const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
+  const failedText = smsFailed(delivery);
+  const word = morning
+    ? channel
+    : queued && delivery.held === 'credits'
+      ? `${channel} · ${t('eventMessages.heldForCredits')}`
+      : late
+        ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+        : failedText
+          ? `${channel} · ${t('eventMessages.receipt.failed')}`
+          : [
+              channel,
+              ...(delivery.state === 'not_sent' && delivery.reason === 'no_address'
+                ? []
+                : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`)]),
+            ].join(' · ');
+  const why = morning
+    ? t('eventMessages.waitingUntil', { time: morningTime() })
+    : late || (queued && delivery.held === 'credits')
+      ? null
+      : failedText
+        ? smsFailureWords(delivery.reason, delivery.code, t)
+        : delivery.state === 'not_sent'
+          ? notSentWords(delivery.channel, delivery.reason, t)
+          : (providerWords(delivery.state, delivery.code, t) ??
+            (delivery.at == null || queued ? null : timeWords(delivery.at)));
+  const mark: Mark = failedText
+    ? 'bounced'
+    : delivery.state === 'not_sent'
+      ? RECEIPT_MARK[receiptGroupOf(delivery)]
+      : queued && (morning || delivery.held === 'credits')
+        ? 'held'
+        : MARKS[delivery.state];
+
+  return (
+    <li>
+      <DeliveryMark kind={mark} />
+      <span>
+        <strong>{word}</strong>
+        {why != null && why !== '' && ` · ${why}`}
+      </span>
+    </li>
+  );
+}
+
+/** 09:00, when a text waiting out the guest's night goes, in the reader's own clock style. */
+function morningTime(): string {
+  return new Intl.DateTimeFormat(currentLocale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone: 'UTC',
+  }).format(Date.UTC(2000, 0, 1, 9, 0));
 }
 
 /** The receipt while the deliveries load: the manual pane's quiet shapes, hidden from screen readers, no spinner. */

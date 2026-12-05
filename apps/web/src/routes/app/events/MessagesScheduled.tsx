@@ -91,8 +91,8 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
   const busy = useRef(false);
   const locale = currentLocale();
   const goesAt = message.goesAt ?? message.sentAt;
-  const city = useZoneCity(held.timeZone);
-  const when = `${formatEventMoment(goesAt, held.timeZone, locale)} ${zoneWords(t, held.timeZone, city, goesAt, true)}`;
+  const zone = useZoneCity(held.timeZone);
+  const when = `${formatEventMoment(goesAt, held.timeZone, zone.language)} ${zoneWords(zone, goesAt, true)}`;
   const endedAt =
     message.endedAt == null ? '' : formatEventClock(message.endedAt, held.timeZone, locale);
   const title = message.subject?.trim() ? message.subject : message.firstLine;
@@ -141,10 +141,10 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
         <li className="mg-said is-host">
           {bubble(editing ? 'is-dashed is-dim' : 'is-dashed')}
           {message.paused && (
-            <p className="mg-meta is-end">
+            <p className="mg-meta is-end" lang={zone.lang}>
               <span className="mg-bit">
                 <span className="mg-mark is-scheduled" aria-hidden="true" />
-                {t('eventMessages.scheduled')}
+                {zone.t('eventMessages.scheduled')}
               </span>
               <span aria-hidden="true">·</span>
               <span className="mg-bit">{when}</span>
@@ -167,7 +167,11 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
                     : t('eventMessages.editing', whenOf(message, held.timeZone))}
                 </p>
               )
-            : !message.paused && <p className="mg-goes">{t('eventMessages.goesAt', { when })}</p>}
+            : !message.paused && (
+                <p className="mg-goes" lang={zone.lang}>
+                  {zone.t('eventMessages.goesAt', { when })}
+                </p>
+              )}
           {held.manage && !editing && checking == null && (
             <div className="mg-acts is-end">
               <button
@@ -639,9 +643,9 @@ export function EditBox({
             wire={words}
             channels={message.channels}
             now={now}
-            onGone={(person) => {
-              setGone((was) => [...was, person.id]);
-              if (people.every((one) => one.id === person.id)) preview(false);
+            onGone={(id) => {
+              setGone((was) => [...was, id]);
+              if (people.every((one) => one.id === id)) preview(false);
             }}
           />
         </div>

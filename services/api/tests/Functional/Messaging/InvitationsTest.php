@@ -121,6 +121,20 @@ final class InvitationsTest extends ApiTestCase
     }
 
     #[Test]
+    public function inARowEachAnswersEdgeStretchesToTheTallest(): void
+    {
+        $this->add('Ada', 'ada@example.test');
+
+        $this->send(['email']);
+        $this->work();
+        $html = (string) self::to($this->emails(), 'ada@example.test')->html;
+
+        self::assertMatchesRegularExpression('~\.answer \{[^}]*height: 1px !important;~', $html);
+        self::assertStringContainsString('.answer-box { height: 100% !important; }', $html);
+        self::assertSame(6, \substr_count($html, 'class="answer-box"'), 'each answer\'s table and its edged cell');
+    }
+
+    #[Test]
     public function theNoteIsKeptOnTheInvitationAndNeverTravelsByEmailOrText(): void
     {
         $this->add('Ada', 'ada@example.test', mobile: '+447700900123');

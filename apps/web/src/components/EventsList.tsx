@@ -309,16 +309,31 @@ export function GuestTileShown({
   );
 }
 
-/** A tab with nothing on it: its title and line, as No events match is drawn, with no box. */
-export function EventsEmptyTab({ tab }: { tab: EventsTab }) {
+/** Where Events' list would be, a title and its line, as No events match is drawn, with no box. */
+function EmptyNote({ title, line }: { title: string; line: string }) {
   const { t } = useTranslation();
 
   return (
     <div className="ev-none">
-      <h2>{t(EMPTY[tab].title)}</h2>
-      <p className="desk-line">{t(EMPTY[tab].line)}</p>
+      <h2>{t(title)}</h2>
+      <p className="desk-line">{t(line)}</p>
     </div>
   );
+}
+
+/** A tab with nothing on it. */
+export function EventsEmptyTab({ tab }: { tab: EventsTab }) {
+  return <EmptyNote {...EMPTY[tab]} />;
+}
+
+const TILE_NONE: Record<GuestTile, { title: string; line: string }> = {
+  invited: { title: 'events.tileNoneInvitedTitle', line: 'events.tileNoneInvitedLine' },
+  replied: { title: 'events.tileNoneRepliedTitle', line: 'events.tileNoneRepliedLine' },
+};
+
+/** A chosen tile that shows no event (sc-124053), under its line and Clear: nobody invited, or everyone has replied. */
+export function GuestTileNone({ why }: { why: GuestTile }) {
+  return <EmptyNote {...TILE_NONE[why]} />;
 }
 
 export function EventsFooter({ count }: { count: number }) {

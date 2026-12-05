@@ -33,10 +33,16 @@ appId: host.exp.Exponent
     id: 'service.table.table:${T1}'
 - tapOn:
     id: 'service.table.table:${T2}'
+- extendedWaitUntil:
+    visible: '{{t:service.run.fireAt_other}}'
+    timeout: 10000
 - takeScreenshot: sheet-two
 - scrollUntilVisible:
     element:
       id: 'service.table.table:${T5}'
     timeout: 20000
 - scroll
+- extendedWaitUntil:
+    visible: '{{t:service.run.fireAt_other}}'
+    timeout: 10000
 - takeScreenshot: sheet-two-foot

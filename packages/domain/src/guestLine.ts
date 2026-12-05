@@ -119,3 +119,10 @@ export function eventsOfTile<T extends Phased>(tile: GuestTile, events: readonly
     return tile === 'invited' || line.notReplied > 0;
   });
 }
+
+/** sc-124053: why a pressed tile shows no event, or null while it shows some. With nobody invited it says so on either tile, so it never claims everyone has replied. */
+export function tileNoneOf(tile: GuestTile, shown: number, invited: number): GuestTile | null {
+  if (shown > 0) return null;
+
+  return invited === 0 ? 'invited' : tile;
+}

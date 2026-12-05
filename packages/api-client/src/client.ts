@@ -66,6 +66,9 @@ import {
   GUEST_PAGE_PHASES,
   type NewGuest,
   type ContactGuest,
+  type ImportCounts,
+  type ImportedGuests,
+  type ImportRow,
   type GuestRoom,
   type PageNeeds,
   type PlaceChoice,
@@ -4703,7 +4706,7 @@ export class ApiClient {
     return this.pdfAt(`${this.menuPath(eventId)}/kitchen-sheet/pdf`);
   }
 
-  /** A printed plan (sc-4024) as a tagged PDF (the Floor plan, sc-5032, also as a 300 dpi PNG), made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 503 when it cannot be made. */
+  /** A printed plan (sc-4024) as a tagged PDF (the Floor plan, sc-5032, also as a 300 dpi PNG), made when asked in the request's language; `paper` left out is the usual size where the organisation is. 404 with no plan, 409 `seating_plan_too_dense` for a Floor plan too dense for one page, 503 when it cannot be made. */
   async seatingPrintPdf(
     eventId: string,
     document: 'table-lists' | 'table-cards' | 'floor-plan',
@@ -4903,9 +4906,14 @@ export class ApiClient {
   }
 
   /** sc-4005's read of one course's service: 403 without service.work. */
-  async serviceRead(eventId: string, courseId: string): Promise<ServiceRead> {
+  async serviceRead(
+    eventId: string,
+    courseId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ServiceRead> {
     const body = await this.get<{ service?: unknown }>(
       `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}`,
+      signal == null ? undefined : { signal },
     );
     const read = asServiceRead(body?.service);
 
@@ -4918,8 +4926,14 @@ export class ApiClient {
   }
 
   /** The event's kitchen stations, the reader's own and the courses fired (sc-4015): 403 without service.work, or to whoever works only the floor. */
-  async kitchenStations(eventId: string): Promise<KitchenStationsRead> {
-    const body = await this.get<unknown>(`${this.servicePath(eventId)}/stations`);
+  async kitchenStations(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<KitchenStationsRead> {
+    const body = await this.get<unknown>(
+      `${this.servicePath(eventId)}/stations`,
+      signal == null ? undefined : { signal },
+    );
     const read = asKitchenStationsRead(body);
 
     if (read == null)
@@ -4931,9 +4945,14 @@ export class ApiClient {
   }
 
   /** A hub token for this event's service topic alone (sc-4005). */
-  async serviceSubscription(eventId: string): Promise<RealtimeSubscription> {
+  async serviceSubscription(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<RealtimeSubscription> {
     const body = await this.post<{ token?: unknown; expiresAt?: unknown }>(
       `${this.servicePath(eventId)}/subscriptions`,
+      undefined,
+      signal == null ? undefined : { signal },
     );
 
     return {
@@ -4958,9 +4977,25 @@ export class ApiClient {
     );
   }
 
+  /** Start the tray Next offers (sc-1361): the table's next plates, up to the caller's plates per trip; 409 `table_nothing_to_serve` when nothing is left to put on it. Needs a connection, so it is never kept. */
+  async startServiceTray(eventId: string, courseId: string, table: string): Promise<string> {
+    const body = await this.post<{ trayId: string }>(
+      `${this.servicePath(eventId)}/course/${encodeURIComponent(courseId)}/trays`,
+      { table },
+    );
+
+    return body.trayId;
+  }
+
   /** Floor (sc-4021): every course's read as the caller sees it; 403 `permission_required` at the pass's level alone. */
-  async serviceFloor(eventId: string): Promise<FloorRead> {
-    return this.get<FloorRead>(`${this.servicePath(eventId)}/floor`);
+  async serviceFloor(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<FloorRead> {
+    return this.get<FloorRead>(
+      `${this.servicePath(eventId)}/floor`,
+      signal == null ? undefined : { signal },
+    );
   }
 
   /** Add a request at a table (sc-4023): 422 names each missing field; Change a plate sends its dish and variant (sc-105404). */
@@ -5048,8 +5083,16 @@ export class ApiClient {
   }
 
   /** Service's room (sc-4009), for service.work; its cues and thresholds are left out without service.manage. */
-  async serviceRoom(eventId: string): Promise<ServiceRoom> {
-    return this.roomOf(await this.get<{ room?: unknown }>(this.servicePath(eventId)));
+  async serviceRoom(
+    eventId: string,
+    { signal }: { signal?: AbortSignal | undefined } = {},
+  ): Promise<ServiceRoom> {
+    return this.roomOf(
+      await this.get<{ room?: unknown }>(
+        this.servicePath(eventId),
+        signal == null ? undefined : { signal },
+      ),
+    );
   }
 
   /** Refused 409 `event_not_happening` unless the event is Happening now or Paused, and `service_no_menu` without a menu; pressed again, it changes nothing. */
@@ -5190,6 +5233,64 @@ export class ApiClient {
         signal == null ? { anonymous: true } : { anonymous: true, signal },
       ),
     );
+  }
+
+  /** Send code for Text me (sc-14611): refused with a `reason` (CueTextRefusal), or 429 with Retry-After for the day's cap. */
+  async sendCueTextCode(
+    token: string,
+    number: string,
+    countryCode: string,
+    locale: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<void> {
+    await this.cueTextPress(
+      '/api/cue-links/texts/code',
+      { token, number, countryCode, locale },
+      signal,
+    );
+  }
+
+  async resendCueTextCode(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/code/resend', { token }, signal);
+  }
+
+  async verifyCueTextCode(
+    token: string,
+    code: string,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/verify', { token, code }, signal);
+  }
+
+  /** Keep the number texts are on, leaving Change number. */
+  async keepCueTextNumber(token: string): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/keep', { token });
+  }
+
+  async stopCueTexts(token: string, { signal }: { signal?: AbortSignal } = {}): Promise<void> {
+    await this.cueTextPress('/api/cue-links/texts/stop', { token }, signal);
+  }
+
+  private async cueTextPress(
+    path: string,
+    body: Record<string, unknown>,
+    signal?: AbortSignal,
+  ): Promise<void> {
+    await this.post<undefined>(
+      path,
+      body,
+      signal == null ? { anonymous: true } : { anonymous: true, signal },
+    );
+  }
+
+  async cueTextsWhatsAppFirst(token: string, countryCode: string): Promise<boolean> {
+    const body = await this.post<{ whatsAppFirst?: unknown }>(
+      '/api/cue-links/texts/channel',
+      { token, countryCode },
+      { anonymous: true },
+    );
+
+    return body.whatsAppFirst === true;
   }
 
   /** A hub token for the event's bare signal to ask again; refused `not_found` once the link is replaced. */
@@ -5616,6 +5717,25 @@ export class ApiClient {
     });
 
     return typeof body?.added === 'number' ? body.added : guests.length;
+  }
+
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. */
+  async importGuests(
+    eventId: string,
+    rows: readonly ImportRow[],
+    counts: ImportCounts,
+  ): Promise<ImportedGuests> {
+    const body = await this.post<Partial<ImportedGuests>>(`${this.guestsPath(eventId)}/import`, {
+      rows,
+      ...counts,
+    });
+
+    return {
+      created: Array.isArray(body?.created)
+        ? body.created.filter((id): id is string => typeof id === 'string')
+        : [],
+      updated: typeof body?.updated === 'number' ? body.updated : 0,
+    };
   }
 
   async guestRoom(eventId: string): Promise<GuestRoom> {

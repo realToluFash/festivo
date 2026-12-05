@@ -31,7 +31,7 @@ export function LaterDialog({
   onCancel: () => void;
 }) {
   const { t } = useTranslation();
-  const city = useZoneCity(timeZone);
+  const zone = useZoneCity(timeZone);
   const later = useRef<HTMLButtonElement>(null);
   const timeField = useRef<HTMLInputElement>(null);
   const [when, setWhen] = useState(() => wallIn(at, timeZone));
@@ -89,9 +89,9 @@ export function LaterDialog({
             {t('eventMessages.segLater')}
           </button>
         </div>
-        <p id={labelId} className="mg-tell-label">
-          {t('eventMessages.dateAndTime')} ·{' '}
-          {t('eventMessages.zoneLine', { zone: zoneWords(t, timeZone, city, at) })}
+        <p id={labelId} className="mg-tell-label" lang={zone.lang}>
+          {zone.t('eventMessages.dateAndTime')} ·{' '}
+          {zone.t('eventMessages.zoneLine', { zone: zoneWords(zone, at) })}
         </p>
         <div className="mg-when-fields" role="group" aria-labelledby={labelId}>
           <input

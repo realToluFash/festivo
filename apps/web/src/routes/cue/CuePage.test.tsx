@@ -215,10 +215,15 @@ describe('The cue page (sc-3896)', () => {
   });
 
   it('stops asking once the event has ended, since an ended page cannot come back', async () => {
+    const stopsListening = vi.spyOn(window, 'removeEventListener');
     const asked = await open([
       () => json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2027-03-07T04:00:00+01:00' }),
     ]);
     await screen.findByRole('heading', { name: 'No more cues today.' });
+    // The page shows before the effect that stops asking runs, and an online between the two may ask once more (sc-123580).
+    await waitFor(() =>
+      expect(stopsListening).toHaveBeenCalledWith('online', expect.any(Function)),
+    );
 
     act(() => void window.dispatchEvent(new Event('online')));
 

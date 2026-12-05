@@ -925,7 +925,12 @@ function Panel({
                     ? t('service.floor.seat', { seat: guest.seat })
                     : t('service.room.seatNamed', { seat: guest.seat, name: guest.name })}
                 </Text>
-                <WordLine shape={stage.shape} said={stage.said} size={13} />
+                <View style={styles.wrap}>
+                  <ShapeMark shape={stage.shape} />
+                  <Text size={13} weight="semibold">
+                    {stage.said}
+                  </Text>
+                </View>
               </View>
               <FlagWords guest={guest} />
               {guest.order != null && (

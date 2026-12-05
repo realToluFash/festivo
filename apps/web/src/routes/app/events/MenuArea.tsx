@@ -388,7 +388,7 @@ function Courses({
   onMenu: (menu: EventMenu) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const city = useZoneCity(event.timeZone);
+  const zone = useZoneCity(event.timeZone);
   const session = useSession();
   const organisation = session.organisation;
   const language = moneyLanguage(i18n.language);
@@ -2021,7 +2021,7 @@ function Courses({
                   form={open.form}
                   adding={open.kind === 'addCourse'}
                   problems={open.pressed ? courseProblems(open.form) : null}
-                  zone={city}
+                  zone={zone}
                   linked={
                     open.kind === 'editCourse' &&
                     openCourse?.scheduleItem != null &&
@@ -2048,7 +2048,7 @@ function Courses({
                       ? checkDefault(open.pair, openCourse, datesOf(openCourse), t, day)
                       : null
                   }
-                  zone={city}
+                  zone={zone}
                   day={day}
                   onPatch={(pair) => setOpen({ ...open, pair, move: null })}
                 />

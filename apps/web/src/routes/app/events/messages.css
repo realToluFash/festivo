@@ -1455,6 +1455,52 @@ textarea.mg-field::placeholder {
   }
 }
 
+.mg-soirely {
+  display: flex;
+  align-items: flex-start;
+  box-sizing: border-box;
+  max-width: min(86%, 500px);
+  gap: var(--spaceMd);
+  padding: var(--spaceLg) var(--spaceXl);
+  border-radius: 18px;
+  background: var(--colorCard);
+  color: var(--colorInkSecondary);
+  box-shadow: inset 0 0 0 1.5px var(--colorBorder);
+}
+
+.mg-soirely svg {
+  flex: none;
+  margin-top: var(--spaceHair);
+}
+
+.mg-soirely-words {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font: 500 14px/1.45 var(--fontFamily);
+}
+
+.mg-soirely-title {
+  color: var(--colorInk);
+  font: 600 15px/1.35 var(--fontFamily);
+}
+
+.mg-day {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceMd);
+  color: var(--colorInkSecondary);
+  font: 600 12.5px/1.3 var(--fontFamily);
+}
+
+.mg-day::before,
+.mg-day::after {
+  flex: 1;
+  height: 1px;
+  background: var(--colorBorder);
+  content: '';
+}
+
 .mg-system,
 .mg-follow-line {
   display: flex;

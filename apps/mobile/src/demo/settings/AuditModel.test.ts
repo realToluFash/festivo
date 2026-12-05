@@ -219,8 +219,8 @@ describe('the audit log’s states (sc-611)', () => {
   });
 
   it('records the network address and device on sign-in and security, none before or by System', () => {
+    expect(detail('detail_signin')).not.toHaveProperty('On');
     expect(detail('detail_signin')).toMatchObject({
-      On: 'Ire Events’s sign-in rules',
       Changes: 'Everyone needs two-factor: Off → On',
       'Type and action': 'Sign-in and security · sign_in_rules.changed',
       'Network address': '203.0.113.17',
@@ -327,7 +327,6 @@ describe('the audit log’s states (sc-611)', () => {
       'When',
       'Who',
       'What',
-      'On',
       'Changes',
       'Reason',
       'Type and action',

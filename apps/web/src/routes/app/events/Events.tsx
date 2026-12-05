@@ -18,6 +18,7 @@ import {
   serverClock,
   shownPhase,
   takesCardStep,
+  tileNoneOf,
   wallDay,
   withFiguresFrom,
   withPastPage,
@@ -44,6 +45,7 @@ import {
   EventsTabs,
   EventsTop,
   GuestLine,
+  GuestTileNone,
   GuestTileRow,
   GuestTileShown,
   NewEventWords,
@@ -452,6 +454,7 @@ function EventsOf({
     events.map((event) => ({ ...event, guests: loadedEvent(event.id)?.guests ?? null }));
   const tiles = guestTilesOf(withGuests(shownOf(loaded.unfinished)));
   const tileEvents = tile == null ? [] : eventsOfTile(tile, withGuests(tabs.upcoming));
+  const tileNone = tile == null ? null : tileNoneOf(tile, tileEvents.length, tiles.invited);
 
   const showMore = () => {
     if (more === 'loading') return;
@@ -542,18 +545,22 @@ function EventsOf({
             total={tiles.events}
             onClear={() => setTile(null)}
           />
-          <ul className="desk-rows ev-rows">
-            {tileEvents.map((event) => (
-              <EventRow
-                key={event.id}
-                event={event}
-                now={now}
-                locale={locale}
-                to={eventLink(event)}
-                figures={figuresOf(event)}
-              />
-            ))}
-          </ul>
+          {tileNone != null ? (
+            <GuestTileNone why={tileNone} />
+          ) : (
+            <ul className="desk-rows ev-rows">
+              {tileEvents.map((event) => (
+                <EventRow
+                  key={event.id}
+                  event={event}
+                  now={now}
+                  locale={locale}
+                  to={eventLink(event)}
+                  figures={figuresOf(event)}
+                />
+              ))}
+            </ul>
+          )}
         </div>
       ) : (
         <div className="ev-column" ref={home}>

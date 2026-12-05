@@ -20,12 +20,13 @@ import {
   offeredDishes,
   optionInput,
   requiredChoices,
+  dayWords,
   moveWords,
   variantRadio,
   withDish,
 } from './courseDefault.ts';
-import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { dayEndTime } from './menuArea.ts';
+import type { ZoneLine } from '../../../zoneCities.ts';
 import './menuDefault.css';
 
 const described = (...ids: (string | false | null)[]): string | undefined =>
@@ -45,12 +46,12 @@ export function DefaultFields({
   form: DefaultForm;
   errors: DefaultErrors | null;
   dates: DefaultDates;
-  zone: string;
+  zone: ZoneLine;
   day: (date: string) => string;
   onPatch: (next: DefaultForm) => void;
 }) {
   const { t } = useTranslation();
-  const { city, ...context } = cityWords(zone, currentLocale());
+  const { city, ...context } = cityWords(zone.city, zone.language, zone.timeZone);
   const locked = dates.locked;
   const dish = course.dishes.find((one) => one.id === form.dishId) ?? null;
   const variants = dish == null ? [] : everyoneVariants(dish);
@@ -162,13 +163,13 @@ export function DefaultFields({
               onChange={(event) => onPatch({ ...form, chooseBy: event.target.value })}
             />
           </div>
-          <p id="mc-choose-by-help" className="desk-help">
-            {t('courseDefault.chooseByHint', {
+          <p id="mc-choose-by-help" className="desk-help" lang={zone.lang}>
+            {zone.t('courseDefault.chooseByHint', {
               course: course.name,
               zone: city,
               ...context,
-              date: day(dates.event),
-              time: dayEndTime(dateLocale()),
+              date: dayWords(dates.event, zone.dateLocale),
+              time: dayEndTime(zone.dateLocale),
             })}
           </p>
           {errors?.chooseBy != null && <Wrong id="mc-choose-by-error">{errors.chooseBy}</Wrong>}

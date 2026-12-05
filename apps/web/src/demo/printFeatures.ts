@@ -250,7 +250,7 @@ export interface Chip {
   y: number;
   w: number;
   h: number;
-  where: 'on' | 'beside' | 'margin';
+  where: 'on' | 'beside' | 'margin' | 'band';
   leader: Point[] | null;
   fits: boolean;
 }
@@ -259,27 +259,33 @@ type Segment = readonly [Point, Point];
 
 /** Whether a segment passes through a box's inside (Liang–Barsky); touching an edge does not count. */
 export function cuts([[ax, ay], [bx, by]]: Segment, box: Box): boolean {
+  if (
+    Math.max(ax, bx) < box.x0 - 1 ||
+    Math.min(ax, bx) > box.x1 + 1 ||
+    Math.max(ay, by) < box.y0 - 1 ||
+    Math.min(ay, by) > box.y1 + 1
+  )
+    return false;
   const dx = bx - ax;
   const dy = by - ay;
-  let t0 = 0;
-  let t1 = 1;
+  const clip = { t0: 0, t1: 1 };
 
-  for (const [p, q] of [
-    [-dx, ax - box.x0],
-    [dx, box.x1 - ax],
-    [-dy, ay - box.y0],
-    [dy, box.y1 - ay],
-  ] as const) {
-    if (p === 0) {
-      if (q <= 0) return false;
-    } else {
-      const t = q / p;
+  return (
+    narrows(clip, -dx, ax - box.x0) &&
+    narrows(clip, dx, box.x1 - ax) &&
+    narrows(clip, -dy, ay - box.y0) &&
+    narrows(clip, dy, box.y1 - ay) &&
+    clip.t1 - clip.t0 > 1e-6
+  );
+}
 
-      if (p < 0) t0 = Math.max(t0, t);
-      else t1 = Math.min(t1, t);
-    }
-  }
-  return t1 - t0 > 1e-6;
+function narrows(clip: { t0: number; t1: number }, p: number, q: number): boolean {
+  if (p === 0) return q > 0;
+  const t = q / p;
+
+  if (p < 0) clip.t0 = Math.max(clip.t0, t);
+  else clip.t1 = Math.min(clip.t1, t);
+  return true;
 }
 
 function side([ax, ay]: Point, [bx, by]: Point, [cx, cy]: Point): number {
@@ -310,9 +316,9 @@ export function chipBox(x: number, y: number, w: number, h: number): Box {
   return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
 }
 
-/** Whether the chip sits wholly on its feature, 2 pt in from the edge, whatever the feature's turn. */
+/** Whether the chip sits wholly inside its feature's 1.2 pt edge, 0.6 pt in from the outline, whatever the feature's turn. */
 function holds(feature: Feature, box: Box, fit: Fit): boolean {
-  const pad = 0.5 / fit.s;
+  const pad = 0.6 / fit.s;
   const points: Point[] = [
     [box.x0, box.y0],
     [box.x1, box.y0],
@@ -400,11 +406,12 @@ function besideFeature(
   ];
 }
 
-/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count. */
+/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count, and on a keyed sheet never over a table or chair either (sc-111738, AC bullet 1). */
 export function placeChips(
   plan: Plan,
   fit: Fit,
   marks: readonly Box[] = labelsOf(plan, fit).map((label) => label.box),
+  bands: Bands | null = null,
 ): Chip[] {
   const room = plan.room;
   const features = plan.features ?? [];
@@ -463,8 +470,12 @@ export function placeChips(
     const tiers: { spots: Point[]; strict: boolean; where: Chip['where'] }[] = [
       { spots: on, strict: true, where: 'on' },
       ...rings.map((spots) => ({ spots, strict: true, where: 'beside' as const })),
-      { spots: on, strict: false, where: 'on' },
-      ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+      ...(fit.mid === undefined
+        ? [
+            { spots: on, strict: false, where: 'on' as const },
+            ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+          ]
+        : []),
     ];
     let chip: Chip | null = null;
 
@@ -492,6 +503,8 @@ export function placeChips(
       }
     }
     chip ??= inMargin(feature, fit, room0, placed, labels);
+    if (bands != null && (!chip.fits || overrun([chip], fit) > 0))
+      chip = inBand(feature, fit, room, placed, labels, furniture, bands) ?? chip;
     placed.push(chip);
   }
   return placed;
@@ -606,7 +619,181 @@ function inMargin(
   };
 }
 
-function overrun(chips: readonly Chip[], fit: Fit): number {
+/** sc-111738 ('Decided, 3 Dec'): on a keyed sheet, the band above the plan or the one below it, the nearer to the feature first (above when tied); with `near`, that band only. */
+export type Bands = 'near' | 'any';
+
+const BAND_GAP = 4;
+const BAND_STEP = 2;
+const BAND_REACH = 120;
+
+function bandSides(feature: Feature, room: Room, bands: Bands): ('above' | 'below')[] {
+  const nearer = feature.y <= room.l - feature.y ? 'above' : 'below';
+  const other = nearer === 'above' ? 'below' : 'above';
+
+  return bands === 'near' ? [nearer] : [nearer, other];
+}
+
+function bends(path: readonly Point[]): number {
+  return Math.max(0, path.length - 2);
+}
+
+/** A name that a side margin could hold only by drawing the plan smaller: in the band above or below the plan, 12 pt, 12 pt from the paper's edge, clear of every name, reference and chip, with sc-110753's line and dot, at most four right-angle bends, crossing no line. */
+function inBand(
+  feature: Feature,
+  fit: Fit,
+  room: Room,
+  placed: readonly Chip[],
+  labels: readonly Box[],
+  furniture: readonly Solid[],
+  bands: Bands,
+): Chip | null {
+  const walls = wallsOf(room, fit);
+  const { lines, w, h } = sized(feature);
+  const chips = [
+    ...placed.map((one) => grown(chipBox(one.x, one.y, one.w, one.h), 2)),
+    scaleBar(fit, walls).box,
+  ];
+  const drawn = placed.flatMap((one) => segmentsOf(one.leader));
+  const solids = furniture.map((one) =>
+    one.round
+      ? { x0: one.x - one.r, y0: one.y - one.r, x1: one.x + one.r, y1: one.y + one.r }
+      : one,
+  );
+  const own = featureBox(feature, fit);
+  const near = gridOf(
+    [...labels, ...chips, ...solids.filter((one) => !crosses(one, own))],
+    (one) => one,
+  );
+  const nearDrawn = gridOf(drawn, boundsOf);
+  const lineClear = (line: Segment) =>
+    near(line, (one) => !cuts(line, one)) &&
+    nearDrawn(line, (one) => !meets(line, one) && !touches(line, one));
+  const clearOf = (path: readonly Point[]) =>
+    bends(path) <= 4 && segmentsOf(path as Point[]).every(lineClear);
+  const left = PRINTABLE + w / 2;
+  const right = rightOf(fit) - w / 2;
+  const foot = fit.h - PLAN_FOOT + 12;
+
+  if (left > right) return null;
+  for (const where of bandSides(feature, room, bands)) {
+    const above = where === 'above';
+    const ys: number[] = [];
+
+    if (above)
+      for (let y = walls.y0 - BAND_GAP - h / 2; y - h / 2 >= TOP; y -= BAND_STEP) ys.push(y);
+    else for (let y = walls.y1 + BAND_GAP + h / 2; y + h / 2 <= foot; y += BAND_STEP) ys.push(y);
+    if (ys.length === 0) continue;
+    const dots = dotsOn(feature, fit);
+    const band = {
+      x0: left - w / 2,
+      y0: Math.min(...ys) - h / 2,
+      x1: right + w / 2,
+      y1: Math.max(...ys) + h / 2,
+    };
+    const nearChips = chips.filter((one) => crosses(band, grown(one, 1)));
+    const nearLabels = labels.filter((one) => crosses(band, one));
+    const inTheBand = drawn.filter((one) => cuts(one, grown(band, 2)));
+
+    for (const y of ys) {
+      const edge = above ? y + h / 2 : y - h / 2;
+      const turnAt = above ? walls.y0 - BAND_GAP / 2 : walls.y1 + BAND_GAP / 2;
+
+      for (const shift of reach())
+        for (const dot of dots) {
+          const x = Math.min(Math.max(dot[0] + shift, left), right);
+          const box = chipBox(x, y, w, h);
+
+          if (
+            nearChips.some((one) => crosses(box, grown(one, 1))) ||
+            nearLabels.some((one) => crosses(box, one)) ||
+            inTheBand.some((one) => cuts(one, grown(box, 2)))
+          )
+            continue;
+          const paths: Point[][] =
+            Math.abs(x - dot[0]) < 0.01
+              ? [[[x, edge], dot]]
+              : [
+                  [[x, edge], [x, turnAt], [dot[0], turnAt], dot],
+                  [[x, edge], [x, dot[1]], dot],
+                ];
+          const leader = paths.find(clearOf);
+
+          if (leader != null)
+            return {
+              id: feature.id,
+              kind: feature.kind,
+              lines,
+              x,
+              y,
+              w,
+              h,
+              where: 'band',
+              leader,
+              fits: true,
+            };
+        }
+    }
+  }
+  return null;
+}
+
+const CELL = 24;
+
+function boundsOf([[ax, ay], [bx, by]]: Segment): Box {
+  return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
+}
+
+/** Items bucketed by cell, so a segment is tested only against those near it; `cuts`, `meets` and `touches` all miss anything more than 1 pt from the segment's bounds. */
+function gridOf<T>(
+  items: readonly T[],
+  boxOf: (item: T) => Box,
+): (line: Segment, clear: (item: T) => boolean) => boolean {
+  const cells = new Map<number, T[]>();
+  const cell = (cx: number, cy: number) => (cx + 32768) * 65536 + cy + 32768;
+  const lo = (v: number) => Math.floor((v - 1) / CELL);
+  const hi = (v: number) => Math.floor((v + 1) / CELL);
+
+  for (const item of items) {
+    const box = boxOf(item);
+
+    for (let cx = lo(box.x0); cx <= hi(box.x1); cx += 1)
+      for (let cy = lo(box.y0); cy <= hi(box.y1); cy += 1) {
+        const list = cells.get(cell(cx, cy));
+
+        if (list == null) cells.set(cell(cx, cy), [item]);
+        else list.push(item);
+      }
+  }
+  return ([[ax, ay], [bx, by]], clear) => {
+    for (let cx = lo(Math.min(ax, bx)); cx <= hi(Math.max(ax, bx)); cx += 1)
+      for (let cy = lo(Math.min(ay, by)); cy <= hi(Math.max(ay, by)); cy += 1) {
+        const list = cells.get(cell(cx, cy));
+
+        if (list != null && !list.every(clear)) return false;
+      }
+    return true;
+  };
+}
+
+function reach(): number[] {
+  const out = [0];
+
+  for (let d = BAND_STEP * 3; d <= BAND_REACH; d += BAND_STEP * 3) out.push(d, -d);
+  return out;
+}
+
+function touches([a, b]: Segment, [c, d]: Segment): boolean {
+  const box = (p: Point, q: Point): Box => ({
+    x0: Math.min(p[0], q[0]) - 1,
+    y0: Math.min(p[1], q[1]) - 1,
+    x1: Math.max(p[0], q[0]) + 1,
+    y1: Math.max(p[1], q[1]) + 1,
+  });
+
+  return crosses(box(a, b), box(c, d)) && (a[0] === b[0]) === (c[0] === d[0]);
+}
+
+export function overrun(chips: readonly Chip[], fit: Fit): number {
   return Math.max(
     0,
     ...chips.map((one) =>
@@ -657,7 +844,20 @@ export function printLayout(
     if (fit.mid !== undefined) {
       const next = besideKey(fit, chips, room.w);
 
-      if (next == null) break;
+      if (next == null) {
+        const banded = stuck ? intoBands(plan, fit, marks) : null;
+
+        if (banded != null) ({ fit, chips } = banded);
+        break;
+      }
+      if (next.s < fit.s) {
+        const banded = intoBands(plan, fit, marks);
+
+        if (banded != null) {
+          ({ fit, chips } = banded);
+          break;
+        }
+      }
       fit = next;
       chips = placeChips(plan, fit, marks?.(fit));
       continue;
@@ -671,6 +871,26 @@ export function printLayout(
     chips = placeChips(plan, fit, marks?.(fit));
   }
   return { fit, chips };
+}
+
+/** sc-111738: before a keyed plan draws smaller for a margin name, the plan moves down into the height the sheet leaves free, only as far as the band above needs, so the name goes in the band nearer its feature; else the other band. */
+function intoBands(plan: Plan, fit: Fit, marks?: (fit: Fit) => Box[]): Layout | null {
+  const room = plan.room!;
+  const slack = Math.max(0, fit.h - PLAN_FOOT - (fit.oy + room.l * fit.s));
+
+  const first = Math.max(0, TOP + CHIP_LINE + 3 + BAND_GAP - fit.oy);
+  const drops = [0];
+
+  for (let d = first; d < slack; d += BAND_STEP * 2) if (d > 0) drops.push(d);
+  if (slack > 0) drops.push(slack);
+  for (const bands of ['near', 'any'] as const)
+    for (const d of drops) {
+      const at = { ...fit, oy: fit.oy + d };
+      const chips = placeChips(plan, at, marks?.(at), bands);
+
+      if (overrun(chips, at) <= 0 && chips.every((one) => one.fits)) return { fit: at, chips };
+    }
+  return null;
 }
 
 export function printFit(plan: Plan, size: readonly [number, number]): Fit {
@@ -768,7 +988,7 @@ export function edgePillar(plan?: Plan): Plan {
 
 /** A pillar whose top-left corner Table 2's name clips: the chip below it reaches the uncovered part with nothing between, so it stays beside. */
 export function cornerPillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 995, y: 905 });
+  return changed(printedRoom(plan), 'f6', { x: 985, y: 905 });
 }
 
 /** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */

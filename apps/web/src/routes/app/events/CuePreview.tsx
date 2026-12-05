@@ -1,8 +1,9 @@
 import { type CuePage } from '@soirely/api-client';
-import { useEffect, useState } from 'react';
+import { useEffect, useLayoutEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router';
 
+import { followSavedLanguage } from '../../../accountLanguage.ts';
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { TextAction } from '../../../components/SettingsParts.tsx';
@@ -12,12 +13,17 @@ import '../../cue/cuePage.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'shown'; page: CuePage };
 
-/** /app/events/:eventId/schedule/cues/:owner (sc-3896): Preview as {owner}, exactly what their link shows, in the member's language. */
+/** /app/events/:eventId/schedule/cues/:owner (sc-3896): Preview as {owner}, exactly what their link shows, in the member's language, full width outside the shell. */
 export function CuePreview() {
   const { t } = useTranslation();
   const { eventId = '', owner = '' } = useParams();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [round, setRound] = useState(0);
+
+  // Outside the shell, so opened directly it follows the account's language itself.
+  useLayoutEffect(() => {
+    void followSavedLanguage();
+  }, []);
 
   useEffect(() => {
     let current = true;

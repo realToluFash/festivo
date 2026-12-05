@@ -2,7 +2,9 @@ import {
   ApiError,
   type KeptServiceTap,
   type FloorTapStep,
+  type ServiceTapStep,
   type ServiceTapsSent,
+  answeredTaps,
   createKeptSender,
   hearServiceTaps,
   keepServiceTap,
@@ -26,6 +28,7 @@ import {
   declineAttempt,
   takeAttempt,
   tapNow,
+  withAnsweredTaps,
   withKeptTaps,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -63,25 +66,34 @@ export function useFloor(eventId: string) {
     waiting: 0,
   });
   const [kept, setKept] = useState<KeptServiceTap[]>([]);
+  const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
+  const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const keptSender = useMemo(() => createKeptSender(), []);
   const readFloor = useMemo(
-    () => sentAfterRead(() => reads.read(() => api.serviceFloor(eventId)), keptSender.send),
-    [eventId, keptSender, reads],
+    () =>
+      sentAfterRead(
+        (signal) => answers.read(() => reads.read(() => api.serviceFloor(eventId, { signal }))),
+        keptSender.send,
+      ),
+    [answers, eventId, keptSender, reads],
   );
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const floor = await readFloor();
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const floor = await readFloor(signal);
 
-      return floor.courses[0]?.phase ?? 'on';
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
-      else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
-      throw error;
-    }
-  }, [readFloor]);
+        return floor.courses[0]?.phase ?? 'on';
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
+        else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
+        throw error;
+      }
+    },
+    [readFloor],
+  );
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -92,12 +104,13 @@ export function useFloor(eventId: string) {
   const heard = useCallback(
     (sent: ServiceTapsSent) => {
       setKept(sent.left);
+      answers.answered(sent.accepted);
       fresh.waiting(sent.left.length);
       if (sent.refused.length > 0)
         setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
       if (sent.refetch) void read().catch(() => undefined);
     },
-    [fresh, read],
+    [answers, fresh, read],
   );
 
   useEffect(() => {
@@ -114,7 +127,7 @@ export function useFloor(eventId: string) {
       realtimeTopic('EventService', eventId),
       sendingKeptOnTopic(
         {
-          subscribe: () => api.serviceSubscription(eventId),
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onGap: () => void read().catch(() => undefined),
           onDrop: () => fresh.deviceOffline(),
           onData: (data) => {
@@ -132,9 +145,12 @@ export function useFloor(eventId: string) {
       ),
     );
 
+    const unsilent = fresh.whenSilent(line.reconnect);
+
     return () => {
       unheard();
       off();
+      unsilent();
       stopReturn();
       line.stop();
       fresh.stop();
@@ -142,7 +158,7 @@ export function useFloor(eventId: string) {
   }, [eventId, fresh, heard, keptSender, read, send, store]);
 
   const tap = useCallback(
-    async (step: FloorTapStep, expected: TapExpected): Promise<boolean> => {
+    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<boolean> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
       if (typeof now === 'object') return false;
       const taps = await keepServiceTap(
@@ -241,8 +257,11 @@ export function useFloor(eventId: string) {
   );
 
   const shown = useMemo<FloorSeen>(
-    () => (seen.kind === 'shown' ? { ...seen, floor: withKeptTaps(seen.floor, kept) } : seen),
-    [seen, kept],
+    () =>
+      seen.kind === 'shown'
+        ? { ...seen, floor: withKeptTaps(withAnsweredTaps(seen.floor, answered), kept) }
+        : seen,
+    [seen, answered, kept],
   );
 
   return {

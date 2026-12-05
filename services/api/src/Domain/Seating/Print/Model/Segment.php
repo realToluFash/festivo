@@ -35,6 +35,10 @@ final readonly class Segment
     /** Liang–Barsky; touching an edge does not count. */
     public function cuts(Box $box): bool
     {
+        [$ax, $bx, $ay, $by] = [$this->from->x, $this->to->x, $this->from->y, $this->to->y];
+        if (($ax > $bx ? $ax : $bx) <= $box->x0 || ($ax < $bx ? $ax : $bx) >= $box->x1 || ($ay > $by ? $ay : $by) <= $box->y0 || ($ay < $by ? $ay : $by) >= $box->y1) {
+            return false;
+        }
         $within = $this->within($box);
 
         return null !== $within && $within[1] - $within[0] > 1e-6;
@@ -117,7 +121,7 @@ final readonly class Segment
         ) < $gap;
     }
 
-    private function distanceTo(Point $point): float
+    public function distanceTo(Point $point): float
     {
         $dx = $this->to->x - $this->from->x;
         $dy = $this->to->y - $this->from->y;

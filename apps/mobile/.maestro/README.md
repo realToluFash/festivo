@@ -206,7 +206,8 @@ a paused API before starting the stack, so a batch killed mid-hold does not bloc
 and wait out the unhealthy status a long pause leaves before `up --wait`, which would give up on
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
-unset value as a driver crash.
+unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.

@@ -1,4 +1,11 @@
-import type { DeliveryState, GuestMessageChannel, NotSentReason } from '@soirely/api-client';
+import type {
+  DeliveryState,
+  GuestMessageChannel,
+  GuestMessageSummary,
+  NotSentReason,
+} from '@soirely/api-client';
+import { wallDay } from './calendar.ts';
+import { formatWallDay } from './datetime.ts';
 import { visibleLength } from './visibleText.ts';
 
 /** A host's message to guests (sc-3942): the same limits and the same closed events on the web, in the app and in the API. */
@@ -97,6 +104,23 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
+/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, or too late. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
+export function smsFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'sms') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late'
+  );
+}
+
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
 export function smsFailureKey(reason: NotSentReason | null) {
   switch (reason) {
@@ -111,6 +135,13 @@ export function smsFailureKey(reason: NotSentReason | null) {
     default:
       return null;
   }
+}
+
+/** A failed text's words and the provider's code to fill them with: no code is No reason given, a code with no words of its own is No reason given with the code in brackets (l10n #45569). */
+export function smsFailureLine(reason: NotSentReason | null, code: string | null) {
+  if (code == null) return { key: 'smsNoReasonGiven' as const, code: null };
+
+  return { key: smsFailureKey(reason) ?? ('smsNoReasonGivenCode' as const), code };
 }
 
 /** A bounce's enhanced status code (RFC 3463) in plain words; any other state's code stands alone. */
@@ -144,4 +175,39 @@ export function sendWithoutOf(
     key: waits === 'whatsapp' ? 'sendWithoutWhatsApp' : 'sendWithoutSms',
     without: [waits],
   };
+}
+
+type Dated = Pick<GuestMessageSummary, 'state' | 'goesAt' | 'wentAt' | 'sentAt'>;
+
+/** The moment a message is filed under in its conversation (sc-124596): the time it is set to go while it has not gone, the time it went once it has. */
+export function messageDayAt(message: Dated): string {
+  if (message.state === 'sent') return message.wentAt ?? message.sentAt;
+  if (message.state === 'countdown') return message.sentAt;
+
+  return message.goesAt ?? message.sentAt;
+}
+
+/** Which messages of a conversation, oldest first, open a day of their own in the event's zone and so sit under a day line. */
+export function opensDay(messages: readonly Dated[], timeZone: string): boolean[] {
+  return messages.map(
+    (message, index) =>
+      index === 0 ||
+      wallDay(messageDayAt(message), timeZone) !==
+        wallDay(messageDayAt(messages[index - 1] as Dated), timeZone),
+  );
+}
+
+/** A day line's words in CLDR's short weekday and date, the year added outside this one; null for today, whose word is the catalogue's. */
+export function dayLineWords(
+  at: string,
+  now: Date,
+  locale: string,
+  timeZone: string,
+): string | null {
+  const day = wallDay(at, timeZone);
+  const today = wallDay(now, timeZone);
+
+  if (day === today) return null;
+
+  return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
 }

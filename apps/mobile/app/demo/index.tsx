@@ -1834,6 +1834,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events?state=tileReplied',
       },
       {
+        title: 'Events · Replies in chosen, everyone replied',
+        what: '0 events left, and the line that says everyone has replied',
+        href: '/demo/events?state=tileRepliedNone',
+      },
+      {
         title: 'Events · without guests.read',
         what: 'No guest numbers anywhere',
         href: '/demo/events?state=noGuestsRead',

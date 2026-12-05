@@ -3407,6 +3407,10 @@ span {
   align-items: center;
 }
 
+.actions-pair.is-stacked {
+  flex-direction: column;
+}
+
 /* ── An invitation to join ────────────────────────────────────────────────── */
 
 .join-org {

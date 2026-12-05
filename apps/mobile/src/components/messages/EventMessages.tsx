@@ -75,6 +75,7 @@ import {
   peopleAmong,
   peopleInTo,
   previewAnswered,
+  previewBandGone,
   previewChosen,
   previewOpens,
   previewRetried,
@@ -138,8 +139,16 @@ import {
   useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
-import { AutomaticSent, sentTitle, sentWhen } from './AutomaticSent.tsx';
-import { Bubble, CheckCard, LostSend, Reached, SendingLine, SentMessage } from './Thread.tsx';
+import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
+import {
+  Bubble,
+  CheckCard,
+  DayRule,
+  LostSend,
+  Reached,
+  SendingLine,
+  SentMessage,
+} from './Thread.tsx';
 import { CountdownLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -872,6 +881,16 @@ export function EventMessages({
     setPreviewing(previewOpens(previewedLast.current, people));
   };
 
+  const retryPreview = () => setPreviewing((was) => (was == null ? was : previewRetried(was)));
+  const bandUp = offline != null;
+  const bandWasUp = useRef(bandUp);
+
+  useEffect(() => {
+    if (bandWasUp.current && !bandUp)
+      setPreviewing((was) => (was == null ? was : previewBandGone(was)));
+    bandWasUp.current = bandUp;
+  }, [bandUp]);
+
   const answered = useRef<(who: string, answer: PreviewAnswer) => void>(() => undefined);
 
   useEffect(() => {
@@ -1014,7 +1033,7 @@ export function EventMessages({
       id: `automatic.${row.id}`,
       title: sentTitle(t),
       line: [
-        t('eventMessages.email'),
+        sentChannels(t, row.channels),
         row.sending
           ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
           : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
@@ -1347,7 +1366,7 @@ export function EventMessages({
               {sentTitle(t)}
             </Text>
             <Text size={14} weight="medium" style={styles.secondary}>
-              {`${t('eventMessages.email')} · ${sentWhen(open.row.sentAt, event.timeZone)}`}
+              {`${sentChannels(t, open.row.channels)} · ${sentWhen(open.row.sentAt, event.timeZone)}`}
             </Text>
           </View>
         </View>
@@ -1399,7 +1418,7 @@ export function EventMessages({
               onChoose={(who) =>
                 setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
               }
-              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onRetry={offline == null ? retryPreview : null}
               onAnswer={onAnswer}
             />
           )
@@ -1455,6 +1474,9 @@ export function EventMessages({
               </Text>
             )}
           </View>
+        )}
+        {message != null && open.kind === 'message' && (
+          <DayRule message={message} now={now} timeZone={event.timeZone} />
         )}
         {message == null ? (
           waiting
@@ -1533,8 +1555,11 @@ export function EventMessages({
     );
     if (editingOpen && previewing != null && people != null)
       page = (
-        <View style={[styles.fill, phone && styles.phonePad]}>
-          <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+        <View style={styles.fill}>
+          <ScrollView
+            style={styles.fill}
+            contentContainerStyle={[styles.previewed, phone && styles.phoneStream]}
+          >
             <MessagePreview
               event={event}
               people={people}
@@ -1547,24 +1572,26 @@ export function EventMessages({
               onChoose={(who) =>
                 setPreviewing((was) => (was == null ? was : previewChosen(was, who)))
               }
-              onRetry={() => setPreviewing((was) => (was == null ? was : previewRetried(was)))}
+              onRetry={offline == null ? retryPreview : null}
               onAnswer={onAnswer}
             />
           </ScrollView>
-          {editing.wrong != null && <RefusedLine words={editing.wrong} />}
-          <PreviewBar
-            onEdit={editAgain}
-            send={
-              <Pill
-                label={t('eventMessages.save')}
-                height={tokens.sizeHit}
-                full={false}
-                kind={editing.busy ? 'off' : 'primary'}
-                onPress={saveEdit}
-                testID="messages.preview.saveScheduled"
-              />
-            }
-          />
+          <View style={phone && styles.phonePad}>
+            {editing.wrong != null && <RefusedLine words={editing.wrong} />}
+            <PreviewBar
+              onEdit={editAgain}
+              send={
+                <Pill
+                  label={t('eventMessages.save')}
+                  height={tokens.sizeHit}
+                  full={false}
+                  kind={editing.busy ? 'off' : 'primary'}
+                  onPress={saveEdit}
+                  testID="messages.preview.saveScheduled"
+                />
+              }
+            />
+          </View>
         </View>
       );
     else if (editingOpen)
@@ -1868,16 +1895,26 @@ function NewPage({
 
   if (preview != null)
     return whole(
-      <View style={[styles.fill, phone && styles.phonePad]}>
-        <ScrollView style={styles.fill} contentContainerStyle={styles.previewed}>
+      <View style={styles.fill}>
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={[styles.previewed, phone && styles.phoneStream]}
+        >
           {preview}
         </ScrollView>
-        <PreviewBar
-          onEdit={onEdit}
-          send={
-            <SendButton ref={sendRef} on onPress={onSendPreviewed} testID="messages.preview.send" />
-          }
-        />
+        <View style={phone && styles.phonePad}>
+          <PreviewBar
+            onEdit={onEdit}
+            send={
+              <SendButton
+                ref={sendRef}
+                on
+                onPress={onSendPreviewed}
+                testID="messages.preview.send"
+              />
+            }
+          />
+        </View>
       </View>,
     );
 
@@ -2037,6 +2074,7 @@ const styles = StyleSheet.create({
   },
   page: { gap: tokens.spaceLg, paddingBottom: tokens.space3xl },
   phonePad: { paddingHorizontal: 14 },
+  phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },

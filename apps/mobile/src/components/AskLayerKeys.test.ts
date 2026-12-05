@@ -26,6 +26,12 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
   it('makes the field under it inert on Android only, so it takes no typing while the ask is open (sc-117893)', () => {
     expect(source).toMatch(/inert: Platform\.OS === 'android' \? inertUnderAsk : undefined,/u);
   });
+
+  it('gives the field its focus back on Android when the keys were down, leaving them down (sc-123319)', () => {
+    expect(source).toMatch(
+      /focusKeysDown: Platform\.OS === 'android' \? focusKeysDown : undefined,/u,
+    );
+  });
 });
 
 const sources = (folder: string): string[] =>

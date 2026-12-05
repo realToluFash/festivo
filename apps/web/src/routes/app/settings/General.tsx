@@ -36,6 +36,7 @@ import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { can, replaceOrganisation, useSession } from '../../../session.ts';
 import { useStepFocus } from '../../../stepFocus.ts';
 import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { usePickerZoneCity } from '../../../zoneCities.ts';
 
 type Field = OrganisationField;
 type Errors = Partial<Record<Field, string>>;
@@ -165,7 +166,11 @@ function Editable({
     () => currencyChoices(organisation.currency, values.currency, locale, t),
     [organisation.currency, values.currency, locale, t],
   );
-  const timezones = useMemo(() => timeZoneChoices(organisation.timezone), [organisation.timezone]);
+  const zoneCity = usePickerZoneCity();
+  const timezones = useMemo(
+    () => timeZoneChoices([organisation.timezone], zoneCity),
+    [organisation.timezone, zoneCity],
+  );
 
   const busy = status.kind === 'saving';
 
@@ -325,6 +330,7 @@ function Editable({
 
 /** The controls are absent, not disabled: a control that refuses reads as broken (sc-66). */
 function ReadOnly({ organisation }: { organisation: Membership }) {
+  const zoneCity = usePickerZoneCity();
   const { t } = useTranslation();
   const locale = currentLocale();
   const country = countryChoices(locale).find(
@@ -356,7 +362,7 @@ function ReadOnly({ organisation }: { organisation: Membership }) {
         </div>
         <div>
           <dt>{t('orgGeneral.timezone')}</dt>
-          <dd>{timezoneLabel(organisation.timezone)}</dd>
+          <dd>{timezoneLabel(organisation.timezone, zoneCity(organisation.timezone))}</dd>
         </div>
       </dl>
       <DefaultsNote />

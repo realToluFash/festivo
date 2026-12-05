@@ -203,6 +203,7 @@ function LimitRefusalBody({
         label={refusal.back}
         kind="secondary"
         height={tokens.sizeHitPhonePrimary}
+        grows
         onPress={onBack}
         testID={`${testID}.back`}
       />

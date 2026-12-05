@@ -395,6 +395,55 @@ describe('Messages at a desk (sc-3942)', () => {
     });
   });
 
+  it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2030-11-11T10:00:00Z'));
+    const follow = (id: string, sentAt: string, words: string) => ({
+      ...SENT,
+      id,
+      firstLine: words,
+      message: words,
+      sentAt,
+      follows: 'm_1',
+    });
+    const thread = [
+      { ...SENT, follows: null },
+      follow('m_2', '2030-11-10T20:05:00+01:00', 'Parking is behind the hall'),
+      follow('m_3', '2030-11-10T23:30:00Z', 'Gates open at six'),
+    ];
+    const row = ({ message: _body, deliveries, ...summary }: (typeof thread)[number]) => ({
+      ...summary,
+      deliveries: deliveries.length,
+    });
+    onMessages({
+      'GET /api/events/ev_1/messages': () => json({ messages: thread.map(row).reverse() }),
+      ...Object.fromEntries(
+        thread.map((one) => [
+          `GET /api/events/ev_1/messages/${one.id}`,
+          () => json({ message: one }),
+        ]),
+      ),
+    });
+
+    try {
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      expect(await screen.findByText('Gates open at six')).toBeTruthy();
+
+      const stream = screen.getByRole('log');
+      const lines = [...stream.querySelectorAll('li.mg-day')];
+      expect(lines.map((line) => line.textContent)).toEqual(['Sun, Nov 10', 'Today']);
+      expect(lines.every((line) => line.getAttribute('aria-hidden') == null)).toBe(true);
+      const items = [...stream.children];
+      expect(items.indexOf(lines[0] as Element)).toBe(0);
+      expect(
+        items.indexOf(lines[1] as Element) <
+          items.findIndex((item) => item.textContent?.includes('Gates open at six')),
+      ).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('checks, then sends to all guests, and opens what went', async () => {
     const sent = onMessages({
       'POST /api/events/ev_1/messages/check': () =>
@@ -1449,6 +1498,67 @@ describe('Write it once (sc-3960)', () => {
     expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Hello');
   });
 
+  it('names the guest the host asked for when a run of 404s ends on someone left (sc-124548)', async () => {
+    const bayo = { ...GUESTS[1], id: 'g_bayo', name: 'Bayo Ade', email: 'bayo@example.test' };
+    const gone = () => json({ error: { code: 'not_found' } }, 404);
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: [...GUESTS, bayo] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': gone,
+      'GET /api/events/ev_1/messages/preview/g_bayo': gone,
+      'GET /api/events/ev_1/messages/preview/g_kwame': () =>
+        json({
+          guest: {
+            id: 'g_kwame',
+            name: 'Kwame Mensah',
+            greetAs: null,
+            language: 'fr',
+            languageFrom: 'chose',
+          },
+          notices: [],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+    await previewOn();
+
+    expect(
+      await screen.findByText('In French, the language they chose on their page.'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Ada Obi is no longer a guest, so it is filled in for Kwame Mensah instead.',
+      ),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Preview as/ }));
+    expect(screen.getAllByRole('option').map((one) => one.textContent)).toEqual([
+      'Kwame Mensah · French',
+    ]);
+  });
+
+  it('names the guest the host asked for when a run of 404s ends with nobody left (sc-124548)', async () => {
+    const bayo = { ...GUESTS[1], id: 'g_bayo', name: 'Bayo Ade', email: 'bayo@example.test' };
+    const gone = () => json({ error: { code: 'not_found' } }, 404);
+    onMessages({
+      'GET /api/events/ev_1/messages/guests': () => json({ guests: [...GUESTS, bayo] }),
+      'GET /api/events/ev_1/messages/preview/g_ada': gone,
+      'GET /api/events/ev_1/messages/preview/g_bayo': gone,
+      'GET /api/events/ev_1/messages/preview/g_kwame': gone,
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(screen.getByRole('textbox', { name: 'Message' }), 'Hello');
+    await previewOn();
+
+    expect(
+      await screen.findByText('Ada Obi is no longer a guest, so there is nobody to preview it as.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: /will see it$/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Preview' }).getAttribute('aria-disabled')).toBe(
+      'true',
+    );
+  });
+
   it('offers no preview while nobody is in To, and says why', async () => {
     onMessages({ 'GET /api/events/ev_1/messages/guests': () => json({ guests: [] }) });
 
@@ -2100,6 +2210,15 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (30008)',
     ],
     ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['tried with no answer', 'bounced', null, null, 'SMS · Failed · No reason given'],
+    ['never handed over', 'not_sent', 'failed', null, 'SMS · Failed · No reason given'],
+    [
+      'refused on hand-over',
+      'not_sent',
+      'provider_blocked',
+      '21610',
+      'SMS · Failed · No reason given (21610)',
+    ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
     ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
@@ -2719,6 +2838,93 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(
       within(screen.getByRole('region', { name: 'Reached · 1' })).getByText('Kemi Bello'),
     ).toBeTruthy();
+  });
+
+  it('names both channels and lists each guest once with a line per channel (sc-112821)', async () => {
+    const both = { ...DAY, channels: ['email', 'sms'] };
+    const line = (
+      guestId: string,
+      name: string,
+      channel: 'email' | 'sms',
+      state: string,
+      reason: string | null = null,
+      more: Record<string, unknown> = {},
+    ) => ({ ...delivery(guestId, name, state, reason), channel, ...more });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...both, reached: 3, deliveries: 7 }] }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        json({
+          send: {
+            ...both,
+            reached: 3,
+            deliveries: [
+              line('g_ana', 'Ana Pereira', 'sms', 'queued', null, { held: 'credits' }),
+              line('g_bruno', 'Bruno Alves', 'email', 'delivered'),
+              line('g_bruno', 'Bruno Alves', 'sms', 'not_sent', 'opted_out'),
+              line('g_hana', 'Hana Sato', 'email', 'delivered'),
+              line('g_hana', 'Hana Sato', 'sms', 'queued', null, { waitsForMorning: true }),
+              line('g_ines', 'Inês Duarte', 'sms', 'not_sent', 'opted_out'),
+              line('g_ines', 'Inês Duarte', 'email', 'delivered'),
+              line('g_mei', 'Mei Lin Chen', 'sms', 'not_sent', 'too_late'),
+              line('g_rafael', 'Rafael Costa', 'sms', 'bounced', null, { code: '30003' }),
+              line('g_vale', 'Valentina Restrepo', 'sms', 'queued', null, {
+                waitsForMorning: true,
+              }),
+            ],
+          },
+        }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /^Automatic · Reminders to answer, Email and SMS · Reached 3 of 7, /,
+      }),
+    );
+
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Automatic · Reminders to answer',
+    });
+    expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
+      'In progress · 1',
+      'Held · 1',
+      'Failed · 1',
+      'Not sent · 1',
+      'Reached · 3',
+    ]);
+    const reached = within(screen.getByRole('region', { name: 'Reached · 3' }));
+    const linesOf = (scope: typeof reached, name: string) =>
+      [
+        ...(scope.getByText(name).closest('li')?.querySelectorAll('.mg-person-lines > li') ?? []),
+      ].map((one) => one.textContent);
+    expect(linesOf(reached, 'Bruno Alves')).toEqual([
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+      'SMS · Not sent · Stopped texts',
+    ]);
+    expect(linesOf(reached, 'Hana Sato')).toEqual([
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+      'SMS · Waiting until 09:00, their time',
+    ]);
+    expect(linesOf(reached, 'Inês Duarte')).toEqual([
+      'SMS · Not sent · Stopped texts',
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+    ]);
+    expect(lineIn('In progress · 1', 'SMS')).toBe('SMS · Waiting until 09:00, their time');
+    expect(lineIn('Held · 1', 'SMS · Held: waiting for credits')).toBe(
+      'SMS · Held: waiting for credits',
+    );
+    const clockOn = (group: string, bold: string) =>
+      within(screen.getByRole('region', { name: group }))
+        .getByText(bold)
+        .closest('li')
+        ?.querySelector('.mg-mark.is-held svg');
+    expect(clockOn('In progress · 1', 'SMS')).not.toBeNull();
+    expect(clockOn('Held · 1', 'SMS · Held: waiting for credits')).not.toBeNull();
+    expect(lineIn('Failed · 1', 'SMS · Failed')).toMatch(/^SMS · Failed · /);
+    expect(lineIn('Not sent · 1', 'SMS · Not sent: too late')).toBe('SMS · Not sent: too late');
   });
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {

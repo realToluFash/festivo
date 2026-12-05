@@ -1,13 +1,20 @@
-import type { AutomaticSendDetails, GuestMessageDelivery } from '@soirely/api-client';
+import type {
+  AutomaticSendDetails,
+  GuestMessageChannel,
+  GuestMessageDelivery,
+} from '@soirely/api-client';
 import {
   DELIVERY_STATE_KEY,
   RECEIPT_GROUP_KEY,
   type ReceiptGroup,
   initials,
   legendOrder,
+  listFormat,
+  notSentOnKey,
   numberFormat,
   receiptGroupOf,
   receiptGroups,
+  smsFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import type { ReactNode } from 'react';
@@ -15,7 +22,7 @@ import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { MARKS, providerWords, reasonWords } from '../../kit/guestMessages.ts';
+import { MARKS, providerWords, smsFailureWords } from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { DeliveryMark, type MarkKey } from '../MessageMarks.tsx';
 import { Avatar } from '../SettingsParts.tsx';
@@ -24,6 +31,7 @@ import { ReachBar } from './Thread.tsx';
 
 const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   inProgress: 'sending',
+  held: 'sending',
   bounced: 'bounced',
   failed: 'bounced',
   notSent: 'notsent',
@@ -31,6 +39,18 @@ const RECEIPT_MARK: Record<ReceiptGroup, MarkKey> = {
   cant: 'none',
   reached: 'delivered',
 };
+
+const CHANNEL_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
+
+/** 09:00, when a text waiting out the guest's night goes. */
+const MORNING = '2000-01-01T09:00:00Z';
+
+/** "Email and SMS", the channels an automatic send went by, as a manual send's head names them (sc-112821). */
+export function sentChannels(t: TFunction, channels: readonly GuestMessageChannel[]): string {
+  return listFormat(currentLocale(), { type: 'conjunction' }).format(
+    channels.map((channel) => t(`eventMessages.${CHANNEL_KEY[channel]}`)),
+  );
+}
 
 export function sentTitle(t: TFunction): string {
   return t('eventMessages.automatic.sentTitle', { name: t('eventMessages.automatic.reminders') });
@@ -91,9 +111,9 @@ function Shapes() {
 
 function Receipt({ send }: { send: AutomaticSendDetails }) {
   const { t } = useTranslation();
-  const of = send.deliveries.length;
-  const sum = t('eventMessages.reached', { count: send.reached, total: of });
   const groups = receiptGroups(send.deliveries);
+  const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
+  const sum = t('eventMessages.reached', { count: send.reached, total: of });
   const count = numberFormat(currentLocale());
 
   return (
@@ -102,31 +122,31 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
         {sum}
       </Text>
       <ReachBar
-        parts={legendOrder(groups).map(({ group, deliveries }) => ({
+        parts={legendOrder(groups).map(({ group, guests }) => ({
           key: group,
           mark: RECEIPT_MARK[group],
-          count: deliveries.length,
+          count: guests.length,
         }))}
         of={of}
         height={10}
       />
       <View style={styles.legend}>
-        {legendOrder(groups).map(({ group, deliveries }) => (
+        {legendOrder(groups).map(({ group, guests }) => (
           <View key={group} style={styles.legendItem}>
             <DeliveryMark mark={RECEIPT_MARK[group]} side={14} />
             <Text size={13.5} weight="medium" style={styles.secondary}>
-              {`${count.format(deliveries.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+              {`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
             </Text>
           </View>
         ))}
       </View>
-      {groups.map(({ group, deliveries }) => (
+      {groups.map(({ group, guests }) => (
         <View key={group} style={styles.group}>
           <Text size={14} weight="bold" accessibilityRole="header">
-            {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(deliveries.length)}`}
+            {`${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)} · ${count.format(guests.length)}`}
           </Text>
-          {deliveries.map((delivery) => (
-            <SentTo key={delivery.guestId} delivery={delivery} />
+          {guests.map((lines) => (
+            <SentTo key={lines[0]?.guestId} lines={lines} />
           ))}
         </View>
       ))}
@@ -134,48 +154,69 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
   );
 }
 
-function SentTo({ delivery }: { delivery: GuestMessageDelivery }) {
+/** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
+function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
   const { t } = useTranslation();
-  const name = delivery.name ?? '';
-  const line = lineOf(t, delivery);
+  const name = lines[0]?.name ?? '';
+  const words = lines.map((delivery) => lineOf(t, delivery));
   const letters = initials(name);
 
   return (
-    <View style={styles.person} accessible accessibilityLabel={`${name}, ${line}`}>
+    <View style={styles.person} accessible accessibilityLabel={[name, ...words].join(', ')}>
       <Avatar initials={letters} side={40} tone={0} />
       <View style={styles.grow}>
         <Text size={15} weight="semibold" accessible={false}>
           {name}
         </Text>
-        <View style={styles.line}>
-          <DeliveryMark
-            mark={
-              delivery.state === 'not_sent'
-                ? RECEIPT_MARK[receiptGroupOf(delivery)]
-                : MARKS[delivery.state]
-            }
-            side={14}
-          />
-          <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-            {line}
-          </Text>
-        </View>
+        {lines.map((delivery, index) => (
+          <View key={delivery.channel} style={styles.line}>
+            <DeliveryMark mark={markOf(delivery)} side={14} />
+            <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
+              {words[index]}
+            </Text>
+          </View>
+        ))}
       </View>
     </View>
   );
 }
 
-/** The channel, then the state and why, or when it reached them; a guest with no address has only that. */
+/** A text waiting for the morning or held for credits is still going; a failed one is the bounced cross, a stopped one the optout slash, as the demo draws them. */
+function markOf(delivery: GuestMessageDelivery): MarkKey {
+  if (smsFailed(delivery)) return 'bounced';
+
+  return delivery.state === 'not_sent'
+    ? RECEIPT_MARK[receiptGroupOf(delivery)]
+    : MARKS[delivery.state];
+}
+
+/** The channel, then the state and why, or when it reached them; a guest with no address has only that; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
 function lineOf(t: TFunction, delivery: GuestMessageDelivery): string {
-  const time = (at: string) =>
+  const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
+  const time = (at: string, timeZone?: string) =>
     new Intl.DateTimeFormat(currentLocale(), {
       hour: '2-digit',
       minute: '2-digit',
       hourCycle: 'h23',
+      timeZone,
     }).format(new Date(at));
+
+  if (delivery.state === 'queued' && delivery.waitsForMorning === true)
+    return [channel, t('eventMessages.waitingUntil', { time: time(MORNING, 'UTC') })].join(' · ');
+  if (delivery.state === 'queued' && delivery.held === 'credits')
+    return [channel, t('eventMessages.heldForCredits')].join(' · ');
+  if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
+    return [channel, t('eventMessages.notSentTooLate')].join(' · ');
+  if (smsFailed(delivery))
+    return [
+      channel,
+      t('eventMessages.receipt.failed'),
+      smsFailureWords(t, delivery.reason, delivery.code),
+    ].join(' · ');
+
   const why =
     delivery.state === 'not_sent'
-      ? reasonWords(t, delivery.reason)
+      ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : (providerWords(t, delivery.state, delivery.code) ??
         (delivery.at == null || delivery.state === 'queued' ? null : time(delivery.at)));
   const words =
@@ -183,7 +224,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery): string {
       ? [why]
       : [t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`), why];
 
-  return [t('eventMessages.email'), ...words]
+  return [channel, ...words]
     .filter((word): word is string => word != null && word !== '')
     .join(' · ');
 }

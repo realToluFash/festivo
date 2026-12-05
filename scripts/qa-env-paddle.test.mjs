@@ -3,6 +3,7 @@ import { createHmac } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import {
+  declinedFrom,
   paddleEvent,
   paddleSignature,
   paddleSubscriptionId,
@@ -40,7 +41,7 @@ describe('parsePaddle', () => {
       organisation: 'QA Organisation',
       plan: 'enterprise',
       interval: 'month',
-      declined: false,
+      declined: null,
       amount: null,
       currency: null,
     });
@@ -158,5 +159,21 @@ describe('paddleEvent', () => {
       ],
     });
     expect(data.invoice_number).toMatch(/^QA-\d+$/);
+  });
+});
+
+describe('declinedFrom', () => {
+  const org = '0192f1d2-3c4b-7a5e-9f00-123456789abc';
+
+  it('reads a declined subscription from its id, so a later event keeps it', () => {
+    expect(declinedFrom(paddleSubscriptionId(org, true), org)).toBe(true);
+    expect(declinedFrom(paddleSubscriptionId(org), org)).toBe(false);
+    expect(declinedFrom('', org)).toBe(false);
+  });
+
+  it("does not take another organisation's declined subscription for this one", () => {
+    expect(
+      declinedFrom(paddleSubscriptionId('0192f1d2-0000-7a5e-9f00-123456789abc', true), org),
+    ).toBe(false);
   });
 });

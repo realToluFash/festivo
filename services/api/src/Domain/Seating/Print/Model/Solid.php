@@ -30,6 +30,11 @@ final readonly class Solid
         return new self($this->box->scaled($by), null === $this->radius ? null : $this->radius * $by);
     }
 
+    public function moved(float $dx, float $dy): self
+    {
+        return new self($this->box->moved($dx, $dy), $this->radius);
+    }
+
     public function hits(Box $box): bool
     {
         return null === $this->radius ? $box->crosses($this->box) : $this->fromCentre($box) < $this->radius;

@@ -24,6 +24,62 @@ import './messagesInvite.css';
 
 const SHOWN = 2;
 
+/** The invitation's email as Soirely writes it for one guest, in their language; null until it arrives. */
+function useInvitationEmail(eventId: string, guestId: string | null) {
+  const [got, setGot] = useState<{ id: string; preview: GuestMessagePreview } | null>(null);
+
+  useEffect(() => {
+    if (guestId == null) return;
+    let current = true;
+
+    api.guestMessagePreview(eventId, guestId, 'invitation').then(
+      (preview) => current && setGot({ id: guestId, preview }),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [eventId, guestId]);
+
+  const preview = got?.id === guestId ? got.preview : null;
+  const email = preview?.notices.find((one) => one.channel === 'email');
+
+  return email == null || preview == null
+    ? null
+    : { language: preview.guest.language, subject: email.subject, ...invitationWords(email.text) };
+}
+
+/** Soirely's invitation in its conversation, filled in for one of the guests it went to: Soirely's card, never the hosts' bubble (Messaging-B-Web, `invited`). */
+export function InvitationCard({ eventId, guestId }: { eventId: string; guestId: string | null }) {
+  const { t } = useTranslation();
+  const email = useInvitationEmail(eventId, guestId);
+
+  return (
+    <li className="mg-said is-host">
+      <div className="mg-soirely" lang={email?.language} aria-busy={email == null}>
+        <Glyph name="mail" size={16} />
+        <div className="mg-soirely-words">
+          {email == null ? (
+            <p className="mg-bone-text" aria-hidden="true" />
+          ) : (
+            <>
+              <p className="mg-soirely-title">{email.subject}</p>
+              {email.lines.map((line) => (
+                <p key={line}>{line}</p>
+              ))}
+              <p>{email.answers.join(' · ')}</p>
+            </>
+          )}
+        </div>
+      </div>
+      <p className="mg-meta is-end">
+        <span className="mg-bit">{t('eventMessages.invite.soirelysOwn')}</span>
+      </p>
+    </li>
+  );
+}
+
 /** Soirely's words, filled in for the audience's first guest A to Z: a grey inset, never a field (Messaging-B-Web-Invite). */
 export function InviteInset({
   eventId,
@@ -34,43 +90,24 @@ export function InviteInset({
 }) {
   const { t } = useTranslation();
   const headId = useId();
-  const [got, setGot] = useState<{ id: string; preview: GuestMessagePreview } | null>(null);
-  const id = guest?.id ?? null;
-
-  useEffect(() => {
-    if (id == null) return;
-    let current = true;
-
-    api.guestMessagePreview(eventId, id, 'invitation').then(
-      (preview) => current && setGot({ id, preview }),
-      () => undefined,
-    );
-
-    return () => {
-      current = false;
-    };
-  }, [eventId, id]);
+  const email = useInvitationEmail(eventId, guest?.id ?? null);
 
   if (guest == null) return null;
 
-  const email =
-    got?.id === guest.id ? got.preview.notices.find((one) => one.channel === 'email') : undefined;
-  const words = email == null ? null : invitationWords(email.text);
-
   return (
-    <section className="mgi-inset" aria-labelledby={headId} aria-busy={words == null}>
+    <section className="mgi-inset" aria-labelledby={headId} aria-busy={email == null}>
       <h3 id={headId} className="mgi-inset-head">
         <span className="mgi-inset-name">{t('eventMessages.invite.title')}</span>
         {` · ${t('eventMessages.previewHeading', { name: guest.name })}`}
       </h3>
-      <div className="mgi-inset-box" lang={got?.preview.guest.language}>
-        {email != null && words != null ? (
+      <div className="mgi-inset-box" lang={email?.language}>
+        {email != null ? (
           <>
             <p className="mgi-subject">{email.subject}</p>
-            {words.lines.map((line) => (
+            {email.lines.map((line) => (
               <p key={line}>{line}</p>
             ))}
-            <p className="mgi-answers">{words.answers.join(' · ')}</p>
+            <p className="mgi-answers">{email.answers.join(' · ')}</p>
           </>
         ) : (
           <p className="mg-bone-text" aria-hidden="true" />
@@ -235,6 +272,7 @@ export function InviteCard({
   const { check } = step;
   const already = check.alreadyInvited ?? [];
   const cant = check.cantBeTold;
+  const goesTo = check.people - cant.length;
   const email = channels.includes('email');
   const sms = channels.includes('sms');
   const open = step.kind === 'check' ? step.seeAll : null;
@@ -248,7 +286,7 @@ export function InviteCard({
       aria-describedby={sentenceId}
     >
       <p id={sentenceId} className="mg-check-sentence" tabIndex={-1} data-focus="check">
-        {t('eventMessages.cannotUndo', { count: check.people })}
+        {t('eventMessages.cannotUndo', { count: goesTo })}
       </p>
       {open === 'already' ? (
         <div className="mg-all">
@@ -386,7 +424,7 @@ export function InviteCard({
           {...offButton(step.kind === 'sending')}
           onClick={() => onGo(check)}
         >
-          {t('eventMessages.sendTo', { count: check.people })}
+          {t('eventMessages.sendTo', { count: goesTo })}
         </button>
         <button type="button" className="desk-text" onClick={onChange}>
           {t('eventMessages.changeIt')}

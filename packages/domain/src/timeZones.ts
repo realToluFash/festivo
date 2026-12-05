@@ -1,3 +1,4 @@
+import { LOCALE_CODES } from './locales.ts';
 import { zoneCity } from './regions.ts';
 
 export interface ZoneRow {
@@ -129,6 +130,8 @@ export interface ZoneCityBook {
   ask(language: string): Promise<ReadonlyMap<string, string>>;
   /** Settles once the cities in `language` have arrived, or failed, or after `waitMs`, whichever is first; never throws. */
   ready(language: string, waitMs: number): Promise<void>;
+  /** The language a line naming a city is written in: `shown` once its cities are in, else the language the last line was written in, or any whose cities are in, else English, whose city IANA's id gives (sc-120018). */
+  lineLanguage(shown: string): string;
 }
 
 export function zoneCityBook(
@@ -136,6 +139,7 @@ export function zoneCityBook(
 ): ZoneCityBook {
   const asked = new Map<string, Promise<ReadonlyMap<string, string>>>();
   const known = new Map<string, ReadonlyMap<string, string>>();
+  let written = 'en';
 
   function ask(language: string): Promise<ReadonlyMap<string, string>> {
     const held = known.get(language);
@@ -163,6 +167,11 @@ export function zoneCityBook(
   return {
     known: (language) => known.get(language) ?? null,
     ask,
+    lineLanguage(shown) {
+      written = [shown, written, ...LOCALE_CODES].find((one) => known.has(one)) ?? 'en';
+
+      return written;
+    },
     async ready(language, waitMs) {
       let stop = () => {};
       await Promise.race([

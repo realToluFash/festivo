@@ -48,13 +48,25 @@ import {
   undo,
   waitingOnKitchen,
 } from './nextTrayModel.ts';
-import { Kicker, type SetS, TrayInHand, Waiting, Who, type Z } from './TrayInHand.tsx';
+import { Kicker, type SetS, TrayInHand, Waiting, Who, type Words, type Z } from './TrayInHand.tsx';
+
+const NEXT_WORDS: Readonly<Record<Words, readonly [string, Words]>> = {
+  sample: ['Long names on the tray', 'en'],
+  en: ['Long names, Spanish words', 'es'],
+  es: ['Back to the sample names', 'sample'],
+};
 
 export function NextTrayRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; words?: string }>();
   const state = trayStateOf(params.state);
+  const words = startWordsOf(params.words, state);
 
-  return <NextTray key={state} start={state} />;
+  return <NextTray key={`${state}.${words}`} start={state} startWords={words} />;
+}
+
+function startWordsOf(raw: string | undefined, state: TrayStateName): Words {
+  if (raw === 'en' || raw === 'es' || raw === 'sample') return raw;
+  return state === 'narrow' ? 'en' : 'sample';
 }
 
 const hidden = {
@@ -62,17 +74,18 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function NextTray({ start }: { start: TrayStateName }) {
+function NextTray({ start, startWords }: { start: TrayStateName; startWords: Words }) {
   const { kind } = useLayout();
   const insets = useSafeAreaInsets();
   const [s, setS] = useState<NextState>(() => seed(start));
   const [tab, setTab] = useState<TabId>('next');
+  const [words, setWords] = useState<Words>(startWords);
   const phone = kind === 'phone';
-  const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit };
+  const z: Z = { phone, side: phone ? tokens.sizeHitPhonePrimary : tokens.sizeHit, words };
   useReadOut(s.say === '' ? null : s.say, { answer: s });
 
   const head = <Head s={s} setS={setS} z={z} />;
-  const demo = <Switches s={s} setS={setS} start={start} />;
+  const demo = <Switches s={s} setS={setS} start={start} words={words} setWords={setWords} />;
   const tabs = (
     <TabBar tabs={['next', 'floor']} current={tab} onPick={setTab} bottom={insets.bottom} />
   );
@@ -81,27 +94,29 @@ function NextTray({ start }: { start: TrayStateName }) {
   if (kind === 'tabletLandscape') {
     const inHand = s.tray != null || s.afterTray != null;
     return (
-      <View style={[styles.page, styles.row, { paddingTop: insets.top }]}>
-        <View style={styles.left}>
-          <ScrollView contentContainerStyle={styles.body}>
-            {head}
-            {tab === 'floor' ? floor : <List s={s} setS={setS} z={z} withTray={false} />}
+      <View style={[styles.page, { paddingTop: insets.top }]}>
+        <View style={[styles.row, styles.right]}>
+          <View style={styles.left}>
+            <ScrollView contentContainerStyle={styles.body}>
+              {head}
+              {tab === 'floor' ? floor : <List s={s} setS={setS} z={z} withTray={false} />}
+            </ScrollView>
+          </View>
+          <ScrollView style={styles.right} contentContainerStyle={styles.body}>
+            {inHand ? (
+              <>
+                <TrayInHand s={s} setS={setS} z={z} />
+                <AfterTray s={s} setS={setS} z={z} />
+              </>
+            ) : (
+              <Text size={15} style={shared.secondary}>
+                No tray in hand. Start one from Next.
+              </Text>
+            )}
+            {demo}
           </ScrollView>
-          {tabs}
         </View>
-        <ScrollView style={styles.right} contentContainerStyle={styles.body}>
-          {inHand ? (
-            <>
-              <TrayInHand s={s} setS={setS} z={z} />
-              <AfterTray s={s} setS={setS} z={z} />
-            </>
-          ) : (
-            <Text size={15} style={shared.secondary}>
-              No tray in hand. Start one from Next.
-            </Text>
-          )}
-          {demo}
-        </ScrollView>
+        {tabs}
       </View>
     );
   }
@@ -143,11 +158,7 @@ function Head({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
         ) : (
           <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />
         )}
-        <Text
-          size={14}
-          weight={s.online ? 'medium' : 'semibold'}
-          style={[shared.grow, s.online ? shared.secondary : styles.ink]}
-        >
+        <Text size={14} weight={s.online ? 'medium' : 'semibold'} style={shared.grow}>
           {stripLine(s)}
         </Text>
       </ReadOut>
@@ -161,19 +172,21 @@ function Head({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
       )}
       {s.notSent.length > 0 && (
         <View accessibilityRole="alert" style={styles.notSent} testID="nextTray.notSent">
-          <Text size={16} weight="bold">
+          <Text size={15} weight="bold">
             {NOT_SENT_HEADING}
           </Text>
           {s.notSent.map((line) => (
-            <Text key={line} size={16}>
+            <Text key={line} size={15} weight="medium">
               {line}
             </Text>
           ))}
-          <QuietButton
-            label="Dismiss"
-            onPress={() => setS({ ...s, notSent: [] })}
-            testID="nextTray.notSent.ok"
-          />
+          <View style={styles.start}>
+            <SecondaryButton
+              label="Dismiss"
+              onPress={() => setS({ ...s, notSent: [] })}
+              testID="nextTray.notSent.ok"
+            />
+          </View>
         </View>
       )}
       {s.undo == null ? (
@@ -282,11 +295,18 @@ function Offer({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
           </Text>
           <Waiting on={s.waiting.includes('perTrip')} />
         </View>
-        <Step side={z.side} plus={false} off={n <= 1} onPress={() => setS(setPerTrip(s, n - 1))} />
-        <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
-          {String(n)}
-        </Text>
-        <Step side={z.side} plus off={n >= 8} onPress={() => setS(setPerTrip(s, n + 1))} />
+        <View style={styles.rowCenter}>
+          <Step
+            side={z.side}
+            plus={false}
+            off={n <= 1}
+            onPress={() => setS(setPerTrip(s, n - 1))}
+          />
+          <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
+            {String(n)}
+          </Text>
+          <Step side={z.side} plus off={n >= 8} onPress={() => setS(setPerTrip(s, n + 1))} />
+        </View>
       </View>
       <Kicker>Next tray</Kicker>
       <Text size={28} weight="bold" accessibilityRole="header">
@@ -471,9 +491,26 @@ function FloorNote() {
   );
 }
 
-function Switches({ s, setS, start }: { s: NextState; setS: SetS; start: TrayStateName }) {
+function Switches({
+  s,
+  setS,
+  start,
+  words,
+  setWords,
+}: {
+  s: NextState;
+  setS: SetS;
+  start: TrayStateName;
+  words: Words;
+  setWords: (to: Words) => void;
+}) {
   return (
     <DemoOnly title="Board only: the connection, and the room around this phone">
+      <SecondaryButton
+        label={NEXT_WORDS[words][0]}
+        onPress={() => setWords(NEXT_WORDS[words][1])}
+        testID="nextTray.demo.spanish"
+      />
       <SecondaryButton
         label={s.online ? 'Lose the connection' : 'Come back online'}
         onPress={() => setS(s.online ? goOffline(s) : reconnect(s))}
@@ -504,7 +541,6 @@ const styles = StyleSheet.create({
   head: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: tokens.colorAccent },
-  ink: { color: tokens.colorInk },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -514,13 +550,14 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   notSent: {
-    gap: tokens.spaceSm,
+    gap: tokens.spaceMd,
     padding: tokens.spaceLg,
-    borderRadius: tokens.radiusInset,
-    borderWidth: 2,
-    borderColor: tokens.colorAttention,
-    backgroundColor: tokens.colorAttentionWash,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorControlBorder,
   },
+  start: { alignItems: 'flex-start' },
   undo: {
     minHeight: 72,
     flexDirection: 'row',

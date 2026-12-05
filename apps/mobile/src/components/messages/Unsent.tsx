@@ -309,8 +309,8 @@ export function Unsent({
   const keepRef = useRef<ViewInstance>(null);
   const askRef = useRef<ViewInstance>(null);
   const goesAt = message.goesAt ?? message.sentAt;
-  const city = useZoneCity(held.timeZone);
-  const when = laterWhen(t, goesAt, held.timeZone, city, currentLocale());
+  const zone = useZoneCity(held.timeZone);
+  const when = laterWhen(zone.t, goesAt, held.timeZone, zone.city, zone.language);
   const endedAt =
     message.endedAt == null
       ? ''
@@ -364,8 +364,13 @@ export function Unsent({
         {paused && (
           <View style={styles.meta}>
             <View style={styles.dot} />
-            <Text size={13} weight="medium" style={styles.secondary}>
-              {`${t('eventMessages.scheduled')} · ${when}`}
+            <Text
+              size={13}
+              weight="medium"
+              style={styles.secondary}
+              accessibilityLanguage={zone.lang}
+            >
+              {`${zone.t('eventMessages.scheduled')} · ${when}`}
             </Text>
           </View>
         )}
@@ -386,8 +391,8 @@ export function Unsent({
           )
         ) : (
           !paused && (
-            <Text size={13.5} weight="medium" style={styles.goes}>
-              {t('eventMessages.goesAt', { when })}
+            <Text size={13.5} weight="medium" style={styles.goes} accessibilityLanguage={zone.lang}>
+              {zone.t('eventMessages.goesAt', { when })}
             </Text>
           )
         )}

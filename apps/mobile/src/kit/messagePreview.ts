@@ -49,6 +49,8 @@ export interface Previewing {
   load: PreviewLoad;
   /** The status line's two names, until the host picks someone or closes the preview. */
   goneSaid: { name: string; next: string } | null;
+  /** The guest the host asked for, once the preview has moved on from them by itself: every later 404 names them (sc-124548). */
+  askedFor: string | null;
 }
 
 /** Opening it keeps whoever was last previewed while they are still in To; otherwise the first, A to Z. */
@@ -64,17 +66,24 @@ export function previewOpens(
     who: kept && was != null ? was.who : first.id,
     load: { kind: 'filling' },
     goneSaid: null,
+    askedFor: null,
   };
 }
 
 export function previewChosen(now: Previewing, who: string): Previewing {
-  if (who === now.who && now.load.kind !== 'failed') return { ...now, goneSaid: null };
+  if (who === now.who && now.load.kind !== 'failed')
+    return { ...now, goneSaid: null, askedFor: null };
 
-  return { who, load: { kind: 'filling' }, goneSaid: null };
+  return { who, load: { kind: 'filling' }, goneSaid: null, askedFor: null };
 }
 
 export function previewRetried(now: Previewing): Previewing {
-  return { ...now, load: { kind: 'filling' } };
+  return { ...now, load: { kind: 'filling' }, askedFor: null };
+}
+
+/** The offline band has gone, by its Try again or by itself: a preview that failed is filled in again for the same person (sc-124562). */
+export function previewBandGone(now: Previewing): Previewing {
+  return now.load.kind === 'failed' ? previewRetried(now) : now;
 }
 
 export type PreviewAnswer =
@@ -84,7 +93,7 @@ export type PreviewAfter =
   | { kind: 'shown'; previewing: Previewing; gone: string | null }
   | { kind: 'nobodyLeft'; name: string; gone: string };
 
-/** The API's answer for whoever is shown: their page, the next person A to Z for a 404, or nobody left to preview it as. */
+/** The API's answer for whoever is shown: their page, the next person A to Z for a 404, or nobody left to preview it as; a 404 names the guest the host asked for. */
 export function previewAnswered(
   now: Previewing,
   people: readonly PreviewPerson[],
@@ -102,13 +111,18 @@ export function previewAnswered(
 
   const them = people.find((person) => person.id === now.who);
   const next = people.find((person) => person.id !== now.who);
-  const name = them?.name ?? '';
+  const name = now.askedFor ?? them?.name ?? '';
 
   if (next == null) return { kind: 'nobodyLeft', name, gone: now.who };
 
   return {
     kind: 'shown',
-    previewing: { who: next.id, load: { kind: 'filling' }, goneSaid: { name, next: next.name } },
+    previewing: {
+      who: next.id,
+      load: { kind: 'filling' },
+      goneSaid: { name, next: next.name },
+      askedFor: name,
+    },
     gone: now.who,
   };
 }

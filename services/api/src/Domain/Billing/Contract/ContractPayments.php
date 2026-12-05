@@ -38,7 +38,7 @@ final readonly class ContractPayments
         }
 
         $this->entityManager->flush();
-        $this->contractStanding->settle($invoice->getContract()->getOrganisation(), $by);
+        $this->contractStanding->settle($invoice->getContract()->getOrganisation(), static fn (): ChangedBy => $by);
 
         return true;
     }

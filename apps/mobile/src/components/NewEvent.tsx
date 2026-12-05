@@ -816,6 +816,7 @@ export function NewEventScreen({
             nameRef={venueNameInput}
             addressRef={venueAddressInput}
             off={busy}
+            listInSight
             testID="eventForm.venue"
           />
           <ArrivalNoteField

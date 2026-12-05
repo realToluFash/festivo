@@ -479,6 +479,29 @@
     body: >
       {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
+# Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
+# again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
+# older than any invoice a stack issues, so `PaddleInvoices::record()` leaves an invoice already listed as it is
+# ("Paddle changed nothing since we issued it") and the standing settles on it. An invoice not listed yet is
+# recorded billed, named a contract invoice by `custom_data`. QA loads its own mock to test another status.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "billed", "collection_mode": "manual",
+         "currency_code": "GBP", "custom_data": {"contract_id": "development"}, "updated_at": "2000-01-01T00:00:00Z", "billed_at": "{{ $now }}", "invoice_number": "000-00001",
+         "details": {"totals": {"subtotal": "100000", "tax": "0", "total": "100000", "grand_total": "100000", "currency_code": "GBP"}}},
+         "meta": {"request_id": "development"}}
+
 # Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
 # `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
 - request:

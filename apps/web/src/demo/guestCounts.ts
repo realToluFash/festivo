@@ -24,6 +24,15 @@ export const SAMPLE_GUESTS: Readonly<Record<string, Guests>> = {
   'evt-party-2': { invited: 45, coming: 20, replied: 26 },
 };
 
+/** sc-23284: the same events once every guest has answered, so no event is left for Replies in. */
+export function allRepliedOf(
+  guests: Readonly<Record<string, Guests>>,
+): Readonly<Record<string, Guests>> {
+  return Object.fromEntries(
+    Object.entries(guests).map(([id, one]) => [id, { ...one, replied: one.invited }]),
+  );
+}
+
 const COUNTED = new Set(['live', 'happening_now', 'paused']);
 
 /** An event's line on Events (sc-3786): the figures the tiles add up, or none for an event they leave out. */
@@ -117,6 +126,16 @@ export const GUEST_WORDS = {
     invited: (shown: number, total: number) => `Events with invited guests · ${shown} of ${total}`,
     replied: (shown: number, total: number) =>
       `Events with guests who haven’t replied · ${shown} of ${total}`,
+  },
+  tileNone: {
+    replied: {
+      title: 'Everyone has replied',
+      line: 'Every guest invited has answered, so no event is waiting on a reply.',
+    },
+    invited: {
+      title: 'No guests invited yet',
+      line: 'An event shows here once it has invited guests.',
+    },
   },
   clear: 'Clear',
 } as const;

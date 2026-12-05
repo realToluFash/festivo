@@ -583,9 +583,15 @@ permit = [
 # adds each day's first item and its fixed-time items to the event's timeline. Each
 # change is audited and published, and a press sends its track's card through
 # messaging (sc-66580). It answers Menu's port for the item a course is linked to (sc-3898).
+# A cue link's holder proves a number with an account's phone code and its route (sc-62, sc-750),
+# and the texts before each cue are set aside and charged on the usage meter (sc-14611).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\RunOfShow\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
+    "App\\Domain\\User\\Interfaces\\PhoneCodeTextGateInterface",
+    "App\\Domain\\User\\Phone\\PhoneNumberParser",
+    "App\\Domain\\User\\Verification\\**",
     "@layer:native",
     "@layer:external",
     "@layer:shared",

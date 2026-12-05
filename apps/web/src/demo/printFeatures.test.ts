@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   BESIDE_MOST,
   type Box,
+  type Fit,
   CHIP_MOST,
   apart,
   besideClear,
@@ -27,6 +28,7 @@ import {
   lowExits,
   uncovered,
   meets,
+  overrun,
   placeChips,
   printFit,
   printLayout,
@@ -480,5 +482,51 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(chips).toHaveLength(20);
     for (const chip of chips.filter((one) => one.where === 'margin'))
       expect(chip.leader).not.toBeNull();
+  });
+
+  it('sends a keyed name whose margin line is blocked to a band, though nothing overruns', () => {
+    const cake = {
+      id: 'k1',
+      kind: 'area' as const,
+      name: 'Cake table',
+      shape: 'rect' as const,
+      x: 600,
+      y: 300,
+      w: 120,
+      l: 60,
+      rot: 0,
+    };
+    const plan: Plan = {
+      room: { name: 'Hall', w: 2000, l: 600 },
+      items: [],
+      sections: [],
+      features: [cake],
+    };
+    const marks = (fit: Fit): Box[] => {
+      const own = featureBox(cake, fit);
+      const walls = wallsOf(plan.room!, fit);
+      const mid = (own.x0 + own.x1) / 2;
+
+      return [
+        { x0: walls.x0 + 2, y0: fit.oy - 2, x1: own.x0 - 4, y1: fit.h },
+        { x0: own.x1 + 4, y0: own.y0 - 12, x1: own.x1 + 12, y1: own.y1 + 12 },
+        { x0: own.x0 - 12, y0: own.y1 + 4, x1: own.x1 + 12, y1: own.y1 + 12 },
+        { x0: own.x0 - 12, y0: own.y0 - 12, x1: mid - 3, y1: own.y0 - 4 },
+        { x0: mid + 3, y0: own.y0 - 12, x1: own.x1 + 12, y1: own.y0 - 4 },
+      ];
+    };
+    const start: Fit = { ...floorFit(plan.room!, A4), s: 0.3, ox: 120, mid: 420 };
+    const [stuck] = placeChips(plan, start, marks(start));
+
+    expect(stuck).toMatchObject({ where: 'margin', fits: false });
+    expect(overrun([stuck!], start)).toBe(0);
+
+    const { fit, chips } = printLayout(plan, A4, start, marks);
+    const [chip] = chips;
+
+    expect(fit.s).toBe(start.s);
+    expect(chip).toMatchObject({ where: 'band', fits: true });
+    for (const line of segmentsOf(chip!.leader))
+      for (const box of marks(fit)) expect(cuts(line, box)).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import { EditRedirect } from './app/events/EditRedirect.tsx';
 import {
   EventAreaPage,
   EventBudget,
+  EventGuestImport,
   EventGuests,
   EventDates,
   EventPeoplePage,
@@ -89,6 +90,7 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId', element: <EventView /> },
   { path: 'events/:eventId/edit', element: <EditRedirect /> },
   { path: 'events/:eventId/guests', element: <EventGuests /> },
+  { path: 'events/:eventId/guests/import', element: <EventGuestImport /> },
   { path: 'events/:eventId/dates', element: <EventDates /> },
   { path: 'events/:eventId/people', element: <EventPeoplePage /> },
   { path: 'events/:eventId/staff', element: <EventStaff /> },
@@ -97,7 +99,6 @@ const appPages: RouteObject[] = [
   { path: 'events/:eventId/staff/stations', element: <EventStations /> },
   { path: 'events/:eventId/staff/hours', element: <EventHoursWorked /> },
   { path: 'events/:eventId/run', element: <EventRun /> },
-  { path: 'events/:eventId/schedule/cues/:owner', element: <CuePreview /> },
   { path: 'events/:eventId/menu/picks', element: <EventMenuPicks /> },
   { path: 'events/:eventId/menu/kitchen', element: <EventKitchenSheet /> },
   { path: 'events/:eventId/messages', element: <EventMessages /> },
@@ -177,6 +178,11 @@ export const routes = [
         path: '/app',
         element: <AppLayout pages={appPages} />,
         children: appPages,
+      },
+      {
+        path: '/app/events/:eventId/schedule/cues/:owner',
+        element: <AppLayout bare />,
+        children: [{ index: true, element: <CuePreview /> }],
       },
       {
         path: '/preview',
