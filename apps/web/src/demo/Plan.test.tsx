@@ -153,6 +153,31 @@ describe('Against plan at a desk (sc-89)', () => {
     },
   );
 
+  it(
+    'lists two quotes wholly in one category under it, each opening its own quote',
+    SLOW,
+    async () => {
+      await open('plan_two_quotes');
+
+      const rows = within(block('By category · planned'));
+      expect(rows.queryByRole('link', { name: /^Flowers/u })).toBeNull();
+      const flowers = rows.getByText('Flowers').closest('li');
+      expect(flowers?.textContent).toContain('2 quotes · 1 cost not priced yet');
+      const quotes = within(rows.getByRole('list', { name: 'Quotes in Flowers' }));
+      const bloom = quotes.getByRole('link', { name: /^Bloom & Co/u });
+      expect(bloom.getAttribute('href')).toBe('/demo/events/evt-wed-4?area=budget&vendor=v3');
+      expect(bloom.textContent).toContain('Against plan: £350.00 over, 41.2%');
+      expect(quotes.queryByRole('link', { name: /^Stem & Petal/u })).toBeNull();
+      const stem = quotes.getByText('Stem & Petal').closest('li');
+      expect(stem?.textContent).toContain(
+        'committed £700.00 · paid £200.00 · still to pay £500.00',
+      );
+      expect(stem?.textContent).toContain('Against plan: Not known · 1 cost not priced yet');
+      expect(stem?.textContent).toContain('Not priced');
+      expect(stem?.textContent).not.toContain('£0.00');
+    },
+  );
+
   it('gives a quote over a plan of £0 the amount alone', SLOW, async () => {
     await open('plan_zero_heads');
 

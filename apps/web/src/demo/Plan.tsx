@@ -33,6 +33,7 @@ import {
   type PlanRow,
   type PlanSample,
   type PlanShown,
+  type QuoteRow,
   acrossRows,
   afterPairs,
   kindOf,
@@ -256,6 +257,17 @@ function ByCategory({ rows, paper = false }: { rows: readonly PlanRow[]; paper?:
               ) : (
                 <BudgetRow {...said} to={budgetAt(undefined, { vendor: row.vendorId })} />
               )}
+              {row.quotes.length > 0 && (
+                <div className="plan-costs">
+                  <Rows label={W.quotesIn(row.name)}>
+                    {row.quotes.map((quote) => (
+                      <li key={quote.vendorId}>
+                        <QuoteLine row={quote} lines={quoteLines(quote)} paper={paper} />
+                      </li>
+                    ))}
+                  </Rows>
+                </div>
+              )}
             </li>
           );
         })}
@@ -274,8 +286,15 @@ export function CostEnd({ cost }: { cost: AcrossCost }) {
   return <Amount value={money(cost.settled)} />;
 }
 
-function acrossEnd(row: AcrossRow): ReactNode {
+function quoteEnd(row: QuoteRow): ReactNode {
   if (row.planned == null) return <span className="plan-nothing">{W.nothingPlannedShort}</span>;
+  if (row.unpriced)
+    return (
+      <>
+        <span className="desk-unseen">{W.planned}</span>
+        <MarkWord mark={<DashedMark />} word={BUDGET_WORDS.notPriced} />
+      </>
+    );
 
   return (
     <>
@@ -286,6 +305,35 @@ function acrossEnd(row: AcrossRow): ReactNode {
         <Amount value={money(row.planned)} line={BUDGET_WORDS.notPricedCount(row.notPriced)} />
       )}
     </>
+  );
+}
+
+function quoteLines(row: QuoteRow): ReactNode[] {
+  return [
+    row.figures,
+    <span key="against">
+      {`${W.againstPlanIs}: `}
+      <Facts facts={row.against} />
+    </span>,
+  ];
+}
+
+/** A quote's own row: it opens that quote where the demo has its page, and on paper it is text. */
+function QuoteLine({
+  row,
+  lines,
+  paper,
+}: {
+  row: QuoteRow;
+  lines: readonly ReactNode[];
+  paper: boolean;
+}) {
+  const said = { title: row.vendor, lines: [...lines], end: quoteEnd(row) };
+
+  return paper || !QUOTED.has(row.vendorId) ? (
+    <BudgetRow {...said} />
+  ) : (
+    <BudgetRow {...said} to={budgetAt(undefined, { vendor: row.vendorId })} />
   );
 }
 
@@ -308,19 +356,6 @@ function Across({ rows, paper = false }: { rows: readonly AcrossRow[]; paper?: b
     <Block title={W.across}>
       <Rows>
         {rows.map((row) => {
-          const said = {
-            title: row.vendor,
-            lines: [
-              row.categories,
-              row.figures,
-              <span key="against">
-                {`${W.againstPlanIs}: `}
-                <Facts facts={row.against} />
-              </span>,
-            ],
-            end: acrossEnd(row),
-          };
-
           const opens = row.costs.length > 0;
           const open = paper || opened.has(row.vendorId);
           const costsId = `${id}-${row.vendorId}`;
@@ -328,11 +363,7 @@ function Across({ rows, paper = false }: { rows: readonly AcrossRow[]; paper?: b
           return (
             <li key={row.vendorId}>
               <div className="plan-quote">
-                {paper || !QUOTED.has(row.vendorId) ? (
-                  <BudgetRow {...said} />
-                ) : (
-                  <BudgetRow {...said} to={budgetAt(undefined, { vendor: row.vendorId })} />
-                )}
+                <QuoteLine row={row} lines={[row.categories, ...quoteLines(row)]} paper={paper} />
                 {opens && !paper && (
                   <button
                     type="button"
