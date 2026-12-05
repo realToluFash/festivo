@@ -11,6 +11,7 @@ import {
   type ImportMeaning,
   type ImportPlan,
   type ImportProblem,
+  type ImportVerb,
   type LimitRefusal,
   type ReadSheet,
   type SheetRefusal,
@@ -26,6 +27,7 @@ import {
   fixId,
   fixesOf,
   importCounts,
+  importVerbOf,
   limitRefusalOf,
   planOf,
   refusedRows,
@@ -90,12 +92,16 @@ interface Source {
 
 interface Created {
   ids: readonly string[];
+  updated: number;
   skipped: number;
   dropped: number;
   kept: number;
 }
 
 type HeadingRef = RefObject<HTMLHeadingElement | null>;
+
+const byHeading = (columns: readonly ImportColumn[]) =>
+  columns.filter((column) => column.how === 'heading').length;
 
 /** Import guests from a spreadsheet (sc-3781): the four steps on this device, and nothing created until the last button. */
 export function GuestImport({ event }: { event: OrganisationEvent }) {
@@ -119,6 +125,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         },
   );
   const [columns, setColumns] = useState<readonly ImportColumn[]>(kept?.columns ?? []);
+  const [matched, setMatched] = useState(() => byHeading(kept?.columns ?? []));
   const [decisions, setDecisions] = useState<Decisions>(kept?.decisions ?? {});
   const [filter, setFilter] = useState<ImportFilter>('all');
   const [load, setLoad] = useState<ContextLoad>({ kind: 'loading' });
@@ -180,6 +187,8 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     () => (analysis == null ? null : planOf(analysis, decisions)),
     [analysis, decisions],
   );
+  const toFix = analysis == null ? null : new Set(analysis.problems.map((one) => one.row)).size;
+  const guestsAt = `/app/events/${encodeURIComponent(event.id)}/guests`;
 
   function choose(chosen: File): void {
     reading.current?.abort();
@@ -215,8 +224,10 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       setFile({ kind: 'refused', why, name, size, rows: sheet.rows.length });
       return;
     }
+    const read = columnsOf(sheet);
     setSource({ file: name, sheet });
-    setColumns(columnsOf(sheet));
+    setColumns(read);
+    setMatched(byHeading(read));
     setDecisions({});
     setRefused(new Map());
     setFilter('all');
@@ -239,6 +250,12 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     window.setTimeout(() => {
       root.current?.querySelector<HTMLElement>(`[data-problem="${first.id}"] h3`)?.focus();
     }, 0);
+  }
+
+  function addNothing(): void {
+    discardKept(event.id);
+    setKept(null);
+    void navigate(guestsAt);
   }
 
   function discardKeptRows(): void {
@@ -289,6 +306,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       }
       setCreated({
         ids: done.created,
+        updated: done.updated,
         skipped: plan.skipped,
         dropped: plan.dropped,
         kept: keptRows.length,
@@ -355,7 +373,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             </nav>
             {desk.bell}
           </div>
-          <StepBar step={step} created={step === 'file' || plan == null ? null : plan.created} />
+          <StepBar step={step} plan={step === 'file' ? null : plan} />
           <p className="visually-hidden" role="status">
             {said}
           </p>
@@ -393,17 +411,16 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
           {step === 'columns' && source != null && (
             <ColumnsStep
               columns={columns}
+              matched={matched}
               source={source}
-              toFix={
-                analysis == null ? null : new Set(analysis.problems.map((one) => one.row)).size
-              }
+              toFix={toFix}
               heading={heading}
               onChoose={(at, meaning) => setColumns((was) => chooseMeaning(was, at, meaning))}
               onBack={() => {
                 setStep('file');
                 setFile({ kind: 'drop' });
               }}
-              onNext={() => setStep('fix')}
+              onNext={() => setStep(toFix === 0 ? 'create' : 'fix')}
             />
           )}
           {step === 'fix' && analysis != null && plan != null && source != null && (
@@ -437,6 +454,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               busy={busy}
               onChange={openRows}
               onCreate={(keep) => void create(keep)}
+              onNothing={addNothing}
             />
           )}
           {step === 'created' && created != null && (
@@ -444,7 +462,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               created={created}
               invites={invites}
               heading={heading}
-              guestsAt={`/app/events/${encodeURIComponent(event.id)}/guests`}
+              guestsAt={guestsAt}
               onInvite={() => {
                 const to = writingToGuests(event.id, created.ids);
                 void navigate(to.to, { state: to.state });
@@ -465,7 +483,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
         {limited != null && (
           <LimitRefusalDialog
             refusal={limited}
-            guestsAt={`/app/events/${encodeURIComponent(event.id)}/guests`}
+            guestsAt={guestsAt}
             eventId={event.id}
             onBack={() => {
               setLimited(null);
@@ -480,9 +498,10 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   );
 }
 
-function StepBar({ step, created }: { step: Step; created: number | null }) {
+function StepBar({ step, plan }: { step: Step; plan: ImportPlan | null }) {
   const { t } = useTranslation();
   const at = step === 'created' ? STEPS.length : STEPS.indexOf(step);
+  const verb = plan == null ? null : importVerbOf(plan);
 
   return (
     <div className="gi-bar">
@@ -506,10 +525,14 @@ function StepBar({ step, created }: { step: Step; created: number | null }) {
           );
         })}
       </ol>
-      {created != null && (
+      {plan != null && verb !== 'nothing' && (
         <p className="gi-will" aria-live="polite">
-          <span className="gi-will-word">{t('guestImport.willBeCreated')}</span>
-          <span className="gi-will-count">{created.toLocaleString(currentLocale())}</span>
+          <span className="gi-will-word">
+            {verb === 'update' ? t('guestImport.willBeUpdated') : t('guestImport.willBeCreated')}
+          </span>
+          <span className="gi-will-count">
+            {(verb === 'update' ? plan.updated : plan.created).toLocaleString(currentLocale())}
+          </span>
         </p>
       )}
     </div>
@@ -690,6 +713,7 @@ function FileStep({
 
 function ColumnsStep({
   columns,
+  matched,
   source,
   toFix,
   heading,
@@ -698,6 +722,7 @@ function ColumnsStep({
   onNext,
 }: {
   columns: readonly ImportColumn[];
+  matched: number;
   source: Source;
   toFix: number | null;
   heading: HeadingRef;
@@ -710,20 +735,26 @@ function ColumnsStep({
   const id = useId();
   const missing = columnsMissing(columns);
   const counts = columnCounts(columns);
-  const byHeading = columns.filter((column) => column.how === 'heading').length;
+  const sizes = {
+    file: source.file,
+    rows: t('guestImport.columnsRows', { count: source.sheet.rows.length }),
+    columns: t('guestImport.columnsColumns', { count: columns.length }),
+  };
 
   return (
     <section className="gi-step-body">
       <StepHead
         heading={heading}
         title={t('guestImport.columnsTitle')}
-        line={t('guestImport.columnsLine', {
-          file: source.file,
-          rows: t('guestImport.columnsRows', { count: source.sheet.rows.length }),
-          columns: t('guestImport.columnsColumns', { count: columns.length }),
-          count: byHeading,
-          next: t('guestImport.columnsNext', { count: counts.toDecide }),
-        })}
+        line={
+          matched === 0
+            ? t('guestImport.columnsNoMatch', { ...sizes, count: columns.length })
+            : t('guestImport.columnsLine', {
+                ...sizes,
+                count: matched,
+                next: t('guestImport.columnsNext', { count: counts.toDecide }),
+              })
+        }
       />
       <div
         ref={box}
@@ -1125,6 +1156,7 @@ function CreateStep({
   busy,
   onChange,
   onCreate,
+  onNothing,
 }: {
   analysis: Analysis;
   plan: ImportPlan;
@@ -1134,8 +1166,10 @@ function CreateStep({
   busy: boolean;
   onChange: (filter: ImportFilter, rows: readonly ImportProblem[]) => void;
   onCreate: (keep: boolean) => void;
+  onNothing: () => void;
 }) {
   const { t } = useTranslation();
+  const verb = importVerbOf(plan);
   const problems = analysis.problems;
   const decidedAs = (...outcomes: string[]) =>
     problems.filter((problem) => {
@@ -1177,7 +1211,12 @@ function CreateStep({
     {
       key: 'open',
       title: t('guestImport.summary.open', { count: plan.open }),
-      line: t('guestImport.summary.openLine'),
+      line:
+        plan.open === 0
+          ? t('guestImport.summary.openLineDone')
+          : plan.created === 0
+            ? t('guestImport.summary.openLineNone')
+            : t('guestImport.summary.openLine'),
       rows: shownProblems(problems, decisions, 'open'),
       filter: 'open' as const,
     },
@@ -1193,7 +1232,7 @@ function CreateStep({
       {failed && (
         <p className="gi-failed" role="alert">
           <Glyph name="alert" size={18} weight={2.2} />
-          {t('guestImport.failed')}
+          {verb === 'update' ? t('guestImport.failedUpdate') : t('guestImport.failed')}
         </p>
       )}
       <ul className="desk-rows gi-summary">
@@ -1216,40 +1255,76 @@ function CreateStep({
           </li>
         ))}
       </ul>
-      <p className="gi-note">
-        <Glyph name="info" size={16} weight={2.2} />
-        {t('guestImport.nobodyInvited')}
-      </p>
-      <div className="gi-foot">
-        {plan.open > 0 && (
-          <button
-            type="button"
-            className="gs-pill is-secondary gi-pill"
-            {...offButton(busy, { dim: false })}
-            onClick={() => onCreate(true)}
-          >
-            {t('guestImport.createKeep', { count: plan.created, open: plan.open })}
-          </button>
-        )}
+      {verb === 'create' && (
+        <p className="gi-note">
+          <Glyph name="info" size={16} weight={2.2} />
+          {t('guestImport.nobodyInvited')}
+        </p>
+      )}
+      {verb === 'nothing' ? (
+        <>
+          <p className="gi-nothing" role="status">
+            {t('guestImport.nothingToAdd')}
+          </p>
+          <div className="gi-foot">
+            <button type="button" className="gs-pill is-primary gi-pill" onClick={onNothing}>
+              {t('guestImport.seeThem')}
+            </button>
+          </div>
+        </>
+      ) : (
+        <CreateFoot plan={plan} verb={verb} busy={busy} onCreate={onCreate} />
+      )}
+    </section>
+  );
+}
+
+function CreateFoot({
+  plan,
+  verb,
+  busy,
+  onCreate,
+}: {
+  plan: ImportPlan;
+  verb: Exclude<ImportVerb, 'nothing'>;
+  busy: boolean;
+  onCreate: (keep: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const count = verb === 'update' ? plan.updated : plan.created;
+  const open = t('guestImport.rowsToDecide', { count: plan.open });
+  const words =
+    verb === 'update'
+      ? plan.open > 0
+        ? t('guestImport.updateOpen', { count, open })
+        : t('guestImport.updateAll', { count })
+      : plan.open > 0
+        ? t('guestImport.createOpen', { count, open })
+        : t('guestImport.createAll', { count });
+
+  return (
+    <div className="gi-foot">
+      {plan.open > 0 && plan.created > 0 && (
         <button
           type="button"
-          className="gs-pill is-primary gi-pill"
-          aria-busy={busy || undefined}
+          className="gs-pill is-secondary gi-pill"
           {...offButton(busy, { dim: false })}
-          onClick={() => onCreate(false)}
+          onClick={() => onCreate(true)}
         >
-          {busy && <span className="pending-spinner desk-turning" aria-hidden="true" />}
-          {busy
-            ? t('guestImport.creating')
-            : plan.open > 0
-              ? t('guestImport.createOpen', {
-                  count: plan.created,
-                  open: t('guestImport.rowsToDecide', { count: plan.open }),
-                })
-              : t('guestImport.createAll', { count: plan.created })}
+          {t('guestImport.createKeep', { count: plan.created, open: plan.open })}
         </button>
-      </div>
-    </section>
+      )}
+      <button
+        type="button"
+        className="gs-pill is-primary gi-pill"
+        aria-busy={busy || undefined}
+        {...offButton(busy, { dim: false })}
+        onClick={() => onCreate(false)}
+      >
+        {busy && <span className="pending-spinner desk-turning" aria-hidden="true" />}
+        {busy ? (verb === 'update' ? t('guestImport.updating') : t('guestImport.creating')) : words}
+      </button>
+    </div>
   );
 }
 
@@ -1268,6 +1343,11 @@ function CreatedStep({
 }) {
   const { t } = useTranslation();
   const inviting = invites && created.ids.length > 0;
+  const onlyUpdated = created.ids.length === 0 && created.updated > 0;
+  const leftOut = {
+    skipped: t('guestImport.createdSkipped', { count: created.skipped }),
+    dropped: t('guestImport.createdDropped', { count: created.dropped }),
+  };
 
   return (
     <section className="gi-step-body">
@@ -1277,11 +1357,16 @@ function CreatedStep({
         </span>
         <StepHead
           heading={heading}
-          title={t('guestImport.createdTitle', { count: created.ids.length })}
-          line={t('guestImport.createdLine', {
-            skipped: t('guestImport.createdSkipped', { count: created.skipped }),
-            dropped: t('guestImport.createdDropped', { count: created.dropped }),
-          })}
+          title={
+            onlyUpdated
+              ? t('guestImport.updatedTitle', { count: created.updated })
+              : t('guestImport.createdTitle', { count: created.ids.length })
+          }
+          line={
+            onlyUpdated
+              ? t('guestImport.updatedLine', leftOut)
+              : t('guestImport.createdLine', leftOut)
+          }
         />
       </div>
       {created.kept > 0 && (

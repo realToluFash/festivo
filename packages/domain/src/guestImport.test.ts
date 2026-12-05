@@ -15,6 +15,7 @@ import {
   fileRefusal,
   firstColumnMissing,
   headingMeaning,
+  importVerbOf,
   likelyNumbers,
   planOf,
   readDietary,
@@ -332,6 +333,27 @@ describe('planOf', () => {
 
   it('sends nothing the API’s checks would refuse', () => {
     expect(stillRefused(planOf(analysis, decided))).toEqual([]);
+  });
+});
+
+describe('importVerbOf', () => {
+  const plan = (created: number, updated: number, open: number) => ({ created, updated, open });
+
+  it('creates while anyone would be created, updates or not', () => {
+    expect(importVerbOf(plan(1, 3, 0))).toBe('create');
+  });
+
+  it('updates when the decided rows only update guests, open rows or not', () => {
+    expect(importVerbOf(plan(0, 4, 0))).toBe('update');
+    expect(importVerbOf(plan(0, 4, 2))).toBe('update');
+  });
+
+  it('still asks to create while rows are open and nothing is decided', () => {
+    expect(importVerbOf(plan(0, 0, 3))).toBe('create');
+  });
+
+  it('does nothing when every row is skipped or dropped', () => {
+    expect(importVerbOf(plan(0, 0, 0))).toBe('nothing');
   });
 });
 
