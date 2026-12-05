@@ -30,6 +30,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use LogicException;
+use Psl\Dict;
 use Psl\Str;
 use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -37,7 +38,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the place, the host and the name; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
+ * The text 10 minutes before a cue (sc-14611): the host first, then the person, the cue, its place when it has one, "about" its expected start and the cue link. Never "behind", never a planned time. On SMS within 3 parts, the title shortened with "…" to fit, then the name, the place and the host; on WhatsApp as a utility template, one with a place and one without. Already set aside, so never held for credits or quiet hours (Messaging §6, G10).
  */
 final readonly class CueTextNotice implements NotificationTypeInterface
 {
@@ -49,6 +50,8 @@ final readonly class CueTextNotice implements NotificationTypeInterface
     private const string CUT_AT = " \t\n\r,;:-–—";
 
     private const string PLAIN_ELLIPSIS = '...';
+
+    private const int FIRST_ROUND_KEEPS = 10;
 
     public function __construct(
         private ScheduleItemRepository $scheduleItemRepository,
@@ -169,7 +172,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         return new RenderedNotification('', $this->sms($host, $name, $item->getTitle(), $item->getPlace(), $time, $url, $locale, $number), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the place, the host and the name in turn. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. */
+    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the name, the place and the host, which says who the text is from. A first round keeps each to its first 10 characters; only a text still over cuts them shorter, in the same order. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. */
     public function sms(string $host, string $name, string $title, ?string $place, string $time, string $url, string $locale, string $number): string
     {
         $from = $this->smsSenders->to($number);
@@ -177,11 +180,15 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         $text = fn (array $shown): string => $this->smsNoticeText->ended($this->words($shown['host'], $shown['name'], $shown['title'], $shown['place'], $time, $url, $locale), $locale, $from, true, $url);
         $ellipsis = SmsSegmentCounter::count($text($shown))->unicode ? self::ELLIPSIS : self::PLAIN_ELLIPSIS;
 
-        foreach (['title', 'place', 'host', 'name'] as $field) {
-            $whole = $shown[$field] ?? '';
+        $whole = $shown;
+        $kept = Dict\map($whole, static fn (?string $field): int => Str\length($field ?? ''));
 
-            for ($kept = Str\length($whole) - 1; $kept > 0 && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$kept) {
-                $shown[$field] = Str\trim_right(Str\slice($whole, 0, $kept), self::CUT_AT) . $ellipsis;
+        foreach ([self::FIRST_ROUND_KEEPS, 1] as $floor) {
+            foreach (['title', 'name', 'place', 'host'] as $field) {
+                for ($length = $kept[$field] - 1; $length >= $floor && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$length) {
+                    $shown[$field] = Str\trim_right(Str\slice($whole[$field] ?? '', 0, Type\uint()->coerce($length)), self::CUT_AT) . $ellipsis;
+                    $kept[$field] = $length;
+                }
             }
         }
 

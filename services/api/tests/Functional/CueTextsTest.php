@@ -199,17 +199,44 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aLongHostNameAndPlaceGiveWayAfterTheTitleToStayWithinThreeParts(): void
+    public function aLongNamePlaceAndHostGiveWayAfterTheTitleInThatOrderTheHostLast(): void
     {
         $notice = self::service(CueTextNotice::class);
-        $host = Str\repeat('Ìrè Events and Celebrations ', 14);
-        $name = 'Ọlágúnjú Ọ̀ṣọ́ọ̀sì';
-        $place = Str\repeat('The Garden Pavilion by the Lake ', 7);
-        $body = $notice->sms($host, $name, 'First dance', $place, '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
+        $url = 'https://soirely.test/c/' . Str\repeat('x', 22);
+        $title = Str\repeat('Toast to the couple ', 6);
+        $name = Str\repeat('Ọlágúnjú Ọ̀ṣọ́ọ̀sì ', 4);
+        $place = Str\repeat('The Garden Pavilion by the Lake ', 2);
+        $host = 'Ìrè Events and Celebrations of Lagos';
 
-        self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts);
-        self::assertStringContainsString('/c/' . Str\repeat('x', 22), $body);
-        self::assertMatchesRegularExpression('/^Ìrè Events and Celebrations Ìrè Events and Celebrations .*…: Ọlágúnjú Ọ̀ṣọ́ọ̀sì, F… at T… is on at about 15:30\\./u', $body);
+        $nameGives = $notice->sms('Ìrè Events', $name, $title, 'The Garden Pavilion', '15:30', $url, 'en', self::AMERICAN);
+        $placeGives = $notice->sms('Ìrè Events', $name, $title, $place, '15:30', $url, 'en', self::AMERICAN);
+        $hostGives = $notice->sms($host, $name, $title, $place, '15:30', $url . Str\repeat('y', 24), 'en', self::AMERICAN);
+
+        foreach ([$nameGives, $placeGives, $hostGives] as $body) {
+            self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts, $body);
+        }
+        self::assertMatchesRegularExpression('/^Ìrè Events: Ọlágúnjú [^,]*…, Toast to t… at The Garden Pavilion is on/u', $nameGives);
+        self::assertMatchesRegularExpression('/^Ìrè Events: Ọlágúnjú Ọ…, Toast to t… at The Garden Pavilion by the Lake [^,]+… is on/u', $placeGives);
+        self::assertMatchesRegularExpression('/^Ìrè Events and Celebrations of La…: Ọlágúnjú Ọ…, Toast to t… at The Garden… is on/u', $hostGives);
+    }
+
+    #[Test]
+    public function eachFieldKeepsItsFirstTenCharactersUntilThatIsNotEnoughThenGoesShorterInTheSameOrder(): void
+    {
+        $notice = self::service(CueTextNotice::class);
+        $url = 'https://soirely.test/c/' . Str\repeat('x', 22);
+        $title = Str\repeat('Toast to the couple ', 6);
+        $place = Str\repeat('The Garden Pavilion by the Lake ', 2);
+        $short = $notice->sms('Ìrè Events', 'Tunde', 'Pastor', $place . $place, '15:30', $url, 'en', self::AMERICAN);
+        $tenEach = $notice->sms('Ìrè Events and Celebrations', 'Ọlágúnjú Ọ̀ṣọ́ọ̀sì', $title, $place, '15:30', $url . Str\repeat('y', 44), 'en', self::AMERICAN);
+        $shorter = $notice->sms('Ìrè Events and Celebrations', 'Ọlágúnjú Ọ̀ṣọ́ọ̀sì', $title, $place, '15:30', $url . Str\repeat('y', 60), 'en', self::AMERICAN);
+
+        self::assertStringContainsString('Tunde, Pastor at The Garde', $short);
+        self::assertMatchesRegularExpression('/^Ìrè Events an…: Ọlágúnjú Ọ…, Toast to t… at The Garden… is on/u', $tenEach);
+        self::assertMatchesRegularExpression('/^Ìrè Events…: Ọlágún…, T… at The Garden… is on/u', $shorter);
+        foreach ([$short, $tenEach, $shorter] as $body) {
+            self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts, $body);
+        }
     }
 
     #[Test]
