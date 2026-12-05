@@ -1,4 +1,4 @@
-# sc-3931, app (tablet, either orientation: rotate with adb first): the bell with the 80% and 100% usage warnings, then opening ${ITEM}: it is marked read, stays in the bell and opens nothing. Needs: the four warnings, ${ITEM} unread. Vars: METRO_URL, ITEM.
+# sc-3931, app (tablet, either orientation: rotate with adb first): the bell with the 80% and 100% usage warnings, then opening ${ITEM}: it stays in the bell and opens nothing (asserted); that it is marked read shows only in the `opened` screenshot, since the unread mark has no text or accessibility state Maestro can see. Needs: the four warnings, ${ITEM} unread. Vars: METRO_URL, ITEM.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/
