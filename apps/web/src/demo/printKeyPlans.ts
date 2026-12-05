@@ -1,3 +1,4 @@
+import { densePlan } from './printFeatures.ts';
 import { type Feature, type FeatureKind, boxOf, corners } from './roomFeatures.ts';
 import { type Item, type Plan, type Room, PLACE_CLEAR, bounds } from './seating.ts';
 
@@ -478,4 +479,14 @@ export function mixedHall(): Plan {
       { id: 'garden', name: 'Garden side', colour: 'Teal' },
     ],
   };
+}
+
+/** sc-110753's named grid, on its own grid as the API's test lays it: Table 1 to Table 120 at 400 + 640·(i mod 12), 500 + 430·⌊i/12⌋ in densePlan's 78 m by 49 m ballroom, with its 20 features. Keyed, it leaves feature names and references with no place, so it is refused (sc-111738, 'Decided, 3 Dec (a feature's name with no place)'). */
+export function namedGrid(): Plan {
+  const plan = densePlan();
+  const items = Array.from({ length: 120 }, (_, i) =>
+    round10(i + 1, `Table ${i + 1}`, 400 + 640 * (i % 12), 500 + 430 * Math.floor(i / 12)),
+  );
+
+  return { ...plan, items };
 }

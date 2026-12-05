@@ -24,6 +24,7 @@ use App\Enum\UsagePayer;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
@@ -31,6 +32,7 @@ use LogicException;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -108,8 +110,9 @@ final readonly class UsageMeter
      * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use no price covers is not waiting for credits either (topping up would never send it): it takes nothing and is left to the worker, which fails it.
      *
      * @param list<MeteredUse> $uses
+     * @param list<Uuid>       $freeing the organisation's own holds counted as given back first, as when one set of holds is to take another's place
      */
-    public function forecast(Uuid $organisationId, array $uses): UsageForecast
+    public function forecast(Uuid $organisationId, array $uses, array $freeing = []): UsageForecast
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
         $version = $this->catalogue->unitCosts();
@@ -118,13 +121,14 @@ final readonly class UsageMeter
             'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = :id',
             ['id' => $subscription->getBillingAccount()->getId()->toRfc4122()],
         ));
-        $free = $account['credit_balance'] - $account['credits_held'];
+        $freed = $this->freed($organisationId, $freeing);
+        $free = $account['credit_balance'] - $account['credits_held'] + $freed['credits'];
         $included = [];
         $covered = [];
         $taken = 0;
 
         foreach ($uses as $use) {
-            $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind));
+            $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind)) + ($freed['included'][$use->kind->value] ?? 0);
 
             try {
                 $price = $this->unitPricer->in($version, $use);
@@ -149,6 +153,38 @@ final readonly class UsageMeter
         }
 
         return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
+    }
+
+    /**
+     * @param list<Uuid> $reservationIds
+     *
+     * @return array{credits: int, included: array<string, int>} what those of the organisation's holds still open keep from the credits and from each kind's allowance
+     */
+    private function freed(Uuid $organisationId, array $reservationIds): array
+    {
+        if ([] === $reservationIds) {
+            return ['credits' => 0, 'included' => []];
+        }
+
+        $rows = Type\vec(Type\shape(['kind' => Type\string(), 'included' => Type\int(), 'credits' => Type\int()]))->coerce($this->connection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT kind, SUM(included_held)::int AS included, SUM(credit_units_held * credits_per_unit)::int AS credits
+                FROM usage_reservations
+                WHERE organisation_id = :organisation AND released_at IS NULL AND id IN (:ids)
+                GROUP BY kind
+                SQL,
+            ['organisation' => $organisationId->toRfc4122(), 'ids' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
+            ['ids' => ArrayParameterType::STRING],
+        ));
+        $included = [];
+        $credits = 0;
+
+        foreach ($rows as $row) {
+            $included[$row['kind']] = $row['included'];
+            $credits += $row['credits'];
+        }
+
+        return ['credits' => $credits, 'included' => $included];
     }
 
     /** @return array{int, int, int} the units the allowance takes, the units paid in credits, and those credits */

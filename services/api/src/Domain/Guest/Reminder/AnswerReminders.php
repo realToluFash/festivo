@@ -163,12 +163,12 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
         return !Iter\contains([EventPhase::Draft, EventPhase::Finished], EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $now));
     }
 
-    /** @return array<string, int> by guest, how many have gone to them for this event */
+    /** @return array<string, int> by guest, how many days' have gone to them for this event, by any channel */
     private function sent(Event $event): array
     {
         $rows = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT recipient_id, COUNT(*) AS sent
+                SELECT recipient_id, COUNT(DISTINCT source_id) AS sent
                 FROM notification_deliveries
                 WHERE type = :type AND event_id = :event AND recipient_kind = :kind AND status = :sent AND collapsed_into IS NULL
                 GROUP BY recipient_id

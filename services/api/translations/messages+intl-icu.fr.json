@@ -256,6 +256,7 @@
     "audit.what.guest_group.renamed": "A renommé le groupe {target}",
     "audit.what.guest_group.deleted": "A supprimé le groupe {target}",
     "audit.what.guests.exported": "A exporté la liste des invités",
+    "audit.what.guests.imported": "A importé des invités depuis une feuille de calcul",
     "audit.what.guests.answer_reminders_switched": "A modifié les rappels de réponse",
     "audit.what.guest_message.sent": "A envoyé un message aux invités",
     "audit.what.guest.arrived": "A enregistré l’arrivée d’un invité",
@@ -857,6 +858,13 @@
     "answer_reminder.many.names": "Le nom des personnes qui vous accompagneront",
     "answer_reminder.many.meals": "Vos choix de plats, d’ici le {picksClose}",
     "answer_reminder.open": "Ouvrir votre invitation",
+    "answer_reminder.sms.reply": "{hosts} : {greeting}, pourrez-vous venir à {event} le {date} ? Merci de répondre avant le {replyBy} sur {link}",
+    "answer_reminder.sms.not_sure": "{hosts} : {greeting}, votre réponse pour {event}, le {date}, reste à confirmer. Si vous le savez maintenant, merci de répondre avant le {replyBy} sur {link}",
+    "answer_reminder.sms.not_sure_no_date": "{hosts} : {greeting}, votre réponse pour {event}, le {date}, reste à confirmer. Si vous le savez maintenant, merci de répondre sur {link}",
+    "answer_reminder.sms.many": "{hosts} : {greeting}, {event}, le {date}. Il nous manque : {list}. {link}",
+    "answer_reminder.sms.item.reply": "votre réponse",
+    "answer_reminder.sms.item.names": "le nom des personnes qui vous accompagnent",
+    "answer_reminder.sms.item.meals": "vos choix de plats",
     "audit.what.sso.saved": "A configuré l’authentification unique",
     "audit.what.sso.changed": "A changé de fournisseur d’authentification unique",
     "audit.what.sso.tested": "A testé l’authentification unique avec succès",
@@ -886,5 +894,7 @@
     "billing_status.paid.subject": "{organisation} · Paiement reçu. Merci.",
     "billing_status.update_payment_method": "Mettre à jour le moyen de paiement",
     "limits.plan_ask": "Trop de demandes aux propriétaires. Réessayez {hour, plural, other {à {time}}}.",
-    "audit.what.organisation.contract_set_up": "A mis en place le contrat Enterprise de l’organisation {target}"
+    "audit.what.organisation.contract_set_up": "A mis en place le contrat Enterprise de l’organisation {target}",
+    "cue_texts.text": "{host} : {name}, à vous vers {time} : {title} ({place}). Voir : {link}",
+    "cue_texts.text_no_place": "{host} : {name}, à vous vers {time} : {title}. Voir : {link}"
 }

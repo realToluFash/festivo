@@ -2398,6 +2398,17 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     ).toBeDefined();
   });
 
+  it('refuses sc-110753’s named grid on US Letter in the same words', SLOW, async () => {
+    await seating('crowdedNamesRefused');
+    const print = screen.getByRole('dialog', { name: 'Print' });
+
+    expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
+    expect(within(print).getByRole('alert').textContent).toBe(
+      'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.',
+    );
+    expect(within(print).queryByRole('button', { name: 'Try again' })).toBeNull();
+  });
+
   it('refuses a floor plan that even 9 parts cannot label, with no Try again', SLOW, async () => {
     await seating('partsRefused');
     const print = screen.getByRole('dialog', { name: 'Print' });
@@ -2534,6 +2545,21 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       const corner = await screen.findByRole('article', { name: 'Floor plan, A4' }, WAIT);
 
       expect(within(corner).getByText('Pillar').closest('[data-chip="beside"]')).not.toBeNull();
+      for (const [state, name, where] of [
+        ['paperFeaturesSpacePillar', 'Floor plan, A4', 'beside'],
+        ['paperFeaturesSpaceTaken', 'Floor plan, A4', 'beside'],
+        ['paperFeaturesSpaceLetter', 'Floor plan, US Letter', 'beside'],
+        ['paperFeaturesSpaceBoxed', 'Floor plan, A4', 'margin'],
+      ] as const) {
+        open(`${AT}?state=${state}`);
+        const sheet = await screen.findByRole('article', { name }, WAIT);
+
+        expect(
+          within(sheet).getByText('Pillar').closest(`[data-chip="${where}"]`),
+          state,
+        ).not.toBeNull();
+        expect(within(sheet).getByText('Wheelchair space'), state).toBeDefined();
+      }
       open(`${AT}?state=paperFeaturesDense`);
       expect(await screen.findByText('Photo booth', undefined, WAIT)).toBeDefined();
       expect(screen.getAllByText('Exit')).toHaveLength(6);

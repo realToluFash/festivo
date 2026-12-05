@@ -18,6 +18,19 @@ just qa-mobile sign-in                    # a flow, by file name
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
+## A TalkBack pass
+
+Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
+turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
+read it with the harness instead, which keeps TalkBack on:
+
+```sh
+node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
+node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
+node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
+node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
+```
+
 ## Shared flows
 
 The steps every QA pass repeats. Each finds its controls by `testID`, so it runs in any
@@ -193,7 +206,8 @@ a paused API before starting the stack, so a batch killed mid-hold does not bloc
 and wait out the unhealthy status a long pause leaves before `up --wait`, which would give up on
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
-unset value as a driver crash.
+unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.

@@ -19,7 +19,7 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
 
-/** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
+/** sc-111738's crowded Floor plan, as the design demo's printKey.ts lays it out: every table, row and seat carries its reference, on its own top where the top holds it at 7 pt and else off it on a line, and the key sits beside the plan at the largest of 8, 7.5 and 7 pt that gives every reference off its top a line and every feature's name a place clear of tables and chairs, and leaves every table's reference its top can hold on it. A label's box keeps LEADING_SLACK of leading under its 12 pt line, which may meet a chair, as sc-5032's own sample does. */
 final readonly class KeyedSheet
 {
     private ReferencePlacement $marks;
@@ -113,7 +113,7 @@ final readonly class KeyedSheet
                 }
             }
             $inside = Iter\count(Vec\filter($refs, static fn (Ref $ref): bool => $ref->inside));
-            $misses = $missed($refs);
+            $misses = $missed($refs) + Iter\count(Vec\filter($chips, fn (Chip $one): bool => $this->unplaced($fit, $one)));
 
             if (null === $best || ($key->fits && ($misses < $fewest || ($misses === $fewest && $inside > $most)))) {
                 $best = [$fit, $chips, $refs, $key];
@@ -198,7 +198,7 @@ final readonly class KeyedSheet
             $drops[] = $slack;
         }
 
-        $fits = static fn (Frame $at, array $chips): bool => Iter\all(self::over($at, ...$chips), static fn (float $past): bool => $past <= 0) && Iter\all($chips, static fn (Chip $one): bool => $one->fits);
+        $fits = fn (Frame $at, array $chips): bool => Iter\all($this->over($at, ...$chips), static fn (float $past): bool => $past <= 0) && Iter\all($chips, static fn (Chip $one): bool => $one->fits);
         foreach ([true, false] as $nearOnly) {
             $widest = ($this->chipsAt)($fit, $this->marks->keptClear($fit), $nearOnly, Math\maxva(0.0, $slack));
             if (!$fits($fit, $widest)) {
@@ -219,7 +219,7 @@ final readonly class KeyedSheet
 
     private function unplaced(Frame $fit, Chip ...$chips): bool
     {
-        return Iter\any($chips, static fn (Chip $one): bool => !$one->fits) || Iter\any(self::over($fit, ...$chips), static fn (float $past): bool => $past > 0);
+        return Iter\any($chips, static fn (Chip $one): bool => !$one->fits) || Iter\any($this->over($fit, ...$chips), static fn (float $past): bool => $past > 0);
     }
 
     /** @return array{float, float} how far the names run past the paper's 12 pt edges, a margin name measured from beside its wall, never from a spot further out that it took for want of one there */
@@ -227,7 +227,7 @@ final readonly class KeyedSheet
     {
         $wide = $this->roomW * $fit->s;
 
-        return self::over($fit, ...Vec\map($chips, static fn (Chip $one): Chip => 'margin' !== $one->where ? $one : new Chip(
+        return $this->over($fit, ...Vec\map($chips, static fn (Chip $one): Chip => 'margin' !== $one->where ? $one : new Chip(
             $one->kind,
             $one->lines,
             $one->x < 0 ? -FeatureChips::MARGIN_GAP - $one->w / 2 : $wide + FeatureChips::MARGIN_GAP + $one->w / 2,
@@ -242,11 +242,11 @@ final readonly class KeyedSheet
         )));
     }
 
-    /** @return array{float, float} */
-    private static function over(Frame $fit, Chip ...$chips): array
+    /** @return array{float, float} how far the names, and the room's own walls, run past the paper's 12 pt edge on the left and the names' reach beside the key on the right */
+    private function over(Frame $fit, Chip ...$chips): array
     {
-        $left = -\INF;
-        $right = -\INF;
+        $left = Sheet::PRINTABLE - $fit->ox;
+        $right = $fit->ox + $this->roomW * $fit->s - $fit->right();
         foreach ($chips as $one) {
             $left = Math\maxva($left, Sheet::PRINTABLE - ($fit->ox + $one->box()->x0));
             $right = Math\maxva($right, $fit->ox + $one->box()->x1 - $fit->right());

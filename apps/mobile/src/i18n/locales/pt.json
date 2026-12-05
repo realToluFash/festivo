@@ -5164,7 +5164,7 @@
     "automatic": {
       "heading": "Mensagens automáticas",
       "draft": "Estão desativadas enquanto o evento for um rascunho e ativam-se quando o publicar.",
-      "footerByEmail": "Seguem por e-mail para cada convidado com endereço de e-mail. Cada mensagem enviada aparece em Todas as mensagens, com as pessoas a quem chegou.",
+      "footerByInvitation": "Cada convidado recebe-as por e-mail, SMS ou ambos, conforme a forma como recebeu o convite, e por e-mail se o recebeu de outra forma. Cada mensagem enviada aparece em Todas as mensagens, com as pessoas a quem chegou.",
       "reminders": "Lembretes de resposta",
       "remindersWhen": "Para os convidados que ainda não deram a resposta, as escolhas de refeição ou os nomes dos acompanhantes, 7 dias e 1 dia antes do fim de cada prazo. Quem respondeu «Por confirmar» recebe mais um lembrete, 3 dias antes do fim do prazo de resposta.",
       "remindersWhenNoDate": "Para os convidados que ainda não deram a resposta, as escolhas de refeição ou os nomes dos acompanhantes, 7 dias e 1 dia antes do fim de cada prazo. Quem respondeu «Por confirmar» recebe mais um lembrete, 14 dias antes do evento.",
@@ -5192,6 +5192,7 @@
     },
     "receipt": {
       "inProgress": "Em curso",
+      "held": "Retido",
       "bounced": "Devolvido",
       "failed": "Falhou",
       "notSent": "Não enviado",
@@ -5207,6 +5208,7 @@
     "smsIsOff": "SMS desativados",
     "heldForCredits": "Retido: à espera de créditos",
     "notSentTooLate": "Não enviado: tarde demais",
+    "waitingUntil": "À espera até às {{time}}, hora local dessa pessoa",
     "stoppedTexts": "Deixou de receber SMS",
     "smsNumberNotInUse": "Número não atribuído ({{code}})",
     "smsNumberCannotReceiveTexts": "O número não recebe SMS ({{code}})",

@@ -142,6 +142,12 @@
     "validation.guest_companions_too_many": "Um convidado pode trazer no máximo 10 acompanhantes.",
     "validation.guests_from_contacts_none": "Escolha pelo menos uma pessoa para adicionar.",
     "validation.guests_from_contacts_too_many": "Só é possível adicionar 250 pessoas de cada vez. Adicione estas e, depois, escolha as restantes.",
+    "validation.guest_import_none": "Não há linhas para importar.",
+    "validation.guest_import_too_many": "Cada importação aceita no máximo 5000 linhas.",
+    "validation.guest_import_row_twice": "Cada linha do ficheiro só pode ser enviada uma vez.",
+    "validation.guest_import_companions": "Os acompanhantes são um número de 0 a 10.",
+    "validation.guest_import_update_gone": "Este convidado já não está na lista.",
+    "validation.guest_import_listed": "Este convidado foi adicionado à lista depois da verificação.",
     "validation.guest_places_full": "Todos os lugares reservados já têm nome. Se precisar de outro, contacte quem organiza o evento.",
     "guest.already_listed": "{name} já está na lista",
     "check_in.closed": "Agora não é possível registar chegadas.",
@@ -670,5 +676,11 @@
     "validation.contract_discount_reason": "Introduza o motivo do desconto.",
     "validation.contract_purchase_order_long": "Encurte o número da nota de encomenda para 100 carateres ou menos.",
     "validation.contract_contact_none": "Introduza pelo menos um contacto de faturação.",
-    "validation.contract_reason_blank": "Introduza o motivo da alteração. Fica no registo de auditoria."
+    "validation.contract_reason_blank": "Introduza o motivo da alteração. Fica no registo de auditoria.",
+    "cue_texts.number_stopped": "Este número bloqueou as mensagens desta organização. Envie START para as voltar a receber.",
+    "cue_texts.codes_today": "Demasiados códigos hoje para esta ligação.",
+    "cue_texts.link_codes_spent": "Demasiados códigos para esta ligação. Peça uma nova à organização.",
+    "cue_texts.no_credits": "Hoje não é possível enviar avisos. Mantenha este ecrã aberto.",
+    "cue_texts.cannot_move": "Os seus avisos não podem passar para este número.",
+    "cue_texts.too_close": "A sua próxima indicação está demasiado perto para um aviso."
 }

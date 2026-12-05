@@ -15,6 +15,7 @@ import {
   type Point,
   type Room,
   bounds,
+  CHAIR_R,
   chairsOf,
   extent,
   filled,
@@ -316,9 +317,9 @@ export function chipBox(x: number, y: number, w: number, h: number): Box {
   return { x0: x - w / 2, y0: y - h / 2, x1: x + w / 2, y1: y + h / 2 };
 }
 
-/** Whether the chip sits wholly on its feature, 2 pt in from the edge, whatever the feature's turn. */
+/** Whether the chip sits wholly inside its feature's 1.2 pt edge, 0.6 pt in from the outline, whatever the feature's turn. */
 function holds(feature: Feature, box: Box, fit: Fit): boolean {
-  const pad = 0.5 / fit.s;
+  const pad = 0.6 / fit.s;
   const points: Point[] = [
     [box.x0, box.y0],
     [box.x1, box.y0],
@@ -406,7 +407,7 @@ function besideFeature(
   ];
 }
 
-/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count. */
+/** On the feature, else slid along it, else beside it away from the tables, else the margin with a line: never over a table's name or count or a wheelchair space (sc-126585), and on a keyed sheet never over a table or chair either (sc-111738, AC bullet 1). */
 export function placeChips(
   plan: Plan,
   fit: Fit,
@@ -420,6 +421,9 @@ export function placeChips(
   const labels = marks.map((box) => grown(box, 2));
   const furniture = furnitureOf(plan, fit);
   const exits = features.filter((one) => one.kind === 'exit').map((one) => featureBox(one, fit));
+  const spaces = spacesOf(plan, fit, CHAIR_R).map(({ x, y, r }) =>
+    grown({ x0: x, y0: y, x1: x, y1: y }, r),
+  );
   const placed: Chip[] = [];
   const middles = features.map((one): [string, Point] => [
     one.id,
@@ -430,6 +434,7 @@ export function placeChips(
       ([other, [x, y]]) => other === id || !crosses(box, grown({ x0: x, y0: y, x1: x, y1: y }, 3)),
     ) &&
     labels.every((one) => !crosses(box, one)) &&
+    spaces.every((one) => !crosses(box, one)) &&
     placed.every(
       (one) =>
         !crosses(box, grown(chipBox(one.x, one.y, one.w, one.h), 2)) &&
@@ -470,8 +475,12 @@ export function placeChips(
     const tiers: { spots: Point[]; strict: boolean; where: Chip['where'] }[] = [
       { spots: on, strict: true, where: 'on' },
       ...rings.map((spots) => ({ spots, strict: true, where: 'beside' as const })),
-      { spots: on, strict: false, where: 'on' },
-      ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+      ...(fit.mid === undefined
+        ? [
+            { spots: on, strict: false, where: 'on' as const },
+            ...rings.map((spots) => ({ spots, strict: false, where: 'beside' as const })),
+          ]
+        : []),
     ];
     let chip: Chip | null = null;
 
@@ -656,15 +665,16 @@ function inBand(
       : one,
   );
   const own = featureBox(feature, fit);
+  const near = gridOf(
+    [...labels, ...chips, ...solids.filter((one) => !crosses(one, own))],
+    (one) => one,
+  );
+  const nearDrawn = gridOf(drawn, boundsOf);
+  const lineClear = (line: Segment) =>
+    near(line, (one) => !cuts(line, one)) &&
+    nearDrawn(line, (one) => !meets(line, one) && !touches(line, one));
   const clearOf = (path: readonly Point[]) =>
-    bends(path) <= 4 &&
-    segmentsOf(path as Point[]).every(
-      (line) =>
-        labels.every((one) => !cuts(line, one)) &&
-        chips.every((one) => !cuts(line, one)) &&
-        drawn.every((one) => !meets(line, one) && !touches(line, one)) &&
-        solids.every((one) => crosses(one, own) || !cuts(line, one)),
-    );
+    bends(path) <= 4 && segmentsOf(path as Point[]).every(lineClear);
   const left = PRINTABLE + w / 2;
   const right = rightOf(fit) - w / 2;
   const foot = fit.h - PLAN_FOOT + 12;
@@ -677,7 +687,17 @@ function inBand(
     if (above)
       for (let y = walls.y0 - BAND_GAP - h / 2; y - h / 2 >= TOP; y -= BAND_STEP) ys.push(y);
     else for (let y = walls.y1 + BAND_GAP + h / 2; y + h / 2 <= foot; y += BAND_STEP) ys.push(y);
+    if (ys.length === 0) continue;
     const dots = dotsOn(feature, fit);
+    const band = {
+      x0: left - w / 2,
+      y0: Math.min(...ys) - h / 2,
+      x1: right + w / 2,
+      y1: Math.max(...ys) + h / 2,
+    };
+    const nearChips = chips.filter((one) => crosses(band, grown(one, 1)));
+    const nearLabels = labels.filter((one) => crosses(band, one));
+    const inTheBand = drawn.filter((one) => cuts(one, grown(band, 2)));
 
     for (const y of ys) {
       const edge = above ? y + h / 2 : y - h / 2;
@@ -689,9 +709,9 @@ function inBand(
           const box = chipBox(x, y, w, h);
 
           if (
-            chips.some((one) => crosses(box, grown(one, 1))) ||
-            labels.some((one) => crosses(box, one)) ||
-            drawn.some((one) => cuts(one, grown(box, 2)))
+            nearChips.some((one) => crosses(box, grown(one, 1))) ||
+            nearLabels.some((one) => crosses(box, one)) ||
+            inTheBand.some((one) => cuts(one, grown(box, 2)))
           )
             continue;
           const paths: Point[][] =
@@ -722,6 +742,44 @@ function inBand(
   return null;
 }
 
+const CELL = 24;
+
+function boundsOf([[ax, ay], [bx, by]]: Segment): Box {
+  return { x0: Math.min(ax, bx), y0: Math.min(ay, by), x1: Math.max(ax, bx), y1: Math.max(ay, by) };
+}
+
+/** Items bucketed by cell, so a segment is tested only against those near it; `cuts`, `meets` and `touches` all miss anything more than 1 pt from the segment's bounds. */
+function gridOf<T>(
+  items: readonly T[],
+  boxOf: (item: T) => Box,
+): (line: Segment, clear: (item: T) => boolean) => boolean {
+  const cells = new Map<number, T[]>();
+  const cell = (cx: number, cy: number) => (cx + 32768) * 65536 + cy + 32768;
+  const lo = (v: number) => Math.floor((v - 1) / CELL);
+  const hi = (v: number) => Math.floor((v + 1) / CELL);
+
+  for (const item of items) {
+    const box = boxOf(item);
+
+    for (let cx = lo(box.x0); cx <= hi(box.x1); cx += 1)
+      for (let cy = lo(box.y0); cy <= hi(box.y1); cy += 1) {
+        const list = cells.get(cell(cx, cy));
+
+        if (list == null) cells.set(cell(cx, cy), [item]);
+        else list.push(item);
+      }
+  }
+  return ([[ax, ay], [bx, by]], clear) => {
+    for (let cx = lo(Math.min(ax, bx)); cx <= hi(Math.max(ax, bx)); cx += 1)
+      for (let cy = lo(Math.min(ay, by)); cy <= hi(Math.max(ay, by)); cy += 1) {
+        const list = cells.get(cell(cx, cy));
+
+        if (list != null && !list.every(clear)) return false;
+      }
+    return true;
+  };
+}
+
 function reach(): number[] {
   const out = [0];
 
@@ -740,7 +798,7 @@ function touches([a, b]: Segment, [c, d]: Segment): boolean {
   return crosses(box(a, b), box(c, d)) && (a[0] === b[0]) === (c[0] === d[0]);
 }
 
-function overrun(chips: readonly Chip[], fit: Fit): number {
+export function overrun(chips: readonly Chip[], fit: Fit): number {
   return Math.max(
     0,
     ...chips.map((one) =>
@@ -791,7 +849,12 @@ export function printLayout(
     if (fit.mid !== undefined) {
       const next = besideKey(fit, chips, room.w);
 
-      if (next == null) break;
+      if (next == null) {
+        const banded = stuck ? intoBands(plan, fit, marks) : null;
+
+        if (banded != null) ({ fit, chips } = banded);
+        break;
+      }
       if (next.s < fit.s) {
         const banded = intoBands(plan, fit, marks);
 
@@ -936,6 +999,41 @@ export function cornerPillar(plan?: Plan): Plan {
 /** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
 export function hemmedPillar(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
+}
+
+/** A 30 cm pillar just left of Table 7, whose chair 9 there is a wheelchair space: the name's first spot beside the pillar would cover it, so the name takes the next (sc-126585). */
+export function spacePillar(plan?: Plan, taken = false): Plan {
+  const spaced = withSpace(
+    changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
+    't7',
+    8,
+  );
+
+  return taken ? seatedIn(spaced, 't7', 8) : spaced;
+}
+
+/** The same pillar with no wheelchair space beside it: its name keeps the spot sc-110753 gives it. */
+export function plainPillar(plan?: Plan): Plan {
+  return changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 });
+}
+
+/** A 30 cm pillar below Table 6, whose chair 4 is a wheelchair space: every spot within 44 pt covers it or a name, so the name goes to the margin. */
+export function boxedPillar(plan?: Plan): Plan {
+  return withSpace(changed(printedRoom(plan), 'f6', { x: 525, y: 1155, w: 30, l: 30 }), 't6', 3);
+}
+
+function seatedIn(plan: Plan, table: string, chair: number): Plan {
+  return {
+    ...plan,
+    items: plan.items.map((item) =>
+      item.id === table
+        ? {
+            ...item,
+            chairs: item.chairs.map((one, i) => (i === chair ? { ...one, state: 'taken' } : one)),
+          }
+        : item,
+    ),
+  };
 }
 
 function round(id: string, name: string, x: number, y: number, taken: number): Item {

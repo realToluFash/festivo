@@ -661,6 +661,9 @@ export function Strip({ freshness }: { freshness: Freshness }) {
   return (
     <View style={styles.strip} testID="floor.strip">
       {freshness.state === 'connected' && <View style={styles.live} {...hidden} />}
+      {freshness.state === 'noConnection' && (
+        <Glyph name="wifiOff" size={16} ink={tokens.colorInk} />
+      )}
       <Text
         size={14}
         weight={freshness.state === 'connected' ? 'medium' : 'semibold'}
@@ -967,11 +970,27 @@ export function UndoLine({
   if (undo == null) {
     return (
       <View
-        style={[styles.undo, roomHeld]}
+        style={[styles.undo, styles.undoHeld, roomHeld]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
         testID="floor.undo.slot"
-      />
+      >
+        <View style={styles.grow}>
+          <Text size={15} weight="semibold" accessible={false}>
+            {' '}
+          </Text>
+          <Text size={13} weight="medium" accessible={false}>
+            {' '}
+          </Text>
+        </View>
+        <View style={[styles.undoButton, phone && styles.phoneHit]}>
+          <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
+          <Text size={15} weight="semibold" accessible={false}>
+            {t('service.floor.undo')}
+          </Text>
+        </View>
+      </View>
     );
   }
 
@@ -1610,6 +1629,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
   },
   undoShown: { backgroundColor: tokens.colorInset },
+  undoHeld: { opacity: 0 },
   undoButton: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',

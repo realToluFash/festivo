@@ -1273,6 +1273,15 @@ export function GuestsArea({
               </button>
             )}
             {manages && card != null && card.step !== 'add' && (
+              <Link
+                className="gs-pill is-secondary"
+                data-focus="import"
+                to={`/app/events/${encodeURIComponent(event.id)}/guests/import`}
+              >
+                {t('guestImport.import')}
+              </Link>
+            )}
+            {manages && card != null && card.step !== 'add' && (
               <button type="button" className="ev-new" data-focus="add" onClick={startAdd}>
                 <Glyph name="plus" size={18} weight={2.4} />
                 {t('guestList.addGuest')}

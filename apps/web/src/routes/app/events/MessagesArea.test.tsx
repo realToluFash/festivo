@@ -2210,6 +2210,15 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (30008)',
     ],
     ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['tried with no answer', 'bounced', null, null, 'SMS · Failed · No reason given'],
+    ['never handed over', 'not_sent', 'failed', null, 'SMS · Failed · No reason given'],
+    [
+      'refused on hand-over',
+      'not_sent',
+      'provider_blocked',
+      '21610',
+      'SMS · Failed · No reason given (21610)',
+    ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
     ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
@@ -2829,6 +2838,93 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(
       within(screen.getByRole('region', { name: 'Reached · 1' })).getByText('Kemi Bello'),
     ).toBeTruthy();
+  });
+
+  it('names both channels and lists each guest once with a line per channel (sc-112821)', async () => {
+    const both = { ...DAY, channels: ['email', 'sms'] };
+    const line = (
+      guestId: string,
+      name: string,
+      channel: 'email' | 'sms',
+      state: string,
+      reason: string | null = null,
+      more: Record<string, unknown> = {},
+    ) => ({ ...delivery(guestId, name, state, reason), channel, ...more });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...both, reached: 3, deliveries: 7 }] }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        json({
+          send: {
+            ...both,
+            reached: 3,
+            deliveries: [
+              line('g_ana', 'Ana Pereira', 'sms', 'queued', null, { held: 'credits' }),
+              line('g_bruno', 'Bruno Alves', 'email', 'delivered'),
+              line('g_bruno', 'Bruno Alves', 'sms', 'not_sent', 'opted_out'),
+              line('g_hana', 'Hana Sato', 'email', 'delivered'),
+              line('g_hana', 'Hana Sato', 'sms', 'queued', null, { waitsForMorning: true }),
+              line('g_ines', 'Inês Duarte', 'sms', 'not_sent', 'opted_out'),
+              line('g_ines', 'Inês Duarte', 'email', 'delivered'),
+              line('g_mei', 'Mei Lin Chen', 'sms', 'not_sent', 'too_late'),
+              line('g_rafael', 'Rafael Costa', 'sms', 'bounced', null, { code: '30003' }),
+              line('g_vale', 'Valentina Restrepo', 'sms', 'queued', null, {
+                waitsForMorning: true,
+              }),
+            ],
+          },
+        }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /^Automatic · Reminders to answer, Email and SMS · Reached 3 of 7, /,
+      }),
+    );
+
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Automatic · Reminders to answer',
+    });
+    expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
+      'In progress · 1',
+      'Held · 1',
+      'Failed · 1',
+      'Not sent · 1',
+      'Reached · 3',
+    ]);
+    const reached = within(screen.getByRole('region', { name: 'Reached · 3' }));
+    const linesOf = (scope: typeof reached, name: string) =>
+      [
+        ...(scope.getByText(name).closest('li')?.querySelectorAll('.mg-person-lines > li') ?? []),
+      ].map((one) => one.textContent);
+    expect(linesOf(reached, 'Bruno Alves')).toEqual([
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+      'SMS · Not sent · Stopped texts',
+    ]);
+    expect(linesOf(reached, 'Hana Sato')).toEqual([
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+      'SMS · Waiting until 09:00, their time',
+    ]);
+    expect(linesOf(reached, 'Inês Duarte')).toEqual([
+      'SMS · Not sent · Stopped texts',
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+    ]);
+    expect(lineIn('In progress · 1', 'SMS')).toBe('SMS · Waiting until 09:00, their time');
+    expect(lineIn('Held · 1', 'SMS · Held: waiting for credits')).toBe(
+      'SMS · Held: waiting for credits',
+    );
+    const clockOn = (group: string, bold: string) =>
+      within(screen.getByRole('region', { name: group }))
+        .getByText(bold)
+        .closest('li')
+        ?.querySelector('.mg-mark.is-held svg');
+    expect(clockOn('In progress · 1', 'SMS')).not.toBeNull();
+    expect(clockOn('Held · 1', 'SMS · Held: waiting for credits')).not.toBeNull();
+    expect(lineIn('Failed · 1', 'SMS · Failed')).toMatch(/^SMS · Failed · /);
+    expect(lineIn('Not sent · 1', 'SMS · Not sent: too late')).toBe('SMS · Not sent: too late');
   });
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {

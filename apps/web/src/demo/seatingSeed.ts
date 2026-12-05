@@ -82,6 +82,7 @@ import {
 } from './roomFeatures.ts';
 import { CHIP_NAMES } from './featureChip.ts';
 import {
+  boxedPillar,
   cornerPillar,
   crowded,
   densePlan,
@@ -89,6 +90,7 @@ import {
   hemmedPillar,
   longNames,
   printedRoom,
+  spacePillar,
   turnedOval,
   widePlan,
   withSpaces,
@@ -102,6 +104,7 @@ import {
   renamedHall,
   smallHall,
   denseHall,
+  namedGrid,
   LONG_ROOM,
   SMALL_ROOM,
   addedTables,
@@ -1552,6 +1555,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
     case 'paperFeaturesEdge':
       return { ...ui, plan: edgePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpacePillar':
+      return { ...ui, plan: spacePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpaceTaken':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floor' };
+    case 'paperFeaturesSpaceLetter':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floorLetter' };
+    case 'paperFeaturesSpaceBoxed':
+      return { ...ui, plan: boxedPillar(plan), paper: 'floor' };
     case 'paperFeaturesCorner':
       return { ...ui, plan: cornerPillar(plan), paper: 'floor' };
     case 'paperFeaturesDense':
@@ -1585,6 +1596,19 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         plan: denseHall(),
         print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
+    case 'crowdedNamesRefused':
+      return {
+        ...ui,
+        plan: namedGrid(),
+        print: {
+          ...ui.print,
+          open: true,
+          paper: 'Letter',
+          usual: 'Letter',
+          tooDense: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
       };
     case 'partsA4':
       return { ...ui, plan: denseHall(), paper: 'parts' };

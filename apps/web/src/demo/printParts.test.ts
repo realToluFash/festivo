@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { LEAST_PT, sheetLayout } from './printKey.ts';
+import { LEAST_PT, refused, sheetLayout } from './printKey.ts';
 import { LONG_ROOM, SMALL_ROOM, addedTables, denseHall, gridHall } from './printKeyPlans.ts';
 import { type Parts, partsLayout, pixelsOf, pngNames } from './printParts.ts';
 
@@ -35,7 +35,7 @@ describe('a floor plan on several pages (sc-124567)', () => {
 
       it('is a plan the one-page keyed sheet refuses, the only way into parts', () => {
         expect(one.key).not.toBeNull();
-        expect(one.key!.fits && one.refs!.every((ref) => ref.fits)).toBe(false);
+        expect(refused(one)).toBe(true);
       });
 
       it(`takes the ${grid.join(' × ')} grid, the room's longer side taking the larger count`, () => {

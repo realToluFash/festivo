@@ -142,6 +142,12 @@
     "validation.guest_companions_too_many": "10 companions is the most one guest can bring.",
     "validation.guests_from_contacts_none": "Pick at least one person to add.",
     "validation.guests_from_contacts_too_many": "Only 250 can be added at a time. Add these, then pick the rest.",
+    "validation.guest_import_none": "There are no rows to import.",
+    "validation.guest_import_too_many": "5,000 rows is the most one import can hold.",
+    "validation.guest_import_row_twice": "Each row of the file can be sent once.",
+    "validation.guest_import_companions": "Companions is a number from 0 to 10.",
+    "validation.guest_import_update_gone": "This guest is no longer on the list.",
+    "validation.guest_import_listed": "This guest was added to the list after the check.",
     "validation.guest_places_full": "Every place your hosts saved is named. Ask them if you need another.",
     "guest.already_listed": "{name} is already on the list",
     "check_in.closed": "Arrivals can’t be recorded now.",
@@ -670,5 +676,11 @@
     "validation.contract_discount_reason": "Enter the reason for the discount.",
     "validation.contract_purchase_order_long": "Shorten the purchase order number to 100 characters or fewer.",
     "validation.contract_contact_none": "Enter at least one billing contact.",
-    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log."
+    "validation.contract_reason_blank": "Enter the reason for this change. It goes in the audit log.",
+    "cue_texts.number_stopped": "This number stopped texts from this organiser. Text START to get them again.",
+    "cue_texts.codes_today": "Too many codes for this link today.",
+    "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
+    "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
+    "cue_texts.cannot_move": "Your texts cannot move to this number.",
+    "cue_texts.too_close": "Your next cue is too close for a text."
 }

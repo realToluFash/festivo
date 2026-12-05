@@ -26,8 +26,10 @@ import {
   toWords,
 } from './guestMessages.ts';
 
-const t = ((key: string, values?: Record<string, unknown>) =>
-  values == null ? key : `${key} ${Object.values(values).join(' ')}`) as unknown as TFunction;
+const t = ((key: string, values: Record<string, unknown> = {}) =>
+  [key, ...Object.values(values).filter((value) => value != null)].join(
+    ' ',
+  )) as unknown as TFunction;
 
 const refusal = (status: number, violations: { propertyPath: string; code?: string }[] = []) =>
   new ApiError({
