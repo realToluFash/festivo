@@ -36,7 +36,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { ReadOut } from './ReadOut.tsx';
 import { type MarkKind, ShapeMark } from './StatusMark.tsx';
-import { actionBox, labelBox } from './textActionBox.ts';
+import { actionBox, cellBoxes, consequenceCell, labelBox } from './textActionBox.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -620,8 +620,13 @@ export function TextAction({
       {busy && <TurningMark side={14} />}
     </Pressable>
   );
-  const line = (words: string) => (
-    <Text size={14} weight="medium" style={[styles.secondary, styles.consequence]}>
+  const line = (words: string, seen = true) => (
+    <Text
+      size={14}
+      weight="medium"
+      style={[styles.secondary, styles.consequence]}
+      accessible={seen ? undefined : false}
+    >
       {words}
     </Text>
   );
@@ -636,26 +641,28 @@ export function TextAction({
       action
     );
 
+  const [under, over] = consequenceCell(consequence, checking);
+
   return (
     <View>
       {action}
-      {busy ? (
-        <View style={styles.sharedCell}>
+      {over == null ? (
+        line(under.words)
+      ) : (
+        <View style={cellBoxes.shared}>
           <View
-            style={styles.cellLayer}
+            style={cellBoxes.layer}
             accessibilityElementsHidden
             importantForAccessibility="no-hide-descendants"
           >
-            <View style={styles.hidden}>{line(consequence)}</View>
+            <View style={cellBoxes.unseen}>{line(under.words, under.seen)}</View>
           </View>
-          <View style={[styles.cellLayer, styles.cellOver]}>
-            <ReadOut words={checking} testID={testID == null ? undefined : `${testID}.checking`}>
-              {line(checking)}
+          <View style={[cellBoxes.layer, cellBoxes.over]}>
+            <ReadOut words={over.words} testID={testID == null ? undefined : `${testID}.checking`}>
+              {line(over.words)}
             </ReadOut>
           </View>
         </View>
-      ) : (
-        line(consequence)
       )}
     </View>
   );
@@ -718,11 +725,6 @@ const styles = StyleSheet.create({
   title: { ...TITLE_BESIDE_TAG, lineHeight: 16 * 1.3 },
   address: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' },
   consequence: { lineHeight: 14 * 1.45 },
-  // The consequence line, unseen, holds the row's height while the checking line lies over it (sc-120407).
-  sharedCell: { flexDirection: 'row', alignItems: 'flex-start' },
-  cellLayer: { width: '100%', flexShrink: 0 },
-  cellOver: { marginLeft: '-100%' },
-  hidden: { opacity: 0 },
   count: { fontVariant: ['tabular-nums'] },
   hairline: { height: 1, backgroundColor: tokens.colorBorder },
   figures: { fontVariant: ['tabular-nums'] },

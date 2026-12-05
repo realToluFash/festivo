@@ -729,6 +729,22 @@ describe('a way back in Two-factor authentication is off while its request runs 
   });
 });
 
+describe('a text action keeps its consequence line while it checks (sc-120407)', () => {
+  it('lays the checking line over the consequence, unseen and unread', () => {
+    const text = readFileSync(join('src', 'components', 'SummaryRows.tsx'), 'utf8');
+    const start = text.indexOf('export function TextAction(');
+    const body = text.slice(start, text.indexOf('\n}\n', start));
+
+    expect(body).toContain('consequenceCell(consequence, checking)');
+    expect(body).toContain('<View style={cellBoxes.shared}>');
+    expect(body).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s*>\s*<View style=\{cellBoxes\.unseen\}>\{line\(under\.words, under\.seen\)\}<\/View>/u,
+    );
+    expect(body).toContain('<View style={[cellBoxes.layer, cellBoxes.over]}>');
+    expect(body).toContain('{line(over.words)}');
+  });
+});
+
 describe('the ten recovery codes show in their own screen (sc-23282)', () => {
   it('with the codes and Finish inside it', () => {
     const text = readFileSync(join('src', 'components', 'SecurityTwoFactor.tsx'), 'utf8');
