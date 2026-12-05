@@ -28,16 +28,5 @@ appId: host.exp.Exponent
     timeout: 6000
     optional: true
 - takeScreenshot: product-keyboard
-- runFlow:
-    when:
-      visible:
-        id: 'event.edit.venue.credit'
-    commands:
-      - scrollUntilVisible:
-          element:
-            id: 'event.edit.venue.credit'
-          direction: DOWN
-          centerElement: true
-      - assertVisible:
-          id: 'event.edit.venue.credit'
-      - takeScreenshot: product-credit
+- assertNotVisible:
+    id: 'event.edit.venue.credit'
