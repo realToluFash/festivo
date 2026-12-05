@@ -25,6 +25,8 @@ appId: host.exp.Exponent
     start: 50%, 70%
     end: 50%, 35%
 - waitForAnimationToEnd
+- assertVisible:
+    text: '${LAST_LINE}'
 - takeScreenshot: ${STATE}-${LAYOUT}-product-lines
 - openLink: ${METRO_URL}/--/demo/guests?state=${STATE}
 - waitForAnimationToEnd:
@@ -34,4 +36,6 @@ appId: host.exp.Exponent
     start: 50%, 70%
     end: 50%, 35%
 - waitForAnimationToEnd
+- assertVisible:
+    text: '${LAST_LINE}'
 - takeScreenshot: ${STATE}-${LAYOUT}-demo-lines
