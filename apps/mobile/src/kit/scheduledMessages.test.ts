@@ -1,6 +1,6 @@
 import { ApiError } from '@soirely/api-client';
 import { createInstance } from 'i18next';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
@@ -15,6 +15,7 @@ import {
   secondsLeft,
   unsent,
   wallIn,
+  zoneShortName,
 } from './scheduledMessages.ts';
 
 const refused = (status: number, problem: Record<string, unknown>) =>
@@ -207,5 +208,56 @@ describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
     expect(cityTime(t, 'Maurícia', 'Indian/Mauritius', 'pt')).toBe('hora da Maurícia');
     expect(cityTime(t, 'Faroé', 'Atlantic/Faroe', 'pt')).toBe('hora das Faroé');
     expect(cityTime(t, 'Amesterdão', 'Europe/Amsterdam', 'pt')).toBe('hora de Amesterdão');
+  });
+});
+
+describe("Later's bracket, the event zone's own offset (sc-127392)", () => {
+  const december = '2026-12-15T12:00:00Z';
+  const webs = (moment: string, timeZone: string, language: string) =>
+    new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' })
+      .formatToParts(new Date(moment))
+      .find((part) => part.type === 'timeZoneName')?.value;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('gives Cairo, the Azores and Lagos their own offsets, in French as UTC', () => {
+    expect(zoneShortName(december, 'Africa/Cairo', 'en')).toBe('GMT+2');
+    expect(zoneShortName(december, 'Atlantic/Azores', 'en')).toBe('GMT-1');
+    expect(zoneShortName(december, 'Africa/Lagos', 'en')).toBe('GMT+1');
+    expect(zoneShortName(december, 'Africa/Cairo', 'pt')).toBe('GMT+2');
+    expect(zoneShortName(december, 'Atlantic/Azores', 'pt')).toBe('GMT-1');
+    expect(zoneShortName(december, 'Africa/Cairo', 'fr')).toBe('UTC+2');
+    expect(zoneShortName(december, 'Europe/London', 'en')).toBe('GMT');
+  });
+
+  it('writes word for word what the web brackets, for every zone in every language, winter and summer', () => {
+    for (const language of ['en', 'es', 'fr', 'pt']) {
+      for (const moment of [december, '2026-07-15T12:00:00Z']) {
+        for (const timeZone of Intl.supportedValuesOf('timeZone')) {
+          expect([timeZone, zoneShortName(moment, timeZone, language)]).toEqual([
+            timeZone,
+            webs(moment, timeZone, language),
+          ]);
+        }
+      }
+    }
+  });
+
+  it('drops the bracket rather than write GMT for a zone that is not at UTC+0', () => {
+    const Real = Intl.DateTimeFormat;
+    vi.stubGlobal('Intl', {
+      ...Intl,
+      DateTimeFormat: function (language: string, options: Intl.DateTimeFormatOptions) {
+        const real = new Real(language, {
+          ...options,
+          timeZone: options.timeZoneName == null ? options.timeZone : 'UTC',
+        });
+        return real;
+      },
+    });
+
+    expect(zoneShortName(december, 'Africa/Cairo', 'en')).toBeNull();
   });
 });

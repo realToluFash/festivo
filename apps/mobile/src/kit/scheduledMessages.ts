@@ -127,6 +127,32 @@ export function wallIn(moment: string, timeZone: string): { date: string; time: 
   };
 }
 
+/** The minutes a zone is ahead of UTC at a moment, from the date and time the moment reads there. */
+function offsetMinutes(moment: string, timeZone: string): number {
+  const { date, time } = wallIn(moment, timeZone);
+
+  return Math.round((Date.parse(`${date}T${time}:00Z`) - Date.parse(moment)) / 60_000 / 15) * 15;
+}
+
+/** "GMT+2", "UTC+2" in French: from the whole date, as the engine's zone part read "GMT" for every zone (sc-127392). */
+export function zoneShortName(moment: string, timeZone: string, language: string): string | null {
+  const at = new Date(moment);
+  const bare = new Intl.DateTimeFormat(language, { timeZone }).format(at);
+  const named = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' }).format(at);
+  if (!named.startsWith(bare)) return null;
+  const name = named
+    .slice(bare.length)
+    .replace(/^[\s,]+/u, '')
+    .trim();
+  if (name === '') return null;
+  const gmt = /^(?:GMT|UTC)(?:([+\-\u2212])(\d{1,2})(?::(\d{2}))?)?$/u.exec(name);
+  if (gmt == null) return name;
+  const [, sign, hours = '0', minutes = '0'] = gmt;
+  const offset = (sign === '+' ? 1 : -1) * (Number(hours) * 60 + Number(minutes));
+
+  return offset === offsetMinutes(moment, timeZone) ? name : null;
+}
+
 /** "heure d’Amsterdam": the event's city, as `useZoneCity` names it, in the words round it (sc-120018). */
 export function cityTime(t: TFunction, city: string, timeZone: string, locale: string): string {
   return t('eventMessages.cityTime', cityWords(city, locale, timeZone));
