@@ -23,6 +23,7 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  deliveredReport,
   talkbackSaid,
   talkbackSteps,
   TALKBACK_HOLD_MS,
@@ -5384,5 +5385,21 @@ describe('serviceStatement', () => {
     expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
     expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
     expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
+  });
+});
+
+describe('deliveredReport', () => {
+  it('is the shape the webhook controller reads: object, entry, changes, statuses (sc-99215)', () => {
+    expect(JSON.parse(deliveredReport('wamid.x.1'))).toEqual({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          id: 'development',
+          changes: [
+            { field: 'messages', value: { statuses: [{ id: 'wamid.x.1', status: 'delivered' }] } },
+          ],
+        },
+      ],
+    });
   });
 });
