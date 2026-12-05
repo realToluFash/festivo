@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -1021,7 +1021,12 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
   },
   undoShown: { backgroundColor: tokens.colorInset },
-  sheet: { gap: tokens.spaceLg, paddingBottom: tokens.spaceLg },
+  sheet: {
+    gap: tokens.spaceLg,
+    paddingTop: 27 - SHEET_GRABBER_STRIP,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+  },
   reasons: { gap: tokens.spaceSm },
   reason: {
     flexDirection: 'row',
