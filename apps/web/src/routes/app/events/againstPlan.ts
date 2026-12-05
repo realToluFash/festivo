@@ -36,7 +36,6 @@ export interface CategoryRow {
   name: string;
   planned: string;
   notPriced: number;
-  /** None of its costs is priced: Planned reads Not priced, never 0, with the count under it. */
   unpriced: boolean;
   facts: readonly Fact[];
   vendorId: string | null;
