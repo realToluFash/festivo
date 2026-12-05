@@ -8832,8 +8832,10 @@
       "droppedLine": "Not created. The file is never changed.",
       "open_one": "{{count, number}} row still to decide",
       "open_other": "{{count, number}} rows still to decide",
-      "openLine": "Decide them first, or keep them for later.",
-      "openLineNone": "Decide them first.",
+      "openLine_one": "Decide it first, or keep it for later.",
+      "openLine_other": "Decide them first, or keep them for later.",
+      "openLineNone_one": "Decide it first.",
+      "openLineNone_other": "Decide them first.",
       "openLineDone": "Every row is decided."
     },
     "nobodyInvited": "Nobody is invited by importing. New guests are “No reply · not yet invited”, and nothing is sent until you send their invitations.",

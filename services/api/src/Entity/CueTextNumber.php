@@ -123,9 +123,9 @@ class CueTextNumber implements TextableContact
         $this->codesByText = true;
     }
 
-    /** "+44 •••• 1234": the country's code and the last four digits. */
+    /** "+44 •••• 1234": the country's code and the last four digits, joined by no-break spaces so it never wraps. */
     public function masked(): string
     {
-        return '+' . PhoneNumberUtil::getInstance()->getCountryCodeForRegion($this->countryCode) . ' •••• ' . Str\slice($this->number, Str\length($this->number) - 4);
+        return '+' . PhoneNumberUtil::getInstance()->getCountryCodeForRegion($this->countryCode) . "\u{00A0}••••\u{00A0}" . Str\slice($this->number, Str\length($this->number) - 4);
     }
 }

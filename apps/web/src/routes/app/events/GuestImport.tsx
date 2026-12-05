@@ -1219,8 +1219,8 @@ function CreateStep({
         plan.open === 0
           ? t('guestImport.summary.openLineDone')
           : plan.created === 0
-            ? t('guestImport.summary.openLineNone')
-            : t('guestImport.summary.openLine'),
+            ? t('guestImport.summary.openLineNone', { count: plan.open })
+            : t('guestImport.summary.openLine', { count: plan.open }),
       rows: shownProblems(problems, decisions, 'open'),
       filter: 'open' as const,
     },

@@ -66,7 +66,7 @@ export function GuestSeat({
         trail={
           manages ? (
             <TextAction
-              label={t(row == null ? 'seating.seatBlock' : 'seating.change')}
+              label={t(row == null ? 'seating.seatGuest' : 'seating.change')}
               onPress={() =>
                 onSeating(
                   seat == null

@@ -78,9 +78,11 @@
   display: flex;
   flex-direction: column;
   gap: var(--spaceLg);
+  container: tm-form / inline-size;
 }
 
-.tm-card label {
+.tm-card label,
+.tm-card .tm-form label {
   font: 700 20px/1.3 var(--fontFamily);
 }
 
@@ -104,6 +106,17 @@
 .tm-number {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+@container tm-form (width < 18rem) {
+  .tm-number-row {
+    flex-direction: column;
+  }
+
+  .tm-country {
+    flex: none;
+    width: 100%;
+  }
 }
 
 .tm-card input[autocomplete='one-time-code'] {

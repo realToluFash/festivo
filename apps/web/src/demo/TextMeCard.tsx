@@ -1,10 +1,10 @@
 import { callingCode } from '@soirely/domain';
-import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef } from 'react';
+import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
-import { CodeField, Resend, fieldClass, useBusy } from './parts.tsx';
+import { AfterResendWait, CodeField, Resend, fieldClass, useBusy } from './parts.tsx';
 import { COUNTRIES, SAMPLE, codeDigits } from './rules.ts';
 import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
@@ -499,6 +499,7 @@ function CodeStep({
   });
   const { code, line, dead } = check;
   const [busy, after] = useBusy();
+  const [sentAt] = useState(() => Date.now());
 
   function verify(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -569,13 +570,15 @@ function CodeStep({
       )}
       {dead != null ? (
         <div className="tm-acts">
-          <button
-            className="button button-primary tm-button tm-primary"
-            type="button"
-            onClick={onResend}
-          >
-            {W.sendNew}
-          </button>
+          <AfterResendWait sentAt={dead === 'exhausted' ? sentAt : null}>
+            <button
+              className="button button-primary tm-button tm-primary"
+              type="button"
+              onClick={onResend}
+            >
+              {W.sendNew}
+            </button>
+          </AfterResendWait>
         </div>
       ) : (
         <Resend onResend={onResend} />
