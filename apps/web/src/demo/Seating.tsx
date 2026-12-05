@@ -149,7 +149,8 @@ function SeatingAt({ id, raw }: { id: string | undefined; raw: string | null }) 
   });
 
   if (event == null) return <Navigate to="/demo/events" replace />;
-  if (first.paper != null) return <PaperPage paper={first.paper} plan={first.plan} />;
+  if (first.paper != null)
+    return <PaperPage paper={first.paper} plan={first.plan} tray={first.tray} />;
   if (state === 'crumbWidths')
     return (
       <CrumbFrames id={event.id} title={SW.widthsTitle} line={SW.widthsLine} frames={WIDTHS} />

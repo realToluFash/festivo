@@ -2290,7 +2290,7 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
 
     expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
     expect(within(print).getByText('US Letter is the usual size where you are.')).toBeDefined();
-    expect(within(print).getByText('AC, not yet built · sc-5031')).toBeDefined();
+    expect(within(print).getByRole('button', { name: 'Who sits where, PDF' })).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
     expect(
