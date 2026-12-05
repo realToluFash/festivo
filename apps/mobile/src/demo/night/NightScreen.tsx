@@ -381,11 +381,11 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
 }
 
 /** The run event as Schedule shows it while it is happening, the frame the product's night sits in (sc-3898). */
-const RUN_NOW = clockOf('now');
-const RUN_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, RUN_NOW);
+export const RUN_NOW = clockOf('now');
+export const RUN_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, RUN_NOW);
 
 /** Schedule is the page the night was pushed from, so it goes back to it; any other area opens over it, as the product's goToArea. */
-function toArea(area: AreaKey) {
+export function toArea(area: AreaKey) {
   if (area === 'schedule') goBack();
   else
     router.push(
