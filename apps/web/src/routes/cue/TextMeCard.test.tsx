@@ -123,6 +123,12 @@ describe('Text me before each cue (sc-14611)', () => {
     expect(card({ ...OFF, cues: [], running: true }).container.textContent).toBe('');
   });
 
+  it('draws nothing while the owner’s last cue runs, with texts on too', () => {
+    const on = { number: '+234 •••• 4567', channel: 'whatsapp' as const };
+
+    expect(card({ ...OFF, cues: [], running: true, on }).container.textContent).toBe('');
+  });
+
   it('refuses a blank number before anything is sent', () => {
     const asked = answering({});
     card(OFF);
