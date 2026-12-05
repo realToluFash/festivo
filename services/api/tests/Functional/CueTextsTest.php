@@ -91,7 +91,7 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame([self::NIGERIAN], Vec\map(self::service(RecordingWhatsAppSender::class)->sent, static fn (array $sent): string => $sent['to']));
         $texts = $this->texts($token);
         self::assertNull($texts['on']);
-        self::assertSame(['+234 •••• 4567', false, 'whatsapp'], [$texts['code']['number'], $texts['code']['changing'], $texts['code']['channel']]);
+        self::assertSame(["+234\u{00A0}••••\u{00A0}4567", false, 'whatsapp'], [$texts['code']['number'], $texts['code']['changing'], $texts['code']['channel']]);
         self::assertStringNotContainsString('8031234567', $this->raw());
 
         $this->runAt('2027-03-06T12:50:00Z');
@@ -107,7 +107,7 @@ final class CueTextsTest extends ApiTestCase
         $this->turnOn($token, self::NIGERIAN, 'NG');
 
         $texts = $this->texts($token);
-        self::assertSame(['number' => '+234 •••• 4567', 'channel' => 'whatsapp'], $texts['on']);
+        self::assertSame(['number' => "+234\u{00A0}••••\u{00A0}4567", 'channel' => 'whatsapp'], $texts['on']);
         self::assertNull($texts['code']);
         self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
         self::assertSame(4, $this->holds('whatsapp'), 'the code and one text for each of three cues');
@@ -395,12 +395,12 @@ final class CueTextsTest extends ApiTestCase
         $this->sendCode($token, '0803 765 4321', 'NG');
 
         $texts = $this->texts($token);
-        self::assertSame('+234 •••• 4567', $texts['on']['number'] ?? null);
-        self::assertSame(['+234 •••• 4321', true], [$texts['code']['number'], $texts['code']['changing']]);
+        self::assertSame("+234\u{00A0}••••\u{00A0}4567", $texts['on']['number'] ?? null);
+        self::assertSame(["+234\u{00A0}••••\u{00A0}4321", true], [$texts['code']['number'], $texts['code']['changing']]);
 
         $this->post('/api/cue-links/texts/verify', ['token' => $token, 'code' => $this->codeTo('+2348037654321')]);
         self::assertSame(204, $this->statusCode(), $this->raw());
-        self::assertSame('+234 •••• 4321', $this->texts($token)['on']['number'] ?? null);
+        self::assertSame("+234\u{00A0}••••\u{00A0}4321", $this->texts($token)['on']['number'] ?? null);
         self::assertSame(1, $this->numbers());
     }
 
@@ -638,7 +638,7 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(409, $this->statusCode(), $this->raw());
         self::assertSame('cannot_move', $this->reason());
         $texts = $this->texts($token);
-        self::assertSame('+234 •••• 4567', $texts['on']['number'] ?? null);
+        self::assertSame("+234\u{00A0}••••\u{00A0}4567", $texts['on']['number'] ?? null);
         self::assertNull($texts['code']);
         self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
         self::assertSame($held, $this->holds('whatsapp'));
@@ -662,7 +662,7 @@ final class CueTextsTest extends ApiTestCase
         self::assertSame(409, $this->statusCode(), $this->raw());
         self::assertSame('cannot_move', $this->reason());
         $texts = $this->texts($token);
-        self::assertSame('+234 •••• 4567', $texts['on']['number'] ?? null);
+        self::assertSame("+234\u{00A0}••••\u{00A0}4567", $texts['on']['number'] ?? null);
         self::assertNull($texts['code']);
         self::assertSame(['held', 'held', 'held'], Vec\map($texts['cues'], static fn (array $cue): mixed => $cue['text']));
         self::assertSame($held, $this->holds('whatsapp'), 'the texts are set aside again on the number kept');
