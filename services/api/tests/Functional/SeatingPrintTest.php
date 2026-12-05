@@ -1155,11 +1155,17 @@ final class SeatingPrintTest extends ApiTestCase
         [$near] = $this->ringOfTablesRoundAPillar(' ' . Str\repeat('W', 27));
         $this->patch($near, ['wheelchairSpaces' => [2]]);
 
-        foreach (['a4', 'letter'] as $paper) {
-            $html = $this->print('floor-plan', '?paper=' . $paper);
+        foreach ([false, true] as $taken) {
+            if ($taken) {
+                $this->seat($this->guest('Ada Obi'), $near, 2);
+            }
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper);
+                $state = $paper . ($taken ? ', taken' : ', empty');
 
-            self::assertStringContainsString('class="ref', $html, $paper . ': keyed');
-            self::assertFalse($this->pillarChip($html)->crosses($this->spaceOf($html, null, false)), $paper . ': the name covers the wheelchair space');
+                self::assertStringContainsString('class="ref', $html, $state . ': keyed');
+                self::assertFalse($this->pillarChip($html)->crosses($this->spaceOf($html, null, $taken)), $state . ': the name covers the wheelchair space');
+            }
         }
     }
 
