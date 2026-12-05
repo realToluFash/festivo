@@ -406,6 +406,49 @@ describe('Text me before each cue (sc-14611)', () => {
     expect(screen.getByRole('textbox', { name: 'Mobile number' })).toBeDefined();
   });
 
+  it('stops saying the code is on its way once neither channel reached the number', async () => {
+    answering({ '/api/cue-links/texts/code': () => json(null, 204) });
+    const { rerender } = card(OFF);
+    fireEvent.click(screen.getByRole('button', { name: 'Text me' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 4567' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+    await screen.findByText('Your code is on its way.');
+
+    rerender(
+      <TextMeCard
+        token="tok_tunde"
+        texts={{ ...OFF, code: { ...CODE, unreachable: true } }}
+        at={AT}
+        offline={false}
+        onChanged={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('alert').textContent).toContain('We couldn’t reach');
+    expect(screen.getByRole('status').textContent).toBe('');
+  });
+
+  it('still announces the texts staying put when a change from 4c is refused for credits', async () => {
+    answering({ '/api/cue-links/texts/code': () => refused('no_credits') });
+    card({
+      ...OFF,
+      on: { number: '+234 •••• 4567', channel: 'whatsapp' },
+      code: { ...CODE, number: '+234 •••• 0677', changing: true, unreachable: true },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Change it' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Mobile number' }), {
+      target: { value: '0803 123 9999' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send code' }));
+
+    expect(await screen.findByRole('button', { name: 'Keep +234 •••• 4567' })).toBeDefined();
+    expect(screen.getByRole('status').textContent).toBe(
+      'Your texts can’t move to this number. They stay on +234 •••• 4567.',
+    );
+  });
+
   it('shows texts on, naming the cues with no text, and stops them', async () => {
     const asked = answering({ '/api/cue-links/texts/stop': () => json(null, 204) });
     card({
