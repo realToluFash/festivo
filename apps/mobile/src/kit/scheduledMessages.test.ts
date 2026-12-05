@@ -260,4 +260,24 @@ describe("Later's bracket, the event zone's own offset (sc-127392)", () => {
 
     expect(zoneShortName(december, 'Africa/Cairo', 'en')).toBeNull();
   });
+
+  it("names Cairo from the whole date when the engine's zone part reads GMT, as qa3's iPhone did", () => {
+    const Real = Intl.DateTimeFormat;
+    vi.stubGlobal('Intl', {
+      ...Intl,
+      DateTimeFormat: function (language: string, options: Intl.DateTimeFormatOptions) {
+        const real = new Real(language, options);
+        return {
+          format: (at: Date) => real.format(at),
+          formatToParts: (at: Date) =>
+            real
+              .formatToParts(at)
+              .map((part) => (part.type === 'timeZoneName' ? { ...part, value: 'GMT' } : part)),
+        };
+      },
+    });
+
+    expect(zoneShortName(december, 'Africa/Cairo', 'en')).toBe('GMT+2');
+    expect(zoneShortName(december, 'Africa/Cairo', 'fr')).toBe('UTC+2');
+  });
 });
