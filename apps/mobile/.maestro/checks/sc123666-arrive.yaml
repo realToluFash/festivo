@@ -16,4 +16,5 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=later
+- assertVisible: { id: 'eventForm.venueSuggestion.0' }
 - assertVisible: { id: 'eventForm.venueAddress', text: 'Hoxton' }

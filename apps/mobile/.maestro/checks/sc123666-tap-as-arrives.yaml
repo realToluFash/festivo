@@ -1,0 +1,19 @@
+# sc-123666: Hoxton typed, the first suggestion tapped the moment the list shows: the tap picks nothing and Address still reads Hoxton
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible: { element: { id: 'eventForm.venueAddress' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venueAddress' }
+- inputText: 'Hoxton'
+- extendedWaitUntil: { visible: { id: 'eventForm.venueSuggestion.0' }, timeout: 15000 }
+- tapOn: { id: 'eventForm.venueSuggestion.0' }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=tapped
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=settled
+- assertVisible: { id: 'eventForm.venueAddress', text: 'Hoxton' }
