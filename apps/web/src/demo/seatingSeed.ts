@@ -131,7 +131,7 @@ const SIX_PITCH = 190;
 export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
-export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
+export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng' | 'who';
 export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
@@ -145,7 +145,15 @@ export type Paper =
   | 'listsEnd'
   | 'nobody'
   | 'card'
-  | 'cardTop';
+  | 'cardTop'
+  | 'who'
+  | 'whoLetter'
+  | 'whoEnd'
+  | 'whoEndLetter'
+  | 'whoNobody'
+  | 'whoNobodyLetter'
+  | 'whoGuests'
+  | 'whoGuestsLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -278,6 +286,7 @@ const NO_DOCS: Record<Doc, DocState> = {
   cards: 'idle',
   floor: 'idle',
   floorPng: 'idle',
+  who: 'idle',
 };
 
 export function freshUi(): Ui {
@@ -1527,6 +1536,13 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         print: { ...ui.print, open: true, docs: { ...NO_DOCS, floorPng: 'done' } },
       };
+    case 'printWhoPreparing':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'preparing' } },
+      };
+    case 'printWhoDone':
+      return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'done' } } };
     case 'printFailed':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, cards: 'failed' } } };
     case 'printReadOnly':
@@ -1654,9 +1670,81 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'card' };
     case 'paperCardTop':
       return { ...ui, paper: 'cardTop' };
+    case 'paperWho':
+      return { ...ui, paper: 'who' };
+    case 'paperWhoLetter':
+      return { ...ui, paper: 'whoLetter' };
+    case 'paperWhoEnd':
+      return { ...ui, paper: 'whoEnd' };
+    case 'paperWhoEndLetter':
+      return { ...ui, paper: 'whoEndLetter' };
+    case 'paperWhoNobody':
+    case 'paperWhoNobodyLetter':
+      return {
+        ...ui,
+        ...nobodySeated(ui),
+        paper: state === 'paperWhoNobody' ? 'whoNobody' : 'whoNobodyLetter',
+      };
+    case 'paperWhoGuests':
+    case 'paperWhoGuestsLetter':
+      return {
+        ...ui,
+        ...companionsSeated(ui),
+        paper: state === 'paperWhoGuests' ? 'whoGuests' : 'whoGuestsLetter',
+      };
     default:
       return choosingSeed(state, ui);
   }
+}
+
+/** sc-5031: every chair emptied and its guest back in the tray, so the head still counts everyone coming. */
+function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const freed = freedFrom(ui.plan.items).map((party) =>
+    party.name === 'Sofia Rossi' ? { ...party, reply: 'notSure' as const } : party,
+  );
+
+  return {
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.map((item) => ({
+        ...item,
+        chairs: item.chairs.map((chair) =>
+          chair.state === 'taken' || chair.state === 'held' ? { state: 'empty' as const } : chair,
+        ),
+      })),
+    },
+    tray: [...ui.tray, ...freed],
+  };
+}
+
+/** sc-5031: Kwame Mensah beside his unnamed companion at Table 10, and Amaka Eze's two unnamed companions seated without her, in Row A and at Table 8. */
+function companionsSeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const seat = (id: string, at: number, who: Chair) => (item: Item) =>
+    item.id !== id
+      ? item
+      : {
+          ...item,
+          chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)),
+        };
+  const guestOf = (name: string, party: string): Chair => ({
+    state: 'taken',
+    who: say(SW.guestOf, { name }),
+    party,
+    unnamed: true,
+  });
+  const items = [
+    seat('t10', 1, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }),
+    seat('t10', 2, guestOf('Kwame Mensah', 'kwame')),
+    seat('t8', 6, guestOf('Amaka Eze', 'amaka')),
+    seat('rowA', 5, guestOf('Amaka Eze', 'amaka')),
+  ].reduce((now, step) => now.map(step), ui.plan.items);
+
+  return {
+    plan: { ...ui.plan, items },
+    tray: ui.tray
+      .filter((party) => party.id !== 'kwame')
+      .map((party) => (party.id === 'amaka' ? { ...party, companions: [] } : party)),
+  };
 }
 
 const SIX_TABLES = ['t1', 't2', 't3', 't4', 't5', 't6'];

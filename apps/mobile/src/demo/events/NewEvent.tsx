@@ -35,7 +35,6 @@ import { tokens } from '../../theme/tokens.ts';
 import {
   ASK_WIDTH,
   AlertLine,
-  Choices,
   CoverPreview,
   CoverUpload,
   CurrencySearch,
@@ -49,6 +48,8 @@ import {
   useEditGap,
 } from './EventEdits.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows, currencyWords } from './EventsSample.ts';
+import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 import { W, say, t } from './EventsWords.ts';
 import {
   FILLED,
@@ -130,7 +131,9 @@ export function NewEventScreen({
       : null,
   );
   const [picking, setPicking] = useState<Picking | null>(null);
-  const [list, setList] = useState<ListOpen | null>(null);
+  const [list, setList] = useState<ListOpen | null>(
+    start === 'newZone' || start === 'newZoneVenue' ? 'zone' : null,
+  );
   const [leaving, setLeaving] = useState(start === 'newLeave');
   const [said, setSaid] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(() =>
@@ -359,9 +362,9 @@ export function NewEventScreen({
                       testID="events.new.type"
                     />
                   ) : list === 'zone' ? (
-                    <Choices
-                      items={ZONES.map((one) => ({ key: one, title: one }))}
-                      on={typed.timeZone}
+                    <ZoneChoices
+                      zones={ZONES}
+                      value={typed.timeZone}
                       onPick={(timeZone) => {
                         assistant?.touch('timeZone');
                         change({ timeZone });
@@ -559,7 +562,7 @@ export function NewEventScreen({
             <SelectBox
               ref={zoneRef}
               label={W.timeZone}
-              value={typed.timeZone}
+              value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
               wrong={shown.timeZone != null}
               onPress={() => !busy && setList('zone')}
               testID="events.new.zone"
