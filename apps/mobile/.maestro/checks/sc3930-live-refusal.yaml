@@ -1,4 +1,4 @@
-# sc-3930: Make live past the plan's live events, at ${ORIENT}: the refusal over the draft, then Back to the draft keeps it a draft. With billing.manage the in-app line. Needs ${METRO_URL}, ${MANAGE}, ${DRAFT} a hosted draft with the plan's live events in use.
+# sc-3930: Make live past the plan's live events, at ${ORIENT}: the refusal over the draft, then Back to the draft keeps it a draft. With billing.manage the in-app line, without it no in-app line. Needs ${METRO_URL}, ${MANAGE}, ${DRAFT} a hosted draft with the plan's live events in use.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -17,6 +17,11 @@ appId: host.exp.Exponent
     commands:
       - scrollUntilVisible:
           { element: { id: 'events.makeLive.limit.inApp' }, direction: DOWN, timeout: 5000 }
+- runFlow:
+    when:
+      true: ${MANAGE != 'true'}
+    commands:
+      - assertNotVisible: { id: 'events.makeLive.limit.inApp' }
 - scrollUntilVisible:
     { element: { id: 'events.makeLive.limit.back' }, direction: DOWN, timeout: 5000 }
 - waitForAnimationToEnd
