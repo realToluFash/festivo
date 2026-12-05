@@ -454,7 +454,6 @@ final class AskAgainTest extends ApiTestCase
         ]));
     }
 
-    /** Invited by text alone, with no email, so every ask to them is a text. */
     private function textOnly(string $name, string $mobile): string
     {
         return $this->invitedBy($name, null, $mobile, ['sms']);
