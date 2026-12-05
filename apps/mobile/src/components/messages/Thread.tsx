@@ -404,7 +404,7 @@ export function CheckCard({
           </View>
         ),
       )}
-      {waysPast != null && <WaysPast check={check} channels={channels} {...waysPast} />}
+      {waysPast != null && <WaysPast check={check} channels={channels} busy={busy} {...waysPast} />}
       {morning != null && (
         <View style={styles.waitRow} testID="messages.check.quiet">
           <View style={styles.markTop}>
