@@ -3108,3 +3108,101 @@ describe('Messages keeps the bell at the top right of the right pane (sc-125908)
     expect((await theBell()).closest('.mg-in.is-compose > .mg-bell-row')).not.toBeNull();
   });
 });
+
+describe('An open conversation and Who it reached end their top row with the bell (sc-125895)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  function lastIn(selector: string, bell: HTMLElement) {
+    const row = bell.closest(selector);
+
+    expect(row).not.toBeNull();
+    expect(row!.lastElementChild?.contains(bell)).toBe(true);
+  }
+
+  function onSent(event: Record<string, unknown> = {}) {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      },
+      event,
+    );
+  }
+
+  it('ends a sent message’s header with it', async () => {
+    onSent();
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    await screen.findByRole('log', { name: /Dinner starts at seven/ });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('ends a Scheduled message’s header with it', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...SCHEDULED, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...SCHEDULED, deliveries: [], follows: null } }),
+    });
+    const section = await screen.findByRole('region', { name: 'Scheduled' });
+    fireEvent.click(within(section).getByRole('button', { name: /Dinner starts at seven/ }));
+    await screen.findByRole('button', { name: 'Cancel…' });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('ends Who it reached’s top row with it, Back first', async () => {
+    onSent();
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { level: 2, name: /^Reached/ });
+    const bell = await theBell();
+
+    lastIn('.mg-reached-top', bell);
+    expect(bell.closest('.mg-reached-top')!.firstElementChild?.className).toBe('desk-back');
+  });
+
+  it('ends an automatic send’s header with it while its deliveries load', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [],
+          automatic: [
+            {
+              id: '2030-10-29',
+              name: 'reminders',
+              channels: ['email'],
+              sentAt: '2030-10-29T09:00:00+00:00',
+              reached: 1,
+              sending: false,
+              deliveries: 1,
+            },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        new Promise<Response>(() => {}),
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Automatic · Reminders to answer/ }),
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('shows it the same to a member who may read Messages but not send', async () => {
+    onSent({ permissions: OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage') });
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    await screen.findByRole('log', { name: /Dinner starts at seven/ });
+
+    lastIn('.mg-head', await theBell());
+  });
+});

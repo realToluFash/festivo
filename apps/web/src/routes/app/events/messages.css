@@ -2262,6 +2262,7 @@ textarea.mg-field::placeholder {
 }
 
 .mg-bell-row > .notifications,
-.mg-to-row > .notifications {
+.mg-to-row > .notifications,
+.mg-reached-top > .notifications {
   margin-inline-start: auto;
 }
