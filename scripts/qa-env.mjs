@@ -2066,8 +2066,17 @@ export function withoutRunMark(env) {
   return rest;
 }
 
+export function bundlerSpawnOptions(root, env, log) {
+  return {
+    cwd: join(root, 'apps/mobile'),
+    detached: true,
+    stdio: ['ignore', log, log],
+    env,
+  };
+}
+
 // Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
-function bundlerLog(root) {
+export function bundlerLog(root) {
   mkdirSync(join(root, '.qa'), { recursive: true });
   return openSync(join(root, '.qa/metro.log'), 'a');
 }
@@ -2075,12 +2084,11 @@ function bundlerLog(root) {
 async function startBundler(root, env = process.env, args = []) {
   const log = bundlerLog(root);
   const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
-  const metro = spawn(command, bundler, {
-    cwd: join(root, 'apps/mobile'),
-    detached: true,
-    stdio: ['ignore', log, log],
-    env: bundlerEnv(env, CONFIG.app),
-  });
+  const metro = spawn(
+    command,
+    bundler,
+    bundlerSpawnOptions(root, bundlerEnv(env, CONFIG.app), log),
+  );
   // The whole group: npx dies on a signal and leaves the bundler it started holding the port.
   const stop = (signal) => {
     try {
@@ -2260,7 +2268,7 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = openSync(join(root, '.qa/metro.log'), 'a');
+    const log = bundlerLog(root);
     const metro = spawn(
       npx,
       ['expo', 'start', '--port', port],

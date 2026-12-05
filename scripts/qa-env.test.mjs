@@ -75,6 +75,7 @@ import {
   bundlerGroups,
   bundlerEnv,
   serveSpawnOptions,
+  bundlerSpawnOptions,
   withoutRunMark,
   commitTarget,
   checkId,
@@ -5313,6 +5314,13 @@ describe('withoutRunMark', () => {
     );
     expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
     expect(options.detached).toBe(true);
+  });
+
+  it('points the bundler output at the log, never at the terminal', () => {
+    const options = bundlerSpawnOptions('/repo', { PORT: '8081' }, 7);
+    expect(options.stdio).toEqual(['ignore', 7, 7]);
+    expect(options.detached).toBe(true);
+    expect(options.env).toEqual({ PORT: '8081' });
   });
 });
 
