@@ -83,10 +83,11 @@ export function bringIntoView(
   );
 }
 
-/** Rests `field` at the top of the sight above the keys with the suggestions arrived under it in view down to its foot, `first` the first of them, as offsetShowingList has it (sc-123666). */
+/** Rests `field` at the top of the sight above the keys with the suggestions arrived under it in view down to its foot, `box` its box and `first` the first suggestion, as offsetShowingList has it (sc-123666). */
 export function bringListIntoView(
   scroll: SightScroll,
   field: ScreenReaderTarget,
+  box: ScreenReaderTarget,
   first: ScreenReaderTarget,
   fresh: boolean,
 ): void {
@@ -98,27 +99,33 @@ export function bringListIntoView(
   field.measureLayout(
     content,
     (_fx, fieldY) =>
-      first.measureLayout(
+      box.measureLayout(
         content,
-        (_x, firstY, _w, height) =>
-          scrollHost.measureInWindow((_sx, y, _sw, scrollHeight) => {
-            const shown = shownAboveKeys(keyboardTopNow(scroll.origin.current), {
-              y,
-              height: scrollHeight,
-            });
-            const to = offsetShowingList(
-              {
-                fieldY,
-                firstY,
-                firstFoot: firstY + height,
-                offset: scroll.offset.current,
-                shown,
-                margin: tokens.spaceLg,
-              },
-              fresh,
-            );
-            if (to != null) view.scrollTo({ y: to, animated: true });
-          }),
+        (_bx, boxY) =>
+          first.measureLayout(
+            content,
+            (_x, firstY, _w, height) =>
+              scrollHost.measureInWindow((_sx, y, _sw, scrollHeight) => {
+                const shown = shownAboveKeys(keyboardTopNow(scroll.origin.current), {
+                  y,
+                  height: scrollHeight,
+                });
+                const to = offsetShowingList(
+                  {
+                    fieldY,
+                    boxY,
+                    firstY,
+                    firstFoot: firstY + height,
+                    offset: scroll.offset.current,
+                    shown,
+                    margin: tokens.spaceLg,
+                  },
+                  fresh,
+                );
+                if (to != null) view.scrollTo({ y: to, animated: true });
+              }),
+            () => {},
+          ),
         () => {},
       ),
     () => {},

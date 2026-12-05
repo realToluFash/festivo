@@ -35,7 +35,8 @@ vi.mock('./intoView.ts', () => ({
   bringListIntoView: listedIn,
 }));
 
-const { fieldFocused, fieldListed, fieldReshaped, fieldTyped } = await import('./focusedField.ts');
+const { fieldFocused, fieldListed, fieldReshaped, fieldTyped, picksHeld } =
+  await import('./focusedField.ts');
 const { useFocusedFieldInSight } = await import('./focusedFieldInSight.ts');
 
 const field = { name: 'title' } as unknown as ViewInstance;
@@ -174,12 +175,15 @@ describe('a screen in its own window (sc-111447)', () => {
 });
 
 describe('suggestions arriving under the focused field (sc-123666)', () => {
+  const box = { name: 'address box' } as unknown as ViewInstance;
   const first = { name: 'first suggestion' } as unknown as ViewInstance;
   const offset = { current: 0 };
+  let sight: ReturnType<typeof useFocusedFieldInSight>;
 
   beforeEach(() => {
+    vi.useFakeTimers();
     keys.top = 600;
-    useFocusedFieldInSight({ current: null }, offset);
+    sight = useFocusedFieldInSight({ current: null }, offset);
     fieldFocused(field);
     brought.mockClear();
     listedIn.mockClear();
@@ -188,29 +192,92 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
   afterEach(() => {
     cleanups.splice(0).forEach((cleanup) => cleanup());
     fieldFocused(null);
+    vi.useRealTimers();
   });
 
-  it('brings the field and its first suggestion into view, saying whether the list is new', () => {
-    fieldListed(first, true);
+  it('brings the field, its box and its first suggestion into view, saying whether the list is new', () => {
+    fieldListed(box, first, true);
 
     expect(listedIn).toHaveBeenCalledOnce();
     expect(listedIn.mock.calls[0]?.[0]).toMatchObject({ offset });
-    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, first, true]);
+    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, box, first, true]);
+  });
+
+  it('rests the list once more after Android lays it out late, unless a finger has come since', () => {
+    fieldListed(box, first, true);
+    vi.advanceTimersByTime(500);
+    expect(listedIn).toHaveBeenCalledTimes(2);
+    expect(listedIn.mock.calls[1]?.slice(1)).toEqual([field, box, first, true]);
+
+    fieldListed(box, first, false);
+    sight.touched(true);
+    vi.advanceTimersByTime(500);
+
+    expect(listedIn).toHaveBeenCalledTimes(3);
   });
 
   it('holds that scroll against the field reshaping as its hint gives way to the list', () => {
-    fieldListed(first, true);
+    fieldListed(box, first, true);
     fieldReshaped(field);
 
     expect(brought).not.toHaveBeenCalled();
   });
 
+  it('keeps the rest as more letters are typed, so the next set replaces the list in place', () => {
+    fieldListed(box, first, true);
+    fieldTyped();
+    fieldReshaped(field);
+
+    expect(brought).not.toHaveBeenCalled();
+  });
+
+  it('follows the field again as typed in once focus moves on', () => {
+    fieldListed(box, first, true);
+    fieldFocused(field);
+    brought.mockClear();
+    fieldTyped();
+
+    expect(brought).toHaveBeenCalledOnce();
+  });
+
+  it('moves nothing for a set arriving under a finger on the form, nor as the finger lifts, and the next set comes into view', () => {
+    sight.touched(true);
+    sight.dragged(true);
+    sight.touched(false);
+    fieldListed(box, first, false);
+    sight.dragged(false);
+    fieldReshaped(field);
+    fieldTyped();
+    vi.advanceTimersByTime(1000);
+    expect(listedIn).not.toHaveBeenCalled();
+    expect(brought).not.toHaveBeenCalled();
+
+    fieldListed(box, first, false);
+
+    expect(listedIn).toHaveBeenCalledOnce();
+  });
+
+  it('holds the picks while its own scroll to the list moves, until 0.5 s after it rests', () => {
+    fieldListed(box, first, true);
+    vi.advanceTimersByTime(600);
+    sight.scrolled();
+    vi.advanceTimersByTime(499);
+    expect(picksHeld()).toBe(true);
+
+    vi.advanceTimersByTime(1);
+    expect(picksHeld()).toBe(false);
+
+    sight.touched(true);
+    sight.scrolled();
+    expect(picksHeld()).toBe(false);
+  });
+
   it('is left be with the keys down, or with no field focused', () => {
     keys.top = null;
-    fieldListed(first, true);
+    fieldListed(box, first, true);
     keys.top = 600;
     fieldFocused(null);
-    fieldListed(first, true);
+    fieldListed(box, first, true);
 
     expect(listedIn).not.toHaveBeenCalled();
   });

@@ -353,7 +353,7 @@ describe('keysOnScreen (sc-121298)', () => {
 
 describe('offsetShowingList (sc-123666)', () => {
   const sight = { offset: 600, shown: 300, margin: 16 };
-  const under = { ...sight, fieldY: 800, firstY: 900, firstFoot: 956 };
+  const under = { ...sight, fieldY: 800, boxY: 824, firstY: 900, firstFoot: 956 };
 
   it('rests the field at the top of the sight as the first suggestions arrive under the bar', () => {
     expect(offsetShowingList(under, true)).toBe(784);
@@ -365,8 +365,18 @@ describe('offsetShowingList (sc-123666)', () => {
     );
   });
 
-  it('gives up the label for the first suggestion where the sight is too short for both', () => {
-    expect(offsetShowingList({ ...under, firstY: 1040, firstFoot: 1096 }, true)).toBe(812);
+  it('gives up the margins before the label, splitting what room is left', () => {
+    expect(offsetShowingList({ ...under, firstY: 1020, firstFoot: 1076 }, true)).toBe(788);
+    expect(offsetShowingList({ ...under, firstY: 1044, firstFoot: 1100 }, true)).toBe(800);
+  });
+
+  it('gives up the label, keeping the box and the first suggestion whole, where the sight is too short for all', () => {
+    expect(offsetShowingList({ ...under, firstY: 1050, firstFoot: 1106 }, true)).toBe(822);
+    expect(offsetShowingList({ ...under, firstY: 1060, firstFoot: 1116 }, true)).toBe(824);
+  });
+
+  it('gives up the box only where the box and the first suggestion cannot both show', () => {
+    expect(offsetShowingList({ ...under, firstY: 1100, firstFoot: 1156 }, true)).toBe(872);
   });
 
   it('leaves a set that replaces one in view in place', () => {

@@ -597,11 +597,15 @@ export function NewEventScreen({
           onClose: closeList,
         });
 
-  const suggestions: Suggested[] = seen.suggestions.map((one) => ({
-    key: one.id,
-    title: one.text,
-    line: one.secondaryText ?? undefined,
-  }));
+  const suggestions = useMemo<Suggested[]>(
+    () =>
+      seen.suggestions.map((one) => ({
+        key: one.id,
+        title: one.text,
+        line: one.secondaryText ?? undefined,
+      })),
+    [seen.suggestions],
+  );
   const offer =
     seen.offered != null && seen.offered.zone !== timeZone
       ? {
