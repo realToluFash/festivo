@@ -24,7 +24,7 @@ import {
   ledBy,
   offeredFor,
 } from './handover.ts';
-import { focusWhenFree, useDeskSplit } from '../layers.ts';
+import { focusLost, focusWhenFree, useDeskSplit } from '../layers.ts';
 import { ClaimDialog, InviteDialog, RecoveryAsk, RequestDialog } from './MembersDialogs.tsx';
 import { PersonPage, RoleDialog } from './MembersPerson.tsx';
 import { At320 } from './WrapAction.tsx';
@@ -182,6 +182,8 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
     moved.current = false;
     if (toSays.current) focusWhenFree(cardWords);
     else if (!split || open == null) document.querySelector<HTMLElement>('.desk-main h1')?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
     toSays.current = false;
   }, [open, split]);
 
