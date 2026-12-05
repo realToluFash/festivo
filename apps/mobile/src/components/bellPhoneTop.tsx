@@ -1,4 +1,5 @@
 import { type ReactNode, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { type BackSizing } from '../layout/focusedHeader.ts';
 import { phoneTopFrom } from './bellTop.ts';
@@ -33,6 +34,7 @@ export function usePhoneTop(
     place,
     label,
     (size, text) => widths[`${size}|${text}`],
+    Platform.OS,
   );
 
   return {

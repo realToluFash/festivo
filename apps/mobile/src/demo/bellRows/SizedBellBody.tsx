@@ -1,6 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { type StyleProp, Pressable, StyleSheet, type TextStyle, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+} from 'react-native';
 
 import { BellMute } from '../../components/BellParts.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -333,7 +340,7 @@ function RowText({
 }) {
   const start = rowTextStart(size, scale, cap);
   const key = `${start}|${weight}|${text}`;
-  const pieces = piecesOfLine(text);
+  const pieces = piecesOfLine(text, Platform.OS);
   const [measured, setMeasured] = useState<{ key: string; widths: Record<string, number> }>({
     key: '',
     widths: {},

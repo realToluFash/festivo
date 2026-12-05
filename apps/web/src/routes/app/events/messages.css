@@ -2248,3 +2248,21 @@ textarea.mg-field::placeholder {
   margin-top: 1px;
   color: var(--colorAccent);
 }
+
+.mg-bell-row {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--spaceLg);
+  min-height: var(--sizeHit);
+}
+
+.mg-pane.is-loading > .mg-bell-row {
+  margin-bottom: auto;
+}
+
+.mg-bell-row > .notifications,
+.mg-to-row > .notifications,
+.mg-reached-top > .notifications {
+  margin-inline-start: auto;
+}

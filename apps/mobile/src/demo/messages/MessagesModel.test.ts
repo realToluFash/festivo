@@ -487,6 +487,26 @@ describe('Write a follow-up', () => {
     expect(reduce(counting, { type: 'followUp', base: null })).toBe(counting);
   });
 
+  it('opens as the ten seconds end, while the message still sends', () => {
+    const sending = ticks(startOf('countdown', false), COUNTDOWN_SECONDS);
+    expect(sending.draft?.step).toBe('sending');
+
+    const next = reduce(sending, { type: 'followUp', base: null });
+    expect(next.thread?.earlier[0]?.step).toBe('sending');
+    expect(next.draft).toMatchObject({ step: 'write', to: 'coming' });
+    expect(ticks(next, 3).thread?.earlier[0]?.step).toBe('sent');
+  });
+
+  it('starts the row with Follow-up only while the follow-up counts down or sends', () => {
+    const m = startOf('followUp', false);
+    const line = (step: 'countdown' | 'sending' | 'sent') =>
+      draftLine({ ...(m.draft ?? blankDraft()), step, seconds: 4 }, m.thread);
+
+    expect(line('countdown')).toMatch(/^Follow-up · /);
+    expect(line('sending')).toMatch(/^Follow-up · /);
+    expect(line('sent')).toBe('Reached 94 of 96');
+  });
+
   it('follows up a sample message in its own conversation', () => {
     const parking = reduce(startOf('reached', false), { type: 'back' });
     const next = reduce(parking, { type: 'followUp', base: 'parking' });

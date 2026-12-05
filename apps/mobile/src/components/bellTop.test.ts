@@ -129,6 +129,7 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
       PLACE,
       LABEL,
       measured({ ...widths, [`${markAt}|${LABEL}`]: fits + 1 }),
+      'ios',
     );
     const narrow = phoneTopFrom(
       AX5,
@@ -137,6 +138,7 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
       PLACE,
       LABEL,
       measured({ ...widths, [`${markAt}|${LABEL}`]: fits }),
+      'ios',
     );
 
     expect(120).toBeLessThanOrEqual(fits);
@@ -154,7 +156,7 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
       [`${markAt}|${LABEL}`]: ROOM - heading,
     };
 
-    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths))).toMatchObject({
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios')).toMatchObject({
       pending: false,
       under: false,
     });
@@ -165,7 +167,7 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
     const widths = { [`${back.full}|${PLACE}`]: 100, ...pieces(600), [`${markAt}|${LABEL}`]: 900 };
 
     expect(markAt).toBeLessThan(markStart);
-    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths))).toMatchObject({
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios')).toMatchObject({
       markAt,
       pending: false,
       under: true,
@@ -179,7 +181,7 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
       ...pieces(120),
       [`${markStart}|${LABEL}`]: 200,
     };
-    const top = phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths));
+    const top = phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios');
 
     expect(top.backAt).toBeLessThan(back.full);
     expect(top).toMatchObject({ pending: false, under: true });
@@ -188,11 +190,11 @@ describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
   it('decides nothing until the room and every width are measured', () => {
     const widths = { [`${back.full}|${PLACE}`]: 100, ...pieces(120) };
 
-    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths))).toMatchObject({
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios')).toMatchObject({
       pending: true,
       under: false,
     });
-    expect(phoneTopFrom(AX5, TITLE_AT, 0, PLACE, LABEL, measured({}))).toMatchObject({
+    expect(phoneTopFrom(AX5, TITLE_AT, 0, PLACE, LABEL, measured({}), 'ios')).toMatchObject({
       pending: true,
       under: false,
     });

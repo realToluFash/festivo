@@ -188,7 +188,7 @@ describe('The Automatic messages row (sc-3974)', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
     await waitFor(() =>
       expect(document.activeElement).toBe(
-        within(pane()).getByRole('heading', { name: 'Automatic messages' }),
+        screen.getByRole('heading', { level: 2, name: 'Automatic messages' }),
       ),
     );
 
@@ -384,5 +384,53 @@ describe('The Automatic messages card (sc-3974)', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe(MESSAGES));
     expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
     expect(await screen.findByRole('textbox', { name: 'Subject' })).toBeTruthy();
+  });
+});
+
+describe('Automatic messages keeps the bell at the top right of the pane (sc-125908)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  function follows(first: Element, then: Element): boolean {
+    return (first.compareDocumentPosition(then) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+  }
+
+  it.each([
+    ['loaded', {}, {}],
+    ['while its card loads', { [CARD_PATH]: () => new Promise<Response>(() => {}) }, {}],
+    [
+      'without messages.manage',
+      {},
+      { permissions: OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage') },
+    ],
+  ])(
+    'puts the bell after the heading, in its row, above the card: %s',
+    async (_name, answers: Record<string, Answer>, event) => {
+      at(`${MESSAGES}/automatic`, answers, event);
+      const heading = await screen.findByRole('heading', { level: 2, name: 'Automatic messages' });
+      const bell = await theBell();
+      const card = pane();
+
+      expect(heading.closest('.mg-bell-row')).toBe(bell.closest('.mg-bell-row'));
+      expect(card.contains(heading)).toBe(false);
+      expect(follows(heading, bell)).toBe(true);
+      expect(follows(bell, card)).toBe(true);
+    },
+  );
+
+  it('keeps the view-only line first in the card', async () => {
+    at(
+      `${MESSAGES}/automatic`,
+      {},
+      { permissions: OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage') },
+    );
+    await theBell();
+
+    await waitFor(() => expect(pane().firstElementChild?.className).toBe('mg-why'));
   });
 });

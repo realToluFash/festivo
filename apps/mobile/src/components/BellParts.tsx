@@ -1,5 +1,12 @@
 import { type ReactNode, type RefObject, useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -247,7 +254,7 @@ function PanelTop({
   const [headingAt, setHeadingAt] = useState(BELL_HEADING * fontScale);
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
   const markStart = BELL_MARK_ALL * fontScale;
-  const pieces = piecesIn([label]);
+  const pieces = piecesIn([label], Platform.OS);
   const measuredAt = (size: number, text: string) => widths[`${size}|${text}`];
   const pieceWidths = pieces.map((piece) => measuredAt(markStart, piece));
   const widest = pieceWidths.every((width) => width != null)
