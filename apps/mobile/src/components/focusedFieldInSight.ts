@@ -22,9 +22,10 @@ export interface FieldInSight {
   resized: () => void;
   /** For the scroll view's onScroll: a scroll the screen made to a list holds the picks until it rests (sc-123666). */
   scrolled: () => void;
-  /** For the scroll view's touch and drag events: whether a finger is on the form, where suggestions arriving move nothing (sc-123666). */
+  /** For the scroll view's touch, drag and momentum events: whether a finger is on the form, or the form glides on from the person's own swipe, where suggestions arriving move nothing (sc-123666). */
   touched: (down: boolean) => void;
   dragged: (down: boolean) => void;
+  glided: (moving: boolean) => void;
 }
 
 interface Listed {
@@ -32,7 +33,7 @@ interface Listed {
   first: ViewInstance;
 }
 
-/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600); suggestions arriving under it rest it at the top of the sight with them under it, once more as Android lays them out late, and that rest is held through typing until focus moves or the keys drop, the field brought back as the suggestions go, and never made under a finger on the form, the next set then resting as a new list (sc-123666). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
+/** Keeps the focused field, its box and its error, above the keys while they are up: as they rise, as the scroll view shrinks under them, as focus moves, as the field grows, moves or is given its error, and as it is typed in after the screen scrolled away from it (sc-48600); suggestions arriving under it rest it at the top of the sight with them under it, once more as Android lays them out late, and that rest is held through typing until focus moves or the keys drop, the field brought back as the suggestions go, and never made under a finger on the form nor in the glide after its swipe, the next set then resting as a new list (sc-123666). A screen in its own window reads the keys against `origin`, where its window's top measures, as the app's root does (sc-111447). The hold keeps a scroll the screen makes on purpose, the field moving under it, until the person types, moves focus or drops the keys: a hold for a set time ran out before Android's last reshape (sc-74540, sc-75689). */
 export function useFocusedFieldInSight(
   scroll: RefObject<ScrollViewInstance | null>,
   offset: RefObject<number>,
@@ -45,6 +46,8 @@ export function useFocusedFieldInSight(
   const ownScroll = useRef(false);
   const touching = useRef(false);
   const dragging = useRef(false);
+  const swiped = useRef(false);
+  const gliding = useRef(false);
   const settled = useRef<SettledLift | null>(null);
   const bring = useCallback(() => {
     if (keyboardTopNow(origin.current) == null) return;
@@ -55,6 +58,7 @@ export function useFocusedFieldInSight(
   }, [scroll, offset, origin]);
 
   useEffect(() => {
+    const byHand = () => touching.current || dragging.current || gliding.current;
     let settling: ReturnType<typeof setTimeout> | undefined;
     const letGo = () => {
       listing.current = false;
@@ -73,6 +77,7 @@ export function useFocusedFieldInSight(
       const field = focusedField();
       if (field == null || keyboardTopNow(origin.current) == null) return;
       ownScroll.current = true;
+      swiped.current = false;
       bringListIntoView({ ref: scroll, offset, origin }, field, list.box, list.first, fresh);
     };
     const shown = Keyboard.addListener('keyboardDidShow', unlessHeld);
@@ -93,7 +98,7 @@ export function useFocusedFieldInSight(
       held.current = true;
       listing.current = true;
       clearTimeout(settling);
-      if (touching.current || dragging.current) {
+      if (byHand()) {
         resting.current = null;
         missed.current = true;
         return;
@@ -109,7 +114,8 @@ export function useFocusedFieldInSight(
     });
     const unwatchUnlisted = watchFocusedFieldUnlisted(() => {
       letGo();
-      unheld();
+      held.current = false;
+      if (!byHand()) bring();
     });
     settled.current = settledLift(unlessHeld);
 
@@ -152,10 +158,15 @@ export function useFocusedFieldInSight(
   const dragged = useCallback(
     (down: boolean) => {
       dragging.current = down;
+      if (!down) swiped.current = true;
       fingerOn(down);
     },
     [fingerOn],
   );
+  const glided = useCallback((moving: boolean) => {
+    gliding.current = moving && swiped.current;
+    swiped.current = false;
+  }, []);
 
-  return { hold, resized, scrolled, touched, dragged };
+  return { hold, resized, scrolled, touched, dragged, glided };
 }

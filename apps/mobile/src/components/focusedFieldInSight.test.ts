@@ -262,6 +262,66 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
     expect(listedIn.mock.calls[1]?.slice(1)).toEqual([field, box, first, false]);
   });
 
+  it('moves nothing for a set arriving as the form glides on from a swipe, the glide ending where it would have, and the next set comes into view', () => {
+    sight.touched(true);
+    sight.dragged(true);
+    sight.dragged(false);
+    sight.touched(false);
+    sight.glided(true);
+    fieldListed(box, first, false);
+    vi.advanceTimersByTime(1000);
+    expect(listedIn).not.toHaveBeenCalled();
+
+    sight.glided(false);
+    expect(listedIn).not.toHaveBeenCalled();
+    expect(brought).not.toHaveBeenCalled();
+
+    fieldListed(box, first, false);
+
+    expect(listedIn).toHaveBeenCalledOnce();
+    expect(listedIn.mock.calls[0]?.slice(1)).toEqual([field, box, first, true]);
+  });
+
+  it('holds no picks while the form glides from a swipe, so a tap stops it and picks', () => {
+    fieldListed(box, first, true);
+    vi.advanceTimersByTime(600);
+    sight.touched(true);
+    sight.dragged(true);
+    sight.dragged(false);
+    sight.touched(false);
+    sight.glided(true);
+    sight.scrolled();
+
+    expect(picksHeld()).toBe(false);
+  });
+
+  it('counts as a glide only what follows a swipe, not a scroll the screen made', () => {
+    sight.glided(true);
+    fieldListed(box, first, true);
+
+    expect(listedIn).toHaveBeenCalledOnce();
+  });
+
+  it('leaves the form be under a finger or its glide as the suggestions go, and brings the field at the next key', () => {
+    fieldListed(box, first, true);
+    sight.touched(true);
+    sight.dragged(true);
+    brought.mockClear();
+    fieldUnlisted();
+    expect(brought).not.toHaveBeenCalled();
+
+    sight.dragged(false);
+    sight.touched(false);
+    sight.glided(true);
+    fieldListed(box, first, true);
+    fieldUnlisted();
+    expect(brought).not.toHaveBeenCalled();
+
+    sight.glided(false);
+    fieldTyped();
+    expect(brought).toHaveBeenCalledOnce();
+  });
+
   it('brings the field back as its suggestions go, the answer to the key that emptied them, and follows it as typed in after', () => {
     fieldListed(box, first, true);
     fieldTyped();

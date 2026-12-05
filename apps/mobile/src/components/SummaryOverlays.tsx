@@ -225,6 +225,8 @@ interface BodyScroll {
   onTouchCancel: () => void;
   onScrollBeginDrag: () => void;
   onScrollEndDrag: () => void;
+  onMomentumScrollBegin: () => void;
+  onMomentumScrollEnd: () => void;
 }
 
 const BodyScrollContext = createContext<BodyScroll | null>(null);
@@ -309,6 +311,7 @@ export function FocusedScreen({
     scrolled,
     touched,
     dragged,
+    glided,
   } = useFocusedFieldInSight(scroll, offset, origin);
   const [bodyScroll] = useState<BodyScroll>(() => ({
     ref: scroll,
@@ -323,6 +326,8 @@ export function FocusedScreen({
     onTouchCancel: () => touched(false),
     onScrollBeginDrag: () => dragged(true),
     onScrollEndDrag: () => dragged(false),
+    onMomentumScrollBegin: () => glided(true),
+    onMomentumScrollEnd: () => glided(false),
   }));
   const reduced = useReducedMotion();
   const wentToTop = useRef(toTop);

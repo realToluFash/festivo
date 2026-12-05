@@ -62,7 +62,7 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(venue).toMatch(/if \(!listInSight \|\| !picksHeld\(\)\) onSuggestion\(one\.key\);/u);
   });
 
-  it("tells the in-sight hook of the form's own scrolls, and of a finger on it, touching or dragging", () => {
+  it("tells the in-sight hook of the form's own scrolls, and of a finger on it, touching or dragging, and of the glide after a swipe", () => {
     expect(screen).toMatch(
       /offset\.current = event\.nativeEvent\.contentOffset\.y;\s+scrolled\(\);/u,
     );
@@ -71,5 +71,7 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(screen).toContain('onTouchCancel: () => touched(false),');
     expect(screen).toContain('onScrollBeginDrag: () => dragged(true),');
     expect(screen).toContain('onScrollEndDrag: () => dragged(false),');
+    expect(screen).toContain('onMomentumScrollBegin: () => glided(true),');
+    expect(screen).toContain('onMomentumScrollEnd: () => glided(false),');
   });
 });
