@@ -14,13 +14,13 @@ If its permission list is found to reach wider, replace it with a custom role ho
 
 ## The clients
 
-| Client              | Registered with                                          | Its id goes in                                                          |
-| ------------------- | -------------------------------------------------------- | ----------------------------------------------------------------------- |
-| Production web      | the production web origin's callback, and no other       | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS` |
-| Production iOS      | bundle id `com.soirely.app`                              | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS` |
-| Production Android  | package `com.soirely.app` and the release key's SHA-1    | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` at build, **not** the API         |
-| Testing web         | no redirect URIs                                         | the repository; it is only the audience Android's token carries          |
-| Testing Android     | `com.soirely.app` and the dev/QA signing SHA-1 only      | the repository and the development and QA stacks                         |
+| Client             | Registered with                                       | Its id goes in                                                                                 |
+| ------------------ | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| Production web     | the production web origin's callback, and no other    | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS` |
+| Production iOS     | bundle id `com.soirely.app`                           | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS`                     |
+| Production Android | package `com.soirely.app` and the release key's SHA-1 | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` at build, **not** the API                               |
+| Testing web        | no redirect URIs                                      | the repository; it is only the audience Android's token carries                                |
+| Testing Android    | `com.soirely.app` and the dev/QA signing SHA-1 only   | the repository and the development and QA stacks                                               |
 
 - `OAUTH_GOOGLE_CLIENT_IDS` lists the web and iOS ids only (token contract, #1109). Never an
   Android id.
