@@ -32,6 +32,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  DIALOG_WIDTH,
   LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
@@ -689,7 +690,7 @@ const styles = StyleSheet.create({
   frameTablet: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 480,
+    maxWidth: DIALOG_WIDTH,
     borderRadius: tokens.radiusCardPhone,
   },
   frameWide: { maxWidth: LAYER_WIDTH },

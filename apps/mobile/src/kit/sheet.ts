@@ -29,6 +29,9 @@ export const SHEET_FOOT = 34;
 
 /** A tablet dialog over a focused screen, and any refusal drawn as one (sc-3937). */
 export const LAYER_WIDTH = 540;
+
+/** The app's dialog card on a tablet, and a limit refusal over a focused screen drawn as that card (sc-3930). */
+export const DIALOG_WIDTH = 480;
 export const NAV_BAR_CLEAR = 16;
 
 /** The space under a layer sheet's last control: iOS keeps 34; on an Android phone it is never less, and clears the navigation bar by 16 (sc-7579, sc-108769). */

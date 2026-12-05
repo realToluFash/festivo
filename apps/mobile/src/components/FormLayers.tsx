@@ -2,7 +2,7 @@ import { type ReactNode } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
+import { DIALOG_WIDTH, LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -32,6 +32,7 @@ export function SheetLayer({
   label,
   alert = false,
   scrolls = true,
+  dialog = false,
   onDrawn,
   children,
 }: {
@@ -39,6 +40,8 @@ export function SheetLayer({
   label: string;
   alert?: boolean;
   scrolls?: boolean;
+  /** On a tablet, the app's dialog card over the dimmed screen, as Sheet draws it, rather than a layer as wide as the screen's own. */
+  dialog?: boolean;
   onDrawn?: () => void;
   children: ReactNode;
 }) {
@@ -48,14 +51,18 @@ export function SheetLayer({
   return (
     <View style={[StyleSheet.absoluteFill, !phone && styles.centred]}>
       <Pressable
-        style={[StyleSheet.absoluteFill, styles.scrim]}
+        style={[StyleSheet.absoluteFill, !phone && dialog ? styles.scrimDialog : styles.scrim]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel={label}
       />
       <View
         style={
-          phone ? [styles.layerPhone, { left: insets.left, right: insets.right }] : styles.layerWide
+          phone
+            ? [styles.layerPhone, { left: insets.left, right: insets.right }]
+            : dialog
+              ? styles.layerDialog
+              : styles.layerWide
         }
         onLayout={onDrawn}
         accessibilityViewIsModal
@@ -154,6 +161,17 @@ const styles = StyleSheet.create({
     maxWidth: '92%',
     maxHeight: '88%',
     borderRadius: tokens.space3xl,
+    backgroundColor: tokens.colorCard,
+    overflow: 'hidden',
+  },
+  scrimDialog: { backgroundColor: tokens.scrimDialog },
+  layerDialog: {
+    width: DIALOG_WIDTH,
+    maxWidth: '92%',
+    maxHeight: '88%',
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    borderRadius: tokens.radiusCardPhone,
     backgroundColor: tokens.colorCard,
     overflow: 'hidden',
   },

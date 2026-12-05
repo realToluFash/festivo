@@ -86,10 +86,10 @@ export function SeatsFullSheet({
   );
 }
 
-/** The same refusal over a focused screen, in that screen's window: its `over` layer. */
+/** The same refusal over a focused screen, in that screen's window: its `over` layer, on a tablet the same card as the sheet's. */
 export function LimitRefusalLayer(props: RefusalProps) {
   return (
-    <SheetLayer label={props.refusal.back} alert scrolls={false} onClose={props.onBack}>
+    <SheetLayer label={props.refusal.back} alert scrolls={false} dialog onClose={props.onBack}>
       <LimitRefusalBody {...props} inLayer />
     </SheetLayer>
   );
