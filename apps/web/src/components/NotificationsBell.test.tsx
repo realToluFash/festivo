@@ -1206,8 +1206,15 @@ describe('once unmounted (sc-128637)', () => {
         settle.reject(new TypeError('Failed to fetch')),
     ],
   ] as const)('drops its page-one load that settles with %s', async (_with, settleIt) => {
-    const settle = Promise.withResolvers<Response>();
-    const sent = answering({ 'GET /api/notifications': () => settle.promise });
+    const settle = {
+      resolve: (_answer: Response): void => undefined,
+      reject: (_error: Error): void => undefined,
+    };
+    const held = new Promise<Response>((resolve, reject) => {
+      settle.resolve = resolve;
+      settle.reject = reject;
+    });
+    const sent = answering({ 'GET /api/notifications': () => held });
     const { unmount } = renderedBell();
     await waitFor(() => expect(sent).toContain('GET /api/notifications'));
 
