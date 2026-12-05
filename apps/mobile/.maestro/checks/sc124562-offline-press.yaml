@@ -6,7 +6,7 @@ onFlowComplete:
       env:
         ASK: /api?to=up
 ---
-- runFlow: ../sc124562/compose.yaml
+- runFlow: sc124562/compose.yaml
 - runScript:
     file: ../batch/helper.js
     env:

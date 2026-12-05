@@ -6,7 +6,7 @@ onFlowComplete:
       env:
         ASK: /api?to=up
 ---
-- runFlow: ../sc124562/compose.yaml
+- runFlow: sc124562/compose.yaml
 - tapOn:
     id: 'messages.preview'
 - extendedWaitUntil:

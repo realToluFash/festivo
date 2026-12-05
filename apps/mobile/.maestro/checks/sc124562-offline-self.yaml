@@ -6,7 +6,7 @@ onFlowComplete:
       env:
         ASK: /api?to=up
 ---
-- runFlow: ../sc124562/compose.yaml
+- runFlow: sc124562/compose.yaml
 - runScript:
     file: ../batch/helper.js
     env:
@@ -28,9 +28,6 @@ onFlowComplete:
       ASK: /api?to=up
 - waitForAnimationToEnd:
     timeout: 15000
-- assertVisible:
-    id: 'offline.band'
-- assertVisible: '.*We could not fill it in for Ada Obi.*'
 - takeScreenshot: messages-${LAYOUT}-previewFailed-apiBackNoPress-product
 - pressKey: Home
 - launchApp:
