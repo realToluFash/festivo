@@ -101,6 +101,29 @@ port and `REDIS_PASSWORD`; this path does not set it.
   variable that `env.example` does not list is read by nothing, and the pre-flight
   refuses it: `MERCURE_JWT_SECRET` is gone from the repository for that reason.
 
+## A QA deploy
+
+`DEPLOY_KIND=qa` in `deploy/.env` marks a deploy as QA (sc-127942); empty, the default, is
+production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
+
+- **may leave these empty, which turns them off**: the mail webhook
+  (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
+  sign-in, Apple sign-in and the assistant. The pre-flight names each one it found off.
+  It still refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`,
+  `MAILER_DSN` and the generated secrets among them.
+- **catches every email in Mailpit** on the server, which relays nothing. Set
+  `MAILER_DSN=smtp://mailpit:1025`. The inbox is at `https://$INBOX_HOST`, which for
+  `qa.soirely.com` is `https://inbox.qa.soirely.com` (its DNS record points at the
+  server like the others), with the user `inbox` and the password `INBOX_PASSWORD` from
+  that server's `deploy/.env`, generated with `openssl rand -hex 32`. Without the
+  password its page and API answer 401.
+
+A deploy without the mark starts no Mailpit and serves no inbox address.
+
+To register an account on QA:
+`SOIRELY_API_URL=https://<API_HOST> MAILPIT_URL=https://inbox.qa.soirely.com MAILPIT_PASSWORD=<INBOX_PASSWORD> node scripts/qa-account.mjs`.
+The local stack is untouched: with none of these set, the script uses `localhost`.
+
 ## Alerts on
 
 **Waiting on the owner.** The API writes each line below at `critical` to its JSON log
