@@ -80,7 +80,8 @@
   gap: var(--spaceLg);
 }
 
-.tm-card label {
+.tm-card label,
+.tm-card .demo-field label {
   font: 700 20px/1.3 var(--fontFamily);
 }
 

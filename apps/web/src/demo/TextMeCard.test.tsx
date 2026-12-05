@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -38,6 +41,7 @@ function answer(next: Answer): void {
 
 describe('The cue page’s Text me card (sc-14611)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.restoreAllMocks());
 
   it('goes off, entering, code, on and stopped, focus following each step', async () => {
     await open('off', 'Text me 10 minutes before I’m on');
@@ -134,5 +138,29 @@ describe('The cue page’s Text me card (sc-14611)', () => {
       {},
       ANSWERED,
     );
+  });
+
+  it('keeps the wait between codes after the fifth wrong try, then offers a new code', async () => {
+    await open('codeWrong', 'Text me 10 minutes before I’m on');
+    for (let tries = 2; tries < 5; tries += 1) {
+      fireEvent.click(button('Turn on texts'));
+      await within(card()).findByRole('button', { name: 'Turn on texts' }, ANSWERED);
+    }
+    fireEvent.click(button('Turn on texts'));
+    await within(card()).findByText(/^Send a new code in 0:\d\d$/, {}, ANSWERED);
+    expect(within(card()).queryByRole('button', { name: 'Send a new code' })).toBeNull();
+
+    const later = Date.now() + 61_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    await within(card()).findByRole('button', { name: 'Send a new code' }, ANSWERED);
+    expect(within(card()).queryByText(/^Send a new code in/)).toBeNull();
+  });
+
+  it('draws the code field’s label at the card’s 20 px floor', async () => {
+    await open('code', 'Text me 10 minutes before I’m on');
+    const label = within(card()).getByText('Code from WhatsApp');
+    const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
+    expect(label.closest('.demo-field')).not.toBeNull();
+    expect(css).toMatch(/\.tm-card \.demo-field label[^{]*\{\s*font: 700 20px/);
   });
 });

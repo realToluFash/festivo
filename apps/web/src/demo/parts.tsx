@@ -267,14 +267,16 @@ export function CodeForm({
     return (
       <>
         <Notice title={DEAD_TITLE[dead]} body={dead === 'expired' ? expired : EXHAUSTED} />
-        <button
-          className="button button-primary demo-wide"
-          type="button"
-          aria-busy={busy}
-          onClick={sendNew}
-        >
-          {busy ? 'Sending…' : 'Send a new code'}
-        </button>
+        <AfterResendWait sentAt={dead === 'exhausted' ? countFrom : null}>
+          <button
+            className="button button-primary demo-wide"
+            type="button"
+            aria-busy={busy}
+            onClick={sendNew}
+          >
+            {busy ? 'Sending…' : 'Send a new code'}
+          </button>
+        </AfterResendWait>
       </>
     );
   }
@@ -371,6 +373,39 @@ export function CodeField({
       )}
     </div>
   );
+}
+
+/** Seconds left of the wait between codes, counted from the last send: a code that died doesn't lift it (sc-14611). */
+function useResendLeft(sentAt: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  const left = sentAt == null ? 0 : Math.max(0, RESEND_SECONDS - Math.floor((now - sentAt) / 1000));
+
+  useEffect(() => {
+    if (left <= 0) return;
+
+    const tick = window.setTimeout(() => setNow(Date.now()), 1000);
+
+    return () => window.clearTimeout(tick);
+  }, [left, now]);
+
+  return left;
+}
+
+/** A dead code's Send a new code: "Send a new code in 0:41" while the wait lasts, the button once it ends. An expired code's wait ended long ago: `sentAt` null. */
+export function AfterResendWait({
+  sentAt,
+  children,
+}: {
+  sentAt: number | null;
+  children: ReactNode;
+}) {
+  const left = useResendLeft(sentAt);
+
+  if (left > 0) {
+    return <p className="demo-resend-wait">Send a new code in {formatCountdown(left)}</p>;
+  }
+
+  return children;
 }
 
 /** "No code? Send a new code in 0:41", a link once the count ends; the note under it. */
