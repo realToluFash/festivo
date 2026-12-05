@@ -469,6 +469,16 @@ export function summaryOf(on: Import, decisions: Decisions): Summary {
   };
 }
 
+export type Will = { verb: Exclude<Verb, 'nothing'>; count: number } | null;
+
+/** sc-127304: the step bar counts what the Create step's button will do, so no zero sits beside Update or nothing to add. */
+export function willOf(summary: Summary): Will {
+  const verb = verbOf(summary);
+  if (verb === 'nothing') return null;
+
+  return { verb, count: verb === 'update' ? summary.updated : summary.created };
+}
+
 export type Missing =
   { kind: 'undecided'; count: number } | { kind: 'noName' } | { kind: 'twoNames' } | null;
 
@@ -538,7 +548,10 @@ export const IW = {
   >,
   stepsLabel: 'Import steps',
   done: 'done',
-  willBeCreated: 'Will be created',
+  will: { create: 'Will be created', update: 'Will be updated' } satisfies Record<
+    Exclude<Verb, 'nothing'>,
+    string
+  >,
   hint: 'Excel, Numbers, Google Sheets or CSV. Any columns, any order. Nothing is created until the last step.',
   howTo:
     'From Numbers or Google Sheets, export as Excel or CSV first. Up to 5 MB and 5,000 rows, read on this device.',

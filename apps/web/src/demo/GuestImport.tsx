@@ -45,6 +45,8 @@ import {
   summaryOf,
   verbOf,
   undo,
+  type Will,
+  willOf,
 } from './guestImport.ts';
 import { WEDDING } from './guests.ts';
 import { GW } from './guestsWords.ts';
@@ -203,7 +205,7 @@ function ImportPage({
           </nav>
           <DemoBell tell={tell} />
         </div>
-        <StepBar step={step} created={step === 'file' ? null : summary.created} />
+        <StepBar step={step} will={step === 'file' ? null : willOf(summary)} />
         {step === 'file' && (
           <FileStep
             file={file}
@@ -302,7 +304,7 @@ function ImportPage({
   );
 }
 
-function StepBar({ step, created }: { step: Step; created: number | null }) {
+function StepBar({ step, will }: { step: Step; will: Will }) {
   const at = step === 'created' ? STEPS.length : STEPS.indexOf(step);
 
   return (
@@ -327,10 +329,10 @@ function StepBar({ step, created }: { step: Step; created: number | null }) {
           );
         })}
       </ol>
-      {created != null && (
+      {will != null && (
         <p className="gi-will" aria-live="polite">
-          <span className="gi-will-word">{IW.willBeCreated}</span>
-          <span className="gi-will-count">{created.toLocaleString('en-GB')}</span>
+          <span className="gi-will-word">{IW.will[will.verb]}</span>
+          <span className="gi-will-count">{will.count.toLocaleString('en-GB')}</span>
         </p>
       )}
     </div>

@@ -123,6 +123,8 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     vi.useFakeTimers();
 
     expect(screen.queryByRole('button', { name: /^Create \d/u })).toBeNull();
+    expect(screen.getByText('Will be updated')).toBeDefined();
+    expect(screen.queryByText('Will be created')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Update 4 guests' }));
     act(() => vi.runAllTimers());
 
@@ -157,6 +159,7 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
     await opened('createNothing');
 
     expect(screen.getByText('Nothing in this file will be added.')).toBeDefined();
+    expect(screen.queryByText(/^Will be (created|updated)$/u)).toBeNull();
     expect(screen.getByText('Every row is decided.')).toBeDefined();
     expect(screen.queryByText('Decide them first.')).toBeNull();
     expect(screen.queryByRole('button', { name: /^(Create|Update) \d/u })).toBeNull();
