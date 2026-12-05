@@ -205,6 +205,7 @@ final readonly class FloorPlanPaper
         $items = [];
         $labels = [];
         $solids = [];
+        $spaces = Vec\flat_map($tables, self::spacesOf(...));
         $planItems = [];
         foreach ($tables as $table) {
             $claimed = $taken[$table->getId()->toRfc4122()] ?? [];
@@ -265,6 +266,7 @@ final readonly class FloorPlanPaper
                 Vec\map($labels, static fn (Label $label): Box => $label->box($pt)),
                 Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
                 $sheet,
+                spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
             )->place();
             [$scale, $chips] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
         }
@@ -281,7 +283,7 @@ final readonly class FloorPlanPaper
             $paperH = $sheetH * self::PT;
             $scaleWide = 6 + InstrumentSans::width($this->word('scale', $locale), 8.0);
             $memo = new ChipMemo();
-            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($memo, $features, $marksAt, $solids, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
+            $chipsAt = static function (Frame $fit, array $marks, ?bool $nearOnly, float $higher = 0.0) use ($memo, $features, $marksAt, $solids, $spaces, $plan, $paperW, $paperH, $top, $keyedUnder, $scaleWide): array {
                 if ([] === $features) {
                     return [];
                 }
@@ -297,6 +299,7 @@ final readonly class FloorPlanPaper
                     null === $nearOnly ? null : new Bands($top - $fit->oy - $higher, $paperH - $keyedUnder + Sheet::PRINTABLE - $fit->oy, [$scaleBar], $nearOnly),
                     $memo,
                     true,
+                    Vec\map($spaces, static fn (Box $space): Box => $space->scaled($fit->s)),
                 )->place();
             };
             $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
@@ -401,6 +404,23 @@ final readonly class FloorPlanPaper
         $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 6.0;
 
         return new Label($xCm, $yCm, $wide, self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside, $gapPt);
+    }
+
+    /** @return list<Box> each of the table's wheelchair spaces in centimetres: the chair-sized square drawn on its seat, as far as it reaches once the table turns */
+    private static function spacesOf(SeatingTable $table): array
+    {
+        $angle = $table->getRotation() * Math\PI / 180;
+        $side = self::CHAIR_CM * (Math\abs(Math\cos($angle)) + Math\abs(Math\sin($angle)));
+        $chairs = FloorGeometry::chairs($table->getShape(), $table->getSeats(), $table->getEndSeats(), $table->getWidthCm(), $table->getLengthCm());
+
+        return Vec\filter_nulls(Vec\map_with_key($chairs, static function (int $index, array $at) use ($table, $side): ?Box {
+            if (!Iter\contains($table->getWheelchairSpaces(), $index + 1)) {
+                return null;
+            }
+            $seat = FeatureMark::turn($at[0], $at[1], $table->getRotation());
+
+            return Box::around($table->getXCm() + $seat->x, $table->getYCm() + $seat->y, $side, $side);
+        }));
     }
 
     /** @param array{x0: float, y0: float, x1: float, y1: float} $box */

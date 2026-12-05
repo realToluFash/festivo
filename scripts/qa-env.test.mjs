@@ -23,6 +23,9 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  talkbackSaid,
+  talkbackSteps,
+  TALKBACK_HOLD_MS,
   allowCleartext,
   apnsPayload,
   expoPushes,
@@ -2686,18 +2689,35 @@ describe('the app services started', () => {
     ]);
   });
 
-  it('restarts what a probe inside the pause left unhealthy before up, which gives up on it at once', () => {
+  it('waits out the unhealthy status a pause left before up, which gives up on it at once', () => {
     const ran = [];
+    let probes = 0;
     startServices(['api', 'web'], {
-      capture: (args) =>
-        args.includes('paused') ? 'api\nmercure\n' : 'api unhealthy\nmercure healthy\n',
+      capture: (args) => {
+        if (args.includes('paused')) return 'api\n';
+        probes += 1;
+        return probes < 3 ? 'api unhealthy\n' : 'api healthy\n';
+      },
       run: (args) => ran.push(args.join(' ')),
+      sleep: () => ran.push('sleep'),
     });
-    expect(ran).toEqual([
-      'unpause api mercure',
-      'restart api',
-      'up -d --wait --no-recreate api web',
-    ]);
+    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api web']);
+  });
+
+  it('still runs up, which names what stays unhealthy, once the time runs out', () => {
+    const ran = [];
+    let clock = 0;
+    startServices(['api'], {
+      capture: (args) => (args.includes('paused') ? 'api\n' : 'api unhealthy\n'),
+      run: (args) => ran.push(args.join(' ')),
+      sleep: (ms) => {
+        clock += ms + 500;
+        ran.push('sleep');
+      },
+      now: () => clock,
+      ms: 3000,
+    });
+    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api']);
   });
 
   it('goes straight to up when nothing is paused', () => {
@@ -5293,6 +5313,59 @@ describe('withoutRunMark', () => {
     );
     expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
     expect(options.detached).toBe(true);
+  });
+});
+
+describe('talkback', () => {
+  const emu = (x, y, down) => ({
+    emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
+  });
+
+  it('holds a touch so TalkBack explores it', () => {
+    expect(talkbackSteps('touch', { x: 100, y: 200 })).toEqual([
+      emu(100, 200, true),
+      { wait: TALKBACK_HOLD_MS },
+      emu(100, 200, false),
+    ]);
+  });
+
+  it('asks for the point a touch needs', () => {
+    expect(() => talkbackSteps('touch', {})).toThrow(/talkback touch <x> <y>/);
+  });
+
+  it('double-taps twice, quickly, at the middle', () => {
+    const steps = talkbackSteps('double-tap', { width: 1000, height: 2000 });
+    expect(steps.map((s) => s.emu?.slice(2, 3).concat(s.emu.slice(5)) ?? 'wait')).toEqual([
+      ['500', '1'],
+      ['500', '0'],
+      'wait',
+      ['500', '1'],
+      ['500', '0'],
+    ]);
+  });
+
+  it('swipes right for next and left for prev, on the middle row', () => {
+    const next = talkbackSteps('next', { width: 1000, height: 2000 });
+    expect(next[0]).toEqual(emu(200, 1000, true));
+    expect(next.at(-1)).toEqual(emu(800, 1000, false));
+    expect(next.slice(0, -1).every((s) => s.emu[5] === '1')).toBe(true);
+    const prev = talkbackSteps('prev', { width: 1000, height: 2000 });
+    expect(prev[0]).toEqual(emu(800, 1000, true));
+    expect(prev.at(-1)).toEqual(emu(200, 1000, false));
+  });
+
+  it('refuses a command it does not know', () => {
+    expect(() => talkbackSteps('shake')).toThrow(/touch <x> <y>/);
+  });
+
+  it('reads what was spoken from logcat', () => {
+    const log = [
+      '12-03 10:00:00.1 123 123 I TalkBack: other line',
+      '12-03 10:00:00.2 123 123 I FeedbackItem: Speaking fragment text=Time zone, Europe/London queueMode=1',
+      '12-03 10:00:00.3 123 123 I FeedbackItem: Speaking fragment text=Button',
+    ].join('\n');
+    expect(talkbackSaid(log)).toEqual(['Time zone, Europe/London', 'Button']);
+    expect(talkbackSaid('nothing here')).toEqual([]);
   });
 });
 

@@ -7,7 +7,7 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
-import { OWNER, type Waits, waitsCheckOf } from './CheckWaits.ts';
+import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { ChannelTick } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import { type Draft, checkOf, dayWords } from './MessagesModel.ts';
@@ -154,7 +154,7 @@ export function CheckCard({
       </Text>
       <Text size={14} weight="medium" style={[styles.secondary, styles.line]}>
         {at == null
-          ? (waiting?.told ?? W.toldHow)
+          ? (waiting?.told ?? toldLineOf(draft.channels, locale))
           : say.instead(dayWords(at.date, locale), at.time)}
       </Text>
       {at == null && (
@@ -204,7 +204,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {waiting == null ? (
+      {check.told.length === 0 ? null : waiting == null ? (
         <Text size={13.5} weight="medium" style={[styles.small, styles.figures]}>
           {check.credits > 0
             ? say.credits(check.credits, check.after, check.whatsApp)

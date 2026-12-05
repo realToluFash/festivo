@@ -80,6 +80,7 @@ import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
 import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
+import { UNDO_DOCK_BOARDS } from '../../src/demo/undoDock/UndoDockBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
@@ -1251,6 +1252,71 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/organisation?state=cardsLoading',
       },
       {
+        title: 'Organisation · time zone, the list',
+        what: 'Lagos chosen, A to Z by city',
+        href: '/demo/settings/organisation?state=zone',
+      },
+      {
+        title: 'Organisation · time zone, by city',
+        what: '“New York”',
+        href: '/demo/settings/organisation?state=zoneCity',
+      },
+      {
+        title: 'Organisation · time zone, by country',
+        what: '“Iran”: one row per zone',
+        href: '/demo/settings/organisation?state=zoneCountry',
+      },
+      {
+        title: 'Organisation · time zone, by country, Portuguese',
+        what: '“Irão”: Teerão over Irão',
+        href: '/demo/settings/organisation?state=zoneCountryPt',
+      },
+      {
+        title: 'Organisation · time zone, by offset',
+        what: '“+5”: +05:00, +05:30 and +05:45',
+        href: '/demo/settings/organisation?state=zoneOffset',
+      },
+      {
+        title: 'Organisation · time zone, by a former name',
+        what: '“Calcutta”: India · was Calcutta',
+        href: '/demo/settings/organisation?state=zoneFormer',
+      },
+      {
+        title: 'Organisation · time zone, a former name, Portuguese',
+        what: 'Índia · ex-Calcutta',
+        href: '/demo/settings/organisation?state=zoneFormerPt',
+      },
+      {
+        title: 'Organisation · time zone, UTC',
+        what: 'The city and offset, no country',
+        href: '/demo/settings/organisation?state=zoneUtc',
+      },
+      {
+        title: 'Organisation · time zone, no match',
+        what: '“Atlantis”: the list empty, as today',
+        href: '/demo/settings/organisation?state=zoneNone',
+      },
+      {
+        title: 'Organisation · time zone, no offset match',
+        what: '“+13:15”: the list empty',
+        href: '/demo/settings/organisation?state=zoneOffsetNone',
+      },
+      {
+        title: 'Organisation · time zone, a held zone the list lacks',
+        what: 'Calcutta, its city alone, first',
+        href: '/demo/settings/organisation?state=zoneHeld',
+      },
+      {
+        title: 'Organisation · time zone, French',
+        what: 'The longest rows: “+5”',
+        href: '/demo/settings/organisation?state=zoneFr',
+      },
+      {
+        title: 'Organisation · time zone, Portuguese',
+        what: 'The longest rows: “Terr”',
+        href: '/demo/settings/organisation?state=zonePt',
+      },
+      {
         title: 'Organisation · no currency',
         what: 'Never chosen: Choose a currency.',
         href: '/demo/settings/organisation?state=currencyBlank',
@@ -2115,6 +2181,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-wed-4?state=dates',
       },
       {
+        title: 'Dates · time zone list',
+        what: 'Account’s row: city and offset over the country',
+        href: '/demo/events/evt-wed-4?state=datesZone',
+      },
+      {
         title: 'Dates · changed',
         what: 'The end moved with the start',
         href: '/demo/events/evt-wed-4?state=datesChanged',
@@ -2365,6 +2436,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · refused by the server',
         what: 'Under Time zone',
         href: '/demo/events?state=newServer',
+      },
+      {
+        title: 'New event · time zone list',
+        what: 'Account’s row, a radio, no search',
+        href: '/demo/events?state=newZone',
+      },
+      {
+        title: 'New event · a venue’s zone',
+        what: 'A spelling the list lacks: its city alone',
+        href: '/demo/events?state=newZoneVenue',
       },
       {
         title: 'New event · offline',
@@ -3035,6 +3116,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',
     boards: NEXT_TRAY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · Next and Floor at the accessibility text sizes: the Undo line docked above the tabs, the tabs whole (sc-126439) · phone, tablet portrait and landscape',
+    boards: UNDO_DOCK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · the waiter’s tray when an item runs out (sc-59384) · phone, tablet portrait and landscape',

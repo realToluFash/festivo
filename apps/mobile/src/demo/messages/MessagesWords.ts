@@ -48,7 +48,8 @@ export const W = {
     'Only Soirely’s own words are translated. Yours show on their page exactly as you wrote them.',
   whatSoirelySends: 'What Soirely sends',
   readOnYourPage: 'Read it on your page',
-  toldHow: 'Your message goes on their page. Soirely tells them it is there by email and text.',
+  nobodyTold:
+    'Your message goes on their page. Soirely tells nobody it is there. Guests see it only if they open their page.',
   checkName: 'Check it before it goes',
   addressBouncing: 'Address is bouncing',
   noEmail: 'No email address',

@@ -154,6 +154,7 @@ export function TextMeCard({
       kept: false,
       cantSend: false,
       sent: false,
+      said: '',
     });
     focusNext.current = 'number';
   }
@@ -250,6 +251,7 @@ export function TextMeCard({
   const cantSend = texts.refused === 'credits' || local.cantSend;
 
   let body: ReactNode;
+  let showsUnreachable = false;
   if (local.kept)
     body = (
       <>
@@ -289,7 +291,8 @@ export function TextMeCard({
         />
       </>
     );
-  else if (texts.code?.unreachable === true)
+  else if (texts.code?.unreachable === true) {
+    showsUnreachable = true;
     body = (
       <>
         <Head icon="phone" title={changing ? t('cueTexts.changeNumber') : t('cueTexts.offer')} />
@@ -305,7 +308,7 @@ export function TextMeCard({
         </div>
       </>
     );
-  else if (texts.code != null)
+  } else if (texts.code != null)
     body = (
       <>
         <Head icon="phone" title={changing ? t('cueTexts.changeNumber') : t('cueTexts.offer')} />
@@ -444,7 +447,7 @@ export function TextMeCard({
   return (
     <section className="tm-card" aria-labelledby="tm-h">
       <p className="tm-said" role="status">
-        {local.said}
+        {showsUnreachable ? '' : local.said}
       </p>
       {body}
     </section>

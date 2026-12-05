@@ -74,6 +74,8 @@ a provider's redirect is handed back with `node .qa/bin/qa-env.mjs link 'soirely
 `android` removes any release build first, because while it is installed it owns that scheme.
 It also switches TalkBack off, and says so: turn it on again after `android` starts for a
 screen-reader pass.
+During the pass, do not run `uiautomator dump` (it turns TalkBack off) or `input tap` (it skips
+touch exploration): `node .qa/bin/qa-env.mjs talkback touch|double-tap|next|prev|said` drives and reads it.
 
 `ios` and `android` start the bundler and keep it for as long as they run, so they are
 started in the background and left running for the pass. An agent's background command is

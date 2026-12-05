@@ -64,6 +64,7 @@ final readonly class FeatureChips
      * @param list<FeatureMark> $features
      * @param list<Box>         $labels    every table's, row's and seat's name and count
      * @param list<Solid>       $furniture
+     * @param list<Box>         $spaces    every table's wheelchair space, which no name may cover (sc-126585)
      */
     public function __construct(
         private array $features,
@@ -73,8 +74,9 @@ final readonly class FeatureChips
         private ?Bands $bands = null,
         private ChipMemo $memo = new ChipMemo(),
         private bool $keyed = false,
+        private array $spaces = [],
     ) {
-        $this->scene = ChipMemo::key($features, $labels, $furniture, $sheet);
+        $this->scene = ChipMemo::key($features, $labels, $furniture, $sheet, $spaces);
         $this->labels = Vec\map($labels, static fn (Box $box): Box => $box->grown(2.0));
         $this->exits = Vec\map(Vec\filter($features, static fn (FeatureMark $one): bool => RoomFeatureKind::Exit === $one->kind), static fn (FeatureMark $one): Box => $one->box);
         $this->middles = Vec\map($features, static fn (FeatureMark $one): Point => new Point($one->x, $one->y));
@@ -108,7 +110,7 @@ final readonly class FeatureChips
         return $over;
     }
 
-    /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature (over furniture only when no clear spot is there and the sheet is not keyed), then the margin's, each taking the first clear line that leaves every later margin name one, or on a keyed sheet its first clear line, a later name left none going to a band */
+    /** @return list<Chip> one per feature, in the features' order: first every name on or just beside its feature, never over a wheelchair space (over furniture only when no clear spot is there and the sheet is not keyed), then the margin's, each taking the first clear line that leaves every later margin name one, or on a keyed sheet its first clear line, a later name left none going to a band */
     public function place(): array
     {
         $sizes = Vec\map($this->features, fn (FeatureMark $feature): array => [$this->width($feature), Iter\count($feature->lines) * self::LINE + 3]);
@@ -436,7 +438,7 @@ final readonly class FeatureChips
     /** @param list<Chip> $placed */
     private function clear(Box $box, array $placed, int $own): bool
     {
-        if (Iter\any($this->labels, $box->crosses(...))) {
+        if (Iter\any($this->labels, $box->crosses(...)) || Iter\any($this->spaces, $box->crosses(...))) {
             return false;
         }
 

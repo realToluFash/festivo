@@ -6,6 +6,7 @@ import {
   askAnswered,
   pressAsk,
   sendWithout,
+  toldLineOf,
   waitsCheckOf,
 } from './CheckWaits.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
@@ -223,5 +224,19 @@ describe('the demo home', () => {
 
     expect(hrefs).toHaveLength(10);
     expect(hrefs[0]).toBe('/demo/events/evt-wed-4?area=messages&state=checkWaitsWa');
+  });
+});
+
+describe('the check’s told line', () => {
+  it('follows the ticks, listed in the language, and says Soirely tells nobody with none ticked', () => {
+    expect(toldLineOf({ email: true, sms: true, wa: true })).toBe(
+      'Your message goes on their page. Soirely tells them it is there by email, text and WhatsApp.',
+    );
+    expect(toldLineOf({ email: true, sms: false, wa: false })).toBe(
+      'Your message goes on their page. Soirely tells them it is there by email.',
+    );
+    expect(toldLineOf({ email: false, sms: false, wa: false })).toBe(
+      'Your message goes on their page. Soirely tells nobody it is there. Guests see it only if they open their page.',
+    );
   });
 });
