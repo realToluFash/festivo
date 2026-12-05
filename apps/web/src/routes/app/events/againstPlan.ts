@@ -19,7 +19,6 @@ export interface Pair {
 
 export type Fact = { words: string; notKnown?: boolean };
 
-/** A quote as a row of its own: its figures and its Against plan, never split over its costs. */
 export interface QuoteRow {
   id: string;
   vendorId: string;
@@ -32,7 +31,6 @@ export interface QuoteRow {
   against: readonly Fact[];
 }
 
-/** A category's row; with two or more quotes wholly in it, it names how many and each quote is a row under it. */
 export interface CategoryRow {
   category: string;
   name: string;
