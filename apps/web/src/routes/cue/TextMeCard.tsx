@@ -154,6 +154,7 @@ export function TextMeCard({
       kept: false,
       cantSend: false,
       sent: false,
+      said: '',
     });
     focusNext.current = 'number';
   }

@@ -52,6 +52,7 @@ import {
   TextAction,
 } from '../components/SettingsParts.tsx';
 import { useLater } from '../useLater.ts';
+import { ZonePicker } from './ZonePicker.tsx';
 
 function focusSoon(find: () => HTMLElement | null | undefined, tries = 5): void {
   window.requestAnimationFrame(() => {
@@ -94,6 +95,7 @@ export function DetailsDialog({
     contactWrong ? { contactAddress: W.contactInvalid } : {},
   );
   const [picking, setPicking] = useState<Picked | null>(opening?.picking ?? null);
+  const [zoneStart, setZoneStart] = useState(opening?.zone ?? null);
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
@@ -125,6 +127,7 @@ export function DetailsDialog({
 
   function back(field: Picked, code?: string): void {
     setPicking(null);
+    setZoneStart(null);
     if (code != null) setValues((now) => ({ ...now, [field]: code }));
     focusSoon(() => rows.current[field]);
   }
@@ -193,7 +196,17 @@ export function DetailsDialog({
           <p className="desk-note">{W.languageHint}</p>
         </div>
       </Dialog>
-      {picking != null && (
+      {picking === 'timezone' && (
+        <ZonePicker
+          back={W.editTitle}
+          value={values.timezone}
+          language={zoneStart?.language}
+          startTyped={zoneStart?.typed}
+          onBack={() => back('timezone')}
+          onChoose={(code) => back('timezone', code)}
+        />
+      )}
+      {picking != null && picking !== 'timezone' && (
         <Picker
           back={W.editTitle}
           title={W[picking]}
