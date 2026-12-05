@@ -15,8 +15,10 @@ appId: host.exp.Exponent
     when:
       true: ${MANAGE == 'true'}
     commands:
-      - scrollUntilVisible: { element: { id: 'events.makeLive.limit.inApp' }, direction: DOWN, timeout: 5000 }
-- scrollUntilVisible: { element: { id: 'events.makeLive.limit.back' }, direction: DOWN, timeout: 5000 }
+      - scrollUntilVisible:
+          { element: { id: 'events.makeLive.limit.inApp' }, direction: DOWN, timeout: 5000 }
+- scrollUntilVisible:
+    { element: { id: 'events.makeLive.limit.back' }, direction: DOWN, timeout: 5000 }
 - waitForAnimationToEnd
 - assertVisible: { id: 'events.makeLive.limit.back' }
 - takeScreenshot: refusal-end
