@@ -51,14 +51,33 @@ describe('the edit box of a Scheduled message', () => {
 describe('a Scheduled message while its event is paused', () => {
   it('has no "Goes …" line, the paused line in its place, and Editing. with no time', () => {
     expect(pausedPart).toMatch(/!paused && \(\s*<Text[^>]*>\s*\{zone\.t\('eventMessages\.goesAt'/);
-    expect(pausedPart).toContain('{paused && <PausedLine hours={message.tooLateAfterHours} />}');
-    expect(pausedPart).toMatch(/paused\s*\?\s*t\('eventMessages\.editingPaused'\)/);
+    expect(pausedPart).toMatch(
+      /\{paused && \(editing == null \|\| !held\.phone\) && \(\s*<PausedLine/,
+    );
+    expect(unsent).toMatch(/message\.paused\s*\?\s*t\('eventMessages\.editingPaused'\)/);
+  });
+
+  it('on a phone, puts Editing. on the box alone, the paused line out of the stream (qa4, #129149)', () => {
+    expect(pausedPart).toContain('!held.phone && <EditingLine');
+    expect(page).toMatch(
+      /phone && editing\.refused == null && shown != null && \(\s*<EditingLine message=\{shown\} timeZone=\{event\.timeZone\} overBox \/>/,
+    );
   });
 
   it('keeps Edit, Send now and Cancel…', () => {
     expect(pausedPart).toContain('testID="messages.sched.edit"');
     expect(pausedPart).toContain('testID="messages.sched.now"');
     expect(pausedPart).toContain('testID="messages.sched.cancel"');
+  });
+});
+
+describe('a Scheduled message that goes or ends while Edit is open', () => {
+  it('stays on screen as Edit opened it, so the refused save shows over the box until Reload (qa4, #129149)', () => {
+    expect(page).toContain(
+      "const shown = editingOpen && message.state !== 'scheduled' ? editing.was : message;",
+    );
+    expect(page).toMatch(/version: shown\.version,\s*was: shown,/);
+    expect(page).toMatch(/unsent\(shown\.state\)[\s\S]*?<Unsent\s*message=\{shown\}/);
   });
 });
 
@@ -82,7 +101,7 @@ describe('Past too few credits in the app (sc-114844)', () => {
   });
 
   it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
-    expect(page).toContain('onWithout: (without) => goNow(message.id, without)');
+    expect(page).toContain('onWithout: (without) => goNow(shown.id, without)');
     expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
   });
 
