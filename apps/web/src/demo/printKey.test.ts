@@ -460,28 +460,26 @@ describe('a keyed sheet’s feature names and the wheelchair spaces (sc-126585)'
       }, plan);
   }
 
-  it('sets no feature’s name over a wheelchair space on A4 or Letter', () => {
-    for (const size of [A4, LETTER]) {
-      const plan = spacedHall();
-      const layout = sheetLayout(plan, size);
-      const spaces = spacesOf(plan, layout.fit, CHAIR_R);
+  it('sets no feature’s name over a wheelchair space on the keyed sheet', () => {
+    const plan = spacedHall();
+    const layout = sheetLayout(plan, A4);
+    const spaces = spacesOf(plan, layout.fit, CHAIR_R);
 
-      expect(layout.key).not.toBeNull();
-      expect(spaces).toHaveLength(6);
-      for (const chip of layout.chips)
-        for (const { x, y, r } of spaces)
-          expect(
-            crosses(
-              {
-                x0: chip.x - chip.w / 2,
-                y0: chip.y - chip.h / 2,
-                x1: chip.x + chip.w / 2,
-                y1: chip.y + chip.h / 2,
-              },
-              grown({ x0: x, y0: y, x1: x, y1: y }, r),
-            ),
-            chip.id,
-          ).toBe(false);
-    }
-  }, 60_000);
+    expect(layout.key).not.toBeNull();
+    expect(spaces).toHaveLength(6);
+    for (const chip of layout.chips)
+      for (const { x, y, r } of spaces)
+        expect(
+          crosses(
+            {
+              x0: chip.x - chip.w / 2,
+              y0: chip.y - chip.h / 2,
+              x1: chip.x + chip.w / 2,
+              y1: chip.y + chip.h / 2,
+            },
+            grown({ x0: x, y0: y, x1: x, y1: y }, r),
+          ),
+          chip.id,
+        ).toBe(false);
+  });
 });

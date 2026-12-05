@@ -565,6 +565,10 @@ describe('a feature’s name never hides a wheelchair space (sc-126585)', () => 
         const [space] = spaceBoxes(plan, size).filter((_, index) => index === 1);
         const before = pillarOf(plainPillar(), size);
         const after = pillarOf(plan, size);
+        const pillar = featureBox(
+          plan.features!.find((one) => one.id === 'f6')!,
+          printFit(plan, size),
+        );
 
         expect(spacesOf(plan, printFit(plan, size), CHAIR_R)[1]).toMatchObject({
           id: 't7-9',
@@ -573,15 +577,9 @@ describe('a feature’s name never hides a wheelchair space (sc-126585)', () => 
         expect(crosses(chipBox(before), space!)).toBe(true);
         expect(after.where).toBe('beside');
         expect(crosses(chipBox(after), space!)).toBe(false);
-        expect(
-          apart(
-            chipBox(after),
-            featureBox(
-              plan.features!.find((one) => one.id === 'f6')!,
-              printFit(plan, size),
-            ),
-          ),
-        ).toBeLessThanOrEqual(BESIDE_MOST);
+        expect(after.y).toBeCloseTo((pillar.y0 + pillar.y1) / 2, 5);
+        expect(after.x + after.w / 2).toBeLessThan(pillar.x0);
+        expect(apart(chipBox(after), pillar)).toBeLessThanOrEqual(BESIDE_MOST);
       }
   });
 
