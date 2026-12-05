@@ -3038,7 +3038,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: NEXT_TRAY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
-    page: 'Service · Next and Floor at the accessibility text sizes: the Undo line docked above the tabs, the tabs whole (sc-126439) · phone; a tablet keeps main',
+    page: 'Service · Next and Floor at the accessibility text sizes: the Undo line docked above the tabs, the tabs whole (sc-126439) · phone, tablet portrait and landscape',
     boards: UNDO_DOCK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {

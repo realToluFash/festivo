@@ -41,7 +41,7 @@ export const UNDO_DOCK_BOARDS: readonly { title: string; what: string; href: str
     href: '/demo/floor?state=undo&size=ax5&lang=fr',
   },
   {
-    title: 'Next · iPad on its side · AX5 and seventh step',
+    title: 'Next · iPad on its side · AX5',
     what: 'Open on an iPad on its side: the line docks at the foot of the left pane, the tray pane beside it unmoved',
     href: '/demo/next-tray?state=nextTray&size=ax5',
   },
