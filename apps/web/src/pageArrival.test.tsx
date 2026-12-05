@@ -310,6 +310,30 @@ describe('a heading opening a page scrolls to (sc-126196)', () => {
       expect(scrolled).not.toHaveBeenCalled();
     },
   );
+
+  it('leaves the window where the person put it once they move focus on the page', async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+    screen.getByRole('button', { name: 'Load' }).focus();
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 0');
+    expect(scrolled).not.toHaveBeenCalled();
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(false);
+  });
+
+  it('keeps holding the heading while the window itself is away, as in the developer tools', async () => {
+    headingBelowTheWindow();
+    const heading = await openLoading();
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false);
+    heading.dispatchEvent(new FocusEvent('blur'));
+    scrolled.mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+    expect(heading.hasAttribute('data-arrival-landing')).toBe(true);
+  });
 });
 
 describe('the pages Soirely has', () => {

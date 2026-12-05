@@ -1,5 +1,7 @@
 import { createContext } from 'react';
 
+import { markLanding, onFocusLeaves } from './stepFocus.ts';
+
 /** Whether the page on screen is still waiting for where it begins to show (components/PageArrival.tsx). */
 export const Arriving = createContext(false);
 
@@ -48,12 +50,13 @@ let releaseHold = (): void => undefined;
 function holdInView(target: HTMLElement): void {
   const observer = new MutationObserver(settle);
   const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(settle);
+  let forgetFocus = (): void => undefined;
 
   function release(): void {
     observer.disconnect();
     resizes?.disconnect();
     for (const move of PERSON_MOVES) document.removeEventListener(move, release, true);
-    target.removeEventListener('blur', release);
+    forgetFocus();
     releaseHold = () => undefined;
   }
 
@@ -69,10 +72,7 @@ function holdInView(target: HTMLElement): void {
   }
 
   releaseHold();
-  target.setAttribute('data-arrival-landing', '');
-  target.addEventListener('blur', () => target.removeAttribute('data-arrival-landing'), {
-    once: true,
-  });
+  markLanding(target, 'data-arrival-landing');
   target.scrollIntoView({ block: 'start' });
   if (document.querySelector(LOADING) == null) return;
 
@@ -80,7 +80,7 @@ function holdInView(target: HTMLElement): void {
   observer.observe(document.body, { childList: true, subtree: true, attributes: true });
   resizes?.observe(document.body);
   for (const move of PERSON_MOVES) document.addEventListener(move, release, true);
-  target.addEventListener('blur', release);
+  forgetFocus = onFocusLeaves(target, release);
 }
 
 /** A notice that answers the click, or says the page did not load, comes before the heading. */
