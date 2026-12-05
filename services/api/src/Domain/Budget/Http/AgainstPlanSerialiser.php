@@ -37,11 +37,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-type CategoryRow array{category: string, planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, quotes: list<QuoteRow>, lines: list<PlannedLine>}
  * @phpstan-type After array{paid: string, attended: int, accepted: int, perHead: array{attended: ?string, accepted: ?string, planned: ?string}}
  * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, planned: string, committed: string, paid: string, outstanding: string, payments: array{paid: int, outstanding: int}, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
- *
- * @phpstan-import-type PerHead from BudgetSerialiser
- * @phpstan-import-type CostedLine from BudgetSerialiser
- *
- * @phpstan-type Planning array{currency: string, entitled: false, confirmed: string, potential: string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, lines: list<CostedLine>}
+ * @phpstan-type Planning array{currency: string, entitled: false, confirmed: string, potential: string, perHead: array{confirmed: array{amount: ?string, heads: int}, potential: array{amount: ?string, heads: int}}, notPriced: int, lines: list<array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, cost: array{confirmed: string, potential: string}}>}
  */
 final readonly class AgainstPlanSerialiser
 {
