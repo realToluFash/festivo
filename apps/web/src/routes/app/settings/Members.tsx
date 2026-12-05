@@ -49,6 +49,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale, useShownLanguage } from '../../../i18n/index.ts';
 import {
+  focusLost,
   focusWhenFree,
   LayersContext,
   stillHeld,
@@ -438,6 +439,8 @@ function MembersLoaded({
     moved.current = null;
     if (toSays.current) focusWhenFree(cardWords);
     else if (!split || open == null) title()?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
     toSays.current = false;
   }, [open, split]);
 
