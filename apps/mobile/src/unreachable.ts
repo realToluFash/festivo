@@ -1,4 +1,4 @@
-import { type Timers, globalTimers } from '@soirely/domain';
+import { type Timers, answeredWithin, globalTimers } from '@soirely/domain';
 
 /** The link Try again on Cannot reach Soirely returns to: a request to join, or a password reset. */
 export type HeldLink = { kind: 'join' | 'reset'; token: string };
@@ -25,8 +25,8 @@ export const TRY_MS = 5_000;
 /** The pause between one unanswered try and the next, once the connection is back. */
 export const AGAIN_MS = 1_000;
 
-/** A network that has just come back can take a few seconds to carry anything, so its return gets several tries. */
-export const TRIES_ON_RETURN = 4;
+/** A network that has just come back can take a few seconds to carry anything: tries start until this long after its return, so the screen goes on by itself within 10 s. */
+export const RETURN_MS = 9_000;
 
 export interface Retry {
   tap(): void;
@@ -34,69 +34,71 @@ export interface Retry {
   stop(): void;
 }
 
-/** `ask` resolves when Soirely answers and rejects when it does not. A try still out when the connection comes back is dropped for a fresh one. */
+/** `ask` resolves when Soirely answers and rejects when it does not. A try still out when the connection comes back is left to end by itself, and a fresh one asks. */
 export function retry(
   ask: (signal: AbortSignal) => Promise<unknown>,
   on: { trying: (now: boolean) => void; answered: () => void },
   timers: Timers = globalTimers,
 ): Retry {
-  let current: AbortController | null = null;
-  let limit: unknown = null;
+  let attempt = 0;
+  let out = false;
   let pause: unknown = null;
-  let left = 0;
+  let deadline: unknown = null;
+  let returning = false;
   let stopped = false;
 
-  const clear = () => {
-    if (limit != null) timers.clear(limit);
+  const clearPause = () => {
     if (pause != null) timers.clear(pause);
-    limit = null;
     pause = null;
-    current?.abort();
-    current = null;
-  };
-
-  const unanswered = (attempt: AbortController) => {
-    if (current !== attempt) return;
-    clear();
-    on.trying(false);
-    if (left > 0) {
-      left -= 1;
-      pause = timers.set(start, AGAIN_MS);
-    }
   };
 
   function start() {
     if (stopped) return;
-    clear();
-    const attempt = new AbortController();
-    current = attempt;
+    clearPause();
+    attempt += 1;
+    const mine = attempt;
+    out = true;
     on.trying(true);
-    limit = timers.set(() => unanswered(attempt), TRY_MS);
 
-    ask(attempt.signal).then(
+    answeredWithin(ask, () => new Error('unanswered'), TRY_MS, timers).then(
       () => {
-        if (current !== attempt) return;
-        if (limit != null) timers.clear(limit);
-        limit = null;
-        current = null;
-        stopped = true;
+        if (mine !== attempt || stopped) return;
+        stop();
         on.answered();
       },
-      () => unanswered(attempt),
+      () => {
+        if (mine !== attempt || stopped) return;
+        out = false;
+        on.trying(false);
+        if (!returning) return;
+        pause = timers.set(() => {
+          if (returning) start();
+        }, AGAIN_MS);
+      },
     );
+  }
+
+  function stop() {
+    stopped = true;
+    attempt += 1;
+    clearPause();
+    if (deadline != null) timers.clear(deadline);
+    deadline = null;
   }
 
   return {
     tap() {
-      if (current == null) start();
+      if (!out) start();
     },
     deviceBack() {
-      left = TRIES_ON_RETURN - 1;
+      if (deadline != null) timers.clear(deadline);
+      returning = true;
+      deadline = timers.set(() => {
+        returning = false;
+        deadline = null;
+      }, RETURN_MS);
       start();
     },
-    stop() {
-      stopped = true;
-      clear();
-    },
+    stop,
   };
 }

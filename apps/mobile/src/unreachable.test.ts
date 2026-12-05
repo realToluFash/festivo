@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { AGAIN_MS, TRY_MS, carryOn, retry, unreachableFrom } from './unreachable.ts';
+import { AGAIN_MS, RETURN_MS, TRY_MS, carryOn, retry, unreachableFrom } from './unreachable.ts';
 
 const TOKEN = '0123456789abcdef0123456789ABCDEF';
 
@@ -90,14 +90,14 @@ describe('Trying again', () => {
     expect(answered).toHaveBeenCalledOnce();
   });
 
-  it('drops a try left hanging when the connection comes back, and asks afresh', async () => {
+  it('asks afresh when the connection comes back while a try hangs', async () => {
     const { tries, signals, answered } = watch(never, () => Promise.resolve());
 
     tries.tap();
     tries.deviceBack();
     await vi.advanceTimersByTimeAsync(0);
 
-    expect(signals[0]?.aborted).toBe(true);
+    expect(signals).toHaveLength(2);
     expect(answered).toHaveBeenCalledOnce();
   });
 
@@ -112,13 +112,41 @@ describe('Trying again', () => {
     expect(AGAIN_MS + TRY_MS + AGAIN_MS).toBeLessThan(10_000);
   });
 
-  it('stops asking once the connection has had its tries', async () => {
-    const { tries, signals, shown } = watch();
+  it('keeps asking through a run of quick refusals until the network carries, at 4 s', async () => {
+    const back = Date.now();
+    const carries = () =>
+      Date.now() - back >= 4_000
+        ? Promise.resolve()
+        : Promise.reject(new Error('Network request failed'));
+    const { tries, signals, answered } = watch(...Array.from({ length: 20 }, () => carries));
+
+    tries.deviceBack();
+    await vi.advanceTimersByTimeAsync(4_000);
+
+    expect(answered).toHaveBeenCalledOnce();
+    expect(signals).toHaveLength(5);
+  });
+
+  it('starts no try past its deadline through a run of hangs, and ends on Try again', async () => {
+    const { tries, signals, shown, answered } = watch();
 
     tries.deviceBack();
     await vi.advanceTimersByTimeAsync(60_000);
 
-    expect(signals).toHaveLength(4);
+    expect(signals).toHaveLength(2);
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect(shown.at(-1)).toBe(false);
+    expect(answered).not.toHaveBeenCalled();
+    expect(TRY_MS + AGAIN_MS).toBeLessThan(RETURN_MS);
+  });
+
+  it('starts no try past its deadline through a run of quick refusals', async () => {
+    const { tries, signals, shown } = watch(...Array.from({ length: 20 }, () => refused));
+
+    tries.deviceBack();
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(signals).toHaveLength(Math.ceil(RETURN_MS / AGAIN_MS));
     expect(shown.at(-1)).toBe(false);
   });
 
