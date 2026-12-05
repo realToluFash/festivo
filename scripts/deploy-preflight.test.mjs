@@ -109,6 +109,8 @@ describe('the pre-flight', () => {
       'STORAGE_KEY',
       'ASSISTANT_API_KEY',
       'MAIL_WEBHOOK_SECRET',
+      'OAUTH_GOOGLE_WEB_CLIENT_ID',
+      'OAUTH_APPLE_WEB_PRIVATE_KEY',
     ];
     const qa = (extra = '') =>
       preflight(`DEPLOY_KIND=qa\nINBOX_HOST=inbox.example.com\nINBOX_PASSWORD=pw\n${extra}`);
@@ -139,6 +141,10 @@ describe('the pre-flight', () => {
       expect(lines).toContain('ok    SMS is off (QA)');
       expect(lines).toContain('ok    WhatsApp is off (QA)');
       expect(lines).toContain('ok    storage is off (QA)');
+      expect(lines).toContain('ok    Google sign-in is off (QA)');
+      expect(lines).toContain('ok    Apple sign-in is off (QA)');
+      expect(lines).toContain('ok    assistant is off (QA)');
+      expect(lines).toContain('ok    mail webhook is off (QA)');
     });
 
     it('does not say a channel is off while one of its keys is set', () => {
