@@ -376,6 +376,7 @@ export const LIVE = {
   sending: 'Sending…',
   notSent: 'Not sent. Try again in a moment.',
   forbidden: 'Your role no longer includes sending messages, so nothing was sent.',
+  notAvailable: 'Nothing was sent. This event is not available.',
   messages: 'Messages',
   notMadeLive: 'Not made live.',
   changedTitle: 'Somebody else changed this event while you had it open.',
