@@ -51,8 +51,14 @@ describe("the app's New event brings Address suggestions into view as they arriv
     expect(venue).toMatch(/ref=\{index === 0 \? firstSuggestion : undefined\}/u);
   });
 
+  it('says the suggestions have gone when a shown set empties under the focused address', () => {
+    expect(venue).toMatch(
+      /if \(!listed\.current\) \{\s+if \(!fresh && box\?\.isFocused\(\) === true\) fieldUnlisted\(\);/u,
+    );
+  });
+
   it('holds the picks as each set arrives, and a tap on a suggestion while they are held picks nothing', () => {
-    expect(venue).toMatch(/if \(!listed\.current\) return;\s+holdPicks\(\);/u);
+    expect(venue).toMatch(/return;\s+\}\s+holdPicks\(\);/u);
     expect(venue).toMatch(/if \(!listInSight \|\| !picksHeld\(\)\) onSuggestion\(one\.key\);/u);
   });
 
