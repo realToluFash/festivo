@@ -567,6 +567,16 @@ describe('An import with nothing to create (sc-127304)', () => {
     expect(screen.queryByRole('button', { name: 'Invite the new guests' })).toBeNull();
   });
 
+  it('counts the rows decided as updates when the server finds nothing to change', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': () => json({ created: [], updated: 0 }, 201),
+    });
+    await decideThenCreate('Guests.csv', ON_LIST, 'Next · fix 1 row', 'Update their details');
+    fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 guest updated' });
+  });
+
   it('says nothing was updated when an update fails', async () => {
     onImport({ 'POST /api/events/ev_1/guests/import': () => json({}, 500) });
     await decideThenCreate('Guests.csv', ON_LIST, 'Next · fix 1 row', 'Update their details');

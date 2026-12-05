@@ -308,7 +308,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       }
       setCreated({
         ids: done.created,
-        updated: done.updated,
+        updated: plan.updated,
         skipped: plan.skipped,
         dropped: plan.dropped,
         kept: keptRows.length,
