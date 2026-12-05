@@ -1,4 +1,9 @@
-import { formattingLocale, type OrganisationDetails, organisationChanges } from '@soirely/domain';
+import {
+  formattingLocale,
+  type OrganisationDetails,
+  organisationChanges,
+  withCurrent,
+} from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
 import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -10,7 +15,6 @@ import { LEAVER, offeredFor, SAMPLE_LEADS, samplePeople } from './MembersSample.
 import {
   DetailRows,
   type DetailsOpening,
-  DetailsScreen,
   FRESH_DETAILS,
   OrganisationCard,
 } from '../../components/OrganisationDetails.tsx';
@@ -42,6 +46,8 @@ import type { LeadsCheck } from './leadsCheck.ts';
 import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
+import { ZoneDetailsScreen } from './ZoneDetails.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 
 /** The board's mismatch: Delete pressed with a lowercase e. */
 const MISTYPED = 'Ire events';
@@ -75,10 +81,22 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const pane = shell.layout === 'landscape';
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const calls = useMemo(() => sampleCalls(start, locale), [start, locale]);
-  const [details, setDetails] = useState<OrganisationDetails>(
-    start.currencyBlank ? { ...SAMPLE_DETAILS, currency: '' } : SAMPLE_DETAILS,
+  const [details, setDetails] = useState<OrganisationDetails>({
+    ...SAMPLE_DETAILS,
+    ...(start.currencyBlank && { currency: '' }),
+    ...(start.timezone != null && { timezone: start.timezone }),
+  });
+  const offered = useOrganisationChoices(SAMPLE_DETAILS);
+  const choices = useMemo(
+    () => ({
+      ...offered,
+      timezone: withCurrent(
+        ZONE_LISTS.en.map((zone) => zone.id),
+        details.timezone,
+      ).map((code) => ({ code, name: heldZoneName(code, ZONE_LISTS.en) })),
+    }),
+    [offered, details.timezone],
   );
-  const choices = useOrganisationChoices(SAMPLE_DETAILS);
   const [said, setSaid] = useState<CardSaid | null>(start.said);
   const [role, setRole] = useState(start.role);
   const [editing, setEditing] = useState(start.screen === 'details');
@@ -284,12 +302,13 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
         />
       )}
       {manages && (
-        <DetailsScreen
+        <ZoneDetailsScreen
           key={editVisit}
           saved={details}
           choices={choices}
           open={editing}
           opening={opening}
+          zone={editVisit === 0 ? start.zone : null}
           opener={cardStep}
           onSave={(values) =>
             new Promise((resolve) => {

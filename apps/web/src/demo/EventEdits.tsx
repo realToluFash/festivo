@@ -13,7 +13,6 @@ import {
   keepsLastHost,
   startMoved,
   formatWallDay,
-  timezoneLabel,
 } from '@soirely/domain';
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import i18next from 'i18next';
@@ -31,7 +30,6 @@ import {
   PHOTO_DESCRIPTION,
   SIX_HOSTS,
   TYPE_WORDS,
-  ZONES,
   instantOf,
   latestOf,
   suggestionsFor,
@@ -67,8 +65,9 @@ import {
   Radios,
 } from '../components/EventPageParts.tsx';
 import { type CoverStart, type CoverUploaded, CoverEdit } from '../components/CoverEdit.tsx';
-import { Select } from '../components/EventFormParts.tsx';
 import { Glyph } from '../components/Glyph.tsx';
+import { ZoneField } from './ZonePicker.tsx';
+import { zoneStateOpen } from './zoneRows.ts';
 import { Ask } from '../components/SettingsParts.tsx';
 import { focusStep, landOnNotice } from '../stepFocus.ts';
 import {
@@ -286,7 +285,7 @@ export function DatesPart({
   );
 }
 
-/** The event's time zone, and the line saying its times are in it. */
+/** The event's time zone, and the line saying its times are in it: the shared row's list (sc-125903). */
 export function ZoneSelect({
   value,
   error,
@@ -300,21 +299,21 @@ export function ZoneSelect({
   refTo?: RefObject<HTMLDivElement | null>;
   onChange: (zone: string) => void;
 }) {
+  const [startOpen] = useState(() => zoneStateOpen());
+
   return (
-    <Select
+    <ZoneField
       refTo={refTo}
       label={W.timeZone}
       value={value}
-      choices={ZONE_CHOICES}
       error={error}
       help={W.timesIn(value)}
       off={off}
+      startOpen={startOpen}
       onChange={onChange}
     />
   );
 }
-
-const ZONE_CHOICES = ZONES.map((one) => [one, timezoneLabel(one)] as const);
 
 function movedDay(end: Wall): string {
   const noon = new Date(`${end.date}T12:00:00Z`);

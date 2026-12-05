@@ -472,6 +472,7 @@ export const EVENT_STATES = [
   'calledOff',
   'photo',
   'dates',
+  'datesZone',
   'datesChanged',
   'datesError',
   'datesReplyBy',
@@ -583,6 +584,7 @@ export type EditPart =
 export function editOf(state: EventDemoState | null): EditPart | null {
   switch (state) {
     case 'dates':
+    case 'datesZone':
     case 'datesChanged':
     case 'datesError':
     case 'datesReplyBy':
