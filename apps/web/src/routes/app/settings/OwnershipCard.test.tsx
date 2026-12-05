@@ -1283,7 +1283,7 @@ describe('Leave in a phone’s browser asks as at a desk (sc-105426)', () => {
     );
   });
 
-  it('offers no Leave while what the leaver leads is checked, nor once it fails to load', async () => {
+  it('checks what the leaver leads on Leave, and opens the Ask only once it is in (sc-120407)', async () => {
     signedIn(COORDINATOR);
     let answer: (response: Response) => void = () => {};
     const sent = answering({
@@ -1295,17 +1295,19 @@ describe('Leave in a phone’s browser asks as at a desk (sc-105426)', () => {
     });
     settings();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Leave Ìrè Events…' }));
-    const ask = within(screen.getByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
-    expect((await ask.findByRole('status')).textContent).toBe('Checking what you lead…');
-    expect(ask.getAllByRole('button').map((one) => one.textContent)).toEqual(['Stay']);
+    const leave = screen.getByRole('button', { name: 'Leave Ìrè Events…' });
+    fireEvent.click(leave);
+    expect((await screen.findByRole('status')).textContent).toBe('Checking what you lead…');
+    expect(leave.getAttribute('aria-busy')).toBe('true');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
 
     answer(new Response(null, { status: 500 }));
 
-    expect((await ask.findByRole('alert')).textContent).toBe(
+    const ask = within(await screen.findByRole('alertdialog', { name: 'Leave Ìrè Events?' }));
+    expect(ask.getByRole('alert').textContent).toBe(
       'What you lead did not load. Nothing was changed.',
     );
-    expect(ask.getAllByRole('button').map((one) => one.textContent)).toEqual(['Stay', 'Try again']);
+    expect(ask.getAllByRole('button').map((one) => one.textContent)).toEqual(['Try again', 'Stay']);
     expect(sent.some((one) => one.line === 'POST /api/orgs/org_1/leave')).toBe(false);
   });
 });

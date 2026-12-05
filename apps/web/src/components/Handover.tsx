@@ -8,7 +8,8 @@ import { meshFor } from '../mesh.ts';
 import { offButton } from '../offButton.ts';
 import { Glyph } from './Glyph.tsx';
 import { fold } from './orgMenu.ts';
-import { Ask, Head, RowWords, TextAction } from './SettingsParts.tsx';
+import { type LeadsCheck, answered, rested, tapped, triedAgain } from './leadsCheck.ts';
+import { Ask, AskAlert, Head, RowWords, TextAction } from './SettingsParts.tsx';
 import './handover.css';
 
 export const SEARCH_ABOVE = 15;
@@ -29,12 +30,10 @@ export interface AskWords {
   red: boolean;
   busy: string;
   failed: string;
-  checking: string;
   notLoaded: string;
 }
 
 export type Work =
-  | { state: 'checking' }
   | { state: 'notLoaded' }
   | { state: 'loaded'; events: LedEvent[]; offered: Who[]; viewer: string | null };
 
@@ -51,36 +50,71 @@ export function refusedHandTo(error: unknown): boolean {
   return error instanceof ApiError && error.status === 422 && 'handTo' in error.fieldErrors();
 }
 
-/** The work list and whoever may take it, read as the confirm opens: active members, never the one leaving. Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
-export function useWork(
+/** The work list and whoever may take it, read when Leave, Remove or Hand over now is tapped, the Ask opening only once it is in (sc-120407): active members, never the one leaving. Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
+export function useLeadsCheck(
   organisation: string,
   departing: string | 'self',
-): { work: Work; retry: () => void } {
-  const [work, setWork] = useState<Work>({ state: 'checking' });
-  const [asked, setAsked] = useState(0);
+): {
+  checking: boolean;
+  work: Work | null;
+  tap: () => void;
+  close: () => void;
+  tryAgain: () => void;
+  reread: () => void;
+} {
+  const [check, setCheck] = useState<LeadsCheck<Work>>(rested);
+  const [about, setAbout] = useState(`${organisation}/${departing}`);
+  const [rereads, setRereads] = useState(0);
+  const checking = check.state === 'checking';
+
+  if (about !== `${organisation}/${departing}`) {
+    setAbout(`${organisation}/${departing}`);
+    setCheck(rested);
+  }
 
   useEffect(() => {
+    if (!checking) return;
     let live = true;
+    const answer = (work: Work) => {
+      if (live) setCheck((now) => answered(now, work));
+    };
 
-    workOf(organisation, departing)
-      .then((loaded) => {
-        if (live) setWork({ state: 'loaded', ...loaded });
-      })
-      .catch(() => {
-        if (live) setWork({ state: 'notLoaded' });
-      });
+    workOf(organisation, departing).then(
+      (loaded) => answer({ state: 'loaded', ...loaded }),
+      () => answer({ state: 'notLoaded' }),
+    );
 
     return () => {
       live = false;
     };
-  }, [organisation, departing, asked]);
+  }, [checking, organisation, departing]);
+
+  // A refused handover reads the list again with its Ask still open, as it did before.
+  useEffect(() => {
+    if (rereads === 0) return;
+    let live = true;
+    const replace = (work: Work) => {
+      if (live)
+        setCheck((now) => (now.state === 'answered' ? { state: 'answered', answer: work } : now));
+    };
+
+    workOf(organisation, departing).then(
+      (loaded) => replace({ state: 'loaded', ...loaded }),
+      () => replace({ state: 'notLoaded' }),
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [rereads, organisation, departing]);
 
   return {
-    work,
-    retry: () => {
-      setWork({ state: 'checking' });
-      setAsked((now) => now + 1);
-    },
+    checking,
+    work: check.state === 'answered' ? check.answer : null,
+    tap: () => setCheck(tapped),
+    close: () => setCheck(rested),
+    tryAgain: () => setCheck(triedAgain),
+    reread: () => setRereads((now) => now + 1),
   };
 }
 
@@ -109,35 +143,25 @@ async function workOf(
   return { events, offered, viewer: members.find((one) => one.self)?.id ?? null };
 }
 
-/** The confirm while the work list is on its way, then failing to come; nothing can be confirmed until it is in. */
-export function WorkNotIn({
-  work,
+/** The work list did not come: nothing to confirm, so the way back alone in the row, and Try again under the failed line, which closes this and checks again from the row (sc-120407). */
+export function NotLoadedAsk({
   words,
   onKeep,
-  onRetry,
+  onTryAgain,
 }: {
-  work: Extract<Work, { state: 'checking' | 'notLoaded' }>;
-  words: AskWords;
+  words: Pick<AskWords, 'title' | 'last' | 'keep' | 'notLoaded'>;
   onKeep: () => void;
-  onRetry: () => void;
+  onTryAgain: () => void;
 }) {
   const { t } = useTranslation();
 
-  return work.state === 'checking' ? (
+  return (
     <Ask title={words.title} line={words.last} keep={words.keep} told={false} onKeep={onKeep}>
-      <Checking words={words.checking} />
+      <div className="handover-not-in">
+        <AskAlert>{words.notLoaded}</AskAlert>
+        <TextAction label={t('handover.tryAgain')} onClick={onTryAgain} />
+      </div>
     </Ask>
-  ) : (
-    <Ask
-      title={words.title}
-      line={words.last}
-      keep={words.keep}
-      go={t('handover.tryAgain')}
-      red={false}
-      failed={words.notLoaded}
-      onKeep={onKeep}
-      onGo={onRetry}
-    />
   );
 }
 
@@ -562,10 +586,14 @@ export function LeadsNotIn({
 
 /** "Leads {n} events" on a suspended member's page, with Hand over now for those who may. */
 export function LeadsBlock({
+  name,
   events,
+  checking = false,
   onHandOver,
 }: {
+  name: string;
   events: readonly LedEvent[];
+  checking?: boolean;
   onHandOver: (() => void) | null;
 }) {
   const { t } = useTranslation();
@@ -574,9 +602,12 @@ export function LeadsBlock({
     <section className="desk-block">
       <Head title={t('handover.leadsHead', { count: events.length })}>
         {onHandOver != null && (
-          <TextAction label={t('handover.handOverNow')} onClick={onHandOver} />
+          <TextAction label={t('handover.handOverNow')} checking={checking} onClick={onHandOver} />
         )}
       </Head>
+      <p className="visually-hidden" role="status">
+        {checking ? t('handover.checking', { name }) : ''}
+      </p>
       <ul className="desk-rows has-lead">
         {events.map((event) => (
           <li key={event.id} className="desk-row handover-event">
