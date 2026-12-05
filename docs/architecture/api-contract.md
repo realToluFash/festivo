@@ -117,7 +117,7 @@ anywhere. `Retry-After` stays in seconds either way (RFC 9110
 | `POST /api/orgs`                                    | 5 per account per hour, fixed window                                          | every organisation made  |
 | `POST /api/request-links/ask`                       | 5 per account and 100 per organisation per 24 hours, fixed windows            | every request made       |
 | `GET /api/addresses/suggest`, `/api/addresses/{id}` | 60 per IP at once, refilled at 30 a minute, token bucket, one budget for both | every request            |
-| `POST /api/assistant/chat`                          | 20 per IP at once, refilled at 10 a minute, token bucket                      | every request            |
+| `POST /api/assistant/…/chat`, both routes           | 20 per IP at once, refilled at 10 a minute, token bucket                      | every request            |
 
 ## Verifying an address
 

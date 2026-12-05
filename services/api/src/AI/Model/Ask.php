@@ -6,6 +6,7 @@ namespace App\AI\Model;
 
 use App\Enum\AssistantContext;
 use App\Enum\TurnRole;
+use Symfony\Component\Uid\Uuid;
 
 final readonly class Ask
 {
@@ -15,6 +16,8 @@ final readonly class Ask
      * @param string               $locale          the resolved request locale
      * @param ?string              $resourceContext what the organiser is looking at
      * @param ?string              $sessionId       the client's handle for this conversation
+     * @param ?Uuid                $organisationId  the organisation the turn concerned
+     * @param ?Uuid                $eventId         the event the turn concerned, when it was about one
      */
     public function __construct(
         public AssistantContext $context,
@@ -23,6 +26,8 @@ final readonly class Ask
         public string $locale = 'en',
         public ?string $resourceContext = null,
         public ?string $sessionId = null,
+        public ?Uuid $organisationId = null,
+        public ?Uuid $eventId = null,
     ) {
     }
 

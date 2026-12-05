@@ -48,8 +48,9 @@ deploy/deploy.sh <sha>
 | `postgres`, `redis`, `mercure` | the stores and the realtime hub, on the internal network only                                                                                               |
 
 **Timeouts at the proxy.** `/api/assistant/*` may take 200 s before the API answers:
-seating and floor plan take up to 180 s with the fallback (sc-3987). Its one route today
-is `POST /api/assistant/chat`, the request to time on the first deploy. Every other API
+seating and floor plan take up to 180 s with the fallback (sc-3987). Its routes today
+are `POST /api/assistant/organisations/{id}/chat` and `/api/assistant/events/{id}/chat`,
+the requests to time on the first deploy. Every other API
 route is given 60 s. The realtime hub has none, as it streams.
 
 **Client addresses.** The API believes `X-Forwarded-For` from the proxy's fixed address
@@ -213,7 +214,7 @@ Each line of sc-1612, ticked on the first deploy:
 - [ ] The migrations ran in the deploy's output before the containers were replaced.
 - [ ] `docker compose -p soirely logs scheduler` shows `app:two-factor-recovery:expire`
       running every 5 minutes.
-- [ ] An assistant seating request (`POST /api/assistant/chat`) that takes over 60 s
+- [ ] An assistant seating request (`POST /api/assistant/events/{id}/chat`) that takes over 60 s
       comes back, and a slow request on any other route ends at 60 s.
 - [ ] The "nobody can confirm this" screen names this environment's `SUPPORT_EMAIL`.
 - [ ] A test webhook from the mail provider is recorded.
