@@ -11,6 +11,8 @@ import {
   asOf,
   eventDay,
   readerLocale,
+  countryName,
+  usualPaper,
   EVENT_NAME,
   SEATING_AT,
   SW,
@@ -88,7 +90,8 @@ const DOCS: readonly {
 export function PrintPanel({ onClose }: { onClose: () => void }) {
   const { ui, set } = useSeating();
   const box = useRef<HTMLDivElement>(null);
-  const { docs, paper, usual } = ui.print;
+  const { docs, paper, country } = ui.print;
+  const usual = usualPaper(country);
 
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('h2')?.focus();
@@ -139,7 +142,10 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
           </label>
         ))}
         <p className="st-line st-paper-usual">
-          {say(SW.usualPaper, { size: usual === 'A4' ? SW.a4 : SW.letter })}
+          {say(SW.usualPaper, {
+            size: usual === 'A4' ? SW.a4 : SW.letter,
+            country: countryName(country, readerLocale()),
+          })}
         </p>
       </fieldset>
       <ul className="st-docs">

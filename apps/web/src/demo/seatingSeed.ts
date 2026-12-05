@@ -34,9 +34,9 @@ import {
   filled,
   freedFrom,
   freedParty,
-  readerLocale,
   usualPaper,
   AT_100,
+  ORGANISATION_COUNTRY,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -217,7 +217,8 @@ export interface Ui {
   print: {
     open: boolean;
     paper: 'A4' | 'Letter';
-    usual: 'A4' | 'Letter';
+    /** sc-127585: the organisation's country, which picks the paper Print opens on. */
+    country: string;
     docs: Record<Doc, DocState>;
     tooDense: boolean;
     /** sc-124567: the floor plan prints on several pages, so its Image (PNG) is a .zip and its refusal says so. */
@@ -281,8 +282,6 @@ const NO_DOCS: Record<Doc, DocState> = {
 };
 
 export function freshUi(): Ui {
-  const usual = usualPaper(readerLocale());
-
   return {
     load: 'ready',
     plan: samplePlan(),
@@ -316,8 +315,8 @@ export function freshUi(): Ui {
     sectionsRefused: false,
     print: {
       open: false,
-      paper: usual,
-      usual,
+      paper: usualPaper(ORGANISATION_COUNTRY),
+      country: ORGANISATION_COUNTRY,
       docs: { ...NO_DOCS },
       tooDense: false,
       parts: false,
@@ -1511,9 +1510,9 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, print: { ...ui.print, open: true } };
     case 'printA4':
     case 'printLetter': {
-      const usual = state === 'printA4' ? 'A4' : 'Letter';
+      const country = state === 'printA4' ? 'NG' : 'US';
 
-      return { ...ui, print: { ...ui.print, open: true, paper: usual, usual } };
+      return { ...ui, print: { ...ui.print, open: true, paper: usualPaper(country), country } };
     }
     case 'printPreparing':
       return {
@@ -1605,7 +1604,7 @@ export function seedOf(state: SeatingState | null): Ui {
           ...ui.print,
           open: true,
           paper: 'Letter',
-          usual: 'Letter',
+          country: 'US',
           tooDense: true,
           docs: { ...NO_DOCS, floor: 'refused' },
         },
