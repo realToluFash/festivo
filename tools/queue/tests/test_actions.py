@@ -223,6 +223,14 @@ class Writes(Base):
         self.assertEqual(self.state(1), "Ready For Dev")
         self.assertEqual(self.fake.comments, [])
 
+    def test_the_developer_on_the_mac_never_claims_a_story_without_the_xcode_label(self):
+        self.fake.add(1, "Ready For Dev", [])
+        with mock.patch("soirely_queue.machine.has_xcode", return_value=True), \
+                self.assertRaisesRegex(actions.Refused, "dev5 takes only needs xcode stories"):
+            actions.claim(self.as_("dev5"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.fake.comments, [])
+
     def test_a_tester_without_xcode_never_takes_over_a_stale_claim_that_needs_ios(self):
         self.fake.add(1, "In QA", ["needs ios"])
         self.fake.comment(1, "QA claim: qa")

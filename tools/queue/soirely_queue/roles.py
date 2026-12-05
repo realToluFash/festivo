@@ -223,16 +223,15 @@ def needs_xcode(story):
     return NEEDS_XCODE in set(story.get("labels") or [])
 
 
-# The developer on the Mac runs a time-boxed batch of the stories that need Xcode, and takes
-# nothing else from the shared pool.
 XCODE_ONLY = "dev5"
 
 
 def can_take(role, story, has_ios):
     """A tester on a machine with no iOS simulator never takes a story that needs one, and a
-    developer there never picks up one whose build needs Xcode from Ready For Dev; a story
-    already claimed stays with whoever holds it. `has_ios` asks the machine, and is called
-    only for such a story."""
+    developer there never picks up one whose build needs Xcode from Ready For Dev; the
+    developer on the Mac, running a time-boxed batch, takes only stories that need Xcode. A
+    story already claimed stays with whoever holds it. `has_ios` asks the machine, and is
+    called only for such a story."""
     if role == XCODE_ONLY and not needs_xcode(story):
         return False
     held = (needs_ios(story) if role in TESTERS
