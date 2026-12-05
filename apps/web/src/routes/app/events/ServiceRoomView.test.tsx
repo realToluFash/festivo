@@ -606,6 +606,51 @@ describe('Service room, each request action from the panel', () => {
     },
   );
 
+  it('says why Done is gone when the read already has the plate blocked (sc-4026)', () => {
+    floor.read = withRequest({
+      kind: 'plate',
+      seat: '1',
+      words: 'Jollof instead',
+      canDone: false,
+      plate: {
+        course: { id: 'main', name: 'Mains' },
+        now: { name: 'Goat curry', variant: null },
+        next: { name: 'Jollof rice', variant: null },
+        flags: NO_FLAGS,
+        blocked: 'stage',
+      },
+    } as Partial<GuestRequestRead>);
+    openTable2();
+
+    const requests = screen.getByRole('heading', { name: 'Requests · 1' }).parentElement!;
+    expect(
+      within(requests).getByText(/^Not changed\. Seat 1’s Mains became Dishing before Done/u),
+    ).toBeTruthy();
+    expect(within(requests).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
+  it('marks a tray its waiter paused as Paused (sc-4026)', () => {
+    const read = floorRead();
+    read.courses[0]!.tables[1]!.guests[0]!.order!.trayId = 'tray-1';
+    read.courses[0]!.trays = [
+      {
+        id: 'tray-1',
+        courseId: 'main',
+        table: 'Table 2',
+        waiter: { id: 'staff', name: 'Ifeoma Owner' },
+        plates: ['plate-g-Table 2'],
+        done: false,
+        paused: { at: '2026-11-27T19:20:00Z', by: { id: 'staff', name: 'Ifeoma Owner' } },
+      },
+    ];
+    floor.read = read;
+    openTable2();
+
+    const trays = screen.getByRole('heading', { name: 'Trays' }).parentElement!;
+    expect(within(trays).getByText('Paused')).toBeTruthy();
+  });
+
   it('moves a request somebody closed first to Closed at this table, and keeps why over a close and reopen', async () => {
     floor.finishRequest.mockImplementation(async () => {
       floor.read = withRequest({

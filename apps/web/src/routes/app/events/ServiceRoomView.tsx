@@ -912,6 +912,12 @@ function Panel({
                     stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                   })}
                 </span>
+                {tray.paused && (
+                  <span className="rk-chip rk-paused">
+                    <Glyph name="pause" size={12} />
+                    {t('service.floor.trayPaused')}
+                  </span>
+                )}
               </li>
             ))}
           </ul>
@@ -1126,11 +1132,12 @@ function RequestCard({
   const [reason, setReason] = useState('');
   const [wrong, setWrong] = useState(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
-  const refusedPlate = line === 'stage' || line === 'flag';
+  const shown = line ?? request.plate?.blocked ?? undefined;
+  const refusedPlate = shown === 'stage' || shown === 'flag';
   const actions: RequestAction[] = read.manage
     ? requestActions(request).filter((one) => !refusedPlate || one === 'decline')
     : [];
-  const notice = cardNotice(t, request, line);
+  const notice = cardNotice(t, request, shown);
   const reasonId = `sr-reason-${request.id}`;
 
   useEffect(() => {

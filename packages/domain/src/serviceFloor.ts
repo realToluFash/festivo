@@ -155,6 +155,7 @@ export interface FloorTray {
   waiter: string;
   plates: number;
   stage: PlateStage | null;
+  paused: boolean;
 }
 
 export const FLOOR_WORDS = [
@@ -355,6 +356,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
         waiter: tray.waiter.name,
         plates: tray.plates.length,
         stage: seated.flatMap(plates).find((plate) => plate.trayId === tray.id)?.stage ?? null,
+        paused: tray.paused != null,
       })),
       courseId: latest.course.course.id,
       mayWrite: mayWriteAt(floor, any),
