@@ -1,4 +1,4 @@
-# sc-123666: Arrival note in view, Address tapped, Hox typed, Arrival note tapped before suggestions arrive: Arrival note does not jump
+# sc-123666: Address tapped, Hox typed, Arrival note tapped as the list arrives: the tap picks nothing and Address still reads Hox
 appId: host.exp.Exponent
 ---
 - runFlow: sc116514/open.yaml
@@ -9,7 +9,7 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=note-first
-- tapOn: { id: 'eventForm.venue.address' }
+- tapOn: { id: 'eventForm.venueAddress' }
 - evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js
@@ -26,3 +26,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=settled
+- assertVisible: { id: 'eventForm.venueAddress', text: 'Hox' }

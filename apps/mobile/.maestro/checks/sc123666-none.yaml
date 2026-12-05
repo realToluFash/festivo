@@ -2,9 +2,8 @@
 appId: host.exp.Exponent
 ---
 - runFlow: sc116514/open.yaml
-- scrollUntilVisible:
-    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
-- tapOn: { id: 'eventForm.venue.address' }
+- scrollUntilVisible: { element: { id: 'eventForm.venueAddress' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venueAddress' }
 - evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js
@@ -23,4 +22,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=zzqx
-- assertNotVisible: { id: 'eventForm.venue.suggestion.Hoxton Square' }
+- assertNotVisible: { id: 'eventForm.venueSuggestions' }
