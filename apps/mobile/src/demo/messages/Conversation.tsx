@@ -573,9 +573,10 @@ function SentMessage({
 }) {
   const result = resultOf(draft);
   const time = draft.step === 'sent' || !last || follow ? say.byAt(READER, draft.time) : draft.time;
-  const reach = last
-    ? []
-    : [{ word: `${say.reached(result.reached, result.count)} · ${say.seenBy(result.seen)}` }];
+  const reach =
+    last || draft.step === 'sending'
+      ? []
+      : [{ word: `${say.reached(result.reached, result.count)} · ${say.seenBy(result.seen)}` }];
   const bits: Bit[] =
     draft.step === 'sending' || draft.step === 'sent'
       ? [{ word: W.onTheirPage, where: 'page' }, { word: time }, ...reach]
@@ -768,7 +769,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       <MiniComposer
         to={toChip(draft.to)}
         placeholder={followUp}
-        off={draft.step !== 'sent'}
+        off={draft.step !== 'sent' && draft.step !== 'sending'}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
     ),
@@ -1060,7 +1061,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           </>
         ),
       align: own?.align ?? 'end',
-      foot: m.resending || readsOnly(m) ? undefined : followUp(W.writeAFollowUp),
+      foot: m.resending ? undefined : readsOnly(m) ? <NoManageCard /> : followUp(W.writeAFollowUp),
     };
   }
   if (key === 'change') {
@@ -1105,7 +1106,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           </>
         ),
       align: own?.align ?? 'end',
-      foot: readsOnly(m) ? undefined : followUp(W.writeToThem),
+      foot: readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
   }
   if (key === 'invite')
@@ -1146,7 +1147,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
           </>
         ),
       align: own?.align ?? 'end',
-      foot: m.resending || readsOnly(m) ? undefined : followUp(W.writeToThem),
+      foot: m.resending ? undefined : readsOnly(m) ? <NoManageCard /> : followUp(W.writeToThem),
     };
   return { title: W.invitation, stream: null, align: 'end' };
 }
