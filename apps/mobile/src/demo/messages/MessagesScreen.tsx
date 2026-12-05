@@ -1008,8 +1008,8 @@ export function MessagesScreen({
         </View>
       ) : (
         <>
-          {band != null && <View style={landscape ? undefined : styles.bandUp}>{band}</View>}
-          <View style={[styles.panes, !landscape && band == null && styles.panesUp]}>
+          {band}
+          <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
               contentContainerStyle={styles.listBody}
@@ -1431,7 +1431,6 @@ const styles = StyleSheet.create({
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
-  bandUp: { marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },
   pane: { flex: 1, minWidth: 0, paddingTop: 22 },
