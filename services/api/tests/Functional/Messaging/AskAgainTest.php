@@ -10,6 +10,7 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
 use App\Entity\Guest;
@@ -17,6 +18,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\NotificationAudienceKind;
+use App\Enum\Plan;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
@@ -426,7 +428,7 @@ final class AskAgainTest extends ApiTestCase
     }
 
     #[Test]
-    public function eachSaveThatChangesTheChoiceIsAuditedOnTheGuestWithItsDateBeforeAndAfter(): void
+    public function eachSaveThatChangesTheChoiceReadsInTheAuditLogAsOneWhenToAskAgainLine(): void
     {
         $this->publish();
         $guest = $this->guest('Tolu Bello', 'tolu@example.test');
@@ -434,24 +436,25 @@ final class AskAgainTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
         $this->answer($token, 'maybe');
 
-        foreach (['week', 'week', 'never', 'never'] as $minute => $when) {
+        foreach (['week', 'week', 'twoWeeks', 'never', 'never'] as $minute => $when) {
             self::mockTime(new DateTimeImmutable('2030-10-15T08:0' . $minute . ':00Z'));
             $this->choose($token, $when);
         }
 
-        $rows = self::connection()->fetchAllAssociative(
-            'SELECT subject_type, subject_id, changes FROM audit_entries WHERE action = :action ORDER BY occurred_at',
-            ['action' => GuestAskAgain::CHOSEN],
+        self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada at Soirely', 'A test needs it.');
+        self::em()->flush();
+        self::mockTime(false);
+        $log = $this->as('GET', Str\format('/api/orgs/%s/audit-log?type=guests', $this->organisation->getId()->toRfc4122()));
+        $chosen = Vec\filter(
+            Type\vec(Type\shape(['action' => Type\string(), 'what' => Type\string(), 'changes' => Type\vec(Type\string())], true))->coerce($log['entries'] ?? null),
+            static fn (array $entry): bool => GuestAskAgain::CHOSEN === $entry['action'],
         );
 
         self::assertSame([
-            ['Guest', $guest, ['askAgain' => [null, 'on'], 'askAgainOn' => [null, '2030-10-22']]],
-            ['Guest', $guest, ['askAgain' => ['on', 'never'], 'askAgainOn' => ['2030-10-22', null]]],
-        ], Vec\map($rows, static fn (array $row): array => [
-            $row['subject_type'],
-            $row['subject_id'],
-            Json\decode(Type\string()->coerce($row['changes'])),
-        ]));
+            ['Tolu Bello chose when to be asked again', ['When to ask again: None → Oct 22, 2030']],
+            ['Tolu Bello chose when to be asked again', ['When to ask again: Oct 22, 2030 → Oct 29, 2030']],
+            ['Tolu Bello chose when to be asked again', ['When to ask again: Oct 29, 2030 → Don\'t ask me again']],
+        ], Vec\reverse(Vec\map($chosen, static fn (array $entry): array => [$entry['what'], $entry['changes']])));
     }
 
     private function textOnly(string $name, string $mobile): string

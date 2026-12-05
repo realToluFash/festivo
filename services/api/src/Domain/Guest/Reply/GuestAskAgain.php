@@ -59,10 +59,7 @@ final readonly class GuestAskAgain
             $after = self::choice($guest);
 
             if ($before !== $after) {
-                $this->auditor->record(self::CHOSEN, 'Guest', $guest->getId(), changes: [
-                    'askAgain' => [$before[0], $after[0]],
-                    'askAgainOn' => [$before[1], $after[1]],
-                ]);
+                $this->auditor->record(self::CHOSEN, 'Guest', $guest->getId(), changes: ['askAgain' => [$before, $after]]);
             }
 
             $this->entityManager->flush();
@@ -72,10 +69,14 @@ final readonly class GuestAskAgain
         $this->guestListPublisher->publish($guest->getEvent());
     }
 
-    /** @return array{?string, ?string} */
-    private static function choice(Guest $guest): array
+    /** The ask's day, `never` for Don't ask me again, or null with nothing chosen: one value, so a move from one day to another still reads as a change. */
+    private static function choice(Guest $guest): ?string
     {
-        return [$guest->getAskAgain()?->value, $guest->getAskAgainOn()?->format('Y-m-d')];
+        return match ($guest->getAskAgain()) {
+            null => null,
+            AskAgain::Never => AskAgain::Never->value,
+            AskAgain::On, AskAgain::TooLate => $guest->getAskAgainOn()?->format('Y-m-d'),
+        };
     }
 
     /** Nothing chosen, Don't ask me again, or a day not yet asked; an ask that has gone or was too late is never armed again. */

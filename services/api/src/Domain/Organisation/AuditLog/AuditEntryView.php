@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Organisation\AuditLog;
 
 use App\Domain\Billing\StatusChangeEffects;
+use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\User\Mail\UserMailer;
@@ -55,9 +56,13 @@ final readonly class AuditEntryView
     /** A code that means something else in one action than in the rest, so it reads from audit.value.* under a name of its own there: an organisation's active is not a member's access (sc-121466). */
     private const array OWN_WORDS = [
         StatusChangeEffects::CHANGED => ['active' => 'billing_active'],
+        GuestAskAgain::CHOSEN => ['never' => 'ask_again_never'],
     ];
 
-    private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith'];
+    /** A day the field records as Y-m-d, written for the reader's language with its year: a guest's ask again (sc-1363). */
+    private const array DAY_FIELDS = ['askAgain'];
+
+    private const array CODED_FIELDS = ['role', 'roleId', 'status', 'membershipStatus', 'suspension', 'type', 'addressKind', 'plan', 'requestLink', 'onlyOurs', 'outcome', 'path', 'signedInWith', 'askAgain'];
 
     private const string UUID = '/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/';
 
@@ -330,7 +335,7 @@ final readonly class AuditEntryView
     }
 
     /** "Nov 1", as the Dates button shows a day in the reader's language, so English is not en_GB's "1 Nov"; an open end reads "…". */
-    private function day(mixed $day, string $locale): string
+    private function day(mixed $day, string $locale, string $skeleton = 'MMMd'): string
     {
         if (!\is_string($day) || '' === $day) {
             return $this->translator->trans('audit.filter.open_end', [], 'messages', $locale);
@@ -341,7 +346,7 @@ final readonly class AuditEntryView
         }
 
         $dates = Str\replace($locale, '-', '_');
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('MMMd') ?: 'MMM d';
+        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern($skeleton) ?: 'MMM d';
 
         return IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, $pattern)?->format(new DateTimeImmutable($day . 'T12:00:00Z')) ?: $day;
     }
@@ -365,6 +370,7 @@ final readonly class AuditEntryView
             \is_string($value) && Regex\matches($value, self::UUID) => null,
             \is_string($value) && Regex\matches($value, self::INSTANT) => $this->instant(new DateTimeImmutable($value), $locale, $reader),
             \is_string($value) && $isRole && null !== SeededRole::tryFrom($value) => $this->role($value, $locale),
+            \is_string($value) && Iter\contains(self::DAY_FIELDS, $field) && Regex\matches($value, self::DAY) => $this->day($value, $locale, 'yMMMd'),
             \is_string($value) => $coded ? $this->code($value, $locale, self::OWN_WORDS[$action][$value] ?? $value) : $value,
             \is_array($value) && Iter\all($value, static fn (mixed $one): bool => \is_string($one)) => Str\join(Type\vec(Type\string())->coerce($value), ', '),
             default => Json\encode($value),
