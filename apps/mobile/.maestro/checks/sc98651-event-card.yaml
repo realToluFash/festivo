@@ -6,6 +6,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: event-card-product
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4
-- extendedWaitUntil: { visible: '.*Adaeze.*', timeout: 60000 }
+- extendedWaitUntil: { visible: '.*The Landmark, London.*', timeout: 60000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: event-card-demo
