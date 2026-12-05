@@ -424,6 +424,7 @@ export function DetailsScreen({
       >
         {picking === 'timezone' ? (
           <ZoneSearchList
+            held={saved.timezone}
             value={picked.timezone}
             search={pickers.timezone.search}
             testID={pickers.timezone.testID}

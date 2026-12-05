@@ -530,6 +530,7 @@ export function NewEventScreen({
             title: t('eventForm.timeZone'),
             body: (
               <ZoneChoices
+                held={from.timeZone}
                 value={timeZone}
                 onPick={(zone) => {
                   change('timeZone', { timeZone: zone });

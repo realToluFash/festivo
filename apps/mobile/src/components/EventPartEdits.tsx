@@ -467,6 +467,7 @@ function DatesEdit(props: PartEditProps) {
       <DatesView
         from={from}
         to={to}
+        held={event.timeZone}
         zone={zone}
         locale={locale}
         startError={errors.startsAt ?? errors.timeZone ?? null}

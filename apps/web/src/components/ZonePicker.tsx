@@ -1,4 +1,4 @@
-import { pickerZones, withCurrent } from '@soirely/domain';
+import { pickerZones } from '@soirely/domain';
 import { type RefObject, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +14,8 @@ import './ZonePicker.css';
 export interface ZonePickerProps {
   /** The dialog under it, to go back to; with none, the picker is the first layer and is cancelled. */
   back: string | null;
+  /** The zone the organisation or event already holds, kept in the list after another is chosen. */
+  held: string;
   value: string;
   onBack: () => void;
   onChoose: (zone: string) => void;
@@ -26,7 +28,7 @@ export function ZonePicker(props: ZonePickerProps) {
   return host == null ? null : createPortal(<ZoneList {...props} />, host);
 }
 
-function ZoneList({ back, value, onBack, onChoose }: ZonePickerProps) {
+function ZoneList({ back, held, value, onBack, onChoose }: ZonePickerProps) {
   const { t } = useTranslation();
   const id = useId();
   const box = useRef<HTMLDivElement>(null);
@@ -35,14 +37,14 @@ function ZoneList({ back, value, onBack, onChoose }: ZonePickerProps) {
   const [typed, setTyped] = useState('');
   const covered = useDeskDialog(box, searchBox, onBack);
   const { named, language } = useNamedZones();
-  const offered = useMemo(() => withCurrent(Intl.supportedValuesOf('timeZone'), value), [value]);
+  const offered = useMemo(() => Intl.supportedValuesOf('timeZone'), []);
   const rows = useMemo(
     () =>
-      pickerZones(offered, named, value, typed, language, {
+      pickerZones(offered, named, [held, value], typed, language, {
         was: (name) => t('timeZone.was', { name }),
         countryWas: (country, name) => t('timeZone.countryWas', { country, name }),
       }),
-    [offered, named, value, typed, language, t],
+    [offered, named, held, value, typed, language, t],
   );
 
   useEffect(() => {
@@ -125,6 +127,7 @@ function ZoneList({ back, value, onBack, onChoose }: ZonePickerProps) {
 export function ZoneField({
   id: given,
   label,
+  held,
   value,
   error,
   help,
@@ -134,6 +137,7 @@ export function ZoneField({
 }: {
   id?: string;
   label: string;
+  held: string;
   value: string;
   error?: string | undefined;
   help?: string | undefined;
@@ -186,6 +190,7 @@ export function ZoneField({
       {open && (
         <ZonePicker
           back={null}
+          held={held}
           value={value}
           onBack={() => setOpen(false)}
           onChoose={(zone) => {

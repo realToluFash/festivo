@@ -257,6 +257,7 @@ export function DetailsDialog({
       {picking === 'timezone' && (
         <ZonePicker
           back={t('generalDesk.editTitle')}
+          held={saved.timezone}
           value={values.timezone}
           onBack={() => back(picking)}
           onChoose={(code) => back(picking, code)}

@@ -646,6 +646,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
           <ZoneField
             id="event-time-zone"
             label={t('eventForm.timeZone')}
+            held={organisation.timezone}
             value={timeZone}
             error={errors.timeZone}
             help={t('eventPage.timesIn', { timeZone })}

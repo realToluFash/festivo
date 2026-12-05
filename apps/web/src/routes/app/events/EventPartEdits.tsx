@@ -496,6 +496,7 @@ export function DatesPart({
       <ZoneField
         id={`${id}-zone`}
         label={t('eventForm.timeZone')}
+        held={event.timeZone}
         value={zone}
         help={errors.timeZone ?? t('eventPage.timesIn', { timeZone: zone })}
         onChange={setZone}

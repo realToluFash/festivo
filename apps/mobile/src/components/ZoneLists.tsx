@@ -1,4 +1,4 @@
-import { type PickerZone, pickerZones, withCurrent } from '@soirely/domain';
+import { type PickerZone, pickerZones } from '@soirely/domain';
 import { useMemo, useState } from 'react';
 import { FlatList, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -20,36 +20,38 @@ function heard(row: PickerZone): string {
   return row.line == null ? row.title : `${row.title}, ${row.line}`;
 }
 
-/** The shared list's rows in the shown language (sc-125903), found by `typed` as Account's list finds them. */
-function useZoneRows(held: string, typed: string): PickerZone[] {
+/** The shared list's rows in the shown language (sc-125903), found by `typed` as Account's list finds them, keeping the zone `held` as well as the one `chosen`. */
+function useZoneRows(held: string, chosen: string, typed: string): PickerZone[] {
   const { t } = useTranslation();
   const { named, language } = useNamedZones();
-  const offered = useMemo(() => withCurrent(Intl.supportedValuesOf('timeZone'), held), [held]);
+  const offered = useMemo(() => Intl.supportedValuesOf('timeZone'), []);
 
   return useMemo(
     () =>
-      pickerZones(offered, named, held, typed, language, {
+      pickerZones(offered, named, [held, chosen], typed, language, {
         was: (name) => t('timeZone.was', { name }),
         countryWas: (country, name) => t('timeZone.countryWas', { country, name }),
       }),
-    [offered, named, held, typed, language, t],
+    [offered, named, held, chosen, typed, language, t],
   );
 }
 
 /** Organisation General's Time zone (sc-125903): the search, then Account's row for each zone found, the held one ticked. Rows are 64 with a line and 52 without, so they are measured, not fixed. */
 export function ZoneSearchList({
+  held,
   value,
   search,
   testID,
   onChoose,
 }: {
+  held: string;
   value: string;
   search: string;
   testID: string;
   onChoose: (zone: string) => void;
 }) {
   const [typed, setTyped] = useState('');
-  const rows = useZoneRows(value, typed);
+  const rows = useZoneRows(held, value, typed);
 
   return (
     <View style={styles.fill}>
@@ -110,15 +112,17 @@ export function ZoneSearchList({
 
 /** New event's and an event's Time zone lists: the same row, a radio for the held one, no search. */
 export function ZoneChoices({
+  held,
   value,
   testID,
   onPick,
 }: {
+  held: string;
   value: string;
   testID: string;
   onPick: (zone: string) => void;
 }) {
-  const rows = useZoneRows(value, '');
+  const rows = useZoneRows(held, value, '');
 
   return (
     <View accessibilityRole="radiogroup">

@@ -435,6 +435,7 @@ export interface Wall {
 export function DatesView({
   from,
   to,
+  held,
   zone,
   locale,
   startError = null,
@@ -453,6 +454,8 @@ export function DatesView({
 }: {
   from: Wall;
   to: Wall;
+  /** The zone the event holds, kept in the list after another is chosen. */
+  held: string;
   zone: string;
   locale: string;
   startError?: string | null;
@@ -518,6 +521,7 @@ export function DatesView({
       </Labelled>
       {zonesOpen && (
         <ZoneChoices
+          held={held}
           value={zone}
           onPick={(one) => {
             onZone(one);

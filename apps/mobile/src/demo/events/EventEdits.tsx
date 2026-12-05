@@ -358,6 +358,7 @@ function DatesEdit(edit: EditProps) {
       <DatesView
         from={from}
         to={to}
+        held={zone}
         zone={heldZoneName(zone, ZONE_LISTS.en)}
         locale={locale}
         startLine={replyByLine}

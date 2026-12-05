@@ -332,10 +332,10 @@ describe('the shared time zone list (sc-125903)', () => {
     countryWas: (country: string, name: string) => `${country} · ex-${name}`,
   };
   const ids = (typed: string, list: ZoneRow[] | null = named, held = 'Asia/Tehran') =>
-    pickerZones(offered, list, held, typed, 'pt', words).map((row) => row.id);
+    pickerZones(offered, list, [held], typed, 'pt', words).map((row) => row.id);
 
   it('names each row as Account does, A to Z by city in the reader’s language', () => {
-    const rows = pickerZones(offered, named, 'Asia/Tehran', '', 'pt', words);
+    const rows = pickerZones(offered, named, ['Asia/Tehran'], '', 'pt', words);
 
     expect(rows.map((row) => row.title)).toEqual([
       'Calcutá (UTC+05:30)',
@@ -369,13 +369,13 @@ describe('the shared time zone list (sc-125903)', () => {
   });
 
   it('says the former name a row was found by', () => {
-    const [row] = pickerZones(offered, named, 'Asia/Tehran', 'Calcutta', 'pt', words);
+    const [row] = pickerZones(offered, named, ['Asia/Tehran'], 'Calcutta', 'pt', words);
 
     expect(row?.line).toBe('Índia · ex-Calcutta');
   });
 
   it('shows the city alone while the names are on their way, found by its city and identifier', () => {
-    const rows = pickerZones(offered, null, 'Asia/Tehran', '', 'pt', words);
+    const rows = pickerZones(offered, null, ['Asia/Tehran'], '', 'pt', words);
 
     expect(rows.find((row) => row.id === 'Asia/Tehran')).toEqual({
       id: 'Asia/Tehran',
@@ -390,16 +390,28 @@ describe('the shared time zone list (sc-125903)', () => {
 
   it('lists Account’s zones once named, not the browser’s other spellings of them', () => {
     expect(
-      pickerZones(['Asia/Calcutta', ...offered], named, 'Asia/Tehran', 'Calcutta', 'pt', words),
+      pickerZones(['Asia/Calcutta', ...offered], named, ['Asia/Tehran'], 'Calcutta', 'pt', words),
     ).toEqual([{ id: 'Asia/Kolkata', title: 'Calcutá (UTC+05:30)', line: 'Índia · ex-Calcutta' }]);
   });
 
   it('puts a held zone the list lacks first, as its city alone', () => {
-    const rows = pickerZones(offered, named, 'Asia/Calcutta', '', 'pt', words);
+    const rows = pickerZones(offered, named, ['Asia/Calcutta'], '', 'pt', words);
 
     expect(rows[0]).toEqual({ id: 'Asia/Calcutta', title: 'Calcutta', line: null });
     expect(pickerZoneTitle('Asia/Calcutta', named)).toBe('Calcutta');
     expect(pickerZoneTitle('Asia/Tehran', named)).toBe('Teerão (UTC+03:30)');
     expect(pickerZoneTitle('Asia/Tehran', null)).toBe('Tehran');
+  });
+
+  it('keeps the held zone the list lacks once another is chosen, so the choice can go back to it', () => {
+    const rows = pickerZones(offered, named, ['Asia/Calcutta', 'Asia/Tehran'], '', 'pt', words);
+
+    expect(rows[0]).toEqual({ id: 'Asia/Calcutta', title: 'Calcutta', line: null });
+    expect(rows.filter((row) => row.id === 'Asia/Tehran')).toHaveLength(1);
+    expect(
+      pickerZones(offered, named, ['Europe/Kiev', 'Asia/Calcutta'], '', 'pt', words)
+        .slice(0, 2)
+        .map((row) => row.id),
+    ).toEqual(['Europe/Kiev', 'Asia/Calcutta']);
   });
 });
