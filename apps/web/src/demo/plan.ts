@@ -34,6 +34,7 @@ export const PLAN_STATES: readonly string[] = [
   'plan_unknown',
   'plan_across',
   'plan_two_quotes',
+  'plan_unpriced',
   'plan_zero_heads',
   'plan_after',
   'plan_unrecorded',
@@ -72,6 +73,10 @@ export const PLAN_PAGES: readonly DemoGroup[] = [
       {
         to: budgetAt('plan_two_quotes'),
         name: 'Two quotes wholly in one category: two florists, each its own row (plan_two_quotes)',
+      },
+      {
+        to: budgetAt('plan_unpriced'),
+        name: 'A category with nothing priced: Transport reads Not priced, never £0 (plan_unpriced)',
       },
       {
         to: budgetAt('plan_zero_heads'),
@@ -235,6 +240,11 @@ export function sampleOf(state: string): PlanSample {
       quotes: [...QUOTES, STEM_QUOTE],
       payments: [...PAYMENTS, ...STEM_PAYMENTS],
     };
+  if (state === 'plan_unpriced')
+    return {
+      ...base,
+      lines: COST_LINES.map((line) => (line.id === 'cars' ? { ...line, rate: null } : line)),
+    };
   if (['plan_zero_heads', 'plan_after_no_yes', 'plan_unrecorded_no_yes'].includes(state))
     return { ...base, heads: NOBODY_YES };
   if (state === 'planning_zero_heads') return { ...base, heads: NOBODY_YES };
@@ -359,6 +369,8 @@ export interface PlanRow {
   category: Category;
   name: string;
   planned: number;
+  /** None of its costs is priced: Planned reads Not priced, never 0. */
+  unpriced: boolean;
   facts: readonly Fact[];
   vendorId: string | null;
   quotes: readonly QuoteRow[];
@@ -451,13 +463,14 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
       )
       .sort((a, b) => vendorName(a).localeCompare(vendorName(b), LOCALE));
     const quote = inside.length === 1 ? inside[0] : undefined;
+    const count = notPricedIn(own);
     const base = {
       category,
       name: CATEGORY_WORDS[category],
       planned: settledOf(own, heads),
+      unpriced: count === own.length,
       quotes: [] as QuoteRow[],
     };
-    const count = notPricedIn(own);
     const notPriced = count === 0 ? [] : [{ words: BUDGET_WORDS.notPricedCount(count) }];
 
     if (inside.length > 1)

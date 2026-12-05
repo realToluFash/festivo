@@ -251,7 +251,11 @@ function ByCategory({ rows, paper = false }: { rows: readonly PlanRow[]; paper?:
             end: (
               <>
                 <span className="desk-unseen">{W.planned}</span>
-                <Amount value={money(row.planned)} />
+                {row.unpriced ? (
+                  <MarkWord mark={<DashedMark />} word={BUDGET_WORDS.notPriced} />
+                ) : (
+                  <Amount value={money(row.planned)} />
+                )}
               </>
             ),
           };
