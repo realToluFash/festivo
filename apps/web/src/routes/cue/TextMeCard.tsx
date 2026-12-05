@@ -116,7 +116,7 @@ export function TextMeCard({
     };
   }, [local.entering, local.country, token]);
 
-  if (line.kind === 'gone' && texts.on == null) return null;
+  if (line.kind === 'gone') return null;
 
   const on = texts.on;
   const changing = local.changing || (texts.code?.changing ?? false);
