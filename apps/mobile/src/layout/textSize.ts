@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import { tokens } from '../theme/tokens.ts';
 
 // iOS's eighth step of Larger Text draws text 1.79 times, its ninth 2.14, and Android's largest 2.
@@ -118,17 +119,17 @@ export function dotKept(line: string): string {
 }
 
 /** Whether a line on `os` may break after a hyphen a word already has: not on Android, whose line breaker, with hyphenation off as React Native leaves it, keeps a hyphenated word whole (sc-125245, sc-126524). */
-export function breaksAfterHyphens(os: string): boolean {
+export function breaksAfterHyphens(os: PlatformOSType): boolean {
   return os !== 'android';
 }
 
 /** Every distinct piece a line on `os` may wrap between: each word, split after a hyphen it already has where `os` breaks there, the hyphen kept on the first part (sc-69816, sc-126524). */
-export function piecesIn(texts: readonly string[], os: string): string[] {
+export function piecesIn(texts: readonly string[], os: PlatformOSType): string[] {
   return [...new Set(wordsIn(texts).flatMap((word) => piecesOf(word, os)))];
 }
 
 /** A word's pieces in order on `os`, repeats kept. */
-export function piecesOf(word: string, os: string): string[] {
+export function piecesOf(word: string, os: PlatformOSType): string[] {
   if (!breaksAfterHyphens(os)) return [word];
 
   return word
@@ -188,7 +189,7 @@ export function wrapOf(
   text: string,
   widths: Readonly<Record<string, number>>,
   whole: number,
-  os: string,
+  os: PlatformOSType,
 ): Wrap {
   const words = text.split(/\s+/u).filter((word) => word !== '');
   const width = (piece: string) => widths[piece] ?? 0;

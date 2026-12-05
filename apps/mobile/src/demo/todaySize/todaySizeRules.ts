@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import { PILL_BESIDE_TABS } from '../../kit/frameBand.ts';
 import {
   capsuleLabelSize,
@@ -76,7 +77,7 @@ export function wordsSize(
 }
 
 /** A comma stays on its word, so no line starts with one (UAX #14, LB13); a name splits only after its own hyphen. */
-export function piecesOfLine(text: string, os: string): string[] {
+export function piecesOfLine(text: string, os: PlatformOSType): string[] {
   return piecesIn([text], os);
 }
 
@@ -438,7 +439,7 @@ export function switcherOrgs(current: TodayOrg): TodayOrg[] {
 const NO_BREAK = String.fromCharCode(0xa0);
 
 /** The pieces a dot-kept line wraps between: a lone · stays on the word before it. */
-export function piecesKeepingDot(line: string, os: string): string[] {
+export function piecesKeepingDot(line: string, os: PlatformOSType): string[] {
   const pieces: string[] = [];
   for (const word of line
     .split(' ')

@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import { piecesIn } from './textSize.ts';
 
 /** The narrowest a name column gets beside its control, so a short name never squeezes into a sliver (sc-125245). */
@@ -10,6 +11,6 @@ export function nameColumnMin(row: number, words: readonly number[]): number {
 }
 
 /** The words a name column must keep whole on `os` (sc-125245). */
-export function namePieces(text: string, os: string): string[] {
+export function namePieces(text: string, os: PlatformOSType): string[] {
   return piecesIn([text], os);
 }

@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import {
   type BackSizing,
   backWordSize,
@@ -76,7 +77,7 @@ export function phoneTopFrom(
   place: string,
   label: string,
   at: MeasuredAt,
-  os: string,
+  os: PlatformOSType,
 ): PhoneTopPlan {
   const sizing = phoneBack(scale, titleAt);
   const markStart = BELL_MARK_ALL * scale;

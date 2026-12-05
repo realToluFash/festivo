@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import { type SideFit, type Widths, lettersIn } from './sidebarSize.ts';
 import { piecesIn, wordsIn, wrapOf } from './textSize.ts';
 
@@ -44,7 +45,7 @@ export function sideReadings(
   start: number,
   weight: string,
   fit: SideFit,
-  os: string,
+  os: PlatformOSType,
 ): { pieces: string[]; read: Widths | null } {
   const words = wordsIn([text]);
   const pieces = [...words, ...(fit === 'lines' ? piecesIn([text], os) : [])];
