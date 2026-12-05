@@ -19,6 +19,7 @@ import i18next from 'i18next';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 
 import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 import { AlertLine } from '../../components/AlertLine.tsx';
 import { SearchField } from '../../components/EventsSearch.tsx';
 import {
@@ -357,14 +358,14 @@ function DatesEdit(edit: EditProps) {
       <DatesView
         from={from}
         to={to}
-        zone={zone}
+        zone={heldZoneName(zone, ZONE_LISTS.en)}
         locale={locale}
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
         moved={moved}
         zones={[]}
-        zonesOpen={zonesOpen}
-        onZonesOpen={setZonesOpen}
+        zonesOpen={false}
+        onZonesOpen={() => setZonesOpen((open) => !open)}
         onZone={setZone}
         onPickStart={pickStart}
         onPickEnd={pickEnd}

@@ -15,7 +15,6 @@ import { LEAVER, offeredFor, SAMPLE_LEADS, samplePeople } from './MembersSample.
 import {
   DetailRows,
   type DetailsOpening,
-  DetailsScreen,
   FRESH_DETAILS,
   OrganisationCard,
 } from '../../components/OrganisationDetails.tsx';
@@ -44,10 +43,10 @@ import { HandoverAsk } from './MembersHandover.tsx';
 import { HANDOVER_WORDS } from './MembersHandoverWords.ts';
 import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
 import type { LeadsCheck } from './leadsCheck.ts';
-import { Ask, FocusedScreen, RowList, SectionHead } from '../../components/Summary.tsx';
+import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
-import { ZoneSearchList } from '../zoneRow/ZoneLists.tsx';
+import { ZoneDetailsScreen } from './ZoneDetails.tsx';
 import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 
 /** The board's mismatch: Delete pressed with a lowercase e. */
@@ -77,7 +76,6 @@ export function OrganisationSection() {
 const ORGANISATION = { id: 'org_ire', name: SAMPLE.organisation };
 
 function OrganisationPage({ start, manages }: { start: OrganisationStart; manages: boolean }) {
-  const { t } = useTranslation();
   const shell = useShell();
   const { looking } = shell;
   const pane = shell.layout === 'landscape';
@@ -89,8 +87,6 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
     ...(start.timezone != null && { timezone: start.timezone }),
   });
   const offered = useOrganisationChoices(SAMPLE_DETAILS);
-  const [zoneList, setZoneList] = useState(start.zone);
-  const [zoneChosen, setZoneChosen] = useState(details.timezone);
   const choices = useMemo(
     () => ({
       ...offered,
@@ -305,37 +301,14 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           testID="organisation.leave"
         />
       )}
-      {manages && zoneList != null && (
-        <FocusedScreen
-          open={editing}
-          title={t('orgGeneral.timezone')}
-          back={t('orgGeneral.editTitle')}
-          verb={null}
-          onCancel={() => setZoneList(null)}
-          cancelTestID="organisation.zone.back"
-          opener={cardStep}
-          fills
-        >
-          <ZoneSearchList
-            value={zoneChosen}
-            search={t('orgGeneral.searchTimezone')}
-            language={zoneList.language}
-            startTyped={zoneList.typed}
-            testID="organisation.zone"
-            onChoose={(zone) => {
-              setZoneChosen(zone);
-              setZoneList(null);
-            }}
-          />
-        </FocusedScreen>
-      )}
-      {manages && zoneList == null && (
-        <DetailsScreen
-          key={`${editVisit}:${zoneChosen}`}
-          saved={{ ...details, timezone: zoneChosen }}
+      {manages && (
+        <ZoneDetailsScreen
+          key={editVisit}
+          saved={details}
           choices={choices}
           open={editing}
           opening={opening}
+          zone={editVisit === 0 ? start.zone : null}
           opener={cardStep}
           onSave={(values) =>
             new Promise((resolve) => {
