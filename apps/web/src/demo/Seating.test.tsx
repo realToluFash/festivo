@@ -2289,7 +2289,9 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     const print = screen.getByRole('dialog', { name: 'Print' });
 
     expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('A4 is the usual size in United Kingdom.')).toBeDefined();
+    expect(
+      within(print).getByText('A4 is the usual size where Ire Events is based (United Kingdom).'),
+    ).toBeDefined();
     expect(within(print).getByRole('button', { name: 'Who sits where, PDF' })).toBeDefined();
     fireEvent.click(within(print).getByRole('button', { name: 'Table lists, PDF' }));
     expect(within(print).getByText('Preparing Table lists…')).toBeDefined();
@@ -2359,13 +2361,17 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
       const print = screen.getByRole('dialog', { name: 'Print' });
 
       expect(within(print).getByRole('radio', { name: 'A4' })).toHaveProperty('checked', true);
-      expect(within(print).getByText('A4 is the usual size in Nigeria.')).toBeDefined();
+      expect(
+        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+      ).toBeDefined();
       fireEvent.click(within(print).getByRole('radio', { name: 'US Letter' }));
       expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty(
         'checked',
         true,
       );
-      expect(within(print).getByText('A4 is the usual size in Nigeria.')).toBeDefined();
+      expect(
+        within(print).getByText('A4 is the usual size where Ire Events is based (Nigeria).'),
+      ).toBeDefined();
     },
   );
 
@@ -2374,7 +2380,11 @@ describe('Print and its paper (sc-4024, sc-5032)', () => {
     const print = screen.getByRole('dialog', { name: 'Print' });
 
     expect(within(print).getByRole('radio', { name: 'US Letter' })).toHaveProperty('checked', true);
-    expect(within(print).getByText('US Letter is the usual size in United States.')).toBeDefined();
+    expect(
+      within(print).getByText(
+        'US Letter is the usual size where Ire Events is based (United States).',
+      ),
+    ).toBeDefined();
   });
 
   it('says a document could not be made, and that read only can print', SLOW, async () => {

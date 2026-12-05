@@ -15,6 +15,7 @@ import {
   countryName,
   usualPaper,
   EVENT_NAME,
+  ORGANISATION,
   SEATING_AT,
   SW,
   VENUE,
@@ -151,6 +152,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
         <p className="st-line st-paper-usual">
           {say(SW.usualPaper, {
             size: usual === 'A4' ? SW.a4 : SW.letter,
+            organisation: ORGANISATION,
             country: countryName(country, readerLocale()),
           })}
         </p>
