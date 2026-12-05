@@ -23,6 +23,7 @@ import {
   rowOf,
 } from './automaticMessages.ts';
 import { MESSAGES_AT } from './messages.ts';
+import { BellRow } from './MessagesBell.tsx';
 import '../routes/app/events/automaticMessages.css';
 import './automaticMessages.css';
 
@@ -63,6 +64,16 @@ export function AutomaticPane({
 
   return (
     <div className="am-pane">
+      <BellRow>
+        <h2
+          id="am-auto"
+          className="am-heading"
+          tabIndex={s.loading ? undefined : -1}
+          data-focus={s.loading ? undefined : 'automatic'}
+        >
+          {AW.heading}
+        </h2>
+      </BellRow>
       <Card s={s} act={act} manage={manage} whyOff={whyOff} />
       <div className="am-demo-only">
         <p>{`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}”`}</p>
@@ -106,9 +117,6 @@ function Card({
   if (s.loading)
     return (
       <section className="am-card" aria-labelledby="am-auto" aria-busy="true">
-        <h2 id="am-auto" className="am-heading">
-          {AW.heading}
-        </h2>
         <p className="desk-unseen" role="status">
           {AW.loading}
         </p>
@@ -126,9 +134,6 @@ function Card({
 
   return (
     <section className="am-card" aria-labelledby="am-auto">
-      <h2 id="am-auto" className="am-heading" tabIndex={-1} data-focus="automatic">
-        {AW.heading}
-      </h2>
       {whyOff != null && (
         <p id="am-why" className="mg-why">
           <Glyph name="info" size={16} weight={2.2} />
