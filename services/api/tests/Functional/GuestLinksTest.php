@@ -139,6 +139,7 @@ final class GuestLinksTest extends ApiTestCase
             'onTheDay' => false,
             'answersOpen' => true,
             'answersClosedOn' => null,
+            'askAgain' => null,
             'calendarFeed' => null,
             'whatsApp' => ['offered' => false],
             'checkInCode' => null,

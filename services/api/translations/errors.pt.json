@@ -64,6 +64,7 @@
     "replies_closed": "O prazo de resposta terminou.",
     "replies_open": "As respostas continuam abertas.",
     "reply_is_theirs": "Esta pessoa já respondeu por conta própria. Confirme que quer substituir a resposta.",
+    "reply_changed": "A sua resposta mudou desde que abriu esta página.",
     "whatsapp_opted_out": "Só a pessoa convidada pode voltar a aceitar o WhatsApp depois de o ter desativado.",
     "guest_replied": "Esta pessoa já respondeu, por isso o convite mantém-se.",
     "guest_not_marked_by_hand": "Só é possível anular um convite registado manualmente.",

@@ -729,7 +729,23 @@
       "companion": "{{name}}: {{place}}"
     },
     "whatsAppBox": "Send me updates on WhatsApp",
-    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them."
+    "whatsAppHint": "Soirely sends them on behalf of {{organisation}}. Reply STOP at any time to end them.",
+    "askAgain": {
+      "question": "When should we ask you again?",
+      "week": "In a week",
+      "twoWeeks": "In two weeks",
+      "weekBefore": "A week before the event",
+      "beforeClose": "Three days before answers close",
+      "never": "Don’t ask me again",
+      "save": "Save",
+      "empty": "Choose when we should ask you, or Don’t ask me again.",
+      "saved": "We’ll ask you on {{date}}.",
+      "wont": "We won’t ask again.",
+      "notSaved": "Not saved. Check your connection and press Save again.",
+      "moved": "Not saved. The choices have changed since you opened this page. Choose again.",
+      "tooClose": "Not saved. It is now too close to the event to ask you again.",
+      "tooCloseReplyBy": "Not saved. Answers close too soon for us to ask you again."
+    }
   },
   "sso": {
     "title": "Single sign-on",
@@ -3819,6 +3835,12 @@
     "repliedFromEmailLink": "{{reply}} · replied {{date}} · from the email link",
     "askedToDecide": "asked to decide by {{date}}",
     "askedToDecideRow": "{{reply}} · asked to decide by {{date}}",
+    "willBeAskedAgain": "will be asked again {{date}}",
+    "askedAgain": "asked again {{date}}",
+    "wontBeAskedAgain": "won’t be asked again",
+    "willBeAskedAgainRow": "{{reply}} · will be asked again {{date}}",
+    "askedAgainRow": "{{reply}} · asked again {{date}}",
+    "wontBeAskedAgainRow": "{{reply}} · won’t be asked again",
     "repliesClosed": "Replies closed on {{date}}. Record a reply opens again if you let them change their reply.",
     "repliesClosedOn": "Replies closed on {{date}}.",
     "letThemChange": "Let them change their reply",

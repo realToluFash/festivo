@@ -36,6 +36,7 @@ use Doctrine\DBAL\Connection;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use LogicException;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -145,12 +146,12 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         return null;
     }
 
-    /** Read again when it goes: the switch still on, the guest still owing one of the day's answers, and fewer than four other days' sent to them for this event. Whether their address or number is reached is GuestReach's, as it fans out. */
+    /** Read again when it goes: the switch still on, or a guest's own day to be asked again (sc-1363), which the switch never holds; the guest still owing one of the day's answers, and fewer than four other days' sent to them for this event. Whether their address or number is reached is GuestReach's, as it fans out. */
     public function isStillDue(array $payload, ?Uuid $recipient = null): bool
     {
         $event = $this->event($payload);
 
-        if (null === $event || !$event->remindsGuestsToAnswer()) {
+        if (null === $event || [] === self::asked($event, $payload)) {
             return false;
         }
 
@@ -170,7 +171,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         return null;
     }
 
-    /** A reply, a Not sure yet answer and names close with replies, or at the event's start with no reply-by date; meals with the soonest course still open that the guest's party owes. */
+    /** A reply, a Not sure yet answer and names close with replies, or at the event's start with no reply-by date; a guest's own day too, unless a host reopened them, when it closes at the start (sc-1363); meals with the soonest course still open that the guest's party owes. */
     public function closesFor(array $payload, array $recipients): array
     {
         $event = $this->event($payload);
@@ -180,17 +181,25 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
         }
 
         $now = $this->clock->now();
-        $asked = self::dues($payload);
+        $asked = self::asked($event, $payload);
         $owed = $this->answersOwed->owed($event, $now);
         $meals = $this->answersOwed->mealsBy($event, $now);
         $replies = ReplyDeadline::of($event)?->closesAt() ?? $event->getStartsAt();
+        $reopened = Iter\contains($asked, AnswerDue::AskAgain) ? Dict\from_entries(Vec\map(
+            Vec\filter($this->guestRepository->findOnList($event), static fn (Guest $guest): bool => null !== $guest->getRepliesReopenedAt()),
+            static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), true],
+        )) : [];
         $closes = [];
 
         foreach ($recipients as $recipient) {
             $id = $recipient->toRfc4122();
             $last = Iter\last(Vec\sort(Vec\map(
                 Vec\filter($owed[$id] ?? [], static fn (AnswerDue $due): bool => Iter\contains($asked, $due)),
-                static fn (AnswerDue $due): DateTimeImmutable => AnswerDue::Meals === $due ? $meals[$id] ?? $event->getStartsAt() : $replies,
+                static fn (AnswerDue $due): DateTimeImmutable => match ($due) {
+                    AnswerDue::Meals => $meals[$id] ?? $event->getStartsAt(),
+                    AnswerDue::AskAgain => isset($reopened[$id]) ? $event->getStartsAt() : $replies,
+                    default => $replies,
+                },
             )));
 
             if (null !== $last) {
@@ -317,14 +326,30 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     /**
      * @param array<string, mixed> $payload
      *
-     * @return list<AnswerDue> what the guest owes now of what the day asks for
+     * @return list<AnswerDue> what the day asks for as things stand: with the switch off, only the guests' own days (sc-1363)
+     */
+    private static function asked(Event $event, array $payload): array
+    {
+        $dues = self::dues($payload);
+
+        return $event->remindsGuestsToAnswer() ? $dues : Vec\filter($dues, static fn (AnswerDue $due): bool => AnswerDue::AskAgain === $due);
+    }
+
+    /**
+     * @param array<string, mixed> $payload
+     *
+     * @return list<AnswerDue> what the guest owes now of what the day asks for, a day they chose worded as any Not sure yet ask and only on its own day's send
      */
     private function owedOn(Event $event, Guest $guest, array $payload): array
     {
-        $asked = self::dues($payload);
+        $asked = self::asked($event, $payload);
         $owed = $this->answersOwed->owed($event, $this->clock->now())[$guest->getId()->toRfc4122()] ?? [];
+        $theirDay = $guest->getAskAgainOn()?->format('Y-m-d') === ($payload['day'] ?? null);
 
-        return Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due));
+        return AnswerDue::ordered(Vec\map(
+            Vec\filter($owed, static fn (AnswerDue $due): bool => Iter\contains($asked, $due) && (AnswerDue::AskAgain !== $due || $theirDay)),
+            static fn (AnswerDue $due): AnswerDue => AnswerDue::AskAgain === $due ? AnswerDue::NotSure : $due,
+        ));
     }
 
     /** Days, not deliveries: a day's email and text are one reminder, and its text never counts its own day. */
@@ -373,7 +398,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     {
         return match ($due) {
             AnswerDue::Reply => 'reply',
-            AnswerDue::NotSure => 'not_sure',
+            AnswerDue::NotSure, AnswerDue::AskAgain => 'not_sure',
             AnswerDue::Names => 'names',
             AnswerDue::Meals => 'meals',
         };

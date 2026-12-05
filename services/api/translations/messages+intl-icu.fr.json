@@ -247,6 +247,7 @@
     "audit.what.guests.removed_together": "A retiré plusieurs invités à la fois",
     "audit.what.guest.answered": "{target} a répondu",
     "audit.what.guest.reply_recorded": "A saisi la réponse donnée par {target}",
+    "audit.what.guest.ask_again_chosen": "{target} chose when to be asked again",
     "audit.what.guest.needs_changed": "A modifié les besoins indiqués pour {target}",
     "audit.what.guest.kitchen_updated": "A mis à jour la note destinée à la cuisine pour {target}",
     "audit.what.guest.link_replaced": "A remplacé le lien d’invitation destiné à {target}",

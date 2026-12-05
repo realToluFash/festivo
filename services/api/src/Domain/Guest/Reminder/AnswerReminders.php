@@ -12,13 +12,16 @@ use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\AnswerDue;
+use App\Enum\AskAgain;
 use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
 use App\Enum\EventStatus;
+use App\Enum\GuestReply;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ScheduledNotificationStatus;
 use App\Http\Exception\ApiException;
+use App\Repository\GuestRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,6 +42,7 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
     public function __construct(
         private NotificationScheduler $notificationScheduler,
         private AnswersOwed $answersOwed,
+        private GuestRepository $guestRepository,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
@@ -47,8 +51,18 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
     ) {
     }
 
+    /** A saved ask the new start or Reply by rules out is Not sent: too late, and moving the date back never restores it (sc-1363). */
     public function datesMoved(Event $event): void
     {
+        foreach ($this->guestRepository->findOnList($event) as $guest) {
+            $on = $guest->getAskAgainOn();
+
+            if (AskAgain::On === $guest->getAskAgain() && null !== $on && !AskAgainDates::asked($guest, $this->clock->now()) && !AskAgainDates::stillFits($guest, $on->format('Y-m-d'))) {
+                $guest->askAgainTooLate();
+            }
+        }
+
+        $this->entityManager->flush();
         $this->plan($event);
     }
 
@@ -58,9 +72,17 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
         $now = $this->clock->now();
         $wanted = [];
 
-        if (self::live($event, $now) && $event->remindsGuestsToAnswer()) {
-            foreach (AnswerReminderDates::ahead($event, $this->answersOwed->picksClose($event), $now) as $planned) {
-                $wanted[AnswerReminder::key($event, $planned['day'])] = $planned;
+        if (self::live($event, $now)) {
+            $planned = $event->remindsGuestsToAnswer() ? AnswerReminderDates::ahead($event, $this->answersOwed->picksClose($event), $now) : [];
+
+            foreach ($this->askDays($event) as $day) {
+                if (AnswerReminderDates::isAhead($event, $day, $now)) {
+                    $planned[] = ['day' => $day, 'dues' => [AnswerDue::AskAgain]];
+                }
+            }
+
+            foreach (Dict\group_by($planned, static fn (array $one): string => $one['day']) as $day => $ones) {
+                $wanted[AnswerReminder::key($event, $day)] = ['day' => $day, 'dues' => AnswerDue::ordered(Vec\flat_map($ones, static fn (array $one): array => $one['dues']))];
             }
         }
 
@@ -177,6 +199,15 @@ final readonly class AnswerReminders implements EventDatesMovedInterface
         );
 
         return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [Type\string()->coerce($row['recipient_id']), Type\int()->coerce($row['sent'])]));
+    }
+
+    /** @return list<string> each day a Not sure yet guest chose to be asked again (sc-1363), which goes with the switch on or off */
+    private function askDays(Event $event): array
+    {
+        return Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            'SELECT DISTINCT ask_again_on FROM guests WHERE event_id = :event AND host_id IS NULL AND reply = :maybe AND ask_again = :on AND ask_again_on IS NOT NULL',
+            ['event' => $event->getId()->toRfc4122(), 'maybe' => GuestReply::Maybe->value, 'on' => AskAgain::On->value],
+        ));
     }
 
     /** @return list<string> the cancellation keys of the event's sends still to go */

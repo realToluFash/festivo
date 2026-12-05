@@ -51,6 +51,8 @@ import {
   type GuestInvitationHow,
   type GuestGroup,
   type GuestList,
+  type AskAgainWhen,
+  type GuestAskAgain,
   type GuestPage,
   type GuestMeals,
   type Headcount,
@@ -6451,6 +6453,14 @@ export class ApiClient {
     );
   }
 
+  /** When to ask a Not sure yet guest again (sc-1363), one of the options the page offers now, and answers the page as it now stands. Refused 422 for an option not offered now, 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and `not_found` as the page is. */
+  async sendAskAgain(token: string, when: AskAgainWhen): Promise<GuestPage> {
+    return this.guestPageOf(
+      await this.post<unknown>('/api/guest-links/ask-again', { token, when }, { anonymous: true }),
+      'POST /api/guest-links/ask-again',
+    );
+  }
+
   /** Each person's meal answers (sc-3907), sent after the kitchen note so its allergens count, and answers the page as it now stands. Refused 422 for a pick the person is not offered, a wrong count or a plate holding their allergen, nothing saved, and 409 `meal_picks_closed` with the closed `courses` once the open ones are saved. */
   async sendMealPicks(token: string, picks: readonly MealPick[]): Promise<GuestPage> {
     return this.guestPageOf(
@@ -8499,6 +8509,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
     onTheDay,
     answersOpen,
     answersClosedOn,
+    askAgain,
     language,
     programme,
     seating,
@@ -8589,6 +8600,7 @@ function asGuestPage(raw: unknown): GuestPage | null {
       replyBy: typeof what.replyBy === 'string' ? what.replyBy : null,
     },
     answersClosedOn: typeof answersClosedOn === 'string' ? answersClosedOn : null,
+    askAgain: asGuestAskAgain(askAgain),
     phase: shown,
     started,
     onTheDay: onTheDay === true,
@@ -8604,6 +8616,35 @@ function asGuestPage(raw: unknown): GuestPage | null {
         whatsApp != null &&
         (whatsApp as { offered?: unknown }).offered === true,
     },
+  };
+}
+
+const ASK_AGAIN_STATES = ['question', 'will', 'wont', 'none'] as const;
+const ASK_AGAIN_WHEN: readonly AskAgainWhen[] = [
+  'week',
+  'twoWeeks',
+  'weekBefore',
+  'beforeClose',
+  'never',
+];
+
+/** An option this client does not know is left out, as the server checks every save. */
+function asGuestAskAgain(raw: unknown): GuestAskAgain | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+  const { state, on, options, replyBy } = raw as Record<string, unknown>;
+  const shown = ASK_AGAIN_STATES.find((known) => known === state);
+  if (shown == null) return null;
+
+  return {
+    state: shown,
+    on: typeof on === 'string' ? on : null,
+    options: (Array.isArray(options) ? options : []).flatMap((one: unknown) => {
+      const option = (one ?? {}) as Record<string, unknown>;
+      const key = ASK_AGAIN_WHEN.find((known) => known === option.key);
+
+      return key == null ? [] : [{ key, on: typeof option.on === 'string' ? option.on : null }];
+    }),
+    replyBy: replyBy === true,
   };
 }
 

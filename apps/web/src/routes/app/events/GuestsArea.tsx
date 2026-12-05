@@ -150,7 +150,7 @@ import {
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
-import { decideRow, repliesOf } from './guestReplyBy.ts';
+import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
   CompanionField,
   GreetAsField,
@@ -2074,7 +2074,8 @@ function RowsFrom({
               ? null
               : noReply
                 ? invitationLine(t, guest, timeZone, dateLocale())
-                : decideRow(t, guest, replyBy, dateLocale()),
+                : (askAgainRow(t, guest, dateLocale()) ??
+                  decideRow(t, guest, replyBy, dateLocale())),
         });
         const name = words.name;
         const line =
