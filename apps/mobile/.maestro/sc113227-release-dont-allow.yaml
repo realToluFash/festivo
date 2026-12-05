@@ -1,0 +1,33 @@
+# Release build, signed in with notifications unset: Settings › Notifications offers Turn on push, and Don't allow leads to the push-off line and Open device settings (sc-113227).
+# On iOS Maestro's driver answers the system alert itself, so this runs on Android only.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in-push-unset.yaml
+- openLink: soirely://settings/notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.step
+    timeout: 30000
+- assertVisible: 'Push is not on for this device yet, so pushes will not reach you here.'
+- takeScreenshot: android-settings-not-asked
+- tapOn:
+    id: notifications.step
+- extendedWaitUntil:
+    visible: 'Don.t allow'
+    timeout: 10000
+- takeScreenshot: android-system-alert
+- tapOn: 'Don.t allow'
+- extendedWaitUntil:
+    visible: 'Push is off on this device, so pushes will not reach you here.'
+    timeout: 10000
+- assertVisible: 'Open device settings'
+- takeScreenshot: android-settings-after-dont-allow
+- openLink: soirely://notifications
+- extendedWaitUntil:
+    visible:
+      id: notifications.markAllRead
+    timeout: 30000
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: notifications.pushAsk
+- takeScreenshot: android-bell-after-dont-allow
