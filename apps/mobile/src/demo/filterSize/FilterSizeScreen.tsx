@@ -21,6 +21,7 @@ import {
 } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import {
+  Platform,
   type LayoutChangeEvent,
   Pressable,
   ScrollView,
@@ -440,7 +441,7 @@ export function LevelWords({
 }) {
   const start = drilledStart(size, scale, cap);
   const key = `${start}|${weight}|${text}`;
-  const pieces = piecesIn([text]);
+  const pieces = piecesIn([text], Platform.OS);
   const [measured, setMeasured] = useState<{ key: string; widths: Record<string, number> }>({
     key: '',
     widths: {},
