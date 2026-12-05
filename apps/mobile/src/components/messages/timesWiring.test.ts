@@ -19,8 +19,8 @@ describe('every time in Messages is in the event’s zone, as its day lines are 
     expect(
       page.match(/rowWhen\(row\.sentAt, now, (currentLocale\(\)|locale), event\.timeZone\)/g),
     ).toHaveLength(2);
-    expect(page).toMatch(/<SentMessage\s+message=\{message\}\s+timeZone=\{event\.timeZone\}/);
-    expect(page).toContain('<Reached message={message} timeZone={event.timeZone}');
+    expect(page).toMatch(/<SentMessage\s+message=\{\w+\}\s+timeZone=\{event\.timeZone\}/);
+    expect(page).toMatch(/<Reached message=\{\w+\} timeZone=\{event\.timeZone\}/);
     expect(page).toMatch(/<AutomaticSent\s+send=\{[^}]*\}\s+timeZone=\{event\.timeZone\}/);
   });
 
