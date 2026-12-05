@@ -132,10 +132,18 @@ function Receipt({ send }: { send: AutomaticSendDetails }) {
       />
       <View style={styles.legend}>
         {legendOrder(groups).map(({ group, guests }) => (
-          <View key={group} style={styles.legendItem}>
+          <View
+            key={group}
+            style={styles.legendItem}
+            accessible
+            accessibilityLabel={`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+          >
             <DeliveryMark mark={RECEIPT_MARK[group]} side={14} />
-            <Text size={13.5} weight="medium" style={styles.secondary}>
-              {`${count.format(guests.length)} ${t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}`}
+            <Text size={13.5} weight="semibold" accessible={false} style={styles.figures}>
+              {count.format(guests.length)}
+            </Text>
+            <Text size={13.5} weight="medium" accessible={false} style={styles.secondary}>
+              {t(`eventMessages.receipt.${RECEIPT_GROUP_KEY[group]}`)}
             </Text>
           </View>
         ))}
@@ -232,6 +240,7 @@ function lineOf(t: TFunction, delivery: GuestMessageDelivery): string {
 const styles = StyleSheet.create({
   body: { gap: tokens.spaceMd, paddingVertical: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
+  figures: { fontVariant: ['tabular-nums'] },
   legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 14, rowGap: tokens.spaceXs },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
