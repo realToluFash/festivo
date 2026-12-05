@@ -5407,7 +5407,7 @@
     "refusedOff": "Desative primeiro o início de sessão obrigatório.",
     "requireTitle": "Exigir o início de sessão através de {{provider}}?",
     "requireLine": "As pessoas de {{domains}} só vão poder iniciar sessão através de {{provider}}. A palavra-passe, o Google e a Apple serão recusados.",
-    "requireOwners": "Quem tem a função Proprietário mantém o seu próprio início de sessão, para que uma falha do fornecedor nunca deixe {{organisation}} sem acesso. Cada início de sessão de um proprietário sem passar por {{provider}} fica registado e é comunicado por e-mail aos outros proprietários.",
+    "requireOwners": "Quem tem a função Proprietário mantém o seu próprio início de sessão, para que uma falha do fornecedor nunca deixe {{organisation}} sem acesso. Quando um proprietário de {{domains}} inicia sessão sem passar por {{provider}}, esse início de sessão fica registado e é comunicado por e-mail aos outros proprietários.",
     "requireKeep": "Manter opcional",
     "requireGo": "Exigir início de sessão",
     "changeTitle": "Mudar de fornecedor de identidade?",

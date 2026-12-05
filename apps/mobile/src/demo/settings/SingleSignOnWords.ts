@@ -103,7 +103,7 @@ export const SSO_WORDS = {
     title: (name: string) => `Require sign-on through ${name}?`,
     lines: (name: string) => [
       `${People} will sign in only through ${name}. A password, Google and Apple will be refused.`,
-      `Owners keep their own sign-in, so a broken provider cannot lock ${SSO_ORG} out. Every owner sign-in that skips ${name} is recorded and emailed to the other owners.`,
+      `Owners keep their own sign-in, so a broken provider cannot lock ${SSO_ORG} out. When an owner at ${SSO_DOMAIN} signs in without ${name}, it is recorded and emailed to the other owners.`,
     ],
     keep: 'Keep it optional',
     confirm: 'Require sign-on',

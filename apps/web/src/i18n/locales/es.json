@@ -836,7 +836,7 @@
     "refusedOff": "Desactive antes el inicio de sesión obligatorio.",
     "requireTitle": "¿Exigir el inicio de sesión con {{provider}}?",
     "requireLine": "Las personas de {{domains}} solo podrán iniciar sesión con {{provider}}. La contraseña, Google y Apple se rechazarán.",
-    "requireOwners": "Quienes tienen el rol Propietario conservan su propio inicio de sesión, para que un fallo del proveedor nunca deje a {{organisation}} sin acceso. Cada inicio de sesión de un propietario sin {{provider}} queda registrado y se notifica por correo electrónico a los demás propietarios.",
+    "requireOwners": "Quienes tienen el rol Propietario conservan su propio inicio de sesión, para que un fallo del proveedor nunca deje a {{organisation}} sin acceso. Cuando un propietario de {{domains}} inicia sesión sin {{provider}}, ese inicio de sesión queda registrado y se notifica por correo electrónico a los demás propietarios.",
     "requireKeep": "Mantenerlo opcional",
     "requireGo": "Exigir inicio de sesión",
     "changeTitle": "¿Cambiar el proveedor de identidad?",
