@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -90,7 +91,12 @@ export function WholeText({
 
   return (
     <View>
-      <Probe lines={wordsOf(words)} size={size * scale} weight={weight} onWidth={setWidest} />
+      <Probe
+        lines={wordsOf(words, Platform.OS)}
+        size={size * scale}
+        weight={weight}
+        onWidth={setWidest}
+      />
       <Text size={drawn} weight={weight} allowFontScaling={false} style={style}>
         {words}
       </Text>
