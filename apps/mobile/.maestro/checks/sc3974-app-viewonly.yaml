@@ -9,6 +9,9 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'auto.switch.reminders'
 - waitForAnimationToEnd
+- assertVisible:
+    id: 'auto.switch.reminders'
+    checked: true
 - assertNotVisible:
     id: 'auto.confirm'
 - takeScreenshot: automatic-${LAYOUT}-viewOnly-pressed-product

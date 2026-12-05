@@ -1,4 +1,4 @@
-# sc-3974: the app demo's Messages and Automatic messages card at each state the pass pairs, at ${ORIENT}; ${LS} is '&auto=' in landscape, '&pane=' otherwise; shots tagged ${LAYOUT}.
+# sc-3974: the app demo's Messages and Automatic messages card at each state the pass pairs, at ${ORIENT}; shots tagged ${LAYOUT}.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -45,7 +45,7 @@ appId: host.exp.Exponent
       id: 'messages.autoSent'
     timeout: 20000
 - takeScreenshot: messages-${LAYOUT}-automaticSentOpen-demo
-- openLink: ${METRO_URL}/--/demo/automatic-messages?state=live${LS}live
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=live
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:
@@ -53,7 +53,7 @@ appId: host.exp.Exponent
       id: 'auto.card'
     timeout: 20000
 - takeScreenshot: automatic-${LAYOUT}-live-demo
-- openLink: ${METRO_URL}/--/demo/automatic-messages?state=draft${LS}draft
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=draft
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:
@@ -61,7 +61,7 @@ appId: host.exp.Exponent
       id: 'auto.card'
     timeout: 20000
 - takeScreenshot: automatic-${LAYOUT}-draft-demo
-- openLink: ${METRO_URL}/--/demo/automatic-messages?state=unavailable${LS}unavailable
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=unavailable
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:
@@ -69,7 +69,7 @@ appId: host.exp.Exponent
       id: 'auto.card'
     timeout: 20000
 - takeScreenshot: automatic-${LAYOUT}-unavailable-demo
-- openLink: ${METRO_URL}/--/demo/automatic-messages?state=viewOnly${LS}viewOnly
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=viewOnly
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:
@@ -77,7 +77,7 @@ appId: host.exp.Exponent
       id: 'auto.card'
     timeout: 20000
 - takeScreenshot: automatic-${LAYOUT}-viewOnly-demo
-- openLink: ${METRO_URL}/--/demo/automatic-messages?state=confirmReminders${LS}confirmReminders
+- openLink: ${METRO_URL}/--/demo/automatic-messages?state=confirmReminders
 - waitForAnimationToEnd:
     timeout: 6000
 - extendedWaitUntil:
