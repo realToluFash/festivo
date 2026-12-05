@@ -951,7 +951,21 @@ export function analyse(
   return { drafts, problems };
 }
 
-/** A row the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
+const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
+  noName: 'fullName',
+  longName: 'fullName',
+  email: 'email',
+  noCode: 'mobile',
+  phoneLength: 'mobile',
+  companions: 'companions',
+  dietary: 'needs',
+  group: 'group',
+  twice: null,
+  onList: null,
+  refused: null,
+};
+
+/** A field the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
 export function withRefusals(
   analysis: Analysis,
   refused: ReadonlyMap<number, ReadonlySet<string>>,
@@ -960,9 +974,12 @@ export function withRefusals(
 
   for (const [row, fields] of refused) {
     const draft = analysis.drafts.find((one) => one.row === row);
-    if (draft == null || problems.some((one) => one.row === row)) continue;
+    if (draft == null) continue;
+    const found = new Set(
+      problems.filter((one) => one.row === row).map((one) => FIELD_OF_KIND[one.kind]),
+    );
     for (const field of fields) {
-      if (field === 'listed' || field === 'update') continue;
+      if (field === 'listed' || field === 'update' || found.has(field)) continue;
       const empties: Partial<Record<string, ImportFix>> = {
         email: { key: 'emailEmpty', outcome: 'create', patch: { email: null } },
         mobile: { key: 'phoneEmpty', outcome: 'create', patch: { mobile: null } },
