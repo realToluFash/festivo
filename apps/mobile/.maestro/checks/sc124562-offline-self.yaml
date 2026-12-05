@@ -28,6 +28,7 @@ onFlowComplete:
       ASK: /api?to=up
 - waitForAnimationToEnd:
     timeout: 15000
+- assertVisible: '.*We could not fill it in for Ada Obi.*'
 - takeScreenshot: messages-${LAYOUT}-previewFailed-apiBackNoPress-product
 - pressKey: Home
 - launchApp:
