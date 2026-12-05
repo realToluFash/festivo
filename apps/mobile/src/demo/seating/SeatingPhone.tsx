@@ -231,7 +231,7 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
                   label={chair.state === 'empty' ? W.seatHere : W.swap}
                   kind={chair.state === 'empty' ? 'primary' : 'secondary'}
                   full={false}
-                  height={tokens.sizeHit}
+                  height={tokens.sizeHitPhonePrimary}
                   onPress={() =>
                     chair.state === 'empty'
                       ? go({ type: 'seatAt', id: it.id, chair: i })
@@ -581,9 +581,9 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   button: {
-    minHeight: tokens.sizeHit,
+    minHeight: tokens.sizeHitPhonePrimary,
     paddingHorizontal: 14,
-    borderRadius: 22,
+    borderRadius: tokens.sizeHitPhonePrimary / 2,
     justifyContent: 'center',
   },
   rowButtons: {
