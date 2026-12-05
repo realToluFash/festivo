@@ -5518,6 +5518,7 @@
     "rowName": "Fila {{label}}",
     "searchByName": "Pesquisar por nome",
     "seatBlock": "Lugar",
+    "seatGuest": "Seat",
     "seatHere": "Sentar aqui",
     "seatJust": "Sentar apenas {{name}}",
     "seatN": "Lugar {{n, number}}",
