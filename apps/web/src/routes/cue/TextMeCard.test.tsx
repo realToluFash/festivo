@@ -1,5 +1,5 @@
 import type { CueTexts } from '@soirely/api-client';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { TextMeCard, TextMePreview } from './TextMeCard.tsx';
@@ -328,11 +328,23 @@ describe('Text me before each cue (sc-14611)', () => {
     ).toBe('true');
   });
 
-  it('offers a new code at once after too many wrong tries, with no countdown', () => {
-    card({ ...OFF, code: { ...CODE, codeState: 'exhausted', cooldownSeconds: 42 } });
+  it('keeps the wait between codes after too many wrong tries, as words and not a button', () => {
+    vi.useFakeTimers();
+    card({ ...OFF, code: { ...CODE, codeState: 'exhausted', cooldownSeconds: 2 } });
 
+    expect(screen.getByText('Send a new code in 0:02').tagName).toBe('P');
+    expect(screen.queryByRole('button', { name: /Send a new code/ })).toBeNull();
+
+    act(() => vi.advanceTimersByTime(1000));
+    act(() => vi.advanceTimersByTime(1000));
     const button = screen.getByRole('button', { name: 'Send a new code' });
     expect(button.getAttribute('aria-disabled')).toBeNull();
+  });
+
+  it('offers a new code at once after too many wrong tries once the wait is over', () => {
+    card({ ...OFF, code: { ...CODE, codeState: 'exhausted', cooldownSeconds: 0 } });
+
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDefined();
     expect(screen.queryByText(/Send a new code in/)).toBeNull();
   });
 
