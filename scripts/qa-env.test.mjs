@@ -169,6 +169,9 @@ import {
   certCovers,
   ensureLanCertificate,
   lanCaDir,
+  lanPushValues,
+  pushService,
+  savedLanPush,
   lanProxy,
   lanAddress,
   qaConfig,
@@ -5409,5 +5412,45 @@ describe('deliveredReport', () => {
         },
       ],
     });
+  });
+});
+
+describe('the lan stack push file', () => {
+  const file = [
+    '# the project',
+    'EXPO_PUSH_API_BASE=https://exp.host',
+    'EXPO_ACCESS_TOKEN=',
+    'export EAS_PROJECT_ID="03452f35-f110-4fbf-9471-a8c2ce8375f2"',
+    'OTHER=ignored',
+  ].join('\n');
+
+  it('keeps the three keys and drops empty and foreign lines', () => {
+    expect(lanPushValues(file)).toEqual({
+      EXPO_PUSH_API_BASE: 'https://exp.host',
+      EAS_PROJECT_ID: '03452f35-f110-4fbf-9471-a8c2ce8375f2',
+    });
+    expect(lanPushValues('OTHER=1')).toBeNull();
+  });
+
+  it('sends the lan stack to Expo and hands the project id to the bundler', () => {
+    const { overrides, app } = qaConfig(LAN, '192.168.1.40', { push: lanPushValues(file) });
+    expect(overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(overrides).not.toHaveProperty('EXPO_ACCESS_TOKEN');
+    expect(app.EAS_PROJECT_ID).toBe('03452f35-f110-4fbf-9471-a8c2ce8375f2');
+  });
+
+  it('changes nothing with no file, and never touches a tester stack', () => {
+    const none = savedLanPush('/x', () => {
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    });
+    expect(none).toBeNull();
+    expect(qaConfig(LAN, '192.168.1.40', { push: none }).overrides).not.toHaveProperty(
+      'EXPO_PUSH_API_BASE',
+    );
+    expect(qaConfig(1, undefined, { push: lanPushValues(file) }).overrides).not.toHaveProperty(
+      'EXPO_PUSH_API_BASE',
+    );
+    expect(pushService(none)).toMatch(/mock/);
+    expect(pushService(lanPushValues(file))).toBe('https://exp.host');
   });
 });

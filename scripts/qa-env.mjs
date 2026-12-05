@@ -166,7 +166,11 @@ export function browserHostOf(text) {
 }
 
 // Tester n is its own compose project and worktree, soirely-qa<n>, with every port up n×10000.
-export function qaConfig(tester = 1, address = undefined, { browserHost = null } = {}) {
+export function qaConfig(
+  tester = 1,
+  address = undefined,
+  { browserHost = null, push = null } = {},
+) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
     throw new Error(`no QA tester ${tester}: one of ${TESTERS}, ${LAN}`);
@@ -186,6 +190,11 @@ export function qaConfig(tester = 1, address = undefined, { browserHost = null }
   const slot = lan ? 4 : tester >= 4 ? tester + 1 : tester;
   // Expo names this address in the QR code, so the person's phone reaches Metro.
   if (lan) app.REACT_NATIVE_PACKAGER_HOSTNAME = new URL(urls.api).hostname;
+  if (lan && push) {
+    if (push.EXPO_PUSH_API_BASE) overrides.EXPO_PUSH_API_BASE = push.EXPO_PUSH_API_BASE;
+    if (push.EXPO_ACCESS_TOKEN) overrides.EXPO_ACCESS_TOKEN = push.EXPO_ACCESS_TOKEN;
+    if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
+  }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
@@ -1271,9 +1280,42 @@ export function savedBrowserHost(root, read = readFileSync) {
   }
 }
 
+// The LAN stack's push keys, kept outside the repository on the machine that runs it (sc-67111).
+export const LAN_PUSH_KEYS = ['EXPO_PUSH_API_BASE', 'EXPO_ACCESS_TOKEN', 'EAS_PROJECT_ID'];
+
+export function lanPushFile(env = process.env, home = homedir()) {
+  return env.SOIRELY_QA_LAN_PUSH ?? join(home, '.soirely/qa-lan-push.env');
+}
+
+export function lanPushValues(text) {
+  const values = {};
+  for (const line of String(text).split('\n')) {
+    const match = /^\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match || !LAN_PUSH_KEYS.includes(match[1])) continue;
+    const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (value) values[match[1]] = value;
+  }
+  return Object.keys(values).length ? values : null;
+}
+
+export function savedLanPush(file = lanPushFile(), read = readFileSync) {
+  try {
+    return lanPushValues(read(file, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+export function pushService(push) {
+  return push?.EXPO_PUSH_API_BASE ?? 'the mock, http://smocker:8080/expo';
+}
+
 export function configFor(tester, root = null, read = readFileSync) {
   const plain = qaConfig(tester);
-  if (!plain.simulated) return plain;
+  if (!plain.simulated) {
+    return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
+  }
   const browserHost = savedBrowserHost(root ?? qaWorktree(plain.project), read);
   return browserHost ? qaConfig(tester, undefined, { browserHost }) : plain;
 }
@@ -1734,6 +1776,8 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
   if (!CONFIG.simulated) {
+    const push = savedLanPush();
+    console.log(`  Push         ${pushService(push)}${push ? `   (from ${lanPushFile()})` : ''}`);
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
