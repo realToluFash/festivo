@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setConfig, config } from '../config.ts';
@@ -370,6 +370,11 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
   });
 
   it('keeps the drawn pages when a board’s way back returns, with focus on the page it opened from', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
     const router = await home();
     fireEvent.click(heading(TODAY));
     fireEvent.click(heading(SIGN_IN));
@@ -378,20 +383,31 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
       ?.querySelector('a[href="/demo/terms"]') as HTMLElement;
 
     fireEvent.click(terms);
-    fireEvent.click(await screen.findByRole('link', { name: 'All states in the demo' }));
+    const way = await screen.findByRole('link', { name: 'All states in the demo' });
+    scroll.mockClear();
+    fireEvent.click(way);
     await screen.findByRole('heading', { level: 1, name: 'Design demo' });
 
     expect(router.state.location.pathname).toBe('/demo');
     expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
     expect(heading(SIGN_IN).getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(heading(SIGN_IN));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('region', { name: SIGN_IN }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   });
 
   it('keeps the drawn pages on the browser’s Back, with focus on the page it opened from', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
     const router = await home();
     fireEvent.click(heading(TODAY));
     fireEvent.click(linkInRow(screen.getByRole('region', { name: TODAY }), 'A quiet week'));
     await screen.findByRole('navigation', { name: 'Soirely' });
+    scroll.mockClear();
 
     await act(async () => {
       await router.navigate(-1);
@@ -400,6 +416,9 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
 
     expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(heading(TODAY));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('region', { name: TODAY }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
   });
 
   it('draws a page whose rows share an href with no React warning', async () => {

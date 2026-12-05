@@ -1061,6 +1061,7 @@ function DemoPage({ id, title, children }: { id: PageId; title: string; children
   const button = useRef<HTMLButtonElement>(null);
   const drawn = home?.drawn.has(id) ?? false;
   const boards = `demo-page-${id}-boards`;
+  // `left` is never cleared: only a way back mounts the home again, so it is read once per return.
   const back = home?.left === id;
 
   useEffect(() => {
