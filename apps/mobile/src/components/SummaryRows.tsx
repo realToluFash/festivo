@@ -640,9 +640,20 @@ export function TextAction({
     <View>
       {action}
       {busy ? (
-        <ReadOut words={checking} testID={testID == null ? undefined : `${testID}.checking`}>
-          {line(checking)}
-        </ReadOut>
+        <View style={styles.sharedCell}>
+          <View
+            style={styles.cellLayer}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View style={styles.hidden}>{line(consequence)}</View>
+          </View>
+          <View style={[styles.cellLayer, styles.cellOver]}>
+            <ReadOut words={checking} testID={testID == null ? undefined : `${testID}.checking`}>
+              {line(checking)}
+            </ReadOut>
+          </View>
+        </View>
       ) : (
         line(consequence)
       )}
@@ -707,6 +718,11 @@ const styles = StyleSheet.create({
   title: { ...TITLE_BESIDE_TAG, lineHeight: 16 * 1.3 },
   address: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'flex-start' },
   consequence: { lineHeight: 14 * 1.45 },
+  // The consequence line, unseen, holds the row's height while the checking line lies over it (sc-120407).
+  sharedCell: { flexDirection: 'row', alignItems: 'flex-start' },
+  cellLayer: { width: '100%', flexShrink: 0 },
+  cellOver: { marginLeft: '-100%' },
+  hidden: { opacity: 0 },
   count: { fontVariant: ['tabular-nums'] },
   hairline: { height: 1, backgroundColor: tokens.colorBorder },
   figures: { fontVariant: ['tabular-nums'] },
