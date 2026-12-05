@@ -69,6 +69,7 @@ final class AgainstPlanTest extends ApiTestCase
             'paid' => '0.00',
             'outstanding' => '0.00',
             'notPriced' => 0,
+            'payments' => ['paid' => 0, 'outstanding' => 0],
             'categories' => [],
             'across' => [],
             'after' => null,
@@ -81,7 +82,7 @@ final class AgainstPlanTest extends ApiTestCase
         $this->seed();
         $read = $this->read();
 
-        self::assertSame(['3350.00', '4650.00', '1700.00', '2200.00', 2], [$read['planned'], $read['committed'], $read['paid'], $read['outstanding'], $read['notPriced']]);
+        self::assertSame(['3350.00', '4650.00', '1700.00', '2200.00', 2, ['paid' => 3, 'outstanding' => 2]], [$read['planned'], $read['committed'], $read['paid'], $read['outstanding'], $read['notPriced'], $read['payments']]);
         self::assertSame(
             [
                 ['catering', '150.00', '0.00', '0.00', '0.00', 0, [], ['Cake']],

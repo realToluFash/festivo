@@ -31,12 +31,12 @@ use Psr\Clock\ClockInterface;
  * Against plan (sc-89): recomputed on every read, a view and never a record. Without `vendors` only the count of lines not priced yet is returned, and every comparison figure is absent rather than zeroed, so no client can draw a false zero.
  *
  * @phpstan-type PlannedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, planned: string}
- * @phpstan-type Figures array{planned: string, committed: string, paid: string, outstanding: string, notPriced: int}
+ * @phpstan-type Figures array{planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}}
  * @phpstan-type Variance array{amount: string, percent: ?string}
- * @phpstan-type QuoteRow array{id: string, vendor: array{id: string, name: string}, categories: list<string>, planned: ?string, committed: string, paid: string, outstanding: string, notPriced: int, variance: ?Variance, lines: list<PlannedLine>}
- * @phpstan-type CategoryRow array{category: string, planned: string, committed: string, paid: string, outstanding: string, notPriced: int, quotes: list<QuoteRow>, lines: list<PlannedLine>}
+ * @phpstan-type QuoteRow array{id: string, vendor: array{id: string, name: string}, categories: list<string>, planned: ?string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, variance: ?Variance, lines: list<PlannedLine>}
+ * @phpstan-type CategoryRow array{category: string, planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, quotes: list<QuoteRow>, lines: list<PlannedLine>}
  * @phpstan-type After array{paid: string, attended: int, accepted: int, perHead: array{attended: ?string, accepted: ?string, planned: ?string}}
- * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, planned: string, committed: string, paid: string, outstanding: string, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
+ * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, planned: string, committed: string, paid: string, outstanding: string, payments: array{paid: int, outstanding: int}, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
  * @phpstan-type Planning array{currency: string, entitled: false, notPriced: int}
  */
 final readonly class AgainstPlanSerialiser
@@ -73,6 +73,7 @@ final readonly class AgainstPlanSerialiser
             'paid' => $money($figures->paidMinor),
             'outstanding' => $money($figures->outstandingMinor),
             'notPriced' => $figures->notPriced,
+            'payments' => ['paid' => $figures->paidPayments, 'outstanding' => $figures->outstandingPayments],
         ];
         $quote = static function (PlanQuote $quote) use ($figures, $line, $money): array {
             $variance = $quote->varianceMinor();

@@ -14,6 +14,8 @@ final readonly class PaymentSums
         public int $paidMinor,
         public int $outstandingMinor,
         public int $cancelledMinor,
+        public int $paidCount,
+        public int $outstandingCount,
     ) {
     }
 
@@ -24,6 +26,8 @@ final readonly class PaymentSums
         $paid = 0;
         $outstanding = 0;
         $cancelled = 0;
+        $paidCount = 0;
+        $outstandingCount = 0;
 
         foreach ($payments as $payment) {
             if ($payment->isCancelled()) {
@@ -36,13 +40,15 @@ final readonly class PaymentSums
 
             if ($payment->isPaid()) {
                 $paid += $payment->getPaidAmountMinor() ?? 0;
+                ++$paidCount;
 
                 continue;
             }
 
             $outstanding += $payment->getAmountMinor();
+            ++$outstandingCount;
         }
 
-        return new self($scheduled, $paid, $outstanding, $cancelled);
+        return new self($scheduled, $paid, $outstanding, $cancelled, $paidCount, $outstandingCount);
     }
 }

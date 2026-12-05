@@ -18,6 +18,8 @@ final readonly class PlanFigures
         public Number $paidMinor,
         public Number $outstandingMinor,
         public int $notPriced,
+        public int $paidPayments = 0,
+        public int $outstandingPayments = 0,
     ) {
     }
 
@@ -33,6 +35,8 @@ final readonly class PlanFigures
             $add(static fn (self $part): Number => $part->paidMinor),
             $add(static fn (self $part): Number => $part->outstandingMinor),
             Iter\reduce($parts, static fn (int $count, self $part): int => $count + $part->notPriced, 0),
+            Iter\reduce($parts, static fn (int $count, self $part): int => $count + $part->paidPayments, 0),
+            Iter\reduce($parts, static fn (int $count, self $part): int => $count + $part->outstandingPayments, 0),
         );
     }
 

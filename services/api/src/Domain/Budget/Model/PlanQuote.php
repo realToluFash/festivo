@@ -33,7 +33,7 @@ final readonly class PlanQuote
 
         return new self(
             $engagement,
-            new PlanFigures($planned->plannedMinor, new Number($committedMinor), new Number($sums->paidMinor), new Number($sums->outstandingMinor), $planned->notPriced),
+            new PlanFigures($planned->plannedMinor, new Number($committedMinor), new Number($sums->paidMinor), new Number($sums->outstandingMinor), $planned->notPriced, $sums->paidCount, $sums->outstandingCount),
             $lines,
             Vec\filter(CostCategory::cases(), static fn (CostCategory $category): bool => Iter\contains($in, $category)),
         );
