@@ -105,7 +105,7 @@ export function SeatingTray({
       <Pressable
         onPress={() => onOpen(false)}
         style={styles.head}
-        accessibilityRole="header"
+        accessibilityRole="button"
         accessibilityLabel={heading}
         accessibilityState={{ expanded: true }}
         testID="seating.without"
@@ -226,7 +226,7 @@ const styles = StyleSheet.create({
   gap: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
-  head: { minHeight: tokens.sizeHit, justifyContent: 'center' },
+  head: { minHeight: tokens.sizeHitPhonePrimary, justifyContent: 'center' },
   switchRow: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
