@@ -272,7 +272,7 @@ describe('the zone cities of each language (sc-120018)', () => {
 
   it('waits for the cities no longer than it is told, and never throws', async () => {
     vi.useFakeTimers();
-    const book = zoneCityBook(() => new Promise(() => {}));
+    const book = zoneCityBook(() => new Promise<ZoneRow[]>(() => {}));
     const ready = book.ready('fr', 2000);
     await vi.advanceTimersByTimeAsync(2000);
 
