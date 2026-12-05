@@ -188,6 +188,11 @@ export function readerOf(state: string | null): Reader | undefined {
     case 'noticeAskOwner':
     case 'noticeAskSent':
     case 'noticeAskFailed':
+    case 'heldAsk':
+    case 'heldAskSending':
+    case 'heldAskSent':
+    case 'heldAskSentOne':
+    case 'heldAskFailed':
       return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
     case 'readOnly':
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };

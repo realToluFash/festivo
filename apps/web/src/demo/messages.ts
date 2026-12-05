@@ -40,6 +40,7 @@ import {
   refusalSeedOf,
 } from './messagesRefusals.ts';
 import { EMAIL_ONLY, WAITS_STATES, waitsTicksOf } from './messagesWaits.ts';
+import { HELD_STATES, heldAfterSendOf, isHeldState } from './messagesHeld.ts';
 import {
   OTHER_MEMBER,
   type Stop,
@@ -252,6 +253,7 @@ export const MESSAGE_STATES = [
   ...AUTO_SENT_STATES,
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
+  ...HELD_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -290,7 +292,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isChooseState(one.key) &&
         one.key !== 'notLoaded' &&
         !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
-        !isBellState(one.key),
+        !isBellState(one.key) &&
+        !isHeldState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -352,6 +355,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
+  },
+  {
+    name: 'Waiting for credits (sc-3932)',
+    states: HELD_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
 ];
 
@@ -2461,6 +2468,7 @@ export interface Out {
   /** An invitation from the composer (sc-3971): Soirely's card, the hosts' note, and whom it went to. */
   invite?: InviteOut;
   change?: ChangeOut;
+  heldWhatsApp?: number;
 }
 
 export interface ChangeOut {
@@ -3248,6 +3256,14 @@ export function seedOf(state: MessagesState | null): Inbox {
         draft: { ...draftOf(to), nobodyLeft: { name: 'Camille Dubois', to } },
       };
     }
+    case 'heldSent':
+    case 'heldSentOne':
+      return {
+        ...base,
+        balance: 0,
+        pane: open('new'),
+        outs: [outOf('sent', { heldWhatsApp: heldAfterSendOf(state) ?? 0 })],
+      };
     case 'sendWithout':
       return {
         ...base,

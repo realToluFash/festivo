@@ -24,6 +24,7 @@ import {
 } from './messages.ts';
 import { type Bit, useInbox } from './messagesContext.ts';
 import { IW, REPLY_BY } from './messagesInvite.ts';
+import { heldAfterSend } from './messagesHeld.ts';
 import type { Group } from './messagesTo.ts';
 import { demoWords } from './demoWords.ts';
 import { DayRule, HostBubble, ReachBar, SoirelyCard, SystemLine, Words } from './MessagesParts.tsx';
@@ -199,6 +200,9 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
       )}
       {out.invite != null && out.stage === 'sent' && (
         <SystemLine glyph="tick">{many('nowInvited', out.invite.reached)}</SystemLine>
+      )}
+      {out.stage === 'sent' && out.heldWhatsApp != null && out.heldWhatsApp > 0 && (
+        <SystemLine glyph="clock">{heldAfterSend(out.heldWhatsApp)}</SystemLine>
       )}
     </>
   );

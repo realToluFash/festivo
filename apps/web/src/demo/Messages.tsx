@@ -65,6 +65,8 @@ import { offButton } from '../offButton.ts';
 import { Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { AutomaticPane } from './AutomaticMessages.tsx';
+import { HeldPane, HeldRow } from './MessagesHeld.tsx';
+import { heldOf, heldOpenOf } from './messagesHeld.ts';
 import {
   AW,
   type AutoState,
@@ -294,7 +296,9 @@ function Messages({
     setAutoOpen(auto != null);
   }
   const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
-  const lit = autoOpen ? null : litOf(inbox);
+  const held = heldOf(state);
+  const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
+  const lit = autoOpen || heldOn ? null : litOf(inbox);
 
   const say = useCallback((words: string) => {
     window.setTimeout(() => setSaid(''), 0);
@@ -378,6 +382,7 @@ function Messages({
   }, [sendingAnswer, act]);
 
   function leaveCard(id: ConvoId | null): void {
+    setHeldOn(false);
     if (!autoOpen) return;
     setAutoOpen(false);
     if (auto == null) return;
@@ -534,11 +539,24 @@ function Messages({
               on={autoOpen}
               mesh={mesh}
               onOpen={() => {
+                setHeldOn(false);
                 setAutoOpen(true);
                 focus('automatic');
                 if (auto == null) navigate(automaticAt(state));
               }}
             />
+            {held.length > 0 && (
+              <HeldRow
+                list={held}
+                on={heldOn}
+                mesh={mesh}
+                onOpen={() => {
+                  leaveCard(null);
+                  setHeldOn(true);
+                  focus('heading');
+                }}
+              />
+            )}
             {inbox.loading ? (
               <Loading />
             ) : notLoaded ? (
@@ -637,6 +655,10 @@ function Messages({
               manage={to.manage}
               whyOff={to.manage ? null : NO_SWITCH}
             />
+          </section>
+        ) : heldOn ? (
+          <section className="mg-pane">
+            <HeldPane list={held} state={state} />
           </section>
         ) : (
           <ConversationPane state={state} onDone={markDone} />
