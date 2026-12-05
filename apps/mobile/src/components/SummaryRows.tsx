@@ -36,6 +36,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { ReadOut } from './ReadOut.tsx';
 import { type MarkKind, ShapeMark } from './StatusMark.tsx';
+import { actionBox, labelBox } from './textActionBox.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -591,12 +592,7 @@ export function TextAction({
       ref={ref}
       onPress={off || busy ? undefined : onPress}
       disabled={off}
-      style={({ pressed }) => [
-        styles.action,
-        (wraps || busy) && styles.wraps,
-        busy && styles.checking,
-        pressed && !busy && styles.pressed,
-      ]}
+      style={({ pressed }) => [...actionBox(wraps, busy), pressed && !busy && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
@@ -614,7 +610,7 @@ export function TextAction({
           { color: ink },
           figures && styles.figures,
           onFill && styles.onFill,
-          (wraps || busy) && styles.wrapsLabel,
+          labelBox(wraps),
           drawnAt != null && { lineHeight: Math.ceil(drawnAt * LABEL_LINE) },
         ]}
       >
@@ -714,15 +710,4 @@ const styles = StyleSheet.create({
   count: { fontVariant: ['tabular-nums'] },
   hairline: { height: 1, backgroundColor: tokens.colorBorder },
   figures: { fontVariant: ['tabular-nums'] },
-  action: {
-    minHeight: tokens.sizeHit,
-    minWidth: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 5,
-  },
-  wraps: { maxWidth: '100%', paddingVertical: 11 },
-  checking: { gap: tokens.spaceSm },
-  wrapsLabel: { flexShrink: 1, lineHeight: 22 },
 });
