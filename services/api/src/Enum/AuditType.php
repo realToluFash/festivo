@@ -66,6 +66,7 @@ enum AuditType: string
         'guests.removed_together' => self::Guests,
         'guest.answered' => self::Guests,
         'guest.reply_recorded' => self::Guests,
+        'guest.ask_again_chosen' => self::Guests,
         'guest.needs_changed' => self::Guests,
         'guest.kitchen_updated' => self::Guests,
         'guest.link_replaced' => self::Guests,

@@ -78,13 +78,17 @@ final readonly class AskAgainDates
         return self::fits($day, self::startDay($guest->getEvent()), self::replyBy($guest));
     }
 
-    /** A saved day is asked at 10:00 in the event's zone, as sc-3974's are; past that it has gone. */
+    /** A saved day is asked at 10:00 in the event's zone, as sc-3974's are: from then the guest's page shows neither the question nor the saved line, whether it went or still waits. */
     public static function asked(Guest $guest, DateTimeImmutable $now): bool
     {
         $on = $guest->getAskAgainOn();
 
-        return AskAgain::On === $guest->getAskAgain() && null !== $on
-            && AnswerReminderDates::trigger($on->format('Y-m-d'))->dueAt(EventTimes::of($guest->getEvent())) <= $now;
+        return AskAgain::On === $guest->getAskAgain() && null !== $on && self::hasCome($guest->getEvent(), $on->format('Y-m-d'), $now);
+    }
+
+    public static function hasCome(Event $event, string $day, DateTimeImmutable $now): bool
+    {
+        return AnswerReminderDates::trigger($day)->dueAt(EventTimes::of($event)) <= $now;
     }
 
     private static function fits(string $day, string $start, ?string $replyBy): bool

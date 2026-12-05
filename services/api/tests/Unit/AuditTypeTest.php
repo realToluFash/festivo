@@ -60,6 +60,7 @@ final class AuditTypeTest extends TestCase
         'guests.removed_together',
         'guest.answered',
         'guest.reply_recorded',
+        'guest.ask_again_chosen',
         'guest.needs_changed',
         'guest.kitchen_updated',
         'guest.link_replaced',

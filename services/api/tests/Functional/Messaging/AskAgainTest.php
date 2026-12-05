@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Domain\Guest\Reminder\AnswerReminder;
+use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
@@ -292,6 +293,67 @@ final class AskAgainTest extends ApiTestCase
         self::assertNull($this->row($guest)['askAgain'] ?? null);
         self::assertSame('none', $this->open($token)['askAgain']['state'] ?? null);
         self::assertNotContains('askAgain', Vec\flatten(Vec\values($this->pending())));
+    }
+
+    #[Test]
+    public function theHostsLineFollowsTheSendAndAnAskThatGoesOnNoChannelLeavesThemToTheAutomaticAsk(): void
+    {
+        $this->publish();
+        $guest = $this->guest('Tolu Bello', 'tolu@example.test');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+        $this->choose($token, 'week');
+
+        self::mockTime(new DateTimeImmutable('2030-10-21T12:00:00Z'));
+        $this->as('POST', '/api/events/' . $this->eventId . '/pause');
+        self::mockTime(new DateTimeImmutable('2030-10-22T09:00:00Z'));
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+        $this->work();
+
+        self::assertSame([], $this->sentTo());
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-22'], $this->row($guest)['askAgain'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-22T10:30:00Z'));
+        $this->as('POST', '/api/events/' . $this->eventId . '/resume');
+        $this->work();
+
+        self::assertSame([], $this->sentTo());
+        self::assertNull($this->row($guest)['askAgain'] ?? null);
+        self::assertSame('none', $this->open($token)['askAgain']['state'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-31T09:00:00Z'));
+        $this->work();
+        self::assertSame(['tolu@example.test'], $this->sentTo());
+    }
+
+    #[Test]
+    public function eachSaveThatChangesTheChoiceIsAuditedOnTheGuestWithItsDateBeforeAndAfter(): void
+    {
+        $this->publish();
+        $guest = $this->guest('Tolu Bello', 'tolu@example.test');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+
+        foreach (['week', 'week', 'never', 'never'] as $minute => $when) {
+            self::mockTime(new DateTimeImmutable('2030-10-15T08:0' . $minute . ':00Z'));
+            $this->choose($token, $when);
+        }
+
+        $rows = self::connection()->fetchAllAssociative(
+            'SELECT subject_type, subject_id, changes FROM audit_entries WHERE action = :action ORDER BY occurred_at',
+            ['action' => GuestAskAgain::CHOSEN],
+        );
+
+        self::assertSame([
+            ['Guest', $guest, ['askAgain' => [null, 'on'], 'askAgainOn' => [null, '2030-10-22']]],
+            ['Guest', $guest, ['askAgain' => ['on', 'never'], 'askAgainOn' => ['2030-10-22', null]]],
+        ], Vec\map($rows, static fn (array $row): array => [
+            $row['subject_type'],
+            $row['subject_id'],
+            Json\decode(Type\string()->coerce($row['changes'])),
+        ]));
     }
 
     /** @return list<?string> */
