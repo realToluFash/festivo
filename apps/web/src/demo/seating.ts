@@ -153,6 +153,7 @@ export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 export const VENUE = 'The Landmark';
 export const CITY = 'London';
 export const ORGANISATION = 'Ire Events';
+export const ORGANISATION_COUNTRY = 'GB';
 export const EVENT_DAY = '2026-11-05T17:00:00Z';
 export const MADE_AT = '2026-11-03T16:05:00Z';
 export const TIME_ZONE = 'Europe/London';
@@ -202,14 +203,19 @@ const LETTER_REGIONS = new Set([
   'VE',
 ]);
 
-/** The paper the reader's region uses (sc-4024: Paper size defaults by locale); a tag with no region takes its likeliest. */
-export function usualPaper(locale: string): 'A4' | 'Letter' {
-  try {
-    const region = new Intl.Locale(locale).maximize().region;
+/** The paper usual in the organisation's country (sc-127585, CLDR paperSize); the browser's language plays no part. */
+export function usualPaper(country: string): 'A4' | 'Letter' {
+  return LETTER_REGIONS.has(country.toUpperCase()) ? 'Letter' : 'A4';
+}
 
-    return region != null && LETTER_REGIONS.has(region) ? 'Letter' : 'A4';
+/** A country's name in the reader's language (CLDR), or its code as the organisation's settings hold it. */
+export function countryName(country: string, locale: string): string {
+  try {
+    return (
+      new Intl.DisplayNames([locale], { type: 'region', fallback: 'code' }).of(country) ?? country
+    );
   } catch {
-    return 'A4';
+    return country;
   }
 }
 
@@ -2038,8 +2044,12 @@ export const SEATING_STATES = [
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
-  { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
-  { key: 'printLetter', name: 'Print, where US Letter is usual', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  {
+    key: 'printLetter',
+    name: 'Print, an organisation in the United States: US Letter',
+    group: 'Print and paper',
+  },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
   {
