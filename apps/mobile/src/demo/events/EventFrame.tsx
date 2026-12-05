@@ -156,8 +156,8 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void } | null;
-  /** On the phone, a way back other than Overview, as Seating's ‹ Guests. */
-  phoneBack?: { label: string; onPress: () => void } | undefined;
+  /** On the phone, a way back other than Overview, as Seating's ‹ Guests; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
   /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
   behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
@@ -278,7 +278,12 @@ export function EventFrame({
               testID="event.behind.back"
             />
           ) : (
-            back != null && <Back label={back.label} onPress={back.onPress} />
+            back != null &&
+            ('plain' in back && back.plain === true ? (
+              <NameOrBack place={null} plain={back.label} onPress={back.onPress} />
+            ) : (
+              <Back label={back.label} onPress={back.onPress} />
+            ))
           )}
         </BackSlot>
         <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
