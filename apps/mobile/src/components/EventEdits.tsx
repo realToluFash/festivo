@@ -43,7 +43,7 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
-import { fieldListed } from './focusedField.ts';
+import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -583,7 +583,7 @@ export function VenueFieldsView({
   addressRef?: RefObject<TextInputInstance | null>;
   autoFocus?: boolean;
   off?: boolean;
-  /** Suggestions arriving with the keys up come into view under the address (sc-123666). */
+  /** Suggestions arriving with the keys up come into view under the address, and a tap on one picks nothing as they arrive (sc-123666). Each answer is a new `suggestions`, the same set again included. */
   listInSight?: boolean;
   testID: string;
 }) {
@@ -594,14 +594,19 @@ export function VenueFieldsView({
       ? t('eventForm.venueSuggestionsBelow', { count: suggestions.length })
       : null;
   const firstSuggestion = useRef<ViewInstance>(null);
-  const listed = useRef<string | null>(null);
-  const set = suggestions.map((one) => one.key).join('\n');
+  const listed = useRef(false);
   useLayoutEffect(() => {
-    const fresh = listed.current == null;
-    listed.current = set === '' ? null : set;
-    if (listInSight && set !== '' && addressRef?.current?.isFocused() === true)
-      fieldListed(firstSuggestion.current, fresh);
-  }, [set, listInSight, addressRef]);
+    if (!listInSight) return;
+    const fresh = !listed.current;
+    listed.current = suggestions.length > 0;
+    const box = addressRef?.current ?? null;
+    if (!listed.current) {
+      if (!fresh && box?.isFocused() === true) fieldUnlisted();
+      return;
+    }
+    holdPicks();
+    if (box?.isFocused() === true) fieldListed(box, firstSuggestion.current, fresh);
+  }, [suggestions, listInSight, addressRef]);
 
   return (
     <>
@@ -651,7 +656,9 @@ export function VenueFieldsView({
                     title={one.title}
                     line={one.line}
                     lead={<LineIcon name="pin" />}
-                    onPress={() => onSuggestion(one.key)}
+                    onPress={() => {
+                      if (!listInSight || !picksHeld()) onSuggestion(one.key);
+                    }}
                     testID={`${testID}.suggestion.${one.title}`}
                   />
                 </View>
