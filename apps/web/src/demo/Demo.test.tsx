@@ -352,16 +352,18 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
     const header = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
     const all = within(header).getByRole('button', { name: 'Show every board' });
     expect(all.nextElementSibling?.textContent).toBe('Close');
+    const buttons = PAGES.map((name) => heading(name));
+    const signIn = heading(SIGN_IN);
     all.focus();
 
     fireEvent.click(all);
     expect(all.textContent).toBe('Hide every board');
     expect(document.activeElement).toBe(all);
-    for (const name of PAGES) expect(heading(name).getAttribute('aria-expanded')).toBe('true');
+    for (const button of buttons) expect(button.getAttribute('aria-expanded')).toBe('true');
 
-    fireEvent.click(heading(TODAY));
+    fireEvent.click(signIn);
     expect(all.textContent).toBe('Show every board');
-    fireEvent.click(heading(TODAY));
+    fireEvent.click(signIn);
     expect(all.textContent).toBe('Hide every board');
 
     fireEvent.click(all);
