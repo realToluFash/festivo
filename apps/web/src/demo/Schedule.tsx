@@ -278,7 +278,7 @@ function ScheduleView({
     if (focusAfter.current == null) return;
     const at =
       focusAfter.current === AFTER_NOTICES
-        ? document.querySelector<HTMLElement>('#ro-tables h2')
+        ? afterNotices()
         : document.getElementById(focusAfter.current);
     at?.focus();
     focusAfter.current = null;
@@ -1379,6 +1379,12 @@ function CourseField({
 
 /** Where focus goes once the lowest notice is dismissed: the first table's name, or the empty card's (sc-128238). */
 const AFTER_NOTICES = 'ro-after-notices';
+
+function afterNotices(): HTMLElement | null {
+  const picker = document.getElementById('ro-picker');
+  if (picker != null && picker.getClientRects().length > 0) return picker;
+  return document.querySelector<HTMLElement>('#ro-tables h2');
+}
 
 const noticeId = (title: string) => `ro-unlinked-${title.replace(/\W+/g, '-').toLowerCase()}`;
 

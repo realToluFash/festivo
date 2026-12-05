@@ -1000,7 +1000,7 @@ const STATES = {
   dismissFormOpen: () =>
     start({
       ...unlinkedFailed(
-        'Dismiss failed with an item’s form open: the form says nothing',
+        'Dismiss failed with an item’s form open, at desktop width: the form says nothing',
         'offline',
       ),
       panel: { kind: 'edit', id: 'speeches' },

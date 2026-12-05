@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -374,6 +374,26 @@ describe('Course on the item form (sc-3898)', () => {
       expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
       expect(screen.queryByText('Not dismissed. Check your connection and try again.')).toBeNull();
       expect(document.activeElement?.tagName).toBe('H2');
+    },
+  );
+
+  it(
+    'puts focus on the place picker, not a hidden table name, when the last notice goes at 320 px (sc-128276)',
+    SLOW,
+    async () => {
+      const laidOut = vi
+        .spyOn(HTMLElement.prototype, 'getClientRects')
+        .mockImplementation(function (this: HTMLElement) {
+          return (this.id === 'ro-picker' ? [new DOMRect()] : []) as unknown as DOMRectList;
+        });
+      try {
+        await open('dismissFails');
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(document.activeElement).toBe(document.getElementById('ro-picker'));
+      } finally {
+        laidOut.mockRestore();
+      }
     },
   );
 
