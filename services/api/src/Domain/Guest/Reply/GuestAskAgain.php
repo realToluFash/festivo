@@ -69,7 +69,6 @@ final readonly class GuestAskAgain
         $this->guestListPublisher->publish($guest->getEvent());
     }
 
-    /** The ask's day, `never` for Don't ask me again, or null with nothing chosen: one value, so a move from one day to another still reads as a change. */
     private static function choice(Guest $guest): ?string
     {
         return match ($guest->getAskAgain()) {
