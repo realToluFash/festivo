@@ -1,0 +1,132 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { RouterProvider, createMemoryRouter } from 'react-router';
+import { beforeEach, describe, expect, it } from 'vitest';
+
+import { __setConfig, config } from '../config.ts';
+import { routes } from '../routes/index.tsx';
+import { resetSample } from './events.ts';
+import { samplePlan } from './seating.ts';
+import { whoPages, whoSitsWhere } from './whoSitsWhere.ts';
+
+const tested = config();
+const SLOW = { timeout: 20000 };
+const WAIT = { timeout: 8000 };
+const AT = '/demo/events/evt-wed-4/seating';
+
+function open(state: string) {
+  cleanup();
+  render(
+    <RouterProvider
+      router={createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] })}
+    />,
+  );
+}
+
+function names(sheet: HTMLElement): string[] {
+  return within(sheet)
+    .getAllByRole('rowheader')
+    .map((cell) => cell.textContent ?? '');
+}
+
+beforeEach(() => {
+  __setConfig({ ...tested, environment: 'development' });
+  resetSample();
+});
+
+describe('Who sits where (sc-5031)', () => {
+  it('lists everyone in a chair once, by full name, with where they sit', () => {
+    const lines = whoSitsWhere(samplePlan(), 'en');
+
+    expect(lines).toHaveLength(84);
+    expect(lines.map((line) => line.name)).toEqual(
+      [...lines.map((line) => line.name)].sort(new Intl.Collator('en').compare),
+    );
+    expect(lines.find((line) => line.name === 'Ada Obi')).toEqual({
+      name: 'Ada Obi',
+      where: 'Table 4',
+      section: 'Stage side',
+      host: null,
+    });
+    expect(lines.find((line) => line.name === 'Yuki Tanaka')?.where).toBe('Row A, seat 2');
+    expect(lines.find((line) => line.name === 'Grace Obi')).toMatchObject({
+      where: 'By the door',
+      section: '',
+    });
+    expect(lines.find((line) => line.name === 'Sofia Rossi')).toBeDefined();
+  });
+
+  it('counts the lines a 120-character name wraps to when filling a page', () => {
+    const long = { name: 'A'.repeat(120), where: 'Table 1', section: '', host: null };
+
+    expect(whoPages([long, long, long], 7).map((page) => page.length)).toEqual([2, 1]);
+  });
+
+  it('offers Who sits where as a PDF and names the file it downloaded', SLOW, async () => {
+    open('print');
+    const print = await screen.findByRole('dialog', { name: 'Print' }, WAIT);
+
+    fireEvent.click(within(print).getByRole('button', { name: 'Who sits where, PDF' }));
+    expect(within(print).getByText('Preparing Who sits where…')).toBeDefined();
+    expect(
+      await within(print).findByText(
+        'Downloaded: Adaeze & Tunde’s wedding – Who sits where.pdf',
+        {},
+        WAIT,
+      ),
+    ).toBeDefined();
+    open('printWhoPreparing');
+    expect(await screen.findByText('Preparing Who sits where…', {}, WAIT)).toBeDefined();
+  });
+
+  it('prints page 1 with the head, the Seating summary’s count and the foot', SLOW, async () => {
+    open('paperWho');
+    const sheet = await screen.findByRole(
+      'article',
+      { name: /Who sits where, Page 1 of 3, A4/ },
+      WAIT,
+    );
+
+    expect(within(sheet).getByRole('heading', { level: 1, name: 'Who sits where' })).toBeDefined();
+    expect(within(sheet).getByText('83 of 95 seated')).toBeDefined();
+    expect(within(sheet).getByText('Adaeze & Tunde’s wedding – Who sits where.pdf')).toBeDefined();
+    expect(names(sheet)[0]).toBe('Abena Asante');
+  });
+
+  it('repeats the head on the last page, on US Letter too', SLOW, async () => {
+    open('paperWhoEndLetter');
+    const sheet = await screen.findByRole(
+      'article',
+      { name: /Who sits where, Page 3 of 3, US Letter/ },
+      WAIT,
+    );
+
+    expect(within(sheet).getByText('83 of 95 seated')).toBeDefined();
+    expect(names(sheet).at(-1)).toBe('Zoe Martin');
+  });
+
+  it('says nobody is seated on one page', SLOW, async () => {
+    open('paperWhoNobody');
+    const sheet = await screen.findByRole('article', { name: /Page 1 of 1, A4/ }, WAIT);
+
+    expect(within(sheet).getByText('Nobody is seated yet.')).toBeDefined();
+    expect(within(sheet).getByText('0 of 95 seated')).toBeDefined();
+  });
+
+  it('puts an unnamed companion after their host, or where the host would sort', SLOW, async () => {
+    open('paperWhoGuests');
+    await screen.findAllByRole('article', {}, WAIT);
+    const all = screen.getAllByRole('article').flatMap(names);
+    const kwame = all.indexOf('Kwame Mensah');
+
+    expect(all[kwame + 1]).toBe('Guest of Kwame Mensah');
+    expect(all.filter((name) => name === 'Guest of Amaka Eze')).toHaveLength(2);
+    expect(all.indexOf('Amaka Eze')).toBe(-1);
+    expect(
+      all.slice(all.indexOf('Guest of Amaka Eze') - 1, all.indexOf('Guest of Amaka Eze') + 3),
+    ).toEqual(['Ama Owusu', 'Guest of Amaka Eze', 'Guest of Amaka Eze', 'Amaka Nwosu']);
+    const rows = document.querySelectorAll('tr[data-host="Amaka Eze"] td:first-of-type');
+
+    expect([...rows].map((cell) => cell.textContent)).toEqual(['Row A, seat 5', 'Table 8']);
+    expect(screen.getAllByText('87 of 95 seated').length).toBeGreaterThan(0);
+  });
+});
