@@ -75,6 +75,7 @@
 }
 
 .tm-form {
+  container: tm-form / inline-size;
   display: flex;
   flex-direction: column;
   gap: var(--spaceLg);
@@ -104,6 +105,17 @@
 .tm-number {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+@container tm-form (width < 18rem) {
+  .tm-number-row {
+    flex-direction: column;
+  }
+
+  .tm-country {
+    flex: none;
+    width: 100%;
+  }
 }
 
 .tm-card .tm-code {
