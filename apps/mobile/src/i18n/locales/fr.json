@@ -5518,7 +5518,7 @@
     "rowName": "Rangée {{label}}",
     "searchByName": "Rechercher par nom",
     "seatBlock": "Place",
-    "seatGuest": "Seat",
+    "seatGuest": "Placer",
     "seatHere": "Placer ici",
     "seatJust": "Placer seulement {{name}}",
     "seatN": "Place {{n, number}}",
