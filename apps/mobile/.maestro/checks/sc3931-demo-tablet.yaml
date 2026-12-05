@@ -4,16 +4,28 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/demo/usage-warning?state=eighty
 - extendedWaitUntil: { visible: 'Notifications|Events', timeout: 20000 }
 - runFlow: ../developer-menu-close.yaml
-- runFlow: { when: { visible: { id: demo.usage.bellButton } }, commands: [ { tapOn: { id: demo.usage.bellButton } } ] }
+- runFlow:
+    {
+      when: { visible: { id: demo.usage.bellButton } },
+      commands: [{ tapOn: { id: demo.usage.bellButton } }],
+    }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
 - takeScreenshot: eighty
 - openLink: ${METRO_URL}/--/demo/usage-warning?state=all
 - extendedWaitUntil: { visible: 'Notifications|Events', timeout: 20000 }
-- runFlow: { when: { visible: { id: demo.usage.bellButton } }, commands: [ { tapOn: { id: demo.usage.bellButton } } ] }
+- runFlow:
+    {
+      when: { visible: { id: demo.usage.bellButton } },
+      commands: [{ tapOn: { id: demo.usage.bellButton } }],
+    }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
 - takeScreenshot: all
 - openLink: ${METRO_URL}/--/demo/usage-warning?state=opened
 - extendedWaitUntil: { visible: 'Notifications|Events', timeout: 20000 }
-- runFlow: { when: { visible: { id: demo.usage.bellButton } }, commands: [ { tapOn: { id: demo.usage.bellButton } } ] }
+- runFlow:
+    {
+      when: { visible: { id: demo.usage.bellButton } },
+      commands: [{ tapOn: { id: demo.usage.bellButton } }],
+    }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2000, optional: true }
 - takeScreenshot: opened

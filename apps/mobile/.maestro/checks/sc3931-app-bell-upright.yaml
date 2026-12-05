@@ -10,10 +10,17 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'notifications.markAllRead' }, timeout: 20000 }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1500, optional: true }
 - takeScreenshot: bell
-- scrollUntilVisible: { element: { text: '.*80% of its included storage.*' }, direction: DOWN, timeout: 15000, optional: true }
+- scrollUntilVisible:
+    {
+      element: { text: '.*80% of its included storage.*' },
+      direction: DOWN,
+      timeout: 15000,
+      optional: true,
+    }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 1000, optional: true }
 - takeScreenshot: bell-foot
-- scrollUntilVisible: { element: { id: 'notifications.item.${ITEM}' }, direction: UP, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'notifications.item.${ITEM}' }, direction: UP, timeout: 15000 }
 - tapOn: { id: 'notifications.item.${ITEM}' }
 - extendedWaitUntil: { visible: { id: 'never.there' }, timeout: 2500, optional: true }
 - assertVisible: { id: 'notifications.markAllRead' }
