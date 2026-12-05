@@ -71,6 +71,21 @@ describe('a Scheduled message while its event is paused', () => {
   });
 });
 
+describe('the ten seconds on the message (qa4, #129149)', () => {
+  it('keeps the time under the bubble while it counts down', () => {
+    expect(page).toMatch(
+      /<Bubble\s*subject=\{shown\.subject\}\s*message=\{shown\.message\}\s*line=\{laterParts\(shown\.sentAt, event\.timeZone\)\.time\}\s*\/>\s*<CountdownLine/,
+    );
+  });
+
+  it('says Cancel put the message back on screen on a phone, not only aloud', () => {
+    expect(page).toContain("if (phone) setTold(t('eventMessages.cancelledBack'));");
+    expect(page).toMatch(
+      /<Toast key=\{told\} words=\{told\} onClose=\{\(\) => setTold\(null\)\} \/>/,
+    );
+  });
+});
+
 describe('a Scheduled message that goes or ends while Edit is open', () => {
   it('stays on screen as Edit opened it, so the refused save shows over the box until Reload (qa4, #129149)', () => {
     expect(page).toContain(

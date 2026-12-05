@@ -118,6 +118,7 @@ import {
   anchorUnder,
 } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { Toast } from '../Toast.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
@@ -248,6 +249,8 @@ export function EventMessages({
   const [draft, setDraft] = useState<Draft | null>(null);
   const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
+  const [told, setTold] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<{
     id: string;
@@ -646,7 +649,8 @@ export function EventMessages({
             setDraft({ ...NEW_DRAFT, written });
             focusBody.current = true;
             setOpen({ kind: 'new' });
-            readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
+            if (phone) setTold(t('eventMessages.cancelledBack'));
+            else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
           }
         },
         () => undefined,
@@ -1543,7 +1547,11 @@ export function EventMessages({
           </>
         ) : open.kind === 'message' && shown.state === 'countdown' && shown.sendsAt != null ? (
           <View style={styles.gap}>
-            <Bubble subject={shown.subject} message={shown.message} />
+            <Bubble
+              subject={shown.subject}
+              message={shown.message}
+              line={laterParts(shown.sentAt, event.timeZone).time}
+            />
             <CountdownLine
               key={shown.sendsAt}
               sendsAt={shown.sendsAt}
@@ -1668,6 +1676,14 @@ export function EventMessages({
               {listColumn}
             </ScrollView>
             <View style={styles.phoneFoot}>{mini}</View>
+          </View>
+        )}
+        {told != null && (
+          <View
+            style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+            pointerEvents="box-none"
+          >
+            <Toast key={told} words={told} onClose={() => setTold(null)} />
           </View>
         )}
       </Screen>
@@ -2011,6 +2027,12 @@ function NewPage({
 }
 
 const styles = StyleSheet.create({
+  topToast: {
+    position: 'absolute',
+    left: tokens.spaceXl,
+    right: tokens.spaceXl,
+    alignItems: 'center',
+  },
   sectionHead: {
     minHeight: 36,
     flexDirection: 'row',
