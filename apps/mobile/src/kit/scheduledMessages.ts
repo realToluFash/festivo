@@ -1,0 +1,144 @@
+import {
+  ApiError,
+  type GuestCondition,
+  type GuestMessageDetails,
+  type GuestMessageState,
+  type GuestMessageSummary,
+} from '@soirely/api-client';
+import { cityWords, formatEventMoment } from '@soirely/domain';
+import type { TFunction } from 'i18next';
+
+import type { ToChoice, Written } from './guestMessages.ts';
+
+export const COUNTDOWN_SECONDS = 10;
+
+/** The second the countdown shows: 10 when it starts, never below 1 while it runs. */
+export function secondsLeft(sendsAt: string, now: number): number {
+  const left = Math.ceil((Date.parse(sendsAt) - now) / 1000);
+
+  return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
+}
+
+/** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
+export function unsent(state: GuestMessageState): boolean {
+  return (
+    state === 'scheduled' ||
+    state === 'cancelled' ||
+    state === 'too_late' ||
+    state === 'nobody_matched'
+  );
+}
+
+/** Why a save of a Scheduled message was refused: a colleague's save since (412), or what the message became (409). */
+export type SaveRefusal =
+  { kind: 'changed'; name: string } | { kind: 'sent' | 'cancelled' | 'too_late' };
+
+export function saveRefusalOf(error: unknown): SaveRefusal | null {
+  if (!(error instanceof ApiError)) return null;
+  if (error.status === 412) return { kind: 'changed', name: error.problem.changedBy ?? '' };
+  if (error.status === 409) return { kind: error.problem.state ?? 'sent' };
+
+  return null;
+}
+
+export const REFUSAL_KEY = {
+  changed: 'eventMessages.notSavedChanged',
+  sent: 'eventMessages.notSavedSent',
+  cancelled: 'eventMessages.notSavedCancelled',
+  too_late: 'eventMessages.notSavedTooLate',
+} as const;
+
+/** The moment a Scheduled row sorts and is dated by: when it goes, else when it ended. */
+export function rowMoment(
+  message: Pick<GuestMessageSummary, 'state' | 'goesAt' | 'endedAt' | 'sentAt'>,
+): string {
+  if (message.state === 'scheduled') return message.goesAt ?? message.sentAt;
+  if (unsent(message.state)) return message.goesAt ?? message.endedAt ?? message.sentAt;
+
+  return message.sentAt;
+}
+
+/** The words of a message stopped in its ten seconds, back as they were in the box; To falls back to All guests where the app's three choices cannot say its conditions. */
+export function writtenOf(
+  message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'subject' | 'message'>,
+): Written {
+  const only = message.conditions?.length === 1 ? message.conditions[0]?.type : undefined;
+  const to: ToChoice =
+    message.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
+      ? only
+      : 'all';
+
+  return { to, subject: message.subject ?? '', message: message.message };
+}
+
+export type AudienceOf =
+  | { kind: 'all' }
+  | { kind: 'chosen'; ids: readonly string[] }
+  | { kind: 'conditions'; conditions: GuestCondition[] };
+
+export function audienceOf(
+  message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'guestIds'>,
+): AudienceOf {
+  if (message.audience === 'chosen') return { kind: 'chosen', ids: message.guestIds };
+  if (message.audience !== 'conditions' || message.conditions == null) return { kind: 'all' };
+
+  return {
+    kind: 'conditions',
+    conditions: message.conditions.map((shown) =>
+      shown.type === 'inGroup' ? { type: 'inGroup', groupId: shown.groupId } : shown,
+    ),
+  };
+}
+
+export const LATER_AHEAD_MS = 5 * 60 * 1000;
+
+/** The time Later opens at: the next whole hour an hour on, or ten minutes on when the event ends before that. */
+export function laterFirst(endsAt: string, now: number): string {
+  const hour = 3_600_000;
+  const next = Math.ceil((now + hour) / hour) * hour;
+
+  return new Date(next < Date.parse(endsAt) ? next : now + 10 * 60_000).toISOString();
+}
+
+/** A Later time the API takes: at least five minutes ahead and before the event ends; a typed date and time that make no moment (null) never is. */
+export function laterAllowed(instant: number | null, endsAt: string, now: number): boolean {
+  return instant != null && instant >= now + LATER_AHEAD_MS && instant < Date.parse(endsAt);
+}
+
+/** The date and time a moment reads in the event's zone, as Later's date and time boxes hold them. */
+export function wallIn(moment: string, timeZone: string): { date: string; time: string } {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    })
+      .formatToParts(new Date(moment))
+      .map((part) => [part.type, part.value]),
+  );
+
+  return {
+    date: `${parts.year}-${parts.month}-${parts.day}`,
+    time: `${parts.hour}:${parts.minute}`,
+  };
+}
+
+/** "heure d’Amsterdam": the event's city, as `useZoneCity` names it, in the words round it (sc-120018). */
+export function cityTime(t: TFunction, city: string, timeZone: string, locale: string): string {
+  return t('eventMessages.cityTime', cityWords(city, locale, timeZone));
+}
+
+/** "Thu, Nov 5, 09:00 London time": a Later time in the event's zone, as Later and a Scheduled row show it. */
+export function laterWhen(
+  t: TFunction,
+  at: string,
+  timeZone: string,
+  city: string,
+  locale: string,
+): string {
+  return `${formatEventMoment(at, timeZone, locale)} ${cityTime(t, city, timeZone, locale)}`;
+}
