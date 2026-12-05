@@ -1055,7 +1055,14 @@ function act(m: Seating, a: Action): Seating {
       if (m.undoRefuses) return { ...m, bar: { kind: 'amber', words: W.undidRefused }, undo: null };
       return m.undo == null
         ? m
-        : saving({ ...m, items: m.undo.items, tray: m.undo.tray, undo: null, bar: null, lit: [] });
+        : saving({
+            ...m,
+            items: m.undo.items,
+            tray: m.undo.tray,
+            undo: null,
+            bar: { kind: 'white', words: W.undone },
+            lit: [],
+          });
     case 'unseat':
       return unseatOne(m, a.id, a.chair);
     case 'moveTo':

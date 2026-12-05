@@ -132,6 +132,7 @@ function Without({ m, go }: { m: Seating; go: Go }) {
       opens
       onPress={() => go({ type: 'trayOpen' })}
       accessibilityLabel={`${W.withoutSeat}, ${n}`}
+      accessibilityState={{ expanded: false }}
       testID="seating.without"
     />
   );
