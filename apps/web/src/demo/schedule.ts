@@ -170,6 +170,10 @@ export const RW = {
   unlinked: (title: string) => `${title} is no longer linked to a course.`,
   unlinkedWhy: 'Its course was removed from the menu. The item keeps its title and time.',
   dismiss: 'Dismiss',
+  notDismissed: {
+    offline: 'Not dismissed. Check your connection and try again.',
+    refused: 'Not dismissed. Try again in a moment.',
+  },
 } as const;
 
 const item = (
@@ -686,8 +690,16 @@ export interface ScheduleStart {
   menuRead: boolean;
   courseOpen: boolean;
   moveTo: string | null;
-  unlinked: string | null;
+  unlinked: string[];
+  dismissFails: DismissFailure | null;
 }
+
+/** Why a Dismiss on an unlinked notice did not go through (sc-128276): no connection, or the server refused it. */
+export type DismissFailure = {
+  title: string;
+  why: 'offline' | 'refused';
+  shown: boolean;
+};
 
 /** Where Cue links opens (sc-3896). */
 export type CuesStart =
@@ -722,9 +734,27 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     menuRead: true,
     courseOpen: false,
     moveTo: null,
-    unlinked: null,
+    unlinked: [],
+    dismissFails: null,
     ...over,
   };
+}
+
+function oneUnlinked(name: string, dismissFails: DismissFailure): ScheduleStart {
+  return { ...STATES.courseUnlinked(), name, dismissFails };
+}
+
+/** Dinner was the Starter and Mains go out the Main; both courses left the menu. */
+function twoUnlinked(name: string, dismissFails: DismissFailure | null = null): ScheduleStart {
+  return start({
+    name,
+    items: linkedItems().map((one) =>
+      one.course === 'k1' || one.course === 'k2' ? { ...one, course: null } : one,
+    ),
+    courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
+    unlinked: ['Dinner', 'Mains go out'],
+    dismissFails,
+  });
 }
 
 const speeches = (): Item => sampleItems().find((one) => one.id === 'speeches') as Item;
@@ -941,7 +971,32 @@ const STATES = {
       name: 'Main removed from the menu: Mains go out no longer linked',
       items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
       courses: sampleCourses().filter((one) => one.id !== 'k2'),
-      unlinked: 'Mains go out',
+      unlinked: ['Mains go out'],
+    }),
+  courseUnlinkedTwo: () => twoUnlinked('Starter and Main removed: two items no longer linked'),
+  dismissOffline: () =>
+    oneUnlinked('Dismiss with no connection: Not dismissed, under the notice', {
+      title: 'Mains go out',
+      why: 'offline',
+      shown: true,
+    }),
+  dismissRefused: () =>
+    oneUnlinked('Dismiss refused by the server: Not dismissed, under the notice', {
+      title: 'Mains go out',
+      why: 'refused',
+      shown: true,
+    }),
+  dismissFailsNext: () =>
+    oneUnlinked('Offline: the first Dismiss fails, the next one goes through', {
+      title: 'Mains go out',
+      why: 'offline',
+      shown: false,
+    }),
+  dismissTwoFailed: () =>
+    twoUnlinked('Two notices: Not dismissed under Dinner’s only', {
+      title: 'Dinner',
+      why: 'offline',
+      shown: true,
     }),
   courseLongFr: () => longCourse(LONG_FR, 'A long course name, cut short on the row, in fr-FR'),
   courseLongPt: () => longCourse(LONG_PT, 'A long course name, cut short on the row, in pt-BR'),
@@ -1052,6 +1107,7 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'courseNone',
           'courseRefused',
           'courseUnlinked',
+          'courseUnlinkedTwo',
         ] as const
       ).map(link),
       { to: scheduleAt('courseLongFr', 'locale=fr-FR'), name: STATES.courseLongFr().name },
@@ -1061,6 +1117,18 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         name: 'The course list as a sheet at 40rem and under (narrow the window)',
       },
     ],
+  },
+  {
+    name: 'A Dismiss on the unlinked notice that does not go through (sc-128276)',
+    states: (
+      [
+        'dismissOffline',
+        'dismissRefused',
+        'dismissFailsNext',
+        'courseUnlinkedTwo',
+        'dismissTwoFailed',
+      ] as const
+    ).map(link),
   },
   {
     name: 'Someone else’s change, delete and Undo',

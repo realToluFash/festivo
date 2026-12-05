@@ -617,6 +617,10 @@
   margin: 0;
 }
 
+.ro-unlinked-words .ro-unlinked-failed {
+  margin: var(--spaceXs) 0 0;
+}
+
 .ro-panel .mn-panel-acts {
   width: 100%;
 }

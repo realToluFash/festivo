@@ -156,8 +156,6 @@ const FIELD_IDS: Record<Field, string> = {
   note: 'ro-note',
 };
 
-let added = 0;
-
 /** The crumb row; on the night, once this tab has loaded it, with the switch back to the Run of show (sc-65646). */
 function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
   return (
@@ -244,8 +242,10 @@ function ScheduleView({
   const [courseOpen, setCourseOpen] = useState(first.courseOpen);
   const [moveTo, setMoveTo] = useState(first.moveTo);
   const [unlinked, setUnlinked] = useState(first.unlinked);
+  const [dismissFails, setDismissFails] = useState(first.dismissFails);
   const courses = first.courses;
   const focusAfter = useRef<string | null>(null);
+  const added = useRef(0);
   const manage = first.manage;
   const days = first.days;
 
@@ -342,7 +342,7 @@ function ScheduleView({
     setPicked(placeOf(saved));
     setSaid(words);
     setUnrestored(null);
-    if (editing?.title === unlinked) setUnlinked(null);
+    endUnlinked(editing?.title);
     close(`ro-open-${saved.id}`);
   }
 
@@ -369,8 +369,11 @@ function ScheduleView({
       keep(itemOf(panel.id, form, formPlaces(items, form)), RW.saved(form.title.trim()));
       return;
     }
-    added += 1;
-    keep(itemOf(`added-${added}`, form, formPlaces(items, form)), RW.added(form.title.trim()));
+    added.current += 1;
+    keep(
+      itemOf(`added-${added.current}`, form, formPlaces(items, form)),
+      RW.added(form.title.trim()),
+    );
   }
 
   function useTheirs() {
@@ -393,12 +396,25 @@ function ScheduleView({
     keep(itemOf(panel.id, form, formPlaces(items, form)), RW.saved(form.title.trim()));
   }
 
+  function endUnlinked(title: string | undefined) {
+    setUnlinked((was) => was.filter((one) => one !== title));
+    if (dismissFails?.title === title) setDismissFails(null);
+  }
+
+  function dismiss(title: string) {
+    if (dismissFails?.title === title && !dismissFails.shown) {
+      setDismissFails({ ...dismissFails, shown: true });
+      return;
+    }
+    endUnlinked(title);
+  }
+
   function remove() {
     if (editing == null) return;
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);
-    if (editing.title === unlinked) setUnlinked(null);
+    endUnlinked(editing.title);
     setSaid('');
     close('ro-add');
   }
@@ -525,16 +541,23 @@ function ScheduleView({
             {RW.notRestored(unrestored)}
           </p>
         )}
-        {manage && unlinked != null && (
-          <div className="sn-alert ro-unlinked ro-chrome" role="status">
-            <Glyph name="warn" size={18} weight={2.2} />
-            <div className="ro-unlinked-words">
-              <p className="ro-unlinked-title">{RW.unlinked(unlinked)}</p>
-              <p className="desk-help">{RW.unlinkedWhy}</p>
+        {manage &&
+          unlinked.map((title) => (
+            <div key={title} className="sn-alert ro-unlinked ro-chrome" role="status">
+              <Glyph name="warn" size={18} weight={2.2} />
+              <div className="ro-unlinked-words">
+                <p className="ro-unlinked-title">{RW.unlinked(title)}</p>
+                <p className="desk-help">{RW.unlinkedWhy}</p>
+                {dismissFails?.title === title && dismissFails.shown && (
+                  <p className="desk-error ro-unlinked-failed" role="alert">
+                    <Glyph name="alert" size={15} weight={2.2} />
+                    {RW.notDismissed[dismissFails.why]}
+                  </p>
+                )}
+              </div>
+              <TextAction label={RW.dismiss} onClick={() => dismiss(title)} />
             </div>
-            <TextAction label={RW.dismiss} onClick={() => setUnlinked(null)} />
-          </div>
-        )}
+          ))}
         <div className="mn-split">
           <div
             id="ro-tables"

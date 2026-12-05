@@ -326,6 +326,47 @@ describe('Course on the item form (sc-3898)', () => {
     expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
   });
 
+  it.each([
+    ['dismissOffline', 'Not dismissed. Check your connection and try again.'],
+    ['dismissRefused', 'Not dismissed. Try again in a moment.'],
+  ] as const)(
+    'says %s under the notice, and the next Dismiss goes through (sc-128276)',
+    SLOW,
+    async (state, line) => {
+      await open(state);
+      expect(screen.getByRole('alert').textContent).toBe(line);
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+      expect(screen.queryByText(line)).toBeNull();
+    },
+  );
+
+  it('keeps the notice and focus on Dismiss when a press fails (sc-128276)', SLOW, async () => {
+    await open('dismissFailsNext');
+    expect(screen.queryByRole('alert')).toBeNull();
+    const dismiss = screen.getByRole('button', { name: 'Dismiss' });
+    dismiss.focus();
+    fireEvent.click(dismiss);
+    expect(screen.getByText('Mains go out is no longer linked to a course.')).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Not dismissed. Check your connection and try again.',
+    );
+    expect(document.activeElement).toBe(dismiss);
+    expect(screen.queryByText('Not saved. What you entered is still here. Try again.')).toBeNull();
+  });
+
+  it('shows the line under the failed notice only, of two (sc-128276)', SLOW, async () => {
+    await open('dismissTwoFailed');
+    const [dinner, mains] = screen
+      .getAllByRole('status')
+      .filter((one) => one.classList.contains('ro-unlinked'));
+    expect(within(dinner).getByRole('alert')).toBeTruthy();
+    expect(within(mains).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+    expect(screen.getByText('Dinner is no longer linked to a course.')).toBeTruthy();
+  });
+
   it('ends the unlinked notice on a save from that item’s form', SLOW, async () => {
     await open('courseUnlinked');
     fireEvent.click(document.getElementById('ro-open-mains') as HTMLElement);
