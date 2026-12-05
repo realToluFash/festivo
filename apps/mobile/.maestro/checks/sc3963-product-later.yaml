@@ -16,9 +16,9 @@ appId: host.exp.Exponent
           id: messages.mini
 - runFlow:
     when:
-      visible: 'Write to your guests'
+      visible: '{{t:eventMessages.writeToGuests}}'
     commands:
-      - tapOn: 'Write to your guests'
+      - tapOn: '{{t:eventMessages.writeToGuests}}'
 - extendedWaitUntil:
     visible:
       id: messages.body

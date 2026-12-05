@@ -10,7 +10,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: check-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsWa
@@ -18,7 +18,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: checkWaitsWa-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsSms
@@ -26,7 +26,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: checkWaitsSms-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsBoth
@@ -34,7 +34,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: checkWaitsBoth-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsNoEmail
@@ -42,7 +42,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: checkWaitsNoEmail-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=checkWaitsOnly
@@ -50,7 +50,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.check.go' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: checkWaitsOnly-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=countdown
@@ -58,7 +58,7 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages.countdown.cancel' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: countdown-${LAYOUT}-demo
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=cancelled
@@ -66,6 +66,6 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\..*' }, timeout: 15000 }
+- extendedWaitUntil: { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled|body|goesUnder)' }, timeout: 15000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: cancelled-${LAYOUT}-demo
