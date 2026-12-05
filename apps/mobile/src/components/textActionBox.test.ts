@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { actionBox, labelBox } from './textActionBox.ts';
+import { actionBox, cellBoxes, consequenceCell, labelBox, type CellLine } from './textActionBox.ts';
 
 type Box = Record<string, unknown>;
 
@@ -30,5 +30,46 @@ describe('a text action keeps its height while it checks (sc-120407)', () => {
 
     expect(busy).toEqual(rest);
     expect(busyGap).toBeGreaterThan(Number(restGap));
+  });
+});
+
+// A layer's height is its lines at the consequence's line height; the cell is as tall as the layers it stacks.
+function cellHeight(lines: readonly CellLine[], linesOf: (words: string) => number) {
+  const shared = flat([cellBoxes.shared]);
+  const layer = flat([cellBoxes.layer]);
+  const over = flat([cellBoxes.layer, cellBoxes.over]);
+  const overlays =
+    shared.flexDirection === 'row' &&
+    shared.alignItems === 'flex-start' &&
+    layer.width === '100%' &&
+    layer.flexShrink === 0 &&
+    over.marginLeft === '-100%';
+  const heights = lines.map(({ words }) => linesOf(words) * 14 * 1.45);
+
+  return lines.length > 1 && !overlays ? Number.NaN : Math.max(...heights);
+}
+
+describe('a text action keeps its consequence line while it checks (sc-120407)', () => {
+  const consequence = 'You stop leading this group; its events go to the next lead.';
+  const checking = 'Checking what you lead…';
+  const linesOf = (words: string) => Math.ceil(words.length / 20);
+
+  it('lays the consequence, unseen, under the checking line', () => {
+    expect(consequenceCell(consequence, checking)).toEqual([
+      { words: consequence, seen: false },
+      { words: checking, seen: true },
+    ]);
+    expect(consequenceCell(consequence, null)).toEqual([{ words: consequence, seen: true }]);
+  });
+
+  it('is as tall while it checks as at rest', () => {
+    expect(cellHeight(consequenceCell(consequence, checking), linesOf)).toBe(
+      cellHeight(consequenceCell(consequence, null), linesOf),
+    );
+  });
+
+  it('hides the unseen line from sight and lays the seen one over it', () => {
+    expect(flat([cellBoxes.unseen]).opacity).toBe(0);
+    expect(flat([cellBoxes.layer, cellBoxes.over]).marginLeft).toBe('-100%');
   });
 });

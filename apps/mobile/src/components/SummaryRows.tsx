@@ -36,7 +36,7 @@ import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { ReadOut } from './ReadOut.tsx';
 import { type MarkKind, ShapeMark } from './StatusMark.tsx';
-import { actionBox, labelBox } from './textActionBox.ts';
+import { actionBox, cellBoxes, consequenceCell, labelBox } from './textActionBox.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -620,8 +620,13 @@ export function TextAction({
       {busy && <TurningMark side={14} />}
     </Pressable>
   );
-  const line = (words: string) => (
-    <Text size={14} weight="medium" style={[styles.secondary, styles.consequence]}>
+  const line = (words: string, seen = true) => (
+    <Text
+      size={14}
+      weight="medium"
+      style={[styles.secondary, styles.consequence]}
+      accessible={seen ? undefined : false}
+    >
       {words}
     </Text>
   );
@@ -636,15 +641,28 @@ export function TextAction({
       action
     );
 
+  const [under, over] = consequenceCell(consequence, checking);
+
   return (
     <View>
       {action}
-      {busy ? (
-        <ReadOut words={checking} testID={testID == null ? undefined : `${testID}.checking`}>
-          {line(checking)}
-        </ReadOut>
+      {over == null ? (
+        line(under.words)
       ) : (
-        line(consequence)
+        <View style={cellBoxes.shared}>
+          <View
+            style={cellBoxes.layer}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View style={cellBoxes.unseen}>{line(under.words, under.seen)}</View>
+          </View>
+          <View style={[cellBoxes.layer, cellBoxes.over]}>
+            <ReadOut words={over.words} testID={testID == null ? undefined : `${testID}.checking`}>
+              {line(over.words)}
+            </ReadOut>
+          </View>
+        </View>
       )}
     </View>
   );
