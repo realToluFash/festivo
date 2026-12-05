@@ -6,6 +6,8 @@ import {
   NOW,
   PAYMENTS,
   QUOTES,
+  STEM_PAYMENTS,
+  STEM_QUOTE,
   type CostLine,
   type EventQuote,
   type LineState,
@@ -204,38 +206,6 @@ const GLOW_PAYMENTS: readonly Payment[] = [
   },
 ];
 
-/** plan_two_quotes: a second florist quotes the aisle arch, which has no price yet, so Flowers holds two quotes. */
-const STEM: EventQuote = {
-  vendorId: 'v12',
-  amount: 70000,
-  quotedOn: '2026-10-20',
-  number: 'SP-031',
-  covers: 'The aisle arch, in white and green',
-  lineIds: ['arch'],
-  earlier: null,
-};
-
-const STEM_PAYMENTS: readonly Payment[] = [
-  {
-    id: 'p11',
-    vendorId: 'v12',
-    what: 'Deposit',
-    amount: 20000,
-    dueOn: '2026-10-20',
-    paid: { amount: 20000, on: '2026-10-20', by: 'Folake Adeyemi', reference: '' },
-    cancelled: null,
-  },
-  {
-    id: 'p12',
-    vendorId: 'v12',
-    what: 'Balance',
-    amount: 50000,
-    dueOn: '2026-11-06',
-    paid: null,
-    cancelled: null,
-  },
-];
-
 export function sampleOf(state: string): PlanSample {
   const base = { lines: COST_LINES, quotes: QUOTES, payments: PAYMENTS, heads: SAID_YES };
 
@@ -262,7 +232,7 @@ export function sampleOf(state: string): PlanSample {
   if (state === 'plan_two_quotes')
     return {
       ...base,
-      quotes: [...QUOTES, STEM],
+      quotes: [...QUOTES, STEM_QUOTE],
       payments: [...PAYMENTS, ...STEM_PAYMENTS],
     };
   if (['plan_zero_heads', 'plan_after_no_yes', 'plan_unrecorded_no_yes'].includes(state))

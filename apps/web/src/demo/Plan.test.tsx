@@ -167,14 +167,14 @@ describe('Against plan at a desk (sc-89)', () => {
       const bloom = quotes.getByRole('link', { name: /^Bloom & Co/u });
       expect(bloom.getAttribute('href')).toBe('/demo/events/evt-wed-4?area=budget&vendor=v3');
       expect(bloom.textContent).toContain('Against plan: £350.00 over, 41.2%');
-      expect(quotes.queryByRole('link', { name: /^Stem & Petal/u })).toBeNull();
-      const stem = quotes.getByText('Stem & Petal').closest('li');
-      expect(stem?.textContent).toContain(
-        'committed £700.00 · paid £200.00 · still to pay £500.00',
+      const stem = quotes.getByRole('link', { name: /^Stem & Petal/u });
+      expect(stem.getAttribute('href')).toBe(
+        '/demo/events/evt-wed-4?area=budget&vendor=v12&state=second_florist',
       );
-      expect(stem?.textContent).toContain('Against plan: Not known · 1 cost not priced yet');
-      expect(stem?.textContent).toContain('Not priced');
-      expect(stem?.textContent).not.toContain('£0.00');
+      expect(stem.textContent).toContain('committed £700.00 · paid £200.00 · still to pay £500.00');
+      expect(stem.textContent).toContain('Against plan: Not known · 1 cost not priced yet');
+      expect(stem.textContent).toContain('Not priced');
+      expect(stem.textContent).not.toContain('£0.00');
     },
   );
 

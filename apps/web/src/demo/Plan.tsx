@@ -50,8 +50,14 @@ import './plan.css';
 
 const BUSY_MS = 900;
 
-/** The vendors with a page in the demo's Quotes; a quote from any other is named, not linked. */
-const QUOTED = new Set(['v3', 'v4', 'v5', 'v6']);
+/** The vendors with a page in the demo's Quotes, each under the state that holds its quote; a quote from any other is named, not linked. */
+const QUOTED: Readonly<Record<string, string | undefined>> = {
+  v3: undefined,
+  v4: undefined,
+  v5: undefined,
+  v6: undefined,
+  v12: 'second_florist',
+};
 
 /** Against plan (sc-89): the card's four figures, By category with each quote, the quotes in no one category, and Print. */
 export function PlanPage({ event, state }: { event: SampleEvent; state: string }) {
@@ -330,10 +336,10 @@ function QuoteLine({
 }) {
   const said = { title: row.vendor, lines: [...lines], end: quoteEnd(row) };
 
-  return paper || !QUOTED.has(row.vendorId) ? (
+  return paper || !(row.vendorId in QUOTED) ? (
     <BudgetRow {...said} />
   ) : (
-    <BudgetRow {...said} to={budgetAt(undefined, { vendor: row.vendorId })} />
+    <BudgetRow {...said} to={budgetAt(QUOTED[row.vendorId], { vendor: row.vendorId })} />
   );
 }
 
