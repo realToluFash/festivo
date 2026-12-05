@@ -1021,3 +1021,4 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   - **das**: Canárias, Maldivas, Comores, Faroé, Bermudas, Galápagos, Marquesas, Fiji, Caimão, Ilhas Cocos, Kerguelen, Gambier, Chatham, Ilhas Pitcairn.
   - **dos**: Açores.
 - **3 Dez 2026. Depois de passar para Gratuito** (sc-122827 para sc-3935, `web:planAndBilling.compare.downgraded`). O plano numa frase é «o plano Gratuito», nunca só «de Gratuito». «Reads as it did» diz-se «pode ser consultado como antes»: o que se mantém continua visível.
+- **5 Dez 2026. Face ao previsto e a folha impressa** (sc-127955 para sc-89, `web:againstPlan.*`). Against plan é **Face ao previsto**; planned, **previsto**; committed, **comprometido**; paid, **pago**; still to pay, **por pagar**; quote, **cotação**; settled (valor), **valor confirmado**. Over e under são "acima" e "abaixo".
