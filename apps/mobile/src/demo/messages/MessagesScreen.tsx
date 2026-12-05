@@ -114,7 +114,9 @@ import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
+import { AutoSentPage } from './AutomaticSent.tsx';
 import {
+  AW,
   type AutoState,
   type AutoStateName,
   entryLine,
@@ -636,19 +638,28 @@ export function MessagesScreen({
       onLoadAgain={() => dispatch({ type: 'loadAgain' })}
     />
   );
-  const automaticScreen = autoOpen && shell.layout !== 'landscape' && (
-    <Pushed key="automatic">
-      <View style={[styles.fill, styles.autoScreen, { paddingTop: insets.top }]}>
-        <AutomaticCard
-          s={automatic}
-          onChange={setAutomatic}
-          manage={!reading}
-          wide={false}
-          onBack={closeAutomatic}
-        />
-      </View>
-    </Pushed>
+  const autoSentOpen = m.open?.kind === 'many' && m.open.key === 'auto';
+  const autoSent = (phone: boolean) => (
+    <AutoSentPage
+      phone={phone}
+      loading={m.autoSentLoading === true}
+      both={m.autoBoth === true}
+      headRef={headRef}
+    />
   );
+  const automaticPage = autoOpen && shell.layout !== 'landscape' && (
+    <AutomaticCard
+      s={automatic}
+      onChange={setAutomatic}
+      manage={!reading}
+      wide={false}
+      pushed
+      headRef={headRef}
+    />
+  );
+  const messagesBack = autoOpen
+    ? { label: AW.title, onPress: closeAutomatic }
+    : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
   const focusPerson = (person: ReachPerson) =>
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
@@ -872,6 +883,8 @@ export function MessagesScreen({
     </>
   );
 
+  const phonePage = automaticPage || (autoSentOpen && autoSent(true));
+
   if (phone)
     return (
       <EventFrame
@@ -881,13 +894,13 @@ export function MessagesScreen({
         onArea={onArea}
         more={more}
         onMore={onMore}
-        fill
+        fill={phonePage === false}
+        back={phonePage === false ? null : messagesBack}
         badge={badgeFor(m)}
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>
-            {automaticScreen}
-            {m.open != null && (
+            {m.open != null && !autoSentOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
                   <View style={[styles.fill, { paddingTop: insets.top }]}>
@@ -933,8 +946,10 @@ export function MessagesScreen({
       >
         {m.forbidden ? (
           <Refusal />
-        ) : (
+        ) : phonePage === false ? (
           <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
+        ) : (
+          phonePage
         )}
       </EventFrame>
     );
@@ -976,6 +991,7 @@ export function MessagesScreen({
       null,
       0,
     );
+  else if (autoSentOpen) pane = autoSent(false);
   else pane = <PaneConversation talk={talk} open={m.open} headRef={headRef} />;
 
   return (
@@ -986,7 +1002,8 @@ export function MessagesScreen({
       onArea={onArea}
       more={more}
       onMore={onMore}
-      fill
+      fill={automaticPage === false}
+      back={automaticPage === false ? null : messagesBack}
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -995,14 +1012,11 @@ export function MessagesScreen({
           ? null
           : { words: m.told, onClose: () => dispatch({ type: 'told', words: null }) }
       }
-      overlay={
-        <>
-          {automaticScreen}
-          {overlays}
-        </>
-      }
+      overlay={overlays}
     >
-      {m.forbidden ? (
+      {automaticPage !== false && !m.forbidden ? (
+        automaticPage
+      ) : m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
           <Refusal />
         </View>
@@ -1375,7 +1389,6 @@ const styles = StyleSheet.create({
   title: { letterSpacing: -0.5, lineHeight: 26 * 1.15 },
   phoneList: { paddingHorizontal: tokens.spaceXxl, paddingTop: 14 },
   pinned: { position: 'absolute', left: 14, right: 14 },
-  autoScreen: { backgroundColor: tokens.colorPage },
   pushed: {
     position: 'absolute',
     top: 0,
