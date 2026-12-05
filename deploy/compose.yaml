@@ -47,12 +47,15 @@ services:
       API_HOST: ${API_HOST:?}
       RP_HOST: ${RP_HOST:-}
       ACME_EMAIL: ${ACME_EMAIL:?}
+      INBOX_HOST: ${INBOX_HOST:-}
     ports:
       - '80:80'
       - '443:443'
       - '443:443/udp'
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Sites a kind of deploy adds: caddy.d/none holds none, caddy.d/qa the inbox.
+      - ./caddy.d/${DEPLOY_KIND:-none}:/etc/caddy/extra:ro
       - caddy-data:/data
       - caddy-config:/config
     networks:
@@ -245,6 +248,20 @@ services:
     logging: *logging
     restart: unless-stopped
 
+  # QA only (the "qa" profile, which deploy.sh turns on): catches every email the API
+  # sends and relays none, as no relay is configured. Behind the proxy, with a password.
+  mailpit:
+    profiles: [qa]
+    image: axllent/mailpit:v1.21.8
+    environment:
+      MP_UI_AUTH: inbox:${INBOX_PASSWORD:?}
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 5000
+    volumes:
+      - mailpit-data:/data
+    logging: *logging
+    restart: unless-stopped
+
   web:
     build:
       context: ..
@@ -254,12 +271,12 @@ services:
     environment:
       SOIRELY_API_URL: https://${API_HOST}
       SOIRELY_MERCURE_URL: https://${API_HOST}/.well-known/mercure
-      SOIRELY_STORAGE_URL: ${STORAGE_PUBLIC_ENDPOINT:?}
+      SOIRELY_STORAGE_URL: ${STORAGE_PUBLIC_ENDPOINT:-}
       SOIRELY_ENVIRONMENT: prod
       SOIRELY_GOOGLE_AUTHORIZE_URL: https://accounts.google.com/o/oauth2/v2/auth
-      SOIRELY_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:?}
+      SOIRELY_GOOGLE_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:-}
       SOIRELY_APPLE_AUTHORIZE_URL: https://appleid.apple.com/auth/authorize
-      SOIRELY_APPLE_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:?}
+      SOIRELY_APPLE_CLIENT_ID: ${OAUTH_APPLE_WEB_CLIENT_ID:-}
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:?}
       SOIRELY_ANDROID_CERT_SHA256: ${SOIRELY_ANDROID_CERT_SHA256:-}
@@ -289,3 +306,4 @@ volumes:
   mercure-config:
   caddy-data:
   caddy-config:
+  mailpit-data:
