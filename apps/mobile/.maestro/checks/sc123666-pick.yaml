@@ -13,7 +13,8 @@ appId: host.exp.Exponent
     env:
       ASK: /shot?name=arrived
 - tapOn: { id: 'eventForm.venue.suggestion.Hoxton Square' }
-- extendedWaitUntil: { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }
+- extendedWaitUntil:
+    { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }
 - evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
 - runScript:
     file: ../batch/helper.js
