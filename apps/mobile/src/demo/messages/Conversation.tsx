@@ -899,6 +899,7 @@ function scheduledParts(talk: Talk, draft: Draft): Parts {
           onKeep={() => dispatch({ type: 'keepScheduled' })}
           onChannel={talk.onChannel}
           onSeeAll={() => talk.ownDesign(say.seeAll(checkOf(draft).cantTell))}
+          clock={talk.m.clock}
         />
       </Held>
     );
