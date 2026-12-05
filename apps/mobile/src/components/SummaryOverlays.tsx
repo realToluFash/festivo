@@ -71,7 +71,7 @@ import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { Glyph } from './Glyph.tsx';
 import { AskLayer, type AskProps } from './AskLayer.tsx';
-import { pickerTookBack } from './earlyBack.ts';
+import { pickerTookBack, traceBack } from './earlyBack.ts';
 import { TextAction } from './SummaryRows.tsx';
 import { menuFigure } from './menuFigure.ts';
 import { FocusNav, type FocusVerb } from './FocusNav.tsx';
@@ -168,7 +168,8 @@ function Window({
       statusBarTranslucent
       navigationBarTranslucent
       onRequestClose={({ timeStamp }) => {
-        if (!pickerTookBack(timeStamp)) onClose();
+        traceBack('overlay-request-close', { at: timeStamp });
+        if (!pickerTookBack(timeStamp, 'overlay-modal')) onClose();
       }}
       onShow={onShow}
       onDismiss={gone}

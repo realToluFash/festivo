@@ -1,6 +1,8 @@
 package expo.modules.escapeasback
 
 import android.content.Context
+import android.os.SystemClock
+import android.util.Log
 import android.view.KeyEvent
 import android.view.Window
 import android.view.WindowManager
@@ -71,12 +73,20 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun passBack() {
+    Log.d("sc104924", "passBack window=${System.identityHashCode(dialog?.window)} uptime=${SystemClock.uptimeMillis()}")
     (appContext.currentActivity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
       val back = event.keyCode == KeyEvent.KEYCODE_BACK
+      if (back) {
+        Log.d(
+            "sc104924",
+            "key window=${System.identityHashCode(dialog?.window)} action=${event.action} canceled=${event.isCanceled} " +
+                "eventTime=${event.eventTime} downTime=${event.downTime} uptime=${SystemClock.uptimeMillis()} " +
+                "backBeneath=$backBeneath leaving=$leaving focused=${dialog?.window?.decorView?.hasWindowFocus()}")
+      }
       // A window that loses focus while Back is down is sent the key's release as cancelled, and the
       // window that took focus is sent the release itself. React Native's Modal closes at either, so
       // one early Back on a menu still opening was heard twice (sc-104924, qa2 #126616).

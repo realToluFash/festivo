@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, DeviceEventEmitter } from 'react-native';
 
-let shutPicker: ((at: number) => boolean) | null = null;
+let shutPicker: ((at: number, source: string) => boolean) | null = null;
+
+let holds = 0;
+
+/** Debug trace for sc-104924's early Back; read with `adb logcat -s ReactNativeJS`. Not for main. */
+export function traceBack(what: string, fields: Record<string, unknown> = {}): void {
+  const parts = Object.entries(fields).map(([key, value]) => `${key}=${String(value)}`);
+  console.log(`[sc104924] ${what} now=${performance.now().toFixed(1)} ${parts.join(' ')}`);
+}
 
 /** For a window under a picker: true when an open picker took this Back as its own. */
-export function pickerTookBack(at: number): boolean {
-  return shutPicker?.(at) ?? false;
+export function pickerTookBack(at: number, source = 'modal'): boolean {
+  if (!shutPicker) traceBack('no-hold', { source, at });
+  return shutPicker?.(at, source) ?? false;
 }
 
 /** A Back given to a picker's window after its picker has closed, while the window slides away, goes on to what one Back on the screen beneath does (sc-104924). */
@@ -22,11 +31,24 @@ export function holdBack(close: () => void): { opened: () => void; release: () =
   let openedAt: number | null = null;
   let earlyAt: number | null = null;
   let closedAt: number | null = null;
-  const take = (at: number) => {
+  const hold = ++holds;
+  traceBack('hold-start', { hold });
+  const take = (at: number, source: string) => {
     const passes =
       earlyAt == null
         ? released || (closedAt != null && at - closedAt >= NEXT_BACK_MS)
         : at - earlyAt >= NEXT_BACK_MS;
+    traceBack('take', {
+      hold,
+      source,
+      at,
+      newest: shutPicker === take,
+      passes,
+      released,
+      openedAt,
+      earlyAt,
+      closedAt,
+    });
     if (passes) {
       end();
       return false;
@@ -41,10 +63,11 @@ export function holdBack(close: () => void): { opened: () => void; release: () =
   };
   shutPicker = take;
   const listener = BackHandler.addEventListener('hardwareBackPress', ({ timeStamp }) =>
-    take(timeStamp),
+    take(timeStamp, 'hardwareBackPress'),
   );
 
   const end = () => {
+    traceBack('hold-end', { hold, newest: shutPicker === take });
     listener.remove();
     if (shutPicker === take) shutPicker = null;
   };
@@ -53,8 +76,10 @@ export function holdBack(close: () => void): { opened: () => void; release: () =
     opened: () => {
       // The clock Android stamps a Back with.
       openedAt = performance.now();
+      traceBack('hold-opened', { hold, openedAt });
     },
     release: () => {
+      traceBack('hold-release', { hold, already: released, earlyAt });
       if (released) return;
       released = true;
       if (earlyAt == null) end();
