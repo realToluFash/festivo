@@ -240,6 +240,22 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGsmFieldThatThreeFullStopsWouldNotShortenStaysWholeAndTheNextFieldGivesOnlyWhatTheTextNeeds(): void
+    {
+        $notice = self::service(CueTextNotice::class);
+        $name = Str\repeat('Oluwatobiloba', 40);
+
+        foreach (['First dance', 'Cake cutting', 'Opening toast'] as $title) {
+            $body = $notice->sms('Ire Events', $name, $title, 'Garden', '15:30', 'https://soirely.test/c/' . Str\repeat('x', 22), 'en', self::AMERICAN);
+            $count = SmsSegmentCounter::count($body);
+
+            self::assertFalse($count->unicode, $body);
+            self::assertStringContainsString('..., ' . $title . ' at Garden', $body, $body);
+            self::assertSame(3 * 153, $count->characters, $body);
+        }
+    }
+
+    #[Test]
     public function noTextGoesWhileAnotherOfTheOwnersCuesIsRunningAndItsCreditsAreGivenBack(): void
     {
         $token = $this->tokenFor('Tunde');

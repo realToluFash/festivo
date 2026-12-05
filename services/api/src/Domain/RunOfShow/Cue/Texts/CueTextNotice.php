@@ -172,7 +172,7 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         return new RenderedNotification('', $this->sms($host, $name, $item->getTitle(), $item->getPlace(), $time, $url, $locale, $number), senderName: $this->smsSenders->to($number)->sender);
     }
 
-    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the name, the place and the host, which says who the text is from. A first round keeps each to its first 10 characters; only a text still over cuts them shorter, in the same order. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. */
+    /** Within sc-3946's 3 parts, its STOP line included: the title gives way first, a character at a time, ending in "…", then the name, the place and the host, which says who the text is from. A first round keeps each to its first 10 characters; only a text still over cuts them shorter, in the same order. A text that would otherwise go as GSM-7 ends them in "..." instead, since "…" would make the whole text Unicode. A cut no shorter than its field whole is not made. */
     public function sms(string $host, string $name, string $title, ?string $place, string $time, string $url, string $locale, string $number): string
     {
         $from = $this->smsSenders->to($number);
@@ -186,8 +186,11 @@ final readonly class CueTextNotice implements NotificationTypeInterface
         foreach ([self::FIRST_ROUND_KEEPS, 1] as $floor) {
             foreach (['title', 'name', 'place', 'host'] as $field) {
                 for ($length = $kept[$field] - 1; $length >= $floor && SmsSegmentCounter::count($text($shown))->parts > CueTextUses::TEXT_PARTS; --$length) {
-                    $shown[$field] = Str\trim_right(Str\slice($whole[$field] ?? '', 0, Type\uint()->coerce($length)), self::CUT_AT) . $ellipsis;
-                    $kept[$field] = $length;
+                    $cut = Str\trim_right(Str\slice($whole[$field] ?? '', 0, Type\uint()->coerce($length)), self::CUT_AT) . $ellipsis;
+                    if (Str\length($cut) < Str\length($whole[$field] ?? '')) {
+                        $shown[$field] = $cut;
+                        $kept[$field] = $length;
+                    }
                 }
             }
         }
