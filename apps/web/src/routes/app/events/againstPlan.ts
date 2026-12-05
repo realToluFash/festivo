@@ -35,6 +35,7 @@ export interface CategoryRow {
   category: string;
   name: string;
   planned: string;
+  notPriced: number;
   facts: readonly Fact[];
   vendorId: string | null;
   quotes: readonly QuoteRow[];
@@ -225,20 +226,19 @@ export function categoryRows(
       category: row.category,
       name: t(`vendors.categories.${row.category}`),
       planned: row.planned,
+      notPriced: row.notPriced,
       quotes: [] as QuoteRow[],
     };
-    const loose = row.lines.filter((line) => line.notPriced).length;
-    const count = loose === 0 ? [] : [{ words: t('budget.notPricedCount', { count: loose }) }];
     const [quote, ...others] = row.quotes;
 
     if (quote == null)
-      return { ...base, vendorId: null, facts: [{ words: t('againstPlan.noQuote') }, ...count] };
+      return { ...base, vendorId: null, facts: [{ words: t('againstPlan.noQuote') }] };
 
     if (others.length > 0)
       return {
         ...base,
         vendorId: null,
-        facts: [{ words: t('againstPlan.quotesCount', { count: row.quotes.length }) }, ...count],
+        facts: [{ words: t('againstPlan.quotesCount', { count: row.quotes.length }) }],
         quotes: [...row.quotes]
           .sort((a, b) => a.vendor.name.localeCompare(b.vendor.name, locale))
           .map((one) => quoteRow(t, one, plan.currency, locale)),
@@ -255,7 +255,7 @@ export function categoryRows(
             ...against,
           ];
 
-    return { ...base, vendorId: quote.vendor.id, facts: [...facts, ...count] };
+    return { ...base, vendorId: quote.vendor.id, facts };
   });
 }
 

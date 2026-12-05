@@ -406,7 +406,14 @@ function ByCategory({
             end: (
               <>
                 <span className="visually-hidden">{t('againstPlan.planned')}</span>
-                <Amount value={wholeMoney(row.planned, currency, locale)} />
+                {row.notPriced === 0 ? (
+                  <Amount value={wholeMoney(row.planned, currency, locale)} />
+                ) : (
+                  <Amount
+                    value={wholeMoney(row.planned, currency, locale)}
+                    line={t('budget.notPricedCount', { count: row.notPriced })}
+                  />
+                )}
               </>
             ),
           };

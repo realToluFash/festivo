@@ -28,7 +28,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Against plan (sc-89): recomputed on every read, a view and never a record. Without `vendors` only the count of lines not priced yet is returned, and every comparison figure is absent rather than zeroed, so no client can draw a false zero.
+ * Against plan (sc-89): recomputed on every read, a view and never a record. Without `vendors` the read is sc-84's range, cost per head and lines, and every comparison figure is absent rather than zeroed, so no client can draw a false zero.
  *
  * @phpstan-type PlannedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, planned: string}
  * @phpstan-type Figures array{planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}}
@@ -37,12 +37,17 @@ use Psr\Clock\ClockInterface;
  * @phpstan-type CategoryRow array{category: string, planned: string, committed: string, paid: string, outstanding: string, notPriced: int, payments: array{paid: int, outstanding: int}, quotes: list<QuoteRow>, lines: list<PlannedLine>}
  * @phpstan-type After array{paid: string, attended: int, accepted: int, perHead: array{attended: ?string, accepted: ?string, planned: ?string}}
  * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, planned: string, committed: string, paid: string, outstanding: string, payments: array{paid: int, outstanding: int}, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
- * @phpstan-type Planning array{currency: string, entitled: false, notPriced: int}
+ *
+ * @phpstan-import-type PerHead from BudgetSerialiser
+ * @phpstan-import-type CostedLine from BudgetSerialiser
+ *
+ * @phpstan-type Planning array{currency: string, entitled: false, confirmed: string, potential: string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, lines: list<CostedLine>}
  */
 final readonly class AgainstPlanSerialiser
 {
     public function __construct(
         private BudgetLineRepository $budgetLineRepository,
+        private BudgetSerialiser $budgetSerialiser,
         private QuantityResolver $quantityResolver,
         private VendorEngagementRepository $engagementRepository,
         private QuoteRepository $quoteRepository,
@@ -56,13 +61,23 @@ final readonly class AgainstPlanSerialiser
     /** @return Comparison|Planning */
     public function read(Event $event): array
     {
+        if (!$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)) {
+            $planning = $this->budgetSerialiser->range($event);
+
+            return [
+                'currency' => $planning['currency'],
+                'entitled' => false,
+                'confirmed' => $planning['confirmed'],
+                'potential' => $planning['potential'],
+                'perHead' => $planning['perHead'],
+                'notPriced' => $planning['notPriced'],
+                'lines' => $planning['lines'],
+            ];
+        }
+
         $currency = $event->getCurrency();
         $facts = $this->quantityResolver->factsFor($event);
         $range = BudgetRange::of($this->budgetLineRepository->findOnEvent($event), $facts);
-
-        if (!$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)) {
-            return ['currency' => $currency, 'entitled' => false, 'notPriced' => $range->notPriced];
-        }
 
         $plan = AgainstPlan::of($range, $this->engagementRepository->findOnEvent($event), $this->quoteRepository->findOnEvent($event), $this->paymentRepository->findOnEvent($event));
         $money = static fn (Number $minor): string => Money::written($minor, $currency);

@@ -24,6 +24,8 @@ use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
+use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
@@ -160,12 +162,22 @@ final class AgainstPlanTest extends ApiTestCase
     }
 
     #[Test]
-    public function withoutVendorsOnThePlanOnlyTheCountOfCostsNotPricedIsReturnedAndNoComparisonFigure(): void
+    public function withoutVendorsOnThePlanTheRangeCostPerHeadAndLinesAreReturnedAndNoComparisonFigure(): void
     {
         $this->seed();
         $this->dropVendorsFromThePlan();
+        $read = $this->read();
+        $lines = Type\vec(Type\shape(['label' => Type\string(), 'quantity' => Type\mixed(), 'notPriced' => Type\bool()], true))->coerce($read['lines'] ?? null);
 
-        self::assertSame(['currency' => 'GBP', 'entitled' => false, 'notPriced' => 2], $this->read());
+        self::assertSame(['currency', 'entitled', 'confirmed', 'potential', 'perHead', 'notPriced', 'lines'], Vec\keys($read));
+        self::assertSame(
+            [false, '3350.00', '3350.00', ['confirmed' => ['amount' => '335.00', 'heads' => 10], 'potential' => ['amount' => '335.00', 'heads' => 10]], 2],
+            [$read['entitled'], $read['confirmed'], $read['potential'], $read['perHead'], $read['notPriced']],
+        );
+        self::assertSame(
+            ['Food' => [['count' => 10, 'source' => 'accepted', 'reason' => null], false], 'Aisle arch' => [['count' => 1, 'source' => 'fixed', 'reason' => null], true]],
+            Dict\pull(Vec\filter($lines, static fn (array $line): bool => Iter\contains(['Food', 'Aisle arch'], $line['label'])), static fn (array $line): array => [$line['quantity'], $line['notPriced']], static fn (array $line): string => $line['label']),
+        );
     }
 
     #[Test]

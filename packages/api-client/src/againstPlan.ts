@@ -1,4 +1,4 @@
-import { type BudgetLine, asBudgetLine } from './budget.ts';
+import { type BudgetLine, type EventBudget, asBudgetLine, asEventBudget } from './budget.ts';
 import { VENDOR_CATEGORIES, type VendorCategory } from './vendors.ts';
 
 /** A cost as Against plan lists it: its planned figure only, never a share of a quote's (sc-89). */
@@ -52,12 +52,11 @@ export interface AgainstPlanComparison extends AgainstPlanFigures {
   after: AgainstPlanAfter | null;
 }
 
-/** Without `vendors`: only the count of costs not priced yet; the planning tier reads sc-84's budget for the rest. */
-export interface AgainstPlanPlanning {
-  entitled: false;
-  currency: string;
-  notPriced: number;
-}
+/** Without `vendors`: sc-84's range, cost per head and lines, and no comparison figure. */
+export type AgainstPlanPlanning = Pick<
+  EventBudget,
+  'currency' | 'confirmed' | 'potential' | 'perHead' | 'notPriced' | 'lines'
+> & { entitled: false };
 
 export type AgainstPlan = AgainstPlanComparison | AgainstPlanPlanning;
 
@@ -151,8 +150,11 @@ export function asAgainstPlan(value: unknown): AgainstPlan {
   const body = record(value);
   const currency = text(body.currency);
 
-  if (body.entitled !== true)
-    return { entitled: false, currency, notPriced: whole(body.notPriced) };
+  if (body.entitled !== true) {
+    const { confirmed, potential, perHead, notPriced, lines } = asEventBudget(body);
+
+    return { entitled: false, currency, confirmed, potential, perHead, notPriced, lines };
+  }
 
   return {
     ...asFigures(body),

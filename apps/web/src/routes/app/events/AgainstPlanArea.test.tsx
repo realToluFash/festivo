@@ -270,8 +270,7 @@ describe('Against plan (sc-89)', () => {
     const quotes = await screen.findByRole('list', { name: 'Quotes in Flowers' });
     const category = quotes.closest('li')?.querySelector('.bt-row');
     expect(category?.tagName).not.toBe('A');
-    expect(category?.textContent).toContain('2 quotes · 1 cost not priced yet');
-    expect(category?.textContent).toContain('£800');
+    expect(category?.textContent).toContain('2 quotesPlanned£8001 cost not priced yet');
     const rows = within(quotes).getAllByRole('link');
     expect(rows.map((one) => one.getAttribute('href'))).toEqual([
       '/app/events/ev_1/budget/vendors/v_bloom',
@@ -281,6 +280,36 @@ describe('Against plan (sc-89)', () => {
     expect(rows[1]?.textContent).toContain('Not known · 1 cost not priced yet');
     expect(rows[1]?.textContent).toContain('Not priced');
     expect(rows[1]?.textContent).not.toContain('£0');
+  });
+
+  it('puts the category’s own count of costs not priced under its planned figure, the quote’s under Not known', async () => {
+    const centrepieces = line('centrepieces', 'Centrepieces', 'flowers', '0.00', true);
+    const ronke = {
+      id: 'q_ronke',
+      vendor: { id: 'v_ronke', name: 'Petals by Ronke' },
+      categories: ['flowers'],
+      ...figures('0.00', '600.00', '0.00', '600.00', 1),
+      variance: null,
+      lines: [centrepieces],
+    };
+    serve(
+      plan({
+        categories: [
+          {
+            category: 'flowers',
+            ...figures('0.00', '600.00', '0.00', '600.00', 2),
+            quotes: [ronke],
+            lines: [ARCH],
+          },
+        ],
+        across: [],
+      }),
+    );
+
+    const flowers = await screen.findByRole('link', { name: /Flowers/u });
+    expect(flowers.textContent).toContain(
+      'Petals by Ronke · Not known · 1 cost not priced yetPlanned£02 costs not priced yet',
+    );
   });
 
   it('reads a quote over a cost not priced as Not known, and one over no cost as nothing planned', async () => {
