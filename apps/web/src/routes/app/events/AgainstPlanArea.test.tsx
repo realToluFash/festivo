@@ -313,21 +313,23 @@ describe('Against plan (sc-89)', () => {
   });
 });
 
-describe('What it will cost, without vendors (sc-89)', () => {
-  it('stands on its own: the range, per head and every cost, with no comparison and one mention of tracking', async () => {
-    serve({ currency: 'GBP', entitled: false, notPriced: 2 });
+describe('Without vendors (sc-89)', () => {
+  const unentitled = { entitled: false, notPriced: 2 };
+
+  it('leaves the Against plan block out of the Budget’s home', async () => {
+    serve(unentitled, '/app/events/ev_1/budget');
+
+    expect(await screen.findByRole('heading', { name: 'Costs' })).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Against plan' })).toBeNull();
+  });
+
+  it('answers a direct link to Against plan as the event not found, as without budget.read', async () => {
+    serve(unentitled);
 
     expect(
-      await screen.findByRole('heading', { level: 1, name: 'What it will cost' }),
+      await screen.findByRole('heading', { name: 'This event is not available' }),
     ).toBeTruthy();
-    expect(screen.getByText('£2,500 to £2,900')).toBeTruthy();
-    expect(screen.getByText('2 costs not priced yet')).toBeTruthy();
-    expect(screen.getByText('for the 10 who said yes')).toBeTruthy();
-    expect(screen.queryByText('Committed')).toBeNull();
-    expect(screen.queryByText('Still to pay')).toBeNull();
-    expect(
-      screen.getByRole('region', { name: 'Track what is agreed and what is paid' }),
-    ).toBeTruthy();
-    expect(screen.getAllByText('Not priced')).toHaveLength(2);
+    expect(screen.queryByRole('heading', { name: 'Against plan' })).toBeNull();
+    expect(screen.queryByText('£2,500 to £2,900')).toBeNull();
   });
 });

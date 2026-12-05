@@ -1,6 +1,5 @@
 import {
   type BudgetLine,
-  type EventBudget,
   type AgainstPlanAfter,
   type AgainstPlanCategory,
   type AgainstPlanComparison,
@@ -10,7 +9,7 @@ import {
 import { numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { categoriesOf, rowLine, wholeMoney } from './budgetArea.ts';
+import { rowLine, wholeMoney } from './budgetArea.ts';
 
 export interface Pair {
   label: string;
@@ -262,63 +261,6 @@ export function acrossRows(t: TFunction, plan: AgainstPlanComparison, locale: st
     against: againstFacts(t, quote, plan.currency, locale),
     costs: quote.lines.map((line) => planCost(t, line, locale, true)),
   }));
-}
-
-export interface PlanningCategory {
-  category: string;
-  name: string;
-  costs: readonly PlanCost[];
-}
-
-/** The planning tier: sc-84's range and per head, and every cost under its category, with no subtotal. */
-export function planningOf(
-  t: TFunction,
-  budget: EventBudget,
-  locale: string,
-): { range: string; notPriced: number; pairs: Pair[]; categories: PlanningCategory[] } {
-  const money = (amount: string) => wholeMoney(amount, budget.currency, locale);
-  const { confirmed, potential } = budget.perHead;
-
-  return {
-    range: t('budget.range', { low: money(budget.confirmed), high: money(budget.potential) }),
-    notPriced: budget.notPriced,
-    pairs: [
-      confirmed.amount == null
-        ? {
-            label: t('budget.perHeadSettled'),
-            figure: t('budget.noFigure'),
-            sub: t('budget.nobodyYes'),
-          }
-        : {
-            label: t('budget.perHeadSettled'),
-            figure: money(confirmed.amount),
-            sub: t('againstPlan.forSaidYes', { count: confirmed.heads }),
-          },
-      potential.amount == null
-        ? {
-            label: t('budget.perHeadIfAll'),
-            figure: t('budget.noFigure'),
-            sub: t('budget.nobodyYes'),
-          }
-        : {
-            label: t('budget.perHeadIfAll'),
-            figure: money(potential.amount),
-            sub: t('againstPlan.forAll', { count: potential.heads }),
-          },
-    ],
-    categories: categoriesOf(budget.lines).map((category) => ({
-      category,
-      name: t(`vendors.categories.${category}`),
-      costs: budget.lines
-        .filter((line) => line.category === category)
-        .map((line) => ({
-          id: line.id,
-          name: line.label,
-          line: rowLine(t, line, locale),
-          budgetLine: line,
-        })),
-    })),
-  };
 }
 
 /** When the sheet was printed, in the event's time zone, on the 24-hour clock. */

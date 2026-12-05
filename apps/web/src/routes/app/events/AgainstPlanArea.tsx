@@ -1,5 +1,4 @@
 import {
-  type AgainstPlan,
   type EventBudget,
   type OrganisationEvent,
   type AgainstPlanComparison,
@@ -26,22 +25,20 @@ import { useDeskTop } from '../../../deskTop.ts';
 import { dateLocale } from '../../../i18n/index.ts';
 import { useOwnOfflineNotice } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { can, useSession } from '../../../session.ts';
 import { useAnsweredAgain } from '../../../tabKept.ts';
 import {
   type AcrossRow,
   type CategoryRow,
   type Fact,
   type Pair,
-  type PlanCost,
   acrossRows,
   afterPairs,
   categoryRows,
   planPairs,
-  planningOf,
   printedLine,
 } from './againstPlan.ts';
 import { CostEnd, Loading, NotLive } from './BudgetArea.tsx';
+import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { wholeMoney } from './budgetArea.ts';
 import { Amount, Block, BudgetRow, CoverCard, Rows } from './QuoteParts.tsx';
 import { budgetPath, vendorPagePath } from './quotesArea.ts';
@@ -55,11 +52,10 @@ import './plan.css';
 type Load =
   | { kind: 'loading' }
   | { kind: 'failed' }
-  | { kind: 'loaded'; plan: AgainstPlan; budget: EventBudget };
+  | { kind: 'withheld' }
+  | { kind: 'loaded'; plan: AgainstPlanComparison; budget: EventBudget };
 
-const PLANS = '/app/settings/plan-and-billing?plans=compare';
-
-/** Against plan (sc-89), or What it will cost on a plan without `vendors`: one address, and the plan decides which page it is. */
+/** Against plan (sc-89). Without `vendors` the read carries no comparison, and the page is not found, as without budget.read. */
 export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
   const desk = useDeskTop();
@@ -75,7 +71,9 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
   const read = useCallback(
     (current: () => boolean = () => true) =>
       Promise.all([api.againstPlan(event.id), api.budget(event.id)]).then(
-        ([plan, budget]) => current() && setLoad({ kind: 'loaded', plan, budget }),
+        ([plan, budget]) =>
+          current() &&
+          setLoad(plan.entitled ? { kind: 'loaded', plan, budget } : { kind: 'withheld' }),
         () => current() && setLoad((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
       ),
     [event.id],
@@ -106,14 +104,13 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
     () => void read(),
   );
 
-  const tracking = load.kind !== 'loaded' || load.plan.entitled;
-  const name = tracking ? t('againstPlan.title') : t('againstPlan.planningTitle');
+  const name = t('againstPlan.title');
   usePageTitle(pageTitle(t, [name, t('budget.title'), event.name]));
 
+  if (load.kind === 'withheld') return <BudgetWithheld event={event} />;
+
   const empty =
-    load.kind === 'loaded' &&
-    load.budget.lines.length === 0 &&
-    (!load.plan.entitled || load.plan.across.length === 0);
+    load.kind === 'loaded' && load.budget.lines.length === 0 && load.plan.across.length === 0;
 
   return (
     <div className="desk ev desk-page ev-page bt">
@@ -147,9 +144,7 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
         <PageTitle title={name} titleRef={title}>
           {load.kind === 'loaded' && !empty && <PrintAction onPrint={print} />}
         </PageTitle>
-        {load.kind === 'loading' && (
-          <Loading words={tracking ? t('againstPlan.loading') : t('againstPlan.planningLoading')} />
-        )}
+        {load.kind === 'loading' && <Loading words={t('againstPlan.loading')} />}
         {load.kind === 'failed' && (
           <>
             <p className="desk-line is-ink">{t('againstPlan.failed')}</p>
@@ -160,27 +155,13 @@ export function AgainstPlanArea({ event }: { event: OrganisationEvent }) {
           <>
             {stale != null && <NotLive at={stale.at} onTry={stale.retry} />}
             {empty ? (
-              <Empty
-                event={event}
-                line={
-                  load.plan.entitled
-                    ? t('againstPlan.emptyLine')
-                    : t('againstPlan.planningEmptyLine')
-                }
-                home={home}
-              />
-            ) : load.plan.entitled ? (
-              <Comparison event={event} plan={load.plan} onPrint={print} />
+              <Empty event={event} line={t('againstPlan.emptyLine')} home={home} />
             ) : (
-              <Planning event={event} budget={load.budget} />
+              <Comparison event={event} plan={load.plan} onPrint={print} />
             )}
             {printing && !empty && (
               <OnPaper>
-                {load.plan.entitled ? (
-                  <ComparisonSheet event={event} plan={load.plan} locale={locale} />
-                ) : (
-                  <PlanningSheet event={event} budget={load.budget} locale={locale} />
-                )}
+                <ComparisonSheet event={event} plan={load.plan} locale={locale} />
               </OnPaper>
             )}
           </>
@@ -608,123 +589,6 @@ function ComparisonSheet({
         currency={plan.currency}
         paper
       />
-    </article>
-  );
-}
-
-/** What it will cost (without `vendors`): sc-84's range and every cost, complete on its own; no comparison, no empty column. */
-function Planning({ event, budget }: { event: OrganisationEvent; budget: EventBudget }) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
-  const session = useSession();
-  const read = planningOf(t, budget, locale);
-
-  return (
-    <>
-      <div className="plan-card">
-        <CoverCard event={event} label={t('againstPlan.planningTitle')}>
-          {read.notPriced > 0 && (
-            <ul className="desk-glass-tags">
-              <li className="desk-glass">
-                <span className="bt-dashed is-glass" aria-hidden="true" />
-                {t('budget.notPricedCount', { count: read.notPriced })}
-              </li>
-            </ul>
-          )}
-          <p className="bt-figure">{read.range}</p>
-          <OnCard>{t('budget.rangeLine')}</OnCard>
-          <Pairs pairs={read.pairs} />
-        </CoverCard>
-      </div>
-      <div className="ev-columns">
-        <div className="ev-left">
-          <PlanningCosts categories={read.categories} />
-        </div>
-        <div className="ev-right">
-          <Block title={t('againstPlan.trackTitle')}>
-            <InfoLine>{t('againstPlan.trackLine')}</InfoLine>
-            {can(session, 'billing.manage') && (
-              <Link className="desk-text" to={PLANS}>
-                {t('againstPlan.seePlans')}
-              </Link>
-            )}
-          </Block>
-        </div>
-      </div>
-    </>
-  );
-}
-
-function PlanningCosts({
-  categories,
-}: {
-  categories: ReturnType<typeof planningOf>['categories'];
-}) {
-  const { t } = useTranslation();
-
-  return (
-    <Block title={t('budget.costs')}>
-      {categories.map((group) => (
-        <div key={group.category} className="bt-cat">
-          <div className="bt-category">
-            <h3>{group.name}</h3>
-          </div>
-          <Rows>
-            {group.costs.map((cost: PlanCost) => (
-              <li key={cost.id}>
-                <BudgetRow
-                  title={cost.name}
-                  lines={[cost.line]}
-                  end={<CostEnd line={cost.budgetLine} />}
-                />
-              </li>
-            ))}
-          </Rows>
-        </div>
-      ))}
-    </Block>
-  );
-}
-
-/** One A4 sheet: the range and its count, per head both ways and every cost; no tracking card, no buttons. */
-function PlanningSheet({
-  event,
-  budget,
-  locale,
-}: {
-  event: OrganisationEvent;
-  budget: EventBudget;
-  locale: string;
-}) {
-  const { t } = useTranslation();
-  const read = planningOf(t, budget, locale);
-
-  return (
-    <article className="plan-sheet">
-      <h1 className="plan-sheet-title">
-        {t('againstPlan.planningSheetTitle', { event: event.name })}
-      </h1>
-      <p className="plan-sheet-line">{printedLine(t, new Date(), event.timeZone, locale)}</p>
-      <Rows>
-        <li>
-          <BudgetRow
-            title={t('againstPlan.planningTitle')}
-            lines={[
-              t('budget.rangeLine'),
-              ...(read.notPriced === 0
-                ? []
-                : [t('budget.notPricedCount', { count: read.notPriced })]),
-            ]}
-            end={<Amount value={read.range} />}
-          />
-        </li>
-        {read.pairs.map((pair) => (
-          <li key={pair.label}>
-            <BudgetRow title={pair.label} lines={[pair.sub]} end={<Amount value={pair.figure} />} />
-          </li>
-        ))}
-      </Rows>
-      <PlanningCosts categories={read.categories} />
     </article>
   );
 }
