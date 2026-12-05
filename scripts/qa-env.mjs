@@ -2890,6 +2890,83 @@ function link(args) {
   run(tools.adb, ['-s', emulatorSerial(), ...intent], { env: tools.env });
 }
 
+// TalkBack is driven through the emulator's console, which adb authenticates with
+// ~/.emulator_console_auth_token: `adb emu event mouse X Y 0 1|0` is a finger down or up. A tap
+// released at once does not touch-explore, so `touch` holds (sc-18590).
+export const TALKBACK_HOLD_MS = 700;
+const TALKBACK_TAP_GAP_MS = 80;
+const TALKBACK_SWIPE_STEPS = 6;
+
+const finger = (x, y, down) => ({
+  emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
+});
+
+export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+  const middle = [Math.round(width / 2), Math.round(height / 2)];
+  const swipe = (from, to) => {
+    const row = Math.round(height / 2);
+    const moves = Array.from({ length: TALKBACK_SWIPE_STEPS }, (_, i) =>
+      finger(Math.round(from + ((to - from) * (i + 1)) / TALKBACK_SWIPE_STEPS), row, true),
+    );
+    return [finger(from, row, true), ...moves, finger(to, row, false)];
+  };
+  switch (command) {
+    case 'touch':
+      if (!Number.isInteger(x) || !Number.isInteger(y)) {
+        throw new Error('where? `talkback touch <x> <y>`, in screen pixels');
+      }
+      return [finger(x, y, true), { wait: TALKBACK_HOLD_MS }, finger(x, y, false)];
+    case 'double-tap':
+      return [
+        finger(...middle, true),
+        finger(...middle, false),
+        { wait: TALKBACK_TAP_GAP_MS },
+        finger(...middle, true),
+        finger(...middle, false),
+      ];
+    case 'next':
+      return swipe(Math.round(width * 0.2), Math.round(width * 0.8));
+    case 'prev':
+      return swipe(Math.round(width * 0.8), Math.round(width * 0.2));
+    default:
+      throw new Error('talkback: one of touch <x> <y>, double-tap, next, prev, said');
+  }
+}
+
+// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`.
+export function talkbackSaid(logcat) {
+  return [...logcat.matchAll(/Speaking fragment text=(.*?)(?= \w+=|$)/gm)]
+    .map((m) => m[1].trim())
+    .filter(Boolean);
+}
+
+function talkback(args) {
+  const [command, ...rest] = args;
+  const tools = androidTools();
+  if (!emulatorOnline(tools)) {
+    throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
+  }
+  if (command === 'said') {
+    const lines = talkbackSaid(adbOut(tools, ['logcat', '-d']) ?? '');
+    console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
+    return;
+  }
+  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
+  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const steps = talkbackSteps(command, {
+    x: rest[0] === undefined ? undefined : Number(rest[0]),
+    y: rest[1] === undefined ? undefined : Number(rest[1]),
+    ...(size
+      ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
+      : {}),
+  });
+  adbOut(tools, ['logcat', '-c']);
+  for (const step of steps) {
+    if (step.wait) spawnSync('sleep', [String(step.wait / 1000)]);
+    else run(tools.adb, ['-s', emulatorSerial(), 'emu', ...step.emu], { env: tools.env });
+  }
+}
+
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
 function buildRelease(tools, root, apk) {
   const mobile = join(root, 'apps/mobile');
@@ -5197,6 +5274,7 @@ const COMMANDS = {
   release,
   push,
   link,
+  talkback,
   maestro,
   batch,
   hierarchy,
