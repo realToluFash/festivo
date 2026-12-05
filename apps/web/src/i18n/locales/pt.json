@@ -9379,8 +9379,10 @@
       "open_one": "{{count, number}} linha por decidir",
       "open_other": "{{count, number}} linhas por decidir",
       "open_many": "{{count, number}} de linhas por decidir",
-      "openLine": "Decida-as primeiro ou guarde-as para mais tarde.",
-      "openLineNone": "Decida-as primeiro.",
+      "openLine_one": "Decide it first, or keep it for later.",
+      "openLine_other": "Decida-as primeiro ou guarde-as para mais tarde.",
+      "openLineNone_one": "Decide it first.",
+      "openLineNone_other": "Decida-as primeiro.",
       "openLineDone": "Todas as linhas estão decididas."
     },
     "nobodyInvited": "Importar não convida ninguém. Os novos convidados ficam como «Sem resposta · Sem convite» e nada é enviado até enviar os convites.",

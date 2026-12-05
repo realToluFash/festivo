@@ -584,7 +584,7 @@ describe('An import with nothing to create (sc-127304)', () => {
       'Update their details',
     );
 
-    expect(screen.getByText('Decide them first.')).toBeTruthy();
+    expect(screen.getByText('Decide it first.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /keep .* for later/u })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest · 1 row still to decide' }));
     await screen.findByRole('heading', { name: /rows need a look/u });
@@ -600,6 +600,7 @@ describe('An import with nothing to create (sc-127304)', () => {
       [ON_LIST, 'Adaeze Okafor,+44 7400 123456'].join('\n'),
       'Next · fix 1 row',
     );
+    expect(screen.getByText('Decide it first, or keep it for later.')).toBeTruthy();
     fireEvent.click(
       screen.getByRole('button', { name: 'Create the 1 decided row now, keep 1 for later' }),
     );
