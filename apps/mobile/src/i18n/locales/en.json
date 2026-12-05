@@ -5238,6 +5238,7 @@
     "rowName": "Row {{label}}",
     "searchByName": "Search by name",
     "seatBlock": "Seat",
+    "seatGuest": "Seat",
     "seatHere": "Seat here",
     "seatJust": "Seat just {{name}}",
     "seatN": "Seat {{n, number}}",
