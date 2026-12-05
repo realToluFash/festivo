@@ -1180,6 +1180,7 @@ describe('once unmounted (sc-128637)', () => {
   /** React reads `window.event` to schedule every state update, which is what threw once a torn-down file's jsdom had no window. */
   function updatesAsked(): { count: number; stop: () => void } {
     const asked = { count: 0, stop: () => undefined };
+    const jsdoms = Object.getOwnPropertyDescriptor(window, 'event');
     Object.defineProperty(window, 'event', {
       configurable: true,
       get: () => {
@@ -1189,6 +1190,9 @@ describe('once unmounted (sc-128637)', () => {
     });
     asked.stop = () => {
       Reflect.deleteProperty(window, 'event');
+      if (jsdoms !== undefined) {
+        Object.defineProperty(window, 'event', jsdoms);
+      }
     };
 
     return asked;
