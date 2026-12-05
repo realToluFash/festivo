@@ -103,7 +103,7 @@ describe('The cue page’s Text me card (sc-14611)', () => {
       { selector: '.tm-refusal p' },
       ANSWERED,
     );
-    const keep = button('Keep +234 •••• 0142');
+    const keep = button('Keep +234\u00a0••••\u00a00142');
     await focused(() => keep);
 
     fireEvent.click(keep);
@@ -160,7 +160,15 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     await open('code', 'Text me 10 minutes before I’m on');
     const label = within(card()).getByText('Code from WhatsApp');
     const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
-    expect(label.closest('.demo-field')).not.toBeNull();
-    expect(css).toMatch(/\.tm-card \.demo-field label[^{]*\{\s*font: 700 20px/);
+    expect(label.closest('.tm-form')).not.toBeNull();
+    expect(css).toMatch(/\.tm-card \.tm-form label[^{]*\{\s*font: 700 20px/);
+  });
+
+  it('gives a narrow card’s number the whole row, under the country', () => {
+    const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
+    expect(css).toMatch(/\.tm-form \{[^}]*container: tm-form \/ inline-size;/);
+    expect(css).toMatch(
+      /@container tm-form \(width < 18rem\) \{\s*\.tm-number-row \{\s*flex-direction: column;/,
+    );
   });
 });
