@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Budget\Http;
+
+use App\Domain\Budget\AgainstPlan;
+use App\Domain\Budget\BudgetRange;
+use App\Domain\Budget\Model\LineCost;
+use App\Domain\Budget\Model\PlanCategory;
+use App\Domain\Budget\Model\PlanFigures;
+use App\Domain\Budget\Model\PlanQuote;
+use App\Domain\Budget\Model\QuantityFacts;
+use App\Domain\Budget\QuantityResolver;
+use App\Domain\Guest\Headcount\HeadcountCalculator;
+use App\Entity\Event;
+use App\Enum\CostCategory;
+use App\Enum\EventPhase;
+use App\Enum\PlanFeature;
+use App\Http\Access\Interfaces\PlanFeaturesInterface;
+use App\Locale\Money;
+use App\Repository\BudgetLineRepository;
+use App\Repository\QuoteRepository;
+use App\Repository\ScheduledPaymentRepository;
+use App\Repository\VendorEngagementRepository;
+use BcMath\Number;
+use Psl\Vec;
+use Psr\Clock\ClockInterface;
+
+/**
+ * Against plan (sc-89): recomputed on every read, a view and never a record. Without `vendors` only the count of lines not priced yet is returned, and every comparison figure is absent rather than zeroed, so no client can draw a false zero.
+ *
+ * @phpstan-type PlannedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, planned: string}
+ * @phpstan-type Figures array{planned: string, committed: string, paid: string, outstanding: string, notPriced: int}
+ * @phpstan-type Variance array{amount: string, percent: ?string}
+ * @phpstan-type QuoteRow array{id: string, vendor: array{id: string, name: string}, categories: list<string>, planned: ?string, committed: string, paid: string, outstanding: string, notPriced: int, variance: ?Variance, lines: list<PlannedLine>}
+ * @phpstan-type CategoryRow array{category: string, planned: string, committed: string, paid: string, outstanding: string, notPriced: int, quotes: list<QuoteRow>, lines: list<PlannedLine>}
+ * @phpstan-type After array{paid: string, attended: int, accepted: int, perHead: array{attended: ?string, accepted: ?string, planned: ?string}}
+ * @phpstan-type Comparison array{currency: string, entitled: true, notPriced: int, planned: string, committed: string, paid: string, outstanding: string, categories: list<CategoryRow>, across: list<QuoteRow>, after: ?After}
+ * @phpstan-type Planning array{currency: string, entitled: false, notPriced: int}
+ */
+final readonly class AgainstPlanSerialiser
+{
+    public function __construct(
+        private BudgetLineRepository $budgetLineRepository,
+        private QuantityResolver $quantityResolver,
+        private VendorEngagementRepository $engagementRepository,
+        private QuoteRepository $quoteRepository,
+        private ScheduledPaymentRepository $paymentRepository,
+        private HeadcountCalculator $headcountCalculator,
+        private PlanFeaturesInterface $planFeatures,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    /** @return Comparison|Planning */
+    public function read(Event $event): array
+    {
+        $currency = $event->getCurrency();
+        $facts = $this->quantityResolver->factsFor($event);
+        $range = BudgetRange::of($this->budgetLineRepository->findOnEvent($event), $facts);
+
+        if (!$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)) {
+            return ['currency' => $currency, 'entitled' => false, 'notPriced' => $range->notPriced];
+        }
+
+        $plan = AgainstPlan::of($range, $this->engagementRepository->findOnEvent($event), $this->quoteRepository->findOnEvent($event), $this->paymentRepository->findOnEvent($event));
+        $money = static fn (Number $minor): string => Money::written($minor, $currency);
+        $line = static fn (LineCost $cost): array => [...BudgetSerialiser::line($cost->line, $facts), 'planned' => $money($cost->confirmedMinor)];
+        $figures = static fn (PlanFigures $figures): array => [
+            'planned' => $money($figures->plannedMinor),
+            'committed' => $money($figures->committedMinor),
+            'paid' => $money($figures->paidMinor),
+            'outstanding' => $money($figures->outstandingMinor),
+            'notPriced' => $figures->notPriced,
+        ];
+        $quote = static function (PlanQuote $quote) use ($figures, $line, $money): array {
+            $variance = $quote->varianceMinor();
+            $percent = $quote->variancePercent();
+
+            return [
+                'id' => $quote->engagement->getId()->toRfc4122(),
+                'vendor' => ['id' => $quote->engagement->getVendor()->getId()->toRfc4122(), 'name' => $quote->engagement->getVendor()->getName()],
+                'categories' => Vec\map($quote->categories, static fn (CostCategory $category): string => $category->value),
+                ...$figures($quote->figures),
+                'planned' => $quote->coversNoLine() ? null : $money($quote->figures->plannedMinor),
+                'variance' => null === $variance ? null : ['amount' => $money($variance), 'percent' => null === $percent ? null : (string) $percent],
+                'lines' => Vec\map($quote->lines, $line),
+            ];
+        };
+
+        return [
+            'currency' => $currency,
+            'entitled' => true,
+            ...$figures($plan->event),
+            'categories' => Vec\map($plan->categories, static fn (PlanCategory $category): array => [
+                'category' => $category->category->value,
+                ...$figures($category->figures()),
+                'quotes' => Vec\map($category->quotes, $quote),
+                'lines' => Vec\map($category->lines, $line),
+            ]),
+            'across' => Vec\map($plan->across, $quote),
+            'after' => $this->after($event, $range, $facts, $plan->event->paidMinor, $money),
+        ];
+    }
+
+    /**
+     * @param callable(Number): string $money
+     *
+     * @return ?After
+     */
+    private function after(Event $event, BudgetRange $range, QuantityFacts $facts, Number $paid, callable $money): ?array
+    {
+        if (EventPhase::Finished !== EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $this->clock->now())) {
+            return null;
+        }
+
+        $attended = $this->headcountCalculator->forEvents([$event])[$event->getId()->toRfc4122()]['attended'];
+        $written = static fn (?Number $minor): ?string => null === $minor ? null : $money($minor);
+
+        return [
+            'paid' => $money($paid),
+            'attended' => $attended,
+            'accepted' => $facts->accepted,
+            'perHead' => [
+                'attended' => $written(BudgetRange::perHead($paid, $attended)),
+                'accepted' => $written(BudgetRange::perHead($paid, $facts->accepted)),
+                'planned' => $written($range->confirmedPerHead()),
+            ],
+        ];
+    }
+}
