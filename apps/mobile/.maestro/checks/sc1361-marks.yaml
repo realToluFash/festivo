@@ -1,0 +1,34 @@
+# sc-1361: on Next of ${EV} with a tray in hand and ${P1}'s plantain Not on and its other items On, see Bring after, then press Check the tray with items left. Needs ${P1}.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'next.inHand'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'next.mark.${P1}.plantain.notOn'
+    direction: DOWN
+    timeout: 20000
+- extendedWaitUntil:
+    visible:
+      id: 'next.bringAfter.${P1}.plantain'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: noton
+- scrollUntilVisible:
+    element:
+      id: 'next.check'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.check'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: checkleft-at
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: checkleft-foot
