@@ -279,9 +279,32 @@ export function RefusedSave({
   );
 }
 
+/** The line over Edit's box: when it still goes, or "Editing." alone while its event is paused. */
+export function EditingLine({
+  message,
+  timeZone,
+  overBox = false,
+}: {
+  message: GuestMessageDetails;
+  timeZone: string;
+  overBox?: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Text size={13.5} weight="medium" style={[styles.goes, overBox && styles.goesOverBox]}>
+      {message.paused
+        ? t('eventMessages.editingPaused')
+        : t('eventMessages.editing', laterParts(message.goesAt ?? message.sentAt, timeZone))}
+    </Text>
+  );
+}
+
 export interface Held {
   eventId: string;
   timeZone: string;
+  /** On a phone the editing line sits on the box and the paused line leaves the stream, as the demo has it above the keys. */
+  phone: boolean;
   manage: boolean;
   /** The message is open in the box below, and how its save was refused, if it was. */
   editing: { refused: SaveRefusal | null } | null;
@@ -374,14 +397,12 @@ export function Unsent({
             </Text>
           </View>
         )}
-        {paused && <PausedLine hours={message.tooLateAfterHours} />}
+        {paused && (editing == null || !held.phone) && (
+          <PausedLine hours={message.tooLateAfterHours} />
+        )}
         {editing != null ? (
           editing.refused == null ? (
-            <Text size={13.5} weight="medium" style={styles.goes}>
-              {paused
-                ? t('eventMessages.editingPaused')
-                : t('eventMessages.editing', laterParts(goesAt, held.timeZone))}
-            </Text>
+            !held.phone && <EditingLine message={message} timeZone={held.timeZone} />
           ) : (
             <RefusedSave
               refusal={editing.refused}
@@ -470,6 +491,7 @@ const styles = StyleSheet.create({
   small: { lineHeight: 13.5 * 1.45 },
   markTop: { paddingTop: tokens.spaceHair },
   goes: { color: INK2, textAlign: 'right', lineHeight: 13.5 * 1.45 },
+  goesOverBox: { marginBottom: tokens.spaceSm },
   meta: {
     flexDirection: 'row',
     alignItems: 'center',
