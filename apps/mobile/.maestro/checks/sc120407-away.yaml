@@ -1,0 +1,4 @@
+# sc-120407: away, as sc120407/away.yaml says.
+appId: host.exp.Exponent
+---
+- runFlow: sc120407/away.yaml

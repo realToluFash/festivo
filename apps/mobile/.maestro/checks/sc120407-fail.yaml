@@ -1,0 +1,4 @@
+# sc-120407: fail, as sc120407/fail.yaml says.
+appId: host.exp.Exponent
+---
+- runFlow: sc120407/fail.yaml
