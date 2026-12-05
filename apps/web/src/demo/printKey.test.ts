@@ -21,11 +21,14 @@ import {
   KEY_FOOT,
   LEAST_PT,
   crowdedAt,
+  keyChoice,
   keyedFit,
   referencesOf,
   refused,
+  settled,
   sheetLayout,
   topHolds,
+  unplaced,
 } from './printKey.ts';
 import {
   HALL,
@@ -126,6 +129,9 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         for (const solid of solids) expect(hits(ref.box, solid), ref.text).toBe(false);
       }
     });
+    chips.forEach((chip, index) => {
+      for (const solid of solids) expect(hits(chipBoxes[index]!, solid), chip.id).toBe(false);
+    });
     for (const chip of chips) {
       expect(chip.fits, chip.id).toBe(true);
       expect(chip.x + chip.w / 2).toBeLessThanOrEqual(rightOf(fit));
@@ -170,9 +176,37 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
     }
   });
 
-  it('refuses the plan the crowdedNamesRefused state draws, on A4', { timeout: 180000 }, () => {
-    expect(refused(sheetLayout(namedGrid(), A4))).toBe(true);
+  it('passes over a key size that gives every reference a line but leaves a feature’s name with no place, for a smaller one that places both', () => {
+    const { plan, fit, chips, refs, key } = keyed(featuredHall, A4);
+    const tables = plan.items.filter(isTable).length;
+    const nameless = chips.map((chip, at) => (at === 0 ? { ...chip, fits: false } : chip));
+    const at8 = {
+      layout: { fit, chips: nameless, refs, key: { ...key, px: 8 } },
+      misses: unplaced(refs, nameless),
+      inside: tables,
+    };
+    const at75 = {
+      layout: { fit, chips, refs, key: { ...key, px: 7.5 } },
+      misses: unplaced(refs, chips),
+      inside: tables,
+    };
+
+    expect(refs.every((ref) => ref.fits)).toBe(true);
+    expect(at8.misses).toBe(1);
+    expect(at75.misses).toBe(0);
+    expect(settled(at8, tables)).toBe(false);
+    expect(settled(at75, tables)).toBe(true);
+    expect(keyChoice(keyChoice(null, at8), at75).layout.key?.px).toBe(7.5);
+    expect(refused(keyChoice(keyChoice(null, at8), at75).layout)).toBe(false);
   });
+
+  it(
+    'refuses the plan the crowdedNamesRefused state draws, on US Letter',
+    { timeout: 180000 },
+    () => {
+      expect(refused(sheetLayout(namedGrid(), LETTER))).toBe(true);
+    },
+  );
 
   it.each(LINED)(
     '%s joins each reference off its item to it by a line ending in a dot on that item',
@@ -245,7 +279,7 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
   );
 
   it(
-    'sends a feature’s name above the plan, with its line and dot, before drawing the plan smaller for it',
+    'sends a feature’s name to the band nearer it, with its line and dot, before drawing the plan smaller for it or setting it over a chair',
     { timeout: 20000 },
     () => {
       const plan = featuredHall();
@@ -254,7 +288,7 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
       const banded = chips.filter((chip) => chip.where === 'band');
 
       expect(fit.s).toBeCloseTo(keyedFit(plan, LETTER, key).s, 9);
-      expect(banded.map((chip) => chip.id).sort()).toEqual(['k19', 'k20']);
+      expect(banded.map((chip) => chip.id).sort()).toEqual(['k11', 'k12', 'k19', 'k20']);
       for (const chip of banded) {
         const own = featureBox(
           plan.features!.find((one) => one.id === chip.id)!,
@@ -263,9 +297,18 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         const leader = chip.leader!;
         const [dx, dy] = leader.at(-1)!;
 
-        expect(chip.lines).toEqual([chip.id === 'k19' ? 'Cake table' : 'Photo booth']);
-        expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
-        expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
+        const exit = chip.id === 'k11' || chip.id === 'k12';
+
+        expect(chip.lines).toEqual([
+          exit ? 'Exit' : chip.id === 'k19' ? 'Cake table' : 'Photo booth',
+        ]);
+        if (exit) {
+          expect(chip.y - chip.h / 2).toBeGreaterThan(walls.y1);
+          expect(chip.y + chip.h / 2).toBeLessThanOrEqual(LETTER[1] - 12);
+        } else {
+          expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
+          expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
+        }
         expect(chip.x - chip.w / 2).toBeGreaterThanOrEqual(12);
         expect(leader.length - 2).toBeLessThanOrEqual(4);
         for (const [[ax, ay], [bx, by]] of segmentsOf(leader))

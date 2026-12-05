@@ -40,6 +40,24 @@ export function writesToNotReplied(state: unknown): boolean {
   );
 }
 
+/** Invite the new guests after an import (sc-3781) opens New message to exactly the guests it created. */
+export function writingToGuests(eventId: string, ids: readonly string[]) {
+  return {
+    to: `/app/events/${encodeURIComponent(eventId)}/messages`,
+    state: { write: 'chosen', ids: [...ids] },
+  } as const;
+}
+
+export function writesToGuests(state: unknown): Who | null {
+  if (typeof state !== 'object' || state == null || !('write' in state) || !('ids' in state))
+    return null;
+  const ids = Array.isArray(state.ids)
+    ? state.ids.filter((id): id is string => typeof id === 'string')
+    : [];
+
+  return state.write === 'chosen' && ids.length > 0 ? { kind: 'chosen', ids } : null;
+}
+
 /** An invitation's To from Send invitations (sc-3971), a quick pick on an invitation only. */
 export const NOT_YET_INVITED: Who = {
   kind: 'conditions',

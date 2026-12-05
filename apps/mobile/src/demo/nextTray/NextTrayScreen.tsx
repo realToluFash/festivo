@@ -232,11 +232,7 @@ function Head({ s, setS, z, docked }: { s: NextState; setS: SetS; z: Z; docked: 
         ) : (
           <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />
         )}
-        <Text
-          size={14}
-          weight={s.online ? 'medium' : 'semibold'}
-          style={[shared.grow, s.online ? shared.secondary : styles.ink]}
-        >
+        <Text size={14} weight={s.online ? 'medium' : 'semibold'} style={shared.grow}>
           {stripLine(s)}
         </Text>
       </ReadOut>
@@ -250,19 +246,21 @@ function Head({ s, setS, z, docked }: { s: NextState; setS: SetS; z: Z; docked: 
       )}
       {s.notSent.length > 0 && (
         <View accessibilityRole="alert" style={styles.notSent} testID="nextTray.notSent">
-          <Text size={16} weight="bold">
+          <Text size={15} weight="bold">
             {NOT_SENT_HEADING}
           </Text>
           {s.notSent.map((line) => (
-            <Text key={line} size={16}>
+            <Text key={line} size={15} weight="medium">
               {line}
             </Text>
           ))}
-          <QuietButton
-            label="Dismiss"
-            onPress={() => setS({ ...s, notSent: [] })}
-            testID="nextTray.notSent.ok"
-          />
+          <View style={styles.start}>
+            <SecondaryButton
+              label="Dismiss"
+              onPress={() => setS({ ...s, notSent: [] })}
+              testID="nextTray.notSent.ok"
+            />
+          </View>
         </View>
       )}
       {docked ? null : s.undo == null ? (
@@ -371,11 +369,18 @@ function Offer({ s, setS, z }: { s: NextState; setS: SetS; z: Z }) {
           </Text>
           <Waiting on={s.waiting.includes('perTrip')} />
         </View>
-        <Step side={z.side} plus={false} off={n <= 1} onPress={() => setS(setPerTrip(s, n - 1))} />
-        <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
-          {String(n)}
-        </Text>
-        <Step side={z.side} plus off={n >= 8} onPress={() => setS(setPerTrip(s, n + 1))} />
+        <View style={styles.rowCenter}>
+          <Step
+            side={z.side}
+            plus={false}
+            off={n <= 1}
+            onPress={() => setS(setPerTrip(s, n - 1))}
+          />
+          <Text size={20} weight="bold" style={styles.stepNumber} accessible={false}>
+            {String(n)}
+          </Text>
+          <Step side={z.side} plus off={n >= 8} onPress={() => setS(setPerTrip(s, n + 1))} />
+        </View>
       </View>
       <Kicker>Next tray</Kicker>
       <Text size={28} weight="bold" accessibilityRole="header">
@@ -636,7 +641,6 @@ const styles = StyleSheet.create({
   head: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   dot: { width: 10, height: 10, borderRadius: 5, backgroundColor: tokens.colorAccent },
-  ink: { color: tokens.colorInk },
   notice: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -646,13 +650,14 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorInset,
   },
   notSent: {
-    gap: tokens.spaceSm,
+    gap: tokens.spaceMd,
     padding: tokens.spaceLg,
-    borderRadius: tokens.radiusInset,
-    borderWidth: 2,
-    borderColor: tokens.colorAttention,
-    backgroundColor: tokens.colorAttentionWash,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorCard,
+    borderWidth: 1,
+    borderColor: tokens.colorControlBorder,
   },
+  start: { alignItems: 'flex-start' },
   undo: {
     minHeight: 72,
     flexDirection: 'row',

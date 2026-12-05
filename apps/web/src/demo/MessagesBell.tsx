@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 
 import type { NotificationCategory } from '@soirely/api-client';
@@ -40,6 +40,16 @@ interface Item {
   /** The event it belongs to, open for its More; null when it has none or the event has gone. */
   event: string | null;
   gone?: boolean;
+}
+
+/** The right pane's top row with the bell at its end, whatever the pane shows (sc-125908). */
+export function BellRow({ children }: { children?: ReactNode }) {
+  return (
+    <div className="mg-bell-row">
+      {children}
+      <MessagesBell />
+    </div>
+  );
 }
 
 /** The bell at a desk (sc-83081): each item with its category's mark, and every state the product has, in the B frame. */

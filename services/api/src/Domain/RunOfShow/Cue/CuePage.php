@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Cue;
 
+use App\Domain\RunOfShow\Cue\Texts\CueTexts;
 use App\Domain\RunOfShow\EventDay;
 use App\Domain\RunOfShow\ExpectedStarts;
 use App\Entity\EventLink;
@@ -23,12 +24,17 @@ final readonly class CuePage
 {
     public function __construct(
         private ScheduleItemRepository $scheduleItemRepository,
+        private CueTexts $cueTexts,
         private ClockInterface $clock,
     ) {
     }
 
-    /** @return array<string, mixed> */
-    public function of(EventLink $link): array
+    /**
+     * @param bool $preview a member's Preview as: the Text me card is drawn off, with no number (sc-14611)
+     *
+     * @return array<string, mixed>
+     */
+    public function of(EventLink $link, bool $preview = false): array
     {
         $now = $this->clock->now();
         $event = $link->getEvent();
@@ -78,6 +84,7 @@ final readonly class CuePage
             'left' => Iter\count($ahead),
             'on' => $cue($on),
             'later' => Vec\map(Vec\filter($ahead, static fn (ScheduleItem $item): bool => $item !== $on), $cue),
+            'texts' => $preview ? CueTexts::previewState() : $this->cueTexts->state($link),
         ];
     }
 }

@@ -4,7 +4,14 @@ import { type Translate } from './eventWords.ts';
 
 /** Where the work met the limit, which picks the safe line and the way back. */
 export type LimitMetAt =
-  'makeLive' | 'guestAdded' | 'seatInvite' | 'seatApprove' | 'seatRestore' | 'seatAccept' | 'copy';
+  | 'makeLive'
+  | 'guestAdded'
+  | 'guestImport'
+  | 'seatInvite'
+  | 'seatApprove'
+  | 'seatRestore'
+  | 'seatAccept'
+  | 'copy';
 
 /** The free ways past, before the plan's own and the way back. */
 export type LimitWay = 'removeGuest' | 'withdraw' | 'removeMember';
@@ -108,6 +115,7 @@ export function ownerAskPress(
 const BACK: Record<LimitMetAt, string> = {
   makeLive: 'limitReached.back.draft',
   guestAdded: 'limitReached.back.form',
+  guestImport: 'limitReached.back.import',
   seatInvite: 'limitReached.back.invitation',
   seatApprove: 'limitReached.back.notNow',
   seatRestore: 'limitReached.back.notNow',
@@ -118,6 +126,7 @@ const BACK: Record<LimitMetAt, string> = {
 const SAFE: Record<LimitMetAt, string> = {
   makeLive: 'limitReached.safe.draft',
   guestAdded: 'limitReached.safe.form',
+  guestImport: 'limitReached.safe.import',
   seatInvite: 'limitReached.safe.invitation',
   seatApprove: 'limitReached.safe.request',
   seatRestore: 'limitReached.safe.restore',
@@ -186,6 +195,17 @@ export function limitRefusalOf(
     const adding = problem.adding ?? 0;
     const onEvent = problem.onEvent ?? 0;
 
+    if (at === 'guestImport') {
+      return {
+        ...base,
+        title: t('limitReached.title.ceiling', { ceiling }),
+        line: t('limitReached.importOver', { count: adding, room: Math.max(0, ceiling - onEvent) }),
+        figure: t('limitReached.figure.ceilingImport', { count: onEvent, ceiling }),
+        ways: ['removeGuest'],
+        planLimit: false,
+      };
+    }
+
     if (at === 'copy') {
       return {
         ...base,
@@ -251,6 +271,19 @@ export function limitRefusalOf(
           ? null
           : t('limitReached.goLive', { event: first.name, date: end.date, time: end.time }),
       ways: [],
+      planLimit: true,
+    };
+  }
+
+  if (at === 'guestImport') {
+    const adding = problem.adding ?? 0;
+
+    return {
+      ...met,
+      title: t('limitReached.title.people', { count: allowed }),
+      line: t('limitReached.importOver', { count: adding, room: Math.max(0, allowed - used) }),
+      figure: t('limitReached.figure.import', { count: used, allowed, plan }),
+      ways: ['removeGuest'],
       planLimit: true,
     };
   }

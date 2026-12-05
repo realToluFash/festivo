@@ -281,7 +281,7 @@ describe('undo', () => {
 
 describe('no connection', () => {
   it('reads the AC’s line while connected', () => {
-    expect(stripLine(seed('route'))).toBe('Connected · up to date 20:24');
+    expect(stripLine(seed('route'))).toBe('Connected · up to date at 20:24');
   });
 
   it('keeps plates per trip, with the count in the strip', () => {

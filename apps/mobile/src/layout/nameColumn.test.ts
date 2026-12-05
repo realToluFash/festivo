@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { NAME_MIN, nameColumnMin } from './nameColumn.ts';
+import { NAME_MIN, nameColumnMin, namePieces } from './nameColumn.ts';
 
 describe('a Next row’s name column keeps each word whole beside its control (sc-125245)', () => {
   it('is never narrower than 128 dp, so a short name keeps its room', () => {
@@ -17,5 +17,22 @@ describe('a Next row’s name column keeps each word whole beside its control (s
 
   it('holds NAME_MIN until its row has been laid out', () => {
     expect(nameColumnMin(0, [252])).toBe(NAME_MIN);
+  });
+});
+
+describe('the words a name column keeps whole (sc-125245)', () => {
+  it('splits after a hyphen on iOS, which breaks the line there', () => {
+    expect(namePieces('Oluwaseun Adeyemi-Okonkwo', 'ios')).toEqual([
+      'Oluwaseun',
+      'Adeyemi-',
+      'Okonkwo',
+    ]);
+  });
+
+  it('keeps a hyphenated word whole on Android, which never breaks the line at its hyphen', () => {
+    expect(namePieces('Oluwaseun Adeyemi-Okonkwo', 'android')).toEqual([
+      'Oluwaseun',
+      'Adeyemi-Okonkwo',
+    ]);
   });
 });

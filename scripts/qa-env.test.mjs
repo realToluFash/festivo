@@ -96,6 +96,7 @@ import {
   keptOwner,
   madeAccount,
   domainPause,
+  serviceStatement,
   STEP_MS,
   totp,
   androidFlows,
@@ -2685,18 +2686,35 @@ describe('the app services started', () => {
     ]);
   });
 
-  it('restarts what a probe inside the pause left unhealthy before up, which gives up on it at once', () => {
+  it('waits out the unhealthy status a pause left before up, which gives up on it at once', () => {
     const ran = [];
+    let probes = 0;
     startServices(['api', 'web'], {
-      capture: (args) =>
-        args.includes('paused') ? 'api\nmercure\n' : 'api unhealthy\nmercure healthy\n',
+      capture: (args) => {
+        if (args.includes('paused')) return 'api\n';
+        probes += 1;
+        return probes < 3 ? 'api unhealthy\n' : 'api healthy\n';
+      },
       run: (args) => ran.push(args.join(' ')),
+      sleep: () => ran.push('sleep'),
     });
-    expect(ran).toEqual([
-      'unpause api mercure',
-      'restart api',
-      'up -d --wait --no-recreate api web',
-    ]);
+    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api web']);
+  });
+
+  it('still runs up, which names what stays unhealthy, once the time runs out', () => {
+    const ran = [];
+    let clock = 0;
+    startServices(['api'], {
+      capture: (args) => (args.includes('paused') ? 'api\n' : 'api unhealthy\n'),
+      run: (args) => ran.push(args.join(' ')),
+      sleep: (ms) => {
+        clock += ms + 500;
+        ran.push('sleep');
+      },
+      now: () => clock,
+      ms: 3000,
+    });
+    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api']);
   });
 
   it('goes straight to up when nothing is paused', () => {
@@ -2823,6 +2841,32 @@ describe('the batch helper', () => {
       expect(shots).toEqual(['/out/sc27096-ipad-side-refreshing.en-held-1.png']);
     } finally {
       server.close();
+    }
+  });
+
+  it('answers a service change that failed with a 500 and the statement error', async () => {
+    const event = '11111111-1111-4111-8111-111111111111';
+    const ran = [];
+    const failing = await helperFor('running', undefined, {
+      runSql: (statement) => (ran.push(statement), 'ERROR: relation does not exist'),
+    });
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${failing.server.address().port}/service?change=reset&event=${event}`,
+      );
+      expect(response.status).toBe(500);
+      expect((await response.json()).error).toContain('ERROR: relation does not exist');
+      expect(ran).toHaveLength(1);
+    } finally {
+      failing.server.close();
+    }
+    const working = await helperFor('running', undefined, { runSql: () => null });
+    try {
+      expect(await working.ask(`/service?change=reset&event=${event}`)).toEqual({
+        service: 'reset',
+      });
+    } finally {
+      working.server.close();
     }
   });
 
@@ -5266,5 +5310,23 @@ describe('withoutRunMark', () => {
     );
     expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
     expect(options.detached).toBe(true);
+  });
+});
+
+describe('serviceStatement', () => {
+  const event = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+
+  it('names each change by its event', () => {
+    expect(serviceStatement({ change: 'draft', event })).toContain(`WHERE id = '${event}'`);
+    expect(serviceStatement({ change: 'fire', event, course: other, table: other })).toContain(
+      `'table:${other}'`,
+    );
+  });
+
+  it('refuses a change it does not know, an event that is not an id and a fire without its ids', () => {
+    expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
+    expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
+    expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
   });
 });

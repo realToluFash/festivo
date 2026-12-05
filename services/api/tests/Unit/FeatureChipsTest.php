@@ -7,6 +7,7 @@ namespace App\Tests\Unit;
 use App\Domain\Seating\Print\FeatureChips;
 use App\Domain\Seating\Print\InstrumentSans;
 use App\Domain\Seating\Print\MarginLine;
+use App\Domain\Seating\Print\Model\Bands;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Chip;
 use App\Domain\Seating\Print\Model\FeatureMark;
@@ -464,6 +465,26 @@ final class FeatureChipsTest extends TestCase
                 }
             }
         }
+    }
+
+    #[Test]
+    public function onAKeyedSheetTheFirstMarginNameTakesItsFirstClearLineAndTheLaterOneLeftWithNoneGoesToTheBand(): void
+    {
+        $labels = Vec\map([[6, 108, 589, 122], [34, 132, 572, 146], [29, 156, 640, 170], [15, 180, 571, 194], [-34, 204, 695, 218]], static fn (array $b): Box => new Box((float) $b[0], (float) $b[1], (float) $b[2], (float) $b[3]));
+        $features = [
+            FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar 1'], FeatureShape::Rectangle, 430, 153, 40, 3, 0, 1.0),
+            FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar 2'], FeatureShape::Rectangle, 559, 153, 40, 3, 0, 1.0),
+        ];
+        $sheet = new Sheet(600.0, 400.0, 126.0, 836.0, 6.0);
+        $bands = new Bands(-80.0, 480.0, [], false);
+
+        [$first, $later] = new FeatureChips($features, $labels, [], $sheet, $bands, keyed: true)->place();
+        [$unkeyedFirst, $unkeyedLater] = new FeatureChips($features, $labels, [], $sheet, $bands)->place();
+
+        self::assertSame(['margin', 'band'], [$first->where, $later->where]);
+        self::assertTrue($later->fits);
+        self::assertSame(['margin', 'margin'], [$unkeyedFirst->where, $unkeyedLater->where], 'a sheet that is not keyed keeps sc-110753\'s search ahead');
+        self::assertNotEquals($first->leader, $unkeyedFirst->leader, 'the search ahead gives the first name another line');
     }
 
     #[Test]

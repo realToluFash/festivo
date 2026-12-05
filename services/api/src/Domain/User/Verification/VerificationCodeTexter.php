@@ -21,14 +21,20 @@ final readonly class VerificationCodeTexter
     }
 
     /** In the account's language, as the email is. */
-    public function send(TextableContact $phone, string $code): void
+    /**
+     * @param ?non-empty-string $statusCallback
+     *
+     * @return ?string Twilio's SID
+     */
+    public function send(TextableContact $phone, string $code, ?string $statusCallback = null): ?string
     {
-        $this->textMessageSender->send(
+        return $this->textMessageSender->send(
             Type\non_empty_string()->assert($phone->getNumber()),
             $this->translator->trans('verification.text', [
                 '{code}' => $code,
                 '{minutes}' => (string) VerificationChallenge::LIFETIME_MINUTES,
             ], 'emails', $this->accountLanguage->ofContact($phone)),
+            $statusCallback,
         );
     }
 }

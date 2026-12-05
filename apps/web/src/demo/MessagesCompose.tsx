@@ -10,6 +10,7 @@ import {
 
 import { currentLocale } from '../i18n/index.ts';
 import { newestInView } from './newestInView.ts';
+import { BellRow, MessagesBell } from './MessagesBell.tsx';
 import { offButton } from '../offButton.ts';
 import { Glyph } from '../components/Glyph.tsx';
 import {
@@ -121,6 +122,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   return (
     <div className="mg-in is-compose">
       <h2 className="desk-unseen">{MW.newMessage}</h2>
+      {(draft.step === 'preview' || draft.follows != null) && <BellRow />}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
           {draft.follows == null && (
@@ -166,6 +168,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
                     />
                   )}
                 </div>
+                <MessagesBell />
               </div>
               <ChosenChips
                 to={draft.to}

@@ -117,6 +117,8 @@ export interface GuestMessageDelivery {
   reason: NotSentReason | null;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). */
   held?: 'credits' | null;
+  /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */
+  waitsForMorning?: boolean;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
   at: string | null;
@@ -138,7 +140,8 @@ export type GuestMessageChannel = 'email' | 'sms' | 'whatsapp';
 export interface AutomaticSendRow {
   id: string;
   name: 'reminders';
-  channels: string[];
+  /** The channels it went by, email first (sc-112821). */
+  channels: GuestMessageChannel[];
   sentAt: string;
   reached: number;
   /** Everyone in its audience, the guests it could not reach included. */

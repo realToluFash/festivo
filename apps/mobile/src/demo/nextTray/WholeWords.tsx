@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { type LayoutChangeEvent, StyleSheet, View } from 'react-native';
+import { type LayoutChangeEvent, Platform, StyleSheet, View } from 'react-native';
 
 import { Text } from '../../components/Text.tsx';
 import { NAME_MIN, wordsOf } from './wordBreaks.ts';
@@ -44,7 +44,7 @@ export function WordProbe({
           style={{ paddingLeft: l.lead ?? 0 }}
           accessible={false}
         >
-          {wordsOf(l.words)}
+          {wordsOf(l.words, Platform.OS)}
         </Text>
       ))}
     </View>

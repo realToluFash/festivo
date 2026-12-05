@@ -386,7 +386,9 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
     expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
     expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
     expect(
-      escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack backBeneath={!open} />\n</Modal>'),
+      escapesAsBack(
+        '<Modal visible={open}>\n  <EscapeAsBack backBeneath leaving={!open} />\n</Modal>',
+      ),
     ).toBe(1);
   });
 });
@@ -2317,5 +2319,14 @@ describe('the Next tab draws each name through useNameColumn (sc-125245)', () =>
     expect(guest).toMatch(/const column = useNameColumn\(/u);
     expect(guest).toContain('onLayout={column.onRow}');
     expect(guest).toContain('style={[styles.name, { minWidth: column.minWidth }]}');
+  });
+});
+
+describe('useNameColumn measures each name through namePieces (sc-125245)', () => {
+  const hook = readFileSync(join(__dirname, 'components', 'NameColumn.tsx'), 'utf8');
+
+  it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
+    expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
+    expect(hook).not.toMatch(/piecesIn\(/u);
   });
 });
