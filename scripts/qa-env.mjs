@@ -3773,7 +3773,7 @@ async function code(args) {
   console.log(value);
 }
 
-// The local WhatsApp mock answers every send with one message id and Meta's webhook is not running
+// The local WhatsApp mock answers each send with a message id of its own and Meta's webhook is not running
 // here, so a code falls back to SMS after 30 s. This is Meta's "delivered" report, signed as Meta
 // signs it, so a tester can keep a code on WhatsApp the way production does (sc-99215).
 export function deliveredReport(messageId, status = 'delivered') {
@@ -3788,8 +3788,18 @@ export function deliveredReport(messageId, status = 'delivered') {
   });
 }
 
+export const NEWEST_WHATSAPP_MESSAGE_SQL = `SELECT whats_app_message_id FROM verification_challenges
+  WHERE whats_app_message_id IS NOT NULL ORDER BY created_at DESC LIMIT 1`;
+
+function newestWhatsAppMessageId(root) {
+  const id = stackSql(root, NEWEST_WHATSAPP_MESSAGE_SQL);
+  if (!id) throw new Error('no code has gone by WhatsApp on this stack: send one, or pass ID=…');
+  return id;
+}
+
 async function whatsappDelivered(args) {
-  const { ID: id = 'wamid.development', STATUS: status = 'delivered' } = parseVars(args);
+  const { ID: given, STATUS: status = 'delivered' } = parseVars(args);
+  const id = given ?? newestWhatsAppMessageId(qaWorktree());
   const secret = process.env.WHATSAPP_APP_SECRET ?? 'development-app-secret';
   const body = deliveredReport(id, status);
   const response = await fetch(`${CONFIG.urls.api}/api/webhooks/whatsapp`, {

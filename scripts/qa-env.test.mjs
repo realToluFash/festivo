@@ -5389,10 +5389,17 @@ describe('serviceStatement', () => {
 });
 
 describe('deliveredReport', () => {
-  it('names the message and the status as Meta sends them (sc-99215)', () => {
-    const { entry } = JSON.parse(deliveredReport('wamid.development'));
-    expect(entry[0].changes[0].value.statuses).toEqual([
-      { id: 'wamid.development', status: 'delivered' },
-    ]);
+  it('is the shape the webhook controller reads: object, entry, changes, statuses (sc-99215)', () => {
+    expect(JSON.parse(deliveredReport('wamid.x.1'))).toEqual({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          id: 'development',
+          changes: [
+            { field: 'messages', value: { statuses: [{ id: 'wamid.x.1', status: 'delivered' }] } },
+          ],
+        },
+      ],
+    });
   });
 });

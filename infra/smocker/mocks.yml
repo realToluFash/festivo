@@ -69,7 +69,7 @@
       }
 
 # Stands in for Meta's WhatsApp Cloud API (sc-750): accepts the code template and answers with a
-# message id as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
+# message id of its own as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
 # so a code here falls back to SMS after 30 seconds unless the screen is closed first, or
 # `qa-env whatsapp-delivered` sends the report (sc-99215).
 - request:
@@ -77,16 +77,18 @@
     path:
       matcher: ShouldMatch
       value: '/whatsapp/v21\.0/.*/messages'
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      {
-        "messaging_product": "whatsapp",
-        "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
-        "messages": [{ "id": "wamid.development", "message_status": "accepted" }]
-      }
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "messaging_product": "whatsapp",
+          "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
+          "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
+        }
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
 # +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
