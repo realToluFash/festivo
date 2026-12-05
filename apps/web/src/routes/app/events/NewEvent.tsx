@@ -42,6 +42,7 @@ import {
 } from '../../../components/EventFormParts.tsx';
 import { Broken, DateTime, EditText } from '../../../components/EventPageParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { ZoneField } from '../../../components/ZonePicker.tsx';
 import { CoverPhotoFields } from '../../../components/CoverEdit.tsx';
 import { Ask, RedAction, TitleRow } from '../../../components/SettingsParts.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
@@ -49,7 +50,7 @@ import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { meshFor } from '../../../mesh.ts';
 import { focusWhereSent, offField } from '../../../offField.ts';
 import { can, useSession } from '../../../session.ts';
-import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import { discardCoverUpload, refusalOf } from './coverPhoto.ts';
 import { HostFields, VenueFields } from './EventFormFields.tsx';
@@ -140,10 +141,6 @@ function EventForm({ organisation }: { organisation: Membership }) {
   const createdAt = useRef(0);
   const copying = useCoverSending<Copy>();
   const currencies = useMemo(() => currencyChoices('', currency, locale, t), [currency, locale, t]);
-  const zones = useMemo(
-    () => timeZoneChoices([organisation.timezone, timeZone]),
-    [organisation.timezone, timeZone],
-  );
   const types = useMemo(() => typeChoices(draft.type, t), [draft.type, t]);
   const busy = status === 'creating' || status === 'created';
   const typed = JSON.stringify({
@@ -646,11 +643,11 @@ function EventForm({ organisation }: { organisation: Membership }) {
 
       <FormBlock title={t('eventForm.zoneHeading')}>
         <div className="ev-new-pair">
-          <Select
+          <ZoneField
             id="event-time-zone"
             label={t('eventForm.timeZone')}
+            held={organisation.timezone}
             value={timeZone}
-            choices={zones.map((one) => [one.value, one.label] as const)}
             error={errors.timeZone}
             help={t('eventPage.timesIn', { timeZone })}
             off={busy}

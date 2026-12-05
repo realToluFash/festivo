@@ -35,6 +35,7 @@ import {
   shownPhase,
   shownProblems,
   undecide,
+  undecideRefused,
   withRefusals,
 } from '@soirely/domain';
 import {
@@ -308,7 +309,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       }
       setCreated({
         ids: done.created,
-        updated: done.updated,
+        updated: plan.updated,
         skipped: plan.skipped,
         dropped: plan.dropped,
         kept: keptRows.length,
@@ -326,6 +327,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
           ? refusedRows(error.problem.violations ?? [])
           : new Map<number, Set<string>>();
       if (rows.size > 0) {
+        if (analysis != null) setDecisions((was) => undecideRefused(analysis, was, rows));
         setRefused(rows);
         setAttempt((was) => was + 1);
         setSaid(t('guestImport.reopened', { count: rows.size, rows: [...rows.keys()].join(', ') }));
@@ -1217,8 +1219,8 @@ function CreateStep({
         plan.open === 0
           ? t('guestImport.summary.openLineDone')
           : plan.created === 0
-            ? t('guestImport.summary.openLineNone')
-            : t('guestImport.summary.openLine'),
+            ? t('guestImport.summary.openLineNone', { count: plan.open })
+            : t('guestImport.summary.openLine', { count: plan.open }),
       rows: shownProblems(problems, decisions, 'open'),
       filter: 'open' as const,
     },

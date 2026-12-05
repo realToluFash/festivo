@@ -37,7 +37,6 @@ import {
   skippedLine,
   startMoved,
   venueDraftOf,
-  withCurrent,
   visibleLength,
 } from '@soirely/domain';
 import { launchImageLibraryAsync } from 'expo-image-picker';
@@ -108,6 +107,7 @@ import { MomentBox, type Picking, pick } from './MomentPick.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type AskProps, TextAction } from './Summary.tsx';
+import { useZoneTitle } from '../zoneCities.ts';
 import { Text } from './Text.tsx';
 
 export interface PartEditProps {
@@ -355,10 +355,7 @@ function DatesEdit(props: PartEditProps) {
       ? replyBySaved(saved.replyBy, saved.timeZone, locale, now, t)
       : undefined,
   );
-  const zones = useMemo(
-    () => withCurrent(Intl.supportedValuesOf('timeZone'), event.timeZone),
-    [event.timeZone],
-  );
+  const zoneTitle = useZoneTitle(zone);
   const typed = { ...typedOf(event), draft, timeZone: zone };
   const live = only(eventFormErrors(typed, t), ['startsAt', 'endsAt', 'timeZone']);
   const errors = { ...refused, ...live };
@@ -470,6 +467,7 @@ function DatesEdit(props: PartEditProps) {
       <DatesView
         from={from}
         to={to}
+        held={event.timeZone}
         zone={zone}
         locale={locale}
         startError={errors.startsAt ?? errors.timeZone ?? null}
@@ -483,7 +481,7 @@ function DatesEdit(props: PartEditProps) {
         endError={errors.endsAt ?? null}
         moved={moved}
         endLine={skippedLine(draft.endDate, draft.endTime, zone, locale, t)}
-        zones={zones}
+        zoneTitle={zoneTitle}
         zonesOpen={zonesOpen}
         onZonesOpen={setZonesOpen}
         onZone={(next) => {

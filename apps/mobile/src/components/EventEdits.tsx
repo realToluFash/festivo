@@ -49,6 +49,7 @@ import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { ZoneChoices } from './ZoneLists.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { hostTarget } from './hostTarget.ts';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -434,6 +435,7 @@ export interface Wall {
 export function DatesView({
   from,
   to,
+  held,
   zone,
   locale,
   startError = null,
@@ -441,7 +443,7 @@ export function DatesView({
   endError = null,
   moved = null,
   endLine = null,
-  zones,
+  zoneTitle,
   zonesOpen,
   onZonesOpen,
   onZone,
@@ -452,6 +454,8 @@ export function DatesView({
 }: {
   from: Wall;
   to: Wall;
+  /** The zone the event holds, kept in the list after another is chosen. */
+  held: string;
   zone: string;
   locale: string;
   startError?: string | null;
@@ -461,7 +465,8 @@ export function DatesView({
   moved?: string | null;
   /** Under Ends instead of its hint: a time the clocks skip. */
   endLine?: string | null;
-  zones: readonly string[];
+  /** The closed field's words, as the list's row names the zone; the zone itself until given. */
+  zoneTitle?: string | undefined;
   zonesOpen: boolean;
   onZonesOpen: (open: boolean) => void;
   onZone: (zone: string) => void;
@@ -507,7 +512,7 @@ export function DatesView({
       <Labelled label={t('eventForm.timeZone')}>
         <SelectBox
           label={t('eventForm.timeZone')}
-          value={zone}
+          value={zoneTitle ?? zone}
           expanded={zonesOpen}
           onPress={() => onZonesOpen(!zonesOpen)}
           testID="event.edit.dates.zone"
@@ -515,9 +520,9 @@ export function DatesView({
         <Hint words={t('eventForm.timesIn', { zone })} />
       </Labelled>
       {zonesOpen && (
-        <Choices
-          items={zones.map((one) => ({ key: one, title: one }))}
-          on={zone}
+        <ZoneChoices
+          held={held}
+          value={zone}
           onPick={(one) => {
             onZone(one);
             onZonesOpen(false);

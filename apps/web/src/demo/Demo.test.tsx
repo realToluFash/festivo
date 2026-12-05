@@ -670,6 +670,11 @@ describe('the demo creates an account (sc-29061)', () => {
     }
 
     expect(screen.getByText('Too many wrong tries')).toBeDefined();
+    expect(screen.getByText(/^Send a new code in 0:\d\d$/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
+
+    for (let second = 0; second <= 60; second++) await wait();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDefined();
   });
 
   it('counts the resend down to a link, and a new code clears the wrong one', async () => {

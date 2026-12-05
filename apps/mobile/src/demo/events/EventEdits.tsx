@@ -358,12 +358,12 @@ function DatesEdit(edit: EditProps) {
       <DatesView
         from={from}
         to={to}
+        held={zone}
         zone={heldZoneName(zone, ZONE_LISTS.en)}
         locale={locale}
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
         moved={moved}
-        zones={[]}
         zonesOpen={false}
         onZonesOpen={() => setZonesOpen((open) => !open)}
         onZone={setZone}

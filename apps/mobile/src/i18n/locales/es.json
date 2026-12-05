@@ -5518,6 +5518,7 @@
     "rowName": "Fila {{label}}",
     "searchByName": "Buscar por nombre",
     "seatBlock": "Asiento",
+    "seatGuest": "Sentar",
     "seatHere": "Sentar aquí",
     "seatJust": "Sentar solo a {{name}}",
     "seatN": "Asiento {{n, number}}",
