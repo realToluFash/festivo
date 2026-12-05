@@ -110,7 +110,9 @@ async function mail(address) {
 
   if (newest == null) return { what: 'nothing was emailed', email: address, inbox: MAILPIT };
 
-  const full = await fetch(`${MAILPIT}/api/v1/message/${newest.ID}`, { headers: MAILPIT_AUTH }).then((r) => r.json());
+  const full = await fetch(`${MAILPIT}/api/v1/message/${newest.ID}`, {
+    headers: MAILPIT_AUTH,
+  }).then((r) => r.json());
 
   return {
     what: 'emailed',
