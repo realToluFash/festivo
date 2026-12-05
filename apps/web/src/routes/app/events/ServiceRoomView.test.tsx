@@ -606,6 +606,30 @@ describe('Service room, each request action from the panel', () => {
     },
   );
 
+  it('says why Done is gone when the read already has the plate blocked (sc-4026)', () => {
+    floor.read = withRequest({
+      kind: 'plate',
+      seat: '1',
+      words: 'Jollof instead',
+      canDone: false,
+      plate: {
+        course: { id: 'main', name: 'Mains' },
+        now: { name: 'Goat curry', variant: null },
+        next: { name: 'Jollof rice', variant: null },
+        flags: NO_FLAGS,
+        blocked: 'stage',
+      },
+    } as Partial<GuestRequestRead>);
+    openTable2();
+
+    const requests = screen.getByRole('heading', { name: 'Requests · 1' }).parentElement!;
+    expect(
+      within(requests).getByText(/^Not changed\. Seat 1’s Mains became Dishing before Done/u),
+    ).toBeTruthy();
+    expect(within(requests).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(within(requests).getByRole('button', { name: 'Decline' })).toBeTruthy();
+  });
+
   it('marks a tray its waiter paused as Paused (sc-4026)', () => {
     const read = floorRead();
     read.courses[0]!.tables[1]!.guests[0]!.order!.trayId = 'tray-1';
