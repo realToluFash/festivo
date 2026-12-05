@@ -3,6 +3,7 @@ import { makeLiveHostError } from '@soirely/domain';
 import type { AskConfirm } from '../../components/AskLayer.tsx';
 import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
+import { W as MW } from '../messages/MessagesWords.ts';
 import { LIVE, W, liveCounted, sayLive, t } from './EventsWords.ts';
 import type { SampleEvent } from './EventsSample.ts';
 
@@ -619,7 +620,7 @@ export const SENDING_MS = 900;
 
 function stoppedReason(why: 'nobody' | 'forbidden' | 'notAvailable', guests: number): string {
   if (why === 'forbidden') return LIVE.forbidden;
-  if (why === 'notAvailable') return LIVE.notAvailable;
+  if (why === 'notAvailable') return MW.sendRefusedDeleted;
 
   return liveCounted('nobody', guests);
 }
