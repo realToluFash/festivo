@@ -2953,11 +2953,14 @@ function talkback(args) {
     console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
     return;
   }
-  const size = /(\d+)x(\d+)/.exec(adbOut(tools, ['shell', 'wm', 'size']) ?? '');
+  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
+  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
   const steps = talkbackSteps(command, {
     x: rest[0] === undefined ? undefined : Number(rest[0]),
     y: rest[1] === undefined ? undefined : Number(rest[1]),
-    ...(size ? { width: Number(size[1]), height: Number(size[2]) } : {}),
+    ...(size
+      ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
+      : {}),
   });
   adbOut(tools, ['logcat', '-c']);
   for (const step of steps) {
