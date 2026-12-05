@@ -295,6 +295,20 @@ describe('suggestions arriving under the focused field (sc-123666)', () => {
     expect(picksHeld()).toBe(false);
   });
 
+  it('ends the glide when a finger lands, though the glide never says it ended, and the next set comes into view', () => {
+    sight.touched(true);
+    sight.dragged(true);
+    sight.dragged(false);
+    sight.touched(false);
+    sight.glided(true);
+    sight.touched(true);
+    sight.touched(false);
+
+    fieldListed(box, first, false);
+
+    expect(listedIn).toHaveBeenCalledOnce();
+  });
+
   it('counts as a glide only what follows a swipe, not a scroll the screen made', () => {
     sight.glided(true);
     fieldListed(box, first, true);

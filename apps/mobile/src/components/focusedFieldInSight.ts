@@ -146,6 +146,7 @@ export function useFocusedFieldInSight(
   const fingerOn = useCallback((down: boolean) => {
     if (!down) return;
     ownScroll.current = false;
+    gliding.current = false;
     resting.current = null;
   }, []);
   const touched = useCallback(
