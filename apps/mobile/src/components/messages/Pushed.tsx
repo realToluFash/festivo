@@ -5,7 +5,13 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 
 /** A page pushed over the list, which stays where it was left under it: the platform's push, or a cross-fade with Reduce Motion. */
-export function Pushed({ children }: { children: ReactNode }) {
+export function Pushed({
+  children,
+  drag,
+}: {
+  children: ReactNode;
+  drag?: Animated.Value | undefined;
+}) {
   const reduced = useReducedMotion();
   const { width } = useWindowDimensions();
   const [shift] = useState(() => new Animated.Value(reduced ? 0 : width));
@@ -26,7 +32,15 @@ export function Pushed({ children }: { children: ReactNode }) {
   }, [reduced, shift, shown]);
 
   return (
-    <Animated.View style={[styles.pushed, { opacity: shown, transform: [{ translateX: shift }] }]}>
+    <Animated.View
+      style={[
+        styles.pushed,
+        {
+          opacity: shown,
+          transform: [{ translateX: drag == null ? shift : Animated.add(shift, drag) }],
+        },
+      ]}
+    >
       {children}
     </Animated.View>
   );
@@ -39,6 +53,6 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     left: 0,
-    backgroundColor: tokens.colorPage,
+    backgroundColor: tokens.colorCard,
   },
 });

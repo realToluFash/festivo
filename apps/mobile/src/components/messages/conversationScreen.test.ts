@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
+const pushed = readFileSync(join('src', 'components', 'messages', 'Pushed.tsx'), 'utf8');
 const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
 const opened = messages.slice(
   messages.indexOf("else if (open != null && open.kind !== 'new') {"),
@@ -45,7 +46,9 @@ describe('An opened message on its own screen (sc-125896)', () => {
   });
 
   it('is pushed over the list, which stays mounted and silent under it', () => {
-    expect(messages).toContain('{conversationOpen && <Pushed key={openId}>{page}</Pushed>}');
+    expect(messages).toMatch(
+      /\{conversationOpen && \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
+    );
     expect(messages).toContain('{page != null && !conversationOpen ? (');
     expect(messages).toContain(
       "importantForAccessibility={conversationOpen ? 'no-hide-descendants' : 'auto'}",
@@ -57,5 +60,17 @@ describe('An opened message on its own screen (sc-125896)', () => {
     expect(pane).toMatch(
       /<View style=\{styles\.paneHead\}>\s*<GroupLead eventId=\{event\.id\} side=\{44\} \/>/,
     );
+  });
+
+  it('takes the left-edge swipe from the stack while a page is pushed, and the page follows it back', () => {
+    expect(messages).toContain(
+      'const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());',
+    );
+    expect(pushed).toContain('Animated.add(shift, drag)');
+  });
+
+  it('lays the pushed page on the card ground, as the demo does', () => {
+    expect(pushed).toContain('backgroundColor: tokens.colorCard,');
+    expect(pushed).not.toContain('colorPage');
   });
 });

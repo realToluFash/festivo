@@ -122,6 +122,7 @@ import { Toast } from '../Toast.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
+import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
 import {
   type Counts,
@@ -484,6 +485,7 @@ export function EventMessages({
   useEffect(() => () => onBack(null), [onBack]);
 
   useSystemBack(pushes && open != null, () => back?.());
+  const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());
 
   const arrived = backKey === '' ? '' : `${backKey}.${String(detail?.id === openId)}`;
 
@@ -1731,7 +1733,11 @@ export function EventMessages({
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {conversationOpen && <Pushed key={openId}>{page}</Pushed>}
+        {conversationOpen && (
+          <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+            {page}
+          </Pushed>
+        )}
         {told != null && (
           <View
             style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
