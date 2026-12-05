@@ -331,7 +331,12 @@ function Floor({ eventId }: { eventId: string }) {
             <Strip freshness={floor.freshness} />
           </div>
           <p className="flr-moved" role="status">
-            {yours?.moved}
+            {yours?.moved != null && (
+              <>
+                <Glyph name="user" className="flr-moved-glyph" />
+                <span>{yours.moved}</span>
+              </>
+            )}
           </p>
           <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
           {!wide && undoLine}
@@ -502,7 +507,13 @@ function Group({
 }) {
   const { t } = useTranslation();
 
-  if (group.kind === 'noSection') return <p className="flr-none">{noSectionLine(t, group.lead)}</p>;
+  if (group.kind === 'noSection')
+    return (
+      <p className="flr-none">
+        <Glyph name="user" className="flr-quiet" />
+        <span>{noSectionLine(t, group.lead)}</span>
+      </p>
+    );
 
   return (
     <section className="flr-part">
@@ -660,7 +671,12 @@ function TableView({
           <h3>{t('service.floor.flaggedGuests')}</h3>
           {flagged.map((guest) => (
             <div key={guest.id} className="flr-flagged">
-              <p className="flr-strong">{seatName(t, guest)}</p>
+              <p className="flr-wrap">
+                <span className="flr-strong">{seatName(t, guest)}</span>
+                {guest.name != null && (
+                  <span className="flr-quiet">{t('service.floor.seat', { seat: guest.seat })}</span>
+                )}
+              </p>
               <FlagWords guest={guest} />
               {guest.order != null && <p>{itemsOf(t, guest.order)}</p>}
               <WordLine {...stageOf(t, guest)} />
@@ -868,7 +884,7 @@ function SendBackSheet({
         <p className="flr-quiet">
           {t('service.floor.sendBackWho', { guest: sending.guest, table: sending.table })}
         </p>
-        <div role="radiogroup" aria-labelledby="flr-sheet-title">
+        <div role="radiogroup" aria-labelledby="flr-sheet-title" className="flr-reasons">
           {SENT_BACK_REASONS.map((one) => (
             <label key={one} className="flr-reason">
               <input
