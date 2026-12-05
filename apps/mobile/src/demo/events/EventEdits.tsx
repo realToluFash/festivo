@@ -363,7 +363,6 @@ function DatesEdit(edit: EditProps) {
         startLine={replyByLine}
         endError={wrong ? W.endBeforeStart : null}
         moved={moved}
-        zones={[]}
         zonesOpen={false}
         onZonesOpen={() => setZonesOpen((open) => !open)}
         onZone={setZone}
