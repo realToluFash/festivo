@@ -73,7 +73,10 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
   it('links every state from the demo home, in a Messages group', SLOW, async () => {
     open('/demo');
-    const group = (await screen.findByRole('heading', { level: 4, name: 'Messages' }, WAIT))
+    fireEvent.click(
+      await screen.findByRole('button', { name: '36 · Messaging · Messages on an event' }, WAIT),
+    );
+    const group = screen.getByRole('heading', { level: 4, name: 'Messages' })
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 

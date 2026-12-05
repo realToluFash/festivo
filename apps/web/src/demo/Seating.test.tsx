@@ -161,9 +161,9 @@ describe('nothing leaves the demo', () => {
 describe('the plan and the room (sc-3998, sc-4007)', () => {
   it('links every state from the demo’s home, under page 31', SLOW, async () => {
     open('/demo');
-    const page = (
-      await screen.findByRole('heading', { level: 2, name: /^31 · Venue and seating/u }, WAIT)
-    ).parentElement as HTMLElement;
+    const toggle = await screen.findByRole('button', { name: /^31 · Venue and seating/u }, WAIT);
+    fireEvent.click(toggle);
+    const page = toggle.closest('section') as HTMLElement;
     const links = within(page).getAllByRole('link');
 
     expect(links).toHaveLength(SEATING_STATES.length);
