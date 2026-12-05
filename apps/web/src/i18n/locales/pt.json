@@ -8093,6 +8093,7 @@
       "header": "{{covers}} · {{section}}",
       "flaggedGuests": "Convidados com alerta",
       "trays": "Tabuleiros",
+      "trayPaused": "Paused",
       "tray": "{{waiter}} · {{plates}} · {{stage}}",
       "seats": "Lugares",
       "seat": "Lugar {{seat}}",

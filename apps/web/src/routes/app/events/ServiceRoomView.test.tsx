@@ -606,6 +606,27 @@ describe('Service room, each request action from the panel', () => {
     },
   );
 
+  it('marks a tray its waiter paused as Paused (sc-4026)', () => {
+    const read = floorRead();
+    read.courses[0]!.tables[1]!.guests[0]!.order!.trayId = 'tray-1';
+    read.courses[0]!.trays = [
+      {
+        id: 'tray-1',
+        courseId: 'main',
+        table: 'Table 2',
+        waiter: { id: 'staff', name: 'Ifeoma Owner' },
+        plates: ['plate-g-Table 2'],
+        done: false,
+        paused: { at: '2026-11-27T19:20:00Z', by: { id: 'staff', name: 'Ifeoma Owner' } },
+      },
+    ];
+    floor.read = read;
+    openTable2();
+
+    const trays = screen.getByRole('heading', { name: 'Trays' }).parentElement!;
+    expect(within(trays).getByText('Paused')).toBeTruthy();
+  });
+
   it('moves a request somebody closed first to Closed at this table, and keeps why over a close and reopen', async () => {
     floor.finishRequest.mockImplementation(async () => {
       floor.read = withRequest({

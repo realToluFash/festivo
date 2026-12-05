@@ -912,6 +912,12 @@ function Panel({
                     stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
                   })}
                 </span>
+                {tray.paused && (
+                  <span className="rk-chip rk-paused">
+                    <Glyph name="pause" size={12} />
+                    {t('service.floor.trayPaused')}
+                  </span>
+                )}
               </li>
             ))}
           </ul>

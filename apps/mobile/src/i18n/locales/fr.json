@@ -4133,6 +4133,7 @@
       "header": "{{covers}} · {{section}}",
       "flaggedGuests": "Invités signalés",
       "trays": "Plateaux",
+      "trayPaused": "Paused",
       "tray": "{{waiter}} · {{plates}} · {{stage}}",
       "seats": "Places",
       "seat": "Place {{seat}}",

@@ -10,6 +10,7 @@ import {
   type RoomView,
   type ServicePhase,
   type ServicePlateRead,
+  PHASE_LOOK,
   ariaSort,
   hasOpenRequest,
   listFormat,
@@ -62,6 +63,7 @@ import {
 } from './FloorScreen.tsx';
 import { Glyph, type GlyphName } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { StatusChip } from './StatusChip.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
 import { blockName } from '../kit/blockName.ts';
@@ -893,13 +895,22 @@ function Panel({
       {table.trays.length > 0 && (
         <Part title={t('service.floor.trays')}>
           {table.trays.map((tray) => (
-            <Text key={tray.id} size={14}>
-              {t('service.floor.tray', {
-                waiter: tray.waiter,
-                plates: t('service.floor.plates', { count: tray.plates }),
-                stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
-              })}
-            </Text>
+            <View key={tray.id} style={styles.wrap}>
+              <Text size={14}>
+                {t('service.floor.tray', {
+                  waiter: tray.waiter,
+                  plates: t('service.floor.plates', { count: tray.plates }),
+                  stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
+                })}
+              </Text>
+              {tray.paused && (
+                <StatusChip
+                  look={PHASE_LOOK.paused}
+                  word={t('service.floor.trayPaused')}
+                  testID={`room.tray.${tray.id}.paused`}
+                />
+              )}
+            </View>
           ))}
         </Part>
       )}

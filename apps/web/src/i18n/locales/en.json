@@ -7681,6 +7681,7 @@
       "header": "{{covers}} · {{section}}",
       "flaggedGuests": "Flagged guests",
       "trays": "Trays",
+      "trayPaused": "Paused",
       "tray": "{{waiter}} · {{plates}} · {{stage}}",
       "seats": "Seats",
       "seat": "Seat {{seat}}",
