@@ -66,6 +66,10 @@ appId: host.exp.Exponent
     visible: 'zz-settle-never-shown'
     timeout: 9000
     optional: true
-- extendedWaitUntil: { visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled|body|goesUnder)' }, timeout: 15000 }
+- extendedWaitUntil:
+    {
+      visible: { id: 'messages\.(sched\..*|nobody|closed|saveScheduled)' },
+      timeout: 15000,
+    }
 - waitForAnimationToEnd: { timeout: 4000 }
 - takeScreenshot: cancelled-${LAYOUT}-demo
