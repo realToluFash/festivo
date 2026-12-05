@@ -6,7 +6,6 @@ import Svg, { Circle, G, Rect, Text as SvgText } from 'react-native-svg';
 
 import { tokens } from '../../theme/tokens.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
-import { CHAIR_EDGE, CHAIR_OFF, CHAIR_TAKEN } from './SeatingMarks.tsx';
 
 const PAD = 6;
 const FIRST_WIDTH = 346;
@@ -33,7 +32,7 @@ function Place({
   const rotation = item.kind === 'seat' ? 0 : item.one.rotation;
   const unusable = item.kind === 'seat' ? (item.one.unusable ? [1] : []) : item.one.unusableSeats;
   const fill = lit ? tokens.colorAccentTint : tokens.colorInset;
-  const stroke = lit ? tokens.colorAccent : CHAIR_EDGE;
+  const stroke = lit ? tokens.colorAccent : tokens.seatEdge;
   const edge = lit ? 2.5 : 1;
 
   return (
@@ -70,12 +69,12 @@ function Place({
               r={Math.max(1.5, 18 * scale)}
               fill={
                 state === 'taken' || state === 'held'
-                  ? CHAIR_TAKEN
+                  ? tokens.seatTaken
                   : state === 'unusable'
-                    ? CHAIR_OFF
+                    ? tokens.seatUnusable
                     : tokens.colorCard
               }
-              stroke={lit && item.kind !== 'table' ? tokens.colorAccent : CHAIR_EDGE}
+              stroke={lit && item.kind !== 'table' ? tokens.colorAccent : tokens.seatEdge}
               strokeWidth={1}
             />
           );

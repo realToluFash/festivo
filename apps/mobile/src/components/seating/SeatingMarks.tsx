@@ -8,11 +8,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
 
-export const CHAIR_TAKEN = '#34343F';
-export const CHAIR_EDGE = '#8B8B9A';
-export const CHAIR_OFF = '#D3D3DB';
-export const CHAIR_OFF_EDGE = '#6E6E7E';
-
 /** A chair's state as a shape, beside its words. */
 export const CHAIR_SIDE = tokens.sizePill;
 export const TILE_SIDE = tokens.space6xl;
@@ -29,7 +24,7 @@ export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; sid
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {state === 'taken' && <Circle cx={c} cy={c} r={r} fill={CHAIR_TAKEN} />}
+      {state === 'taken' && <Circle cx={c} cy={c} r={r} fill={tokens.seatTaken} />}
       {state === 'held' && (
         <>
           <Circle
@@ -37,18 +32,32 @@ export function ChairMark({ state, side = CHAIR_SIDE }: { state: ChairState; sid
             cy={c}
             r={r}
             fill={tokens.colorCard}
-            stroke={CHAIR_TAKEN}
+            stroke={tokens.seatTaken}
             strokeWidth={2}
           />
-          <Path d={`M${c} ${c - r}A${r} ${r} 0 0 0 ${c} ${c + r}Z`} fill={CHAIR_TAKEN} />
+          <Path d={`M${c} ${c - r}A${r} ${r} 0 0 0 ${c} ${c + r}Z`} fill={tokens.seatTaken} />
         </>
       )}
       {state === 'empty' && (
-        <Circle cx={c} cy={c} r={r} fill={tokens.colorCard} stroke={CHAIR_EDGE} strokeWidth={2} />
+        <Circle
+          cx={c}
+          cy={c}
+          r={r}
+          fill={tokens.colorCard}
+          stroke={tokens.seatEdge}
+          strokeWidth={2}
+        />
       )}
       {state === 'unusable' && (
         <>
-          <Circle cx={c} cy={c} r={r} fill={CHAIR_OFF} stroke={CHAIR_OFF_EDGE} strokeWidth={2} />
+          <Circle
+            cx={c}
+            cy={c}
+            r={r}
+            fill={tokens.seatUnusable}
+            stroke={tokens.seatUnusableEdge}
+            strokeWidth={2}
+          />
           <Path
             d={`M${c - k} ${c - k}L${c + k} ${c + k}M${c + k} ${c - k}L${c - k} ${c + k}`}
             stroke={tokens.colorInkSecondary}
@@ -113,10 +122,14 @@ const SHAPES: Record<TableShape | 'row' | 'seat', ReactNode> = {
   seat: <Circle cx={12} cy={12} r={4} />,
 };
 
-const SECTION_INK: Partial<Record<SectionColour, string>> = {
+const SECTION_INK: Record<SectionColour, string> = {
   blue: tokens.optionBlue,
   purple: tokens.optionPurple,
+  plum: tokens.sectionPlum,
+  wine: tokens.sectionWine,
   rose: tokens.optionRose,
+  brown: tokens.sectionBrown,
+  olive: tokens.sectionOlive,
   teal: tokens.optionTeal,
 };
 
@@ -132,7 +145,7 @@ export function ShapeTile({ plan, item }: { plan: SeatingPlan; item: FloorItem }
         height={24}
         viewBox="0 0 24 24"
         fill="none"
-        stroke={(colour == null ? null : SECTION_INK[colour]) ?? tokens.colorInkSecondary}
+        stroke={colour == null ? tokens.colorInkSecondary : SECTION_INK[colour]}
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
