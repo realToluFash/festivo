@@ -2460,6 +2460,11 @@
   height: 842px;
 }
 
+.sp-sheet.is-612x792 {
+  width: 612px;
+  height: 792px;
+}
+
 .sp-head {
   position: absolute;
   top: 30px;
@@ -2894,6 +2899,53 @@
 
 .sp-seat-name {
   width: 90px;
+}
+
+/* sc-5031: Who sits where, a line per person; a long name wraps in its own column. */
+.sp-who-body {
+  position: absolute;
+  top: 104px;
+  right: 36px;
+  left: 36px;
+}
+
+.sp-who {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: 500 12px/1.5 var(--fontFamily);
+}
+
+.sp-who-cell {
+  padding: 1px 8px 1px 0;
+  border-bottom: 0.5px solid var(--inkGrey);
+  font-weight: 500;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.sp-who-cell.is-head {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ink);
+  font-weight: 700;
+}
+
+.sp-who-cell.is-name {
+  width: 52%;
+}
+
+.sp-who-cell.is-section {
+  width: 22%;
+  padding-right: 0;
+}
+
+.sp-who-cell.is-section:not(.is-head) {
+  color: var(--inkSoft);
+}
+
+.sp-count {
+  font-weight: 700;
 }
 
 .sp-nobody {

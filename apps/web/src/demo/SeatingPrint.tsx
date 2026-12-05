@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 import { Icon } from './SeatingGlyph.tsx';
 import {
   type Item,
+  type Party,
   type Plan,
   CHAIR_R,
   EVENT_DAY,
@@ -51,13 +52,14 @@ import {
 import { DOT_R } from './printLines.ts';
 import { A4, LETTER } from './printParts.ts';
 import { PartsDocument } from './SeatingPrintParts.tsx';
+import { WhoDocument } from './SeatingWho.tsx';
 import { FW } from './roomFeatures.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Doc, Paper } from './seatingSeed.ts';
 import { TextAction } from '../components/SettingsParts.tsx';
 
 const DOCS: readonly {
-  doc: Doc | 'who';
+  doc: Doc;
   name: string;
   line: string;
   files: readonly { key: Doc; word: string; ext: string }[];
@@ -83,10 +85,15 @@ const DOCS: readonly {
       { key: 'floorPng', word: SW.png, ext: 'png' },
     ],
   },
-  { doc: 'who', name: SW.whoSitsWhere, line: SW.whoSitsWhereLine, files: [] },
+  {
+    doc: 'who',
+    name: SW.whoSitsWhere,
+    line: SW.whoSitsWhereLine,
+    files: [{ key: 'who', word: SW.pdf, ext: 'pdf' }],
+  },
 ];
 
-/** Print at a desk (sc-4024, sc-5032): a 400 panel under its button, Paper size, then each document with its own buttons. */
+/** Print at a desk (sc-4024, sc-5032, sc-5031): a 400 panel under its button, Paper size, then each document with its own buttons. */
 export function PrintPanel({ onClose }: { onClose: () => void }) {
   const { ui, set } = useSeating();
   const box = useRef<HTMLDivElement>(null);
@@ -164,9 +171,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
                   <span className="st-row-name">{one.name}</span>
                   <span className="st-row-line">{one.line}</span>
                 </span>
-                {one.files.length === 0 ? (
-                  <span className="st-ac">{SW.notBuilt}</span>
-                ) : preparing != null ? (
+                {preparing != null ? (
                   <span className="st-preparing" role="status">
                     <span className="st-turning" aria-hidden="true" />
                     {say(SW.preparing, { document: one.name })}
@@ -222,7 +227,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-export function PaperHead({ doc }: { doc: string }) {
+export function PaperHead({ doc, count }: { doc: string; count?: string }) {
   return (
     <header className="sp-head">
       <div>
@@ -235,7 +240,15 @@ export function PaperHead({ doc }: { doc: string }) {
           })}
         </p>
       </div>
-      <p className="sp-as-of">{say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}</p>
+      <p className="sp-as-of">
+        {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
+        {count != null && (
+          <>
+            <br />
+            <span className="sp-count">{count}</span>
+          </>
+        )}
+      </p>
     </header>
   );
 }
@@ -892,7 +905,15 @@ function CardSheet({ name, page }: { name: string; page: string }) {
 }
 
 /** A document as it comes off the printer, opened from the demo's home or from Print's file name. */
-export function PaperPage({ paper, plan }: { paper: Paper; plan: Plan }) {
+export function PaperPage({
+  paper,
+  plan,
+  tray,
+}: {
+  paper: Paper;
+  plan: Plan;
+  tray: readonly Party[];
+}) {
   const tables = plan.items.filter(isTable).length;
   let sheet: ReactNode;
 
@@ -941,6 +962,16 @@ export function PaperPage({ paper, plan }: { paper: Paper; plan: Plan }) {
       break;
     case 'cardTop':
       sheet = <CardSheet name="Top table" page={say(SW.page, { n: tables, m: tables })} />;
+      break;
+    case 'who':
+    case 'whoLetter':
+    case 'whoEnd':
+    case 'whoEndLetter':
+    case 'whoNobody':
+    case 'whoNobodyLetter':
+    case 'whoGuests':
+    case 'whoGuestsLetter':
+      sheet = <WhoDocument plan={plan} tray={tray} paper={paper} />;
       break;
   }
 
