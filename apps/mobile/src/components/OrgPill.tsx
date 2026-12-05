@@ -199,7 +199,7 @@ export function WholeOpenerWords({
 /** Whether the whole-words pill is its tile alone, its name's widest word at the default size wider than its line, or the invitation line's at its own wider than the room under the name, and whether that is known yet; `room` undefined where the pill is not given its name's line (sc-38149, sc-92247, sc-92464, sc-92314). */
 export function useWholeTile(name: string, waiting: string | null, room: number | undefined) {
   const whole = room != null;
-  const named = useMeasuredAt(NAME, whole ? piecesIn([name]) : []);
+  const named = useMeasuredAt(NAME, whole ? piecesIn([name], Platform.OS) : []);
   const line = useMeasuredAt(WAITING, whole && waiting != null ? wordsIn([waiting]) : []);
   const widths = [...named.widths, ...line.widths];
   const known = named.widths.length > 0 && widths.every((width) => width != null);

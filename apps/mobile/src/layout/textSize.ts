@@ -117,13 +117,20 @@ export function dotKept(line: string): string {
   return line.replaceAll(' ·', '\u00a0·');
 }
 
-/** Every distinct piece a line may wrap between: each word, split after a hyphen it already has, the hyphen kept on the first part (sc-69816). */
-export function piecesIn(texts: readonly string[]): string[] {
-  return [...new Set(wordsIn(texts).flatMap(piecesOf))];
+/** Whether a line on `os` may break after a hyphen a word already has: not on Android, whose line breaker, with hyphenation off as React Native leaves it, keeps a hyphenated word whole (sc-125245, sc-126524). */
+export function breaksAfterHyphens(os: string): boolean {
+  return os !== 'android';
 }
 
-/** A word's pieces in order, repeats kept. */
-export function piecesOf(word: string): string[] {
+/** Every distinct piece a line on `os` may wrap between: each word, split after a hyphen it already has where `os` breaks there, the hyphen kept on the first part (sc-69816, sc-126524). */
+export function piecesIn(texts: readonly string[], os: string): string[] {
+  return [...new Set(wordsIn(texts).flatMap((word) => piecesOf(word, os)))];
+}
+
+/** A word's pieces in order on `os`, repeats kept. */
+export function piecesOf(word: string, os: string): string[] {
+  if (!breaksAfterHyphens(os)) return [word];
+
   return word
     .replace(/([-\u2010])/gu, '$1\n')
     .split('\n')
@@ -181,18 +188,19 @@ export function wrapOf(
   text: string,
   widths: Readonly<Record<string, number>>,
   whole: number,
+  os: string,
 ): Wrap {
   const words = text.split(/\s+/u).filter((word) => word !== '');
   const width = (piece: string) => widths[piece] ?? 0;
   const gaps = Math.max(1, words.length - 1);
 
   return {
-    pieces: words.map((word) => piecesOf(word).map(width)),
+    pieces: words.map((word) => piecesOf(word, os).map(width)),
     space: Math.max(0, whole - words.reduce((sum, word) => sum + width(word), 0)) / gaps,
   };
 }
 
-/** Each line's width when words `wrap`, drawn `shrink` times their start size, break after a space or a hyphen in `inside`. */
+/** Each line's width when words `wrap`, drawn `shrink` times their start size, break between their pieces in `inside`. */
 export function wrappedLines(inside: number, { pieces, space }: Wrap, shrink: number): number[] {
   const lines: number[] = [];
   let line = Infinity;

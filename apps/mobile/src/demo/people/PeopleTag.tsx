@@ -1,5 +1,5 @@
 import { useContext, useEffect, useState } from 'react';
-import { StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { TitleCap } from '../../components/Text.tsx';
 import { CappedWholeWords, useMeasuredAt } from '../../components/Title.tsx';
@@ -21,7 +21,7 @@ export function TagLineCheck({
   const cap = useContext(TitleCap);
   const { widths, measure } = useMeasuredAt(
     lineStart(TAG_SIZE, fontScale, cap ?? Infinity, Infinity),
-    piecesIn([word]),
+    piecesIn([word], Platform.OS),
   );
   const [line, setLine] = useState(0);
   const measured = widths.every((width) => width != null);

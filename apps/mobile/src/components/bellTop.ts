@@ -76,10 +76,11 @@ export function phoneTopFrom(
   place: string,
   label: string,
   at: MeasuredAt,
+  os: string,
 ): PhoneTopPlan {
   const sizing = phoneBack(scale, titleAt);
   const markStart = BELL_MARK_ALL * scale;
-  const pieces = piecesIn([label]);
+  const pieces = piecesIn([label], os);
   const word = at(sizing.full, place);
   const pieceWidths = pieces.map((piece) => at(markStart, piece));
   const widest = pieceWidths.every((width) => width != null)

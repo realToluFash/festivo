@@ -76,8 +76,8 @@ export function wordsSize(
 }
 
 /** A comma stays on its word, so no line starts with one (UAX #14, LB13); a name splits only after its own hyphen. */
-export function piecesOfLine(text: string): string[] {
-  return piecesIn([text]);
+export function piecesOfLine(text: string, os: string): string[] {
+  return piecesIn([text], os);
 }
 
 export function linkUnder(scale: number): boolean {
@@ -438,7 +438,7 @@ export function switcherOrgs(current: TodayOrg): TodayOrg[] {
 const NO_BREAK = String.fromCharCode(0xa0);
 
 /** The pieces a dot-kept line wraps between: a lone · stays on the word before it. */
-export function piecesKeepingDot(line: string): string[] {
+export function piecesKeepingDot(line: string, os: string): string[] {
   const pieces: string[] = [];
   for (const word of line
     .split(' ')
@@ -446,7 +446,7 @@ export function piecesKeepingDot(line: string): string[] {
     .filter((one) => one !== '')) {
     const last = pieces.length - 1;
     if (word === '·' && last >= 0) pieces[last] = `${pieces[last]}${NO_BREAK}·`;
-    else pieces.push(...piecesOfLine(word));
+    else pieces.push(...piecesOfLine(word, os));
   }
 
   return [...new Set(pieces)];
