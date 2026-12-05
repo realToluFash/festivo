@@ -308,8 +308,9 @@ describe('Against plan (sc-89)', () => {
 
     const flowers = await screen.findByRole('link', { name: /Flowers/u });
     expect(flowers.textContent).toContain(
-      'Petals by Ronke · Not known · 1 cost not priced yetPlanned£02 costs not priced yet',
+      'Petals by Ronke · Not known · 1 cost not priced yetPlannedNot priced2 costs not priced yet',
     );
+    expect(flowers.textContent).not.toContain('£0');
   });
 
   it('reads a quote over a cost not priced as Not known, and one over no cost as nothing planned', async () => {
@@ -391,7 +392,8 @@ describe('Against plan (sc-89)', () => {
 });
 
 describe('Without vendors (sc-89)', () => {
-  const unentitled = { entitled: false, notPriced: 2 };
+  const { currency, confirmed, potential, perHead, notPriced, lines } = budget();
+  const unentitled = { currency, entitled: false, confirmed, potential, perHead, notPriced, lines };
 
   it('leaves the Against plan block out of the Budget’s home', async () => {
     serve(unentitled, '/app/events/ev_1/budget');

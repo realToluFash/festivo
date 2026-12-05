@@ -410,7 +410,16 @@ function ByCategory({
                   <Amount value={wholeMoney(row.planned, currency, locale)} />
                 ) : (
                   <Amount
-                    value={wholeMoney(row.planned, currency, locale)}
+                    value={
+                      row.unpriced ? (
+                        <span className="bt-mark-word">
+                          <span className="bt-dashed" aria-hidden="true" />
+                          {t('budget.notPriced')}
+                        </span>
+                      ) : (
+                        wholeMoney(row.planned, currency, locale)
+                      )
+                    }
                     line={t('budget.notPricedCount', { count: row.notPriced })}
                   />
                 )}

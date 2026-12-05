@@ -36,6 +36,8 @@ export interface CategoryRow {
   name: string;
   planned: string;
   notPriced: number;
+  /** None of its costs is priced: Planned reads Not priced, never 0, with the count under it. */
+  unpriced: boolean;
   facts: readonly Fact[];
   vendorId: string | null;
   quotes: readonly QuoteRow[];
@@ -222,11 +224,13 @@ export function categoryRows(
   locale: string,
 ): CategoryRow[] {
   return plan.categories.map((row: AgainstPlanCategory) => {
+    const costs = row.quotes.reduce((count, quote) => count + quote.lines.length, row.lines.length);
     const base = {
       category: row.category,
       name: t(`vendors.categories.${row.category}`),
       planned: row.planned,
       notPriced: row.notPriced,
+      unpriced: costs > 0 && row.notPriced === costs,
       quotes: [] as QuoteRow[],
     };
     const [quote, ...others] = row.quotes;
