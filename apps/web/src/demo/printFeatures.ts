@@ -1001,10 +1001,15 @@ export function hemmedPillar(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
 }
 
+/** The build keys a sheet whose room has sections, so the unkeyed sheet sc-126585 changes is drawn on the room without them (qa5, 5 Dec). */
+function unsectioned(plan: Plan): Plan {
+  return { ...plan, sections: [], items: plan.items.map((item) => ({ ...item, sec: null })) };
+}
+
 /** A 30 cm pillar just left of Table 7, whose chair 9 there is a wheelchair space: the name's first spot beside the pillar would cover it, so the name takes the next (sc-126585). */
 export function spacePillar(plan?: Plan, taken = false): Plan {
   const spaced = withSpace(
-    changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
+    changed(unsectioned(printedRoom(plan)), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
     't7',
     8,
   );
@@ -1014,12 +1019,16 @@ export function spacePillar(plan?: Plan, taken = false): Plan {
 
 /** The same pillar with no wheelchair space beside it: its name keeps the spot sc-110753 gives it. */
 export function plainPillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 });
+  return changed(unsectioned(printedRoom(plan)), 'f6', { x: 575, y: 980, w: 30, l: 30 });
 }
 
-/** A 30 cm pillar below Table 6, whose chair 4 is a wheelchair space: every spot within 44 pt covers it or a name, so the name goes to the margin. */
+/** A 30 cm pillar below and left of Table 5, whose chair 8 is a wheelchair space: every spot within 44 pt covers it or a name, so the name goes to the margin, where with chair 8 a plain chair it stays beside. */
 export function boxedPillar(plan?: Plan): Plan {
-  return withSpace(changed(printedRoom(plan), 'f6', { x: 525, y: 1155, w: 30, l: 30 }), 't6', 3);
+  return withSpace(
+    changed(unsectioned(printedRoom(plan)), 'f6', { x: 1870, y: 750, w: 30, l: 30 }),
+    't5',
+    7,
+  );
 }
 
 function seatedIn(plan: Plan, table: string, chair: number): Plan {
