@@ -8,6 +8,7 @@ import {
   editPartOf,
   eventHref,
   guestsHref,
+  hiddenPlaces,
 } from './eventNav.ts';
 
 describe('areaOf', () => {
@@ -69,5 +70,17 @@ describe('changeDatesHref', () => {
     expect(href.pathname).toBe('/events/evt%201/edit');
     expect(editPartOf(href.searchParams.get('at') ?? undefined)).toBe('dates');
     expect(href.searchParams.get(EDIT_LEAVES)).not.toBeNull();
+  });
+});
+
+describe('hiddenPlaces', () => {
+  it('shows Staff and Seating to a member who may read them', () => {
+    expect(hiddenPlaces(['staff.read', 'seating.read'])).toEqual([]);
+  });
+
+  it('leaves out Seating without seating.read, and Staff without staff.read', () => {
+    expect(hiddenPlaces(['staff.read', 'seating.manage'])).toEqual(['seating']);
+    expect(hiddenPlaces(['seating.read'])).toEqual(['staff']);
+    expect(hiddenPlaces([])).toEqual(['staff', 'seating']);
   });
 });
