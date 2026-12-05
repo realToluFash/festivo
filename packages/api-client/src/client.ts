@@ -7564,8 +7564,12 @@ export class ApiClient {
   }
 
   /** A 503 is an answer here — it names the dependency that is down — so it is not thrown. */
-  async health(): Promise<Health> {
-    const response = await this.send('/api/health', { method: 'GET', anonymous: true });
+  async health(signal?: AbortSignal): Promise<Health> {
+    const response = await this.send('/api/health', {
+      method: 'GET',
+      anonymous: true,
+      ...(signal == null ? {} : { signal }),
+    });
     const health = asHealth(await response.json().catch(() => null));
 
     if (health == null) {
