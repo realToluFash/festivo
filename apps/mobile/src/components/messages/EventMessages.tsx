@@ -58,7 +58,9 @@ import {
   type Written,
   firstOver,
   headLine,
+  countedFor,
   inputOf,
+  latestAsks,
   messageTitle,
   missedBy,
   rowLine,
@@ -305,7 +307,7 @@ export function EventMessages({
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
   const keysUp = useKeysUp();
-  const checkAsk = useRef(0);
+  const [asks] = useState(latestAsks);
   const textsReach = useTextsReach(
     event.id,
     draft?.written.to ?? 'all',
@@ -590,11 +592,11 @@ export function EventMessages({
       return;
     }
     change((was) => ({ ...was, step: { kind: 'checking' }, refused: {}, line: null }));
-    const asked = ++checkAsk.current;
+    const asked = asks.ask();
 
     answeredWithin(api.guestMessageCheck(event.id, inputOf(written)), () => new NotReached()).then(
       (found) => {
-        if (asked !== checkAsk.current) return;
+        if (!asks.keeps(asked)) return;
         if (found.people === 0) nobody(written.to);
         else
           // A check answered after the words changed is dropped.
@@ -605,7 +607,7 @@ export function EventMessages({
           );
       },
       (error: unknown) => {
-        if (asked !== checkAsk.current) return;
+        if (!asks.keeps(asked)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -624,12 +626,12 @@ export function EventMessages({
   const recheck = (channels: GuestMessageChannel[]) => {
     if (draft == null) return;
     const written = { ...draft.written, channels };
-    const asked = ++checkAsk.current;
+    const asked = asks.ask();
 
     change((was) => ({ ...was, written: { ...was.written, channels } }));
     answeredWithin(api.guestMessageCheck(event.id, inputOf(written)), () => new NotReached()).then(
       (found) => {
-        if (asked !== checkAsk.current) return;
+        if (!asks.keeps(asked)) return;
         change((was) =>
           was.step.kind === 'check'
             ? { ...was, step: { kind: 'check', check: found, channels } }
@@ -637,7 +639,7 @@ export function EventMessages({
         );
       },
       (error: unknown) => {
-        if (asked !== checkAsk.current) return;
+        if (!asks.keeps(asked)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -656,7 +658,7 @@ export function EventMessages({
   const tick = (channels: GuestMessageChannel[]) => {
     if (draft?.step.kind === 'check') recheck(channels);
     else {
-      checkAsk.current += 1;
+      asks.passOver();
       write({ channels });
     }
   };
@@ -2053,6 +2055,7 @@ function NewPage({
               channels={step.channels}
               ticked={written.channels}
               onChannels={onChannels}
+              busy={!countedFor(step.channels, written.channels)}
               waysPast={{
                 event,
                 billing,

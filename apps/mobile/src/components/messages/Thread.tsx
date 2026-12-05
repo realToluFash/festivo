@@ -266,6 +266,7 @@ export function CheckCard({
   channels,
   ticked = channels,
   onChannels,
+  busy = false,
   waysPast,
 }: {
   check: GuestMessageCheck;
@@ -275,6 +276,8 @@ export function CheckCard({
   ticked?: readonly GuestMessageChannel[] | undefined;
   /** The chips again, on a message not yet sent, with the reach lines under the counts (sc-126757). */
   onChannels?: ((next: GuestMessageChannel[]) => void) | undefined;
+  /** Send waits while the figures for a tick are still being counted. */
+  busy?: boolean | undefined;
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
@@ -415,9 +418,11 @@ export function CheckCard({
       <View style={styles.actions}>
         <Pressable
           onPress={onGo}
-          style={({ pressed }) => [styles.big, pressed && styles.pressed]}
+          disabled={busy}
+          style={({ pressed }) => [styles.big, busy && styles.bigOff, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={send}
+          accessibilityState={{ disabled: busy, busy }}
           testID="messages.check.go"
         >
           <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
@@ -599,6 +604,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.space3xl,
     backgroundColor: tokens.colorAccent,
   },
+  bigOff: { backgroundColor: tokens.colorInsetBorder },
   person: {
     flexDirection: 'row',
     alignItems: 'flex-start',

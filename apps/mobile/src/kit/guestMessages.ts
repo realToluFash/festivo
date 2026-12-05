@@ -77,6 +77,32 @@ export function toggled(
   return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
 }
 
+/** Whether the check's figures were worked out for what is ticked now; until they are, its Send waits (sc-126757). */
+export function countedFor(
+  counted: readonly GuestMessageChannel[],
+  ticked: readonly GuestMessageChannel[],
+): boolean {
+  return CHANNELS.every((one) => counted.includes(one) === ticked.includes(one));
+}
+
+/** Numbers each ask so only the last one's answer is kept: an answer to an earlier ask, or to one passed over since, is dropped. */
+export function latestAsks() {
+  let latest = 0;
+
+  return {
+    ask: () => ++latest,
+    passOver: () => {
+      latest += 1;
+    },
+    keeps: (asked: number) => asked === latest,
+  };
+}
+
+/** The answer held, while it is for what is asked now: none while nothing is asked or while it answers an earlier ask. */
+export function answerFor<T>(got: { key: string; answer: T } | null, key: string | null): T | null {
+  return key != null && got?.key === key ? got.answer : null;
+}
+
 /** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */
 export interface SendKey {
   of: string;

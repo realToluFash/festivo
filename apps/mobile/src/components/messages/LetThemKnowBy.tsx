@@ -7,7 +7,13 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
 import { smsReachWords, whatsAppReachWords } from '../../kit/channelLines.ts';
-import { CHANNELS, type ToChoice, audienceInput, toggled } from '../../kit/guestMessages.ts';
+import {
+  CHANNELS,
+  type ToChoice,
+  answerFor,
+  audienceInput,
+  toggled,
+} from '../../kit/guestMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
 import { MessageGlyph } from '../MessageMarks.tsx';
@@ -161,7 +167,7 @@ export function useTextsReach(
 ): GuestMessageCheck | null {
   const asks = channels.includes('sms') || channels.includes('whatsapp');
   const key = asks ? JSON.stringify([to, channels]) : null;
-  const [got, setGot] = useState<{ key: string; check: GuestMessageCheck } | null>(null);
+  const [got, setGot] = useState<{ key: string; answer: GuestMessageCheck } | null>(null);
 
   useEffect(() => {
     if (key == null) return undefined;
@@ -172,7 +178,7 @@ export function useTextsReach(
         api.guestMessageCheck(eventId, { ...audienceInput(choice), channels: ticked }),
         () => new NotReached(),
       ).then(
-        (check) => current && setGot({ key, check }),
+        (answer) => current && setGot({ key, answer }),
         () => current && setGot(null),
       );
     }, REACH_WAIT_MS);
@@ -183,7 +189,7 @@ export function useTextsReach(
     };
   }, [eventId, key]);
 
-  return key != null && got?.key === key ? got.check : null;
+  return answerFor(got, key);
 }
 
 const styles = StyleSheet.create({
