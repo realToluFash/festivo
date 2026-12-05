@@ -41,6 +41,7 @@ const LIVE_BEHIND: readonly MakeLiveState[] = [
   'makeLiveOfferNobody',
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
+  'makeLiveOfferNotAvailable',
   'madeLive',
 ];
 
@@ -71,7 +72,7 @@ export type Phase =
   | { at: 'making' }
   | { at: 'offer'; failed: boolean }
   | { at: 'sending' }
-  | { at: 'cannot'; why: 'nobody' | 'forbidden' }
+  | { at: 'cannot'; why: 'nobody' | 'forbidden' | 'notAvailable' }
   | { at: 'told'; why: 'endPassed' | 'changed' };
 
 export const ASK = { at: 'ask', failed: false, blank: false } as const satisfies Phase;
@@ -106,6 +107,8 @@ export function phaseOf(state: MakeLiveState | null): Phase | null {
       return { at: 'cannot', why: 'nobody' };
     case 'makeLiveOfferForbidden':
       return { at: 'cannot', why: 'forbidden' };
+    case 'makeLiveOfferNotAvailable':
+      return { at: 'cannot', why: 'notAvailable' };
     case 'makeLiveEndPassed':
       return { at: 'told', why: 'endPassed' };
     case 'makeLiveChanged':

@@ -2040,6 +2040,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferForbidden',
       },
       {
+        title: 'Make live · the event is no longer available',
+        what: '404 after Send them: the composer’s reason, and Close alone',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable',
+      },
+      {
         title: 'Make live · end has passed',
         what: 'Not made live: Close, or Change dates',
         href: '/demo/events/evt-shower-2?state=makeLiveEndPassed',
