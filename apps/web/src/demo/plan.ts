@@ -6,6 +6,8 @@ import {
   NOW,
   PAYMENTS,
   QUOTES,
+  STEM_PAYMENTS,
+  STEM_QUOTE,
   type CostLine,
   type EventQuote,
   type LineState,
@@ -31,6 +33,7 @@ export const PLAN_STATES: readonly string[] = [
   'plan',
   'plan_unknown',
   'plan_across',
+  'plan_two_quotes',
   'plan_zero_heads',
   'plan_after',
   'plan_unrecorded',
@@ -65,6 +68,10 @@ export const PLAN_PAGES: readonly DemoGroup[] = [
       {
         to: budgetAt('plan_across'),
         name: 'Quotes not wholly in one category: one over three categories, one over no cost (plan_across)',
+      },
+      {
+        to: budgetAt('plan_two_quotes'),
+        name: 'Two quotes wholly in one category: two florists, each its own row (plan_two_quotes)',
       },
       {
         to: budgetAt('plan_zero_heads'),
@@ -139,13 +146,14 @@ export function shownOf(state: string): PlanShown {
   return 'figures';
 }
 
-/** The directory's fixed ids (BRIEF), and Glow Lighting, quoted over no cost in plan_across. */
+/** The directory's fixed ids (BRIEF), Glow Lighting, quoted over no cost in plan_across, and Stem & Petal, the second florist in plan_two_quotes. */
 export const VENDOR_NAMES: Readonly<Record<string, string>> = {
   v3: 'Bloom & Co',
   v4: 'Savour Kitchen',
   v5: 'The Landmark',
   v6: 'Lens & Light',
   v9: 'Glow Lighting',
+  v12: 'Stem & Petal',
 };
 
 /** After the event, the board's sample: what was paid to vendors, and how many were checked in. */
@@ -220,6 +228,12 @@ export function sampleOf(state: string): PlanSample {
         GLOW,
       ],
       payments: [...PAYMENTS, ...GLOW_PAYMENTS],
+    };
+  if (state === 'plan_two_quotes')
+    return {
+      ...base,
+      quotes: [...QUOTES, STEM_QUOTE],
+      payments: [...PAYMENTS, ...STEM_PAYMENTS],
     };
   if (['plan_zero_heads', 'plan_after_no_yes', 'plan_unrecorded_no_yes'].includes(state))
     return { ...base, heads: NOBODY_YES };
@@ -328,12 +342,26 @@ export function afterPairs(
 
 export type Fact = { words: string; notKnown?: boolean };
 
+/** A quote as a row of its own: its four figures and its Against plan, never split over its costs. */
+export interface QuoteRow {
+  vendorId: string;
+  vendor: string;
+  planned: number | null;
+  notPriced: number;
+  /** None of its costs is priced: Planned reads Not priced, never 0. */
+  unpriced: boolean;
+  figures: string;
+  against: readonly Fact[];
+}
+
+/** A category's row; with two or more quotes wholly in it, it names how many and each quote is a row under it. */
 export interface PlanRow {
   category: Category;
   name: string;
   planned: number;
   facts: readonly Fact[];
   vendorId: string | null;
+  quotes: readonly QuoteRow[];
 }
 
 type Shown = 'committed' | 'paid' | 'stillToPay' | 'variance';
@@ -389,6 +417,24 @@ function moneyFacts(quote: EventQuote, payments: readonly Payment[]): Record<Sho
   };
 }
 
+const vendorName = (quote: EventQuote): string => VENDOR_NAMES[quote.vendorId] ?? quote.vendorId;
+
+function quoteRow(quote: EventQuote, sample: PlanSample): QuoteRow {
+  const { lines, payments, heads } = sample;
+  const covered = lines.filter((line) => quote.lineIds.includes(line.id));
+  const said = moneyFacts(quote, payments);
+
+  return {
+    vendorId: quote.vendorId,
+    vendor: vendorName(quote),
+    planned: covered.length === 0 ? null : settledOf(covered, heads),
+    notPriced: notPricedIn(covered),
+    unpriced: covered.length > 0 && notPricedIn(covered) === covered.length,
+    figures: [said.committed, said.paid, said.stillToPay].join(' · '),
+    against: againstPlan(quote, covered, heads),
+  };
+}
+
 /** One row per category in sc-82's order, planned in the minor unit, each quote's facts never split. */
 export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
   const { lines, quotes, payments, heads } = sample;
@@ -398,25 +444,35 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
 
   return categoriesOf(left).map((category) => {
     const own = left.filter((line) => line.category === category);
-    const quote = quotes.find(
-      (one) =>
-        !across.includes(one) && one.lineIds.every((id) => own.some((line) => line.id === id)),
-    );
-    const base = { category, name: CATEGORY_WORDS[category], planned: settledOf(own, heads) };
+    const inside = quotes
+      .filter(
+        (one) =>
+          !across.includes(one) && one.lineIds.every((id) => own.some((line) => line.id === id)),
+      )
+      .sort((a, b) => vendorName(a).localeCompare(vendorName(b), LOCALE));
+    const quote = inside.length === 1 ? inside[0] : undefined;
+    const base = {
+      category,
+      name: CATEGORY_WORDS[category],
+      planned: settledOf(own, heads),
+      quotes: [] as QuoteRow[],
+    };
+    const count = notPricedIn(own);
+    const notPriced = count === 0 ? [] : [{ words: BUDGET_WORDS.notPricedCount(count) }];
 
-    if (quote == null) {
-      const count = notPricedIn(own);
-      const facts = [{ words: W.noQuote }];
-
+    if (inside.length > 1)
       return {
         ...base,
         vendorId: null,
-        facts: count === 0 ? facts : [...facts, { words: BUDGET_WORDS.notPricedCount(count) }],
+        facts: [{ words: W.quotesCount(inside.length) }, ...notPriced],
+        quotes: inside.map((one) => quoteRow(one, sample)),
       };
-    }
+
+    if (quote == null)
+      return { ...base, vendorId: null, facts: [{ words: W.noQuote }, ...notPriced] };
 
     const covered = own.filter((line) => quote.lineIds.includes(line.id));
-    const vendor = { words: VENDOR_NAMES[quote.vendorId] ?? quote.vendorId };
+    const vendor = { words: vendorName(quote) };
     const against = againstPlan(quote, covered, heads);
 
     if (against[0]?.notKnown === true)
@@ -426,16 +482,11 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
     const listed = SHOWN[category] ?? ['committed', 'paid', 'stillToPay', 'variance'];
     const zeroPlan = settledOf(covered, heads) === 0 && !listed.includes('variance');
     const shown: readonly Shown[] = zeroPlan ? [...listed, 'variance'] : listed;
-    const elsewhere = notPricedIn(own);
 
     return {
       ...base,
       vendorId: quote.vendorId,
-      facts: [
-        vendor,
-        ...shown.map((one) => ({ words: said[one] })),
-        ...(elsewhere === 0 ? [] : [{ words: BUDGET_WORDS.notPricedCount(elsewhere) }]),
-      ],
+      facts: [vendor, ...shown.map((one) => ({ words: said[one] })), ...notPriced],
     };
   });
 }
@@ -448,14 +499,8 @@ export interface AcrossCost {
   settled: number;
 }
 
-export interface AcrossRow {
-  vendorId: string;
-  vendor: string;
+export interface AcrossRow extends QuoteRow {
   categories: string;
-  planned: number | null;
-  notPriced: number;
-  figures: string;
-  against: readonly Fact[];
   costs: readonly AcrossCost[];
 }
 
@@ -465,29 +510,22 @@ const perHeadLine = (line: CostLine, heads: Heads): string =>
     : costLine(line);
 
 export function acrossRows(sample: PlanSample = sampleOf('plan_across')): AcrossRow[] {
-  const { lines, quotes, payments, heads } = sample;
+  const { lines, quotes, heads } = sample;
   const order = Object.keys(CATEGORY_WORDS) as Category[];
-  const name = (one: EventQuote): string => VENDOR_NAMES[one.vendorId] ?? one.vendorId;
 
   return quotes
     .filter((one) => isAcross(one, lines))
-    .sort((a, b) => name(a).localeCompare(name(b), LOCALE))
+    .sort((a, b) => vendorName(a).localeCompare(vendorName(b), LOCALE))
     .map((quote) => {
       const covered = lines.filter((line) => quote.lineIds.includes(line.id));
       const categories = order.filter((one) => covered.some((line) => line.category === one));
-      const said = moneyFacts(quote, payments);
 
       return {
-        vendorId: quote.vendorId,
-        vendor: name(quote),
+        ...quoteRow(quote, sample),
         categories:
           categories.length === 0
             ? W.coversNoCost
             : categories.map((one) => CATEGORY_WORDS[one]).join(' · '),
-        planned: covered.length === 0 ? null : settledOf(covered, heads),
-        notPriced: notPricedIn(covered),
-        figures: [said.committed, said.paid, said.stillToPay].join(' · '),
-        against: againstPlan(quote, covered, heads),
         costs: covered.map((line) => ({
           id: line.id,
           name: line.name,

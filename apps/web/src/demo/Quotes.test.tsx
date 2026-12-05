@@ -186,6 +186,14 @@ describe('Quotes and what is due on the wedding’s Budget, in A (sc-87, sc-88)'
     expect(within(quote).getByText('£8,400.00, quoted on Mon, Sep 21 · No. SK-0398')).toBeDefined();
   });
 
+  it('opens Stem & Petal’s page, the second quote in Flowers (sc-89)', SLOW, async () => {
+    await open(`${BUDGET}&vendor=v12&state=second_florist`);
+
+    expect(within(main()).getByRole('heading', { level: 1, name: 'Stem & Petal' })).toBeDefined();
+    expect(within(section('The quote')).getByText('Aisle arch')).toBeDefined();
+    expect(rowOf('Balance').textContent).toContain('£500.00');
+  });
+
   it('opens the earlier quote, and keeps the name plain for the event’s Lead', SLOW, async () => {
     await open(`${SAVOUR}&state=earlier`);
     expect(within(section('The quote')).getByText('The earlier quote')).toBeDefined();

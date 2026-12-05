@@ -185,6 +185,57 @@ describe('Quotes not wholly in one category (sc-89, plan_across)', () => {
   });
 });
 
+describe('Two quotes wholly in one category (sc-89, plan_two_quotes)', () => {
+  const sample = sampleOf('plan_two_quotes');
+  const flowers = () => planRows(sample).find((row) => row.category === 'flowers');
+
+  it('says how many quotes the category holds, and opens none of them from its row', () => {
+    expect(said('plan_two_quotes')[2]).toEqual(['Flowers', '2 quotes · 1 cost not priced yet']);
+    expect(flowers()?.vendorId).toBeNull();
+  });
+
+  it('gives each quote its own row, by vendor name, with its figures and its Against plan', () => {
+    expect(
+      flowers()?.quotes.map((row) => [
+        row.vendor,
+        row.planned,
+        row.unpriced,
+        row.figures,
+        row.against.map((fact) => fact.words).join(' · '),
+      ]),
+    ).toEqual([
+      [
+        'Bloom & Co',
+        85000,
+        false,
+        'committed £1,200.00 · paid £360.00 · still to pay £840.00',
+        '£350.00 over, 41.2%',
+      ],
+      [
+        'Stem & Petal',
+        0,
+        true,
+        'committed £700.00 · paid £200.00 · still to pay £500.00',
+        'Not known · 1 cost not priced yet',
+      ],
+    ]);
+  });
+
+  it('adds the quote rows up to the category, and the rows up to the event', () => {
+    const four = fourOf(sample);
+    const rows = planRows(sample);
+    const quotes = flowers()?.quotes ?? [];
+
+    expect(quotes.reduce((sum, row) => sum + (row.planned ?? 0), 0)).toBe(flowers()?.planned);
+    expect(quotes.reduce((sum, row) => sum + row.notPriced, 0)).toBe(1);
+    expect(rows.reduce((sum, row) => sum + row.planned, 0)).toBe(four.planned);
+    expect(four.committed).toBe(fourOf(sampleOf('plan')).committed + 70000);
+    expect(
+      rows.filter((row) => row.category !== 'flowers').every((row) => row.quotes.length === 0),
+    ).toBe(true);
+  });
+});
+
 describe('Nobody has said yes (sc-89)', () => {
   it('words a quote over a plan of £0 as the amount alone, with no proportion', () => {
     expect(said('plan_zero_heads')[0]).toEqual([
