@@ -1143,7 +1143,7 @@ describe('New event', () => {
     answering({});
     await form();
 
-    const fields = [...document.querySelectorAll('form input, form select')].map(
+    const fields = [...document.querySelectorAll('form input, form select, #event-time-zone')].map(
       (field) => field.id,
     );
 
@@ -1389,6 +1389,26 @@ describe('New event', () => {
     );
   });
 
+  it('opens the shared time zone list from its field, and Cancel or Escape leaves the zone as it was (sc-125903)', async () => {
+    signedIn();
+    answering({});
+    await form();
+    const field = document.getElementById('event-time-zone')!;
+
+    fireEvent.click(field);
+    const list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+
+    fireEvent.click(field);
+    await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
+  });
+
   it('creates the event with the chosen zone and currency and opens its page', async () => {
     signedIn();
     const sent = answering({
@@ -1403,7 +1423,10 @@ describe('New event', () => {
     fill('event-start-time', '16:00');
     fill('event-end-date', '2026-11-15');
     fill('event-end-time', '02:00');
-    fill('event-time-zone', 'Europe/London');
+    fireEvent.click(document.getElementById('event-time-zone')!);
+    const zones = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(zones).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(zones).getByRole('button', { name: /^London/u }));
     fill('event-currency', 'GBP');
     create();
 
@@ -1775,16 +1798,21 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     );
   });
 
-  it('says nothing in the hour the clocks repeat, nor without a zone', async () => {
+  it('says nothing in the hour the clocks repeat', async () => {
     answering({});
     await form();
 
     fill('event-start-date', '2027-10-31');
     fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
+  });
+
+  it('says nothing without a zone', async () => {
+    answering({});
+    await form('');
 
     fill('event-start-date', '2027-03-28');
-    fill('event-time-zone', '');
+    fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
   });
 

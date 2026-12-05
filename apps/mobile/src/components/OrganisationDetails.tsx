@@ -49,6 +49,7 @@ import {
   TextAction,
 } from './Summary.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { ZoneSearchList } from './ZoneLists.tsx';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -421,13 +422,22 @@ export function DetailsScreen({
         opener={opener}
         fills
       >
-        <PickerList
-          choices={choices[picking]}
-          search={pickers[picking].search}
-          testID={pickers[picking].testID}
-          value={picked[picking]}
-          onChoose={(code) => backFrom(picking, code)}
-        />
+        {picking === 'timezone' ? (
+          <ZoneSearchList
+            value={picked.timezone}
+            search={pickers.timezone.search}
+            testID={pickers.timezone.testID}
+            onChoose={(code) => backFrom('timezone', code)}
+          />
+        ) : (
+          <PickerList
+            choices={choices[picking]}
+            search={pickers[picking].search}
+            testID={pickers[picking].testID}
+            value={picked[picking]}
+            onChoose={(code) => backFrom(picking, code)}
+          />
+        )}
       </FocusedScreen>
     );
 
