@@ -639,3 +639,32 @@
       Content-Type: [application/json]
     body: >
       {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}
+
+# sc-80918: "Signature" answers with one result and "12 Rua" with a 503, for the tablet-side checks.
+- request:
+    method: GET
+    path: /nominatim/search
+    query_params:
+      q:
+        matcher: ShouldMatch
+        value: '(?i)signat'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      [{"osm_type": "node", "osm_id": 9900000001, "lat": "6.4281", "lon": "3.4219",
+        "display_name": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos, 101241, Nigeria"}]
+
+- request:
+    method: GET
+    path: /nominatim/search
+    query_params:
+      q:
+        matcher: ShouldMatch
+        value: '(?i)^12 rua'
+  response:
+    status: 503
+    headers:
+      Content-Type: [text/plain]
+    body: 'unavailable'
