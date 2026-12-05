@@ -5311,6 +5311,7 @@ const COMMANDS = {
   hierarchy,
   account,
   code,
+  'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
 };
