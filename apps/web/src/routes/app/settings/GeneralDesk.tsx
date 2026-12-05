@@ -1,11 +1,5 @@
 import { type CompanyDomains, type Membership, type RequestLink } from '@soirely/api-client';
-import {
-  countryChoices,
-  heldCurrencyLabel,
-  initials,
-  keptBackBy,
-  roleName,
-} from '@soirely/domain';
+import { countryChoices, heldCurrencyLabel, initials, keptBackBy, roleName } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -34,11 +28,11 @@ import {
   TitleRow,
 } from '../../../components/SettingsParts.tsx';
 import { Toast } from '../../../components/Toast.tsx';
-import { useZoneTitle } from '../../../components/ZonePicker.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { useOffline } from '../../../offline.ts';
 import { can, useSession } from '../../../session.ts';
+import { useZoneTitle } from '../../../zoneCities.ts';
 import { AddDomainDialog, DetailsDialog } from './GeneralDeskDialogs.tsx';
 import { Ownership } from './GeneralDeskOwnership.tsx';
 import { languageName, rereadOrganisation } from './organisationDetails.ts';

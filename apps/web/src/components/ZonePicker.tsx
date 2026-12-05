@@ -1,10 +1,10 @@
-import { pickerZones, pickerZoneTitle, withCurrent } from '@soirely/domain';
+import { pickerZones, withCurrent } from '@soirely/domain';
 import { type RefObject, useContext, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 
 import { LayersContext, useDeskDialog } from '../layers.ts';
-import { useNamedZones } from '../zoneCities.ts';
+import { useNamedZones, useZoneTitle } from '../zoneCities.ts';
 import { ActionPair } from './ActionPair.tsx';
 import { Glyph } from './Glyph.tsx';
 import { RowWords } from './SettingsParts.tsx';
@@ -17,13 +17,6 @@ export interface ZonePickerProps {
   value: string;
   onBack: () => void;
   onChoose: (zone: string) => void;
-}
-
-/** The held zone as the closed field and General's summary name it: "Lagos (UTC+01:00)", or its city alone while the names are on their way. */
-export function useZoneTitle(held: string): string {
-  const { named } = useNamedZones();
-
-  return pickerZoneTitle(held, named);
 }
 
 /** The shared time zone list (sc-125903): every zone the browser knows, found by Account's rules, each row in Account's words, the held one ticked. */
@@ -170,7 +163,6 @@ export function ZoneField({
           aria-labelledby={`${id}-label ${id}-value`}
           aria-haspopup="dialog"
           aria-disabled={off || undefined}
-          aria-invalid={error != null}
           aria-describedby={told === '' ? undefined : told}
           onClick={() => {
             if (!off) setOpen(true);

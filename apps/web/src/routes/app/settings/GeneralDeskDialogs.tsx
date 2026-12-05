@@ -19,8 +19,9 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Ask, Chevron, Dialog, Field, Head, RowWords } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { replaceOrganisation } from '../../../session.ts';
-import { useZoneTitle, ZonePicker } from '../../../components/ZonePicker.tsx';
+import { ZonePicker } from '../../../components/ZonePicker.tsx';
 import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { useZoneTitle } from '../../../zoneCities.ts';
 import {
   checkBeforeSending,
   languageNameInSentence,

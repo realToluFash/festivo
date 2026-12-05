@@ -2,6 +2,7 @@ import { type TimeZoneOption } from '@soirely/api-client';
 import {
   formattingLocale,
   listedZoneCity,
+  pickerZoneTitle,
   pickerListsCity,
   pickerZoneCity,
   zoneCityBook,
@@ -88,6 +89,13 @@ export function useNamedZones(): { named: readonly TimeZoneOption[] | null; lang
   useListedCities(shown);
 
   return { named: zoneCities.rows(shown), language: shown };
+}
+
+/** The held zone as the closed field and General's summary name it: "Lagos (UTC+01:00)", or its city alone while the names are on their way. */
+export function useZoneTitle(held: string): string {
+  const { named } = useNamedZones();
+
+  return pickerZoneTitle(held, named);
 }
 
 /** Each zone's city as Organisation General's picker names it in the shown language (sc-122966). */

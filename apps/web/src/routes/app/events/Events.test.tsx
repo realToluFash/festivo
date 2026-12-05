@@ -1805,7 +1805,6 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     fill('event-start-date', '2027-10-31');
     fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
-
   });
 
   it('says nothing without a zone', async () => {
