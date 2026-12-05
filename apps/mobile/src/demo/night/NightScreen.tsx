@@ -18,6 +18,7 @@ import { goBack } from '../DemoScreen.tsx';
 import { EventFrame } from '../events/EventFrame.tsx';
 import { clockOf, shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
+import { EventsShell } from '../events/Route.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 import { RunCardView } from './LockScreenCard.tsx';
@@ -75,14 +76,16 @@ export function NightRoute() {
   const locale = params.locale ?? 'en-US';
 
   return (
-    <NightBody
-      key={`${params.state ?? ''}|${params.tracks ?? ''}|${locale}|${params.as ?? ''}|${params.track ?? ''}`}
-      first={opened(
-        nightAt(params.state, { oneTrack: params.tracks === 'one', as: params.as }),
-        params.track,
-      )}
-      locale={locale}
-    />
+    <EventsShell>
+      <NightBody
+        key={`${params.state ?? ''}|${params.tracks ?? ''}|${locale}|${params.as ?? ''}|${params.track ?? ''}`}
+        first={opened(
+          nightAt(params.state, { oneTrack: params.tracks === 'one', as: params.as }),
+          params.track,
+        )}
+        locale={locale}
+      />
+    </EventsShell>
   );
 }
 
