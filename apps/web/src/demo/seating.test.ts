@@ -687,6 +687,7 @@ describe('countryName (sc-127585)', () => {
   it.each([
     ['GB', 'en-US', 'United Kingdom'],
     ['US', 'en-GB', 'United States'],
+    ['us', 'en-US', 'United States'],
     ['NG', 'fr-FR', 'Nigeria'],
     ['BR', 'pt-BR', 'Brasil'],
     ['not a code', 'en-US', 'not a code'],

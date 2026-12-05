@@ -7,6 +7,8 @@ import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
+export { countryName } from './taxInvoices.ts';
+
 /** Seating · A · The room (page e31, board/seating-a-spec.md): the sample, the room's geometry and the plan's rules; the words are in seatingWords.ts. */
 export { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW };
 
@@ -206,17 +208,6 @@ const LETTER_REGIONS = new Set([
 /** The paper usual in the organisation's country (sc-127585, CLDR paperSize); the browser's language plays no part. */
 export function usualPaper(country: string): 'A4' | 'Letter' {
   return LETTER_REGIONS.has(country.toUpperCase()) ? 'Letter' : 'A4';
-}
-
-/** A country's name in the reader's language (CLDR), or its code as the organisation's settings hold it. */
-export function countryName(country: string, locale: string): string {
-  try {
-    return (
-      new Intl.DisplayNames([locale], { type: 'region', fallback: 'code' }).of(country) ?? country
-    );
-  } catch {
-    return country;
-  }
 }
 
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
