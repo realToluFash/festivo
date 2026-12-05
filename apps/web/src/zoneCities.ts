@@ -17,7 +17,14 @@ const RETRY_MS = 5000;
 const START_WAIT_MS = 1500;
 const CHANGE_WAIT_MS = 3000;
 
-const zoneCities = zoneCityBook(async (language) => api.timezones(language));
+const asked = () => zoneCityBook(async (language) => api.timezones(language));
+
+let zoneCities = asked();
+
+/** For tests: forgets every language's names, and any ask still on its way, so one suite's unanswered request never holds the next. */
+export function __forgetZoneCities(): void {
+  zoneCities = asked();
+}
 
 /** On signing in, where the lines live: asks for the cities in the language shown, and in each language before it is shown, so no line names the city in the language it left. */
 export async function startZoneCities(): Promise<void> {

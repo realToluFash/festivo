@@ -13,6 +13,7 @@ import { __setConfig } from './config.ts';
 import { initI18n } from './i18n/index.ts';
 import { __setSessionState } from './session.ts';
 import { __forgetTab } from './tabKept.ts';
+import { __forgetZoneCities } from './zoneCities.ts';
 
 __setConfig({
   apiBaseUrl: 'http://api.test',
@@ -58,4 +59,5 @@ afterEach(() => {
   __setSessionState({ status: 'unknown' });
   __freshConnection();
   __forgetTab();
+  __forgetZoneCities();
 });

@@ -930,44 +930,43 @@ describe('the application tree', () => {
 
 describe('the guest tree', () => {
   it('serves an invitation with no account and no application navigation', async () => {
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
-      async () =>
-        new Response(
-          JSON.stringify({
-            guest: {
-              fullName: 'Bisi Adewale',
-              reply: null,
-              needs: {
-                allergies: [],
-                otherAllergy: null,
-                diet: [],
-                otherDiet: null,
-                access: [],
-                otherAccess: null,
-                changed: null,
-              },
-              places: 0,
-              unnamed: [],
-              companions: [],
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          guest: {
+            fullName: 'Bisi Adewale',
+            reply: null,
+            needs: {
+              allergies: [],
+              otherAllergy: null,
+              diet: [],
+              otherDiet: null,
+              access: [],
+              otherAccess: null,
+              changed: null,
             },
-            language: { chosen: null, host: null, organisation: 'en' },
-            event: {
-              id: 'e1',
-              name: 'Owambe',
-              type: 'party',
-              cover: null,
-              hosts: [],
-              startsAt: '2030-11-14T16:00:00+01:00',
-              timeZone: 'Africa/Lagos',
-              venue: null,
-            },
-            phase: 'live',
-            started: false,
-            onTheDay: false,
-            answersOpen: true,
-          }),
-          { status: 200, headers: { 'Content-Type': 'application/json' } },
-        ),
+            places: 0,
+            unnamed: [],
+            companions: [],
+          },
+          language: { chosen: null, host: null, organisation: 'en' },
+          event: {
+            id: 'e1',
+            name: 'Owambe',
+            type: 'party',
+            cover: null,
+            hosts: [],
+            startsAt: '2030-11-14T16:00:00+01:00',
+            timeZone: 'Africa/Lagos',
+            venue: null,
+          },
+          phase: 'live',
+          started: false,
+          onTheDay: false,
+          answersOpen: true,
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } },
+      ),
     );
     at('/i/abcdefghijklmnop1234');
 
