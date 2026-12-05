@@ -11,6 +11,7 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { type CardLoad, remindersOf, shownOn } from './automaticMessages.ts';
+import { BellRow } from './MessagesBellRow.tsx';
 import '../../../components/GeneralParts.css';
 import './automaticMessages.css';
 
@@ -92,10 +93,12 @@ export function AutomaticCard({
   if (load.kind === 'failed')
     return (
       <div className="am-pane">
-        <section className="am-card" aria-labelledby="am-auto">
+        <BellRow>
           <h2 id="am-auto" className="am-heading" tabIndex={-1} data-focus="automatic">
             {heading}
           </h2>
+        </BellRow>
+        <section className="am-card" aria-labelledby="am-auto">
           <div className="mg-empty" role="alert">
             <p>{t('eventMessages.loadFailed')}</p>
             <button type="button" className="desk-text" onClick={onAgain}>
@@ -111,10 +114,12 @@ export function AutomaticCard({
   if (load.kind === 'loading' || row == null)
     return (
       <div className="am-pane">
-        <section className="am-card" aria-labelledby="am-auto" aria-busy="true">
+        <BellRow>
           <h2 id="am-auto" className="am-heading">
             {heading}
           </h2>
+        </BellRow>
+        <section className="am-card" aria-labelledby="am-auto" aria-busy="true">
           <p className="desk-unseen" role="status">
             {t('eventMessages.automatic.loading')}
           </p>
@@ -131,10 +136,12 @@ export function AutomaticCard({
 
   return (
     <div className="am-pane">
-      <section className="am-card" aria-labelledby="am-auto">
+      <BellRow>
         <h2 id="am-auto" className="am-heading" tabIndex={-1} data-focus="automatic">
           {heading}
         </h2>
+      </BellRow>
+      <section className="am-card" aria-labelledby="am-auto">
         {!manage && (
           <p id={whyId} className="mg-why">
             <Glyph name="info" size={16} weight={2.2} />

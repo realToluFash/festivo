@@ -3041,3 +3041,70 @@ describe('A sent message’s head (sc-117928)', () => {
     ).toBe(head);
   });
 });
+
+describe('Messages keeps the bell at the top right of the right pane (sc-125908)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    await screen.findByRole('heading', { level: 1, name: 'Messages' });
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+    expect(bells[0]!.closest('.mg-pane')).not.toBeNull();
+
+    return bells[0]!;
+  }
+
+  it('puts it in a top row of its own with no conversation open', async () => {
+    onMessages();
+
+    expect((await theBell()).closest('.mg-in.is-idle > .mg-bell-row')).not.toBeNull();
+  });
+
+  it('puts it in a top row of its own while a conversation loads', async () => {
+    onMessages(
+      { 'GET /api/events/ev_1/messages/m_1': () => new Promise<Response>(() => {}) },
+      {},
+      {
+        opensMessage: 'm_1',
+      },
+    );
+
+    expect((await theBell()).closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+  });
+
+  it('ends the composer’s To row with it, after the To chip', async () => {
+    onMessages();
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const bell = await theBell();
+    const row = bell.closest('.mg-to-row');
+
+    expect(row).not.toBeNull();
+    expect(row!.lastElementChild?.contains(bell)).toBe(true);
+  });
+
+  it('ends the invitation composer’s To row with it', async () => {
+    onMessages({}, {}, { invite: 'notInvited' });
+
+    expect((await theBell()).closest('.mg-to-row')).not.toBeNull();
+  });
+
+  it('gives the preview a top row with only the bell', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [],
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Dinner at seven');
+    await previewOn();
+
+    expect((await theBell()).closest('.mg-in.is-compose > .mg-bell-row')).not.toBeNull();
+  });
+});
