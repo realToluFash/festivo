@@ -23,6 +23,7 @@ import {
   shownProblems,
   stillRefused,
   undecide,
+  undecideRefused,
   withRefusals,
 } from './guestImport.ts';
 
@@ -365,6 +366,38 @@ describe('withRefusals', () => {
       { id: '2:refused:email', kind: 'refused', detail: { field: 'email' } },
     ]);
     expect(planOf(analysis, {}).open).toBe(1);
+  });
+
+  it('reopens a row decided as an update when the API refuses one of its fields', () => {
+    const analysis = withRefusals(
+      analysed(['Emeka Obi', '', '+44 7700 900789', '', '', '', '']),
+      new Map([[2, new Set(['mobile'])]]),
+    );
+
+    expect(analysis.problems.map((one) => one.id)).toEqual(['2:onList', '2:refused:mobile']);
+    expect(planOf(analysis, { '2:onList': 'update' }).openRows).toEqual([2]);
+  });
+
+  it('adds no second problem for a field the device already found wrong', () => {
+    const analysis = withRefusals(
+      analysed(['Ada Obi', 'ada@', '', '', '', '', '']),
+      new Map([[2, new Set(['email'])]]),
+    );
+
+    expect(analysis.problems.map((one) => one.kind)).toEqual(['email']);
+  });
+
+  it('reopens a field the host decided a fix for when the API refuses it', () => {
+    const sheet = sheetOf(['Ada Obi', '', '07700 900123', '', '', '', '']);
+    const analysis = analyse(sheet.rows, columnsOf(sheet), { ...CONTEXT, homeCountry: 'GB' });
+    const refused = new Map([[2, new Set(['mobile'])]]);
+    const decided = { '2:noCode': 'addCode' };
+    expect(planOf(withRefusals(analysis, refused), decided).openRows).toEqual([]);
+
+    const decisions = undecideRefused(analysis, decided, refused);
+
+    expect(decisions).toEqual({});
+    expect(planOf(withRefusals(analysis, refused), decisions).openRows).toEqual([2]);
   });
 });
 
