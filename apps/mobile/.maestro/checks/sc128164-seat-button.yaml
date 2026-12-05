@@ -1,0 +1,23 @@
+# sc-128164: ${GUEST_ID}'s details in ${EVENT_ID}, unseated, with a plan: the Seat card's heading and its Seat button.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'guests.row.${GUEST_ID}'
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- scrollUntilVisible:
+    element:
+      id: 'guest.seat.seat'
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- waitForAnimationToEnd: { timeout: 3000 }
+- takeScreenshot: seat-card
