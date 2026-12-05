@@ -617,6 +617,17 @@
   margin: 0;
 }
 
+.ro-unlinked:focus,
+.ro-tables h2:focus {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: 2px;
+}
+
+/* A Dismiss that did not go through, under the notice it was for (sc-128276). */
+.ro-not-dismissed {
+  margin: var(--spaceXs) 0 0;
+}
+
 .ro-panel .mn-panel-acts {
   width: 100%;
 }
