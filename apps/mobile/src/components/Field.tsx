@@ -49,7 +49,7 @@ import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
-import { raiseKeysOn } from './keyboardWatch.ts';
+import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
 import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
@@ -390,7 +390,7 @@ export function focusBeside(field: RefObject<TextInputInstance | null>): void {
     raiseKeysOn(input);
     return;
   }
-  if (input.isFocused()) input.blur();
+  if (input.isFocused()) blurOnPurpose(input);
   input.focus();
 }
 
