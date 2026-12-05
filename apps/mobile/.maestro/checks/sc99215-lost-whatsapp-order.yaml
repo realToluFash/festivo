@@ -7,9 +7,11 @@ appId: host.exp.Exponent
 - tapOn: { id: 'pasteCode' }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 2500, optional: true }
+- assertVisible: { id: 'pasteCode.nothing' }
 - takeScreenshot: lost-codes-${L}-nothing-product
 - extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 15000, optional: true }
 - tapOn: { id: 'pasteCode' }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 2500, optional: true }
+- assertNotVisible: { id: 'pasteCode.nothing' }
 - takeScreenshot: lost-codes-${L}-pasted-product
