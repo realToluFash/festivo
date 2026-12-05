@@ -5559,7 +5559,7 @@
     "swapLine": "En {{table}}, el asiento {{n, number}} es de {{name}}.",
     "swapWith": "Intercambiar con {{name}}",
     "tableFull": "No queda sitio en {{table}}. Elija otra mesa o libere antes algún asiento.",
-    "tableLine": "{{shape}} · {{section}} · {{taken, number}} de {{seats, number}}",
+    "tableLine": "{{section}} · {{shape}} · {{taken, number}} de {{seats, number}}",
     "tableSeat": "{{table}}, asiento {{seat, number}}",
     "tableShort_one": "En {{table}} queda {{count, number}} asiento libre. {{name}} y sus acompañantes son {{party, number}}.",
     "tableShort_other": "En {{table}} quedan {{count, number}} asientos libres. {{name}} y sus acompañantes son {{party, number}}.",
