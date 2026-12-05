@@ -2406,6 +2406,11 @@ span {
   scroll-margin-block: var(--spaceLg);
 }
 
+/* A heading opening a page scrolls to rests where a notice does, its ring clear of the edge (sc-126196). */
+[data-arrival-landing] {
+  scroll-margin-block: var(--spaceLg);
+}
+
 /* A click on Close rings where focus lands as a key does. A click on the words themselves does not.
    Important, because a page heading's own :focus { outline: none } would otherwise hide it (sc-74701);
    a scope whose ring is another colour sets --noticeRing. */
