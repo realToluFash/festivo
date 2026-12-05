@@ -5552,7 +5552,7 @@
     "swapLine": "À {{table}}, la place {{n, number}} est occupée par {{name}}.",
     "swapWith": "Échanger avec {{name}}",
     "tableFull": "Il n’y a plus de place à {{table}}. Choisissez une autre table ou libérez d’abord une place.",
-    "tableLine": "{{shape}} · {{section}} · {{taken, number}} sur {{seats, number}}",
+    "tableLine": "{{section}} · {{shape}} · {{taken, number}} sur {{seats, number}}",
     "tableSeat": "{{table}}, place {{seat, number}}",
     "tableShort_one": "Il reste {{count, number}} place libre à {{table}}. {{name}} et ses accompagnants sont {{party, number}}.",
     "tableShort_other": "Il reste {{count, number}} places libres à {{table}}. {{name}} et ses accompagnants sont {{party, number}}.",

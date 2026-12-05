@@ -5267,7 +5267,7 @@
     "swapLine": "{{table}}, seat {{n, number}} is {{name}}’s.",
     "swapWith": "Swap with {{name}}",
     "tableFull": "{{table}} is full. Pick another table, or move someone off it first.",
-    "tableLine": "{{shape}} · {{section}} · {{taken, number}} of {{seats, number}}",
+    "tableLine": "{{section}} · {{shape}} · {{taken, number}} of {{seats, number}}",
     "tableSeat": "{{table}}, seat {{seat, number}}",
     "tableShort_one": "{{table}} has {{count, number}} free seat. {{name}}’s party is {{party, number}}.",
     "tableShort_other": "{{table}} has {{count, number}} free seats. {{name}}’s party is {{party, number}}.",
