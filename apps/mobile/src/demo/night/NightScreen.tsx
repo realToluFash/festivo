@@ -15,7 +15,7 @@ import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
-import { EventFrame } from '../events/EventFrame.tsx';
+import { BellRow, EventFrame } from '../events/EventFrame.tsx';
 import { clockOf, shownEvent } from '../events/EventsModel.ts';
 import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
 import { EventsShell } from '../events/Route.tsx';
@@ -419,12 +419,15 @@ function Head({
   onMenu: () => void;
 }) {
   const words = view == null ? null : headerWords(view.header);
+  const { kind } = useLayout();
 
   return (
-    <View style={styles.head}>
-      <Text size={28} weight="bold" accessibilityRole="header">
-        {NW.title}
-      </Text>
+    <View style={[styles.head, kind === 'phone' && styles.headPhone]}>
+      <BellRow>
+        <Text size={28} weight="bold" accessibilityRole="header">
+          {NW.title}
+        </Text>
+      </BellRow>
       <View style={styles.headTop}>
         <Text size={15} weight="medium" style={[styles.secondary, styles.grow]}>
           {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
@@ -1095,6 +1098,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   struck: { textDecorationLine: 'line-through' },
   head: { gap: tokens.spaceSm },
+  headPhone: { paddingHorizontal: tokens.spaceSm },
   headTop: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   headLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
   pill: {
