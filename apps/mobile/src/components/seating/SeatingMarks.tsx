@@ -122,7 +122,7 @@ const SHAPES: Record<TableShape | 'row' | 'seat', ReactNode> = {
   seat: <Circle cx={12} cy={12} r={4} />,
 };
 
-const SECTION_INK: Record<SectionColour, string> = {
+export const SECTION_INK: Record<SectionColour, string> = {
   blue: tokens.optionBlue,
   purple: tokens.optionPurple,
   plum: tokens.sectionPlum,
