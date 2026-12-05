@@ -4139,7 +4139,7 @@
       "header": "{{covers}} · {{section}}",
       "flaggedGuests": "Convidados com alerta",
       "trays": "Tabuleiros",
-      "trayPaused": "Paused",
+      "trayPaused": "Em pausa",
       "tray": "{{waiter}} · {{plates}} · {{stage}}",
       "seats": "Lugares",
       "seat": "Lugar {{seat}}",
