@@ -1,4 +1,4 @@
-import { COUNTRY_CODES, countryChoices, formattingLocale, pluralLocale } from '@soirely/domain';
+import { COUNTRY_CODES, countryChoices, pluralLocale } from '@soirely/domain';
 
 import { type Currency, money } from './billing.ts';
 import {
@@ -145,15 +145,6 @@ export function pageLangOf(tag: string): PricingLang {
   const language = tag.split('-')[0]?.toLowerCase();
 
   return PAGE_LANGS.find((one) => one === language) ?? 'en';
-}
-
-export function pricingLang(code: string): PricingLang {
-  return pageLangOf(code);
-}
-
-/** How dates are written: the page's language, in the browser's region while the browser speaks it. The country never changes it. */
-export function writtenIn(lang: PricingLang, browser: string): string {
-  return formattingLocale(lang, browser);
 }
 
 export function countryName(country: string, lang: PricingLang): string {

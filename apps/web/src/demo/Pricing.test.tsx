@@ -178,6 +178,39 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByText(/Founding offer/)).toBeNull();
   });
 
+  it('chooses a country by keyboard, and Escape puts the chosen one back', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'nige' } });
+    fireEvent.keyDown(field, { key: 'ArrowDown' });
+    const nigeria = screen.getByRole('option', { name: 'Nigeria' });
+    expect(field.getAttribute('aria-activedescendant')).toBe(nigeria.id);
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(field.value).toBe('Nigeria');
+    expect(screen.queryByRole('listbox')).toBeNull();
+
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'fra' } });
+    fireEvent.keyDown(field, { key: 'Escape' });
+    expect(field.value).toBe('Nigeria');
+    expect(screen.queryByRole('listbox')).toBeNull();
+  });
+
+  it('says no country matches what was typed, and points at no option', async () => {
+    await open('/demo/pricing?state=gb');
+
+    const field = screen.getByRole('combobox', { name: 'Country' });
+    fireEvent.click(field);
+    fireEvent.change(field, { target: { value: 'qqq' } });
+
+    const list = within(screen.getByRole('listbox'));
+    expect(list.queryAllByRole('option')).toEqual([]);
+    expect(list.getByText('No country matches “qqq”.')).toBeDefined();
+    expect(field.getAttribute('aria-activedescendant')).toBeNull();
+  });
+
   it('writes French amounts in the French pattern, with the tax line in French', async () => {
     await open('/demo/pricing?state=fr', 'Tarifs');
 

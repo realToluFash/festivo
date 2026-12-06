@@ -4,7 +4,7 @@ import { Link } from 'react-router';
 import { Brand } from '../components/Brand.tsx';
 import { LanguagePicker } from '../components/LanguagePicker.tsx';
 import { usePageTitle } from '../pageTitle.ts';
-import { PRICING_PATH, PRICING_WORDS, pricingLang } from './pricing.ts';
+import { PRICING_PATH, PRICING_WORDS, pageLangOf } from './pricing.ts';
 
 /** The front page (/) as Home.tsx draws it, with Pricing beside Sign in (sc-131639). Signed in it is the same page: / does not read the session. */
 export function FrontPricing() {
@@ -17,7 +17,7 @@ export function FrontPricing() {
         <Brand />
         <LanguagePicker pill />
         <Link className="link-button" to={PRICING_PATH}>
-          {PRICING_WORDS[pricingLang(i18n.resolvedLanguage ?? i18n.language)].pricing}
+          {PRICING_WORDS[pageLangOf(i18n.resolvedLanguage ?? i18n.language)].pricing}
         </Link>
         <Link className="button" to="/demo/sign-in">
           {t('public.signIn')}

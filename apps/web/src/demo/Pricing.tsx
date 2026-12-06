@@ -1,3 +1,4 @@
+import { formattingLocale } from '@soirely/domain';
 import i18next from 'i18next';
 import { useId, useMemo, useRef, useState } from 'react';
 import { I18nextProvider } from 'react-i18next';
@@ -31,7 +32,6 @@ import {
   pageLangOf,
   percentOff,
   planPrice,
-  pricingLang,
   numberTag,
   pricingStateOf,
   providerRate,
@@ -39,7 +39,6 @@ import {
   startCountry,
   talkHref,
   taxLineShows,
-  writtenIn,
 } from './pricing.ts';
 import './pricing.css';
 
@@ -81,7 +80,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
   const [country, setCountry] = useState(() => startCountry([browser]));
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
-  const locale = writtenIn(lang, browser);
+  const locale = formattingLocale(lang, browser);
   const local = useMemo(() => i18next.cloneInstance({ lng: lang }), [lang]);
   usePageTitle(pageTitle(t, [w.title]));
 
@@ -108,7 +107,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
         </div>
       </main>
       <I18nextProvider i18n={local}>
-        <PageFooter language={lang} onChoose={(code) => setLang(pricingLang(code))} shown={lang} />
+        <PageFooter language={lang} onChoose={(code) => setLang(pageLangOf(code))} shown={lang} />
       </I18nextProvider>
       <div className="demo-way-in">
         <Link className="link-button" to="/demo">
