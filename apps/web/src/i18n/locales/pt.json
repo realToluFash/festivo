@@ -5185,8 +5185,8 @@
     "unlinked": "{{title}} já não está ligado a um serviço.",
     "unlinkedWhy": "O serviço foi retirado do menu. O item mantém o título e a hora.",
     "dismiss": "Dispensar",
-    "notDismissedOffline": "Not dismissed. Check your connection and try again.",
-    "notDismissedRefused": "Not dismissed. Try again in a moment."
+    "notDismissedOffline": "Não foi dispensado. Verifique a sua ligação e tente novamente.",
+    "notDismissedRefused": "Não foi dispensado. Tente novamente dentro de instantes."
   },
   "runView": {
     "title": "Alinhamento",

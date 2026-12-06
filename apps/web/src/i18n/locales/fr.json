@@ -5185,8 +5185,8 @@
     "unlinked": "{{title}} n’est plus lié à un service.",
     "unlinkedWhy": "Son service a été retiré du menu. L’élément garde son titre et son heure.",
     "dismiss": "Ignorer",
-    "notDismissedOffline": "Not dismissed. Check your connection and try again.",
-    "notDismissedRefused": "Not dismissed. Try again in a moment."
+    "notDismissedOffline": "Non ignoré. Vérifiez votre connexion et réessayez.",
+    "notDismissedRefused": "Non ignoré. Réessayez dans un instant."
   },
   "runView": {
     "title": "Déroulé",
