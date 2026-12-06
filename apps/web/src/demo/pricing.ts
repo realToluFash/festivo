@@ -195,7 +195,6 @@ export function offerShows(country: string, now: number): boolean {
 
 export const SUPPORT = 'support@soirely.com';
 
-/** Talk to us: an email, no form, no body (pm, 6 Dec), its subject in the page language naming the country as the picker does. */
 export function talkHref(offer: boolean, lang: PricingLang, country: string): string {
   const w = PRICING_WORDS[lang];
   const subject = [w.subject, ...(offer ? [w.subjectOffer] : []), countryName(country, lang)].join(
@@ -220,7 +219,6 @@ export type { Feature, LimitKey, PlanKey };
 
 export const PLANS: readonly PlanKey[] = ['free', 'enterprise'];
 
-/** A limit as the row says it; null when the catalogue sets none, which the row says as Unlimited. */
 export function limitText(plan: PlanKey, key: LimitKey, locale: string): string | null {
   const amount = CATALOGUE[plan].limits[key];
   if (amount === 'unlimited') return null;
@@ -275,7 +273,6 @@ export function planPrice(
   return { month: shown(price.month, buyer), year: shown(price.year, buyer) };
 }
 
-/** The founding price: 60% of the price shown above it, to the cent, in the same form. */
 export function founding(shown: Shown): Shown {
   return {
     value: Math.round(Math.round(shown.value * 100) * (1 - OFFER.off)) / 100,
@@ -287,7 +284,6 @@ export function foundingPrice(price: PlanPrice): PlanPrice {
   return { month: founding(price.month), year: founding(price.year) };
 }
 
-/** "Prices include VAT." only where a price on the page carries the tax. */
 export function taxLineShows(price: PlanPrice | null, row: CountryRow): boolean {
   return row.sold && price != null && price.month.plus == null && price.month.value !== 0;
 }
@@ -306,7 +302,6 @@ export function lastStartDate(locale: string): string {
   );
 }
 
-/** The page's own words, proposals for [en] and l10n. The prices' words, the rows, the tax line, Sold by contract, Talk to us and Get started are Compare plans', read from the product's copy. */
 export const PRICING_WORDS = {
   en: {
     title: 'Pricing',
