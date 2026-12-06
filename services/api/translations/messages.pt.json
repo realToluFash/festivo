@@ -611,6 +611,8 @@
     "door_codes.shift_over": "Esse turno já terminou. Escolha um que ainda não tenha terminado, ou nenhum turno.",
     "people.service_level_outside_only": "As permissões de serviço são para quem trabalha num turno. Dê a um membro uma das funções do evento.",
     "service.tray_not_yours": "Este tabuleiro é de {name}. Fale com essa pessoa ou com o chefe de sala.",
+    "service.tray_given": "{name} has this tray now.",
+    "service.give_to_not_on_section": "Choose somebody else on this tray’s section.",
     "service.tray_paused": "Este tabuleiro está em pausa. Retome-o antes de o alterar.",
     "service.plates_per_trip_yours": "Só o próprio empregado de mesa define os seus pratos por viagem.",
     "service.plates_per_trip_invalid": "Os pratos por viagem vão de 1 a 8.",

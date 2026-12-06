@@ -276,6 +276,9 @@ final class RoomWaitsTest extends ServiceTestCase
     /** @return list<array<array-key, mixed>> */
     private function alerts(): array
     {
-        return Type\vec(Type\mixed_dict())->coerce($this->room()['alerts']);
+        $sc4026 = ['behind', 'request', 'allergy'];
+
+        // Section A has nobody on it here, which sc-34107 alerts; HowItsGoingTest covers those.
+        return Vec\filter(Type\vec(Type\mixed_dict())->coerce($this->room()['alerts']), static fn (array $one): bool => Iter\contains($sc4026, $one['kind']));
     }
 }

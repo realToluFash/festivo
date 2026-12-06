@@ -20,6 +20,7 @@ enum ErrorCode: string
     case GrantNotHeld = 'grant_not_held';
     case TableNotYours = 'table_not_yours';
     case TrayNotYours = 'tray_not_yours';
+    case TrayGiven = 'tray_given';
     case PlateStageInvalid = 'plate_stage_invalid';
     case RequestNotTaken = 'request_not_taken';
     case RequestNotClosed = 'request_not_closed';
@@ -231,7 +232,7 @@ enum ErrorCode: string
             self::Conflict, self::PhoneTaken, self::ProviderTaken, self::LastSignInMethod, self::ProviderKeptByRule, self::TwoFactorAlreadyOn, self::TwoFactorNotEnrolled, self::TwoFactorOff, self::TwoFactorKeptByRule => 409,
             self::TwoFactorLastFactor, self::PasskeyLimit, self::PasskeysNotOffered => 409,
             self::RecoveryNobodyToApprove, self::RecoveryRequestClosed, self::RecoveryRequestProved, self::RecoveryRequestReplaced => 409,
-            self::LastOwner => 409,
+            self::LastOwner, self::TrayGiven => 409,
             self::AlreadyLinked, self::AddressLimitReached, self::AddressNotVerified, self::PrimaryAddress, self::LastVerifiedAddress => 409,
             self::RecoveryRequestInvalid => 404,
             self::InvitationNeedsEmail, self::PhoneAlternative => 409,
