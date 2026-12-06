@@ -619,7 +619,12 @@ function ScheduleView({
           items
             .filter((one) => one.courseNotice)
             .map((one) => (
-              <div key={one.id} className="sn-alert ro-unlinked ro-chrome" role="status">
+              <div
+                key={one.id}
+                className="sn-alert ro-unlinked ro-chrome"
+                role="status"
+                aria-atomic="false"
+              >
                 <Glyph name="warn" size={18} weight={2.2} />
                 <div
                   id={`ro-unlinked-${one.id}`}
