@@ -123,7 +123,8 @@ export function AskAgain({
     }
 
     setAsking((was) => ({ ...was, saving: true, error: null }));
-    api.sendAskAgain(token, asking.pick).then((next) => {
+    const on = ask.options.find(({ key }) => key === asking.pick)?.on ?? null;
+    api.sendAskAgain(token, asking.pick, on).then((next) => {
       setAsking({ ...START, live: true });
       onPage(next, 'askSaved');
     }, refused);

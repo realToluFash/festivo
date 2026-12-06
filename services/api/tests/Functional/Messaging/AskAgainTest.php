@@ -181,6 +181,34 @@ final class AskAgainTest extends ApiTestCase
     }
 
     #[Test]
+    public function aDayThatMovedSinceThePageShowedItIsRefused422WithNothingSaved(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $guest = $this->guest('Tolu Bello', 'tolu@example.test');
+        $token = $this->token($guest);
+        self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
+        $this->answer($token, 'maybe');
+        $this->patch(['replyBy' => '2030-10-30']);
+
+        $this->choose($token, 'beforeClose', '2030-10-29');
+        self::assertSame([422, 'when'], [$this->statusCode(), $this->last()['violations'][0]['propertyPath'] ?? null]);
+        self::assertNull($this->row($guest)['askAgain'] ?? null);
+
+        self::mockTime(new DateTimeImmutable('2030-10-15T23:30:00Z'));
+        $this->choose($token, 'week', '2030-10-22');
+        self::assertSame(422, $this->statusCode());
+        self::assertSame('question', $this->open($token)['askAgain']['state'] ?? null);
+
+        $this->choose($token, 'never', '2030-10-22');
+        self::assertSame(422, $this->statusCode());
+        self::assertNull($this->row($guest)['askAgain'] ?? null);
+
+        $this->choose($token, 'week', '2030-10-23');
+        self::assertSame(['kind' => 'will', 'on' => '2030-10-23'], $this->row($guest)['askAgain'] ?? null);
+    }
+
+    #[Test]
     public function anotherReplyCancelsTheAskAndNotSureYetAfterItAsksTheQuestionAgain(): void
     {
         $this->publish();
@@ -530,10 +558,17 @@ final class AskAgainTest extends ApiTestCase
         return $page;
     }
 
-    /** @return array<string, mixed> */
-    private function choose(#[SensitiveParameter] string $token, string $when): array
+    /**
+     * @param ?string $on the day the page showed under `$when`; by default the one it shows now, as a page opened just before Save does
+     *
+     * @return array<string, mixed>
+     */
+    private function choose(#[SensitiveParameter] string $token, string $when, ?string $on = null): array
     {
-        return $this->anonymous('/api/guest-links/ask-again', ['token' => $token, 'when' => $when]);
+        $options = Type\vec(Type\shape(['key' => Type\string(), 'on' => Type\nullable(Type\string())]))->coerce($this->open($token)['askAgain']['options'] ?? []);
+        $shown = Iter\first(Vec\filter($options, static fn (array $one): bool => $one['key'] === $when));
+
+        return $this->anonymous('/api/guest-links/ask-again', ['token' => $token, 'when' => $when, 'on' => $on ?? $shown['on'] ?? null]);
     }
 
     /**

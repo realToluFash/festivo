@@ -36,10 +36,10 @@ final readonly class GuestAskAgain
     ) {
     }
 
-    /** Refused 409 by the event's phase, 409 `reply_changed` once the reply is no longer Not sure yet, and 422 for an option not offered now; the last save is the one ask, audited as the guest's answer is when it changes the choice. */
-    public function choose(Guest $guest, string $key): void
+    /** Refused 409 by the event's phase, 409 `reply_changed` once the reply is no longer Not sure yet, and 422 for an option not offered now or whose day has moved since the page showed `$on`; the last save is the one ask, audited as the guest's answer is when it changes the choice. */
+    public function choose(Guest $guest, string $key, ?string $on): void
     {
-        $this->entityManager->wrapInTransaction(function () use ($guest, $key): void {
+        $this->entityManager->wrapInTransaction(function () use ($guest, $key, $on): void {
             $this->entityManager->refresh($guest, LockMode::PESSIMISTIC_WRITE);
             $this->guestAnswers->refuseByPhase($guest);
 
@@ -48,11 +48,15 @@ final readonly class GuestAskAgain
             }
 
             $now = $this->clock->now();
-            $option = ($this->choosable($guest, $now) ? AskAgainDates::offered($guest, $key, $now) : null) ?? throw ApiException::validation([[
-                'propertyPath' => 'when',
-                'message' => $this->translator->trans('validation.guest_ask_again_unoffered'),
-                'code' => ErrorCode::ValidationFailed->value,
-            ]]);
+            $option = $this->choosable($guest, $now) ? AskAgainDates::offered($guest, $key, $now) : null;
+
+            if (null === $option || $option['on'] !== $on) {
+                throw ApiException::validation([[
+                    'propertyPath' => 'when',
+                    'message' => $this->translator->trans('validation.guest_ask_again_unoffered'),
+                    'code' => ErrorCode::ValidationFailed->value,
+                ]]);
+            }
 
             $before = self::choice($guest);
             $guest->askAgain(null === $option['on'] ? null : new DateTimeImmutable($option['on']));
