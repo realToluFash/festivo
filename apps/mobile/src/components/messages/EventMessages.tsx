@@ -1154,7 +1154,7 @@ export function EventMessages({
           ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
           : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
       ].join(' · '),
-      when: rowWhen(row.sentAt, now, currentLocale()),
+      when: rowWhen(row.sentAt, now, currentLocale(), event.timeZone),
       tag: undefined,
       selected: !phone && sentDay === row.id,
       onPress: () => setOpen({ kind: 'sent', row }),
@@ -1215,7 +1215,7 @@ export function EventMessages({
                       ? `${audience} · ${t('eventMessages.sending')}`
                       : rowLine(t, row, first)
                   }`,
-                  when: rowWhen(row.sentAt, now, locale),
+                  when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
                     missed > 0
                       ? ({
@@ -1499,6 +1499,7 @@ export function EventMessages({
         </View>
         <AutomaticSent
           send={sentSend?.id === open.row.id ? sentSend : null}
+          timeZone={event.timeZone}
           failed={
             sentFailed === open.row.id ? (
               <Failed
@@ -1609,7 +1610,7 @@ export function EventMessages({
                 line={headLine(t, one, currentLocale())}
               />
             ) : (
-              <SentMessage message={one} onWho={() => toWho(one.id)} />
+              <SentMessage message={one} timeZone={event.timeZone} onWho={() => toWho(one.id)} />
             )}
           </Fragment>
         ))}
@@ -1818,12 +1819,13 @@ export function EventMessages({
         <>
           <SentMessage
             message={shown}
+            timeZone={event.timeZone}
             onWho={() => setOpen({ kind: 'reached', id: shown.id, of: shown.id })}
           />
           {followStream}
         </>
       ) : (
-        <Reached message={shown} headRef={phone ? null : headRef} />
+        <Reached message={shown} timeZone={event.timeZone} headRef={phone ? null : headRef} />
       );
 
     page =

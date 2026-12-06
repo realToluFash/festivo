@@ -25,6 +25,7 @@ import {
   smsFailureLine,
   byGuest,
   untoldKeys,
+  wallDayNumber,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -241,14 +242,9 @@ export function rowLine(
   ].join(' · ');
 }
 
-const DAY_MS = 86_400_000;
-
-/** When a row in Messages went, short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
-export function rowWhen(at: string, now: Date, locale: string): string {
-  const sent = new Date(at);
-  const midnight = (day: Date) =>
-    new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  const days = Math.round((midnight(now) - midnight(sent)) / DAY_MS);
+/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
   const shape: Intl.DateTimeFormatOptions =
     days <= 0
       ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
@@ -256,7 +252,7 @@ export function rowWhen(at: string, now: Date, locale: string): string {
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return new Intl.DateTimeFormat(locale, shape).format(sent);
+  return new Intl.DateTimeFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
