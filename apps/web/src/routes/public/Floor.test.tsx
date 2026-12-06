@@ -569,6 +569,33 @@ describe('Floor in the browser (sc-4021)', () => {
     expect(screen.getByRole('heading', { name: 'Table 2' })).toBeTruthy();
   });
 
+  it('offers no Undo for a kept step the server refused', async () => {
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));
+    lose();
+    press('Wait for all');
+    await screen.findByText(/^Undo until/);
+    refusal = {
+      type: 'https://soirely.com/errors/service_changed',
+      title: 'Changed',
+      status: 409,
+      changed: [
+        {
+          plateId: 'plate-k',
+          guestId: 'k',
+          table: 'Table 2',
+          stage: 'served',
+          onTray: null,
+          by: 'Tomi',
+        },
+      ],
+    };
+    act(() => hub.gap());
+
+    await screen.findByText('Kemi Oke is now Served, marked by Tomi.');
+    expect(screen.queryByText(/^Undo until/)).toBeNull();
+  });
+
   it('says a kept undo was too late', async () => {
     open();
     fireEvent.click(await screen.findByRole('button', { name: /^Table 2,/ }));

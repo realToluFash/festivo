@@ -25,6 +25,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
+import { landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import {
   API_FIELDS,
@@ -250,6 +251,7 @@ function ScheduleView({
   const [moveTo, setMoveTo] = useState<string | null>(null);
   const seesMenu = manage && canOn(event, 'menu.read');
   const focusAfter = useRef<string | null>(null);
+  const land = useFocusOnceShown();
 
   const formOpen = panel != null;
   useEffect(() => {
@@ -281,8 +283,11 @@ function ScheduleView({
   const line = headingLine(schedule, day, reader, main, t);
 
   async function dismiss(one: ScheduleItem) {
+    const noticed = items.filter((each) => each.courseNotice).map((each) => each.id);
+    const under = noticed[noticed.indexOf(one.id) + 1] ?? null;
     try {
       onSchedule((await api.dismissCourseNotice(event.id, one.id)).schedule);
+      land(() => afterUnlinked(under));
     } catch {
       setFailed('save');
     }
@@ -608,7 +613,12 @@ function ScheduleView({
             .map((one) => (
               <div key={one.id} className="sn-alert ro-unlinked ro-chrome" role="status">
                 <Glyph name="warn" size={18} weight={2.2} />
-                <div className="ro-unlinked-words">
+                <div
+                  id={`ro-unlinked-${one.id}`}
+                  className="ro-unlinked-words"
+                  data-notice-lead
+                  tabIndex={-1}
+                >
                   <p className="ro-unlinked-title">
                     {t('schedule.unlinked', { title: one.title })}
                   </p>
@@ -766,6 +776,20 @@ function ScheduleView({
       )}
     </div>
   );
+}
+
+/** The notice that was under a dismissed one, else what the tables open with: the place picker where it stands in for their names. */
+function afterUnlinked(under: string | null): HTMLElement | null {
+  const notice = under == null ? null : document.getElementById(`ro-unlinked-${under}`);
+  if (notice != null) return landOnNotice(notice);
+
+  const picker = document.getElementById('ro-picker');
+  if (picker != null && (picker.checkVisibility?.() ?? picker.getClientRects().length > 0)) {
+    return picker;
+  }
+
+  const heading = document.getElementById('ro-place-0') ?? document.getElementById('ro-empty');
+  return heading == null ? null : landOnNotice(heading);
 }
 
 function PlacePicker({
