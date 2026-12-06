@@ -109,9 +109,8 @@ final readonly class GuestsController
             $body['greetAs'] ?? null,
         );
         $guest = $this->guestAdder->add($event, $new, $this->user(), $body['allowDuplicate'] ?? false);
-        $added = Iter\search($this->guestSerialiser->list($event, contacts: true)['guests'], static fn (array $row): bool => $row['id'] === $guest->getId()->toRfc4122());
 
-        return new JsonResponse(['guest' => $added], Response::HTTP_CREATED);
+        return new JsonResponse(['guest' => $this->guestSerialiser->row($guest, contacts: true)], Response::HTTP_CREATED);
     }
 
     /** Picked from a phone's contacts and checked on the review list (sc-7579): every row or none, `validation_failed` with each row's path (`guests[2].email`), and 403 `plan_limit_reached` for the batch as a whole. A name already listed is added. */

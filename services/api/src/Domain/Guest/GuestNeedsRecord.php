@@ -40,7 +40,7 @@ final readonly class GuestNeedsRecord
      */
     public function of(array $people): array
     {
-        $rows = Dict\group_by($this->guestNeedRepository->findFor($people), static fn (GuestNeed $need): string => $need->getGuest()->getId()->toRfc4122());
+        $rows = Dict\group_by($this->guestNeedRepository->findCodesFor($people), static fn (array $need): string => $need['guest']);
 
         return Dict\from_entries(Vec\map($people, static function (Guest $person) use ($rows): array {
             $theirs = $rows[$person->getId()->toRfc4122()] ?? [];
@@ -48,7 +48,7 @@ final readonly class GuestNeedsRecord
             $others = [];
 
             foreach (NeedKind::cases() as $kind) {
-                $picked = Vec\map(Vec\filter($theirs, static fn (GuestNeed $need): bool => $kind === $need->getKind()), static fn (GuestNeed $need): string => $need->getCode());
+                $picked = Vec\map(Vec\filter($theirs, static fn (array $need): bool => $kind === $need['kind']), static fn (array $need): string => $need['code']);
                 $codes[$kind->value] = Vec\filter($kind->codes(), static fn (string $code): bool => Iter\contains($picked, $code));
                 $others[$kind->value] = $person->getOther($kind);
             }
