@@ -23,6 +23,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
+import { tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -394,18 +395,17 @@ export function EventSeating({
     setOpen({ kind: 'place', id: row.id });
   };
 
-  const tapPlace = (row: ListRow) => {
-    if (party != null && editable) seatAt(row, null);
-    else openPlace(row, null);
-  };
+  const tap = (row: ListRow, seat: number | null) => {
+    const outcome = tapOutcome({
+      builds: false,
+      picking: party != null,
+      editable,
+      taken: plan != null && seat != null && seatedAt(plan, row.id, seat) != null,
+    });
 
-  const tapChair = (row: ListRow, seat: number) => {
-    if (party == null || !editable || plan == null) {
-      openPlace(row, seat);
-      return;
-    }
-    if (seatedAt(plan, row.id, seat) != null) setOpen({ kind: 'swap', id: row.id, seat });
-    else seatAt(row, seat);
+    if (outcome === 'seat') seatAt(row, seat);
+    else if (outcome === 'swap' && seat != null) setOpen({ kind: 'swap', id: row.id, seat });
+    else openPlace(row, seat);
   };
 
   const lit = party != null ? fitting(rows, party) : message?.lit == null ? [] : [message.lit];
@@ -733,8 +733,8 @@ export function EventSeating({
             setMessage(null);
             setPicked(id);
           }}
-          onTapPlace={tapPlace}
-          onTapChair={tapChair}
+          onTapPlace={(row) => tap(row, null)}
+          onTapChair={tap}
           adopt={adopt}
           reload={reload}
           tell={(said) => setMessage(said)}

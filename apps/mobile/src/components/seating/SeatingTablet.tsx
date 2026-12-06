@@ -29,6 +29,7 @@ import {
   percentOf,
   zoomStep,
 } from '../../kit/seatingRoom.ts';
+import { building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
@@ -132,10 +133,15 @@ export function SeatingTablet({
     keepView(next);
   };
 
-  const building = editable && tab === 'arrange' && view === 'plan' && party == null;
+  const builds = building({
+    editable,
+    arrangeTab: tab === 'arrange',
+    floorPlan: view === 'plan',
+    picking: party != null,
+  });
 
   const tapPlace = (row: ListRow) => {
-    if (building) {
+    if (builds) {
       arrange.choose(arrange.chosen === row.id ? null : row.id);
       return;
     }
@@ -143,7 +149,7 @@ export function SeatingTablet({
   };
 
   const tapChair = (row: ListRow, seat: number) => {
-    if (building) {
+    if (builds) {
       arrange.choose(row.id);
       return;
     }
@@ -166,7 +172,7 @@ export function SeatingTablet({
         rows={rows}
         lit={lit}
         arrange={arrange}
-        building={building}
+        builds={builds}
         picking={party != null}
         onTapPlace={tapPlace}
         onTapChair={tapChair}
@@ -375,7 +381,7 @@ function RoomPlan({
   rows,
   lit,
   arrange,
-  building,
+  builds,
   picking,
   onTapPlace,
   onTapChair,
@@ -385,7 +391,7 @@ function RoomPlan({
   rows: readonly ListRow[];
   lit: readonly string[];
   arrange: ReturnType<typeof useSeatingArrange>;
-  building: boolean;
+  builds: boolean;
   picking: boolean;
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
@@ -410,14 +416,14 @@ function RoomPlan({
       onTapChair,
       onTapFloor: (at: [number, number]) => {
         if (arrange.placing != null) arrange.placeAt(at);
-        else if (building) arrange.choose(null);
+        else if (builds) arrange.choose(null);
       },
       onView: setView,
       onMoved: arrange.move,
       onResized: arrange.resize,
       onTurned: arrange.turn,
     }),
-    [onTapPlace, onTapChair, arrange, building],
+    [onTapPlace, onTapChair, arrange, builds],
   );
   const pct = view == null ? null : percentOf(view.s);
 
@@ -434,15 +440,15 @@ function RoomPlan({
           width={box.w}
           height={box.h}
           lit={lit}
-          chosen={building ? arrange.chosen : null}
+          chosen={builds ? arrange.chosen : null}
           overlaps={arrange.overlaps}
-          arranging={building}
+          arranging={builds}
           picking={picking}
           snap={arrange.snap}
           touch={touch}
         />
       )}
-      {building && (
+      {builds && (
         <View style={styles.bottomLeft}>
           {arrange.placing != null && (
             <Pressable

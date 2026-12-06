@@ -1,0 +1,115 @@
+import type { SeatingPlan, SeatingTable } from '@soirely/api-client';
+import type { FloorItem } from '@soirely/domain';
+import type { TFunction } from 'i18next';
+import { describe, expect, it } from 'vitest';
+
+import {
+  arranged,
+  fieldText,
+  readField,
+  readWhole,
+  snapper,
+  tableSizeText,
+} from './seatingArrange.ts';
+import { viewOf } from './seatingViewKept.ts';
+
+const t = ((key: string, values: Record<string, unknown> = {}) =>
+  key === 'seating.feetInches'
+    ? `${String(values.feet)} ${String(values.inches)}`
+    : key === 'seating.tableSize'
+      ? `${String(values.width)} × ${String(values.tableLength)}`
+      : key) as unknown as TFunction;
+
+const table = (one: Partial<SeatingTable>): FloorItem => ({
+  kind: 'table',
+  one: {
+    id: 't1',
+    name: '1',
+    sectionId: null,
+    shape: 'rectangular',
+    seats: 6,
+    widthCm: 180,
+    lengthCm: 76,
+    endSeats: 0,
+    rotation: 0,
+    xCm: 500,
+    yCm: 400,
+    unusableSeats: [],
+    wheelchairSpaces: [],
+    version: 4,
+    changedBy: null,
+    seated: [],
+    ...one,
+  },
+});
+
+const plan = { widthCm: 1200, lengthCm: 900 } as SeatingPlan;
+
+describe("Arrange's fields", () => {
+  it('shows a metric position in metres and a size in whole centimetres', () => {
+    expect(fieldText(t, 'en', 'position', 350, 'metric')).toBe('3.5');
+    expect(fieldText(t, 'en', 'size', 180, 'metric')).toBe('180');
+  });
+
+  it('shows feet and inches on a US plan, which reads back as typed', () => {
+    const shown = fieldText(t, 'en', 'size', 188, 'us');
+
+    expect(shown).toBe('6 ft 2 in');
+    expect(readField('size', shown, 'us', 'en')).toEqual({ kind: 'cm', cm: 188 });
+  });
+
+  it('reads Across and Down in metres or centimetres, and refuses what it cannot read', () => {
+    expect(readField('position', '3.5', 'metric', 'en')).toEqual({ kind: 'cm', cm: 350 });
+    expect(readField('position', '350 cm', 'metric', 'en')).toEqual({ kind: 'cm', cm: 350 });
+    expect(readField('position', 'here', 'metric', 'en').kind).toBe('unreadable');
+  });
+
+  it('refuses a table size outside 40 cm to 10 m', () => {
+    expect(readField('size', '20', 'metric', 'en').kind).toBe('outOfRange');
+  });
+
+  it('reads whole numbers only for seats', () => {
+    expect(readWhole(' 8 ')).toBe(8);
+    expect(readWhole('8.5')).toBeNull();
+  });
+
+  it('names a table by its shape, size and seats as the add menu does', () => {
+    expect(
+      tableSizeText(t, 'en', { shape: 'rectangular', widthCm: 180, lengthCm: 76 }, 'metric'),
+    ).toBe('180 × 76 cm');
+    expect(tableSizeText(t, 'en', { shape: 'round', widthCm: 180, lengthCm: 180 }, 'metric')).toBe(
+      '180 cm',
+    );
+  });
+});
+
+describe('a step by finger or by field', () => {
+  it('sends the item at its version with only what changed', () => {
+    expect(arranged(plan, table({}), { rotation: 90 })).toEqual({
+      kind: 'table',
+      id: 't1',
+      version: 4,
+      xCm: 500,
+      yCm: 400,
+      rotation: 90,
+    });
+  });
+
+  it('is refused before it is sent when the item would leave the room', () => {
+    expect(arranged(plan, table({}), { xCm: 1180 })).toBeNull();
+    expect(arranged(plan, table({}), { widthCm: 1100 })).toBeNull();
+  });
+
+  it('snaps to the grid only while Snap to grid is on', () => {
+    expect(snapper('metric', true)(347)).toBe(350);
+    expect(snapper('metric', false)(347)).toBe(347);
+  });
+});
+
+describe('the view kept on the device', () => {
+  it('opens what was used last, and the Floor plan the first time', () => {
+    expect(viewOf('tables')).toBe('tables');
+    expect(viewOf(null)).toBe('plan');
+    expect(viewOf('nonsense')).toBe('plan');
+  });
+});
