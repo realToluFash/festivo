@@ -30,6 +30,18 @@ DEMO_SEARCH_SECONDS = 24 * 60 * 60
 SLIM_VERSION = 3
 
 
+def stalled(db, now):
+    """Why no whole sync has completed for FULL_EVERY_SECONDS, or None: when the last one
+    completed and each part the last tick cut."""
+    last = store.get_meta(db, "synced_ok_at")
+    if not last or now - last < FULL_EVERY_SECONDS:
+        return None
+    cut = (store.get_meta(db, "sync_report") or {}).get("cut")
+    since = "the last whole sync completed " + datetime.datetime.fromtimestamp(
+        last, datetime.UTC).strftime("%-d %b %H:%M UTC")
+    return since + (f"; the last tick cut {', '.join(cut)}" if cut else "")
+
+
 def _lookups(db, shortcut, now):
     """Workflow states change rarely, so they are refreshed hourly; epics every minute."""
     states, epics = store.get_meta(db, "states"), store.get_meta(db, "epics")
@@ -78,9 +90,12 @@ def sync_shortcut(db, shortcut, now, full=False):
             found.update({s["id"]: s for s in hits})
         stale = [story_id for story_id, hit in found.items()
                  if (store.story(db, story_id) or {}).get("updated_at") != hit.get("updated_at")]
-        raws = list(pool.map(shortcut.story, stale))
-        for raw in raws:
-            store.put_story(db, slim(raw, states, epics))
+        raws, cut = read_stories(db, shortcut, pool, stale, states, epics)
+    if cut:
+        # What was read stays stored, so the next sync reads only what is left. The cut
+        # keeps `shortcut_at`, `full_at` and `ready_at` where they were: the window is not
+        # known to be searched until a sync gets through.
+        raise cut
     undo_design_branch_moves(db, shortcut, raws, states, epics)
     fetched = len(stale) + sync_blockers(db, shortcut, states, epics)
     store.set_meta(db, "shortcut_at", now)
@@ -89,6 +104,29 @@ def sync_shortcut(db, shortcut, now, full=False):
     if ready:
         store.set_meta(db, "ready_at", now)
     return fetched
+
+
+def read_stories(db, shortcut, pool, stale, states, epics):
+    """Reads each story, then stores what was read; returns it and the OutOfTime that cut
+    the rest, if one did. A story whose ux/ push check a cut denied is
+    stored without its `updated_at`, so the next sync reads it again and checks it."""
+    def read(story_id):
+        try:
+            return shortcut.story(story_id)
+        except OutOfTime as error:
+            return error
+
+    results = list(pool.map(read, stale))
+    raws = [raw for raw in results if not isinstance(raw, OutOfTime)]
+    cut = next((raw for raw in results if isinstance(raw, OutOfTime)), None)
+    prs = store.prs(db) if cut else []
+    for raw in raws:
+        story = slim(raw, states, epics)
+        if cut and states.get(str(raw.get("workflow_state_id"))) == "Ready For Dev" \
+                and demo_unmerged(design_pull_requests(raw, prs)):
+            story = dict(story, updated_at=None)
+        store.put_story(db, story)
+    return raws, cut
 
 
 UNKNOWN_PULL_REQUEST = object()

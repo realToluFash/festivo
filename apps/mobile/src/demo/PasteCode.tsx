@@ -87,19 +87,24 @@ export function PasteCode({
           </View>
         )}
       </View>
-      {demo && (
-        <DemoOnly title="Demo only: what the press finds copied">
-          {COPIED.map((each, index) => (
-            <TextAction
-              key={each.label}
-              label={each.label}
-              onPress={() => onText(each.text)}
-              testID={`demo.pasteCode.copied.${index}`}
-            />
-          ))}
-        </DemoOnly>
-      )}
+      {demo && <PasteCodeCopied onText={onText} />}
     </View>
+  );
+}
+
+/** What the press finds copied, apart from Paste for a screen whose lifted group must stay short enough for its submit to dock above the keys (sc-99215). */
+export function PasteCodeCopied({ onText }: { onText: (text: string) => void }) {
+  return (
+    <DemoOnly title="Demo only: what the press finds copied">
+      {COPIED.map((each, index) => (
+        <TextAction
+          key={each.label}
+          label={each.label}
+          onPress={() => onText(each.text)}
+          testID={`demo.pasteCode.copied.${index}`}
+        />
+      ))}
+    </DemoOnly>
   );
 }
 
