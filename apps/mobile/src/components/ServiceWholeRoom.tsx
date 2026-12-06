@@ -341,7 +341,7 @@ function Room({
       </View>
       <View style={styles.columns}>
         <View style={[styles.grow, styles.stack]}>
-          <Sections sections={sections} />
+          {hasPlan && <Sections sections={sections} />}
           {view === 'plan' ? (
             hasPlan ? (
               <Plan
@@ -365,7 +365,7 @@ function Room({
                 </View>
               </View>
             )
-          ) : (
+          ) : hasPlan ? (
             <List
               read={read}
               tables={sortedRows(tables, sort, locale)}
@@ -375,6 +375,15 @@ function Room({
               onSort={(key) => setSort(pressSort(sort, key))}
               onOpen={(key) => openPanel(key)}
             />
+          ) : (
+            <View style={styles.card} testID="room.noPlanList">
+              <Text size={20} weight="bold" accessibilityRole="header">
+                {t('service.room.noPlan')}
+              </Text>
+              <Text size={15} style={styles.secondary}>
+                {t('service.room.noPlanLine')}
+              </Text>
+            </View>
           )}
         </View>
         {openTable == null && read.manage && (
