@@ -36,7 +36,7 @@ final readonly class SeatingPrintController
     }
 
     /** `paper` is a4 or letter and, left out, the usual size where the organisation is; the Floor plan alone is also an image (`format=png`, 300 dpi), drawn from the same PDF. */
-    #[Route('/api/events/{eventId}/seating/print/{document}', name: 'seating_print', requirements: ['document' => 'table-lists|table-cards|floor-plan'], methods: ['POST'])]
+    #[Route('/api/events/{eventId}/seating/print/{document}', name: 'seating_print', requirements: ['document' => 'table-lists|table-cards|floor-plan|who-sits-where'], methods: ['POST'])]
     #[InEvent(Permission::SeatingRead)]
     public function print(Request $request, string $eventId, string $document): Response
     {

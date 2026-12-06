@@ -166,7 +166,11 @@ export function browserHostOf(text) {
 }
 
 // Tester n is its own compose project and worktree, soirely-qa<n>, with every port up n×10000.
-export function qaConfig(tester = 1, address = undefined, { browserHost = null } = {}) {
+export function qaConfig(
+  tester = 1,
+  address = undefined,
+  { browserHost = null, push = null } = {},
+) {
   const lan = tester === LAN;
   if (!lan && !TESTERS.includes(tester)) {
     throw new Error(`no QA tester ${tester}: one of ${TESTERS}, ${LAN}`);
@@ -186,6 +190,11 @@ export function qaConfig(tester = 1, address = undefined, { browserHost = null }
   const slot = lan ? 4 : tester >= 4 ? tester + 1 : tester;
   // Expo names this address in the QR code, so the person's phone reaches Metro.
   if (lan) app.REACT_NATIVE_PACKAGER_HOSTNAME = new URL(urls.api).hostname;
+  if (lan && push) {
+    if (push.EXPO_PUSH_API_BASE) overrides.EXPO_PUSH_API_BASE = push.EXPO_PUSH_API_BASE;
+    if (push.EXPO_ACCESS_TOKEN) overrides.EXPO_ACCESS_TOKEN = push.EXPO_ACCESS_TOKEN;
+    if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
+  }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
@@ -1271,9 +1280,38 @@ export function savedBrowserHost(root, read = readFileSync) {
   }
 }
 
+// The LAN stack's push keys, kept outside the repository on the machine that runs it (sc-67111).
+export const LAN_PUSH_KEYS = ['EXPO_PUSH_API_BASE', 'EXPO_ACCESS_TOKEN', 'EAS_PROJECT_ID'];
+
+export function lanPushFile(env = process.env, home = homedir()) {
+  return env.SOIRELY_QA_LAN_PUSH ?? join(home, '.soirely/qa-lan-push.env');
+}
+
+export function lanPushValues(text) {
+  const values = {};
+  for (const line of String(text).split('\n')) {
+    const match = /^\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*?)\s*$/.exec(line);
+    if (!match || !LAN_PUSH_KEYS.includes(match[1])) continue;
+    const value = match[2].replace(/^(['"])(.*)\1$/, '$2');
+    if (value) values[match[1]] = value;
+  }
+  return Object.keys(values).length ? values : null;
+}
+
+export function savedLanPush(file = lanPushFile(), read = readFileSync) {
+  try {
+    return lanPushValues(read(file, 'utf8'));
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
 export function configFor(tester, root = null, read = readFileSync) {
   const plain = qaConfig(tester);
-  if (!plain.simulated) return plain;
+  if (!plain.simulated) {
+    return qaConfig(tester, undefined, { push: savedLanPush(lanPushFile(), read) });
+  }
   const browserHost = savedBrowserHost(root ?? qaWorktree(plain.project), read);
   return browserHost ? qaConfig(tester, undefined, { browserHost }) : plain;
 }
@@ -1734,6 +1772,11 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
   if (!CONFIG.simulated) {
+    const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+    const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
+    console.log(
+      `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
+    );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
@@ -4170,23 +4213,35 @@ function appRunning(device, onAndroid) {
   return expoGoRunning(capture('xcrun', ['simctl', 'spawn', device, 'launchctl', 'list']) ?? '');
 }
 
-export const API_STATES = ['up', 'paused', 'stopped'];
+export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
+
+// `offline` is what a device with no network sees: the API and the Mercure hub both gone. With only
+// the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
+const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
 
 export function apiMoves(from, to) {
   if (from === to) return [];
-  const up = {
-    paused: [['unpause', 'api']],
-    stopped: [['up', '-d', '--wait', '--no-recreate', 'api']],
-  };
-  if (to === 'up') return up[from];
+  if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
+  if (to === 'offline') {
+    if (from === 'up') return [['stop', 'api', 'mercure']];
+    if (from === 'paused')
+      return [
+        ['kill', 'api'],
+        ['stop', 'mercure'],
+      ];
+    return [['stop', 'mercure']];
+  }
   // `stop` thaws a paused container for its SIGTERM, and Caddy answers the held request.
   if (from === 'paused') return [['kill', 'api']];
-  if (from !== 'up') return [...up[from], ...apiMoves('up', to)];
+  if (from !== 'up') return [...apiMoves(from, 'up'), ...apiMoves('up', to)];
   return [[to === 'paused' ? 'pause' : 'stop', 'api']];
 }
 
-export const apiStateOf = (containerState) =>
-  ({ running: 'up', paused: 'paused' })[containerState.trim()] ?? 'stopped';
+// A batch killed while offline leaves the api exited and mercure stopped: both are read.
+export const apiStateOf = (apiState, mercureState = 'running') => {
+  const api = { running: 'up', paused: 'paused' }[apiState.trim()] ?? 'stopped';
+  return api === 'stopped' && mercureState.trim() !== 'running' ? 'offline' : api;
+};
 
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
 // for the one before it. The state is read from Docker on the first move and after a failed one,
@@ -4205,7 +4260,7 @@ export function apiControl({
   let moving = Promise.resolve();
   const move = (to) => {
     const next = moving.then(async () => {
-      state ??= apiStateOf(await read());
+      state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
       await through(async () => {
@@ -4215,7 +4270,13 @@ export function apiControl({
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
           state =
-            args[0] === 'pause' ? 'paused' : ['stop', 'kill'].includes(args[0]) ? 'stopped' : 'up';
+            args[0] === 'pause'
+              ? 'paused'
+              : args[0] === 'stop' && args.includes('mercure')
+                ? 'offline'
+                : ['stop', 'kill'].includes(args[0])
+                  ? 'stopped'
+                  : 'up';
         }
       });
       if (moves.length && state === 'up' && !(await healthy())) {
@@ -4256,8 +4317,12 @@ const composeApi = (root, onAndroid) =>
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
     read: () =>
-      capture('docker', ['compose', 'ps', '-a', 'api', '--format', '{{.State}}'], { cwd: root }) ??
-      '',
+      ['api', 'mercure'].map(
+        (service) =>
+          capture('docker', ['compose', 'ps', '-a', service, '--format', '{{.State}}'], {
+            cwd: root,
+          }) ?? '',
+      ),
     ...(onAndroid && {
       unreached: (moves) =>
         withoutReverse(CONFIG.ports.API_PORT, (args) => adbOut(androidTools(), args), moves),
