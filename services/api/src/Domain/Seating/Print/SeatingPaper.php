@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print;
 
+use App\Domain\Seating\Numbers\SeatingNumbers;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
 use App\Enum\Paper;
@@ -26,7 +27,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Table lists and Table cards as HTML for the PDF (sc-4024): only tables, rows, seats and guests' names are read, so nothing private can reach a page.
+ * Table lists, Table cards and Who sits where (sc-5031) as HTML for the PDF (sc-4024): only tables, rows, seats and guests' names are read, so nothing private can reach a page.
  *
  * @phpstan-type Place array{kind: 'table'|'row'|'seat', name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}
  */
@@ -62,6 +63,14 @@ final readonly class SeatingPaper
         th.seat { width: 90pt; padding-right: 12pt; overflow-wrap: anywhere; }
         .quiet td { font-style: italic; }
         .empty-page { margin: 0; padding-top: 20pt; font-size: 16pt; font-weight: 600; }
+        .head .as-of strong { display: block; }
+        table.who { table-layout: fixed; line-height: 1.5; }
+        .who th, .who td { padding: 1pt 8pt 1pt 0; border-bottom: 0.5pt solid #808080; overflow-wrap: anywhere; }
+        .who tr { break-inside: avoid; }
+        .who thead th { padding-bottom: 4pt; border-bottom: 1pt solid #000; font-weight: 700; }
+        .who .name { width: 52%%; }
+        .who .section { width: 22%%; padding-right: 0; }
+        .who tbody .section { color: #333; }
         CSS;
 
     private const string CARDS_STYLE = <<<'CSS'
@@ -90,6 +99,8 @@ final readonly class SeatingPaper
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private FloorPlanPaper $floorPlan,
+        private WhoSitsWhere $whoSitsWhere,
+        private SeatingNumbers $numbers,
     ) {
     }
 
@@ -116,6 +127,10 @@ final readonly class SeatingPaper
             return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file);
         }
 
+        if (PrintDocument::WhoSitsWhere === $document) {
+            return $this->whoDocument($event, $paper, $locale, $title, $made, $file);
+        }
+
         $places = $this->places($event, $locale);
 
         if (PrintDocument::TableCards === $document) {
@@ -139,6 +154,31 @@ final readonly class SeatingPaper
             Str\format(self::LISTS_STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]))),
             $this->head($event, 'again', $title, $made, $locale) . $this->foot($document, $file, $locale) . $this->head($event, 'first', $title, $made, $locale) . $body,
         );
+    }
+
+    private function whoDocument(Event $event, Paper $paper, string $locale, string $title, string $made, string $file): string
+    {
+        $plan = $this->planRepository->findOneForEvent($event);
+        $lines = null === $plan ? [] : $this->whoSitsWhere->lines($plan, $locale);
+        $people = $this->numbers->of($event)['people'];
+        $count = $this->word('seated_of', $locale, ['seated' => $people['comingAndSeated'], 'coming' => $people['coming']]);
+        $body = [] === $lines ? $this->emptyPage('nobody', $locale) : $this->whoTable($lines, $locale);
+
+        return $this->document(
+            $event,
+            $title,
+            $locale,
+            Str\format(self::LISTS_STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]))),
+            $this->head($event, 'again', $title, $made, $locale, $count) . $this->foot(PrintDocument::WhoSitsWhere, $file, $locale) . $this->head($event, 'first', $title, $made, $locale, $count) . $body,
+        );
+    }
+
+    /** @param list<array{name: string, where: string, section: ?string}> $lines */
+    private function whoTable(array $lines, string $locale): string
+    {
+        $rows = Str\join(Vec\map($lines, static fn (array $line): string => '<tr><th class="name" scope="row">' . self::e($line['name']) . '</th><td>' . self::e($line['where']) . '</td><td class="section">' . self::e($line['section'] ?? '') . '</td></tr>'), '');
+
+        return '<table class="who"><thead><tr><th class="name" scope="col">' . self::e($this->word('who_name', $locale)) . '</th><th scope="col">' . self::e($this->word('who_where', $locale)) . '</th><th class="section" scope="col">' . self::e($this->word('who_section', $locale)) . '</th></tr></thead><tbody>' . $rows . '</tbody></table>';
     }
 
     private function document(Event $event, string $title, string $locale, string $style, string $body): string
@@ -213,9 +253,9 @@ final readonly class SeatingPaper
     }
 
     /** @param 'first'|'again' $copy twice over: WeasyPrint leaves a running element out of the tags, so page 1's head stays in the flow, where its h1 is read */
-    private function head(Event $event, string $copy, string $title, string $made, string $locale): string
+    private function head(Event $event, string $copy, string $title, string $made, string $locale, ?string $count = null): string
     {
-        return '<header class="head ' . $copy . '"><div><h1>' . self::e($title) . '</h1><p>' . self::e($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . self::e($made) . '</p></header>';
+        return '<header class="head ' . $copy . '"><div><h1>' . self::e($title) . '</h1><p>' . self::e($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . self::e($made) . (null === $count ? '' : '<strong>' . self::e($count) . '</strong>') . '</p></header>';
     }
 
     /** Repeated in every page's bottom margin: in the flow, it could end up alone on a last page. */
