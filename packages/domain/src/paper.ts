@@ -22,16 +22,3 @@ const LETTER_COUNTRIES = new Set([
 export function usualPaper(countryCode: string): PrintPaper {
   return LETTER_COUNTRIES.has(countryCode.toUpperCase()) ? 'letter' : 'a4';
 }
-
-/** A country's name in the reader's language (CLDR), read case-blind; the code as it was given where CLDR cannot name it. */
-export function countryName(countryCode: string, locale: string): string {
-  try {
-    return (
-      new Intl.DisplayNames([locale], { type: 'region', fallback: 'code' }).of(
-        countryCode.toUpperCase(),
-      ) ?? countryCode
-    );
-  } catch {
-    return countryCode;
-  }
-}

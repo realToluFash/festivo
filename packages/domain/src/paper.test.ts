@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { countryName, usualPaper } from './paper.ts';
+import { usualPaper } from './paper.ts';
 
 describe('usualPaper', () => {
   it('is Letter in each of CLDR’s fourteen US-Letter countries', () => {
@@ -35,17 +35,5 @@ describe('usualPaper', () => {
   it('is A4 for a code CLDR does not know, and for none', () => {
     expect(usualPaper('XX')).toBe('a4');
     expect(usualPaper('')).toBe('a4');
-  });
-});
-
-describe('countryName', () => {
-  it('names the country in the reader’s language', () => {
-    expect(countryName('GB', 'en')).toBe('United Kingdom');
-    expect(countryName('us', 'en')).toBe('United States');
-    expect(countryName('GB', 'fr')).toBe('Royaume-Uni');
-  });
-
-  it('shows a code it cannot name as the settings hold it', () => {
-    expect(countryName('not a code', 'en')).toBe('not a code');
   });
 });
