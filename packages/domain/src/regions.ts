@@ -722,3 +722,16 @@ function safeLocale(tag: string): Intl.Locale | null {
     return null;
   }
 }
+
+/** A country's name in the reader's language (CLDR), read case-blind; the code as it was given where CLDR cannot name it. */
+export function countryName(countryCode: string, locale: string): string {
+  try {
+    return (
+      new Intl.DisplayNames([locale], { type: 'region', fallback: 'code' }).of(
+        countryCode.toUpperCase(),
+      ) ?? countryCode
+    );
+  } catch {
+    return countryCode;
+  }
+}

@@ -10,6 +10,7 @@ use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Segment;
+use App\Domain\Seating\Print\SpaceEdge;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -38,6 +39,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\File;
 use Psl\Filesystem;
@@ -993,6 +995,29 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['the sample room', 2400, 1800, 7.0])]
+    #[TestWith(['a long room drawn smaller', 9000, 600, 3.0])]
+    public function anEmptyWheelchairSpacesEdgeAndItsLegendKeyAreAWholeNumberOfEqualDashesAndATakenOneIsSolidInk(string $room, int $width, int $length, float $atLeastPt): void
+    {
+        $this->startPlan($width, $length);
+        $table = $this->addTable(8);
+        $this->patch($table, ['wheelchairSpaces' => [2, 5]]);
+        $this->seat($this->guest('Ada Obi'), $table, 5);
+
+        $html = $this->print('floor-plan');
+
+        $empty = Regex\first_match($html, '~<span class="space" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm; height: [0-9.]+mm; background-image: url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no empty space drawn with its edge');
+        $side = $this->assertEvenDashes(\rawurldecode($empty[2]), Type\float()->coerce($empty[1]), $room);
+        self::assertMatchesRegularExpression('~<span class="space taken" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: [0-9.]+mm; height: [0-9.]+mm;"><img~', $html, $room . ': a taken space has no dashes');
+        self::assertStringContainsString('.space.taken { background: #000; border-color: #000; }', $html, $room . ': solid ink, the symbol knocked out white');
+
+        $key = Regex\first_match($html, '~<span class="key space" style="background-image: url\(\'data:image/svg\+xml,([^\']+)\'\), url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no legend key drawn with its edge');
+        $this->assertEvenDashes(\rawurldecode($key[1]), 3.2, $room . ', the legend key');
+        self::assertStringContainsString('<circle', \rawurldecode($key[2]), $room . ': the key keeps its symbol');
+        self::assertGreaterThan($atLeastPt, $side, $room);
+    }
+
+    #[Test]
     public function aRoomWithNoFeaturesAndNoWheelchairSpacesPrintsExactlyAsSc5032s(): void
     {
         $this->startPlan();
@@ -1546,7 +1571,40 @@ final class SeatingPrintTest extends ApiTestCase
             $this->assertNamedAboveThePlan($html, 'Cake table', 1900, 230, 400, 200, $paper);
             $this->assertNamedAboveThePlan($html, 'Photo booth', 4100, 230, 400, 200, $paper);
             $this->assertNoChipOverFurniture($html, $paper);
+            self::assertSame(['bottom', 'bottom'], $this->exitsInTheMargin($html), $paper . ': only the two Exits on the bottom wall go to the margin');
             $this->assertPdfUa($bytes, $paper);
+        }
+    }
+
+    #[Test]
+    public function inTheDemosCrowdedSampleBarIsNamedOnTheBarClearOfTable10sWordsAndEveryOtherNameWhereTheDemoPutsIt(): void
+    {
+        $this->crowdedSample();
+        $features = ['Stage' => [[400, 200, 600, 300]], 'Dance floor' => [[1350, 1360, 600, 300]], 'Bar' => [[2050, 1200, 500, 80]], 'Exit' => [[15, 620, 30, 160], [2385, 620, 30, 160]], 'Pillar' => [[1005, 820, 50, 50]], 'Cake table' => [[2200, 260, 150, 150]]];
+        $inset = 0.6 * 25.4 / 72 - 0.01;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $mm = $this->mmPerCm($html);
+            $where = [];
+            foreach (Regex\every_match($html, '~<div class="chip(?: exit)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(?:<img[^>]*>)?([^<]+)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $chip) {
+                $box = new Box($f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4]));
+                $own = Vec\sort_by($features[$chip[5]] ?? self::fail('no feature ' . $chip[5]), static fn (array $cm): float => Math\abs($cm[0] * $mm - ($box->x0 + $box->x1) / 2));
+                [$x, $y, $w, $l] = $own[0];
+                $on = $box->x0 >= ($x - $w / 2) * $mm + $inset && $box->x1 <= ($x + $w / 2) * $mm - $inset && $box->y0 >= ($y - $l / 2) * $mm + $inset && $box->y1 <= ($y + $l / 2) * $mm - $inset;
+                $out = $box->x1 <= 0 || $box->y1 <= 0 || $box->x0 >= 2400 * $mm || $box->y0 >= 1800 * $mm;
+                $where[] = $chip[5] . ': ' . match (true) {
+                    $on => 'on',
+                    $out => 'margin',
+                    default => 'beside',
+                };
+                if ('Bar' === $chip[5]) {
+                    self::assertEqualsWithDelta(1200 * $mm, ($box->y0 + $box->y1) / 2, 0.05, $paper . ': on the bar\'s middle line, slid along it');
+                }
+            }
+
+            self::assertSame(['Bar: on', 'Cake table: beside', 'Dance floor: on', 'Exit: beside', 'Exit: beside', 'Pillar: beside', 'Stage: on'], Vec\sort($where), $paper);
         }
     }
 
@@ -1876,6 +1934,53 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    /** @return list<string> the wall each Exit's name sits beyond, for every Exit named in the margin */
+    private function exitsInTheMargin(string $html): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        [$w, $h] = [$f($room[1]), $f($room[2])];
+        $walls = [];
+        foreach (Regex\every_match($html, '~<div class="chip exit" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $chip) {
+            [$x0, $y0, $x1, $y1] = [$f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4])];
+            $wall = match (true) {
+                $y0 >= $h => 'bottom',
+                $y1 <= 0 => 'top',
+                $x1 <= 0 => 'left',
+                $x0 >= $w => 'right',
+                default => null,
+            };
+            if (null !== $wall) {
+                $walls[] = $wall;
+            }
+        }
+
+        return $walls;
+    }
+
+    /** The demo's crowded sample (?state=paperFeaturesCrowded) without its sections, which the build keys: its ten tables where it puts them, named and filled as it fills them, and its features with the bar 500 × 80 cm at 2050, 1200. */
+    private function crowdedSample(): void
+    {
+        $this->startPlan();
+        $tables = [[420, 620, 10], [810, 620, 10], [1200, 620, 8], [1590, 620, 8], [1980, 620, 10], [420, 1020, 9], [810, 1020, 7], [1200, 1020, 5], [1590, 1020, 6], [1980, 1020, 0]];
+        foreach ($tables as $i => [$x, $y, $taken]) {
+            $id = 8 === $i ? $this->addShape('rectangular') : $this->addTable();
+            $this->patch($id, ['name' => 'Table ' . ($i + 1), ...(8 === $i ? ['seats' => 8, 'endSeats' => 2, 'widthCm' => 240, 'lengthCm' => 76] : ['widthCm' => 180]), ...(2 === $i ? ['unusableSeats' => [7]] : [])]);
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo($x, $y);
+            self::em()->flush();
+            foreach (Vec\take(Vec\filter(Vec\range(1, 10), static fn (int $n): bool => 2 !== $i || 7 !== $n), $taken) as $seat) {
+                $this->seat($this->guest('Guest ' . ($i + 1) . '-' . $seat), $id, $seat);
+            }
+        }
+        $this->feature(RoomFeatureKind::Stage, null, FeatureShape::Rectangle, 600, 300, 400, 200);
+        $this->feature(RoomFeatureKind::DanceFloor, null, FeatureShape::Rectangle, 600, 300, 1350, 1360);
+        $this->feature(RoomFeatureKind::Bar, null, FeatureShape::Rectangle, 500, 80, 2050, 1200);
+        $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 15, 620, 90);
+        $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 2385, 620, 90);
+        $this->feature(RoomFeatureKind::Pillar, '', FeatureShape::Oval, 50, 50, 1005, 820);
+        $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 150, 150, 2200, 260);
+    }
+
     /** QA's room on sc-5032 (#111625): 60 m by 40 m, and Table 1 to Table 120 of 10 seats each added with Add table. */
     private function crowdedHall(int $count = 120, int $seats = 10): void
     {
@@ -2138,6 +2243,20 @@ final class SeatingPrintTest extends ApiTestCase
     private function pages(string $pdf): int
     {
         return Iter\count(Str\split($this->pdftotext($pdf), "\f")) - 1;
+    }
+
+    /** @return float the edge's side in points, once its drawing has shown a 1 pt ink line of a whole number of equal dashes on equal gaps, 4 to 3, filling the space's box */
+    private function assertEvenDashes(string $svg, float $boxMm, string $what): float
+    {
+        $drawn = Regex\first_match($svg, '~viewBox="0 0 ([0-9.]+) [0-9.]+".*stroke="#000" stroke-width="1\\.0000" stroke-dasharray="([0-9.]+) ([0-9.]+)"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? self::fail($what . ': no 1 pt dashed line');
+        [$side, $dash, $gap] = [Type\float()->coerce($drawn[1]), Type\float()->coerce($drawn[2]), Type\float()->coerce($drawn[3])];
+        $round = SpaceEdge::length($side) / ($dash + $gap);
+
+        self::assertEqualsWithDelta(Math\round($round), $round, 1e-3, $what . ': a whole number of dashes goes round');
+        self::assertEqualsWithDelta(2.0 / 1.5, $dash / $gap, 1e-3, $what . ': dash and gap stretched alike');
+        self::assertEqualsWithDelta($boxMm, $side * 25.4 / 72, 0.01, $what . ': the drawing is the space\'s own size');
+
+        return $side;
     }
 
     private function print(string $document, string $query = ''): string

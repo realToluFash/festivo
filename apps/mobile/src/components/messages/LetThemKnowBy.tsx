@@ -22,6 +22,7 @@ import { Text } from '../Text.tsx';
 const INK2 = tokens.colorInkSecondary;
 const MARK = 15;
 const REACH_WAIT_MS = 300;
+const PAID: readonly GuestMessageChannel[] = ['sms', 'whatsapp'];
 
 const CHIP_KEY = { email: 'email', sms: 'sms', whatsapp: 'whatsApp' } as const;
 
@@ -159,23 +160,22 @@ export function ReachLines({
   );
 }
 
-/** The figures under the chips while writing: asked a moment after the last tick, so only the last tick's show; none while no paid channel is ticked or when they cannot be loaded. */
+/** The figures under the chips while writing, asked a moment after To changes for SMS and WhatsApp both, so a tick only shows or hides its line, as the demo's does, and never waits on an answer with the keys up (qa3's #131922); none when they cannot be loaded. */
 export function useTextsReach(
   eventId: string,
   to: ToChoice,
-  channels: readonly GuestMessageChannel[],
+  writing: boolean,
 ): GuestMessageCheck | null {
-  const asks = channels.includes('sms') || channels.includes('whatsapp');
-  const key = asks ? JSON.stringify([to, channels]) : null;
+  const key = writing ? JSON.stringify(to) : null;
   const [got, setGot] = useState<{ key: string; answer: GuestMessageCheck } | null>(null);
 
   useEffect(() => {
     if (key == null) return undefined;
     let current = true;
-    const [choice, ticked] = JSON.parse(key) as [ToChoice, GuestMessageChannel[]];
+    const choice = JSON.parse(key) as ToChoice;
     const later = setTimeout(() => {
       answeredWithin(
-        api.guestMessageCheck(eventId, { ...audienceInput(choice), channels: ticked }),
+        api.guestMessageCheck(eventId, { ...audienceInput(choice), channels: [...PAID] }),
         () => new NotReached(),
       ).then(
         (answer) => current && setGot({ key, answer }),

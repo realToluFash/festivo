@@ -2078,6 +2078,17 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(text).toMatch(/:\s*Math\.max\(insets\.bottom, tokens\.spaceLg\)/u);
   });
 
+  it('leaves the seating bar on the event body, which already clears the phone tab bar (sc-4027)', () => {
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
+
+    expect(frame).toMatch(
+      /eventTabs[\s\S]{0,120}?paddingBottom:\s*phoneTabBarClearance\(insets\.bottom\)/u,
+    );
+    expect(seating).not.toContain('phoneTabBarClearance');
+    expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
+  });
+
   it('notices a notice left where it shows', () => {
     expect(answersInView('<ReadOut words={failed} interrupts>', 'words={failed}')).toBe(false);
     expect(

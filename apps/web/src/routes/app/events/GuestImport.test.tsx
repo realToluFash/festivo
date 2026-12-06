@@ -862,6 +862,177 @@ describe('A row refused on a value says the pressed button’s verb (sc-130913)'
   });
 });
 
+describe('A refused row the host decided stays decided through a later refusal (sc-132259)', () => {
+  const MIXED = [
+    'Name,Mobile',
+    'Emeka Obi,+44 7700 900789',
+    'Adaeze Okafor,+44 7400 123456',
+    'Bisi Adeyemi,+44 7400 654321',
+  ].join('\n');
+  const sentence = (verb: string) =>
+    `This was not accepted when the guests were ${verb}. Change it here, or drop the row.`;
+
+  function inTurn(first: Answer, ...rest: Answer[]): Answer {
+    const answers = [first, ...rest];
+    let press = 0;
+
+    return (body) => (answers[press++] ?? answers.at(-1) ?? first)(body);
+  }
+
+  const mobiles = (...rows: number[]) =>
+    refusing(
+      ...rows.map((row) => ({ propertyPath: `rows.${row}.mobile`, message: 'Not a number.' })),
+    );
+  const done = () => json({ created: ['g_ada', 'g_bisi'], updated: 1 }, 201);
+
+  function posted(sent: { line: string; body: unknown }[]): unknown {
+    return sent.filter((one) => one.line === 'POST /api/events/ev_1/guests/import').at(-1)?.body;
+  }
+
+  async function refusedTwice(fix: string): Promise<void> {
+    await decide(MIXED, 'Next · fix 1 row', ['Emeka Obi']);
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '2 of 3 rows need a look' });
+    for (const name of ['Adaeze Okafor', 'Bisi Adeyemi']) {
+      fireEvent.click(within(rowOf(name)).getByRole('button', { name: fix }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: fix === 'Drop this row' ? 'Update 1 guest' : 'Create 2 guests',
+      }),
+    );
+    const verb = fix === 'Drop this row' ? 'updated' : 'created';
+    await waitFor(() => expect(rowOf('Emeka Obi').textContent).toContain(sentence(verb)));
+  }
+
+  it('keeps two dropped rows dropped, sends neither and counts them dropped', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(mobiles(3, 4), mobiles(2), () =>
+        json({ created: [], updated: 1 }, 201),
+      ),
+    });
+    await refusedTwice('Drop this row');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    for (const name of ['Adaeze Okafor', 'Bisi Adeyemi']) {
+      const row = rowOf(name);
+      expect(within(row).getByText('Dropped · not created')).toBeTruthy();
+      expect(within(row).getByRole('button', { name: 'Undo' })).toBeTruthy();
+      expect(row.textContent).toContain(sentence('created'));
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /^Still to decide/u }));
+    fireEvent.click(within(rowOf('Emeka Obi')).getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+    expect(screen.getByText('2 rows dropped')).toBeTruthy();
+    expect(screen.getByText('0 guests will be created')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 guest updated' });
+    expect(posted(sent)).toMatchObject({
+      rows: [{ row: 2, update: 'g_emeka', mobile: null }],
+      dropped: 2,
+    });
+  });
+
+  it('keeps two rows left empty, and sends both without the mobile', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(mobiles(3, 4), mobiles(2), done),
+    });
+    await refusedTwice('Leave empty');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    for (const name of ['Adaeze Okafor', 'Bisi Adeyemi']) {
+      expect(within(rowOf(name)).getByText('Phone left empty')).toBeTruthy();
+    }
+
+    fireEvent.click(screen.getByRole('button', { name: /^Still to decide/u }));
+    fireEvent.click(within(rowOf('Emeka Obi')).getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 2 guests' }));
+
+    await screen.findByRole('heading', { name: '2 guests created' });
+    expect(posted(sent)).toMatchObject({
+      rows: [
+        { row: 2, update: 'g_emeka', mobile: null },
+        { row: 3, fullName: 'Adaeze Okafor', mobile: null },
+        { row: 4, fullName: 'Bisi Adeyemi', mobile: null },
+      ],
+      dropped: 0,
+    });
+  });
+
+  it('keeps both refusals of a row refused on its mobile and then its email, and Undo reopens one', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(
+        mobiles(2),
+        refusing({ propertyPath: 'rows.2.email', message: 'Not an email.' }),
+      ),
+    });
+    await choose(
+      'Guests.csv',
+      ['Name,Email,Mobile', 'Adaeze Okafor,ada@mail.com,+44 7400 123456'].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Next/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 1 guest' }));
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+    fireEvent.click(within(rowOf('Adaeze Okafor')).getByRole('button', { name: 'Leave empty' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 1 guest' }));
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-problem="2:refused:email"]')).not.toBeNull(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    const mobile = document.querySelector<HTMLElement>('[data-problem="2:refused:mobile"]');
+    expect(mobile?.textContent).toContain('Phone left empty');
+
+    fireEvent.click(within(mobile as HTMLElement).getByRole('button', { name: 'Undo' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Still to decide/u }));
+    expect(document.querySelector('[data-problem="2:refused:mobile"]')).not.toBeNull();
+    expect(document.querySelector('[data-problem="2:refused:email"]')).not.toBeNull();
+  });
+
+  it('keeps a refused row left undecided open after a later refusal', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(mobiles(3), mobiles(2)),
+    });
+    await decide(MIXED, 'Next · fix 1 row', ['Emeka Obi']);
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '1 of 3 rows need a look' });
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: 'Create the 1 decided row now, keep 1 for later',
+      }),
+    );
+
+    await waitFor(() => expect(rowOf('Emeka Obi').textContent).toContain(sentence('created')));
+    expect(screen.getByRole('heading', { name: '2 of 3 rows need a look' })).toBeTruthy();
+    expect(rowOf('Adaeze Okafor').textContent).toContain(sentence('created'));
+    expect(within(rowOf('Adaeze Okafor')).getByText('Not accepted')).toBeTruthy();
+  });
+
+  it('starts a newly chosen file with no refusals', async () => {
+    onImport({ 'POST /api/events/ev_1/guests/import': mobiles(2) });
+    const file = ['Name,Mobile', 'Adaeze Okafor,+44 7400 123456'].join('\n');
+    await choose('Guests.csv', file);
+    fireEvent.click(await screen.findByRole('button', { name: /^Next/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 1 guest' }));
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Back' }));
+    await choose('Guests.csv', file);
+    fireEvent.click(await screen.findByRole('button', { name: /^Next/u }));
+
+    expect(await screen.findByRole('button', { name: 'Create 1 guest' })).toBeTruthy();
+    expect(screen.queryByText('Not accepted')).toBeNull();
+  });
+});
+
 describe('A row whose guest was deleted before Update reopens to decide (sc-129650)', () => {
   const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447700900790' };
   const EMEKA_ROW = ['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n');

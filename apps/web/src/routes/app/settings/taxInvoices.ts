@@ -15,10 +15,6 @@ export function lineOf(error: unknown): Exclude<FormLine, null> {
   return 'failed';
 }
 
-export function countryName(code: string, locale: string): string {
-  return new Intl.DisplayNames([locale], { type: 'region' }).of(code) ?? code;
-}
-
 export function invoiceDate(iso: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(new Date(iso));
 }
