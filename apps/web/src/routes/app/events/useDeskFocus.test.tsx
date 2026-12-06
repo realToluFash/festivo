@@ -1,4 +1,5 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import { useDeskFocus } from './useDeskFocus.ts';
@@ -20,6 +21,34 @@ function Page({ covered }: { covered: boolean }) {
   );
 }
 
+let load: (() => void) | null = null;
+
+function LoadingPane() {
+  const [loaded, setLoaded] = useState(false);
+  load = () => setLoaded(true);
+
+  return loaded ? (
+    <h2 tabIndex={-1} data-focus="heading">
+      Update 4
+    </h2>
+  ) : (
+    <p>Loading</p>
+  );
+}
+
+function Desk() {
+  const { root, focus } = useDeskFocus<HTMLDivElement>();
+
+  return (
+    <div ref={root}>
+      <button type="button" onClick={() => focus('heading')}>
+        Update 4
+      </button>
+      <LoadingPane />
+    </div>
+  );
+}
+
 afterEach(cleanup);
 
 describe('useDeskFocus (sc-3937)', () => {
@@ -32,5 +61,14 @@ describe('useDeskFocus (sc-3937)', () => {
 
     rerender(<Page covered={false} />);
     expect(document.activeElement).toBe(send);
+  });
+
+  it('lands on a heading a pane renders by itself once its message loads (sc-131250)', async () => {
+    render(<Desk />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Update 4' }));
+    await act(async () => load?.());
+
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Update 4' }));
   });
 });
