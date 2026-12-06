@@ -604,7 +604,8 @@
     "tagline": "Organice el evento. Dirija el día.",
     "body": "Soirely es donde un evento se planifica en un escritorio y se dirige desde el teléfono. Invitados, distribución de mesas, menús y el programa, en un solo lugar y en su idioma.",
     "signIn": "Iniciar sesión",
-    "getStarted": "Comenzar"
+    "getStarted": "Comenzar",
+    "pricing": "Pricing"
   },
   "status": {
     "title": "Estado del servicio",
@@ -9596,5 +9597,18 @@
     "failed": "No se ha podido cargar Frente a lo previsto. Compruebe su conexión y vuelva a intentarlo.",
     "sheetTitle": "{{event}} · el presupuesto frente a lo previsto",
     "printed": "Impreso el {{day}} a las {{time}} · solo cifras para el cliente"
+  },
+  "pricing": {
+    "title": "Pricing",
+    "country": "Country",
+    "countries": "Countries",
+    "noCountry": "No country matches “{{typed}}”.",
+    "offerTitle": "Founding offer: {{off}} off",
+    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
+    "notSold": "Soirely’s plans are not sold in {{country}}.",
+    "failed": "The plans did not load. Reload the page to try again.",
+    "loading": "Loading the plans…",
+    "subject": "Soirely Enterprise, {{country}}",
+    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
   }
 }

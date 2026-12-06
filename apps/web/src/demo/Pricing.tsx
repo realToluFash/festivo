@@ -40,7 +40,7 @@ import {
   talkHref,
   taxLineShows,
 } from './pricing.ts';
-import './pricing.css';
+import '../routes/public/pricing.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';

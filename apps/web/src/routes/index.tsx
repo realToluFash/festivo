@@ -71,6 +71,7 @@ import { Join } from './public/Join.tsx';
 import { LostTwoFactor } from './public/LostTwoFactor.tsx';
 import { NotFound } from './public/NotFound.tsx';
 import { OAuthCallback } from './public/OAuthCallback.tsx';
+import { Pricing } from './public/Pricing.tsx';
 import { RecoveryNotMe } from './public/RecoveryNotMe.tsx';
 import { Register } from './public/Register.tsx';
 import { ResetPassword } from './public/ResetPassword.tsx';
@@ -170,6 +171,7 @@ export const routes = [
       { path: '/phone', element: <ChangePhone /> },
       { path: '/complete-profile', element: <CompleteProfile /> },
       { path: '/status', element: <Status /> },
+      { path: '/pricing', element: <Pricing /> },
       { path: '/join/:token', element: <Join /> },
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
