@@ -605,7 +605,7 @@
     "body": "Soirely est l’endroit où un événement se prépare au bureau et se mène depuis un téléphone. Invités, plan de table, menus et programme, en un seul endroit et dans votre langue.",
     "signIn": "Se connecter",
     "getStarted": "Commencer",
-    "pricing": "Pricing"
+    "pricing": "Tarifs"
   },
   "status": {
     "title": "État du service",
@@ -9640,16 +9640,16 @@
     "printed": "Imprimé le {{day}} à {{time}} · uniquement les montants destinés au client"
   },
   "pricing": {
-    "title": "Pricing",
-    "country": "Country",
-    "countries": "Countries",
-    "noCountry": "No country matches “{{typed}}”.",
-    "offerTitle": "Founding offer: {{off}} off",
-    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
-    "notSold": "Soirely’s plans are not sold in {{country}}.",
-    "failed": "The plans did not load. Reload the page to try again.",
-    "loading": "Loading the plans…",
+    "title": "Tarifs",
+    "country": "Pays",
+    "countries": "Pays",
+    "noCountry": "Aucun pays ne correspond à « {{typed}} ».",
+    "offerTitle": "Offre fondateurs : {{off}} de réduction",
+    "offerTerm": "Pour un contrat de {{months}} mois maximum qui commence au plus tard le {{date}}.",
+    "notSold": "Les forfaits Soirely ne sont pas vendus dans ce pays : {{country}}.",
+    "failed": "Les forfaits n’ont pas pu être chargés. Rechargez la page pour réessayer.",
+    "loading": "Chargement des forfaits…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
+    "subjectOffer": "Soirely Enterprise, offre fondateurs, {{country}}"
   }
 }

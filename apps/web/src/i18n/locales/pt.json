@@ -605,7 +605,7 @@
     "body": "A Soirely é onde um evento se planeia à secretária e se conduz a partir do telemóvel. Convidados, disposição das mesas, ementas e programa, num só lugar e no seu idioma.",
     "signIn": "Iniciar sessão",
     "getStarted": "Começar",
-    "pricing": "Pricing"
+    "pricing": "Preços"
   },
   "status": {
     "title": "Estado do serviço",
@@ -9640,16 +9640,16 @@
     "printed": "Impresso a {{day}} às {{time}} · apenas valores para o cliente"
   },
   "pricing": {
-    "title": "Pricing",
-    "country": "Country",
-    "countries": "Countries",
-    "noCountry": "No country matches “{{typed}}”.",
-    "offerTitle": "Founding offer: {{off}} off",
-    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
-    "notSold": "Soirely’s plans are not sold in {{country}}.",
-    "failed": "The plans did not load. Reload the page to try again.",
-    "loading": "Loading the plans…",
+    "title": "Preços",
+    "country": "País",
+    "countries": "Países",
+    "noCountry": "Nenhum país corresponde a «{{typed}}».",
+    "offerTitle": "Oferta de fundador: {{off}} de desconto",
+    "offerTerm": "Para um contrato de até {{months}} meses que comece até {{date}}, inclusive.",
+    "notSold": "Os planos da Soirely não são vendidos neste país: {{country}}.",
+    "failed": "Não foi possível carregar os planos. Recarregue a página para tentar de novo.",
+    "loading": "A carregar os planos…",
     "subject": "Soirely Enterprise, {{country}}",
-    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
+    "subjectOffer": "Soirely Enterprise, oferta de fundador, {{country}}"
   }
 }
