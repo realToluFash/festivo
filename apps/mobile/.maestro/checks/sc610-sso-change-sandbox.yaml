@@ -1,4 +1,6 @@
 # sc-610: on a QA stack the app's form saves the stack's provider (http://oidc:8080/default), then Test sign-on opens it in the system browser.
+# Needs: a stack started with SSO=true, so the sandbox list holds http://oidc:8080/default, and an Owner at a proved domain with a provider already connected (sso.change only renders once there is one).
+# Leaves: a new, untested provider (Ìrè Three) saved in place of the connected one.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
