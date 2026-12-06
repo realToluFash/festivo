@@ -7,7 +7,7 @@ import {
   sayPlanFixedElsewhere,
 } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { Keyboard, Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -15,6 +15,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { layerSheetFoot } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
+import { putKeysAway } from './keyboardWatch.ts';
 import { SheetLayer } from './FormLayers.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { Glyph } from './Glyph.tsx';
@@ -115,7 +116,7 @@ function LimitRefusalBody({
     ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
     : null;
 
-  useEffect(() => Keyboard.dismiss(), []);
+  useEffect(() => putKeysAway(), []);
 
   return (
     <View style={[styles.sheet, foot != null && { paddingBottom: foot }]} accessibilityRole="alert">
