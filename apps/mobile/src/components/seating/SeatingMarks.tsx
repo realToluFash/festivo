@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
+import { hexOf, mixed, rgbOf } from '../../kit/scrim.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
@@ -133,11 +134,22 @@ export const SECTION_INK: Record<SectionColour, string> = {
   teal: tokens.optionTeal,
 };
 
-/** sc-4719's six colleagues' colours, a chip's and its ring's, in the order they arrived (the seating demo's PROPOSED.presence). */
-const PRESENCE_INK = ['#0369A1', '#6D28D9', '#86198F', '#9F1239', '#155E75', '#3730A3'];
+function mix(over: string, share: number, under: string): string {
+  return hexOf(mixed(rgbOf(under), rgbOf(over), share));
+}
+
+/** sc-4719's six colleagues' colours, a chip's and its ring's, in the order they arrived: mixed from the tokens as the desk's seating.css mixes them, so a colleague is one colour on both. */
+const PRESENCE_INK = [
+  mix(mix(tokens.optionBlue, 0.7, tokens.optionTeal), 0.75, tokens.colorInk),
+  mix(tokens.colorAccent, 0.85, tokens.colorBroken),
+  mix(mix(tokens.colorBroken, 0.45, tokens.colorAccent), 0.95, tokens.colorInk),
+  mix(mix(tokens.colorBroken, 0.85, tokens.colorAccent), 0.85, tokens.colorInk),
+  mix(mix(tokens.optionTeal, 0.5, tokens.colorInk), 0.75, tokens.optionBlue),
+  mix(mix(tokens.optionBlue, 0.15, tokens.colorAccent), 0.65, tokens.colorInk),
+];
 
 export function presenceInk(tone: number): string {
-  return PRESENCE_INK[tone % PRESENCE_INK.length] ?? '#0369A1';
+  return PRESENCE_INK[tone % PRESENCE_INK.length] ?? tokens.colorInk;
 }
 
 /** A table's, row's or seat's shape on a tile, drawn in its section's colour. */
