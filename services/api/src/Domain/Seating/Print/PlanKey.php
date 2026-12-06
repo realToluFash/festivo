@@ -33,7 +33,7 @@ final readonly class PlanKey
 
     private const float NAME_MOST = 6.0;
 
-    private const float BOLD = 1.04;
+    public const float BOLD = 1.04;
 
     /**
      * @param list<PlanItem>        $items    in the key's order: tables, rows, then single seats, each in reading order

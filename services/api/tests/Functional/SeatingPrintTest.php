@@ -561,7 +561,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label) + $this->widthOf($label) / 2, 0.1, 'the label is centred on the table\'s middle');
         self::assertGreaterThan(2 * 297, $this->widthOf($label), 'twice A4\'s long side, so a name of any width is centred from anywhere on the sheet');
         self::assertGreaterThanOrEqual(2 * 12 * 25.4 / 72 * 1.15, $this->verticals($label)[1], 'room for the name and the section at 12 pt');
-        self::assertStringContainsString('<br>Garden side</div></div>', $html);
+        self::assertStringContainsString('<br><span>Garden side</span></div></div>', $html);
         self::assertStringContainsString('<span class="file">Owambe – Floor plan.pdf</span><span class="number">Page 1 of 1</span>', $html);
     }
 
@@ -589,6 +589,45 @@ final class SeatingPrintTest extends ApiTestCase
 
             self::assertStringContainsString('class="item-key"', $html, $paper . ': keyed');
             $this->assertDemoSizes($html, $paper);
+        }
+    }
+
+    #[Test]
+    public function aNameThatRunsPastTheWallIsSetOnWhiteOverItOnA4AndLetter(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $name = 'Adeyemi and Okonkwo family';
+        $this->rename($table, $name);
+        self::service(Connection::class)->executeStatement('UPDATE seating_tables SET x_cm = 100, y_cm = 900 WHERE id = :id', ['id' => $table]);
+        self::em()->clear();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $label = Str\split(Str\split($html, '<div class="label"', 2)[1] ?? self::fail($paper . ': no label'), '</div>', 2)[0];
+            $middle = $this->leftOf($label) + $this->widthOf($label) / 2;
+            $wide = InstrumentSans::width($name . ' 0/10', 12) * 25.4 / 72;
+
+            self::assertLessThan(-self::WALL_MM, $middle - $wide / 2, $paper . ': the name runs across the wall\'s 3 pt band');
+            self::assertStringContainsString('><b>' . $name . ' 0/10</b></div>', $html, $paper . ': the name is in its white run');
+            self::assertStringContainsString('.label b, .label > span { background: #fff; }', $html, $paper . ': set on white, so the wall stops where the letters cross it');
+            self::assertLessThan(Str\search($html, '<p class="scale"') ?? 0, Str\search($html, '<div class="label"') ?? \PHP_INT_MAX, $paper . ': inside the room, so drawn over its wall, not under it');
+        }
+    }
+
+    #[Test]
+    public function aKeyedSheetNamesNothingOnTheWallAndKeepsTheWallInsideThePrintableEdgeOnA4AndLetter(): void
+    {
+        $this->crowdedHall();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $room = Str\split($html, '<div class="room', 2)[1];
+
+            self::assertStringContainsString('class="item-key"', $html, $paper . ': keyed');
+            self::assertStringNotContainsString('<div class="label', $html, $paper . ': the names are in the key, not on the plan');
+            self::assertStringContainsString('.ref.off { background: #fff; }', $html, $paper . ': a reference off its item is set on white');
+            self::assertGreaterThanOrEqual(12.0 - 0.01, 36 + $this->leftOf($room) * 72 / 25.4, $paper . ': the wall\'s outer edge is inside the paper\'s 12 pt edge');
         }
     }
 
@@ -979,7 +1018,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('stroke-dasharray="5 3"'), $html, 'an Area is edged in dashes');
         self::assertStringContainsString(\rawurlencode('stroke-width="0.6"'), $html, 'hatched');
         self::assertStringContainsString(\rawurlencode('fill="#000" stroke="#000" stroke-width="1.2"'), $html, 'an Exit is solid ink');
-        self::assertStringContainsString('.marked .label b, .marked .label > span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
+        self::assertStringContainsString('.label b, .label > span { background: #fff; }', $html, 'a table\'s name over hatching is set on white');
+        self::assertStringContainsString('.marked .label b, .marked .label > span { padding: 0 3pt; }', $html, 'with a white edge either side');
         $this->assertNoNameUnderAChipOrALine($html);
     }
 
