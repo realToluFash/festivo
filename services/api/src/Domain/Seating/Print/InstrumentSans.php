@@ -12,6 +12,13 @@ use Psl\Type;
 /** How wide the render service sets a line of Instrument Sans SemiBold, from the font's own advance widths in em; the Floor plan's names and counts are set in it, at 600 or at 500, which is narrower. Its characters are the keys of ADVANCE. */
 final class InstrumentSans
 {
+    /** The face a paper is set in, with the Noto families the render service falls back to for what it lacks; `.noto` sets a run in Noto alone. */
+    public const string CSS = <<<'CSS'
+        html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
+        .noto { font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
+
+        CSS;
+
     /** A letter the font lacks comes from Noto, at most this wide, and an East Asian one at a whole em. */
     private const float OTHER = 0.75;
 
