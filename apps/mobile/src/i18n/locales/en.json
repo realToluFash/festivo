@@ -4968,6 +4968,7 @@
     "smsIsOff": "SMS is off",
     "heldForCredits": "Held: waiting for credits",
     "notSentTooLate": "Not sent: too late",
+    "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
     "waitingUntil": "Waiting until {{time}}, their time",
     "stoppedTexts": "Stopped texts",
     "smsNumberNotInUse": "Number not in use ({{code}})",

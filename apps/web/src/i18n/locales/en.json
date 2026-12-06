@@ -7380,6 +7380,7 @@
     "couldNotSendEmail": "We could not send this email",
     "heldForCredits": "Held: waiting for credits",
     "notSentTooLate": "Not sent: too late",
+    "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
     "waitingUntil": "Waiting until {{time}}, their time",
     "stateSent": "Sent",
     "stateDelivered": "Delivered",

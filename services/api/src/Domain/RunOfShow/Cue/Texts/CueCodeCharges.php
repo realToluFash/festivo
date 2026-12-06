@@ -24,7 +24,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
- * A cue link's code on the organisation's credits (sc-14611). Its SMS goes only when the credits cover it then (sc-3929), and the code is charged once, under its own id on both channels: for the channel that delivered first or, when neither did, for the SMS unless it failed; once both have reported, or after 24 hours. The charge comes out of that channel's hold, and the other hold is given back at once.
+ * A cue link's code on the organisation's credits (sc-14611). Its SMS goes only when the credits cover it then (sc-3929), and the code is charged once, under its own id on both channels: for the channel that delivered first or, when neither did, for the SMS unless it failed; once both have reported, or after 24 hours. The charge comes out of that channel's hold, and the other hold is given back at once. A code is handed off as it is held, so the meter's 24-hour release never takes its holds (sc-127811).
  */
 final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, NumberTextsInterface
 {
@@ -76,6 +76,7 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
             return false;
         }
 
+        $this->usageMeter->handOff($hold->reservationId);
         $code->heldOnSms($hold->reservationId, $parts);
         $this->entityManager->flush();
 
@@ -87,6 +88,7 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
     {
         $use = $this->cueTextUses->code($channel, $code->getCountry(), $locale);
         $hold = $this->usageMeter->reserve($code->getLink()->getEvent()->getOrganisation()->getId(), $use);
+        $this->usageMeter->handOff($hold->reservationId);
 
         if (GuestChannel::WhatsApp === $channel) {
             $code->heldOnWhatsApp($hold->reservationId);

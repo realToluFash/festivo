@@ -2296,7 +2296,7 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(within(check).queryByText(/Credits after sending/)).toBeNull();
   });
 
-  it('reads a text held for credits as Held: waiting for credits, and one that lapsed as Not sent: too late', async () => {
+  it('reads a text held for credits as Held: waiting for credits, and one that lapsed as Not sent: too late or stopped after 24 hours', async () => {
     const texts = {
       ...SENT,
       channels: ['sms'],
@@ -2322,6 +2322,16 @@ describe('Messages by SMS (sc-3946)', () => {
           code: null,
           at: null,
         },
+        {
+          guestId: 'g_stopped',
+          name: 'Stopped Sade',
+          channel: 'sms',
+          state: 'not_sent',
+          held: null,
+          reason: 'stopped_after_24h',
+          code: null,
+          at: null,
+        },
       ],
     };
     onMessages({
@@ -2343,6 +2353,9 @@ describe('Messages by SMS (sc-3946)', () => {
     );
     expect(screen.getByText('Late Leo').closest('li')?.textContent).not.toContain(
       'We could not send this email',
+    );
+    expect(screen.getByText('Stopped Sade').closest('li')?.textContent).toContain(
+      'SMS · Not sent: stopped after 24 hours',
     );
   });
 

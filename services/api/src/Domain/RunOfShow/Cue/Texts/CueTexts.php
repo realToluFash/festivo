@@ -412,7 +412,7 @@ final readonly class CueTexts
 
         try {
             for ($index = 0; $index < $count; ++$index) {
-                $holds[] = $this->usageMeter->reserve($organisation, $this->cueTextUses->text($channel, $country))->reservationId;
+                $holds[] = $this->usageMeter->reserve($organisation, $this->cueTextUses->text($channel, $country), untilDue: true)->reservationId;
             }
         } catch (ReservationRefused|Unpriced) {
             foreach ($holds as $hold) {
@@ -461,7 +461,7 @@ final readonly class CueTexts
             }
 
             try {
-                $text->heldAgain($this->usageMeter->reserve($organisation, $this->cueTextUses->text($channel, $number->getCountryCode()))->reservationId);
+                $text->heldAgain($this->usageMeter->reserve($organisation, $this->cueTextUses->text($channel, $number->getCountryCode()), untilDue: true)->reservationId);
             } catch (ReservationRefused|Unpriced) {
                 $text->heldAgain(null);
             }

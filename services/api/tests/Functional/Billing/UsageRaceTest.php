@@ -21,6 +21,8 @@ final class UsageRaceTest extends FunctionalTestCase
 
     private const string RESERVE = __DIR__ . '/../../Fixtures/Concurrency/usage-race.php';
 
+    private const string HAND_OFF = __DIR__ . '/../../Fixtures/Concurrency/usage-handoff-race.php';
+
     /** @var ?array{userId: string, address: string, organisations: list<string>, accounts: list<string>} */
     private ?array $made = null;
 
@@ -76,10 +78,72 @@ final class UsageRaceTest extends FunctionalTestCase
         );
     }
 
+    /** sc-127811: the 24-hour release and the hand-off of the message on one hold, at the same instant: exactly one of them happens. */
+    #[Test]
+    public function theReleaseAndAHandOffRacingOnOneHoldLetExactlyOneOfThemHappen(): void
+    {
+        $hold = $this->holdOneSmsPastItsTwentyFourHours();
+
+        $startAt = (string) (\microtime(true) + 15);
+        $answers = Vec\map([self::startOn(self::HAND_OFF, 'hand-off', $startAt, $hold), self::startOn(self::HAND_OFF, 'release', $startAt)], self::answer(...));
+
+        self::assertFalse(Iter\contains($answers, 'late'), 'a process missed the instant, so the two were not parallel');
+        self::assertContains($answers, [['handed', 'kept'], ['stopped', 'released']]);
+        self::assertSame(
+            ['credit_balance' => 62, 'credits_held' => 'handed' === $answers[0] ? 62 : 0],
+            Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce(self::em()->getConnection()->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$this->accountId()])),
+        );
+    }
+
+    /** The race's own setup, with no hand-off beside it: the release takes the hold, so the race above has a release to lose. */
+    #[Test]
+    public function theReleaseRunAloneTakesTheHoldTheRaceIsOver(): void
+    {
+        $this->holdOneSmsPastItsTwentyFourHours();
+
+        self::assertSame('released', self::answer(self::startOn(self::HAND_OFF, 'release', (string) (\microtime(true) + 15))));
+        self::assertSame(
+            ['credit_balance' => 62, 'credits_held' => 0],
+            Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce(self::em()->getConnection()->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$this->accountId()])),
+        );
+    }
+
+    private function holdOneSmsPastItsTwentyFourHours(): string
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+
+        return Str\trim((string) \shell_exec(\escapeshellcmd('php ' . self::HAND_OFF . ' hold ' . $this->made['organisations'][0]) . ' 2>/dev/null'));
+    }
+
+    private function accountId(): string
+    {
+        self::assertNotNull($this->made);
+
+        return $this->made['accounts'][0];
+    }
+
+    /** @param array{0: resource, 1: array<int, resource>} $process */
+    private static function answer(array $process): string
+    {
+        [$handle, $pipes] = $process;
+        $out = Str\trim((string) \stream_get_contents($pipes[1]));
+        \fclose($pipes[1]);
+        \proc_close($handle);
+
+        return $out;
+    }
+
     /** @return array{0: resource, 1: array<int, resource>} */
     private static function start(string ...$arguments): array
     {
-        $handle = \proc_open(['php', self::RESERVE, ...$arguments], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
+        return self::startOn(self::RESERVE, ...$arguments);
+    }
+
+    /** @return array{0: resource, 1: array<int, resource>} */
+    private static function startOn(string $script, string ...$arguments): array
+    {
+        $handle = \proc_open(['php', $script, ...$arguments], [1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'w']], $pipes);
         self::assertIsResource($handle);
 
         return [$handle, $pipes];

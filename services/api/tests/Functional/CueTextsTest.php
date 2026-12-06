@@ -8,6 +8,7 @@ use App\Domain\Billing\Catalogue\CatalogueKeeper;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\RunOfShow\Cue\Texts\CueCodeCharges;
 use App\Domain\RunOfShow\Cue\Texts\CueTextNotice;
@@ -31,13 +32,16 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\HttpClient\Response\MockResponse;
 
 /** Text me 10 minutes before I'm on (sc-14611): the code, its caps and refusals, the credits set aside, the texts as the night moves, and the number's erasure. */
@@ -652,6 +656,85 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCueTextSetAsideThreeDaysBeforeItsCueOutlastsThe24HourReleaseAndGoesOnItsHoldWhenDue(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $hold = $this->holdOf('Welcome');
+        self::service(Connection::class)->executeStatement("UPDATE usage_reservations SET reserved_at = reserved_at - INTERVAL '3 days'");
+        $this->spendIncluded();
+        $this->setCredits($this->held());
+
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:00:00Z'));
+        $this->releaseExpired();
+        self::assertNull($this->releasedAt($hold), 'a cue text is not taken before it falls due');
+
+        $this->runAt('2027-03-06T12:50:00Z');
+        self::assertSame(['Welcome'], $this->textedCues());
+        self::service(WhatsAppStatusWebhook::class)->receive(self::service(RecordingWhatsAppSender::class)->templates[0]['id'], 'delivered', 'utility', null);
+
+        $record = self::service(Connection::class)->fetchAssociative('SELECT late, credits_taken FROM usage_records WHERE reservation_id = ?', [$hold]) ?: self::fail('the text was not charged');
+        self::assertFalse(Type\bool()->coerce($record['late']));
+        self::assertGreaterThanOrEqual(0, $this->balance());
+        self::assertSame($this->held(), $this->balance(), 'charged out of its own hold, the rest still set aside');
+    }
+
+    #[Test]
+    public function aCueTextNotHandedOffWithin24HoursOfFallingDueIsNotSentAndItsCreditsComeBack(): void
+    {
+        $token = $this->tokenFor('Tunde');
+        $this->turnOn($token, self::NIGERIAN, 'NG');
+        $hold = $this->holdOf('Welcome');
+        self::mockTime(new DateTimeImmutable('2027-03-06T12:50:00Z'));
+        self::service(CueTextRun::class)->run();
+        $held = $this->held();
+
+        self::mockTime(new DateTimeImmutable('2027-03-07T12:49:00Z'));
+        $this->releaseExpired();
+        self::assertNull($this->releasedAt($hold), 'its 24 hours start when it falls due, not when it was set aside');
+
+        self::mockTime(new DateTimeImmutable('2027-03-07T12:50:00Z'));
+        $this->releaseExpired();
+        $this->runAt('2027-03-07T12:51:00Z');
+
+        self::assertNotNull($this->releasedAt($hold));
+        self::assertSame([], $this->textedCues());
+        self::assertSame('stopped_after_24h', self::service(Connection::class)->fetchOne('SELECT not_sent_reason FROM notification_deliveries WHERE type = ?', [CueTextNotice::NAME]));
+        self::assertLessThan($held, $this->held(), 'its credits are back');
+    }
+
+    #[Test]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aCodeWithNoReportIsChargedOnceOutOfItsHoldWhenItsDayCatchesTheReleaseInEitherOrder(bool $releaseFirst): void
+    {
+        $this->sendCode($this->tokenFor('Tunde'), '08031234567', 'NG');
+        self::mockTime(new DateTimeImmutable('2027-03-06T11:01:00Z'));
+        self::assertSame(1, $this->fallBack());
+        $this->spendIncluded();
+        $this->setCredits($this->held());
+
+        self::mockTime(new DateTimeImmutable('2027-03-07T11:02:00Z'));
+
+        if ($releaseFirst) {
+            $this->releaseExpired();
+        }
+
+        self::assertSame(1, self::service(CueCodeCharges::class)->chargeLapsed());
+
+        if (!$releaseFirst) {
+            $this->releaseExpired();
+        }
+
+        self::assertSame(['sms'], $this->charged());
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM usage_records WHERE late')));
+        self::assertGreaterThan(0, Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT credits_taken FROM usage_records WHERE kind = 'sms'")), 'charged, not passed by as released');
+        self::assertSame(0, $this->holds('whatsapp') + $this->holds('sms'));
+        self::assertSame(0, $this->held());
+        self::assertGreaterThanOrEqual(0, $this->balance(), 'the SMS was charged out of what was set aside for it');
+    }
+
+    #[Test]
     public function aCueThatComesToTheOwnerLaterWithNoCreditsLeftIsNamedAsHavingNoText(): void
     {
         $token = $this->tokenFor('Tunde');
@@ -916,6 +999,33 @@ final class CueTextsTest extends ApiTestCase
             'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
             [$credits, $this->organisation->getId()->toRfc4122()],
         );
+    }
+
+    private function held(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
+    private function balance(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credit_balance FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
+    private function releasedAt(string $hold): mixed
+    {
+        return self::service(Connection::class)->fetchOne('SELECT released_at FROM usage_reservations WHERE id = ?', [$hold]);
+    }
+
+    private function releaseExpired(): void
+    {
+        $tester = new CommandTester(new Application(self::$kernel ?? self::fail('no kernel'))->find('app:usage:release-expired'));
+        self::assertSame(0, $tester->execute([]));
     }
 
     private function spendIncluded(): void

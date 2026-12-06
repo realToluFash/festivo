@@ -510,6 +510,12 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
       ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentTooLate']],
     ]);
   });
+
+  it('a text whose credits were given back after 24 hours reads Not sent: stopped after 24 hours, with no time (sc-127811)', () => {
+    expect(
+      linesOf([{ ...text, state: 'not_sent', reason: 'stopped_after_24h', at: '18:25' }]),
+    ).toEqual([['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentStoppedAfterADay']]]);
+  });
 });
 
 describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
@@ -550,6 +556,7 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
   it.each([
     ['no_whatsapp_consent', 'eventMessages.stateNotSent'],
     ['too_late', 'eventMessages.notSentTooLate'],
+    ['stopped_after_24h', 'eventMessages.notSentStoppedAfterADay'],
   ] as const)(
     'a WhatsApp message not sent (%s) has no time after it, as on the web',
     (reason, word) => {
