@@ -50,6 +50,8 @@ appId: host.exp.Exponent
 - tapOn:
     id: messages.check.change
 - waitForAnimationToEnd
+- assertNotVisible:
+    id: messages.check
 - assertVisible:
     id: messages.body
 - takeScreenshot: check-change-tapped
