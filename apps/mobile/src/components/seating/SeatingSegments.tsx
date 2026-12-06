@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { tokens } from '../../theme/tokens.ts';
@@ -10,14 +11,14 @@ export function SeatingSegments<K extends string>({
   onPick,
   testID,
 }: {
-  items: readonly { key: K; label: string }[];
+  items: readonly { key: K; label: string; mark?: ReactNode }[];
   on: K;
   onPick: (key: K) => void;
   testID: string;
 }) {
   return (
     <View style={styles.segments} accessibilityRole="tablist">
-      {items.map(({ key, label }) => {
+      {items.map(({ key, label, mark }) => {
         const lit = key === on;
 
         return (
@@ -30,6 +31,7 @@ export function SeatingSegments<K extends string>({
             accessibilityLabel={label}
             testID={`${testID}.${key}`}
           >
+            {mark}
             <Text
               size={14}
               weight="semibold"
@@ -57,6 +59,8 @@ const styles = StyleSheet.create({
     flex: 1,
     minHeight: tokens.sizeHitPhonePrimary,
     borderRadius: tokens.radiusPill,
+    flexDirection: 'row',
+    gap: 7,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: tokens.spaceMd,
