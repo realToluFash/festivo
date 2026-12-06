@@ -77,10 +77,10 @@ final readonly class ProposalReader
      */
     public static function stamp(SeatingTable $table, array $assignments, array $accepted = []): string
     {
-        $skip = Vec\map($accepted, static fn (ProposedSeat $row): string => self::chairKey($row) . '@' . $row->getGuest()->getId()->toRfc4122());
+        $skip = Dict\from_entries(Vec\map($accepted, static fn (ProposedSeat $row): array => [self::chairKey($row) . '@' . $row->getGuest()->getId()->toRfc4122(), true]));
         $there = Vec\filter(
             $assignments,
-            static fn (SeatAssignment $at): bool => $at->getPlaceId()->equals($table->getId()) && !Iter\contains($skip, $at->getPlaceId()->toRfc4122() . '#' . $at->getSeat() . '@' . $at->getGuest()->getId()->toRfc4122()),
+            static fn (SeatAssignment $at): bool => $at->getPlaceId()->equals($table->getId()) && !Iter\contains_key($skip, $at->getPlaceId()->toRfc4122() . '#' . $at->getSeat() . '@' . $at->getGuest()->getId()->toRfc4122()),
         );
         $seated = Vec\sort(Vec\map($there, static fn (SeatAssignment $at): string => $at->getSeat() . ':' . $at->getGuest()->getId()->toRfc4122()));
 

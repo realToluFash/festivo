@@ -6,20 +6,27 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\SeatingPlan;
+use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TableShape;
+use App\Locale\NameNormaliser;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
 
@@ -202,6 +209,35 @@ final class AutoSeatTest extends ApiTestCase
         self::assertSame(200, $this->statusCode());
 
         self::assertSame($before, [$connection->fetchOne('SELECT SUM(credit_balance) FROM billing_accounts'), $connection->fetchOne('SELECT COUNT(*) FROM usage_records')]);
+    }
+
+    #[Test]
+    public function fiveHundredGuestsAtSixtyTablesAreProposedInUnderThreeSecondsAndReadBackAfterAPartAccept(): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $plan = self::em()->getRepository(SeatingPlan::class)->findOneBy(['event' => $event]) ?? self::fail('no plan');
+        Iter\apply(Vec\range(0, 59), static fn (int $n) => self::em()->persist(new SeatingTable($plan, 'Table ' . ($n + 1), NameNormaliser::key('Table ' . ($n + 1)), TableShape::Round, 120 + 240 * ($n % 10), 150 + 300 * Math\div($n, 10), null)));
+        self::em()->flush();
+        self::em()->getConnection()->executeStatement(
+            "INSERT INTO guests (id, event_id, full_name, name_key, position, reply, replied_at, created_at, updated_at, link_token, check_in_code) SELECT gen_random_uuid(), :event, 'Seeded ' || n, 'seeded ' || n, n, 'coming', NOW(), NOW(), NOW(), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43), LEFT(MD5(RANDOM()::TEXT) || MD5(RANDOM()::TEXT), 43) FROM generate_series(1, 500) AS n",
+            ['event' => $this->eventId],
+        );
+        $started = \hrtime(true);
+
+        $answer = $this->propose();
+
+        self::assertLessThan(3.0, (\hrtime(true) - $started) / 1e9);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['guests' => 500, 'tables' => 50, 'leftOver' => 0], $answer['proposed'] ?? null);
+        $tables = $this->proposedTables($this->proposalNow() ?? self::fail('no proposal'));
+        $this->as($this->owner, 'POST', $this->plan() . '/auto-seat/accept', ['tableIds' => Vec\map(Vec\take($tables, 25), static fn (array $t): string => $t[0])]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $started = \hrtime(true);
+
+        $proposal = $this->proposalNow() ?? self::fail('no proposal');
+
+        self::assertLessThan(3.0, (\hrtime(true) - $started) / 1e9);
+        self::assertCount(25, $this->proposedTables($proposal));
     }
 
     #[Test]
