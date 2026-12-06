@@ -121,6 +121,24 @@ export function smsFailed(delivery: {
   );
 }
 
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, or too late. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+export function whatsAppFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'whatsapp') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late'
+  );
+}
+
 /** A failed or unsent text's reason in sc-3946's words; any reason with none of its own, `failed` and `provider_blocked` among them, is No reason given. */
 export function smsFailureKey(reason: NotSentReason | null) {
   switch (reason) {

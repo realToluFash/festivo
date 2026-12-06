@@ -18,6 +18,7 @@ import {
   smsFailureKey,
   smsFailureLine,
   untoldKeys,
+  whatsAppFailed,
 } from './guestMessages.ts';
 
 describe('closedOf', () => {
@@ -96,6 +97,26 @@ describe('a delivery’s words', () => {
     expect(smsFailed(text('not_sent', 'provider_blocked'))).toBe(true);
     expect(smsFailed(text('bounced', null))).toBe(true);
     expect(smsFailed({ channel: 'whatsapp', state: 'bounced', reason: null })).toBe(false);
+  });
+
+  it('reads a WhatsApp message Soirely chose not to send as not sent, and any other unsent or bounced one as failed (sc-132216)', () => {
+    const whatsApp = (state: 'not_sent' | 'bounced', reason: NotSentReason | null) => ({
+      channel: 'whatsapp' as const,
+      state,
+      reason,
+    });
+
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_whatsapp_consent'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'opted_out'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'no_address'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'too_late'))).toBe(false);
+    expect(whatsAppFailed(whatsApp('not_sent', 'failed'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', null))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'bouncing'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('not_sent', 'provider_blocked'))).toBe(true);
+    expect(whatsAppFailed(whatsApp('bounced', null))).toBe(true);
+    expect(whatsAppFailed({ channel: 'email', state: 'not_sent', reason: 'failed' })).toBe(false);
+    expect(whatsAppFailed({ channel: 'sms', state: 'not_sent', reason: 'failed' })).toBe(false);
   });
 
   it('gives a failed text No reason given without a code, and its own words or No reason given with one', () => {

@@ -2792,11 +2792,14 @@ describe('Messages by SMS (sc-3946)', () => {
           line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
           line('g_phone', 'Phoneless Pat', 'not_sent', 'no_address'),
           line('g_late', 'Lapsed Lola', 'not_sent', 'too_late'),
+          line('g_tried', 'Tried Tunde', 'not_sent', 'failed'),
+          line('g_bare', 'Bare Bisi', 'not_sent', null),
+          line('g_mail', 'Mailish Mo', 'not_sent', 'bouncing'),
         ],
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 8 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 11 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -2820,6 +2823,10 @@ describe('Messages by SMS (sc-3946)', () => {
       );
       expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
+      expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
+      expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
+      expect(await row('Mailish Mo')).toMatch(/WhatsApp · Failed$/);
+      expect(screen.queryByText(/We could not send this email|Address is bouncing/)).toBeNull();
     });
   });
 });
