@@ -3762,7 +3762,7 @@
     "proposedCount": "Proposed · {{n}}",
     "leftOver": "Left over · {{n}}",
     "notPlaced": "Not placed:",
-    "together_one": "No table has {{count, number}} seat free for {{name}}",
+    "together_one": "No table has a seat free for {{name}}",
     "together_other": "No table has {{count, number}} seats together for {{name}}’s party",
     "together_many": "No table has {{count, number}} seats together for {{name}}’s party",
     "apart": "Every table with room has someone from their Apart note",

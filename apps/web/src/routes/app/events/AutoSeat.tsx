@@ -90,14 +90,16 @@ export function AutoSeatBlock({ plan, acts }: { plan: SeatingPlan; acts: AutoSea
   );
 }
 
-/** Without a seat keeps proposed guests in its count until accepted: Proposed · {n} by table, then Left over · {n} with each reason. */
+/** Without a seat keeps proposed guests in its count until accepted: Proposed · {n} by table, then Left over · {n} with each reason. The tray's search and group chips narrow both lists. */
 export function ProposalTray({
   plan,
+  matching,
   acts,
   picked,
   onPick,
 }: {
   plan: SeatingPlan;
+  matching: ReadonlySet<string>;
   acts: AutoSeatActs;
   picked: string | null;
   onPick: (id: string | null) => void;
@@ -105,15 +107,19 @@ export function ProposalTray({
   const { t } = useTranslation();
   const locale = currentLocale();
   const proposal = proposalOf(plan);
-  const left = leftOverParties(plan);
+  const all = leftOverParties(plan);
 
   if (proposal == null) return null;
   const tables = proposal.tables.flatMap((one) => {
     const table = plan.tables.find((each) => each.id === one.tableId);
+    const parties = partiesAt(plan, one.tableId).filter((party) => matching.has(party.lead.id));
 
-    return table == null ? [] : [{ ...one, table, parties: partiesAt(plan, one.tableId) }];
+    return table == null || parties.length === 0 ? [] : [{ ...one, table, parties }];
   });
-  const leftN = left.reduce((sum, one) => sum + peopleIn(one.party), 0);
+  const leftN = all.reduce((sum, one) => sum + peopleIn(one.party), 0);
+  const left = all.filter((one) => matching.has(one.party.lead.id));
+
+  if (tables.length === 0 && left.length === 0) return null;
   const partyLine = (lead: string, companions: number) =>
     companions > 0 ? t('seating.partyTitle', { name: lead, count: companions }) : lead;
 

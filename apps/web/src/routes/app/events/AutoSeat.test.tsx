@@ -6,6 +6,7 @@ import '../../../i18n/index.ts';
 import { LayersContext } from '../../../layers.ts';
 import { AutoSeatBlock, ProposalTray } from './AutoSeat.tsx';
 import { TRAY_SAID, inProposal } from './autoSeat.ts';
+import { SeatTray } from './SeatingSeat.tsx';
 
 function guest(id: string, name: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -87,6 +88,8 @@ const PROPOSAL: NonNullable<SeatingPlan['proposal']> = {
   leftOver: [{ guestId: 'ife', size: 1, reason: 'exit' }],
 };
 
+const EVERYONE = new Set(['ada', 'bola', 'ife']);
+
 function acts() {
   return { onPropose: vi.fn(), onAccept: vi.fn(), onDiscard: vi.fn() };
 }
@@ -142,7 +145,15 @@ describe('Auto-seat by group (sc-4019)', () => {
   it('lists each table’s parties with Accept and Discard, and a changed table with Run Auto-seat again', () => {
     const done = acts();
 
-    render(<ProposalTray plan={plan(PROPOSAL)} acts={done} picked={null} onPick={() => {}} />);
+    render(
+      <ProposalTray
+        plan={plan(PROPOSAL)}
+        matching={EVERYONE}
+        acts={done}
+        picked={null}
+        onPick={() => {}}
+      />,
+    );
 
     expect(screen.getByText('Proposed · 3')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Accept Table 1' }));
@@ -156,12 +167,51 @@ describe('Auto-seat by group (sc-4019)', () => {
   });
 
   it('names each party left over and why, and leaves the proposal’s parties out of the rest', () => {
-    render(<ProposalTray plan={plan(PROPOSAL)} acts={acts()} picked={null} onPick={() => {}} />);
+    render(
+      <ProposalTray
+        plan={plan(PROPOSAL)}
+        matching={EVERYONE}
+        acts={acts()}
+        picked={null}
+        onPick={() => {}}
+      />,
+    );
 
     expect(screen.getByText('Left over · 1')).toBeTruthy();
     expect(
       screen.getByText('Not placed: Needs a seat near an exit, and none is free'),
     ).toBeTruthy();
     expect([...inProposal(plan(PROPOSAL))].sort()).toEqual(['ada', 'bola', 'ife']);
+  });
+
+  it('narrows Proposed and Left over by the tray’s search, and says nobody matches only when no list does', () => {
+    const seating = plan(PROPOSAL);
+    const tray = (search: string) => (
+      <SeatTray
+        plan={seating}
+        filter={{ search, groups: [], unsure: false }}
+        onFilter={() => {}}
+        picked={null}
+        onPick={() => {}}
+        readOnly={false}
+        leaveOut={inProposal(seating)}
+        proposalTray={acts()}
+      />
+    );
+    const { rerender } = render(tray('Ifeanyi'));
+
+    expect(screen.queryByText('Proposed · 3')).toBeNull();
+    expect(screen.getByText('Left over · 1')).toBeTruthy();
+    expect(screen.queryByText('Nobody without a seat matches this search.')).toBeNull();
+
+    rerender(tray('Ada'));
+    expect(screen.getByText('Proposed · 3')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Accept Table 1' })).toBeTruthy();
+    expect(screen.queryByText('Bola Ade')).toBeNull();
+    expect(screen.queryByText('Left over · 1')).toBeNull();
+
+    rerender(tray('Zed'));
+    expect(screen.queryByText('Proposed · 3')).toBeNull();
+    expect(screen.getByText('Nobody without a seat matches this search.')).toBeTruthy();
   });
 });

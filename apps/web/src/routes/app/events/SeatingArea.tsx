@@ -201,7 +201,7 @@ import {
   StepLine,
 } from './SeatingSelection.tsx';
 import { ShareTables } from './SeatingShare.tsx';
-import { type AutoSeatActs, AutoSeatBlock, ProposalTray } from './AutoSeat.tsx';
+import { type AutoSeatActs, AutoSeatBlock } from './AutoSeat.tsx';
 import { changedWords, inProposal, readyWords, seatedWords as seatedProposal } from './autoSeat.ts';
 import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
 import { featureName, notASeatWords } from './roomFeatures.ts';
@@ -3469,11 +3469,7 @@ function Plan({
         readOnly={readOnly}
         chips={chips}
         leaveOut={proposal ? inProposal(plan) : undefined}
-        before={
-          proposal ? (
-            <ProposalTray plan={plan} acts={autoSeatActs} picked={pickedGuest} onPick={pickGuest} />
-          ) : undefined
-        }
+        proposalTray={proposal ? autoSeatActs : undefined}
       />
     );
     const shownPlace =
