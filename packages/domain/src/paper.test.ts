@@ -1,0 +1,39 @@
+import { describe, expect, it } from 'vitest';
+
+import { usualPaper } from './paper.ts';
+
+describe('usualPaper', () => {
+  it('is Letter in each of CLDR’s fourteen US-Letter countries', () => {
+    for (const code of [
+      'BZ',
+      'CA',
+      'CL',
+      'CO',
+      'CR',
+      'GT',
+      'MX',
+      'NI',
+      'PA',
+      'PH',
+      'PR',
+      'SV',
+      'US',
+      'VE',
+    ])
+      expect(usualPaper(code)).toBe('letter');
+  });
+
+  it('is A4 in the United Kingdom, Nigeria, France and Brazil', () => {
+    for (const code of ['GB', 'NG', 'FR', 'BR']) expect(usualPaper(code)).toBe('a4');
+  });
+
+  it('reads the code case-blind', () => {
+    expect(usualPaper('us')).toBe('letter');
+    expect(usualPaper('Ca')).toBe('letter');
+  });
+
+  it('is A4 for a code CLDR does not know, and for none', () => {
+    expect(usualPaper('XX')).toBe('a4');
+    expect(usualPaper('')).toBe('a4');
+  });
+});
