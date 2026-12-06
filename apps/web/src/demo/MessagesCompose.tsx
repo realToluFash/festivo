@@ -56,6 +56,7 @@ import { FollowLine, WhatsAppReach, WhereGlyph } from './MessagesParts.tsx';
 import { Preview } from './MessagesPreview.tsx';
 import { PW } from './messagesPreviewWords.ts';
 import { StreamItems } from './MessagesStream.tsx';
+import { FollowHead } from './MessagesThread.tsx';
 import { ToPopover } from './MessagesTo.tsx';
 import { ChosenChips } from './MessagesChoose.tsx';
 import { SmsClock, SmsReach, SmsWait } from './MessagesSms.tsx';
@@ -70,7 +71,7 @@ function commandEnter(event: KeyboardEvent, then: () => void): void {
   then();
 }
 
-/** Writing to many: To and Let them know by at the head, the check or the preview in the stream, the composer at the foot. */
+/** Writing to many: To and Let them know by at the head (a follow-up under its conversation's head instead of To), the check or the preview in the stream, the composer at the foot. */
 export function ComposePane({ opening, later: laterFirst }: { opening: boolean; later: boolean }) {
   const { inbox, act, focus, say, to: event } = useInbox();
   const draft = inbox.draft;
@@ -121,8 +122,14 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   return (
     <div className="mg-in is-compose">
-      <h2 className="desk-unseen">{MW.newMessage}</h2>
-      {(draft.step === 'preview' || draft.follows != null) && <BellRow />}
+      {draft.follows == null ? (
+        <>
+          <h2 className="desk-unseen">{MW.newMessage}</h2>
+          {draft.step === 'preview' && <BellRow />}
+        </>
+      ) : (
+        <FollowHead id={draft.thread} />
+      )}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
           {draft.follows == null && (
