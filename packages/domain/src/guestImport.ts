@@ -289,6 +289,7 @@ export interface ProblemDetail {
   listed?: string;
   field?: string;
   group?: string;
+  verb?: RefusedVerb;
 }
 
 export interface ImportProblem {
@@ -977,11 +978,31 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
   refused: null,
 };
 
+/** The press a refusal answered, kept with each refused field so its sentence never follows a later press (sc-130913). */
+export type RefusedVerb = Exclude<ImportVerb, 'nothing'>;
+
+/** Every field the API refused in this import, by row, each with the press that refused it. */
+export type Refusals = ReadonlyMap<number, ReadonlyMap<string, RefusedVerb>>;
+
+/** The refusals once a press is refused too: its rows join the earlier ones, which none of it takes back (sc-132259). */
+export function addRefusals(
+  was: Refusals,
+  rows: ReadonlyMap<number, ReadonlySet<string>>,
+  verb: RefusedVerb,
+): Refusals {
+  const next = new Map(was);
+
+  for (const [row, fields] of rows) {
+    const known = new Map(next.get(row));
+    for (const field of fields) known.set(field, verb);
+    next.set(row, known);
+  }
+
+  return next;
+}
+
 /** A field the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
-export function withRefusals(
-  analysis: Analysis,
-  refused: ReadonlyMap<number, ReadonlySet<string>>,
-): Analysis {
+export function withRefusals(analysis: Analysis, refused: Refusals): Analysis {
   const problems = [...analysis.problems];
 
   for (const [row, fields] of refused) {
@@ -990,7 +1011,7 @@ export function withRefusals(
     const found = new Set(
       problems.filter((one) => one.row === row).map((one) => FIELD_OF_KIND[one.kind]),
     );
-    for (const field of fields) {
+    for (const [field, verb] of fields) {
       if (field === 'listed' || field === 'update' || found.has(field)) continue;
       const empties: Partial<Record<string, ImportFix>> = {
         email: { key: 'emailEmpty', outcome: 'create', patch: { email: null } },
@@ -1008,7 +1029,7 @@ export function withRefusals(
         row,
         name: draft.fullName === '' ? null : shownName(draft.fullName),
         kind: 'refused',
-        detail: { field },
+        detail: { field, verb },
         inFile: inFileOf(draft, field),
         fixes: fix == null ? [] : [fix],
       });
