@@ -67,9 +67,8 @@ final readonly class SeatingPaper
         CSS;
 
     /** Who sits where in the house face, Noto for what it lacks, and spaced as the paperWho states draw it (sc-5031). */
-    private const string WHO_STYLE = <<<'CSS'
-        html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; font-weight: 500; }
-        .noto { font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
+    private const string WHO_STYLE = InstrumentSans::CSS . <<<'CSS'
+        html { font-weight: 500; }
         h1 { font-weight: 700; letter-spacing: -0.01em; }
         .head p { font-weight: 500; }
         .head.first { margin-bottom: 8pt; }

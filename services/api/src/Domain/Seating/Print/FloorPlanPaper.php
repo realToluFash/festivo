@@ -103,10 +103,9 @@ final readonly class FloorPlanPaper
 
     private const string CROSS = '<svg class="cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>%s</title><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="#000" stroke-width="1.4" fill="none"/></svg>';
 
-    private const string STYLE = <<<'CSS'
+    private const string STYLE = InstrumentSans::CSS . <<<'CSS'
         @page { size: %1$s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
-        html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; font-size: 9pt; color: #000; background: #fff; }
-        .noto { font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
+        html { font-size: 9pt; color: #000; background: #fff; }
         body { margin: 0; }
         .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
         .head div { flex: 1; min-width: 0; }
