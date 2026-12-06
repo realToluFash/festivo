@@ -56,6 +56,7 @@ final readonly class BillingAccountMovesController
             }, match (true) {
                 !$manages => null,
                 null !== $leaving => self::sideAsked($leaving, $here) ? 'keep' : null,
+                null !== $move => null,
                 $this->billingAccountMoves->othersStay($subscription) => 'paySeparately',
                 default => null,
             });

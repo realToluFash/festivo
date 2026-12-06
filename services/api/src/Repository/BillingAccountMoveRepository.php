@@ -31,12 +31,6 @@ final class BillingAccountMoveRepository extends ServiceEntityRepository
         return $this->findBy(['billingAccount' => $account, 'kind' => BillingAccountMoveKind::Join]);
     }
 
-    /** @return list<BillingAccountMove> */
-    public function findLeaving(BillingAccount $account): array
-    {
-        return $this->findBy(['billingAccount' => $account, 'kind' => BillingAccountMoveKind::Leave]);
-    }
-
     /** @return list<BillingAccountMove> due by `$now`, and every join still waiting on an open payment */
     public function findToCarryOut(DateTimeImmutable $now): array
     {

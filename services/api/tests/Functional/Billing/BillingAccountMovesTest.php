@@ -241,6 +241,28 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationJoiningAnotherAccountIsNotPaidSeparatelyAndCountsAsLeaving(): void
+    {
+        $this->joined();
+        $lagos = $this->found('Lagos Supper Club', 'US', 'America/New_York');
+        $this->paying($lagos, '2026-12-20T09:00:00Z');
+        $this->withMethod($lagos);
+
+        $this->join($lagos, $this->acme);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame([null, null], $this->row($this->ire, 'Acme Events'), 'its move is to another account, so nothing to press here');
+
+        $this->paySeparately($this->ire, $this->acme);
+        self::assertSame([409, 'already_on_account'], $this->refusal());
+        self::assertNull($this->row($this->ire, 'Ìrè Events')[1], 'the only organisation staying');
+        $this->paySeparately($this->ire, $this->ire);
+        self::assertSame([409, 'only_organisation'], $this->refusal());
+
+        self::assertSame([], Vec\filter($this->history($this->acme), static fn (string $action): bool => BillingAccountMoves::LEAVE_CHOSEN === $action));
+        self::assertSame([], Vec\filter($this->history($this->ire), static fn (string $action): bool => BillingAccountMoves::LEAVE_CHOSEN === $action));
+    }
+
+    #[Test]
     public function keepForAnOrganisationThatNeverLeftThisAccountIsNotFound(): void
     {
         $ngozi = $this->account('ngozi@lagos.club');

@@ -136,12 +136,9 @@ final readonly class BillingAccountMoves
 
     public function othersStay(Subscription $subscription): bool
     {
-        $account = $subscription->getBillingAccount();
-        $leaving = Vec\map($this->moveRepository->findLeaving($account), static fn (BillingAccountMove $move): string => $move->getSubscription()->getId()->toRfc4122());
-
         return Iter\any(
-            $this->paidFor($account),
-            static fn (Subscription $other): bool => !$other->getId()->equals($subscription->getId()) && !Iter\contains($leaving, $other->getId()->toRfc4122()),
+            $this->paidFor($subscription->getBillingAccount()),
+            fn (Subscription $other): bool => !$other->getId()->equals($subscription->getId()) && null === $this->moveRepository->findOf($other),
         );
     }
 
@@ -277,6 +274,10 @@ final readonly class BillingAccountMoves
         $waiting = $this->moveRepository->findOf($leaving);
 
         if (null !== $waiting) {
+            if ($waiting->isJoin() || !$waiting->getBillingAccount()->getId()->equals($account->getId())) {
+                throw new ApiException(ErrorCode::AlreadyOnAccount, 'billing.account.already_on_account');
+            }
+
             return $waiting;
         }
 
