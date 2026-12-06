@@ -609,6 +609,79 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(await within(conversation).findByText('Gates open at six')).toBeTruthy();
   });
 
+  it('takes a cancelled follow-up out of its conversation and its row at once, whatever the list still says (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 10_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const { message: _follow, deliveries: _none, ...followRow } = FOLLOW;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followRow, deliveries: 0 },
+            { ...summary, deliveries: deliveries.length },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    fireEvent.click(await within(conversation).findByRole('button', { name: 'Cancel' }));
+
+    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+    expect(document.querySelector('.mg-countdown')).toBeNull();
+    expect(screen.queryByText(/Sending in/)).toBeNull();
+  });
+
+  it('reads a follow-up as Sending, with no Cancel, once its ten seconds are over (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() - 1_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const { message: _follow, deliveries: _none, ...followRow } = FOLLOW;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followRow, deliveries: 0 },
+            { ...summary, deliveries: deliveries.length },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    await within(conversation).findByText('Gates open at six');
+
+    await waitFor(() => expect(within(conversation).queryByText(/^Sending… ·/)).toBeTruthy());
+    expect(within(conversation).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(screen.queryByText(/Sending in/)).toBeNull();
+  });
+
   it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2030-11-11T10:00:00Z'));
