@@ -207,20 +207,21 @@ describe('the Organisation card', () => {
     expect(cardWords(i18n.t, details, null)).toEqual({
       says: 'Ìrè Events',
       line: 'hello@ire.events',
-      said: false,
+      read: null,
     });
   });
 
   it('says what was saved, or who owns it now, until the page is left', () => {
-    expect(cardWords(i18n.t, details, { kind: 'saved', words: 'Saved.' })).toEqual({
+    const words = savedWords(i18n.t, details, details);
+    expect(cardWords(i18n.t, details, { kind: 'saved', words })).toEqual({
       says: 'Saved',
-      line: 'Saved.',
-      said: true,
+      line: words,
+      read: words,
     });
     expect(cardWords(i18n.t, details, { kind: 'transferred', to: 'Priya Shah' })).toEqual({
       says: 'Priya Shah is now the owner',
       line: 'You are an Admin. You both have an email saying so.',
-      said: true,
+      read: 'Priya Shah is now the owner. You are an Admin. You both have an email saying so.',
     });
   });
 
