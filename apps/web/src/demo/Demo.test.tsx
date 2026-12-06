@@ -109,6 +109,7 @@ describe('the demo', () => {
 
   it('lists the board under its page, with the sample values, and closes back where it opened', async () => {
     const router = at('/register');
+    const restoration = history.scrollRestoration;
 
     fireEvent.click(screen.getByRole('link', { name: 'Design demo' }));
     await screen.findByRole('heading', { level: 1, name: 'Design demo' });
@@ -128,8 +129,10 @@ describe('the demo', () => {
     expect(screen.getByText(SAMPLE.email, { selector: 'strong' })).toBeDefined();
     expect(screen.getByText(SAMPLE.password, { selector: 'strong' })).toBeDefined();
 
+    expect(history.scrollRestoration).toBe('manual');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(router.state.location.pathname).toBe('/register');
+    await waitFor(() => expect(history.scrollRestoration).toBe(restoration));
   });
 
   it('checks blank fields before anything is sent, and clears a line once the field is right', async () => {
@@ -416,6 +419,7 @@ describe('the demo home draws a page’s boards when its heading is pressed (sc-
     });
     await screen.findByRole('heading', { level: 1, name: 'Design demo' });
 
+    expect(history.scrollRestoration).toBe('manual');
     expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
     expect(document.activeElement).toBe(heading(TODAY));
     expect(scroll).toHaveBeenCalledOnce();
