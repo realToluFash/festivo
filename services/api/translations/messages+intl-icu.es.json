@@ -863,7 +863,7 @@
     "answer_reminder.many.names": "Los nombres de las personas que le acompañarán",
     "answer_reminder.many.meals": "La elección de sus platos, hasta el {picksClose}",
     "answer_reminder.open": "Ver su invitación",
-    "answer_reminder.meals.button": "Elegir mis platos",
+    "answer_reminder.meals.button": "Elegir sus platos",
     "answer_reminder.names.button": "Añadir sus nombres",
     "answer_reminder.sms.reply": "{hosts}: {greeting}, ¿puede asistir a {event} el {date}? Responda antes del {replyBy} en {link}",
     "answer_reminder.sms.not_sure": "{hosts}: {greeting}, para {event}, el {date}, su respuesta sigue por confirmar. Si ya lo sabe, responda antes del {replyBy} en {link}",
