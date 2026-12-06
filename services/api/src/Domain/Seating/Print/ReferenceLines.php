@@ -1,0 +1,247 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Seating\Print;
+
+use App\Domain\Seating\Print\Model\Box;
+use App\Domain\Seating\Print\Model\Part;
+use App\Domain\Seating\Print\Model\Point;
+use App\Domain\Seating\Print\Model\Segment;
+use Closure;
+use Psl\Iter;
+use Psl\Math;
+use Psl\Vec;
+
+/** Where a reference off its item goes, as the design demo's printLines.ts finds it: the nearest spot whose box is clear and whose 0.75 pt line reaches the item's dot straight, or with one bend along an aisle, keeping off every other item's top and chairs, every reference, name and chip, and 1.2 pt from every other line. A line passing within SQUEEZE of another item costs SQUEEZE_COST more, so it goes the way past fewest tables. */
+final class ReferenceLines
+{
+    public const float LINE_PT = 0.75;
+
+    public const float DOT_R = 1.6;
+
+    private const float LINE_ROOM = 1.2;
+
+    private const float PART_ROOM = 0.3 + self::LINE_PT / 2;
+
+    private const float BEND = 3.0;
+
+    private const float SQUEEZE = 3.0;
+
+    private const float SQUEEZE_COST = 12.0;
+
+    private const float SHORTEST = 4.0;
+
+    /** @var array{list<array{float, float, float}>, list<array{float, float, float}>}|null */
+    private static ?array $offsets = null;
+
+    /** @var Grid<Part> */
+    private Grid $parts;
+
+    /** @var Grid<Segment> */
+    private Grid $lines;
+
+    /** @var Grid<Box> */
+    private Grid $boxes;
+
+    /** @param list<Part> $parts */
+    public function __construct(array $parts)
+    {
+        $this->parts = new Grid();
+        $this->lines = new Grid();
+        $this->boxes = new Grid();
+        foreach ($parts as $part) {
+            $this->parts->add($part->box, $part);
+        }
+    }
+
+    /** @param list<Point>|null $leader */
+    public function placed(Box $box, ?array $leader): void
+    {
+        $this->line($leader);
+        $grown = $box->grown(0.5);
+        $this->boxes->add($grown, $grown);
+    }
+
+    /** @param list<Point>|null $leader */
+    public function chip(Box $box, ?array $leader): void
+    {
+        $this->line($leader);
+        $grown = $box->grown(1.0);
+        $this->boxes->add($grown, $grown);
+    }
+
+    /** @return array{Box, list<Point>}|null */
+    public function route(Point $dot, float $w, float $h, string $owner, Closure $boxClear): ?array
+    {
+        [$close, $far] = self::offsets();
+
+        return $this->nearest($close, $dot, $w, $h, $owner, $boxClear)
+            ?? $this->nearest($far, $dot, $w, $h, $owner, $boxClear);
+    }
+
+    /**
+     * @param list<array{float, float, float}> $offsets
+     *
+     * @return array{Box, list<Point>}|null
+     */
+    private function nearest(array $offsets, Point $dot, float $w, float $h, string $owner, Closure $boxClear): ?array
+    {
+        $best = null;
+        $bestCost = \INF;
+
+        foreach ($offsets as [$dx, $dy, $reach]) {
+            if (null !== $best && $reach > $bestCost) {
+                break;
+            }
+            if (Math\abs($dx) < $w / 2 + self::DOT_R + 1 && Math\abs($dy) < $h / 2 + self::DOT_R + 1) {
+                continue;
+            }
+            $spot = new Point($dot->x + $dx, $dot->y + $dy);
+            $box = Box::around($spot->x, $spot->y, $w, $h);
+            if (!$boxClear($box)) {
+                continue;
+            }
+            $options = [[[self::exitOf($box, $dot), $dot], $reach]];
+            $bent = Math\abs($dx) + Math\abs($dy) + self::BEND;
+            foreach ([new Point($spot->x, $dot->y), new Point($dot->x, $spot->y)] as $corner) {
+                if (!$box->grown(1.0)->contains($corner) && !$corner->is($dot)) {
+                    $options[] = [[self::exitOf($box, $corner), $corner, $dot], $bent];
+                }
+            }
+            $options = Vec\sort($options, static fn (array $a, array $b): int => $a[1] <=> $b[1]);
+
+            foreach ($options as [$path, $cost]) {
+                if (null !== $best && $cost >= $bestCost) {
+                    break;
+                }
+                if (self::length($path) < self::SHORTEST) {
+                    continue;
+                }
+                $squeezed = $this->clearOf($path, $owner);
+                if ($squeezed >= 0 && $cost + $squeezed * self::SQUEEZE_COST < $bestCost) {
+                    $best = [$box, $path];
+                    $bestCost = $cost + $squeezed * self::SQUEEZE_COST;
+                }
+            }
+        }
+
+        return $best;
+    }
+
+    /**
+     * @param list<Point> $path
+     *
+     * @return int how many other items the line squeezes past, or -1 when it is not clear
+     */
+    private function clearOf(array $path, string $owner): int
+    {
+        $squeezed = [];
+
+        foreach (Segment::path($path) as $segment) {
+            $span = self::boxOf($segment, self::PART_ROOM + self::SQUEEZE);
+            foreach ($this->parts->near($span) as $part) {
+                if ($part->owner === $owner || !$span->crosses($part->box)) {
+                    continue;
+                }
+                $gap = match (true) {
+                    $part->round => $segment->distanceTo(new Point($part->x, $part->y)) - $part->r,
+                    $segment->cuts($part->box->grown(self::PART_ROOM)) => 0.0,
+                    default => self::SQUEEZE,
+                };
+                if ($gap < self::PART_ROOM) {
+                    return -1;
+                }
+                if ($gap < self::PART_ROOM + self::SQUEEZE) {
+                    $squeezed[$part->owner] = true;
+                }
+            }
+            $reach = self::boxOf($segment, 0.0);
+            foreach ($this->boxes->near($reach) as $box) {
+                if ($segment->cuts($box)) {
+                    return -1;
+                }
+            }
+            foreach ($this->lines->near($reach) as $other) {
+                if ($segment->near($other, self::LINE_ROOM)) {
+                    return -1;
+                }
+            }
+        }
+
+        return Iter\count($squeezed);
+    }
+
+    /** @param list<Point>|null $leader */
+    private function line(?array $leader): void
+    {
+        foreach (Segment::path($leader ?? []) as $segment) {
+            $this->lines->add(self::boxOf($segment, self::LINE_ROOM), $segment);
+        }
+    }
+
+    public static function boxOf(Segment $segment, float $room): Box
+    {
+        return new Box(
+            Math\minva($segment->from->x, $segment->to->x) - $room,
+            Math\minva($segment->from->y, $segment->to->y) - $room,
+            Math\maxva($segment->from->x, $segment->to->x) + $room,
+            Math\maxva($segment->from->y, $segment->to->y) + $room,
+        );
+    }
+
+    private static function exitOf(Box $box, Point $toward): Point
+    {
+        $centre = $box->centre();
+        $hw = ($box->x1 - $box->x0) / 2 + 1;
+        $hh = ($box->y1 - $box->y0) / 2 + 1;
+        $dx = $toward->x - $centre->x;
+        $dy = $toward->y - $centre->y;
+        $t = Math\minva(0.0 === $dx ? \INF : $hw / Math\abs($dx), 0.0 === $dy ? \INF : $hh / Math\abs($dy));
+
+        return new Point($centre->x + $dx * $t, $centre->y + $dy * $t);
+    }
+
+    /** @param list<Point> $path */
+    private static function length(array $path): float
+    {
+        $sum = 0.0;
+        foreach (Segment::path($path) as $one) {
+            $sum += Math\sqrt(($one->to->x - $one->from->x) ** 2 + ($one->to->y - $one->from->y) ** 2);
+        }
+
+        return $sum;
+    }
+
+    /** @return array{list<array{float, float, float}>, list<array{float, float, float}>} every spot to try round a dot, nearest first, fine steps close in and coarse ones further out: those close by, then the rest, tried only when none close by is clear */
+    private static function offsets(): array
+    {
+        if (null !== self::$offsets) {
+            return self::$offsets;
+        }
+        $steps = static function (float $near, float $far, float $fine, float $coarse): array {
+            $out = [0.0];
+            for ($at = $fine; $at <= $near; $at += $fine) {
+                $out[] = $at;
+                $out[] = -$at;
+            }
+            for ($at = $near + $coarse; $at <= $far; $at += $coarse) {
+                $out[] = $at;
+                $out[] = -$at;
+            }
+
+            return $out;
+        };
+        $all = [];
+        foreach ($steps(30.0, 160.0, 1.2, 4.0) as $dx) {
+            foreach ($steps(30.0, 200.0, 1.5, 4.0) as $dy) {
+                $all[] = [$dx, $dy, Math\sqrt($dx ** 2 + $dy ** 2)];
+            }
+        }
+
+        $all = Vec\sort($all, static fn (array $a, array $b): int => $a[2] <=> $b[2]);
+        $close = /** @param array{float, float, float} $one */ static fn (array $one): bool => Math\abs($one[0]) <= 40 && Math\abs($one[1]) <= 60;
+
+        return self::$offsets = [Vec\filter($all, $close), Vec\filter($all, static fn (array $one): bool => !$close($one))];
+    }
+}
