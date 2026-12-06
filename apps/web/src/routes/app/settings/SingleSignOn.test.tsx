@@ -248,6 +248,32 @@ describe('single sign-on settings', () => {
     expect(screen.getByLabelText('Issuer URL')).toBeDefined();
   });
 
+  it('takes the focus to the form once a change is confirmed, and back to Change after Cancel', async () => {
+    // jsdom focuses inside an `[inert]` subtree; a browser does not.
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest('[inert]') == null) focus.call(this, options);
+    });
+    answering({ [`GET ${PATH}`]: ON });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change provider…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change provider' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByLabelText('Provider name')),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change provider…' })),
+    );
+  });
+
   it('asks before removing a provider', async () => {
     const sent = answering({ [`GET ${PATH}`]: ON, [`DELETE ${PATH}/provider`]: NOTHING });
     open();

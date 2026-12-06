@@ -5440,6 +5440,7 @@
     "testingLine": "Terminez la connexion à {{provider}} dans le navigateur.",
     "testWorked": "Test réussi",
     "testWorkedLine": "{{provider}} a connecté {{email}} · {{name}} le {{time}}.",
+    "testWorkedLineNoName": "{{provider}} signed in {{email}} on {{time}}.",
     "testFailed": "Test échoué",
     "providerSaid": "Réponse de {{provider}} : {{said}}",
     "fixThere": "Rien n’a été activé. Corrigez le problème dans {{provider}}, puis testez à nouveau.",

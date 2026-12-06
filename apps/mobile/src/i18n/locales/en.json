@@ -5155,6 +5155,7 @@
     "testingLine": "Finish signing in to {{provider}} in the browser.",
     "testWorked": "Test worked",
     "testWorkedLine": "{{provider}} signed in {{email}} · {{name}} on {{time}}.",
+    "testWorkedLineNoName": "{{provider}} signed in {{email}} on {{time}}.",
     "testFailed": "Test did not work",
     "providerSaid": "{{provider}} said: {{said}}",
     "fixThere": "Nothing was switched on. Fix it in {{provider}}, then test again.",
