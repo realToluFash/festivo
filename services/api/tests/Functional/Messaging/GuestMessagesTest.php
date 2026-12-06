@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Deletion\Pruner;
+use App\Domain\Billing\Meter\Command\ReleaseExpiredReservationsCommand;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
@@ -27,6 +30,7 @@ use App\Enum\GuestSuppressionReason;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
+use App\Enum\UsageKind;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Messaging\RecordingEmailSender;
@@ -45,6 +49,9 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\Console\Style\SymfonyStyle;
 use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
@@ -377,6 +384,39 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertSame([['Emeka Nwosu', 'not_sent', 'too_late']], $this->states($id));
         self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    /** sc-127811: a text whose credits were set aside 24 hours before it could go is stopped, its credits come back, and sending it again is a new send. */
+    #[Test]
+    public function aTextWhoseHoldIsReleasedAfter24HoursIsNotSentAndSendingItAgainWaitsForCredits(): void
+    {
+        $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($guest, '+2348031234567');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']])['id']);
+        $this->work();
+
+        $this->setCredits(62 * 3);
+        $hold = self::service(UsageMeter::class)->reserve($this->organisation->getId(), new MeteredUse(UsageKind::Sms, 3, 'NG'));
+        $connection = self::em()->getConnection();
+        $connection->executeStatement("UPDATE notification_deliveries SET usage_reservation_id = ? WHERE channel = 'sms' AND status = 'pending'", [$hold->reservationId->toRfc4122()]);
+        $free = $this->creditsFree();
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T13:21:00+00:00'));
+        self::service(ReleaseExpiredReservationsCommand::class)(new SymfonyStyle(new ArrayInput([]), new NullOutput()));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Emeka Nwosu', 'not_sent', 'stopped_after_24h']], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame($free + $hold->credits(), $this->creditsFree());
+        self::assertSame(62 * 3, $this->creditsFree(), 'the balance is unchanged by the stopped text');
+
+        $this->setCredits(0);
+        $again = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($again));
+        self::assertSame(['credits'], Vec\map($this->deliveries($again), static fn (array $row): mixed => $row['held']));
     }
 
     #[Test]

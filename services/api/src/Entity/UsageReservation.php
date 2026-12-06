@@ -74,6 +74,10 @@ class UsageReservation
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $releasedAt = null;
 
+    /** When the message it covers went to its channel: from then the 24-hour release passes it by, and only the channel's report or 30 days end it (sc-127811). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $handedOffAt = null;
+
     /** @param int<1, max> $quantity */
     public function __construct(
         Organisation $organisation,
@@ -200,5 +204,15 @@ class UsageReservation
     public function setReleasedAt(?DateTimeImmutable $releasedAt): void
     {
         $this->releasedAt = $releasedAt;
+    }
+
+    public function getHandedOffAt(): ?DateTimeImmutable
+    {
+        return $this->handedOffAt;
+    }
+
+    public function setHandedOffAt(?DateTimeImmutable $handedOffAt): void
+    {
+        $this->handedOffAt = $handedOffAt;
     }
 }
