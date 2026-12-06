@@ -6996,7 +6996,7 @@
     "paperSize": "Paper size",
     "a4": "A4",
     "letter": "US Letter",
-    "usual": "{{size}} is the usual size where you are.",
+    "usual": "{{size}} is the usual size where {{organisation}} is based ({{country}}).",
     "lists": "Table lists",
     "listsLine": "A block per table, guests in chair order",
     "cards": "Table cards",

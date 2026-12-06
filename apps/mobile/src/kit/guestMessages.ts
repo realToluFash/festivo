@@ -367,6 +367,14 @@ function whatsAppFailed(delivery: GuestMessageDelivery): boolean {
   return delivery.channel === 'whatsapp' && delivery.state === 'bounced';
 }
 
+/** A WhatsApp message that failed or was never sent has no time after it, as the web's `untimed` has it (sc-129828, qa4's #132160). */
+function whatsAppUntimed(delivery: GuestMessageDelivery): boolean {
+  return (
+    delivery.channel === 'whatsapp' &&
+    (delivery.state === 'bounced' || delivery.state === 'not_sent')
+  );
+}
+
 export const MARKS: Record<DeliveryState, MarkKey> = {
   queued: 'sending',
   sent: 'sent',
@@ -419,7 +427,9 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null || noPhone(delivery) || whatsAppFailed(delivery) ? null : when(delivery.at),
+    delivery.at == null || noPhone(delivery) || whatsAppUntimed(delivery)
+      ? null
+      : when(delivery.at),
     addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
 }

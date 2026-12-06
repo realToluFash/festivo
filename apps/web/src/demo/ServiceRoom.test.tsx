@@ -145,6 +145,11 @@ describe('/demo/service-room (sc-4026)', () => {
   it('opens on the list when the venue has no floor plan', async () => {
     await open('noPlan');
     expect(button('List')?.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+    expect(
+      screen.getByText('Tables show here once they’re added to the event’s seating plan.'),
+    ).toBeTruthy();
     fireEvent.click(button('Plan') as HTMLElement);
     expect(screen.getByText('No floor plan for this venue')).toBeTruthy();
     fireEvent.click(button('Show the list') as HTMLElement);
