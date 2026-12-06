@@ -1043,7 +1043,7 @@ function PastePhoneCode({ typed, onCode }: { typed: string; onCode: (code: strin
 
 const styles = StyleSheet.create({
   notice: { marginTop: tokens.spaceXl },
-  codes: { marginTop: tokens.spaceXl, gap: tokens.spaceXl },
+  codes: { marginTop: tokens.spaceXl },
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   small: { marginTop: tokens.spaceSm, color: tokens.colorInkSecondary },
   foot: { alignItems: 'center', gap: tokens.spaceXs },

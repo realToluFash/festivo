@@ -49,7 +49,7 @@ import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
-import { raiseKeysOn } from './keyboardWatch.ts';
+import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
 import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
@@ -382,11 +382,16 @@ export function focusChecked(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
-/** To a field from a control beside it, as a found paste: a field already holding the keys is left as it is, since a check's scroll would bring the field alone and push the control under the keys (sc-99215). */
+/** To a field from a control beside it, as a found paste, with no check: a check's scroll brings the field alone and pushes the control under the keys, so the lift of the group holding both places them, keys up or not (sc-99215). */
 export function focusBeside(field: RefObject<TextInputInstance | null>): void {
   const input = field.current;
   if (input == null || (input.isFocused() && Keyboard.isVisible())) return;
-  focusChecked(field);
+  if (Platform.OS === 'android' && input.isFocused()) {
+    raiseKeysOn(input);
+    return;
+  }
+  if (input.isFocused()) blurOnPurpose(input);
+  input.focus();
 }
 
 /** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
