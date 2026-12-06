@@ -1530,7 +1530,9 @@ export function EventMessages({
     page = (
       <ScrollView
         style={styles.fill}
-        contentContainerStyle={pushes ? styles.phonePage : styles.page}
+        contentContainerStyle={
+          phone ? styles.phonePage : pushes ? styles.portraitPage : styles.page
+        }
       >
         <AutomaticCard
           eventId={event.id}
@@ -2646,6 +2648,12 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.space3xl,
   },
   page: { gap: tokens.spaceLg, paddingBottom: tokens.space3xl },
+  portraitPage: {
+    gap: tokens.spaceLg,
+    paddingTop: tokens.space3xl,
+    paddingHorizontal: tokens.space5xl,
+    paddingBottom: tokens.space6xl,
+  },
   phonePad: { paddingHorizontal: 14 },
   phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
