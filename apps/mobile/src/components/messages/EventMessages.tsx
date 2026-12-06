@@ -95,14 +95,16 @@ import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts'
 import {
   type SaveRefusal,
   audienceOf,
+  countdownEdges,
   laterFirst,
   rowMoment,
   saveRefusalOf,
+  secondsLeft,
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
-import { useServerNow } from '../../kit/serverNow.ts';
+import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -371,6 +373,13 @@ export function EventMessages({
 
   const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
+  const counting = useServerNowAt(
+    countdownEdges(
+      rows.flatMap((row) =>
+        row.state === 'countdown' && row.sendsAt != null ? [row.sendsAt] : [],
+      ),
+    ),
+  );
   // A follow-up opens its conversation, at the first message.
   const openId =
     open == null || open.kind === 'new' || open.kind === 'automatic' || open.kind === 'sent'
@@ -1289,7 +1298,11 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     row.state === 'countdown'
-                      ? `${audience} · ${t('eventMessages.sending')}`
+                      ? row.sendsAt == null
+                        ? `${audience} · ${t('eventMessages.sending')}`
+                        : t('eventMessages.sendingIn', {
+                            count: secondsLeft(row.sendsAt, counting.getTime()),
+                          })
                       : rowLine(t, row, first)
                   }`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
