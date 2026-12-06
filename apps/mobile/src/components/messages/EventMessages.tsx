@@ -65,6 +65,7 @@ import {
   firstOver,
   followChip,
   followFoot,
+  checkLine,
   headLine,
   countedFor,
   inputOf,
@@ -2438,6 +2439,8 @@ function NewPage({
   const toFixed = !(phone && keysUp);
   // A check taller than what the keys leave opens at its top, as the demo's does, not scrolled past its sentence.
   const checking = step.kind === 'check';
+  // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
+  const toFolded = phone && checking;
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
     if (!checking || checkAt == null || height === 0)
@@ -2499,7 +2502,15 @@ function NewPage({
 
   return whole(
     <KeysClear style={[styles.fill, phone && styles.phonePad]}>
-      {toFixed && <View style={phone && styles.underBar}>{toHead}</View>}
+      {toFolded ? (
+        <View style={styles.phoneHead} testID="messages.check.to">
+          <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
+            {checkLine(t, miniTo, written.channels, currentLocale())}
+          </Text>
+        </View>
+      ) : (
+        toFixed && <View style={phone ? styles.underBar : styles.toRuled}>{toHead}</View>
+      )}
       <ScrollView
         ref={stream}
         style={styles.fill}
@@ -2550,7 +2561,7 @@ function NewPage({
             )}
           </>
         )}
-        {!toFixed && toHead}
+        {!toFixed && !toFolded && toHead}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
       <ToPicker
@@ -2675,6 +2686,11 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorBorder,
   },
   paneTitle: { lineHeight: 18 * 1.25 },
+  toRuled: {
+    paddingBottom: tokens.spaceLg,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
