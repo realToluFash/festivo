@@ -1,6 +1,7 @@
 -- sc-127912: the launch's 30-day figure, 20 organisations with an event of 50 or more people that has been invited.
 -- Read only. Run: psql -v release=YYYY-MM-DD -f organisations-at-30-days.sql
 -- People are counted as the People per event limit counts them: every guest row not removed, companions included.
+-- It reads the guest list as it stands when it runs, not as it stood at release + 30: only the invitation is bounded by the date. Run it on release + 30 (sc-127742's date) and do not rerun it later expecting the same number.
 -- Invited: at least one guest has invited_at, by any channel, before the release date + 30 days.
 -- The country is the billing account's of the organisation's subscription. Soirely's own organisations are listed by id in `excluded`.
 BEGIN READ ONLY;
