@@ -840,7 +840,7 @@
     "testingLine": "Termine de iniciar sesión en {{provider}} en la pestaña nueva.",
     "testWorked": "La prueba ha salido bien",
     "testWorkedLine": "{{provider}} inició la sesión de {{email}} · {{name}} el {{time}}.",
-    "testWorkedLineNoName": "{{provider}} signed in {{email}} on {{time}}.",
+    "testWorkedLineNoName": "{{provider}} inició la sesión de {{email}} el {{time}}.",
     "testFailed": "La prueba no ha salido bien",
     "providerSaid": "Respuesta de {{provider}}: {{said}}",
     "fixThere": "No se ha activado nada. Corríjalo en {{provider}} y vuelva a probar.",
