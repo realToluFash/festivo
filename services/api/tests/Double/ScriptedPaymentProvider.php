@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Double;
 
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Interfaces\PaymentProviderInterface;
 use App\Domain\Billing\Model\SubscriptionState;
@@ -41,6 +42,11 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
     public function checkout(Subscription $subscription, Plan $plan, Price $price, BillingInterval $interval): string
     {
         throw new LogicException('Nothing here opens a checkout.');
+    }
+
+    public function packCheckout(Subscription $subscription, CreditPack $pack, int $price): string
+    {
+        return $this->answer('packCheckout', 'txn_pack_' . $pack->credits);
     }
 
     public function paymentMethodUpdate(Subscription $subscription): string

@@ -303,6 +303,54 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(sent.some(({ line }) => line.startsWith('POST'))).toBe(false);
   });
 
+  it('pins Waiting for credits under Automatic messages while anything waits, the queue in held order (sc-3932)', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/waiting': () =>
+        json({
+          held: [
+            {
+              id: 'd_1',
+              guestId: 'g_2',
+              guestName: 'Chidi Okeke',
+              channel: 'sms',
+              messageId: null,
+              automatic: 'reminders',
+            },
+            {
+              id: 'd_2',
+              guestId: 'g_1',
+              guestName: 'Ana Pereira',
+              channel: 'whatsapp',
+              messageId: null,
+              automatic: 'reminders',
+            },
+          ],
+        }),
+    });
+
+    const row = await screen.findByRole('button', {
+      name: 'Waiting for credits, SMS · 1, WhatsApp · 1',
+    });
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    expect(screen.getByText('In the order they were held.')).toBeTruthy();
+    const queue = screen.getByRole('list', { name: 'Waiting for credits' });
+    expect(
+      within(queue)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([expect.stringContaining('Chidi Okeke'), expect.stringContaining('Ana Pereira')]);
+    expect(queue.textContent).toContain('SMS · Automatic · Reminders to answer');
+  });
+
+  it('draws no Waiting for credits row while nothing waits (sc-3932)', async () => {
+    onMessages();
+
+    expect(await screen.findByRole('button', { name: 'New' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Waiting for credits/ })).toBeNull();
+  });
+
   it('counts every guest on the waiting composer’s To', async () => {
     onMessages();
 

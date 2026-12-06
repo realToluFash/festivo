@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Controller;
 
 use App\Domain\Billing\Catalogue\Catalogue;
+use App\Domain\Billing\Credits\CreditPacks;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\HardLimits;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
@@ -19,6 +20,7 @@ use App\Enum\UsageKind;
 use App\Http\Access\Policy\InOrganisation;
 use App\Repository\EventRepository;
 use App\Repository\SubscriptionRepository;
+use Psl\Math;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
@@ -37,6 +39,7 @@ final readonly class PlanAndBillingController
         private ClockInterface $clock,
         private Contracts $contracts,
         private CountryTable $countryTable,
+        private CreditPacks $creditPacks,
     ) {
     }
 
@@ -120,8 +123,13 @@ final readonly class PlanAndBillingController
         $upcoming = $this->catalogue->upcomingUnitCosts();
         $rises = null === $upcoming ? [] : $upcoming->risesOver($this->catalogue->unitCosts());
 
+        $subscription = $this->subscriptionRepository->findCurrentOf($id);
+
         return new JsonResponse([
-            'balance' => $this->subscriptionRepository->findCurrentOf($id)->getBillingAccount()->getCreditBalance(),
+            // Never below 0 on any screen (owner, 5 Dec, sc-3932 #127562); a late settle from before sc-127811 is not shown as a debt.
+            'balance' => Math\maxva(0, $subscription->getBillingAccount()->getCreditBalance()),
+            'currency' => $subscription->getBillingAccount()->getCurrency(),
+            'packs' => $this->creditPacks->offered($subscription),
             'includedEachPeriod' => $this->entitlements->of($id)->terms->limit(CatalogueLimit::Credits)->allowance->amount ?? 0,
             'rise' => null === $upcoming || [] === $rises ? null : [
                 'effectiveFrom' => $upcoming->effectiveFrom->format(\DATE_ATOM),
