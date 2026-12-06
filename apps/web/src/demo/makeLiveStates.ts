@@ -21,6 +21,7 @@ export const MAKE_LIVE_STATES = [
   { key: 'makeLiveOfferNobody', name: 'Nobody can be reached: no offer' },
   { key: 'makeLiveOfferRefused', name: 'Refused after Send them' },
   { key: 'makeLiveOfferForbidden', name: 'The role no longer sends (403)' },
+  { key: 'makeLiveOfferNotAvailable', name: 'The event is no longer available (404)' },
   { key: 'makeLiveEndPassed', name: 'Refused: its end has passed' },
   { key: 'makeLiveNoOffer', name: 'Nobody on the list: no offer' },
   { key: 'madeLive', name: 'Live, nothing asked: ✓ Live' },

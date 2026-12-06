@@ -70,7 +70,7 @@ const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
   it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one and sc-126757’s nothing ticked, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(207);
+    expect(MESSAGES_STATES).toHaveLength(208);
     expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-15, -12)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
@@ -78,7 +78,7 @@ describe('the states', () => {
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 17)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(128, 134)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(128, 135)).toEqual([...SMS_STATES]);
     expect(MESSAGES_STATES.slice(80, 83)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
@@ -485,6 +485,26 @@ describe('Write a follow-up', () => {
   it('waits while the message counts down or is sent', () => {
     const counting = startOf('countdown', false);
     expect(reduce(counting, { type: 'followUp', base: null })).toBe(counting);
+  });
+
+  it('opens as the ten seconds end, while the message still sends', () => {
+    const sending = ticks(startOf('countdown', false), COUNTDOWN_SECONDS);
+    expect(sending.draft?.step).toBe('sending');
+
+    const next = reduce(sending, { type: 'followUp', base: null });
+    expect(next.thread?.earlier[0]?.step).toBe('sending');
+    expect(next.draft).toMatchObject({ step: 'write', to: 'coming' });
+    expect(ticks(next, 3).thread?.earlier[0]?.step).toBe('sent');
+  });
+
+  it('starts the row with Follow-up only while the follow-up counts down or sends', () => {
+    const m = startOf('followUp', false);
+    const line = (step: 'countdown' | 'sending' | 'sent') =>
+      draftLine({ ...(m.draft ?? blankDraft()), step, seconds: 4 }, m.thread);
+
+    expect(line('countdown')).toMatch(/^Follow-up · /);
+    expect(line('sending')).toMatch(/^Follow-up · /);
+    expect(line('sent')).toBe('Reached 94 of 96');
   });
 
   it('follows up a sample message in its own conversation', () => {
@@ -1043,6 +1063,10 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(linesOf('Pedro Santos')).toEqual([
       'Email · Delivered · 10:00',
       'SMS · Not sent: too late',
+    ]);
+    expect(linesOf('Camille Dubois')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: stopped after 24 hours',
     ]);
     expect(linesOf('Bruno Alves')?.[1]).toBe('SMS · Not sent · Stopped texts');
     expect(linesOf('Hana Sato')?.[1]).toBe('SMS · Waiting until 09:00, their time');

@@ -1,0 +1,11 @@
+# sc-98651: the card at the top of an event's page names the venue with its city (${EVENT}), beside the demo's The Landmark.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EVENT}
+- extendedWaitUntil: { visible: '.*${PLACE}.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: event-card-product
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4
+- extendedWaitUntil: { visible: '.*The Landmark, London.*', timeout: 60000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- takeScreenshot: event-card-demo

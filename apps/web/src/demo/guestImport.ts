@@ -691,7 +691,8 @@ export const IW = {
     `Update ${guestsOf(count)} · ${rowsOf(open)} still to decide`,
   creating: 'Creating…',
   updating: 'Updating…',
-  failed: 'Nothing was created. Try again.',
+  failed:
+    'We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.',
   failedUpdate: 'Nothing was updated. Try again.',
   createdTitle: (count: number) => `${guestsOf(count)} created`,
   createdLine: (skipped: number, dropped: number) =>
@@ -1018,7 +1019,7 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'Only updates, two rows open: Update 4 guests · 2 rows still to decide',
       ),
       at('createNothing', 'Every row skipped or dropped: Nothing in this file will be added'),
-      at('createFailed', 'Nothing was created. Try again.'),
+      at('createFailed', 'The answer lost: we cannot tell whether the guests were created'),
       at('createPlan', 'Over the plan’s people per event, billing.manage (sc-3930)'),
       at('createPlanOther', 'Over the plan’s people per event, anyone else (sc-3930)'),
       at('createCeiling', 'Over the 10,000 ceiling (sc-3930)'),

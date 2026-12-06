@@ -47,6 +47,7 @@ import { ReadOut } from '../ReadOut.tsx';
 import { Screen } from '../Screen.tsx';
 import { Sheet } from '../Sheet.tsx';
 import { Skeleton } from '../Skeleton.tsx';
+import { ShapeMark } from '../StatusMark.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
@@ -74,11 +75,18 @@ type Open =
   | { kind: 'swap'; id: string; seat: number };
 
 interface Message {
-  tone: 'amber' | 'done';
+  tone: 'amber' | 'done' | 'pick';
   words: string;
   undo?: SeatingMove[] | undefined;
   lit?: string | undefined;
 }
+
+const BAR_MARK = 18;
+const BAR_INK: Record<Message['tone'], string> = {
+  amber: tokens.colorAttention,
+  pick: tokens.colorAccent,
+  done: tokens.colorInkSecondary,
+};
 
 const TABS: readonly ListTab[] = ['space', 'full', 'all'];
 const TAB_KEY = {
@@ -390,18 +398,25 @@ export function EventSeating({
       .filter(Boolean)
       .join('\n');
     const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
-    const action = t(party == null ? 'seating.seats' : 'seating.seatHere');
+    const picked = party != null;
 
-    const onPress = () => {
-      if (party != null) {
-        seatAt(row, null);
-        return;
-      }
+    const openSheet = () => {
       setMessage(null);
       setChair(null);
       setRefused(null);
       setOpen({ kind: 'place', id: row.id });
     };
+
+    const seats = (
+      <RowButton
+        label={t('seating.seats')}
+        name={name}
+        on={false}
+        offline={offline}
+        onPress={openSheet}
+        testID={picked ? `seating.act.${row.id}.seats` : `seating.act.${row.id}`}
+      />
+    );
 
     return (
       <Row
@@ -411,34 +426,27 @@ export function EventSeating({
         selected={lit.includes(row.id)}
         accessibilityLabel={[name, line, count].join('. ')}
         testID={`seating.row.${row.id}`}
+        below={
+          picked ? (
+            <View style={styles.rowButtons}>
+              <RowButton
+                label={t('seating.seatHere')}
+                name={name}
+                on
+                offline={offline}
+                onPress={() => seatAt(row, null)}
+                testID={`seating.act.${row.id}`}
+              />
+              {seats}
+            </View>
+          ) : undefined
+        }
         trail={
           <View style={styles.trail}>
             <Text size={14.5} weight="semibold" accessible={false} style={styles.figures}>
               {count}
             </Text>
-            <Pressable
-              onPress={onPress}
-              disabled={offline}
-              style={({ pressed }) => [
-                styles.button,
-                party == null ? styles.buttonQuiet : styles.buttonOn,
-                offline && styles.buttonOff,
-                pressed && styles.pressed,
-              ]}
-              accessibilityRole="button"
-              accessibilityState={{ disabled: offline }}
-              accessibilityLabel={`${action}, ${name}`}
-              testID={`seating.act.${row.id}`}
-            >
-              <Text
-                size={14}
-                weight="semibold"
-                accessible={false}
-                style={offline ? styles.off : party == null ? undefined : styles.onDark}
-              >
-                {action}
-              </Text>
-            </Pressable>
+            {!picked && seats}
           </View>
         }
       />
@@ -549,7 +557,7 @@ export function EventSeating({
     (party == null || open != null
       ? null
       : {
-          tone: 'done',
+          tone: 'pick',
           words:
             party.companions.length === 0
               ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
@@ -586,14 +594,25 @@ export function EventSeating({
         <View
           style={[
             styles.bar,
+            bar.tone === 'done' && styles.barRaised,
             bar.tone === 'amber' && styles.barAmber,
+            bar.tone === 'pick' && styles.barPick,
             { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceSm },
           ]}
           testID="seating.bar"
         >
-          {bar.tone === 'amber' && (
-            <Glyph name="alert" size={17} ink={tokens.colorAttention} weight={2.2} />
-          )}
+          <View style={styles.barMark}>
+            {bar.undo != null ? (
+              <ShapeMark kind="yes" side={16} ink={tokens.colorInkSecondary} />
+            ) : (
+              <Glyph
+                name={bar.tone === 'amber' ? 'alert' : 'info'}
+                size={17}
+                ink={BAR_INK[bar.tone]}
+                weight={2.2}
+              />
+            )}
+          </View>
           <ReadOut words={bar.words} style={styles.barWords}>
             <Text size={14.5} weight="semibold">
               {bar.words}
@@ -686,6 +705,48 @@ export function EventSeating({
   );
 }
 
+function RowButton({
+  label,
+  name,
+  on,
+  offline,
+  onPress,
+  testID,
+}: {
+  label: string;
+  name: string;
+  on: boolean;
+  offline: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={offline}
+      style={({ pressed }) => [
+        styles.button,
+        on ? styles.buttonOn : styles.buttonQuiet,
+        offline && styles.buttonOff,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: offline }}
+      accessibilityLabel={`${label}, ${name}`}
+      testID={testID}
+    >
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={offline ? styles.off : on ? styles.onDark : undefined}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
@@ -711,6 +772,12 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusPill,
     justifyContent: 'center',
   },
+  rowButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
+  },
   buttonOn: { backgroundColor: tokens.colorAccent },
   buttonQuiet: { backgroundColor: tokens.colorInset },
   buttonOff: { backgroundColor: tokens.colorNeutralFill },
@@ -730,9 +797,13 @@ const styles = StyleSheet.create({
     paddingVertical: tokens.spaceSm,
     borderRadius: tokens.spaceXl,
     backgroundColor: tokens.colorCard,
+  },
+  barRaised: {
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },
   barAmber: { backgroundColor: tokens.colorAttentionTint },
+  barPick: { backgroundColor: tokens.colorAccentTint },
+  barMark: { width: BAR_MARK, alignItems: 'center' },
   barWords: { flex: 1, minWidth: BAR_WORDS_WRAP_WIDTH },
 });

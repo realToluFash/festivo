@@ -27,6 +27,8 @@ import {
   titleSize,
   wordsIn,
   windowAt,
+  wrapOf,
+  wrappedLines,
   wordsRoomKey,
   wordsSlot,
   titleOnOneLine,
@@ -166,8 +168,8 @@ describe('dotKept', () => {
 });
 
 describe('piecesIn', () => {
-  it('splits a word after the hyphen it already has, keeping the hyphen on the first part', () => {
-    expect(piecesIn(['Password, two-factor, signed-in devices'])).toEqual([
+  it('splits a word after the hyphen it already has on iOS, keeping the hyphen on the first part', () => {
+    expect(piecesIn(['Password, two-factor, signed-in devices'], 'ios')).toEqual([
       'Password,',
       'two-',
       'factor,',
@@ -178,11 +180,34 @@ describe('piecesIn', () => {
   });
 
   it('keeps a word with no hyphen whole, and lists each piece once across the texts', () => {
-    expect(piecesIn(['Notifications', 'e-mail Notifications'])).toEqual([
+    expect(piecesIn(['Notifications', 'e-mail Notifications'], 'ios')).toEqual([
       'Notifications',
       'e-',
       'mail',
     ]);
+  });
+
+  it('keeps a hyphenated word whole on Android, whose line never breaks at a hyphen (sc-126524)', () => {
+    expect(piecesIn(['Palavra-passe, two-factor, signed-in devices'], 'android')).toEqual([
+      'Palavra-passe,',
+      'two-factor,',
+      'signed-in',
+      'devices',
+    ]);
+  });
+});
+
+describe('wrapOf on Android (sc-126524)', () => {
+  it('wraps a hyphenated word as one piece, so a line that cannot hold it whole breaks only where it ends', () => {
+    const widths = { 'Adeyemi-Okonkwo': 150, Celebrations: 110 };
+
+    expect(wrapOf('Adeyemi-Okonkwo Celebrations', widths, 264, 'android')).toEqual({
+      pieces: [[150], [110]],
+      space: 4,
+    });
+    expect(
+      wrappedLines(140, wrapOf('Adeyemi-Okonkwo Celebrations', widths, 264, 'android'), 1),
+    ).toEqual([150, 110]);
   });
 });
 

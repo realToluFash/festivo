@@ -66,6 +66,7 @@ export const MW = {
   tellNowAs: 'Tell them now by {{channel}}',
   heldForCredits: 'Held: waiting for credits',
   notSentTooLate: 'Not sent: too late',
+  notSentStoppedAfterADay: 'Not sent: stopped after 24 hours',
   seen: 'Seen {{time}}',
   notSeenYet: 'Not seen yet',
   delivered: 'Delivered',

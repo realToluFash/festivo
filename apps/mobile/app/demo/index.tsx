@@ -2040,6 +2040,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferForbidden',
       },
       {
+        title: 'Make live · the event is no longer available',
+        what: '404 after Send them: the composer’s reason, and Close alone',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable',
+      },
+      {
         title: 'Make live · end has passed',
         what: 'Not made live: Close, or Change dates',
         href: '/demo/events/evt-shower-2?state=makeLiveEndPassed',
@@ -2956,6 +2961,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       what,
       href: href as Href,
     })),
+  },
+  {
+    page: 'Overview · All dates (sc-129079) · phone, tablet portrait and landscape',
+    boards: [
+      {
+        title: 'All dates · live, 20:40',
+        what: 'Pushed inside the event’s frame: Back to event above the title, as the night',
+        href: '/demo/all-dates?state=liveOneDay' as Href,
+      },
+      {
+        title: 'All dates · live, 21:15',
+        what: 'Next up on Run of show begins, the rows before it passed',
+        href: '/demo/all-dates?state=liveOneDaySpeeches' as Href,
+      },
+    ],
   },
   {
     page: 'Staffing · the event’s Staff, its roster in the app (sc-77903) · phone, tablet portrait and landscape',

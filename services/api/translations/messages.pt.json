@@ -301,7 +301,7 @@
     "guest.not_marked_by_hand": "Nada foi alterado. Só é possível anular um convite registado manualmente.",
     "validation.guest_invitation_how_required": "Escolha como convidou esta pessoa.",
     "validation.guest_answer_unknown": "Escolha «Vem», «Não vem» ou «Por confirmar».",
-    "validation.guest_ask_again_unoffered": "Not saved. The choices have changed since you opened this page. Choose again.",
+    "validation.guest_ask_again_unoffered": "Não foi guardado. As opções mudaram desde que abriu esta página. Escolha novamente.",
     "validation.guest_reply_choose": "Escolha a resposta.",
     "validation.guest_how_choose": "Escolha como recebeu a resposta.",
     "validation.whatsapp_consent_how_choose": "Escolha como a pessoa aceitou.",

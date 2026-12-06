@@ -139,7 +139,7 @@ export function CheckCard({
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
   const check = waiting?.check ?? checkOf(draft);
   const at = draft.at;
-  const quiet = at == null ? quietLineOf(MOBILES[draft.to], draft.channels, clock) : null;
+  const quiet = quietLineOf(MOBILES[draft.to], draft.channels, clock);
 
   return (
     <Rising>

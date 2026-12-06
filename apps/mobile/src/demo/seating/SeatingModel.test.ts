@@ -503,6 +503,7 @@ describe('seating a party', () => {
     const undone = run(m, { type: 'undo' });
     expect(undone.items).toEqual(pad.items);
     expect(trayCount(undone.tray)).toBe(12);
+    expect(undone.bar).toEqual({ kind: 'white', words: 'Undone. Everything is back as it was.' });
   });
 
   it('never twice: a full table is refused and nothing changes', () => {

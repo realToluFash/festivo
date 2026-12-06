@@ -585,7 +585,9 @@ export function EventScreen({
       shows={comingUpShows(event, shown.phase, shown.milestones ?? [], now, ended, locale)}
       timeZone={event.timeZone}
       now={now}
-      onAllDates={() => shell.tell(say.ownDesign(W.allDates))}
+      onAllDates={() =>
+        router.push((state == null ? '/demo/all-dates' : `/demo/all-dates?state=${state}`) as Href)
+      }
     />
   );
   const needsYou = (
