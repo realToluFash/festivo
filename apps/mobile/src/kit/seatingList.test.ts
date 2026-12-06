@@ -1,8 +1,8 @@
-import type { SeatingGuest, SeatingPlan } from '@soirely/api-client';
+import { type SeatingGuest, type SeatingPlan, asSeating } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import { listRows, openingTab, tabRows, trayChips, withoutSeat } from './seatingList.ts';
-import { waitingParties } from '@soirely/domain';
+import { chairStateOf, waitingParties } from '@soirely/domain';
 
 function guest(id: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -55,6 +55,7 @@ function plan(guests: SeatingGuest[]): SeatingPlan {
     features: [],
     withoutSection: { tables: 2, rows: 0, singleSeats: 0, seats: 4 },
     guests,
+    proposal: null,
     counts: { sections: 0, tables: 2, rows: 0, singleSeats: 0, seatedGuests: 0 },
   };
 }
@@ -117,5 +118,44 @@ describe('the tray’s group chips', () => {
       { group: null, count: 1 },
     ]);
     expect(trayChips(parties(['Family', null]))).toHaveLength(2);
+  });
+});
+
+describe('with an Auto-seat proposal present (sc-4019)', () => {
+  const read = asSeating({
+    measurementSystem: 'metric',
+    plan: {
+      ...plan([guest('g1'), guest('g2', { leadId: 'g1' }), guest('g3')]),
+      proposal: {
+        by: 'Amara Nwosu',
+        at: '2026-11-03T20:14:00+01:00',
+        tables: [
+          {
+            tableId: 't1',
+            changed: false,
+            seats: [
+              { seat: 1, guestId: 'g1' },
+              { seat: 2, guestId: 'g2' },
+            ],
+          },
+        ],
+        leftOver: [],
+      },
+    },
+  })!.plan!;
+
+  it('reads the proposal apart from who is seated', () => {
+    expect(read.proposal?.tables[0]?.seats.map((one) => one.guestId)).toEqual(['g1', 'g2']);
+    expect(read.guests.every((one) => one.seat == null)).toBe(true);
+    expect(read.tables[0]!.seated).toEqual([]);
+  });
+
+  it('shows a proposed chair as free and keeps its guest under Without a seat', () => {
+    expect(chairStateOf(read, 't1', 1, false).state).toBe('empty');
+    expect(listRows(read).map((row) => [row.id, row.taken, row.free])).toEqual([
+      ['t1', 0, 2],
+      ['t2', 0, 1],
+    ]);
+    expect(withoutSeat(read.guests)).toMatchObject({ coming: 3, undecided: 0 });
   });
 });

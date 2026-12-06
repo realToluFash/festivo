@@ -6760,6 +6760,7 @@ describe('The guest list reads the seating plan (sc-4025)', () => {
         singleSeats: [],
         withoutSection: none,
         guests,
+        proposal: null,
         counts: { sections: 0, tables: tables.length, rows: 0, singleSeats: 0, seatedGuests: 2 },
       },
     };
