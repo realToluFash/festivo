@@ -31,6 +31,7 @@ import {
   namesLine,
   ofWords,
   partyOf,
+  seatedId,
   partySize,
   partyWho,
   nobodyComing,
@@ -359,7 +360,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
             trail={
               <TextAction
                 label={W.change}
-                onPress={() => go({ type: 'fromGuest', sheet: 't8', chair: 5, pick: null })}
+                onPress={() => go({ type: 'fromGuest', pick: seatedId('t8', 5), seated: true })}
                 testID="seating.guest.change"
               />
             }
@@ -376,7 +377,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
             trail={
               <TextAction
                 label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', sheet: null, chair: null, pick: 'marta' })}
+                onPress={() => go({ type: 'fromGuest', pick: 'marta', seated: false })}
                 testID="seating.guest.seat"
               />
             }
