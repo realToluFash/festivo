@@ -1,0 +1,5 @@
+# sc-123666, Android, step 2 of sc123666-tap-as-arrives-android.sh: the tap landed as the list arrived; it picks nothing and Address still reads Hoxton
+appId: host.exp.Exponent
+---
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: { id: 'eventForm.venue.address', text: 'Hoxton' }
