@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\AutoSeat;
 
+use Closure;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
@@ -31,6 +32,8 @@ final class GroupSeatPlanner
 
         foreach (PartyOrder::inGroups($parties) as $group) {
             $used = [];
+            $need = self::seatsFromEachOn($group);
+            $ahead = null;
 
             foreach ($group as $index => $party) {
                 $size = Iter\count($party['members']);
@@ -40,6 +43,7 @@ final class GroupSeatPlanner
                 $open = Vec\filter($nearEnough, static fn (string $id): bool => null !== self::run($byId[$id], $size, Iter\count($party['wheelchair'])));
 
                 if ([] === $open) {
+                    $ahead = null;
                     $left[] = ['guestId' => $party['lead'], 'size' => $size, 'reason' => match (true) {
                         [] === $fits => 'together',
                         [] === $kept => 'apart',
@@ -50,15 +54,19 @@ final class GroupSeatPlanner
                     continue;
                 }
 
-                $rest = Vec\slice($group, $index + 1);
-                $plain = self::plainPick($byId, $open, $used, $party, $rest);
+                $plain = self::plainPick($byId, $order, $used, $size, $need[$index], static fn (string $id): bool => Iter\contains($open, $id)) ?? $open[0];
                 $withPartner = Vec\filter($open, static fn (string $id): bool => [] !== Vec\filter($byId[$id]['seated'], static fn (string $one): bool => Iter\contains($party['together'], $one)));
                 $partner = Iter\first(Vec\filter($withPartner, static fn (string $id): bool => Iter\contains($used, $id))) ?? Iter\first($withPartner);
-                $pick = match (true) {
-                    null === $partner => $plain,
-                    null === $party['group'] => $withPartner[0],
-                    default => self::cost($byId, $order, $partner, $party, $rest, $used) <= self::cost($byId, $order, $plain, $party, $rest, $used) ? $partner : $plain,
-                };
+                $pick = $plain;
+
+                if (null !== $partner && null === $party['group']) {
+                    $pick = $withPartner[0];
+                    $ahead = null;
+                } elseif (null !== $partner && $partner !== $plain) {
+                    $ahead ??= self::cost($byId, $order, $group, $need, $index, $used, $plain, null);
+                    $withNote = self::cost($byId, $order, $group, $need, $index, $used, $partner, $ahead);
+                    [$pick, $ahead] = null === $withNote ? [$plain, $ahead] : [$partner, $withNote];
+                }
                 [$byId, $seated] = self::seat($byId, $pick, $party);
                 $placed = [...$placed, ...$seated];
 
@@ -74,54 +82,97 @@ final class GroupSeatPlanner
     }
 
     /**
-     * @param array<string, Table>   $byId
-     * @param non-empty-list<string> $open
-     * @param list<string>           $used
-     * @param Party                  $party
-     * @param list<Party>            $rest
+     * @param list<Party> $group
+     *
+     * @return list<int> the seats parties `$at` to the last still need, for each `$at`
      */
-    private static function plainPick(array $byId, array $open, array $used, array $party, array $rest): string
+    private static function seatsFromEachOn(array $group): array
     {
-        $seats = Iter\reduce([$party, ...$rest], static fn (int $sum, array $one): int => $sum + Iter\count($one['members']), 0);
+        $need = [];
+        $sum = 0;
 
-        return Iter\first(Vec\filter($open, static fn (string $id): bool => Iter\contains($used, $id)))
-            ?? Iter\first(Vec\filter($open, static fn (string $id): bool => Iter\count($byId[$id]['free']) >= $seats))
-            ?? $open[0];
+        foreach (Vec\reverse($group) as $party) {
+            $sum += Iter\count($party['members']);
+            $need[] = $sum;
+        }
+
+        return Vec\reverse($need);
+    }
+
+    /**
+     * @param array<string, Table>  $byId
+     * @param list<string>          $order
+     * @param list<string>          $used
+     * @param Closure(string): bool $opens
+     */
+    private static function plainPick(array $byId, array $order, array $used, int $size, int $seats, Closure $opens): ?string
+    {
+        $isUsed = Dict\flip($used);
+
+        foreach ($order as $id) {
+            if (Iter\contains_key($isUsed, $id) && Iter\count($byId[$id]['free']) >= $size && $opens($id)) {
+                return $id;
+            }
+        }
+
+        $first = null;
+
+        foreach ($order as $id) {
+            $free = Iter\count($byId[$id]['free']);
+
+            if ($free < $size || (null !== $first && $free < $seats) || !$opens($id)) {
+                continue;
+            }
+
+            if ($free >= $seats) {
+                return $id;
+            }
+
+            $first = $id;
+        }
+
+        return $first;
     }
 
     /**
      * @param array<string, Table> $byId
      * @param list<string>         $order
-     * @param Party                $party
-     * @param list<Party>          $rest
+     * @param list<Party>          $group
+     * @param list<int>            $need
+     * @param non-negative-int     $index
      * @param list<string>         $used
+     * @param ?array{int, int}     $bound
      *
-     * @return array{int, int}
+     * @return ?array{int, int} the parties left over, then the tables used; null once past `$bound`, since neither can fall
      */
-    private static function cost(array $byId, array $order, string $pick, array $party, array $rest, array $used): array
+    private static function cost(array $byId, array $order, array $group, array $need, int $index, array $used, string $pick, ?array $bound): ?array
     {
-        [$byId] = self::seat($byId, $pick, $party);
-        $used = Vec\unique([...$used, $pick]);
+        [$byId] = self::seat($byId, $pick, $group[$index]);
+        $used = Iter\contains($used, $pick) ? $used : [...$used, $pick];
         $leftOver = 0;
 
-        foreach ($rest as $at => $next) {
-            $size = Iter\count($next['members']);
-            $open = Vec\filter($order, static fn (string $id): bool => null !== self::run($byId[$id], $size, Iter\count($next['wheelchair']))
-                && (!$next['exit'] || $byId[$id]['nearExit'])
-                && [] === Vec\filter($byId[$id]['seated'], static fn (string $one): bool => Iter\contains($next['apart'], $one)));
+        foreach (Vec\slice($group, $index + 1) as $offset => $next) {
+            if (null !== $bound && [$leftOver, Iter\count($used)] > $bound) {
+                return null;
+            }
 
-            if ([] === $open) {
+            $size = Iter\count($next['members']);
+            $opens = static fn (string $id): bool => (!$next['exit'] || $byId[$id]['nearExit'])
+                && ([] === $next['apart'] || [] === Vec\filter($byId[$id]['seated'], static fn (string $one): bool => Iter\contains($next['apart'], $one)))
+                && null !== self::run($byId[$id], $size, Iter\count($next['wheelchair']));
+            $table = self::plainPick($byId, $order, $used, $size, $need[$index + 1 + $offset], $opens);
+
+            if (null === $table) {
                 ++$leftOver;
 
                 continue;
             }
 
-            $table = self::plainPick($byId, $open, $used, $next, Vec\slice($rest, $at + 1));
             [$byId] = self::seat($byId, $table, $next);
-            $used = Vec\unique([...$used, $table]);
+            $used = Iter\contains($used, $table) ? $used : [...$used, $table];
         }
 
-        return [$leftOver, Iter\count($used)];
+        return null !== $bound && [$leftOver, Iter\count($used)] > $bound ? null : [$leftOver, Iter\count($used)];
     }
 
     /**
@@ -158,13 +209,26 @@ final class GroupSeatPlanner
             return null;
         }
 
+        $free = Dict\flip($table['free']);
+        $wheelchair = Dict\flip($table['wheelchair']);
         $last = $table['wraps'] ? $table['seats'] : $table['seats'] - $size + 1;
 
         foreach ($last >= 1 ? Vec\range(1, $last) : [] as $start) {
-            $run = Vec\map(Vec\range(0, $size - 1), static fn (int $step): int => (($start - 1 + $step) % $table['seats']) + 1);
+            $run = [];
+            $reachable = 0;
 
-            if (Iter\all($run, static fn (int $seat): bool => Iter\contains($table['free'], $seat))
-                && Iter\count(Vec\filter($run, static fn (int $seat): bool => Iter\contains($table['wheelchair'], $seat))) >= $spaces) {
+            foreach (Vec\range(0, $size - 1) as $step) {
+                $seat = (($start - 1 + $step) % $table['seats']) + 1;
+
+                if (!Iter\contains_key($free, $seat)) {
+                    continue 2;
+                }
+
+                $run[] = $seat;
+                $reachable += Iter\contains_key($wheelchair, $seat) ? 1 : 0;
+            }
+
+            if ($reachable >= $spaces) {
                 return $run;
             }
         }

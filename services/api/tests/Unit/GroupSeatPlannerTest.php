@@ -241,6 +241,19 @@ final class GroupSeatPlannerTest extends TestCase
         self::assertGreaterThan(400, Iter\count($done['placed']));
     }
 
+    #[Test]
+    public function fiveHundredGuestsInOneGroupWithNotesForSeatedGuestsAreProposedInUnderThreeSeconds(): void
+    {
+        $tables = Vec\map(Vec\range(1, 60), static fn (int $t): array => AutoSeatFloor::table('t' . $t, 10, free: Vec\range(2, 10), seated: ['s' . $t]));
+        $parties = Vec\map(Vec\range(0, 233), static fn (int $n): array => AutoSeatFloor::party('g' . $n, [1, 2, 2, 3, 4, 1, 2][$n % 7], group: 'family', together: ['s' . (($n * 7) % 60 + 1)]));
+        $started = \hrtime(true);
+
+        $done = GroupSeatPlanner::propose($tables, $parties);
+
+        self::assertLessThan(3.0, (\hrtime(true) - $started) / 1e9);
+        self::assertGreaterThan(400, Iter\count($done['placed']));
+    }
+
     /**
      * @param list<array{tableId: string, seat: int, guestId: string}> $placed
      *
