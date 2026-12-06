@@ -7,6 +7,7 @@ namespace App\Domain\Guest\Controller;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Guest\Import\GuestImporter;
 use App\Domain\Guest\Import\GuestImportRules;
+use App\Domain\Guest\Model\ImportedRow;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
@@ -40,6 +41,19 @@ final readonly class GuestImportController
     {
         $event = $this->eventRepository->find($eventId) ?? throw ApiException::notFound('access.not_found');
         $this->billingReadOnly->requireNewWorkOn($event);
+        [$rows, $counts] = $this->read($request);
+        $done = $this->guestImporter->import($event, $rows, $counts, $this->user());
+
+        return new JsonResponse($done, Response::HTTP_CREATED);
+    }
+
+    /**
+     * The rows and the counts alone, so the decoded body is let go before the import starts.
+     *
+     * @return array{non-empty-list<ImportedRow>, array{fixed: int, skipped: int, dropped: int, kept: int}}
+     */
+    private function read(Request $request): array
+    {
         $body = Input::body($request, Type\shape([
             'rows' => Type\vec(GuestImportRules::rowType()),
             'fixed' => Type\optional(Type\uint()),
@@ -48,20 +62,15 @@ final readonly class GuestImportController
             'kept' => Type\optional(Type\uint()),
         ]));
 
-        $rows = $this->guestImportRules->rows($body['rows']);
-        $done = $this->guestImporter->import(
-            $event,
-            $rows,
+        return [
+            $this->guestImportRules->rows($body['rows']),
             [
                 'fixed' => $body['fixed'] ?? 0,
                 'skipped' => $body['skipped'] ?? 0,
                 'dropped' => $body['dropped'] ?? 0,
                 'kept' => $body['kept'] ?? 0,
             ],
-            $this->user(),
-        );
-
-        return new JsonResponse($done, Response::HTTP_CREATED);
+        ];
     }
 
     private function user(): User
