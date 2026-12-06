@@ -58,6 +58,11 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-in
 FROM base AS dev
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV APP_ENV=dev
+# The image has no php.ini, so the CLI runs at PHP's 128M default, and a cold
+# container compile of the test environment needs just under that: it passes at
+# 128M locally and the CI runner tips it over (sc-127977). Here and not in base,
+# so production keeps 128M as the bound on one request.
+RUN echo 'memory_limit = 256M' > "$PHP_INI_DIR/conf.d/zz-soirely-dev.ini"
 # veraPDF checks the kitchen sheet against PDF/UA-1 in the tests
 # (KitchenSheetTest), and CI builds this stage. Here and not in base, so the
 # prod image carries no JVM. The installer asks its questions through the

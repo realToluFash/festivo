@@ -331,7 +331,7 @@ export function EventMessages({
   const textsReach = useTextsReach(
     event.id,
     draft?.written.to ?? 'all',
-    draft == null || open?.kind !== 'new' ? [] : draft.written.channels,
+    draft != null && open?.kind === 'new',
   );
 
   useEffect(() => {

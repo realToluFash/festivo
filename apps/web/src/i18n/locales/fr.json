@@ -3766,7 +3766,7 @@
     "together_one": "Aucune table n’a de place libre pour {{name}}",
     "together_other": "Aucune table n’a {{count, number}} places côte à côte pour {{name}} et ses accompagnants",
     "together_many": "Aucune table n’a {{count, number}} de places côte à côte pour {{name}} et ses accompagnants",
-    "apart": "À chaque table où il reste de la place, il y a quelqu’un de leur note « Séparer »",
+    "apart": "À chaque table où il reste de la place, il y a quelqu’un de sa note « Séparer »",
     "exit": "A besoin d’une place près d’une sortie, et aucune n’est libre",
     "wheelchair": "A besoin d’une place pour fauteuil roulant, et aucune n’est libre",
     "changed": "{{tables}} a changé depuis la proposition. Relancez le placement par groupes.",
