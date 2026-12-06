@@ -5,7 +5,9 @@ import { describe, expect, it } from 'vitest';
 
 import {
   arranged,
+  chairChosen,
   fieldText,
+  itemChosen,
   readField,
   readWhole,
   snapper,
@@ -111,5 +113,24 @@ describe('the view kept on the device', () => {
     expect(viewOf('tables')).toBe('tables');
     expect(viewOf(null)).toBe('plan');
     expect(viewOf('nonsense')).toBe('plan');
+  });
+});
+
+describe('choosing a chair while building', () => {
+  it('opens the chair panel on a chair of the chosen table', () => {
+    expect(chairChosen(itemChosen('t1'), 't1', 3)).toEqual({ chosen: 't1', chair: 3 });
+  });
+
+  it('goes back to the table fields when the same chair is tapped again', () => {
+    expect(chairChosen({ chosen: 't1', chair: 3 }, 't1', 3)).toEqual({ chosen: 't1', chair: null });
+  });
+
+  it('moves to another chair, or to a chair of another table', () => {
+    expect(chairChosen({ chosen: 't1', chair: 3 }, 't1', 4)).toEqual({ chosen: 't1', chair: 4 });
+    expect(chairChosen({ chosen: 't1', chair: 3 }, 't2', 3)).toEqual({ chosen: 't2', chair: 3 });
+  });
+
+  it('lets go of the chair when an item is chosen', () => {
+    expect(itemChosen('t1')).toEqual({ chosen: 't1', chair: null });
   });
 });

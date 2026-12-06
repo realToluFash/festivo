@@ -10,7 +10,14 @@ import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
-import { type SaveLine, arranged, snapper } from '../../kit/seatingArrange.ts';
+import {
+  type ArrangeChoice,
+  type SaveLine,
+  arranged,
+  chairChosen,
+  itemChosen,
+  snapper,
+} from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { type WriterHooks, newestOf, seatingWriter } from '../../kit/seatingWrites.ts';
 import { placeName } from '../../kit/seatingWords.ts';
@@ -44,8 +51,8 @@ export function useSeatingArrange({
   tell: (said: Said | null) => void;
 }) {
   const { t } = useTranslation();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [chair, setChair] = useState<number | null>(null);
+  const [choice, setChoice] = useState<ArrangeChoice>(itemChosen(null));
+  const { chosen, chair } = choice;
   const [snapOn, setSnapOn] = useState(true);
   const [save, setSave] = useState<SaveLine>('saved');
   const [placing, setPlacing] = useState<Placing>(null);
@@ -140,7 +147,7 @@ export function useSeatingArrange({
 
     void writer.add(made, (now, id) => {
       const added = findRow(now, id);
-      setChosen(id);
+      setChoice(itemChosen(id));
       setShows({ kind: 'room' });
       if (added == null) return null;
       if (at == null || now.plan == null) {
@@ -162,15 +169,13 @@ export function useSeatingArrange({
     chosen,
     chosenRow,
     choose: (id: string | null) => {
-      setChosen(id);
-      setChair(null);
+      setChoice(itemChosen(id));
       setRefusals({});
       setShows({ kind: 'room' });
     },
     chair,
     chooseChair: (id: string, seat: number) => {
-      setChosen(id);
-      setChair(chosen === id && chair === seat ? null : seat);
+      setChoice(chairChosen(choice, id, seat));
       setRefusals({});
       setShows({ kind: 'room' });
     },
@@ -181,7 +186,7 @@ export function useSeatingArrange({
     tryAgain: writer.tryAgain,
     placing,
     startPlacing: (shape: TableShape) => {
-      setChosen(null);
+      setChoice(itemChosen(null));
       setPlacing({ kind: 'table', shape });
     },
     stopPlacing: () => setPlacing(null),
@@ -203,7 +208,7 @@ export function useSeatingArrange({
     overlaps,
     write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
-      setChosen(row.id);
+      setChoice((now) => (now.chosen === row.id ? now : itemChosen(row.id)));
       step(row.item, { xCm: at[0], yCm: at[1] });
     },
     resize: (row: ListRow, size: { widthCm: number; lengthCm: number }) => step(row.item, size),

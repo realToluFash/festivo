@@ -96,6 +96,20 @@ export function arranged(
   };
 }
 
+export interface ArrangeChoice {
+  chosen: string | null;
+  chair: number | null;
+}
+
+export function itemChosen(id: string | null): ArrangeChoice {
+  return { chosen: id, chair: null };
+}
+
+/** The chair panel opens on a chair, and a second tap on the same chair goes back to its item's fields. */
+export function chairChosen(now: ArrangeChoice, id: string, seat: number): ArrangeChoice {
+  return { chosen: id, chair: now.chosen === id && now.chair === seat ? null : seat };
+}
+
 export function snapper(system: MeasurementSystem, on: boolean): (cm: number) => number {
   return (cm) => snapToGrid(cm, system, on);
 }
