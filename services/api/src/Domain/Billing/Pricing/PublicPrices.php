@@ -14,14 +14,22 @@ use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
 use Psl\Dict;
+use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Cache\CacheInterface;
+use Symfony\Contracts\Cache\ItemInterface;
 use Throwable;
 
 /** What the plans cost a visitor with no account and no tax ID in a country (sc-131639), as Compare plans shows an owner billed there (sc-3935, sc-3940). */
 final readonly class PublicPrices
 {
+    /** Well inside the 10 seconds the page waits, so a slow provider still leaves time to show the price before tax. */
+    private const float PREVIEW_SECONDS = 3.0;
+
+    /** While the provider is failing, one call a country a minute, however many visitors ask. */
+    private const int FAILED_PREVIEW_SECONDS = 60;
+
     public function __construct(
         private Catalogue $catalogue,
         private CountryTable $countryTable,
@@ -51,15 +59,22 @@ final readonly class PublicPrices
         $plus = !$country->withTax;
 
         if (!$plus && [] !== $prices) {
-            try {
-                $prices = $this->taxPreviewsCache->get(
-                    'tax_preview.' . $catalogue->versionId->toRfc4122() . '.' . $countryCode . '.' . $currency,
-                    fn (): array => $this->pricesWithTax->in($countryCode, $currency, $prices),
-                );
-            } catch (Throwable) {
-                // A price before tax, "plus" its name, is still true when the provider cannot say what the tax comes to.
-                $plus = true;
-            }
+            $taxed = Type\nullable(Type\dict(Type\string(), Type\instance_of(Price::class)))->coerce($this->taxPreviewsCache->get(
+                'tax_preview.' . $catalogue->versionId->toRfc4122() . '.' . $countryCode . '.' . $currency,
+                function (ItemInterface $item) use ($countryCode, $currency, $prices): ?array {
+                    try {
+                        return $this->pricesWithTax->in($countryCode, $currency, $prices, self::PREVIEW_SECONDS);
+                    } catch (Throwable) {
+                        $item->expiresAfter(self::FAILED_PREVIEW_SECONDS);
+
+                        return null;
+                    }
+                },
+            ));
+
+            // A price before tax, "plus" its name, is still true when the provider cannot say what the tax comes to.
+            $plus = null === $taxed;
+            $prices = $taxed ?? $prices;
         }
 
         $offer = $country->sold && FoundingOffer::shows($countryCode, $this->clock->now());

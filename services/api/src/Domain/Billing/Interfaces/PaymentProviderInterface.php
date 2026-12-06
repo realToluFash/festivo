@@ -71,8 +71,9 @@ interface PaymentProviderInterface
 
     /**
      * @param list<int> $amounts in the currency's minor unit, before tax
+     * @param ?float    $within  the seconds the provider may take, its answer included, before the call fails
      *
      * @return list<int> each amount with the tax the provider charges a buyer with no tax ID in the country, in the same order
      */
-    public function withTax(string $countryCode, string $currency, array $amounts): array;
+    public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array;
 }

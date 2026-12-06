@@ -13,6 +13,7 @@ use App\Http\Input;
 use Psl\Type;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /** The public Pricing page's prices (sc-131639): nobody is signed in, so the country is the one the visitor chose. */
@@ -21,12 +22,19 @@ final readonly class PricingController
 {
     public function __construct(
         private PublicPrices $publicPrices,
+        private RateLimiterFactoryInterface $pricingLimiter,
     ) {
     }
 
     #[Route('/api/pricing', name: 'pricing', methods: ['GET'])]
     public function __invoke(Request $request): JsonResponse
     {
+        $limit = $this->pricingLimiter->create($request->getClientIp() ?? 'anonymous')->consume();
+
+        if (!$limit->isAccepted()) {
+            throw ApiException::tooManyAttempts('limits.tries', $limit->getRetryAfter());
+        }
+
         $country = Input::query($request, Type\shape(['country' => Type\string()]))['country'];
 
         if (!Regions::isCountry($country)) {
