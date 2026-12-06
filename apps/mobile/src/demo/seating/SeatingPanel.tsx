@@ -10,7 +10,7 @@ import { Row, RowList, TextAction } from '../../components/SummaryRows.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { Action } from './SeatingActs.ts';
-import { filled, free, overlapping } from './SeatingGeometry.ts';
+import { CHAIR_HIT, free, overlapping } from './SeatingGeometry.ts';
 import {
   type Seating,
   chairWord,
@@ -887,49 +887,6 @@ export function ChairRow({
   );
 }
 
-function TableGuests({ m, go, it }: { m: Seating; go: Go; it: Item }) {
-  const write = editable(m);
-  if (filled(it) === 0)
-    return (
-      <>
-        <Title title={it.name} line={titleLine(m, it)} />
-        <Small text={W.nobodyHere} />
-        <Tray m={m} go={go} chips={false} />
-      </>
-    );
-  return (
-    <>
-      <Title title={it.name} line={titleLine(m, it)} />
-      <RowList
-        items={it.chairs.map((_, i) => ({
-          key: String(i),
-          inset: 34,
-          row: <ChairRow it={it} index={i} />,
-        }))}
-      />
-      {write && (
-        <View style={styles.actions}>
-          <TextAction
-            label={W.unseatEveryone}
-            onPress={() => go({ type: 'unseatAll', id: it.id })}
-            testID="seating.unseatAll"
-          />
-          <TextAction
-            label={W.moveEveryone}
-            onPress={() => go({ type: 'pop', pop: { kind: 'moveAll', id: it.id } })}
-            testID="seating.moveAll"
-          />
-          <TextAction
-            label={W.rename}
-            onPress={() => go({ type: 'tapItem', id: it.id })}
-            testID="seating.rename"
-          />
-        </View>
-      )}
-    </>
-  );
-}
-
 function PartyRow({
   m,
   go,
@@ -1089,10 +1046,8 @@ function Count({ n }: { n: number }) {
   );
 }
 
-/** Seat: Without a seat, or a chosen table's guests and its menu. */
+/** Seat: Without a seat; a table tapped here opens its sheet (sc-5033, 6 Dec). */
 export function SeatPanel({ m, go }: { m: Seating; go: Go }) {
-  const it = itemOf(m, m.chosen);
-  if (it != null && m.picked == null) return <TableGuests m={m} go={go} it={it} />;
   return <Tray m={m} go={go} />;
 }
 
@@ -1157,7 +1112,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   stripSeat: {
-    width: 44,
+    width: CHAIR_HIT,
     minHeight: 52,
     borderRadius: tokens.spaceLg,
     alignItems: 'center',

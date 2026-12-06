@@ -9,6 +9,7 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=note-first
+- scrollUntilVisible: { element: { id: 'eventForm.venue.address' }, direction: UP, timeout: 15000 }
 - tapOn: { id: 'eventForm.venue.address' }
 - evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
 - runScript:

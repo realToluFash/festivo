@@ -30,7 +30,6 @@ import { PAD_FRAME, PAD_UNDER_TOOLS, fit, free, pct } from './SeatingGeometry.ts
 import {
   type Seating,
   editable,
-  isTable,
   itemOf,
   length,
   partyOf,
@@ -47,6 +46,7 @@ import {
   SHAPE_CHOICES,
 } from './SeatingModel.ts';
 import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
+import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
   Face,
@@ -231,56 +231,6 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
     left: Math.min(m.size.w - 346, Math.max(16, v.ox + it.x * v.s - 150)),
     top: Math.min(m.size.h - 200, v.oy + it.y * v.s + 50),
   };
-  if (pop.kind === 'moveAll') {
-    const n = it.chairs.filter((c) => c.state === 'taken').length;
-    const tables = m.items.filter((t) => t.id !== it.id && isTable(t) && free(t) >= n);
-    return (
-      <View style={[styles.menu, styles.moveAll]}>
-        <Text size={17} weight="bold" accessibilityRole="header">
-          {W.moveEveryone}
-        </Text>
-        <Text size={13.5} weight="medium" style={styles.secondary}>
-          {say.roomForAll(n)}
-        </Text>
-        {tables.map((t) => (
-          <Pressable
-            key={t.id}
-            onPress={() => go({ type: 'moveAll', id: it.id, to: t.id })}
-            style={({ pressed }) => [styles.menuRow, pressed && styles.pressedFill]}
-            accessibilityRole="button"
-            accessibilityLabel={`${t.name}, ${say.freeLine(sectionName(m, t), free(t))}`}
-            testID={`seating.moveAll.${t.id}`}
-          >
-            <ShapeTile
-              kind={t.kind}
-              hex={
-                sectionOf(m, t.sec) == null
-                  ? null
-                  : (COLOURS.find(([c]) => c === sectionOf(m, t.sec)?.colour)?.[1] ?? null)
-              }
-              side={36}
-            />
-            <View style={styles.grow}>
-              <Text size={15} weight="semibold" accessible={false}>
-                {t.name}
-              </Text>
-              <Text size={13.5} weight="medium" accessible={false} style={styles.secondary}>
-                {say.freeLine(sectionName(m, t), free(t))}
-              </Text>
-            </View>
-          </Pressable>
-        ))}
-        <Pill
-          label={W.cancel}
-          kind="secondary"
-          full={false}
-          height={tokens.sizeHit}
-          onPress={() => go({ type: 'pop', pop: null })}
-          testID="seating.moveAll.cancel"
-        />
-      </View>
-    );
-  }
   const party = partyOf(m, m.picked);
   if (party == null) return null;
   const lead = partyWho(party);
@@ -884,7 +834,12 @@ export function SeatingTablet({
         more={more}
         onMore={onMore}
         fill
-        overlay={<Overlays m={m} go={go} />}
+        overlay={
+          <>
+            <Overlays m={m} go={go} />
+            <Sheets m={m} go={go} />
+          </>
+        }
       >
         <View style={styles.side}>
           <View style={styles.head}>
@@ -979,7 +934,12 @@ export function SeatingTablet({
       more={more}
       onMore={onMore}
       fill
-      overlay={<Overlays m={m} go={go} />}
+      overlay={
+        <>
+          <Overlays m={m} go={go} />
+          <Sheets m={m} go={go} />
+        </>
+      }
     >
       {out ? (
         <ScrollView
@@ -1181,13 +1141,6 @@ const styles = StyleSheet.create({
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: tokens.spaceMd,
-  },
-  moveAll: {
-    right: tokens.spaceXl,
-    top: 140,
-    width: 300,
-    padding: tokens.spaceXl,
     gap: tokens.spaceMd,
   },
   popCard: { width: 330, padding: tokens.spaceXl, gap: tokens.spaceMd },

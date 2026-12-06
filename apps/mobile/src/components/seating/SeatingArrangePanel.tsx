@@ -1,4 +1,5 @@
 import {
+  type ColleagueRing,
   type OrganisationEvent,
   SECTION_COLOURS,
   SEATING_LIMITS,
@@ -17,6 +18,7 @@ import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { type FieldKind, fieldText, readField, readWhole } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
+import { ringedBy } from '../../kit/seatingPresence.ts';
 import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
 import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -29,6 +31,7 @@ import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
 import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { SECTION_INK } from './SeatingMarks.tsx';
+import { ColleagueNote } from './SeatingPresence.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
 
 const SHAPE_KEY: Record<TableShape, string> = {
@@ -50,6 +53,7 @@ export function SeatingArrangePanel({
   arrange,
   editable,
   refused,
+  colleagues,
   onMark,
   onDeletePlan,
 }: {
@@ -59,6 +63,7 @@ export function SeatingArrangePanel({
   arrange: SeatingArrange;
   editable: boolean;
   refused: string | null;
+  colleagues: Readonly<Record<string, readonly ColleagueRing[]>>;
   onMark: (row: ListRow, seat: number) => void;
   onDeletePlan: () => void;
 }) {
@@ -100,6 +105,7 @@ export function SeatingArrangePanel({
         arrange={arrange}
         editable={editable}
         refused={refused}
+        colleague={ringedBy(colleagues[row.id])}
         onMark={onMark}
       />
     );
@@ -333,6 +339,7 @@ function ItemFields({
   arrange,
   editable,
   refused,
+  colleague,
   onMark,
 }: {
   event: OrganisationEvent;
@@ -342,6 +349,7 @@ function ItemFields({
   arrange: SeatingArrange;
   editable: boolean;
   refused: string | null;
+  colleague: ColleagueRing | null;
   onMark: (row: ListRow, seat: number) => void;
 }) {
   const { t } = useTranslation();
@@ -426,6 +434,7 @@ function ItemFields({
           {title}
         </Text>
       </View>
+      <ColleagueNote ring={colleague} />
       {off && (
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('seating.readOnly')}

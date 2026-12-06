@@ -17,6 +17,7 @@ export * from './searchFailure.ts';
 export * from './topics.ts';
 export * from './seating.ts';
 export * from './seatingPresence.ts';
+export * from './planPresence.ts';
 export * from './guests.ts';
 export * from './guestMessages.ts';
 export * from './vendors.ts';
