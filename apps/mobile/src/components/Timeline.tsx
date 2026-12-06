@@ -310,18 +310,27 @@ export function AllDates({
               />
             ))}
           </View>
-          <View style={styles.key}>
-            {(['event', 'you', 'automatic'] as const).map((owner) => (
-              <View key={owner} style={styles.keyEntry}>
-                <OwnerPill owner={owner} />
-                <Text size={tokens.typeSmall.size} muted>
-                  {t(OWNER_KEY[owner])}
-                </Text>
-              </View>
-            ))}
-          </View>
+          <OwnerKey />
         </Arrived>
       )}
+    </View>
+  );
+}
+
+/** What each owner pill means, under All dates' rows. */
+export function OwnerKey() {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.key}>
+      {(['event', 'you', 'automatic'] as const).map((owner) => (
+        <View key={owner} style={styles.keyEntry}>
+          <OwnerPill owner={owner} />
+          <Text size={tokens.typeSmall.size} muted>
+            {t(OWNER_KEY[owner])}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }
@@ -371,7 +380,7 @@ export function DatesFailed({
   );
 }
 
-function MilestoneRow({
+export function MilestoneRow({
   marked,
   timeZone,
   now,
