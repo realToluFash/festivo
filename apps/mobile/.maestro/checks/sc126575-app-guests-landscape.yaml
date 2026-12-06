@@ -1,23 +1,5 @@
-# sc-126575, landscape: the host's app guest list with Not sure yet guests to be asked again, asked again, and never. Needs ${METRO_URL}, ${EVENT_ID}, ${LONG_ID} (a long-named guest to be asked again), ${ASKED_ID} (a guest already asked again).
+# sc-126575, landscape: the portrait check, rotated. Needs the same variables as sc126575-app-guests.yaml.
 appId: host.exp.Exponent
 ---
 - setOrientation: LANDSCAPE_LEFT
-- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
-- extendedWaitUntil: { visible: { id: 'guests.row.${LONG_ID}' }, timeout: 30000 }
-- waitForAnimationToEnd
-- takeScreenshot: list-top
-- scrollUntilVisible:
-    {
-      element: { text: '(Show all|Mostrar|Afficher|Voir|Ver).* 6' },
-      direction: DOWN,
-      timeout: 15000,
-    }
-- tapOn: { text: '(Show all|Mostrar|Afficher|Voir|Ver).* 6' }
-- scrollUntilVisible: { element: { id: 'guests.row.${ASKED_ID}' }, direction: DOWN, timeout: 15000 }
-- waitForAnimationToEnd
-- assertVisible: { id: 'guests.row.${ASKED_ID}' }
-- takeScreenshot: list-rows
-- tapOn: { id: 'guests.row.${ASKED_ID}' }
-- waitForAnimationToEnd
-- extendedWaitUntil: { visible: { text: '.*Ese Saved.*' }, timeout: 15000 }
-- takeScreenshot: card-asked
+- runFlow: sc126575-app-guests.yaml
