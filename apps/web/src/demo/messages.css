@@ -2380,3 +2380,36 @@
 .mg-to-row > .mg-bell-at {
   margin-inline-start: auto;
 }
+
+/* 641 to 1023 px (sc-131250): the event's sidebar and one pane beside it, the list or what is open in its place, with ‹ Messages back. From 1024 the three columns are as on main. */
+.mg.is-one {
+  flex-direction: column;
+}
+
+.mg.is-one > .mg-list {
+  flex: 1;
+  width: auto;
+  border-right: 0;
+}
+
+.mg.is-one.is-open > .mg-list,
+.mg.is-one:not(.is-open) > .mg-pane {
+  display: none;
+}
+
+.mg-one-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+  padding: 22px var(--spaceXxl) 0;
+}
+
+.mg.is-one .mg-in {
+  padding-inline: var(--spaceXxl);
+}
+
+.mg-one-top + .mg-pane .mg-in {
+  padding-top: 14px;
+}

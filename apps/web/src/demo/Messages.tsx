@@ -5,6 +5,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useMemo,
   useReducer,
   useRef,
@@ -18,6 +19,7 @@ import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
+import { useMatches } from '../phoneWidth.ts';
 import { focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
@@ -58,6 +60,7 @@ import { waitsTicksOf } from './messagesWaits.ts';
 import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
+import { MessagesBell } from './MessagesBell.tsx';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
 import { resetLooked } from './changedSince.ts';
@@ -84,6 +87,9 @@ const ARRIVES_MS = 1200;
 const WASH_MS = 2000;
 const SENDING_MS = 3000;
 const TOLD_MS = 900;
+
+/** 641 to 1023 px (sc-131250): the event's sidebar and one Messages pane, the list or what is open in its place. */
+export const ONE_PANE = '(40rem < width < 64rem)';
 
 /** Where each ?state= puts the focus when it opens. */
 function firstFocus(state: MessagesState | null): string | null {
@@ -300,6 +306,10 @@ function Messages({
   const held = heldOf(state);
   const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
   const lit = autoOpen || heldOn ? null : litOf(inbox);
+  const onePane = useMatches(ONE_PANE);
+  const open = autoOpen || heldOn || inbox.pane.kind !== 'idle';
+  const opened = useRef('title');
+  const listAt = useRef(0);
 
   const say = useCallback((words: string) => {
     window.setTimeout(() => setSaid(''), 0);
@@ -316,8 +326,19 @@ function Messages({
 
     if (key == null) return;
     pending.current = null;
-    focusWhenFree(() => root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`) ?? null);
+    focusWhenFree(
+      () =>
+        root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`) ??
+        (key.startsWith('row:')
+          ? root.current?.querySelector<HTMLElement>('[data-focus="title"]')
+          : null) ??
+        null,
+    );
   });
+
+  useLayoutEffect(() => {
+    if (onePane && !open && list.current != null) list.current.scrollTop = listAt.current;
+  }, [onePane, open]);
 
   const counting = inbox.outs.find((out) => out.stage === 'countdown');
   const sending = inbox.outs.some((out) => out.stage === 'sending');
@@ -391,7 +412,20 @@ function Messages({
     else navigate(state == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
   }
 
+  /** What ‹ Messages comes back to: the list where it was, focus on what was opened (WCAG 2.2 SC 2.4.3). */
+  function remember(key: string): void {
+    opened.current = key;
+    if (!open) listAt.current = list.current?.scrollTop ?? 0;
+  }
+
+  function backToList(): void {
+    if (autoOpen || heldOn) leaveCard(null);
+    else act({ kind: 'idle' });
+    focus(opened.current);
+  }
+
   function openRow(id: ConvoId, toHeading: boolean): void {
+    remember(`row:${id}`);
     leaveCard(id);
     const drafting = isNew(id) && outsIn(inbox, id).length === 0;
 
@@ -414,6 +448,7 @@ function Messages({
 
   function startNew(): void {
     if (closed != null || !to.manage) return;
+    remember('new');
     leaveCard(null);
     if (inbox.pane.kind !== 'compose')
       act({
@@ -453,7 +488,7 @@ function Messages({
       const next = at < 0 ? rows[0] : rows[key === 'j' ? at + 1 : at - 1];
 
       if (next == null) return;
-      openRow(next.id, false);
+      if (!onePane) openRow(next.id, false);
       focus(`row:${next.id}`);
     } else if (key === 'e' && to.manage && (inList || inMessages) && lit != null) {
       if (!isGuest(lit) && lit !== 'unknown') return;
@@ -507,12 +542,20 @@ function Messages({
       state: isBellState(state) ? state : 'bell',
     },
     to,
+    onePane,
   };
+  /** Who it reached keeps its own way back to its message, as at a desk. */
+  const oneTop = onePane && open && (autoOpen || heldOn || inbox.pane.kind !== 'reached');
   const empty = inbox.present.length === 0 && sections.top.length === 0;
 
   return (
     <InboxContext value={api}>
-      <div ref={root} className="mg">
+      <div
+        ref={root}
+        className={['mg', onePane && 'is-one', onePane && open && 'is-open']
+          .filter(Boolean)
+          .join(' ')}
+      >
         <section className="mg-list" aria-labelledby={titleId}>
           <KeptHere />
           <div className="mg-list-top">
@@ -526,12 +569,14 @@ function Messages({
                 aria-keyshortcuts={keys && closed == null ? 'C' : undefined}
                 aria-describedby={closed == null ? undefined : whyId}
                 onClick={startNew}
+                data-focus="new"
                 {...offButton(closed != null)}
               >
                 <Glyph name="plus" size={18} weight={2.4} />
                 {MW.new}
               </button>
             )}
+            {onePane && !open && <MessagesBell top />}
           </div>
           {closed != null && <WhyNot id={whyId} words={closed} />}
           <div ref={list} className="mg-list-body">
@@ -541,6 +586,7 @@ function Messages({
               on={autoOpen}
               mesh={mesh}
               onOpen={() => {
+                remember('row:automatic');
                 setHeldOn(false);
                 setAutoOpen(true);
                 focus('automatic');
@@ -553,6 +599,7 @@ function Messages({
                 on={heldOn}
                 mesh={mesh}
                 onOpen={() => {
+                  remember('row:held');
                   leaveCard(null);
                   setHeldOn(true);
                   focus('heading');
@@ -649,6 +696,15 @@ function Messages({
             </p>
           </div>
         </section>
+        {oneTop && (
+          <div className="mg-one-top">
+            <button type="button" className="desk-back" data-focus="back" onClick={backToList}>
+              <Glyph name="back" size={17} weight={2.4} />
+              {MESSAGES_WORD}
+            </button>
+            <MessagesBell top />
+          </div>
+        )}
         {autoOpen ? (
           <section className="mg-pane">
             <AutomaticPane

@@ -19,6 +19,8 @@ export interface InboxApi {
   bell: { read: boolean; markRead: () => void; takeFirst: () => boolean; state: BellState };
   /** Who gets it's saved audiences and groups (sc-3957), and whether the reader may send. */
   to: ToApi;
+  /** 641 to 1023 px (sc-131250): one pane, whose bell sits in the pane's top row, not in a heading's. */
+  onePane: boolean;
 }
 
 export const InboxContext = createContext<InboxApi | null>(null);
