@@ -602,6 +602,7 @@ const SCHEDULED_AS: Partial<Record<MessagesState, Partial<Draft>>> = {
   scheduled: {},
   scheduledEdit: { step: 'write', was: { subject: SCHEDULED, body: SCHEDULED_BODY } },
   sendNow: { step: 'check' },
+  sendNowQuiet: { step: 'check' },
   cancelAsk: { asking: true },
   scheduledCancelled: { step: 'cancelled', cancelledAt: CANCELLED_AT, time: CANCELLED_AT },
   scheduledPaused: { paused: true },
@@ -710,7 +711,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       stopping: { ...NO_STOPS, manage: false },
     };
   const scheduled = state == null ? undefined : SCHEDULED_AS[state];
-  if (scheduled != null) return scheduledStart(scheduled);
+  if (scheduled != null) return { ...scheduledStart(scheduled), ...smsStart(state) };
   if (isStopState(state))
     return { ...BASE, open: { kind: 'guest', key: 'ines' }, ...stopStart(state) };
   if (isNoticeState(state)) return { ...BASE, ...noticeStart(state) };

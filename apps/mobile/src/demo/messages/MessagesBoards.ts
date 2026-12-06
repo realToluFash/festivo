@@ -347,6 +347,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
     'who it reached, texts that failed',
     'Six reached by email whose text failed, each with its reason',
   ],
+  sendNowQuiet: [
+    'send now at 09:41: texts wait',
+    'Send now on a scheduled message: Texts to 4 people wait until 09:00, their time',
+  ],
   previewFirstText: [
     'preview: a first text',
     'Amaka Eze: SMS · 2 parts · GSM-7 · 177 characters, ending Reply STOP to opt out.',
