@@ -69,6 +69,10 @@ interface PaymentProviderInterface
 
     public function invoicePdf(string $invoiceRef): string;
 
-    /** @return list<int> each amount with the tax the provider charges in the account's country, in the same order */
-    public function withTax(Subscription $subscription, array $amounts): array;
+    /**
+     * @param list<int> $amounts in the currency's minor unit, before tax
+     *
+     * @return list<int> each amount with the tax the provider charges a buyer with no tax ID in the country, in the same order
+     */
+    public function withTax(string $countryCode, string $currency, array $amounts): array;
 }

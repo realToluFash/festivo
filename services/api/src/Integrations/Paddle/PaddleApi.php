@@ -386,21 +386,20 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     }
 
     /** One preview of each amount as a one-off item, taxed for the account's country as the checkout would tax it. */
-    public function withTax(Subscription $subscription, array $amounts): array
+    public function withTax(string $countryCode, string $currency, array $amounts): array
     {
         if ([] === $amounts) {
             return [];
         }
 
-        $account = $subscription->getBillingAccount();
         $preview = $this->call('POST', '/transactions/preview', [
-            'currency_code' => $account->getCurrency(),
-            'address' => ['country_code' => $account->getCountryCode()],
+            'currency_code' => $currency,
+            'address' => ['country_code' => $countryCode],
             'items' => Vec\map($amounts, static fn (int $amount): array => [
                 'quantity' => 1,
                 'price' => [
                     'description' => 'Price shown',
-                    'unit_price' => ['amount' => (string) $amount, 'currency_code' => $account->getCurrency()],
+                    'unit_price' => ['amount' => (string) $amount, 'currency_code' => $currency],
                     'product' => ['name' => 'Soirely', 'tax_category' => 'standard'],
                 ],
             ]),
