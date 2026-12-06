@@ -610,6 +610,21 @@ describe('a door code that names a shift (sc-234)', () => {
     );
   });
 
+  it('closing the form the Ask opened leaves the old code working and makes nothing', async () => {
+    const sent = await onPeople([SHIFT_CARD], {}, [WAITER]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a new code' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Make a new code?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Make a new code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Door code' })).toBeNull());
+    expect(sent.some((one) => one.line.startsWith('POST '))).toBe(false);
+    expect(screen.getByText('K7P2 QX9M')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Show the code' })).toBeDefined();
+  });
+
   it('drops a full shift from Make a new code, keeping the old level', async () => {
     await onPeople([{ ...SHIFT_CARD, status: 'stopped', shift: { ...WAITER, status: 'full' } }]);
 
