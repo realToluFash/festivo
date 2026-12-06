@@ -295,7 +295,6 @@ function ScheduleView({
     const under = noticed[noticed.indexOf(one.id) + 1] ?? null;
     try {
       onSchedule((await api.dismissCourseNotice(event.id, one.id)).schedule);
-      setNotDismissed(null);
       land(() => afterUnlinked(under));
     } catch (error) {
       setNotDismissed({ id: one.id, why: neverReached(error) ? 'offline' : 'refused' });

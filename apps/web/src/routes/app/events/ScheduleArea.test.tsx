@@ -1534,6 +1534,26 @@ describe('A schedule item as a course (sc-3898)', () => {
       expect(screen.getAllByText(/^Not dismissed/)).toHaveLength(1);
     });
 
+    it('keeps a failed line under its notice when another notice is dismissed', async () => {
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': () =>
+          json({
+            schedule: schedule([ONE, { ...TWO, courseNotice: false }]),
+            itemId: 'it_two',
+          }),
+      });
+      dismissOn('Starters out');
+      await screen.findByText('Not dismissed. Check your connection and try again.');
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
+      );
+      const line = screen.getByText('Not dismissed. Check your connection and try again.');
+      expect(noticeOf('Starters out')?.contains(line)).toBe(true);
+    });
+
     it('leaves an open item form saying nothing', async () => {
       await failing([ONE, DRINKS], {
         'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
