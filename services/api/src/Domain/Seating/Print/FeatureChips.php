@@ -62,7 +62,7 @@ final readonly class FeatureChips
 
     /**
      * @param list<FeatureMark> $features
-     * @param list<Box>         $labels    every table's, row's and seat's name and count
+     * @param list<Box>         $labels    the words of every table's, row's and seat's name and count, without their white sides
      * @param list<Solid>       $furniture
      * @param list<Box>         $spaces    every table's wheelchair space, which no name may cover (sc-126585)
      */
