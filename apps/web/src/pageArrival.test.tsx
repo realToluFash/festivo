@@ -237,6 +237,7 @@ describe('a heading opening a page scrolls to (sc-126196)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'getAnimations');
   });
 
   function headingBelowTheWindow(): void {
@@ -343,7 +344,6 @@ describe('a heading opening a page scrolls to (sc-126196)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
     await screen.findByText('Row 0');
     expect(scrolled).not.toHaveBeenCalled();
-    Reflect.deleteProperty(document, 'getAnimations');
   });
 
   it('keeps holding the heading while the window itself is away, as in the developer tools', async () => {
