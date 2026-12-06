@@ -378,7 +378,10 @@
     "web:planAndBilling.taxNames.iva",
     "web:planAndBilling.taxInvoices.columns.date",
     "web:planAndBilling.taxInvoices.columns.actions",
-    "web:support.contract.catalogue"
+    "web:support.contract.catalogue",
+    "mobile:seating.colours.rose",
+    "mobile:seating.rotation",
+    "mobile:seating.tables"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
