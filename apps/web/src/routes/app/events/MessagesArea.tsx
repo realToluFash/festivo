@@ -3072,6 +3072,9 @@ function useMessage(
   return message;
 }
 
+/** How long to wait before each read of a message the server has yet to send; the hub re-reads it when it goes, so after these it waits for the hub alone. */
+const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
+
 /** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
 function going(message: GuestMessageDetails, ended: string | null): boolean {
   return message.state === 'countdown' && message.sendsAt != null && message.sendsAt === ended;
@@ -3202,9 +3205,17 @@ function MessagePane({
 
   useEffect(() => {
     if (!waiting) return;
-    const id = window.setInterval(() => setOver((n) => n + 1), 1500);
+    let id = 0;
+    const later = (tries: number) => {
+      if (tries === READS_WHILE_SENDING.length) return;
+      id = window.setTimeout(() => {
+        setOver((n) => n + 1);
+        later(tries + 1);
+      }, READS_WHILE_SENDING[tries]);
+    };
+    later(0);
 
-    return () => window.clearInterval(id);
+    return () => window.clearTimeout(id);
   }, [waiting]);
 
   const newest = read.at(-1) ?? null;
@@ -3501,17 +3512,7 @@ function InvitationSaid({
         {countdown}
         {!counting &&
           (message.sending ? (
-            <div className="mg-receipt">
-              <p className="mg-sending">
-                <span className="mg-spin" aria-hidden="true" />
-                {t('eventMessages.sending')} ·{' '}
-                {t('eventMessages.reached', { count: reached, total: of })}
-              </p>
-              <button type="button" className="desk-text mg-who" onClick={onWho}>
-                {t('eventMessages.whoItReached')}
-                <Glyph name="chevron" size={15} weight={2.4} />
-              </button>
-            </div>
+            <SendingReceipt message={message} onWho={onWho} />
           ) : (
             <div className="mg-receipt">
               <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
@@ -3532,6 +3533,35 @@ function InvitationSaid({
         </li>
       )}
     </>
+  );
+}
+
+/** A message the server is sending: Sending…, and who it has reached once it has deliveries to count; none before, as its ten seconds end (sc-131925). */
+function SendingReceipt({ message, onWho }: { message: GuestMessageDetails; onWho: () => void }) {
+  const { t } = useTranslation();
+  const { reached, of } = reachedOf(message);
+
+  if (message.deliveries.length === 0)
+    return (
+      <div className="mg-receipt">
+        <p className="mg-sending">
+          <span className="mg-spin" aria-hidden="true" />
+          {t('eventMessages.sending')}
+        </p>
+      </div>
+    );
+
+  return (
+    <div className="mg-receipt">
+      <p className="mg-sending">
+        <span className="mg-spin" aria-hidden="true" />
+        {t('eventMessages.sending')} · {t('eventMessages.reached', { count: reached, total: of })}
+      </p>
+      <button type="button" className="desk-text mg-who" onClick={onWho}>
+        {t('eventMessages.whoItReached')}
+        <Glyph name="chevron" size={15} weight={2.4} />
+      </button>
+    </div>
   );
 }
 
@@ -3594,17 +3624,7 @@ function Said({
         </p>
       )}
       {message.sending ? (
-        <div className="mg-receipt">
-          <p className="mg-sending">
-            <span className="mg-spin" aria-hidden="true" />
-            {t('eventMessages.sending')} ·{' '}
-            {t('eventMessages.reached', { count: reached, total: of })}
-          </p>
-          <button type="button" className="desk-text mg-who" onClick={onWho}>
-            {t('eventMessages.whoItReached')}
-            <Glyph name="chevron" size={15} weight={2.4} />
-          </button>
-        </div>
+        <SendingReceipt message={message} onWho={onWho} />
       ) : (
         <div className="mg-receipt">
           <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />

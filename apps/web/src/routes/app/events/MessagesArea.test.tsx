@@ -634,16 +634,31 @@ describe('Messages at a desk (sc-3942)', () => {
         }),
       'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
       'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202),
       'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
     });
 
     fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 3 people',
+      }),
+    );
     const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
     fireEvent.click(await within(conversation).findByRole('button', { name: 'Cancel' }));
 
     await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
-    expect(document.querySelector('.mg-countdown')).toBeNull();
-    expect(screen.queryByText(/Sending in/)).toBeNull();
+    const after = screen.getByRole('log', { name: 'Dinner starts at seven' });
+    expect(after.querySelector('.mg-countdown')).toBeNull();
+    expect(within(after).queryByText('Gates open at six')).toBeNull();
   });
 
   it('reads a follow-up as Sending, with no Cancel, once its ten seconds are over (sc-131925)', async () => {
@@ -677,8 +692,13 @@ describe('Messages at a desk (sc-3942)', () => {
     const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
     await within(conversation).findByText('Gates open at six');
 
-    await waitFor(() => expect(within(conversation).queryByText(/^Sending… ·/)).toBeTruthy());
+    await waitFor(() =>
+      expect(conversation.querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
     expect(within(conversation).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(
+      conversation.querySelector('.mg-sending')?.closest('.mg-receipt')?.querySelector('button'),
+    ).toBeNull();
     expect(screen.queryByText(/Sending in/)).toBeNull();
   });
 
