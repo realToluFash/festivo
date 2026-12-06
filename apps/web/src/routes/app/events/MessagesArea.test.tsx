@@ -3041,3 +3041,168 @@ describe('A sent message’s head (sc-117928)', () => {
     ).toBe(head);
   });
 });
+
+describe('Messages keeps the bell at the top right of the right pane (sc-125908)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    await screen.findByRole('heading', { level: 1, name: 'Messages' });
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+    expect(bells[0]!.closest('.mg-pane')).not.toBeNull();
+
+    return bells[0]!;
+  }
+
+  it('puts it in a top row of its own with no conversation open', async () => {
+    onMessages();
+
+    expect((await theBell()).closest('.mg-in.is-idle > .mg-bell-row')).not.toBeNull();
+  });
+
+  it('puts it in a top row of its own while a conversation loads', async () => {
+    onMessages(
+      { 'GET /api/events/ev_1/messages/m_1': () => new Promise<Response>(() => {}) },
+      {},
+      {
+        opensMessage: 'm_1',
+      },
+    );
+
+    expect((await theBell()).closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+  });
+
+  it('ends the composer’s To row with it, after the To chip', async () => {
+    onMessages();
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const bell = await theBell();
+    const row = bell.closest('.mg-to-row');
+
+    expect(row).not.toBeNull();
+    expect(row!.lastElementChild?.contains(bell)).toBe(true);
+  });
+
+  it('ends the invitation composer’s To row with it', async () => {
+    onMessages({}, {}, { invite: 'notInvited' });
+
+    expect((await theBell()).closest('.mg-to-row')).not.toBeNull();
+  });
+
+  it('gives the preview a top row with only the bell', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [],
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Dinner at seven');
+    await previewOn();
+
+    expect((await theBell()).closest('.mg-in.is-compose > .mg-bell-row')).not.toBeNull();
+  });
+});
+
+describe('An open conversation and Who it reached end their top row with the bell (sc-125895)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  function lastIn(selector: string, bell: HTMLElement) {
+    const row = bell.closest(selector);
+
+    expect(row).not.toBeNull();
+    expect(row!.lastElementChild?.contains(bell)).toBe(true);
+  }
+
+  function onSent(event: Record<string, unknown> = {}) {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      },
+      event,
+    );
+  }
+
+  it('ends a sent message’s header with it', async () => {
+    onSent();
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    await screen.findByRole('log', { name: /Dinner starts at seven/ });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('ends a Scheduled message’s header with it', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...SCHEDULED, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...SCHEDULED, deliveries: [], follows: null } }),
+    });
+    const section = await screen.findByRole('region', { name: 'Scheduled' });
+    fireEvent.click(within(section).getByRole('button', { name: /Dinner starts at seven/ }));
+    await screen.findByRole('button', { name: 'Cancel…' });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('ends Who it reached’s top row with it, Back first', async () => {
+    onSent();
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { level: 2, name: /^Reached/ });
+    const bell = await theBell();
+
+    lastIn('.mg-reached-top', bell);
+    expect(bell.closest('.mg-reached-top')!.firstElementChild?.className).toBe('desk-back');
+  });
+
+  it('ends an automatic send’s header with it while its deliveries load', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [],
+          automatic: [
+            {
+              id: '2030-10-29',
+              name: 'reminders',
+              channels: ['email'],
+              sentAt: '2030-10-29T09:00:00+00:00',
+              reached: 1,
+              sending: false,
+              deliveries: 1,
+            },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        new Promise<Response>(() => {}),
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Automatic · Reminders to answer/ }),
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('shows it the same to a member who may read Messages but not send', async () => {
+    onSent({ permissions: OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage') });
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    await screen.findByRole('log', { name: /Dinner starts at seven/ });
+
+    lastIn('.mg-head', await theBell());
+  });
+});

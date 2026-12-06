@@ -2519,3 +2519,42 @@ describe('handing over a departing member’s events (sc-614)', () => {
     ).toEqual({ handTo: 'm_folake' });
   });
 });
+
+describe('the first person opened at a desk keeps the focus on their row (sc-128630)', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  function atDesk(): void {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (query) =>
+        ({
+          matches: query === '(width >= 96rem)',
+          media: query,
+          addEventListener() {},
+          removeEventListener() {},
+        }) as never,
+    );
+  }
+
+  async function openRow(name: string) {
+    const row = await page().findByRole('button', { name: new RegExp(`^${name}`) });
+    row.focus();
+    fireEvent.click(row);
+    await page().findByRole('heading', { level: 2, name });
+    return () => page().getByRole('button', { name: new RegExp(`^${name}`) });
+  }
+
+  it('focuses the row on the first open, and keeps it there on the next', async () => {
+    atDesk();
+    signedIn();
+    answering(READS);
+    open();
+
+    const bisi = await openRow('Bisi Adeyemi');
+    await waitFor(() => expect(document.activeElement).toBe(bisi()));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+
+    const folake = await openRow('Folake Adeyemi');
+    await waitFor(() => expect(document.activeElement).toBe(folake()));
+    expect(document.activeElement?.getAttribute('aria-current')).toBe('true');
+  });
+});

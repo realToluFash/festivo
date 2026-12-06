@@ -597,6 +597,7 @@ const SCHEDULED_AS: Partial<Record<MessagesState, Partial<Draft>>> = {
   scheduled: {},
   scheduledEdit: { step: 'write', was: { subject: SCHEDULED, body: SCHEDULED_BODY } },
   sendNow: { step: 'check' },
+  sendNowQuiet: { step: 'check' },
   cancelAsk: { asking: true },
   scheduledCancelled: { step: 'cancelled', cancelledAt: CANCELLED_AT, time: CANCELLED_AT },
   scheduledPaused: { paused: true },
@@ -699,7 +700,7 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
       stopping: { ...NO_STOPS, manage: false },
     };
   const scheduled = state == null ? undefined : SCHEDULED_AS[state];
-  if (scheduled != null) return scheduledStart(scheduled);
+  if (scheduled != null) return { ...scheduledStart(scheduled), ...smsStart(state) };
   if (isStopState(state))
     return { ...BASE, open: { kind: 'guest', key: 'ines' }, ...stopStart(state) };
   if (isNoticeState(state)) return { ...BASE, ...noticeStart(state) };
@@ -1120,7 +1121,7 @@ function followedUp(m: Messages, base: ManyKey | null): Messages {
   const here = m.thread?.base === base ? m : activate(m, (kept) => kept.base === base);
   if (here.thread?.base !== base || here.draft == null)
     return base == null ? m : fresh(here, base, 'all');
-  if (here.draft.step !== 'sent') return here;
+  if (here.draft.step !== 'sent' && here.draft.step !== 'sending') return here;
 
   return {
     ...here,
@@ -1223,7 +1224,14 @@ export function reduce(m: Messages, action: Action): Messages {
     case 'tick':
       return {
         ...withDraft(m, tickDraft),
-        kept: m.kept.map((kept) => ({ ...kept, draft: tickDraft(kept.draft) })),
+        ...(m.thread == null
+          ? {}
+          : { thread: { ...m.thread, earlier: m.thread.earlier.map(tickDraft) } }),
+        kept: m.kept.map((kept) => ({
+          ...kept,
+          earlier: kept.earlier.map(tickDraft),
+          draft: tickDraft(kept.draft),
+        })),
       };
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
@@ -1742,13 +1750,17 @@ export function draftLine(draft: Draft, thread: Thread | null = null, locale = '
     }
   })();
 
-  return (thread?.earlier.length ?? 0) > 0 ? say.followUpRow(line) : line;
+  const busy = draft.step === 'countdown' || draft.step === 'sending';
+
+  return busy && (thread?.earlier.length ?? 0) > 0 ? say.followUpRow(line) : line;
 }
 
 export function anyOnItsWay(m: Messages): boolean {
-  return [m.draft, ...m.kept.map((kept) => kept.draft)].some(
-    (draft) => draft != null && onItsWay(draft),
-  );
+  return [
+    m.draft,
+    ...(m.thread?.earlier ?? []),
+    ...m.kept.flatMap((kept) => [...kept.earlier, kept.draft]),
+  ].some((draft) => draft != null && onItsWay(draft));
 }
 
 const FIVE_MINUTES = 5 * 60 * 1000;

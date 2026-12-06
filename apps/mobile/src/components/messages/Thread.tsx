@@ -30,13 +30,15 @@ import { WaysPast } from './WaysPast.tsx';
 const INK2 = tokens.colorInkSecondary;
 const CANT_SHOWN = 2;
 
-export function whenWords(at: string): string {
+/** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
+export function whenWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   }).format(new Date(at));
 }
 
@@ -167,9 +169,11 @@ export function SendingLine({ words }: { words: string }) {
 /** One sent message: its words, how far it has got, and Who it reached. */
 export function SentMessage({
   message,
+  timeZone,
   onWho,
 }: {
   message: GuestMessageDetails;
+  timeZone: string;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
@@ -180,7 +184,7 @@ export function SentMessage({
       <Bubble
         subject={message.subject}
         message={message.message}
-        line={`${message.sentBy} · ${whenWords(message.sentAt)}`}
+        line={`${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`}
       />
       {message.sending ? (
         <SendingLine
@@ -461,9 +465,11 @@ function Person({ person }: { person: ReachPerson }) {
 /** Who it reached: the count, then each person with a line to each way they were told: its state, why and when. */
 export function Reached({
   message,
+  timeZone,
   headRef,
 }: {
   message: GuestMessageDetails;
+  timeZone: string;
   headRef: Ref<TextHandle>;
 }) {
   const { t } = useTranslation();
@@ -476,7 +482,7 @@ export function Reached({
           total: byGuest(message.deliveries).length,
         })}
       </Text>
-      {reachPeople(t, message.deliveries, whenWords).map((person, at) => (
+      {reachPeople(t, message.deliveries, (at) => whenWords(at, timeZone)).map((person, at) => (
         <View key={person.guestId}>
           {at > 0 && <View style={styles.hairline} />}
           <Person person={person} />

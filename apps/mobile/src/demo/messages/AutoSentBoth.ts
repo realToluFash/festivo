@@ -38,6 +38,10 @@ const SMS_HELD: ReachLine = {
   word: say.where(CHANNEL_WORD.sms, W.heldForCredits),
 };
 const SMS_TOO_LATE: ReachLine = { mark: 'notsent', word: say.where(CHANNEL_WORD.sms, W.tooLate) };
+const SMS_STOPPED_AFTER_A_DAY: ReachLine = {
+  mark: 'notsent',
+  word: say.where(CHANNEL_WORD.sms, W.stoppedAfterADay),
+};
 const SMS_STOPPED: ReachLine = {
   mark: 'optout',
   word: say.where(CHANNEL_WORD.sms, W.notSent),
@@ -52,6 +56,7 @@ const EMAIL_UNSUBSCRIBED: ReachLine = {
 /** The reached guests whose channels are not email alone, the same as the web's `BOTH_LINES`. */
 const BOTH_LINES: Readonly<Record<string, readonly ReachLine[]>> = {
   'Bruno Alves': [emailAt('10:00'), SMS_STOPPED],
+  'Camille Dubois': [emailAt('10:00'), SMS_STOPPED_AFTER_A_DAY],
   'Chidi Okeke': [emailAt('10:00'), smsFailed('30005')],
   'Gabriel Mendes': [smsAt('10:01')],
   'Hana Sato': [emailAt('10:00'), SMS_WAITING],

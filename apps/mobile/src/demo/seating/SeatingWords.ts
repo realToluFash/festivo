@@ -103,6 +103,7 @@ export const W = {
   nobodyComing: 'Nobody has said they’re coming yet.',
   noMatch: 'Nobody without a seat matches this search.',
   clearSearch: 'Clear search and group',
+  undone: 'Undone. Everything is back as it was.',
   undidRefused: 'These seats changed since. Nothing was undone.',
   sectionTooLong: 'Use 40 characters or fewer.',
   sizeMin: 'Use 30 cm or more.',

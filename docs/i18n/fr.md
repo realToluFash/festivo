@@ -144,6 +144,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **6 déc. 2026. L’attente d’une seule personne** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Pour une personne, la ligne finit par « heure locale de cette personne » ; « heure locale de chacune » reste à `_many` et `_other`.
+- **5 déc. 2026. Quand redemander à un invité « À confirmer »** (sc-126575 pour sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again se dit **reposer la question** à l’invité ; son option est « Ne plus me demander », la même sur la page et dans le journal d’audit. Dans la liste de l’hôte, **nouvelle demande**, pour ne rien accorder.
 - **3 déc. 2026. « n sur n » ne se coupe pas** (sc-124136, `web:events.tile*Shown`, `mobile:eventsScreen.tile*Shown`). Une espace insécable (U+00A0) de chaque côté de « sur » dans la ligne Shown : sur un téléphone, le décompte reste entier.
 - **3 déc. 2026. Le décompte des personnes qui n’ont pas répondu** (sc-123847, `web|mobile:guestList.havent_*`). « {{count}} personne sans réponse », « {{count}} personnes sans réponse », « {{count}} de personnes sans réponse ». Le français compte 0 comme un singulier, et « 0 personne n’a pas répondu » se lisait comme une double négation.
 - **3 déc. 2026. Les deux chiffres des invités dans Événements** (sc-121612 pour sc-23284, `web:events.tile*`, `mobile:eventsScreen.tile*`). Guests invited se dit « Avec invitation », comme la ligne et le filtre ; Replies in, « Réponses reçues ». Ce que montre chacun : « les événements avec invitations » et « avec des invités sans réponse ». Clear se dit « Effacer ».

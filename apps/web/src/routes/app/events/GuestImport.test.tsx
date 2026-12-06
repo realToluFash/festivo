@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -671,5 +672,168 @@ describe('An import with nothing to create (sc-127304)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' }),
     ).toBeTruthy();
+  });
+});
+
+describe('A refused import says which verb was pressed (sc-128457)', () => {
+  const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447700900790' };
+  const BOTH_ON_LIST = [
+    'Name,Mobile',
+    'Emeka Obi,+44 7700 900789',
+    'Chioma Eze,+44 7700 900790',
+  ].join('\n');
+
+  function refusing(...violations: { propertyPath: string; message: string }[]): Answer {
+    return () =>
+      problem('validation_failed', 422, {
+        violations: violations.map((one) => ({ ...one, code: 'validation_failed' })),
+      });
+  }
+
+  function said(): string {
+    return (
+      screen
+        .getAllByRole('status')
+        .map((one) => one.textContent ?? '')
+        .find((text) => text.includes('not accepted')) ?? ''
+    );
+  }
+
+  async function decide(text: string, fix: string, updates: string[]): Promise<void> {
+    await choose('Guests.csv', text);
+    fireEvent.click(await screen.findByRole('button', { name: fix }));
+    await screen.findByRole('heading', { name: /rows? need a look/u });
+    for (const name of updates) {
+      fireEvent.click(within(rowOf(name)).getByRole('button', { name: 'Update their details' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+  }
+
+  it('says nothing was updated when one row of an update is refused', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': refusing({
+        propertyPath: 'rows.2.mobile',
+        message: 'Not a mobile number.',
+      }),
+    });
+    await decide(['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n'), 'Next · fix 1 row', [
+      'Emeka Obi',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+    expect(said()).toBe('Row 2 was not accepted, so nothing was updated. It is open in Fix rows.');
+  });
+
+  it('says nothing was updated when several rows of an update are refused', async () => {
+    onImport({
+      'GET /api/events/ev_1/guests': () =>
+        json({ ...LIST, guests: [EMEKA, CHIOMA], counts: { people: 2, guests: 2, companions: 0 } }),
+      'POST /api/events/ev_1/guests/import': refusing(
+        { propertyPath: 'rows.2.mobile', message: 'Not a mobile number.' },
+        { propertyPath: 'rows.3.mobile', message: 'Not a mobile number.' },
+      ),
+    });
+    await decide(BOTH_ON_LIST, 'Next · fix 2 rows', ['Emeka Obi', 'Chioma Eze']);
+    fireEvent.click(screen.getByRole('button', { name: 'Update 2 guests' }));
+
+    await screen.findByRole('heading', { name: '2 of 2 rows need a look' });
+    expect(said()).toBe(
+      'Rows 2, 3 were not accepted, so nothing was updated. They are open in Fix rows.',
+    );
+  });
+
+  it('says nothing was updated when the guest to update was deleted after the file was read', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': refusing({
+        propertyPath: 'rows.2.update',
+        message: 'validation.guest_import_update_gone',
+      }),
+    });
+    await decide(['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n'), 'Next · fix 1 row', [
+      'Emeka Obi',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
+
+    await waitFor(() => expect(said()).not.toBe(''));
+    expect(said()).toBe('Row 2 was not accepted, so nothing was updated. It is open in Fix rows.');
+  });
+
+  it('keeps created for a file that creates and updates, though the button then reads Update', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': refusing({
+        propertyPath: 'rows.3.mobile',
+        message: 'Not a mobile number.',
+      }),
+    });
+    await decide(
+      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
+      'Next · fix 1 row',
+      ['Emeka Obi'],
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
+    expect(said()).toBe('Row 3 was not accepted, so nothing was created. It is open in Fix rows.');
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    expect(
+      await screen.findByRole('button', { name: 'Update 1 guest · 1 row still to decide' }),
+    ).toBeTruthy();
+  });
+
+  it('keeps created for a create-only file refused on a row', async () => {
+    onImport({
+      'POST /api/events/ev_1/guests/import': refusing({
+        propertyPath: 'rows.2.email',
+        message: 'Not an email.',
+      }),
+    });
+    await choose('Guests.csv', ['Name,Email', 'Adaeze Okafor,ada@mail.com'].join('\n'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+    expect(said()).toBe('Row 2 was not accepted, so nothing was created. It is open in Fix rows.');
+  });
+});
+
+describe('The import writes its numbers as the shown language does (sc-127187)', () => {
+  async function inPortuguese(check: () => Promise<void>): Promise<void> {
+    await act(() => i18next.changeLanguage('pt'));
+    try {
+      await check();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  }
+
+  it('counts 4999 to be created as 4999 in Portuguese', async () => {
+    onImport();
+    await choose(
+      'Guests.csv',
+      ['Name', ...Array.from({ length: 4999 }, (_, at) => `Guest ${at + 1}`)].join('\n'),
+    );
+    await screen.findByRole('heading', { name: 'Which column means what' });
+
+    await inPortuguese(async () => {
+      await waitFor(() =>
+        expect(document.querySelector('.gi-will-count')?.textContent).toBe('4999'),
+      );
+    });
+  });
+
+  it('writes the size of a file over 5 MB as 1300 MB in Portuguese', async () => {
+    onImport();
+    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+
+    await inPortuguese(async () => {
+      const big = new File(['x'], 'big.csv');
+      Object.defineProperty(big, 'size', { value: 1300 * 1024 * 1024 });
+      fireEvent.change(screen.getByTestId('import-file'), { target: { files: [big] } });
+
+      expect((await screen.findByRole('alert')).textContent).toContain('«big.csv» tem 1300 MB');
+    });
   });
 });

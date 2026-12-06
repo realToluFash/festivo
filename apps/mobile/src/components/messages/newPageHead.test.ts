@@ -6,12 +6,18 @@ import { describe, expect, it } from 'vitest';
 const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 const screen = readFileSync(join('src', 'components', 'EventScreen.tsx'), 'utf8');
 const page = messages.slice(messages.indexOf('function NewPage('));
+const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
 
 describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () => {
   it('is one bar on the phone, ‹ Messages with New message beside it, as the iPad’s lit list row names the pane', () => {
-    const bar = page.slice(page.indexOf('const bar = phone ?'), page.indexOf('const whole ='));
-    expect(bar).toContain("<Back label={t('eventNav.messages')} onPress={onBack}");
-    expect(bar).toMatch(/<Text ref=\{headRef\} size=\{17\} weight="bold"[^>]*>\s*\{heading\}/);
+    const head = page.slice(page.indexOf('const bar = phone ?'), page.indexOf('const whole ='));
+    expect(head).toMatch(
+      /<PhoneBar\s+title=\{heading\}\s+onBack=\{onBack\}\s+backLabel=\{t\('eventNav\.messages'\)\}/,
+    );
+    expect(bar).toContain('<Back label={backLabel} onPress={onBack}');
+    expect(bar).toMatch(
+      /<Text ref=\{headRef\} size=\{17\} weight="bold" numberOfLines=\{1\}[^>]*>\s*\{title\}/,
+    );
     expect(page.match(/eventMessages\.newMessage/g)).toHaveLength(1);
   });
 

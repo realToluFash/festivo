@@ -76,6 +76,34 @@ function Head({ title, right }: { title: string; right?: ReactNode }) {
   );
 }
 
+function FoldHead({
+  title,
+  label,
+  onPress,
+}: {
+  title: string;
+  label: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ expanded: true }}
+      accessibilityLabel={label}
+      style={({ pressed }) => [styles.head, styles.foldHead, pressed && styles.pressed]}
+      testID="seating.tray.fold"
+    >
+      <Text size={17} weight="bold" style={styles.grow}>
+        {title}
+      </Text>
+      <View style={styles.foldMark}>
+        <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+    </Pressable>
+  );
+}
+
 function BackHead({
   title,
   line,
@@ -981,10 +1009,15 @@ export function Tray({
           testID="seating.notYet"
         />
       </View>
-      <Head
-        title={phone ? say.tab(W.withoutSeat, count) : W.withoutSeat}
-        right={phone ? undefined : <Count n={count} />}
-      />
+      {phone ? (
+        <FoldHead
+          title={say.tab(W.withoutSeat, count)}
+          label={`${W.withoutSeat}, ${count}`}
+          onPress={() => go({ type: 'trayOpen' })}
+        />
+      ) : (
+        <Head title={W.withoutSeat} right={<Count n={count} />} />
+      )}
       {m.showNotYet && <Small text={say.moreNotYet(NOT_SURE_OR_NO_REPLY)} />}
       <Field label={W.searchByName}>
         <TextField
@@ -1085,6 +1118,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: tokens.spaceSm,
   },
+  foldHead: { minHeight: tokens.sizeHitPhonePrimary },
+  foldMark: { transform: [{ rotate: '-90deg' }] },
   close: {
     width: tokens.sizeHit,
     height: tokens.sizeHit,

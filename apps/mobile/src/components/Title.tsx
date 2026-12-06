@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  Platform,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -34,7 +35,7 @@ interface WordsLook {
   style?: StyleProp<TextStyle> | undefined;
   /** The width the texts have, known from the container, so the size does not wait on seeing a text wrap. */
   room?: number | undefined;
-  /** Measures each word in pieces split after a hyphen it already has, where a line may break without breaking a word (sc-69816). */
+  /** Measures each word in pieces split after a hyphen it already has, where the platform's line may break without breaking a word (sc-69816, sc-126524). */
   breakAfterHyphens?: boolean | undefined;
   /** The line height as a share of the size, where a text keeps one other than the kit's (sc-102956). */
   line?: number | undefined;
@@ -113,7 +114,7 @@ export function useWholeWords(
   look: WordsLook = {},
 ) {
   const { width: windowWidth } = useWindowDimensions();
-  const words = look.breakAfterHyphens ? piecesIn(texts) : wordsIn(texts);
+  const words = look.breakAfterHyphens ? piecesIn(texts, Platform.OS) : wordsIn(texts);
   const given = look.room != null && look.room > 0 ? look.room : undefined;
   const inWindow = windowAt(windowWidth, useWindowFrame().width);
   const roomKey = wordsRoomKey(start, inWindow, given);
