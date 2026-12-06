@@ -19,6 +19,7 @@ import {
   toldOf,
 } from './makeLive.ts';
 import { LIVE, W, liveCounted, sayLive } from '../demo/events/EventsWords.ts';
+import { W as MW } from '../demo/messages/MessagesWords.ts';
 import en from '../i18n/locales/en.json';
 
 const STARTS = '2026-11-14T16:00:00+01:00';
@@ -262,6 +263,25 @@ describe('Make live’s offer to send the invitations (sc-3971)', () => {
       liveAlertOf({ kind: 'stopped', why: 'forbidden', count: 11 }, event, t, true),
     ).toMatchObject({ reason: 'eventLive.forbidden', later: null, confirm: null });
   });
+
+  it.each([1, 11])(
+    'says the event is not available after a 404, to %i, with Close alone and no line about later (sc-125680)',
+    (count) => {
+      expect(
+        liveAlertOf({ kind: 'stopped', why: 'notAvailable', count }, event, t, true),
+      ).toMatchObject({
+        turn: 'stopped',
+        title: `eventLive.cannotTitle {"count":${count}}`,
+        line: 'eventLive.isLive {"name":"Ada at 40"}',
+        reason: 'eventMessages.failDeleted',
+        later: null,
+        failedLast: null,
+        keep: { label: 'eventLive.close' },
+        confirm: null,
+      });
+      expect(en.eventMessages.failDeleted).toBe(MW.sendRefusedDeleted);
+    },
+  );
 
   it('words the offer as the demo has it', () => {
     expect(en.eventLive.offerTitle_other.replace(', number', '')).toBe(

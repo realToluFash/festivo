@@ -7282,4 +7282,44 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByText('Live')).toBeDefined();
   });
+
+  it.each([
+    { people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+    { people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+  ])(
+    'says the event is not available after a 404 on $send, with Close alone and no retry (sc-125680)',
+    async ({ people, send, title }) => {
+      signedIn();
+      const { lines } = await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [problem(404, 'not_found')],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+
+      fireEvent.click(within(offer).getByRole('button', { name: send }));
+
+      const gone = await screen.findByRole('alertdialog', { name: title });
+      expect(within(gone).getByRole('alert').textContent).toBe(
+        'Nothing was sent. This event is not available.',
+      );
+      expect(within(gone).getByText('Adaeze and Tunde is live.')).toBeDefined();
+      expect(
+        within(gone)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+      expect(within(gone).queryByText('Not sent. Try again in a moment.')).toBeNull();
+      expect(within(gone).queryByRole('button', { name: send })).toBeNull();
+      expect(lines.filter((line) => line === SEND)).toHaveLength(1);
+
+      fireEvent.click(within(gone).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByText('Live')).toBeDefined();
+    },
+  );
 });
