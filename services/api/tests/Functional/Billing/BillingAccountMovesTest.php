@@ -110,7 +110,7 @@ final class BillingAccountMovesTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         self::assertSame([['Maison Lumière', 'USD', 24900]], $this->provider->moved);
         self::assertStringContainsString('From ', $this->mailBodies()[0]);
-        self::assertStringContainsString('USD 249', $this->mailBodies()[0]);
+        self::assertStringContainsString("USD\u{a0}249.00 a month", $this->mailBodies()[0]);
     }
 
     #[Test]

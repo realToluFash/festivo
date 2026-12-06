@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
-use App\Domain\Billing\Account\BillingAccountMoves;
 use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Model\ChangedBy;
@@ -12,6 +11,7 @@ use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
+use App\Repository\BillingAccountMoveRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
 use DateTimeImmutable;
@@ -60,7 +60,7 @@ final readonly class PaddleEvents
         private Closure $paddleApi,
         private ClockInterface $clock,
         private PackPayments $packPayments,
-        private BillingAccountMoves $billingAccountMoves,
+        private BillingAccountMoveRepository $billingAccountMoveRepository,
     ) {
     }
 
@@ -165,7 +165,7 @@ final readonly class PaddleEvents
         $subscriptionRef = Type\shape(['subscription_id' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['subscription_id'] ?? null;
         $subscription = $this->subscriptionOf($subscriptionRef, $data);
 
-        if (null === $subscription || !$this->paddleInvoices->record($this->billingAccountMoves->payerOf($subscription), $data, $subscription->getOrganisation())) {
+        if (null === $subscription || !$this->paddleInvoices->record($this->payerOf($subscription), $data, $subscription->getOrganisation())) {
             return false;
         }
 
@@ -235,7 +235,16 @@ final readonly class PaddleEvents
     {
         $subscription = $this->subscriptionOf($subscriptionRef, $data);
 
-        return null === $subscription ? null : $this->billingAccountMoves->payerOf($subscription);
+        return null === $subscription ? null : $this->payerOf($subscription);
+    }
+
+    /** A join due by now is the joining account's, though the renewal is not carried out yet (sc-3944). */
+    private function payerOf(Subscription $subscription): BillingAccount
+    {
+        $move = $this->billingAccountMoveRepository->findOf($subscription);
+        $due = $move?->getDueAt();
+
+        return null !== $move && $move->isJoin() && null !== $due && $due <= $this->clock->now() ? $move->getBillingAccount() : $subscription->getBillingAccount();
     }
 
     private function subscriptionOf(?string $subscriptionRef, mixed $data): ?Subscription

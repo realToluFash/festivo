@@ -203,13 +203,13 @@
     "request_not_closed": "Quelqu’un a déjà clôturé cette demande.",
     "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat.",
     "staff_shift_started": "Ce service a déjà commencé.",
-    "billing_manage_required": "You need to manage billing in both organisations to do this.",
-    "already_on_account": "This organisation is already on or joining a billing account.",
-    "on_contract": "An organisation paid by invoice under a contract can’t share a billing account.",
-    "no_payment_method": "Add a payment method to pay for other organisations here.",
-    "open_payment": "Settle this account’s open payment to add an organisation.",
-    "nothing_waiting": "This organisation isn’t joining this account.",
-    "only_organisation": "This is the only organisation on this account, so it has no other to pay separately from.",
-    "already_staying": "This organisation is already staying on this account.",
-    "paid_separately": "This organisation already pays separately."
+    "billing_manage_required": "Vous devez gérer la facturation des deux organisations pour faire cela.",
+    "already_on_account": "Cette organisation est déjà sur un compte de facturation ou en train d’en rejoindre un.",
+    "on_contract": "Une organisation payée sur facture dans le cadre d’un contrat ne peut pas partager un compte de facturation.",
+    "no_payment_method": "Ajoutez un moyen de paiement pour payer ici pour d’autres organisations.",
+    "open_payment": "Réglez le paiement en attente de ce compte pour ajouter une organisation.",
+    "nothing_waiting": "Cette organisation ne rejoint pas ce compte.",
+    "only_organisation": "C’est la seule organisation sur ce compte : elle n’a aucune autre organisation dont se séparer.",
+    "already_staying": "Cette organisation reste déjà sur ce compte.",
+    "paid_separately": "Cette organisation paie déjà séparément."
 }

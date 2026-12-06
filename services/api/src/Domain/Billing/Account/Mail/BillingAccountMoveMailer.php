@@ -10,10 +10,13 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\AccountMail;
 use App\Enum\MembershipStatus;
+use App\Locale\Money;
+use App\Locale\SupportedLocales;
 use App\Repository\MembershipRepository;
 use DateTimeImmutable;
-use NumberFormatter;
+use MessageFormatter;
 use Psl\Str;
+use Psl\Type;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /** `billing_account`: each owner of the organisation moving and of every organisation on the account, once, in their own language (sc-3944). */
@@ -63,7 +66,7 @@ final readonly class BillingAccountMoveMailer
         if (null !== $price) {
             $lines[] = $this->userMailer->line($price['yearly'] ? 'billingAccount.newPriceYearly' : 'billingAccount.newPrice', $locale, [
                 // An ISO code, since a symbol alone can't tell one dollar from another.
-                'price' => $price['currency'] . ' ' . (string) new NumberFormatter($locale, NumberFormatter::DECIMAL)->format($price['amount'] / 100),
+                'price' => (string) MessageFormatter::formatMessage(SupportedLocales::narrow($locale), '{0,number,::currency/' . $price['currency'] . ' unit-width-iso-code}', [Type\float()->coerce(Money::written($price['amount'], $price['currency']))]),
                 'currency' => $price['currency'],
                 'day' => $day,
             ]);

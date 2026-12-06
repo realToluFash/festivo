@@ -290,6 +290,18 @@ enum AuditType: string
 
     /** Actions that create, remove, restore or delete for good: the sentence and On already say it, so the entry has no Changes (sc-611, #74875). AuditTypeTest holds every other action to the opposite. */
     public const array CREATES_OR_REMOVES = [
+        'organisation.billing_join_chosen',
+        'organisation.billing_account_join_chosen',
+        'organisation.billing_join_cancelled',
+        'organisation.billing_account_join_cancelled',
+        'organisation.billing_joined',
+        'organisation.billing_account_joined',
+        'organisation.billing_leave_chosen',
+        'organisation.billing_account_leave_chosen',
+        'organisation.billing_leave_withdrawn',
+        'organisation.billing_account_leave_withdrawn',
+        'organisation.billing_left',
+        'organisation.billing_account_left',
         'event.created',
         'event.deleted',
         'event.restored',

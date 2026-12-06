@@ -101,16 +101,6 @@ final readonly class BillingAccountMoves
         return $this->moveRepository->findOf($subscription);
     }
 
-    public function payerOf(Subscription $subscription): BillingAccount
-    {
-        $move = $this->moveRepository->findOf($subscription);
-        $due = $move?->getDueAt();
-
-        return null !== $move && $move->isJoin() && null !== $due && $due <= $this->clock->now()
-            ? $move->getBillingAccount()
-            : $subscription->getBillingAccount();
-    }
-
     public function addPlace(Subscription $here): string
     {
         $account = $here->getBillingAccount();
@@ -209,7 +199,7 @@ final readonly class BillingAccountMoves
         $refusal = $this->refusalOf($joining, $account);
 
         if (null !== $refusal) {
-            throw new ApiException($refusal, 'billing.account.' . $refusal->value);
+            throw new ApiException($refusal, ErrorCode::OnContract === $refusal ? 'billing.account.on_contract' : 'billing.account.already_on_account');
         }
 
         $now = $this->clock->now();
