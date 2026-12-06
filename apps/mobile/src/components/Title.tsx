@@ -80,7 +80,7 @@ export function MeasuredWords({
   );
 }
 
-/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. */
+/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. Take useDrawnWidths instead for words drawn in a look of their own (a style, a medium weight) or scaled by the OS from `size`. */
 export function useMeasuredAt(
   start: number,
   words: readonly string[],
@@ -107,7 +107,7 @@ export function useMeasuredAt(
   };
 }
 
-/** Each piece of `texts` measured hidden as drawn at `start`, split after a hyphen where the platform breaks there, and a text's widest piece there (sc-131078). */
+/** Each piece of `texts` measured hidden as drawn at `start` in `look`, scaled by the OS from `size` when the look allows it, split after a hyphen where the platform breaks there, and a text's widest piece there (sc-131078). Take useMeasuredAt for plain words at exactly `start`, unscaled. */
 export function useDrawnWidths(
   texts: readonly string[],
   size: number,
