@@ -13,6 +13,7 @@ import {
   BLANK,
   answerFor,
   cantBeTold,
+  checkLine,
   countedFor,
   deliveryLines,
   firstOver,
@@ -132,6 +133,29 @@ describe('the limits (sc-32077)', () => {
     expect(firstOver({ ...at, subject: 'a'.repeat(151), message: 'a'.repeat(10_001) })).toBe(
       'subject',
     );
+  });
+});
+
+describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.headEmail': 'Email',
+      'eventMessages.sms': 'SMS',
+      'eventMessages.whatsApp': 'WhatsApp',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('folds To, its chip and what is ticked into one line, as the demo has it', () => {
+    expect(checkLine(words, 'Coming · 96', ['email', 'sms'], 'en')).toBe(
+      'To Coming · 96 · Email and SMS',
+    );
+    expect(checkLine(words, 'All guests · 96', ['email', 'sms', 'whatsapp'], 'en')).toBe(
+      'To All guests · 96 · Email, SMS and WhatsApp',
+    );
+  });
+
+  it('names only who it goes to when nothing is ticked', () => {
+    expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
   });
 });
 
