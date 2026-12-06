@@ -1096,7 +1096,7 @@ describe('A press whose answer is lost creates its guests once (sc-127254)', () 
     expect(second).toBe(first);
   });
 
-  it('keeps the key through a 504 and a 409, and the next import after a 201 has a new one', async () => {
+  it('keeps one key through a 504 and a 409 to the 201 that ends on created', async () => {
     const sent = onImport({
       'POST /api/events/ev_1/guests/import': inTurn(
         () => json({}, 504),
@@ -1115,6 +1115,55 @@ describe('A press whose answer is lost creates its guests once (sc-127254)', () 
     await screen.findByRole('heading', { name: '2 guests created' });
 
     expect(new Set(keysSent(sent)).size).toBe(1);
+  });
+
+  it('sends a new key on the press after a 403, with nothing changed', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(
+        () =>
+          problem('plan_limit_reached', 403, {
+            limit: 'guests_per_event',
+            plan: 'free',
+            used: 99,
+            allowed: 100,
+            adding: 2,
+            organisationId: 'org_1',
+          }),
+        () => json({ created: ['g_ada', 'g_tomas'], updated: 1 }, 201),
+      ),
+    });
+    await toCreateTwo();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    const dialog = await screen.findByRole('dialog');
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the import' }));
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '2 guests created' });
+
+    const [first, second] = keysSent(sent);
+    expect(first).toMatch(/^\S+$/u);
+    expect(second).not.toBe(first);
+  });
+
+  it('sends a new key on the press after a 422 that reopens no row, with nothing changed', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(
+        () => problem('idempotency_key_reused', 422),
+        () => json({ created: ['g_ada', 'g_tomas'], updated: 1 }, 201),
+      ),
+    });
+    await toCreateTwo();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(LOST);
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '2 guests created' });
+
+    const [first, second] = keysSent(sent);
+    expect(first).toMatch(/^\S+$/u);
+    expect(second).not.toBe(first);
   });
 
   it('sends a new key after a row is refused and reopened', async () => {
