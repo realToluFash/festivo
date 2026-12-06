@@ -13,6 +13,11 @@ use Psl\Vec;
 /** A feature as printed, in points: its centre, its unturned size, the floor it covers turned, and its name's lines. */
 final readonly class FeatureMark
 {
+    /** Half the feature's 1.2 pt edge line, so a name on its feature sits inside the line and never covers it. */
+    public const float INSET = 0.6;
+
+    private const float ROUNDING = 1e-9;
+
     /** @param list<string> $lines */
     public function __construct(
         public RoomFeatureKind $kind,
@@ -42,11 +47,11 @@ final readonly class FeatureMark
         return new Point($x * Math\cos($angle) - $y * Math\sin($angle), $x * Math\sin($angle) + $y * Math\cos($angle));
     }
 
-    /** Whether the box sits wholly on the feature, a point in from its edge, whatever its turn. */
+    /** Whether the box sits wholly on the feature, at least INSET in from its outline, whatever its turn. */
     public function holds(Box $box): bool
     {
         foreach ([[$box->x0, $box->y0], [$box->x1, $box->y0], [$box->x1, $box->y1], [$box->x0, $box->y1]] as [$px, $py]) {
-            if (!$this->inside(new Point($px, $py), 1.0)) {
+            if (!$this->inside(new Point($px, $py), self::INSET)) {
                 return false;
             }
         }
@@ -99,7 +104,7 @@ final readonly class FeatureMark
         $local = self::turn($point->x - $this->x, $point->y - $this->y, -$this->rotation);
 
         return FeatureShape::Oval === $this->shape
-            ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1
-            : Math\abs($local->x) <= $ex && Math\abs($local->y) <= $ey;
+            ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1 + self::ROUNDING
+            : Math\abs($local->x) <= $ex + self::ROUNDING && Math\abs($local->y) <= $ey + self::ROUNDING;
     }
 }

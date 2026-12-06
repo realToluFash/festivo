@@ -37,6 +37,43 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function aChipWith06PtToSpareOnEverySideSitsOnItsFeatureInsideItsEdgeLine(): void
+    {
+        [$chip] = $this->place([$this->deep(172)]);
+
+        self::assertSame('on', $chip->where);
+        self::assertEqualsWithDelta(0.6, $chip->box()->y0 - 91.4, 1e-9, '0.6 pt in from the top of the outline, half the 1.2 pt line');
+    }
+
+    #[Test]
+    public function theSameChipWith05PtToSpareIsNotOnItsFeature(): void
+    {
+        [$chip] = $this->place([$this->deep(170)]);
+
+        self::assertNotSame('on', $chip->where);
+    }
+
+    #[Test]
+    public function aTurnedFeatureHoldsItsChipWith06PtToSpare(): void
+    {
+        [$chip] = $this->place([FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 3000, 1000, 172, 2000, 90, 0.1)]);
+
+        self::assertSame('on', $chip->where);
+    }
+
+    #[Test]
+    public function the80CmBarOfThe120TableSample176PtDeepHoldsBar(): void
+    {
+        $bar = FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 2050, 1200, 500, 80, 0, 0.22);
+
+        [$chip] = $this->place([$bar]);
+
+        self::assertEqualsWithDelta(17.6, $bar->l, 1e-9);
+        self::assertSame('on', $chip->where);
+        self::assertTrue($bar->holds($chip->box()));
+    }
+
+    #[Test]
     public function aTablesNameOverTheMiddleSlidesTheChipAlongTheFeature(): void
     {
         $label = new Box(280.0, 90.0, 320.0, 110.0);
@@ -617,6 +654,12 @@ final class FeatureChipsTest extends TestCase
                 self::assertFalse($line->cuts($label), 'the line runs through a table\'s name');
             }
         }
+    }
+
+    /** A 200 pt bar $depth tenths of a point deep, its name one line 16 pt tall. */
+    private function deep(int $depth): FeatureMark
+    {
+        return FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 3000, 1000, 2000, $depth, 0, 0.1);
     }
 
     private function bar(int $y): FeatureMark
