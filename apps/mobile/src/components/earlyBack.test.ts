@@ -1,0 +1,310 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it, vi } from 'vitest';
+
+const listeners = vi.hoisted(() => new Set<(event: { timeStamp: number }) => boolean>());
+vi.mock('react-native', () => ({
+  BackHandler: {
+    addEventListener: (_: string, listener: (event: { timeStamp: number }) => boolean) => {
+      listeners.add(listener);
+      return { remove: () => listeners.delete(listener) };
+    },
+  },
+  // As React Native's own BackHandler hears it: the newest listener first, until one takes it.
+  DeviceEventEmitter: {
+    emit: (_: string, event: { timeStamp: number }) =>
+      [...listeners].reverse().some((back) => back(event)),
+  },
+}));
+
+// Just enough of React for one hook: state and refs keep their slot, and an effect runs after a render that changed its deps.
+const hook = vi.hoisted(() => ({
+  slots: [] as unknown[],
+  at: 0,
+  due: [] as (() => void)[],
+}));
+vi.mock('react', () => {
+  const slot = <T>(first: () => T): T => (hook.slots[hook.at++] ??= first()) as T;
+  return {
+    useRef: (value: unknown) => slot(() => ({ current: value })),
+    useState: (value: number) => {
+      const state = slot(() => ({ value }));
+      return [state.value, (next: (was: number) => number) => (state.value = next(state.value))];
+    },
+    useEffect: (effect: () => unknown, deps?: unknown[]) => {
+      const last = slot(() => ({ deps: undefined as unknown[] | undefined, ran: false }));
+      if (last.ran && deps != null && deps.every((dep, i) => Object.is(dep, last.deps?.[i])))
+        return;
+      Object.assign(last, { deps, ran: true });
+      hook.due.push(effect);
+    },
+  };
+});
+
+const {
+  NEXT_BACK_MS,
+  backBeneath,
+  holdBack,
+  pickerTookBack,
+  useEarlyBack: hooked,
+} = await import('./earlyBack.ts');
+vi.useFakeTimers();
+// On Android `performance.now()` and a Back's stamp read one clock.
+vi.spyOn(performance, 'now').mockImplementation(() => Date.now());
+
+// Android's stamp for a Back handed over as it is pressed; a late one passes an earlier stamp.
+const press = (at = Date.now()) => [...listeners].map((back) => back({ timeStamp: at }));
+const windowTookBack = (at = Date.now()) => pickerTookBack(at);
+
+describe('an early Back goes to the opening picker, not what is beneath (sc-44486)', () => {
+  it('takes Back from a window under it and from the screen, and drops a second delivery', () => {
+    expect(windowTookBack()).toBe(false);
+
+    const close = vi.fn();
+    const { release } = holdBack(close);
+
+    expect(windowTookBack()).toBe(true);
+    expect(press()).toEqual([true]);
+    expect(close).toHaveBeenCalledTimes(2);
+
+    release();
+
+    // The same Back's second delivery: taken, with nothing left to close.
+    expect(windowTookBack()).toBe(true);
+    expect(press()).toEqual([true]);
+    expect(close).toHaveBeenCalledTimes(2);
+
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+
+    expect(windowTookBack()).toBe(false);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('passes on a Back pressed in time to act, however late the early one was handed over', () => {
+    const pressedAt = Date.now();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    const { release } = holdBack(vi.fn());
+    press(pressedAt);
+    release();
+
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(listeners.size).toBe(0);
+    vi.runAllTimers();
+  });
+
+  it('passes on a Back pressed in time to act, handed over before the release', () => {
+    const close = vi.fn();
+    const { release } = holdBack(close);
+    const pressedAt = Date.now();
+    press(pressedAt);
+
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+    release();
+    vi.runAllTimers();
+    expect(windowTookBack()).toBe(false);
+  });
+
+  it('passes a second Back handed over before the release of the picker the first one closed (qa2 #126354)', () => {
+    const close = vi.fn();
+    const { opened, release } = holdBack(close);
+    opened();
+    const pressedAt = Date.now();
+
+    expect(press(pressedAt)).toEqual([true]);
+    expect(press(pressedAt + NEXT_BACK_MS - 1)).toEqual([true]);
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(close).toHaveBeenCalledTimes(2);
+    expect(listeners.size).toBe(0);
+    release();
+    expect(windowTookBack()).toBe(false);
+  });
+
+  it('drops a second delivery, however late it is handed over', () => {
+    const { release } = holdBack(vi.fn());
+    const pressedAt = Date.now();
+    press(pressedAt);
+    release();
+    vi.advanceTimersByTime(NEXT_BACK_MS - 1);
+
+    expect(windowTookBack(pressedAt + 300)).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('drops nothing after a close with no Back, however soon', () => {
+    holdBack(vi.fn()).release();
+
+    expect(windowTookBack()).toBe(false);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('drops nothing after a Back on a picker that had finished opening', () => {
+    const hold = holdBack(vi.fn());
+    hold.opened();
+    press();
+    hold.release();
+
+    expect(windowTookBack()).toBe(false);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('still drops when the picker finishes opening after an early Back', () => {
+    const hold = holdBack(vi.fn());
+    press();
+    hold.opened();
+    hold.release();
+
+    expect(windowTookBack()).toBe(true);
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('passes on the next Back when the early one is handed over after the opening', () => {
+    const close = vi.fn();
+    const hold = holdBack(close);
+    const pressedAt = Date.now();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    hold.opened();
+
+    expect(press(pressedAt)).toEqual([true]);
+    expect(press(pressedAt + NEXT_BACK_MS)).toEqual([false]);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+    hold.release();
+    vi.runAllTimers();
+  });
+
+  it('keeps a newer hold when an older one is released', () => {
+    const old = holdBack(vi.fn());
+    windowTookBack();
+    const newer = holdBack(vi.fn());
+    old.release();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+
+    expect(windowTookBack()).toBe(true);
+    newer.release();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    expect(windowTookBack()).toBe(false);
+  });
+});
+
+describe('the hold a picker takes at its tap (sc-44486)', () => {
+  let open = false;
+  let opened = false;
+  const render = () => {
+    hook.at = 0;
+    const takeBack = hooked(open, opened, () => (open = false));
+    hook.due.splice(0).forEach((effect) => effect());
+    return takeBack;
+  };
+  it('is released after a Back that shuts the picker before its opening renders', () => {
+    render()();
+    open = true;
+    expect(press()).toEqual([true]);
+    render();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+
+    expect(listeners.size).toBe(0);
+    expect(windowTookBack()).toBe(false);
+  });
+
+  it('ends at once on a Back after the picker says it has opened', () => {
+    render()();
+    open = true;
+    render();
+    opened = true;
+    render();
+    press();
+    opened = false;
+    render();
+
+    expect(listeners.size).toBe(0);
+  });
+
+  const source = (file: string) => readFileSync(join(import.meta.dirname, file), 'utf8');
+
+  it('is taken by every sheet picker on New event', () => {
+    const screen = source('NewEvent.tsx');
+
+    expect(screen).toMatch(
+      /const openList = \(which: ListOpen, opener: [^)]*\) => \{\s*listFocusBack\.opening\(opener\);\s*takeBack\(\);\s*setList\(which\);/,
+    );
+    expect(screen.match(/openList\('(type|zone|currency)', /g)).toHaveLength(3);
+    expect(screen).not.toMatch(/setList\('/);
+  });
+
+  it('is told when a sheet on New event is drawn', () => {
+    expect(source('NewEvent.tsx')).toContain('useEarlyBack(list != null, listDrawn, closeList)');
+    expect(source('NewEvent.tsx')).toContain('onDrawn={() => setListDrawn(true)}');
+    expect(source('FormLayers.tsx')).toContain('onLayout={onDrawn}');
+  });
+
+  it('is told when the list menu has risen into place', () => {
+    expect(source('ListPicker.tsx')).toMatch(
+      /motion\.start\(\(\{ finished \}\) => \{\s*if \(finished && shown\) setInPlace\(true\);/,
+    );
+  });
+
+  it('passes a Back its window is given once the menu has closed to the screen (sc-104924)', () => {
+    expect(source('ListPicker.tsx')).toMatch(
+      /if \(pickerTookBack\(timeStamp\)\) return;\s*if \(open\) close\(\);\s*else if \(Platform\.OS === 'android'\) backBeneath\(timeStamp\);/,
+    );
+  });
+
+  it('has its window pass every Back to the screen natively, as JS may have let go of it before reading it (qa2 #126354)', () => {
+    expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath leaving={!open} />');
+    expect(
+      source(
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+      ),
+    ).toContain('if (!passes() || event.keyCode != KeyEvent.KEYCODE_BACK) {');
+  });
+
+  it('has its leaving window give up focus, so no Back is handed to it as it is torn down (qa2 #126023)', () => {
+    const module = source(
+      '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+    );
+    expect(module).toContain(
+      'if (leaving) window.addFlags(passThrough) else window.clearFlags(passThrough)',
+    );
+    expect(module).toMatch(/passing\.isEnabled = passes\(\)\s*passThrough\(\)/);
+  });
+
+  it('gets the Back a window under the picker is given', () => {
+    expect(source('SummaryOverlays.tsx')).toMatch(
+      /onRequestClose=\{\(\{ timeStamp \}\) => \{\s*if \(!pickerTookBack\(timeStamp\)\) onClose\(\);/,
+    );
+  });
+});
+
+describe('a Back given past a closed picker (sc-104924)', () => {
+  it('reaches the screen beneath as one Back does', () => {
+    const screen = vi.fn(() => true);
+    listeners.add(screen);
+
+    backBeneath(Date.now());
+
+    expect(screen).toHaveBeenCalledOnce();
+    expect(screen).toHaveBeenCalledWith({ timeStamp: Date.now() });
+    listeners.delete(screen);
+  });
+
+  it('is still dropped as a second delivery of an early Back', () => {
+    const { release } = holdBack(vi.fn());
+    const early = Date.now();
+    press(early);
+    release();
+    const screen = vi.fn(() => true);
+    listeners.add(screen);
+
+    vi.advanceTimersByTime(100);
+    if (!windowTookBack(early)) backBeneath(early);
+
+    expect(screen).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(NEXT_BACK_MS);
+    listeners.delete(screen);
+  });
+});

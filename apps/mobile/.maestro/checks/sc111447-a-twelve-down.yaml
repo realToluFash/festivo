@@ -1,0 +1,21 @@
+# sc-111447 (Android): Turn on two-factor, 12 typed, keys down, Turn on: keys open on the field, label, field and The code is 6 digits. above them.
+appId: host.exp.Exponent
+---
+- runFlow: sc111447/open-setup.yaml
+- tapOn:
+    id: 'security.setup.code'
+- inputText: '12'
+- pressKey: back
+- waitForAnimationToEnd
+- assertNotVisible: '(?i)(shift|delete)'
+- takeScreenshot: keys-down
+- tapOn:
+    id: 'security.setup.turnOn'
+- extendedWaitUntil:
+    visible: '{{t:twoFactor.codeLength}}'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: twelve-down
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- assertVisible: '(?i)(shift|delete)'
+- takeScreenshot: twelve-down-later
