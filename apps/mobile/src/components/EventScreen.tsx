@@ -465,6 +465,7 @@ export function EventScreen({
             manages={event.permissions.includes('staff.manage')}
             finished={(phase ?? event.phase) === 'finished'}
             entries={<HoursEntry event={event} />}
+            tell={(words) => setToast(words == null ? null : { eventId, area, words })}
           />
         </View>
       ) : (
