@@ -4244,8 +4244,8 @@
         "plate": {
           "whose": "De quién cambia el plato",
           "newDish": "Plato nuevo",
-          "chooseSeat": "Elige el asiento cuyo plato cambia",
-          "chooseDish": "Elige el plato nuevo",
+          "chooseSeat": "Elija el asiento cuyo plato cambia",
+          "chooseDish": "Elija el plato nuevo",
           "noSeat": "Ningún plato de esta mesa puede cambiar ya: todos los tiempos están marchados y ningún pedido está en Por servir.",
           "seatWhy": "Asiento {{seat}} · nada puede cambiar: {{courses}}.",
           "courseIs": "{{course}} está en {{stage}}",
