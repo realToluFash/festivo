@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { ONE_PANE } from './Messages.tsx';
+import { ONE_PANE } from '../phoneWidth.ts';
 import { focusTarget } from './messagesFocus.ts';
 import { resetInbox } from './messages.ts';
 

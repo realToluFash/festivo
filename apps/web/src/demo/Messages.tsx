@@ -19,7 +19,7 @@ import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
-import { PHONE_WIDTH, WIDE_WIDTH, useMatches } from '../phoneWidth.ts';
+import { ONE_PANE, useMatches } from '../phoneWidth.ts';
 import { focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
@@ -88,9 +88,6 @@ const ARRIVES_MS = 1200;
 const WASH_MS = 2000;
 const SENDING_MS = 3000;
 const TOLD_MS = 900;
-
-/** 641 to 1023 px (sc-131250): the event's sidebar and one Messages pane, the list or what is open in its place. */
-export const ONE_PANE = `(not ${PHONE_WIDTH}) and (not ${WIDE_WIDTH})`;
 
 /** Where each ?state= puts the focus when it opens. */
 function firstFocus(state: MessagesState | null): string | null {
