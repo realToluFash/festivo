@@ -75,10 +75,10 @@ interface Offering {
   failed: boolean;
 }
 
-/** The offer's place taken by why nothing can be sent: nobody a channel reaches, or a role that no longer sends. */
+/** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
 interface Stopped {
   kind: 'stopped';
-  why: 'nobody' | 'forbidden';
+  why: 'nobody' | 'forbidden' | 'notAvailable';
   count: number;
 }
 
@@ -389,7 +389,11 @@ function InvitationOffer({
         onGo={onClose}
       >
         <AskAlert>
-          {asking.why === 'forbidden' ? t('eventLive.forbidden') : t('eventLive.nobody', { count })}
+          {asking.why === 'forbidden'
+            ? t('eventLive.forbidden')
+            : asking.why === 'notAvailable'
+              ? t('eventMessages.failDeleted')
+              : t('eventLive.nobody', { count })}
         </AskAlert>
       </Ask>
     );

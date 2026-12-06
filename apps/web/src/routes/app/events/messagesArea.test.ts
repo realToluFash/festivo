@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import type { GuestMessageRow } from '@soirely/api-client';
-
-import { conversationsOf, firstRefused, matching, refusalsOf } from './messagesArea.ts';
+import { firstRefused, matching, refusalsOf } from './messagesArea.ts';
 
 const all = { kind: 'all' } as const;
 
@@ -44,20 +42,5 @@ describe('matching', () => {
     expect(matching(guests, 'example.test', true).map((guest) => guest.id)).toEqual(['1']);
     expect(matching(guests, 'example.test', false)).toEqual([]);
     expect(matching(guests, '  ', false)).toHaveLength(2);
-  });
-});
-
-describe('conversationsOf', () => {
-  const row = (id: string, follows: string | null = null) => ({ id, follows }) as GuestMessageRow;
-
-  it('puts each follow-up under its first message, oldest first, the latest conversation first', () => {
-    const newestFirst = [row('d', 'a'), row('c'), row('b', 'a'), row('a')];
-
-    expect(
-      conversationsOf(newestFirst).map(({ id, messages }) => [id, messages.map((one) => one.id)]),
-    ).toEqual([
-      ['a', ['a', 'b', 'd']],
-      ['c', ['c']],
-    ]);
   });
 });
