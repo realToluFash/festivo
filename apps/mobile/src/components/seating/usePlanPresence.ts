@@ -174,7 +174,11 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
       },
     );
 
-    const beating = setInterval(sayHere, BEAT_MS);
+    /** A choice whose send failed goes again at the next beat, not only at the next choice or arrival. */
+    const beating = setInterval(() => {
+      sayHere();
+      if (told.current === 'unsent') tell(mine.current, true);
+    }, BEAT_MS);
     /** A tablet held back past a beat heard nobody meanwhile: it says it is here and gives everyone the quiet time afresh, rather than letting them go. */
     const watching = setInterval(() => {
       const now = Date.now();

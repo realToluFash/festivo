@@ -444,17 +444,6 @@ function usePresence(event: OrganisationEvent) {
     return () => pending.forEach(clearTimeout);
   }, []);
 
-  useEffect(() => {
-    const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
-    let tickedAt = Date.now();
-    return steadyTicks(WATCH_MS, () => {
-      const now = Date.now();
-      const heldBack = now - tickedAt > BEAT_MS;
-      tickedAt = now;
-      setPresence((was) => (heldBack ? woke(was, now) : quieted(was, now, me, say)));
-    });
-  }, [me, t]);
-
   const tell = useCallback(
     (chosen: OwnChoice | null, again = false) => {
       mine.current = chosen;
@@ -467,6 +456,23 @@ function usePresence(event: OrganisationEvent) {
     },
     [editor, event.id],
   );
+
+  useEffect(() => {
+    const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
+    let tickedAt = Date.now();
+    let triedAt = tickedAt;
+    return steadyTicks(WATCH_MS, () => {
+      const now = Date.now();
+      const heldBack = now - tickedAt > BEAT_MS;
+      tickedAt = now;
+      setPresence((was) => (heldBack ? woke(was, now) : quieted(was, now, me, say)));
+      if (told.current === 'unsent' && now - triedAt >= BEAT_MS) {
+        triedAt = now;
+        tell(mine.current, true);
+      }
+    });
+  }, [me, t, tell]);
+
   const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
 
   const handlers: Omit<LiveHandlers, 'onSeating' | 'onGap' | 'onNumbers' | 'onNotes'> = {
