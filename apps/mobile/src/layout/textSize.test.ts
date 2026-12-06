@@ -9,6 +9,8 @@ import {
   dotKept,
   drawnLine,
   drawnSize,
+  drawsBelowScale,
+  fitAsDrawn,
   besideGlyph,
   besideGlyphInPill,
   fitWidest,
@@ -247,6 +249,37 @@ describe('fitWidest', () => {
 
   it('never steps below the default size', () => {
     expect(fitWidest(12, 25.7, 400, 118)).toBe(12);
+  });
+});
+
+describe('fitAsDrawn, Settings’ rows on a 320 dp Android phone at 200% (sc-131074)', () => {
+  // Android 14 draws a 17 sp title near 29 at 200%, though React Native is told it may draw 34.
+  it('steps a title down from its width at the start, so the size asked for is under the one Android draws', () => {
+    const size = fitAsDrawn(17, 34, 230, 270, 200);
+
+    expect(size).toBe(25);
+    expect(size).toBeLessThan(29);
+  });
+
+  it('keeps the start while the widest piece fits as Android draws it, as on main', () => {
+    expect(fitAsDrawn(17, 34, 190, 223, 200)).toBe(34);
+  });
+
+  it('is fitWidest where the text draws at its start, as on iOS', () => {
+    expect(fitAsDrawn(17, 34, 270, 270, 200)).toBe(fitWidest(17, 34, 270, 200));
+  });
+
+  it('never steps below the default size: a word too wide even there breaks at the line’s end', () => {
+    expect(fitAsDrawn(17, 34, 600, 700, 200)).toBe(17);
+  });
+});
+
+describe('drawsBelowScale (sc-131074)', () => {
+  it('holds on Android above 100% only', () => {
+    expect(drawsBelowScale('android', 2)).toBe(true);
+    expect(drawsBelowScale('android', 1.8)).toBe(true);
+    expect(drawsBelowScale('android', 1)).toBe(false);
+    expect(drawsBelowScale('ios', 2)).toBe(false);
   });
 });
 
