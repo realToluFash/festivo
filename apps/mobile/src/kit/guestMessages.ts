@@ -341,9 +341,14 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
-  if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
+  if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
+}
+
+/** A WhatsApp message that bounced reads Failed, with no time, code or number after it, as the web has it (sc-129828). */
+function whatsAppFailed(delivery: GuestMessageDelivery): boolean {
+  return delivery.channel === 'whatsapp' && delivery.state === 'bounced';
 }
 
 export const MARKS: Record<DeliveryState, MarkKey> = {
@@ -367,6 +372,7 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
+  if (whatsAppFailed(delivery)) return null;
   if (delivery.channel !== 'sms') {
     return delivery.state === 'not_sent'
       ? reasonWords(t, delivery.reason)
@@ -381,7 +387,7 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
 }
 
 function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
-  if (!('address' in delivery)) return null;
+  if (!('address' in delivery) || delivery.channel === 'whatsapp') return null;
   if (delivery.address != null) return delivery.address;
 
   return delivery.channel === 'sms' || delivery.reason === 'no_address'
@@ -397,7 +403,7 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null || noPhone(delivery) ? null : when(delivery.at),
+    delivery.at == null || noPhone(delivery) || whatsAppFailed(delivery) ? null : when(delivery.at),
     addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
 }
@@ -415,7 +421,7 @@ export interface ReachPerson {
   lines: ReachLine[];
 }
 
-/** Who it reached, a person to a row and a line to each way they were told; once a message went by text, each line names its channel, "SMS · Delivered" (sc-105367). */
+/** Who it reached, a person to a row and a line to each way they were told; a WhatsApp line, and each line once a message went by text, names its channel, "SMS · Delivered" (sc-105367, sc-129828). */
 export function reachPeople(
   t: TFunction,
   deliveries: readonly GuestMessageDelivery[],
@@ -427,13 +433,17 @@ export function reachPeople(
     guestId: told[0]?.guestId ?? '',
     name: told[0]?.name ?? '',
     lines: told.map((delivery) => {
-      const channel = t(`eventMessages.${delivery.channel}`);
+      const channel = t(CHANNEL_WORD[delivery.channel]);
       const state = stateWords(t, delivery);
 
       return {
         channel: delivery.channel,
         mark: markOf(delivery),
-        word: noPhone(delivery) ? channel : named ? `${channel} · ${state}` : state,
+        word: noPhone(delivery)
+          ? channel
+          : named || delivery.channel === 'whatsapp'
+            ? `${channel} · ${state}`
+            : state,
         details: deliveryLines(t, delivery, when),
       };
     }),

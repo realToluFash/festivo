@@ -488,6 +488,59 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
   });
 });
 
+describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
+  const whatsApp = {
+    guestId: 'g1',
+    name: 'Chidi Okonkwo',
+    channel: 'whatsapp' as const,
+    state: 'sent' as const,
+    reason: null,
+    code: null,
+    at: '18:20',
+    address: '+44 7700 900123',
+  };
+  const linesOf = (deliveries: GuestMessageDelivery[]) =>
+    reachPeople(t, deliveries, String).flatMap((person) =>
+      person.lines.map((line) => [line.mark, line.word, ...line.details]),
+    );
+
+  it.each([
+    ['sent', 'sent', 'eventMessages.stateSent'],
+    ['delivered', 'delivered', 'eventMessages.stateDelivered'],
+    ['read', 'delivered', 'eventMessages.stateRead'],
+  ] as const)(
+    'a WhatsApp message %s names its channel and keeps its time, with no number',
+    (state, mark, word) => {
+      expect(linesOf([{ ...whatsApp, state }])).toEqual([
+        [mark, `eventMessages.whatsApp · ${word}`, '18:20'],
+      ]);
+    },
+  );
+
+  it('a WhatsApp message that bounced reads Failed beside the bounced cross, with no time, code or number', () => {
+    expect(linesOf([{ ...whatsApp, state: 'bounced', code: '131026', at: '18:25' }])).toEqual([
+      ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+    ]);
+  });
+
+  it('an email that bounced beside it still reads Bounced, its reason and its time', () => {
+    const email = {
+      guestId: 'g1',
+      name: 'Chidi Okonkwo',
+      channel: 'email' as const,
+      state: 'bounced' as const,
+      reason: null,
+      code: '5.1.1',
+      at: '18:21',
+    };
+
+    expect(linesOf([email, { ...whatsApp, state: 'bounced', at: null }])).toEqual([
+      ['bounced', 'eventMessages.stateBounced', 'eventMessages.doesntExist (5.1.1)', '18:21'],
+      ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+    ]);
+  });
+});
+
 describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
   const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
   const at = (day: number, hour: number) =>
