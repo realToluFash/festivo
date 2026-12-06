@@ -389,6 +389,14 @@ export function stageLeftBy(
   return reverses.kind === 'sendBack' ? 'toServe' : plate.stage;
 }
 
+/** A step the server refused, or dropped behind one it refused, was never made, so it has nothing to undo. */
+export function undoStanding<U extends { tapKey: string }>(
+  undo: U | null,
+  unsaved: ReadonlySet<string>,
+): U | null {
+  return undo != null && unsaved.has(undo.tapKey) ? null : undo;
+}
+
 export interface FloorKeptTap {
   key: string;
   kind: string;
