@@ -375,7 +375,7 @@ final readonly class UsageMeter
         $account = $subscription->getBillingAccount();
 
         $record = $this->connection()->transactional(function () use ($organisation, $account, $idempotencyKey, $use, $version, $creditsPerUnit, $now, $period, $allowance): UsageRecord {
-            $this->lockAccount($account->getId());
+            $balance = $this->lockAccount($account->getId());
             $existing = $this->recordUnder($organisation->getId(), $use->kind, $idempotencyKey);
 
             if (null !== $existing) {
@@ -383,11 +383,17 @@ final readonly class UsageMeter
             }
 
             $included = Math\minva($use->quantity, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance));
-            $credits = ($use->quantity - $included) * $creditsPerUnit;
+            $price = ($use->quantity - $included) * $creditsPerUnit;
+            // Only what is free, never what is held for other messages (sc-127811): the rest of its price is not charged.
+            $credits = Math\maxva(0, Math\minva($price, $balance['credit_balance'] - $balance['credits_held']));
 
             $record = $this->written($organisation, $account, $use, $idempotencyKey, $now, $period->start, $included, $credits, $this->versionNamed($version->versionId), $creditsPerUnit, null);
             $this->addToTotals($organisation->getId(), $period->start, $use->kind, used: $use->quantity, includedUsed: $included, creditsTaken: $credits);
             $this->addToAccount($account->getId(), balance: -$credits);
+
+            if ($price > $credits) {
+                $this->logger->notice('An email went beyond what the balance had free.', ['recordId' => $record->getId()->toRfc4122(), 'creditsTaken' => $credits, 'price' => $price]);
+            }
 
             return $record;
         });

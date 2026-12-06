@@ -221,6 +221,35 @@ final class UsageMeterTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aPricedEmailAtABalanceWithNothingFreeIsRecordedInFullAndTakesNoCredits(): void
+    {
+        $this->priceEmailAt(3);
+        $this->spendIncludedEmail();
+        $this->credit(62);
+        $this->meter->reserve($this->organisation, self::sms());
+
+        $record = $this->meter->record($this->organisation, 'email-1', new MeteredUse(UsageKind::Email, 2));
+
+        self::assertSame([2, 0], [$record->getQuantity(), $record->getCreditsTaken()]);
+        self::assertSame([62, 62], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+        self::assertContains('An email went beyond what the balance had free.', $this->logged());
+    }
+
+    #[Test]
+    public function aPricedEmailWithPartOfItsPriceFreeTakesOnlyThatPart(): void
+    {
+        $this->priceEmailAt(3);
+        $this->spendIncludedEmail();
+        $this->credit(66);
+        $this->meter->reserve($this->organisation, self::sms());
+
+        $record = $this->meter->record($this->organisation, 'email-1', new MeteredUse(UsageKind::Email, 2));
+
+        self::assertSame(4, $record->getCreditsTaken());
+        self::assertSame([62, 62], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+    }
+
+    #[Test]
     public function aSettleRetriedTakesOneUnitAndReturnsTheFirstRecord(): void
     {
         $this->credit(200);
@@ -955,6 +984,19 @@ final class UsageMeterTest extends FunctionalTestCase
         $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2026-11-24', $terms, 'SMS included, for a test', 'Ada at Soirely'), null, 'SMS included, for a test', 'Ada at Soirely');
         self::service(Entitlements::class)->forget($this->organisation);
         self::em()->clear();
+    }
+
+    /** A rise applies only after its notice, so the clock moves past it. */
+    private function priceEmailAt(int $credits): void
+    {
+        $this->publishUnitCosts('2026-11-24', ['email'], $credits);
+        $this->clock->modify(CatalogueKeeper::RISE_NOTICE);
+        self::mockTime($this->clock->now());
+    }
+
+    private function spendIncludedEmail(): void
+    {
+        $this->meter->record($this->organisation, 'the-included-emails', new MeteredUse(UsageKind::Email, 2500));
     }
 
     /** @return list<string> */
