@@ -46,24 +46,67 @@ export interface Written {
   to: ToChoice;
   subject: string;
   message: string;
+  /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
+  channels: readonly GuestMessageChannel[];
 }
 
-export const BLANK: Written = { to: 'all', subject: '', message: '' };
+export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
+
+export const BLANK: Written = { to: 'all', subject: '', message: '', channels: ['email'] };
+
+export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' | 'conditions'> {
+  return to === 'all'
+    ? { audience: 'all' as const }
+    : { audience: 'conditions' as const, conditions: [{ type: to }] };
+}
 
 /** A follow-up names the message it follows and no audience of its own: the API sends it to whom that message went (sc-3942). */
 export function inputOf(
-  { to, subject, message }: Written,
+  { to, subject, message, channels }: Written,
   follows: string | null = null,
 ): GuestMessageInput {
   return {
-    ...(follows != null
-      ? { audience: 'all' as const, follows }
-      : to === 'all'
-        ? { audience: 'all' as const }
-        : { audience: 'conditions' as const, conditions: [{ type: to }] }),
+    ...(follows != null ? { audience: 'all' as const, follows } : audienceInput(to)),
     subject: subject.trim() === '' ? null : subject,
     message,
+    channels: [...channels],
   };
+}
+
+/** A chip ticked or unticked, the rest kept, always in the chips' order. */
+export function toggled(
+  channels: readonly GuestMessageChannel[],
+  channel: GuestMessageChannel,
+): GuestMessageChannel[] {
+  const on = channels.includes(channel);
+
+  return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
+}
+
+/** Whether the check's figures were worked out for what is ticked now; until they are, its Send waits (sc-126757). */
+export function countedFor(
+  counted: readonly GuestMessageChannel[],
+  ticked: readonly GuestMessageChannel[],
+): boolean {
+  return CHANNELS.every((one) => counted.includes(one) === ticked.includes(one));
+}
+
+/** Numbers each ask so only the last one's answer is kept: an answer to an earlier ask, or to one passed over since, is dropped. */
+export function latestAsks() {
+  let latest = 0;
+
+  return {
+    ask: () => ++latest,
+    passOver: () => {
+      latest += 1;
+    },
+    keeps: (asked: number) => asked === latest,
+  };
+}
+
+/** The answer held, while it is for what is asked now: none while nothing is asked or while it answers an earlier ask. */
+export function answerFor<T>(got: { key: string; answer: T } | null, key: string | null): T | null {
+  return key != null && got?.key === key ? got.answer : null;
 }
 
 /** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */

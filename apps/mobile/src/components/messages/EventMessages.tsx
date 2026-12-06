@@ -66,7 +66,9 @@ import {
   followChip,
   followFoot,
   headLine,
+  countedFor,
   inputOf,
+  latestAsks,
   messageTitle,
   missedBy,
   rowLine,
@@ -149,6 +151,7 @@ import {
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
+import { OverFrame } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
 import {
@@ -160,6 +163,7 @@ import {
   SendingLine,
   SentMessage,
 } from './Thread.tsx';
+import { useTextsReach } from './LetThemKnowBy.tsx';
 import { CountdownLine, EditingLine, FollowLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -196,9 +200,10 @@ type ListLoad =
 type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
-  | { kind: 'check'; check: GuestMessageCheck }
-  | { kind: 'sending'; people: number }
-  | { kind: 'lost'; people: number };
+  /** `channels` are those the figures were worked out for, which a tick in the check asks again. */
+  | { kind: 'check'; check: GuestMessageCheck; channels: readonly GuestMessageChannel[] }
+  | { kind: 'sending'; people: number; without: GuestMessageChannel[] }
+  | { kind: 'lost'; people: number; without: GuestMessageChannel[] };
 
 interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
@@ -321,6 +326,12 @@ export function EventMessages({
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
   const keysUp = useKeysUp();
+  const [asks] = useState(latestAsks);
+  const textsReach = useTextsReach(
+    event.id,
+    draft?.written.to ?? 'all',
+    draft == null || open?.kind !== 'new' ? [] : draft.written.channels,
+  );
 
   useEffect(() => {
     if (!reads) return undefined;
@@ -528,7 +539,7 @@ export function EventMessages({
   const backKey = open == null ? '' : `${open.kind}.${openId ?? sentDay ?? ''}`;
   const latestBack = useRef(back);
   const onReached = open?.kind === 'reached';
-  const ownBar = phone && (open?.kind === 'new' || open?.kind === 'message');
+  const ownBar = phone && open?.kind === 'new';
 
   useEffect(() => {
     latestBack.current = back;
@@ -668,19 +679,25 @@ export function EventMessages({
       return;
     }
     change((was) => ({ ...was, step: { kind: 'checking' }, refused: {}, line: null }));
+    const asked = asks.ask();
+
     answeredWithin(
       api.guestMessageCheck(event.id, inputOf(written, draft.follows?.id ?? null)),
       () => new NotReached(),
     ).then(
       (found) => {
+        if (!asks.keeps(asked)) return;
         if (found.people === 0) nobody(written.to);
         else
           // A check answered after the words changed is dropped.
           change((was) =>
-            was.step.kind === 'checking' ? { ...was, step: { kind: 'check', check: found } } : was,
+            was.step.kind === 'checking'
+              ? { ...was, step: { kind: 'check', check: found, channels: written.channels } }
+              : was,
           );
       },
       (error: unknown) => {
+        if (!asks.keeps(asked)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -695,15 +712,63 @@ export function EventMessages({
     );
   };
 
-  const send = (written: Written, people: number) => {
+  /** A tick in the check: the chips change at once, and the figures follow the last tick's answer. */
+  const recheck = (channels: GuestMessageChannel[]) => {
+    if (draft == null) return;
+    const written = { ...draft.written, channels };
+    const asked = asks.ask();
+
+    change((was) => ({ ...was, written: { ...was.written, channels } }));
+    answeredWithin(
+      api.guestMessageCheck(event.id, inputOf(written, draft.follows?.id ?? null)),
+      () => new NotReached(),
+    ).then(
+      (found) => {
+        if (!asks.keeps(asked)) return;
+        change((was) =>
+          was.step.kind === 'check'
+            ? { ...was, step: { kind: 'check', check: found, channels } }
+            : was,
+        );
+      },
+      (error: unknown) => {
+        if (!asks.keeps(asked)) return;
+        const problem = sendProblem(error);
+
+        if (problem.kind === 'nobody') nobody(written.to);
+        else if (problem.kind === 'lost')
+          change((was) => ({
+            ...was,
+            step: { kind: 'write' },
+            line: t('eventMessages.figuresFailed'),
+          }));
+        else refuse(problem);
+      },
+    );
+  };
+
+  /** Under To the ticks only change what is written; in the check they ask its figures again. */
+  const tick = (channels: GuestMessageChannel[]) => {
+    if (draft?.step.kind === 'check') recheck(channels);
+    else {
+      asks.passOver();
+      write({ channels });
+    }
+  };
+
+  const send = (written: Written, people: number, without: GuestMessageChannel[] = []) => {
     const follows = draft?.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
-    change((was) => ({ ...was, step: { kind: 'sending', people }, line: null }));
+    change((was) => ({ ...was, step: { kind: 'sending', people, without }, line: null }));
     answeredWithin(
       api.sendGuestMessage(
         event.id,
-        { ...inputOf(written, follows), goes: 'countdown' },
+        {
+          ...inputOf(written, follows),
+          ...(without.length > 0 ? { without } : {}),
+          goes: 'countdown',
+        },
         key.current.key,
       ),
       () => new NotReached(),
@@ -719,7 +784,8 @@ export function EventMessages({
       (error: unknown) => {
         const problem = sendProblem(error);
 
-        if (problem.kind === 'lost') change((was) => ({ ...was, step: { kind: 'lost', people } }));
+        if (problem.kind === 'lost')
+          change((was) => ({ ...was, step: { kind: 'lost', people, without } }));
         else if (problem.kind === 'nobody') nobody(written.to);
         else refuse(problem);
       },
@@ -1571,7 +1637,11 @@ export function EventMessages({
           editAgain();
           check();
         }}
-        onGo={(count) => send(draft.written, count)}
+        onGo={(count, without) => send(draft.written, count, without)}
+        onChannels={tick}
+        reach={textsReach}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        event={event}
         onLater={() => openLater('new', null)}
         laterRef={laterRef}
         onChangeIt={() => {
@@ -1657,6 +1727,7 @@ export function EventMessages({
             {draft.step.kind === 'check' && (
               <CheckCard
                 check={draft.step.check}
+                channels={draft.step.channels}
                 headRef={checkRef}
                 onGo={() =>
                   draft.step.kind === 'check' && send(draft.written, draft.step.check.people)
@@ -1753,6 +1824,9 @@ export function EventMessages({
         picking={false}
         chipRef={chipRef}
         onPicking={() => undefined}
+        channels={BLANK.channels}
+        onChannels={() => undefined}
+        reach={null}
         locked={followTo}
       />
     ) : null;
@@ -2082,22 +2156,37 @@ export function EventMessages({
     />
   );
 
-  // An opened message is pushed over the list, which stays where it was left under it (sc-125896).
-  const conversationOpen =
+  // An opened message is pushed over the list, which stays where it was left under it (sc-125896): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
+  const pushedOpen =
     phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');
+  const overFrame = pushedOpen && open?.kind === 'message';
+  const toast =
+    told != null ? (
+      <View
+        style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+        pointerEvents="box-none"
+      >
+        <Toast key={told} words={told} onClose={() => setTold(null)} />
+      </View>
+    ) : null;
+  const pushed = pushedOpen ? (
+    <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+      {page}
+    </Pushed>
+  ) : null;
 
   if (phone)
     return (
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
         {insertMenu}
         {whenItGoes}
-        {page != null && !conversationOpen ? (
+        {page != null && !pushedOpen ? (
           page
         ) : (
           <View
             style={styles.fill}
-            accessibilityElementsHidden={conversationOpen}
-            importantForAccessibility={conversationOpen ? 'no-hide-descendants' : 'auto'}
+            accessibilityElementsHidden={pushedOpen}
+            importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}
           >
             <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
               {listColumn}
@@ -2105,18 +2194,16 @@ export function EventMessages({
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {conversationOpen && (
-          <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
-            {page}
-          </Pushed>
-        )}
-        {told != null && (
-          <View
-            style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
-            pointerEvents="box-none"
-          >
-            <Toast key={told} words={told} onClose={() => setTold(null)} />
-          </View>
+        {overFrame ? (
+          <OverFrame>
+            {pushed}
+            {toast}
+          </OverFrame>
+        ) : (
+          <>
+            {pushed}
+            {toast}
+          </>
         )}
       </Screen>
     );
@@ -2271,6 +2358,10 @@ function NewPage({
   onSend,
   onSendPreviewed,
   onGo,
+  onChannels,
+  reach,
+  billing,
+  event,
   onChangeIt,
   onLater,
   laterRef,
@@ -2301,7 +2392,12 @@ function NewPage({
   onPreview: () => void;
   onSend: () => void;
   onSendPreviewed: () => void;
-  onGo: (people: number) => void;
+  onGo: (people: number, without?: GuestMessageChannel[]) => void;
+  onChannels: (next: GuestMessageChannel[]) => void;
+  /** The figures under the chips while writing; none until they load. */
+  reach: GuestMessageCheck | null;
+  billing: boolean;
+  event: { id: string; organisationId: string };
   onChangeIt: () => void;
   onLater: () => void;
   laterRef: RefObject<ViewInstance | null>;
@@ -2323,7 +2419,16 @@ function NewPage({
   for (const field of draft.over) refused[field] = limits[field];
 
   const toHead = gone ? null : (
-    <ToHead to={written.to} picking={picks} counts={counts} chipRef={chipRef} onPicking={onPicks} />
+    <ToHead
+      to={written.to}
+      picking={picks}
+      counts={counts}
+      chipRef={chipRef}
+      onPicking={onPicks}
+      channels={written.channels}
+      onChannels={onChannels}
+      reach={reach}
+    />
   );
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
@@ -2415,6 +2520,15 @@ function NewPage({
           >
             <CheckCard
               check={step.check}
+              channels={step.channels}
+              ticked={written.channels}
+              onChannels={onChannels}
+              busy={!countedFor(step.channels, written.channels)}
+              waysPast={{
+                event,
+                billing,
+                onWithout: (without) => onGo(step.check.people, without),
+              }}
               headRef={checkRef}
               onGo={() => onGo(step.check.people)}
               onChange={onChangeIt}
@@ -2429,7 +2543,7 @@ function NewPage({
             {step.kind === 'sending' ? (
               <SendingLine words={t('eventMessages.sending')} />
             ) : (
-              <LostSend onRetry={() => onGo(step.people)} />
+              <LostSend onRetry={() => onGo(step.people, step.without)} />
             )}
           </>
         )}
