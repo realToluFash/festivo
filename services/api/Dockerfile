@@ -20,11 +20,7 @@ RUN install-php-extensions \
 # PHP otherwise sends X-Powered-By: PHP/<patch release> on every response, and
 # an exact release tells a prober which advisories apply. Set in base so the
 # stacks and production cannot differ on it.
-# The image has no php.ini, so the CLI runs at PHP's 128M default, and a cold
-# container compile of the test environment needs just under that: it passes at
-# 128M locally and the CI runner tips it over (sc-127977). A limit, not a
-# reservation, so the stacks and production take it too.
-RUN printf 'expose_php = Off\nmemory_limit = 256M\n' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
+RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
 
 # WeasyPrint makes the kitchen sheet's PDF (sc-3911, sc-5821). trixie packages
 # 62.3 and the sheet needs at least 63, so it comes from PyPI at the versions in
@@ -62,6 +58,11 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist --no-in
 FROM base AS dev
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 ENV APP_ENV=dev
+# The image has no php.ini, so the CLI runs at PHP's 128M default, and a cold
+# container compile of the test environment needs just under that: it passes at
+# 128M locally and the CI runner tips it over (sc-127977). Here and not in base,
+# so production keeps 128M as the bound on one request.
+RUN echo 'memory_limit = 256M' > "$PHP_INI_DIR/conf.d/zz-soirely-dev.ini"
 # veraPDF checks the kitchen sheet against PDF/UA-1 in the tests
 # (KitchenSheetTest), and CI builds this stage. Here and not in base, so the
 # prod image carries no JVM. The installer asks its questions through the
