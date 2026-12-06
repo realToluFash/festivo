@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
+  type ScrollViewInstance,
   StyleSheet,
   View,
   type ViewInstance,
@@ -37,6 +38,7 @@ import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
+import { useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
@@ -56,6 +58,8 @@ type Tab = 'arrange' | 'seat';
 
 const PANEL_WIDTH = 300;
 const UPRIGHT_ROOM = 560;
+const UPRIGHT_ROOM_LEAST = 160;
+const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 const VIEWS_TOP = 76;
 const ADD_SHAPES: readonly TableShape[] = ['round', 'rectangular', 'head', 'cocktail'];
 const SHAPE_KEY = {
@@ -119,6 +123,21 @@ export function SeatingTablet({
   const [deleting, setDeleting] = useState(false);
   const opener = useRef<ViewInstance>(null);
   const arrange = useSeatingArrange({ event, seating, rows, adopt, reload, tell });
+  const keysTop = useKeyboardTop();
+  const roomBox = useRef<ViewInstance>(null);
+  const panelScroll = useRef<ScrollViewInstance>(null);
+  const [roomTop, setRoomTop] = useState(0);
+  const [panelNeed, setPanelNeed] = useState(0);
+  const formUp =
+    keysTop != null &&
+    roomTop > 0 &&
+    (starting || arrange.shows.kind === 'sectionAdd' || arrange.shows.kind === 'sectionEdit');
+  const roomHeight = formUp
+    ? Math.min(UPRIGHT_ROOM, Math.max(UPRIGHT_ROOM_LEAST, keysTop - roomTop - 14 - panelNeed))
+    : null;
+  useEffect(() => {
+    if (roomHeight != null) panelScroll.current?.scrollTo({ y: 0, animated: true });
+  }, [roomHeight]);
 
   useEffect(() => {
     let live = true;
@@ -360,12 +379,19 @@ export function SeatingTablet({
         </ScrollView>
       ) : (
         <>
-          {roomArea(styles.uprightRoom)}
+          <View
+            ref={roomBox}
+            onLayout={() => roomBox.current?.measureInWindow((_, y) => setRoomTop(y))}
+          >
+            {roomArea([styles.uprightRoom, roomHeight != null && { height: roomHeight }])}
+          </View>
           <ScrollView
+            ref={panelScroll}
             style={styles.grow}
             contentContainerStyle={styles.uprightPanel}
             keyboardShouldPersistTaps="handled"
             automaticallyAdjustKeyboardInsets
+            onContentSizeChange={(_, h) => setPanelNeed(h - UPRIGHT_PANEL_END)}
           >
             {panel}
           </ScrollView>
@@ -917,7 +943,7 @@ const styles = StyleSheet.create({
     marginHorizontal: tokens.space3xl,
     borderRadius: tokens.spaceXxl,
   },
-  uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: tokens.space6xl * 3 },
+  uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
   listView: { padding: tokens.spaceXl, gap: tokens.spaceLg },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
