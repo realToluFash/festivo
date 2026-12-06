@@ -10,6 +10,7 @@ use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Segment;
+use App\Domain\Seating\Print\SpaceEdge;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -36,6 +37,7 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\File;
 use Psl\Filesystem;
@@ -991,6 +993,29 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['the sample room', 2400, 1800, 7.0])]
+    #[TestWith(['a long room drawn smaller', 9000, 600, 4.0])]
+    public function anEmptyWheelchairSpacesEdgeAndItsLegendKeyAreAWholeNumberOfEqualDashesAndATakenOneIsSolidInk(string $room, int $width, int $length, float $atLeastPt): void
+    {
+        $this->startPlan($width, $length);
+        $table = $this->addTable(8);
+        $this->patch($table, ['wheelchairSpaces' => [2, 5]]);
+        $this->seat($this->guest('Ada Obi'), $table, 5);
+
+        $html = $this->print('floor-plan');
+
+        $empty = Regex\first_match($html, '~<span class="space" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm; height: [0-9.]+mm; background-image: url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no empty space drawn with its edge');
+        $side = $this->assertEvenDashes(\rawurldecode($empty[2]), Type\float()->coerce($empty[1]), $room);
+        self::assertMatchesRegularExpression('~<span class="space taken" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: [0-9.]+mm; height: [0-9.]+mm;"><img~', $html, $room . ': a taken space has no dashes');
+        self::assertStringContainsString('.space.taken { background: #000; border-color: #000; }', $html, $room . ': solid ink, the symbol knocked out white');
+
+        $key = Regex\first_match($html, '~<span class="key space" style="background-image: url\(\'data:image/svg\+xml,([^\']+)\'\), url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no legend key drawn with its edge');
+        $this->assertEvenDashes(\rawurldecode($key[1]), 3.2, $room . ', the legend key');
+        self::assertStringContainsString('<circle', \rawurldecode($key[2]), $room . ': the key keeps its symbol');
+        self::assertGreaterThan($atLeastPt, $side, $room);
+    }
+
+    #[Test]
     public function aRoomWithNoFeaturesAndNoWheelchairSpacesPrintsExactlyAsSc5032s(): void
     {
         $this->startPlan();
@@ -1820,6 +1845,20 @@ final class SeatingPrintTest extends ApiTestCase
     private function pages(string $pdf): int
     {
         return Iter\count(Str\split($this->pdftotext($pdf), "\f")) - 1;
+    }
+
+    /** @return float the edge's side in points, once its drawing has shown a 1 pt ink line of a whole number of equal dashes on equal gaps, 4 to 3, filling the space's box */
+    private function assertEvenDashes(string $svg, float $boxMm, string $what): float
+    {
+        $drawn = Regex\first_match($svg, '~viewBox="0 0 ([0-9.]+) [0-9.]+".*stroke="#000" stroke-width="1\\.0000" stroke-dasharray="([0-9.]+) ([0-9.]+)"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? self::fail($what . ': no 1 pt dashed line');
+        [$side, $dash, $gap] = [Type\float()->coerce($drawn[1]), Type\float()->coerce($drawn[2]), Type\float()->coerce($drawn[3])];
+        $round = SpaceEdge::length($side) / ($dash + $gap);
+
+        self::assertEqualsWithDelta(Math\round($round), $round, 1e-3, $what . ': a whole number of dashes goes round');
+        self::assertEqualsWithDelta(2.0 / 1.5, $dash / $gap, 1e-3, $what . ': dash and gap stretched alike');
+        self::assertEqualsWithDelta($boxMm, $side * 25.4 / 72, 0.01, $what . ': the drawing is the space\'s own size');
+
+        return $side;
     }
 
     private function print(string $document, string $query = ''): string
