@@ -20,7 +20,11 @@ RUN install-php-extensions \
 # PHP otherwise sends X-Powered-By: PHP/<patch release> on every response, and
 # an exact release tells a prober which advisories apply. Set in base so the
 # stacks and production cannot differ on it.
-RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
+# The image has no php.ini, so the CLI runs at PHP's 128M default, and a cold
+# container compile of the test environment needs just under that: it passes at
+# 128M locally and the CI runner tips it over (sc-127977). A limit, not a
+# reservation, so the stacks and production take it too.
+RUN printf 'expose_php = Off\nmemory_limit = 256M\n' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
 
 # WeasyPrint makes the kitchen sheet's PDF (sc-3911, sc-5821). trixie packages
 # 62.3 and the sheet needs at least 63, so it comes from PyPI at the versions in
