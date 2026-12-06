@@ -52,7 +52,8 @@ export type Kind =
   | 'dietary'
   | 'group'
   | 'twice'
-  | 'onList';
+  | 'onList'
+  | 'gone';
 
 export type Outcome = 'create' | 'drop' | 'skip' | 'update' | 'merge';
 
@@ -349,6 +350,76 @@ export function sampleProblems(codes = FILE_CODES): Problem[] {
       ],
     },
   ];
+}
+
+const ADD_NEW: Fix = {
+  key: 'addNew',
+  label: 'Add as a new guest',
+  done: 'Added as a new guest, with the file’s details',
+  outcome: 'create',
+};
+
+/** Who the reloaded list holds with the row's email or mobile, once the guest it was updating is gone. */
+export type Gone = 'nobody' | 'other';
+
+export const GONE_MATCH = 'Ada Okafor';
+
+/** sc-129650: the row reopens undecided; nothing it decided carries over to a different guest. */
+export function goneOf(problem: Problem, gone: Gone): Problem {
+  const name = problem.name ?? IW.noName;
+  if (gone === 'other') {
+    const match = problem.inFile.startsWith('+') ? 'mobile number' : 'email';
+
+    return { ...problem, kind: 'onList', sentence: IW.goneMatch(GONE_MATCH, match) };
+  }
+
+  return { ...problem, kind: 'gone', sentence: IW.goneSentence(name), fixes: [ADD_NEW] };
+}
+
+export interface GoneRefusal {
+  on: Import;
+  decisions: Decisions;
+  rows: readonly number[];
+}
+
+/** The API's rows.N.update (validation.guest_import_update_gone) on the first row decided as Update their details. */
+export function refuseGone(on: Import, decisions: Decisions, gone: Gone): GoneRefusal | null {
+  const hit = on.problems.find((problem) => decidedFix(problem, decisions)?.outcome === 'update');
+  if (hit == null) return null;
+
+  return refuseGoneRows(on, decisions, { [hit.row]: gone });
+}
+
+/** The first two rows decided as Update refused at once: the first matches nobody, the second another guest. */
+export function refuseGoneTwo(on: Import, decisions: Decisions): GoneRefusal | null {
+  const [first, second] = on.problems.filter(
+    (problem) => decidedFix(problem, decisions)?.outcome === 'update',
+  );
+  if (first == null || second == null) return null;
+
+  return refuseGoneRows(on, decisions, { [first.row]: 'nobody', [second.row]: 'other' });
+}
+
+/** Several rows refused at once, each reopening on its own terms, in file order. */
+export function refuseGoneRows(
+  on: Import,
+  decisions: Decisions,
+  gones: Readonly<Record<number, Gone>>,
+): GoneRefusal {
+  const rows = on.problems.map((problem) => problem.row).filter((row) => gones[row] != null);
+
+  return {
+    on: {
+      ...on,
+      problems: on.problems.map((problem) => {
+        const gone = gones[problem.row];
+
+        return gone == null ? problem : goneOf(problem, gone);
+      }),
+    },
+    decisions: rows.reduce((left, row) => undo(left, row), decisions),
+    rows,
+  };
 }
 
 export function fixesOf(problem: Problem): readonly Fix[] {
@@ -653,7 +724,14 @@ export const IW = {
     group: 'Group',
     twice: 'Twice in the file',
     onList: 'Already on the list',
+    gone: 'Not accepted',
   } satisfies Record<Kind, string>,
+  goneSentence: (name: string) =>
+    `${name} is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.`,
+  goneMatch: (name: string, match: string) =>
+    `${name} is already on the list, with the same ${match}.`,
+  reopened: (rows: readonly number[], verb: Exclude<Verb, 'nothing'>) =>
+    `${rows.length === 1 ? 'Row' : 'Rows'} ${rows.map((row) => figure(row)).join(', ')} ${rows.length === 1 ? 'was' : 'were'} not accepted, so nothing was ${verb === 'update' ? 'updated' : 'created'}. ${rows.length === 1 ? 'It is' : 'They are'} open in Fix rows.`,
   inFile: 'In the file',
   undo: 'Undo',
   undone: (row: number) => `Row ${figure(row)} is back to decide.`,
@@ -691,7 +769,8 @@ export const IW = {
     `Update ${guestsOf(count)} · ${rowsOf(open)} still to decide`,
   creating: 'Creating…',
   updating: 'Updating…',
-  failed: 'Nothing was created. Try again.',
+  failed:
+    'We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.',
   failedUpdate: 'Nothing was updated. Try again.',
   createdTitle: (count: number) => `${guestsOf(count)} created`,
   createdLine: (skipped: number, dropped: number) =>
@@ -705,7 +784,7 @@ export const IW = {
   inviteThem: 'Invite the new guests',
 } as const;
 
-export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling';
+export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone | 'several';
 
 export const PEOPLE_ON = 62;
 export const CEILING_ON = 9_820;
@@ -742,6 +821,8 @@ export interface ImportStart {
   kept: number;
   reopened: boolean;
   discarding: boolean;
+  /** The status line a screen reader hears (sc-128457). */
+  said: string;
 }
 
 const ALL_DECIDED: Decisions = {
@@ -817,6 +898,13 @@ export const IMPORT_STATES = [
   'updated',
   'kept',
   'keptDiscard',
+  'createGone',
+  'createGoneMixed',
+  'fixGone',
+  'fixGoneAdded',
+  'fixGoneDropped',
+  'fixGoneOther',
+  'fixGoneSeveral',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -849,6 +937,7 @@ export function importStart(state: ImportState): ImportStart {
     kept: 0,
     reopened: false,
     discarding: false,
+    said: '',
   };
   const refused = REFUSED[state];
   if (refused != null) return { ...base, file: { kind: 'refused', ...refused } };
@@ -949,6 +1038,60 @@ export function importStart(state: ImportState): ImportStart {
         decisions: SOME_DECIDED,
         kept: 4,
       };
+    case 'createGone':
+      return {
+        ...base,
+        step: 'create',
+        columns: decidedColumns(),
+        on: reImport(),
+        decisions: RE_UPDATES,
+        outcome: 'nobody',
+      };
+    case 'createGoneMixed':
+      return {
+        ...base,
+        step: 'create',
+        columns: decidedColumns(),
+        decisions: { ...ALL_DECIDED, 118: 'update' },
+        outcome: 'nobody',
+      };
+    case 'fixGone':
+    case 'fixGoneAdded':
+    case 'fixGoneDropped':
+    case 'fixGoneOther': {
+      const refused = refuseGone(
+        reImport(),
+        RE_UPDATES,
+        state === 'fixGoneOther' ? 'other' : 'nobody',
+      );
+      if (refused == null) return base;
+      const [row = 0] = refused.rows;
+      const chosen =
+        state === 'fixGoneAdded' ? 'addNew' : state === 'fixGoneDropped' ? 'drop' : null;
+
+      return {
+        ...base,
+        step: 'fix',
+        columns: decidedColumns(),
+        on: refused.on,
+        decisions: chosen == null ? refused.decisions : decide(refused.decisions, row, chosen),
+        filter: chosen == null ? 'open' : 'decided',
+        said: IW.reopened(refused.rows, 'update'),
+      };
+    }
+    case 'fixGoneSeveral': {
+      const refused = refuseGoneRows(reImport(), RE_UPDATES, { 2: 'nobody', 4: 'other' });
+
+      return {
+        ...base,
+        step: 'fix',
+        columns: decidedColumns(),
+        on: refused.on,
+        decisions: refused.decisions,
+        filter: 'open',
+        said: IW.reopened(refused.rows, 'update'),
+      };
+    }
     case 'kept':
     case 'keptDiscard':
       return {
@@ -1018,7 +1161,7 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'Only updates, two rows open: Update 4 guests · 2 rows still to decide',
       ),
       at('createNothing', 'Every row skipped or dropped: Nothing in this file will be added'),
-      at('createFailed', 'Nothing was created. Try again.'),
+      at('createFailed', 'The answer lost: we cannot tell whether the guests were created'),
       at('createPlan', 'Over the plan’s people per event, billing.manage (sc-3930)'),
       at('createPlanOther', 'Over the plan’s people per event, anyone else (sc-3930)'),
       at('createCeiling', 'Over the 10,000 ceiling (sc-3930)'),
@@ -1033,6 +1176,21 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('updated', 'Only updated: 4 guests updated, with no Invite the new guests'),
       at('kept', 'The kept rows reopening from Import, with Choose a different file'),
       at('keptDiscard', 'Choose a different file: discard the kept rows, or keep them'),
+    ],
+  },
+  {
+    name: 'A row whose guest was deleted before Update (sc-129650)',
+    states: [
+      at('createGone', 'Update 4 guests, one guest deleted since the file was read (press it)'),
+      at('createGoneMixed', 'Create, with row 118 updating a guest since deleted (press it)'),
+      at('fixGone', 'Reopened: Not accepted, with Add as a new guest and Drop this row'),
+      at('fixGoneAdded', 'Add as a new guest decided, with Undo: Create 1 guest'),
+      at('fixGoneDropped', 'Drop this row decided, with Undo'),
+      at('fixGoneOther', 'Another guest now has their email: Already on the list, undecided'),
+      at(
+        'fixGoneSeveral',
+        'Two rows refused: row 2 matches nobody, row 4 now matches another guest',
+      ),
     ],
   },
 ];

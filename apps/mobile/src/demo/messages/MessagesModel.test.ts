@@ -70,7 +70,7 @@ const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
   it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one and sc-126757’s nothing ticked, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(207);
+    expect(MESSAGES_STATES).toHaveLength(208);
     expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-15, -12)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
@@ -78,7 +78,7 @@ describe('the states', () => {
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 17)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(128, 134)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(128, 135)).toEqual([...SMS_STATES]);
     expect(MESSAGES_STATES.slice(80, 83)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
@@ -1063,6 +1063,10 @@ describe('an automatic send (sc-3974, #108088)', () => {
     expect(linesOf('Pedro Santos')).toEqual([
       'Email · Delivered · 10:00',
       'SMS · Not sent: too late',
+    ]);
+    expect(linesOf('Camille Dubois')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: stopped after 24 hours',
     ]);
     expect(linesOf('Bruno Alves')?.[1]).toBe('SMS · Not sent · Stopped texts');
     expect(linesOf('Hana Sato')?.[1]).toBe('SMS · Waiting until 09:00, their time');

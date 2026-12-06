@@ -316,6 +316,14 @@ export default function Demo() {
   const [left, setLeft] = useState<PageId | null>(null);
 
   useEffect(() => leave, []);
+  useEffect(() => {
+    // On Back the browser would put the window where it was after DemoPage scrolls its page to the top.
+    const restoration = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => {
+      history.scrollRestoration = restoration;
+    };
+  }, []);
 
   return (
     <Routes>

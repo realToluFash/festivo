@@ -25,6 +25,7 @@ import {
   smsFailureLine,
   byGuest,
   untoldKeys,
+  wallDayNumber,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -44,18 +45,63 @@ export interface Written {
   to: ToChoice;
   subject: string;
   message: string;
+  /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
+  channels: readonly GuestMessageChannel[];
 }
 
-export const BLANK: Written = { to: 'all', subject: '', message: '' };
+export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
-export function inputOf({ to, subject, message }: Written): GuestMessageInput {
+export const BLANK: Written = { to: 'all', subject: '', message: '', channels: ['email'] };
+
+export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' | 'conditions'> {
+  return to === 'all'
+    ? { audience: 'all' as const }
+    : { audience: 'conditions' as const, conditions: [{ type: to }] };
+}
+
+export function inputOf({ to, subject, message, channels }: Written): GuestMessageInput {
   return {
-    ...(to === 'all'
-      ? { audience: 'all' as const }
-      : { audience: 'conditions' as const, conditions: [{ type: to }] }),
+    ...audienceInput(to),
     subject: subject.trim() === '' ? null : subject,
     message,
+    channels: [...channels],
   };
+}
+
+/** A chip ticked or unticked, the rest kept, always in the chips' order. */
+export function toggled(
+  channels: readonly GuestMessageChannel[],
+  channel: GuestMessageChannel,
+): GuestMessageChannel[] {
+  const on = channels.includes(channel);
+
+  return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
+}
+
+/** Whether the check's figures were worked out for what is ticked now; until they are, its Send waits (sc-126757). */
+export function countedFor(
+  counted: readonly GuestMessageChannel[],
+  ticked: readonly GuestMessageChannel[],
+): boolean {
+  return CHANNELS.every((one) => counted.includes(one) === ticked.includes(one));
+}
+
+/** Numbers each ask so only the last one's answer is kept: an answer to an earlier ask, or to one passed over since, is dropped. */
+export function latestAsks() {
+  let latest = 0;
+
+  return {
+    ask: () => ++latest,
+    passOver: () => {
+      latest += 1;
+    },
+    keeps: (asked: number) => asked === latest,
+  };
+}
+
+/** The answer held, while it is for what is asked now: none while nothing is asked or while it answers an earlier ask. */
+export function answerFor<T>(got: { key: string; answer: T } | null, key: string | null): T | null {
+  return key != null && got?.key === key ? got.answer : null;
 }
 
 /** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */
@@ -228,14 +274,9 @@ export function rowLine(t: TFunction, row: GuestMessageRow): string {
   ].join(' · ');
 }
 
-const DAY_MS = 86_400_000;
-
-/** When a row in Messages went, short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
-export function rowWhen(at: string, now: Date, locale: string): string {
-  const sent = new Date(at);
-  const midnight = (day: Date) =>
-    new Date(day.getFullYear(), day.getMonth(), day.getDate()).getTime();
-  const days = Math.round((midnight(now) - midnight(sent)) / DAY_MS);
+/** When a row in Messages went, in the event's zone as its day lines are (sc-125897), short so its tag keeps its line, as the demo has it: the time today, the weekday within a week, else the day and month. */
+export function rowWhen(at: string, now: Date, locale: string, timeZone: string): string {
+  const days = wallDayNumber(now, timeZone) - wallDayNumber(at, timeZone);
   const shape: Intl.DateTimeFormatOptions =
     days <= 0
       ? { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }
@@ -243,7 +284,7 @@ export function rowWhen(at: string, now: Date, locale: string): string {
         ? { weekday: 'short' }
         : { month: 'short', day: 'numeric' };
 
-  return new Intl.DateTimeFormat(locale, shape).format(sent);
+  return new Intl.DateTimeFormat(locale, { ...shape, timeZone }).format(new Date(at));
 }
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {

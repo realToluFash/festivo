@@ -20,12 +20,15 @@ export function WaysPast({
   event,
   billing,
   onWithout,
+  busy = false,
 }: {
   check: Pick<GuestMessageCheck, 'textsHeld' | 'whatsAppHeld'>;
   channels: readonly GuestMessageChannel[];
   event: { id: string; organisationId: string };
   billing: boolean;
   onWithout: (without: GuestMessageChannel[]) => void;
+  /** Held with Send while the figures for a tick are counted. */
+  busy?: boolean | undefined;
 }) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
@@ -56,6 +59,7 @@ export function WaysPast({
               kind="secondary"
               height={tokens.sizeHit}
               full={false}
+              busy={busy}
               onPress={() => onWithout(way.without)}
               testID="messages.check.without"
             />

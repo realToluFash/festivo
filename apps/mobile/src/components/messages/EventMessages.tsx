@@ -58,7 +58,9 @@ import {
   type Written,
   firstOver,
   headLine,
+  countedFor,
   inputOf,
+  latestAsks,
   messageTitle,
   missedBy,
   rowLine,
@@ -122,8 +124,8 @@ import { Toast } from '../Toast.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { TopPrimary, usePrimaryLabel } from '../TopPrimary.tsx';
 import { pageTitle } from '../topTitle.ts';
+import { useEdgeSwipeBack } from '../useEdgeSwipeBack.ts';
 import { useSystemBack } from '../useSystemBack.ts';
-import { barTitlePlace } from './barTitlePlace.ts';
 import {
   type Counts,
   type FieldWords,
@@ -140,6 +142,9 @@ import {
   useTokenNames,
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
+import { PhoneBar } from './PhoneBar.tsx';
+import { OverFrame } from '../FrameOverlay.tsx';
+import { Pushed } from './Pushed.tsx';
 import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
 import {
   Bubble,
@@ -150,6 +155,7 @@ import {
   SendingLine,
   SentMessage,
 } from './Thread.tsx';
+import { useTextsReach } from './LetThemKnowBy.tsx';
 import { CountdownLine, EditingLine, Unsent, laterParts } from './Unsent.tsx';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
@@ -185,9 +191,10 @@ type ListLoad =
 type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
-  | { kind: 'check'; check: GuestMessageCheck }
-  | { kind: 'sending'; people: number }
-  | { kind: 'lost'; people: number };
+  /** `channels` are those the figures were worked out for, which a tick in the check asks again. */
+  | { kind: 'check'; check: GuestMessageCheck; channels: readonly GuestMessageChannel[] }
+  | { kind: 'sending'; people: number; without: GuestMessageChannel[] }
+  | { kind: 'lost'; people: number; without: GuestMessageChannel[] };
 
 interface Draft {
   written: Written;
@@ -251,6 +258,7 @@ export function EventMessages({
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
   const [told, setTold] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
+  const inFront = useContext(ReadsAloud);
   const [failedId, setFailedId] = useState<string | null>(null);
   const [sent, setSent] = useState<{
     id: string;
@@ -303,6 +311,12 @@ export function EventMessages({
 
   const again = useCallback(() => setAsk((n) => n + 1), []);
   const keysUp = useKeysUp();
+  const [asks] = useState(latestAsks);
+  const textsReach = useTextsReach(
+    event.id,
+    draft?.written.to ?? 'all',
+    draft == null || open?.kind !== 'new' ? [] : draft.written.channels,
+  );
 
   useEffect(() => {
     if (!reads) return undefined;
@@ -482,6 +496,7 @@ export function EventMessages({
   useEffect(() => () => onBack(null), [onBack]);
 
   useSystemBack(pushes && open != null, () => back?.());
+  const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());
 
   const arrived = backKey === '' ? '' : `${backKey}.${String(detail?.id === openId)}`;
 
@@ -582,16 +597,22 @@ export function EventMessages({
       return;
     }
     change((was) => ({ ...was, step: { kind: 'checking' }, refused: {}, line: null }));
+    const asked = asks.ask();
+
     answeredWithin(api.guestMessageCheck(event.id, inputOf(written)), () => new NotReached()).then(
       (found) => {
+        if (!asks.keeps(asked)) return;
         if (found.people === 0) nobody(written.to);
         else
           // A check answered after the words changed is dropped.
           change((was) =>
-            was.step.kind === 'checking' ? { ...was, step: { kind: 'check', check: found } } : was,
+            was.step.kind === 'checking'
+              ? { ...was, step: { kind: 'check', check: found, channels: written.channels } }
+              : was,
           );
       },
       (error: unknown) => {
+        if (!asks.keeps(asked)) return;
         const problem = sendProblem(error);
 
         if (problem.kind === 'nobody') nobody(written.to);
@@ -606,11 +627,56 @@ export function EventMessages({
     );
   };
 
-  const send = (written: Written, people: number) => {
+  /** A tick in the check: the chips change at once, and the figures follow the last tick's answer. */
+  const recheck = (channels: GuestMessageChannel[]) => {
+    if (draft == null) return;
+    const written = { ...draft.written, channels };
+    const asked = asks.ask();
+
+    change((was) => ({ ...was, written: { ...was.written, channels } }));
+    answeredWithin(api.guestMessageCheck(event.id, inputOf(written)), () => new NotReached()).then(
+      (found) => {
+        if (!asks.keeps(asked)) return;
+        change((was) =>
+          was.step.kind === 'check'
+            ? { ...was, step: { kind: 'check', check: found, channels } }
+            : was,
+        );
+      },
+      (error: unknown) => {
+        if (!asks.keeps(asked)) return;
+        const problem = sendProblem(error);
+
+        if (problem.kind === 'nobody') nobody(written.to);
+        else if (problem.kind === 'lost')
+          change((was) => ({
+            ...was,
+            step: { kind: 'write' },
+            line: t('eventMessages.figuresFailed'),
+          }));
+        else refuse(problem);
+      },
+    );
+  };
+
+  /** Under To the ticks only change what is written; in the check they ask its figures again. */
+  const tick = (channels: GuestMessageChannel[]) => {
+    if (draft?.step.kind === 'check') recheck(channels);
+    else {
+      asks.passOver();
+      write({ channels });
+    }
+  };
+
+  const send = (written: Written, people: number, without: GuestMessageChannel[] = []) => {
     key.current = sendKey(key.current, written, randomUUID);
-    change((was) => ({ ...was, step: { kind: 'sending', people }, line: null }));
+    change((was) => ({ ...was, step: { kind: 'sending', people, without }, line: null }));
     answeredWithin(
-      api.sendGuestMessage(event.id, { ...inputOf(written), goes: 'countdown' }, key.current.key),
+      api.sendGuestMessage(
+        event.id,
+        { ...inputOf(written), ...(without.length > 0 ? { without } : {}), goes: 'countdown' },
+        key.current.key,
+      ),
       () => new NotReached(),
     ).then(
       (answer) => {
@@ -624,7 +690,8 @@ export function EventMessages({
       (error: unknown) => {
         const problem = sendProblem(error);
 
-        if (problem.kind === 'lost') change((was) => ({ ...was, step: { kind: 'lost', people } }));
+        if (problem.kind === 'lost')
+          change((was) => ({ ...was, step: { kind: 'lost', people, without } }));
         else if (problem.kind === 'nobody') nobody(written.to);
         else refuse(problem);
       },
@@ -953,22 +1020,7 @@ export function EventMessages({
 
   const rows = list.kind === 'loaded' ? list.rows : [];
   const lit = openId;
-  const lead = (
-    <View style={styles.tile}>
-      <EventThumb
-        event={{ id: event.id, mesh: meshFor(event.id), photo: null }}
-        side={40}
-        radius={12}
-      />
-      <View
-        style={styles.tileMark}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-      >
-        <MessageGlyph name="group" size={20} ink={tokens.colorInkOnDark} weight={2.1} />
-      </View>
-    </View>
-  );
+  const lead = <GroupLead eventId={event.id} side={40} />;
   const item = ({
     id,
     title,
@@ -1045,7 +1097,7 @@ export function EventMessages({
           ? t('eventMessages.reachedSoFar', { count: row.reached, total: row.deliveries })
           : t('eventMessages.reached', { count: row.reached, total: row.deliveries }),
       ].join(' · '),
-      when: rowWhen(row.sentAt, now, currentLocale()),
+      when: rowWhen(row.sentAt, now, currentLocale(), event.timeZone),
       tag: undefined,
       selected: !phone && sentDay === row.id,
       onPress: () => setOpen({ kind: 'sent', row }),
@@ -1098,7 +1150,7 @@ export function EventMessages({
                     row.state === 'countdown'
                       ? `${audience} · ${t('eventMessages.sending')}`
                       : rowLine(t, row),
-                  when: rowWhen(row.sentAt, now, locale),
+                  when: rowWhen(row.sentAt, now, locale, event.timeZone),
                   tag:
                     missed > 0
                       ? ({
@@ -1379,6 +1431,7 @@ export function EventMessages({
         </View>
         <AutomaticSent
           send={sentSend?.id === open.row.id ? sentSend : null}
+          timeZone={event.timeZone}
           failed={
             sentFailed === open.row.id ? (
               <Failed
@@ -1442,7 +1495,11 @@ export function EventMessages({
           editAgain();
           check();
         }}
-        onGo={(count) => send(draft.written, count)}
+        onGo={(count, without) => send(draft.written, count, without)}
+        onChannels={tick}
+        reach={textsReach}
+        billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+        event={event}
         onLater={() => openLater('new', null)}
         laterRef={laterRef}
         onChangeIt={() => {
@@ -1454,118 +1511,127 @@ export function EventMessages({
     );
   else if (open != null && open.kind !== 'new') {
     const title = shown == null ? '' : messageTitle(t, shown);
+    const line = shown == null ? null : headLine(t, shown, currentLocale());
+    const conversation =
+      shown == null ? (
+        waiting
+      ) : open.kind === 'message' && unsent(shown.state) ? (
+        <>
+          <Unsent
+            message={shown}
+            title={title}
+            held={{
+              eventId: event.id,
+              timeZone: event.timeZone,
+              phone,
+              manage: writes && sendNow?.id !== shown.id,
+              editing: editingOpen ? { refused: editing.refused } : null,
+              alertRef,
+              onEdit: () => {
+                setSendNow(null);
+                setPreviewing(null);
+                setEditing({
+                  id: shown.id,
+                  version: shown.version,
+                  was: shown,
+                  written: writtenOf(shown),
+                  refused: null,
+                  wrong: null,
+                  busy: false,
+                });
+                setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
+              },
+              onSendNow: () => checkNow(shown.id),
+              onReload: reloadEdit,
+              onChanged: (said) => {
+                if (said != null) readOut(said);
+                setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
+                again();
+              },
+            }}
+          />
+          {sendNow?.id === shown.id &&
+            (sendNow.check == null ? (
+              <RowShapes words={t('eventMessages.loading')} />
+            ) : (
+              <CheckCard
+                check={sendNow.check}
+                headRef={checkRef}
+                instead={t(
+                  'eventMessages.goesNowInstead',
+                  laterParts(shown.goesAt ?? shown.sentAt, event.timeZone),
+                )}
+                onGo={() => goNow(shown.id)}
+                onChange={keepScheduled}
+                changeLabel={t('eventMessages.keepScheduled')}
+                channels={shown.channels}
+                waysPast={{
+                  event,
+                  billing: organisation != null && roleHolds(organisation, 'billing.manage'),
+                  onWithout: (without) => goNow(shown.id, without),
+                }}
+              />
+            ))}
+        </>
+      ) : open.kind === 'message' && shown.state === 'countdown' && shown.sendsAt != null ? (
+        <View style={styles.gap}>
+          <Bubble
+            subject={shown.subject}
+            message={shown.message}
+            line={laterParts(shown.sentAt, event.timeZone).time}
+          />
+          <CountdownLine
+            key={shown.sendsAt}
+            sendsAt={shown.sendsAt}
+            cancelRef={cancelRef}
+            onCancel={() => stopCountdown(shown, shown.id)}
+          />
+        </View>
+      ) : open.kind === 'message' ? (
+        <SentMessage
+          message={shown}
+          timeZone={event.timeZone}
+          onWho={() => setOpen({ kind: 'reached', id: open.id })}
+        />
+      ) : (
+        <Reached message={shown} timeZone={event.timeZone} headRef={phone ? null : headRef} />
+      );
 
-    page = (
-      <ScrollView
-        style={styles.fill}
-        contentContainerStyle={phone ? styles.phonePage : styles.page}
-        keyboardShouldPersistTaps="handled"
-      >
-        {!phone && open.kind === 'reached' && (
-          <View style={styles.start}>
-            <Back
-              label={title === '' ? t('eventNav.messages') : title}
-              onPress={() => setOpen({ kind: 'message', id: open.id })}
-              testID="messages.back"
-            />
-          </View>
-        )}
-        {(phone || open.kind === 'message') && (
-          <View>
-            <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
-              {title}
-            </Text>
-            {shown != null && (
-              <Text size={14} weight="medium" style={styles.secondary}>
-                {headLine(t, shown, currentLocale())}
+    page =
+      open.kind === 'reached' ? (
+        <ScrollView
+          style={styles.fill}
+          contentContainerStyle={phone ? styles.phonePage : styles.page}
+          keyboardShouldPersistTaps="handled"
+        >
+          {phone ? (
+            <View>
+              <Text ref={headRef} size={26} weight="bold" accessibilityRole="header">
+                {title}
               </Text>
-            )}
-          </View>
-        )}
-        {shown != null && open.kind === 'message' && (
-          <DayRule message={shown} now={now} timeZone={event.timeZone} />
-        )}
-        {shown == null ? (
-          waiting
-        ) : open.kind === 'message' && unsent(shown.state) ? (
-          <>
-            <Unsent
-              message={shown}
-              title={title}
-              held={{
-                eventId: event.id,
-                timeZone: event.timeZone,
-                phone,
-                manage: writes && sendNow?.id !== shown.id,
-                editing: editingOpen ? { refused: editing.refused } : null,
-                alertRef,
-                onEdit: () => {
-                  setSendNow(null);
-                  setPreviewing(null);
-                  setEditing({
-                    id: shown.id,
-                    version: shown.version,
-                    was: shown,
-                    written: writtenOf(shown),
-                    refused: null,
-                    wrong: null,
-                    busy: false,
-                  });
-                  setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
-                },
-                onSendNow: () => checkNow(shown.id),
-                onReload: reloadEdit,
-                onChanged: (said) => {
-                  if (said != null) readOut(said);
-                  setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
-                  again();
-                },
-              }}
-            />
-            {sendNow?.id === shown.id &&
-              (sendNow.check == null ? (
-                <RowShapes words={t('eventMessages.loading')} />
-              ) : (
-                <CheckCard
-                  check={sendNow.check}
-                  headRef={checkRef}
-                  instead={t(
-                    'eventMessages.goesNowInstead',
-                    laterParts(shown.goesAt ?? shown.sentAt, event.timeZone),
-                  )}
-                  onGo={() => goNow(shown.id)}
-                  onChange={keepScheduled}
-                  changeLabel={t('eventMessages.keepScheduled')}
-                  channels={shown.channels}
-                  waysPast={{
-                    event,
-                    billing: organisation != null && roleHolds(organisation, 'billing.manage'),
-                    onWithout: (without) => goNow(shown.id, without),
-                  }}
-                />
-              ))}
-          </>
-        ) : open.kind === 'message' && shown.state === 'countdown' && shown.sendsAt != null ? (
-          <View style={styles.gap}>
-            <Bubble
-              subject={shown.subject}
-              message={shown.message}
-              line={laterParts(shown.sentAt, event.timeZone).time}
-            />
-            <CountdownLine
-              key={shown.sendsAt}
-              sendsAt={shown.sendsAt}
-              cancelRef={cancelRef}
-              onCancel={() => stopCountdown(shown, shown.id)}
-            />
-          </View>
-        ) : open.kind === 'message' ? (
-          <SentMessage message={shown} onWho={() => setOpen({ kind: 'reached', id: open.id })} />
-        ) : (
-          <Reached message={shown} headRef={phone ? null : headRef} />
-        )}
-      </ScrollView>
-    );
+              {line != null && (
+                <Text size={14} weight="medium" style={styles.secondary}>
+                  {line}
+                </Text>
+              )}
+            </View>
+          ) : (
+            <View style={styles.start}>
+              <Back
+                label={title === '' ? t('eventNav.messages') : title}
+                onPress={() => setOpen({ kind: 'message', id: open.id })}
+                testID="messages.back"
+              />
+            </View>
+          )}
+          {conversation}
+        </ScrollView>
+      ) : (
+        <FootStream phone={phone}>
+          {shown != null && <DayRule message={shown} now={now} timeZone={event.timeZone} />}
+          {conversation}
+        </FootStream>
+      );
     if (editingOpen && previewing != null && people != null)
       page = (
         <View style={styles.fill}>
@@ -1641,6 +1707,59 @@ export function EventMessages({
           />
         </KeysClear>
       );
+    if (open.kind === 'message' && phone)
+      page = (
+        <View
+          style={[
+            styles.fill,
+            { paddingTop: insets.top, paddingBottom: keysUp ? 0 : insets.bottom },
+          ]}
+        >
+          <PhoneBar
+            title={title}
+            onBack={() => latestBack.current?.()}
+            backLabel={t('eventNav.messages')}
+            headRef={headRef}
+            headFirst
+            testID="messages.conversation.back"
+          />
+          <OfflineBand stale={offline} inFront={inFront} />
+          {line != null && (
+            <View style={styles.phoneHead}>
+              <Text size={14} weight="semibold" style={[styles.secondary, styles.headLine]}>
+                {line}
+              </Text>
+            </View>
+          )}
+          {page}
+        </View>
+      );
+    else if (open.kind === 'message')
+      page = (
+        <View style={styles.fill}>
+          <View style={styles.paneHead}>
+            <GroupLead eventId={event.id} side={44} />
+            <View style={styles.grow}>
+              <Text
+                ref={headRef}
+                size={18}
+                weight="bold"
+                numberOfLines={1}
+                accessibilityRole="header"
+                style={styles.paneTitle}
+              >
+                {title}
+              </Text>
+              {line != null && (
+                <Text size={13.5} weight="medium" style={[styles.secondary, styles.headLine]}>
+                  {line}
+                </Text>
+              )}
+            </View>
+          </View>
+          {page}
+        </View>
+      );
   }
 
   const whenItGoes = (
@@ -1663,28 +1782,54 @@ export function EventMessages({
     />
   );
 
+  // An opened message is pushed over the list, which stays where it was left under it (sc-125896): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
+  const pushedOpen =
+    phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');
+  const overFrame = pushedOpen && open?.kind === 'message';
+  const toast =
+    told != null ? (
+      <View
+        style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+        pointerEvents="box-none"
+      >
+        <Toast key={told} words={told} onClose={() => setTold(null)} />
+      </View>
+    ) : null;
+  const pushed = pushedOpen ? (
+    <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+      {page}
+    </Pushed>
+  ) : null;
+
   if (phone)
     return (
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
         {insertMenu}
         {whenItGoes}
-        {page != null ? (
+        {page != null && !pushedOpen ? (
           page
         ) : (
-          <View style={styles.fill}>
+          <View
+            style={styles.fill}
+            accessibilityElementsHidden={pushedOpen}
+            importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}
+          >
             <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
               {listColumn}
             </ScrollView>
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {told != null && (
-          <View
-            style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
-            pointerEvents="box-none"
-          >
-            <Toast key={told} words={told} onClose={() => setTold(null)} />
-          </View>
+        {overFrame ? (
+          <OverFrame>
+            {pushed}
+            {toast}
+          </OverFrame>
+        ) : (
+          <>
+            {pushed}
+            {toast}
+          </>
         )}
       </Screen>
     );
@@ -1768,6 +1913,50 @@ function Failed({ onRetry }: { onRetry: () => void }) {
   );
 }
 
+/** A message to guests' tile: the event's own picture under the group mark, in the list's rows and before an opened message's title on a tablet. */
+function GroupLead({ eventId, side }: { eventId: string; side: number }) {
+  return (
+    <View style={{ width: side, height: side }}>
+      <EventThumb
+        event={{ id: eventId, mesh: meshFor(eventId), photo: null }}
+        side={side}
+        radius={12}
+      />
+      <View
+        style={styles.tileMark}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+      >
+        <MessageGlyph
+          name="group"
+          size={Math.round(side * 0.5)}
+          ink={tokens.colorInkOnDark}
+          weight={2.1}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** An opened message's stream, held to the foot and opened at its last message, as a chat reads (sc-125896). */
+function FootStream({ phone, children }: { phone: boolean; children: ReactNode }) {
+  const stream = useRef<ScrollViewInstance>(null);
+  const toEnd = () => stream.current?.scrollToEnd({ animated: false });
+
+  return (
+    <ScrollView
+      ref={stream}
+      style={styles.fill}
+      contentContainerStyle={[styles.stream, phone ? styles.phoneStream : styles.paneStream]}
+      keyboardShouldPersistTaps="handled"
+      onLayout={toEnd}
+      onContentSizeChange={toEnd}
+    >
+      {children}
+    </ScrollView>
+  );
+}
+
 function NewPage({
   phone,
   offline,
@@ -1795,6 +1984,10 @@ function NewPage({
   onSend,
   onSendPreviewed,
   onGo,
+  onChannels,
+  reach,
+  billing,
+  event,
   onChangeIt,
   onLater,
   laterRef,
@@ -1825,7 +2018,12 @@ function NewPage({
   onPreview: () => void;
   onSend: () => void;
   onSendPreviewed: () => void;
-  onGo: (people: number) => void;
+  onGo: (people: number, without?: GuestMessageChannel[]) => void;
+  onChannels: (next: GuestMessageChannel[]) => void;
+  /** The figures under the chips while writing; none until they load. */
+  reach: GuestMessageCheck | null;
+  billing: boolean;
+  event: { id: string; organisationId: string };
   onChangeIt: () => void;
   onLater: () => void;
   laterRef: RefObject<ViewInstance | null>;
@@ -1834,8 +2032,6 @@ function NewPage({
   const keysUp = useKeysUp();
   const insets = useSafeAreaInsets();
   const inFront = useContext(ReadsAloud);
-  const [sides, setSides] = useState({ nav: 0, left: 0, right: 0, title: 0 });
-  const place = barTitlePlace(sides, false, tokens.spaceXl);
   const stream = useRef<ScrollViewInstance>(null);
   const view = useRef<{ content: number; height: number; checkAt: number | null }>({
     content: 0,
@@ -1849,7 +2045,16 @@ function NewPage({
   for (const field of draft.over) refused[field] = limits[field];
 
   const toHead = gone ? null : (
-    <ToHead to={written.to} picking={picks} counts={counts} chipRef={chipRef} onPicking={onPicks} />
+    <ToHead
+      to={written.to}
+      picking={picks}
+      counts={counts}
+      chipRef={chipRef}
+      onPicking={onPicks}
+      channels={written.channels}
+      onChannels={onChannels}
+      reach={reach}
+    />
   );
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
@@ -1869,40 +2074,13 @@ function NewPage({
 
   const heading = t('eventMessages.newMessage');
   const bar = phone ? (
-    <View
-      style={styles.bar}
-      onLayout={(event) => setSides((now) => ({ ...now, nav: event.nativeEvent.layout.width }))}
-    >
-      <Text
-        size={17}
-        weight="bold"
-        numberOfLines={1}
-        accessible={false}
-        accessibilityElementsHidden
-        importantForAccessibility="no-hide-descendants"
-        style={styles.measure}
-        onLayout={(event) => setSides((now) => ({ ...now, title: event.nativeEvent.layout.width }))}
-      >
-        {heading}
-      </Text>
-      <View
-        onLayout={(event) => setSides((now) => ({ ...now, left: event.nativeEvent.layout.width }))}
-      >
-        <Back label={t('eventNav.messages')} onPress={onBack} testID="messages.new.back" />
-      </View>
-      <View
-        style={[
-          styles.barTitle,
-          !place.centred && styles.barTitleStart,
-          { left: place.left, right: place.right },
-        ]}
-        pointerEvents="none"
-      >
-        <Text ref={headRef} size={17} weight="bold" numberOfLines={1} accessibilityRole="header">
-          {heading}
-        </Text>
-      </View>
-    </View>
+    <PhoneBar
+      title={heading}
+      onBack={onBack}
+      backLabel={t('eventNav.messages')}
+      headRef={headRef}
+      testID="messages.new.back"
+    />
   ) : null;
   const whole = (page: ReactNode) =>
     phone ? (
@@ -1968,6 +2146,15 @@ function NewPage({
           >
             <CheckCard
               check={step.check}
+              channels={step.channels}
+              ticked={written.channels}
+              onChannels={onChannels}
+              busy={!countedFor(step.channels, written.channels)}
+              waysPast={{
+                event,
+                billing,
+                onWithout: (without) => onGo(step.check.people, without),
+              }}
               headRef={checkRef}
               onGo={() => onGo(step.check.people)}
               onChange={onChangeIt}
@@ -1982,7 +2169,7 @@ function NewPage({
             {step.kind === 'sending' ? (
               <SendingLine words={t('eventMessages.sending')} />
             ) : (
-              <LostSend onRetry={() => onGo(step.people)} />
+              <LostSend onRetry={() => onGo(step.people, step.without)} />
             )}
           </>
         )}
@@ -2056,7 +2243,6 @@ const styles = StyleSheet.create({
   },
   bleed: { marginHorizontal: -10 },
   empty: { alignItems: 'center', gap: tokens.spaceXs, paddingTop: tokens.space5xl },
-  tile: { width: 40, height: 40 },
   tileMark: {
     position: 'absolute',
     top: 0,
@@ -2069,23 +2255,6 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimSheet,
   },
   bellRow: { paddingHorizontal: tokens.spaceXxl },
-  bar: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: tokens.colorBorder,
-  },
-  barTitle: {
-    position: 'absolute',
-    top: 0,
-    bottom: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  barTitleStart: { alignItems: 'flex-start' },
-  measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   underBar: { paddingTop: tokens.spaceLg },
   refusal: {
     flex: 1,
@@ -2106,6 +2275,23 @@ const styles = StyleSheet.create({
   phonePad: { paddingHorizontal: 14 },
   phoneStream: { paddingHorizontal: tokens.spaceXxl },
   stream: { flexGrow: 1, justifyContent: 'flex-end', gap: 14, paddingVertical: tokens.spaceLg },
+  paneStream: { paddingVertical: 14 },
+  phoneHead: {
+    paddingVertical: tokens.spaceLg,
+    paddingHorizontal: tokens.spaceXxl,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  headLine: { lineHeight: 14 * 1.4 },
+  paneHead: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    paddingBottom: tokens.spaceLg,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  paneTitle: { lineHeight: 18 * 1.25 },
   previewed: { paddingVertical: tokens.spaceLg },
   panes: { flex: 1, flexDirection: 'row' },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },

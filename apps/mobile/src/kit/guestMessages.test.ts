@@ -11,11 +11,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BLANK,
+  answerFor,
   cantBeTold,
+  countedFor,
   deliveryLines,
   firstOver,
   headLine,
   inputOf,
+  latestAsks,
   messageTitle,
   missedBy,
   reachPeople,
@@ -24,6 +27,7 @@ import {
   sendKey,
   sendProblem,
   toWords,
+  toggled,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -47,7 +51,12 @@ describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
     const written = { ...BLANK, message: 'Hello' };
 
-    expect(inputOf(written)).toEqual({ audience: 'all', subject: null, message: 'Hello' });
+    expect(inputOf(written)).toEqual({
+      audience: 'all',
+      subject: null,
+      message: 'Hello',
+      channels: ['email'],
+    });
     expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
@@ -172,8 +181,43 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(head({ channels: [...channels] })).toBe(line);
   });
 
-  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
-    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
+  it('opens with Email ticked and sends what is ticked, nothing ticked included', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' }).channels).toEqual(['email']);
+    expect(inputOf({ ...BLANK, message: 'Hello', channels: [] }).channels).toEqual([]);
+  });
+
+  it('keeps the chips in their order whatever order they are ticked in', () => {
+    expect(toggled(toggled(['email'], 'whatsapp'), 'sms')).toEqual(['email', 'sms', 'whatsapp']);
+    expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
+  });
+
+  it('holds Send in the check until its figures are for the channels ticked now', () => {
+    expect(countedFor(['email'], ['email'])).toBe(true);
+    expect(countedFor(['email'], ['email', 'sms'])).toBe(false);
+    expect(countedFor(['email', 'sms'], ['email'])).toBe(false);
+    expect(countedFor([], [])).toBe(true);
+  });
+
+  it('keeps only the last ask’s answer when ticks come faster than the answers', () => {
+    const asks = latestAsks();
+    const first = asks.ask();
+    const second = asks.ask();
+
+    expect(asks.keeps(first)).toBe(false);
+    expect(asks.keeps(second)).toBe(true);
+
+    asks.passOver();
+
+    expect(asks.keeps(second)).toBe(false);
+  });
+
+  it('shows the figures under the chips only while they answer the ticks now', () => {
+    const got = { key: 'email,sms', answer: 39 };
+
+    expect(answerFor(got, 'email,sms')).toBe(39);
+    expect(answerFor(got, 'email,sms,whatsapp')).toBeNull();
+    expect(answerFor(got, null)).toBeNull();
+    expect(answerFor(null, 'email,sms')).toBeNull();
   });
 
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
@@ -443,20 +487,35 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
 });
 
 describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
-  const now = new Date(2026, 10, 30, 15, 0);
-  const at = (day: number, hour: number) => new Date(2026, 10, day, hour, 4).toISOString();
+  const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
+  const at = (day: number, hour: number) =>
+    new Date(Date.UTC(2026, 10, day, hour, 4)).toISOString();
 
   it('is the time today', () => {
-    expect(rowWhen(at(30, 9), now, 'en-US')).toBe('09:04');
+    expect(rowWhen(at(30, 9), now, 'en-US', 'UTC')).toBe('09:04');
   });
 
   it('is the weekday within a week', () => {
-    expect(rowWhen(at(29, 22), now, 'en-US')).toBe('Sun');
-    expect(rowWhen(at(24, 8), now, 'en-US')).toBe('Tue');
+    expect(rowWhen(at(29, 22), now, 'en-US', 'UTC')).toBe('Sun');
+    expect(rowWhen(at(24, 8), now, 'en-US', 'UTC')).toBe('Tue');
   });
 
   it('is the day and month after that', () => {
-    expect(rowWhen(at(23, 8), now, 'en-US')).toBe('Nov 23');
+    expect(rowWhen(at(23, 8), now, 'en-US', 'UTC')).toBe('Nov 23');
+  });
+
+  it('counts its day and time in the event’s zone, whatever the device’s (sc-125897)', () => {
+    const lateInLisbon = '2026-11-05T23:30:00Z';
+
+    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
+      '23:30',
+    );
+    expect(rowWhen(lateInLisbon, new Date('2026-11-06T10:00:00Z'), 'en-US', 'Europe/Lisbon')).toBe(
+      'Thu',
+    );
+    expect(rowWhen(lateInLisbon, new Date('2026-11-05T23:45:00Z'), 'en-US', 'Asia/Tokyo')).toBe(
+      '08:30',
+    );
   });
 });
 

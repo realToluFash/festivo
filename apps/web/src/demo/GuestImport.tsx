@@ -40,6 +40,8 @@ import {
   importStateOf,
   limitRefusal,
   missingOf,
+  refuseGone,
+  refuseGoneTwo,
   sampleImport,
   shown,
   summaryOf,
@@ -108,6 +110,7 @@ function ImportPage({
   const [on, setOn] = useState<Import>(start.on);
   const [reopened, setReopened] = useState(start.reopened);
   const [discarding, setDiscarding] = useState(start.discarding);
+  const [said, setSaid] = useState(start.said);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const timer = useRef<number | undefined>(undefined);
@@ -165,9 +168,23 @@ function ImportPage({
     }
     setBusy(true);
     setFailed(false);
+    setSaid('');
     timer.current = window.setTimeout(() => {
       setBusy(false);
-      if (outcome === 'fails') setFailed(true);
+      const refused =
+        outcome === 'several'
+          ? (refuseGoneTwo(on, decisions) ?? refuseGone(on, decisions, 'nobody'))
+          : outcome === 'nobody' || outcome === 'other'
+            ? refuseGone(on, decisions, outcome)
+            : null;
+      if (refused != null) {
+        const verb = verbOf(summary) === 'update' ? 'update' : 'create';
+        setOn(refused.on);
+        setDecisions(refused.decisions);
+        setOutcome('ok');
+        setSaid(IW.reopened(refused.rows, verb));
+        openRows('open', shown(refused.on.problems, refused.decisions, 'open'));
+      } else if (outcome === 'fails') setFailed(true);
       else if (outcome === 'plan' || outcome === 'ceiling') setRefusing(true);
       else {
         setKept(keep ? summary.open : 0);
@@ -206,6 +223,9 @@ function ImportPage({
           <DemoBell tell={tell} />
         </div>
         <StepBar step={step} will={step === 'file' ? null : willOf(summary)} />
+        <p className="visually-hidden" role="status">
+          {said}
+        </p>
         {step === 'file' && (
           <FileStep
             file={file}
@@ -870,7 +890,13 @@ function CreateStep({
         <CreateFoot s={s} verb={verb} busy={busy} onCreate={onCreate} />
       )}
       {verb !== 'nothing' && (
-        <CreateDemo outcome={outcome} role={role} onOutcome={onOutcome} onRole={onRole} />
+        <CreateDemo
+          outcome={outcome}
+          role={role}
+          updates={s.updated}
+          onOutcome={onOutcome}
+          onRole={onRole}
+        />
       )}
     </section>
   );
@@ -926,11 +952,13 @@ function CreateFoot({
 function CreateDemo({
   outcome,
   role,
+  updates,
   onOutcome,
   onRole,
 }: {
   outcome: CreateOutcome;
   role: Role;
+  updates: number;
   onOutcome: (outcome: CreateOutcome) => void;
   onRole: (role: Role) => void;
 }) {
@@ -944,6 +972,15 @@ function CreateDemo({
             ['fails', 'Fails'],
             ['plan', 'Over people per event (sc-3930)'],
             ['ceiling', 'Over the 10,000 ceiling'],
+            ...(updates > 0
+              ? ([
+                  ['nobody', 'A guest to update was deleted (sc-129650)'],
+                  ['other', 'Deleted, and another guest has their email or mobile'],
+                ] as const)
+              : []),
+            ...(updates >= 2
+              ? ([['several', 'Two deleted: one matches nobody, one another guest']] as const)
+              : []),
           ] as const
         ).map(([key, words]) => (
           <button

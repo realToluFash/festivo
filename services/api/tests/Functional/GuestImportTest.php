@@ -20,11 +20,13 @@ use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\Plan;
+use App\Enum\RealtimeTopic;
 use App\Enum\SeededRole;
 use App\Enum\SubscriptionStatus;
 use App\Repository\SubscriptionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\HeldAtFlushListener;
+use App\Tests\Double\Messaging\RecordingHub;
 use App\Tests\Double\ScriptedHardLimits;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -32,6 +34,11 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\Events;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use LogicException;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
@@ -441,6 +448,53 @@ final class GuestImportTest extends ApiTestCase
         self::assertGreaterThan(0, $held->most);
         self::assertLessThan(GuestImportRules::ROWS_MOST, $held->most, 'the import let go of each batch it wrote');
         self::assertSame(GuestImportRules::ROWS_MOST + GuestImportRules::ROWS_MOST / 2, $this->people());
+    }
+
+    #[Test]
+    public function anImportTellsEveryOpenListToReadAgainWithTheNewHeadcount(): void
+    {
+        $hub = self::service(RecordingHub::class);
+        $hub->published = [];
+
+        $this->import([['row' => 2, 'fullName' => 'Kemi Olatunji', 'companions' => 1]]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $guests = $hub->lastOn(RealtimeTopic::EventGuests->for($this->eventId)) ?? self::fail('nothing published to the list');
+        self::assertSame(['guests' => 'changed'], Json\decode($guests->getData()));
+        $headcount = $hub->lastOn(RealtimeTopic::EventHeadcount->for($this->eventId)) ?? self::fail('no headcount published');
+        self::assertSame(2, Type\shape(['headcount' => Type\shape(['counts' => Type\shape(['onList' => Type\int()], true)], true)], true)->coerce(Json\decode($headcount->getData()))['headcount']['counts']['onList']);
+    }
+
+    #[Test]
+    public function aLiveUpdateThatThrowsChangesNothingInTheAnswerAndIsLogged(): void
+    {
+        $hub = self::service(RecordingHub::class);
+        $records = new TestHandler();
+        self::serviceById('logger', Logger::class)->pushHandler($records);
+        $hub->breaksWith = new LogicException('the live update broke');
+
+        $this->import(Vec\map(Vec\range(1, 3), static fn (int $n): array => [
+            'row' => $n + 1,
+            'fullName' => 'Guest ' . $n,
+            'email' => "guest{$n}@example.com",
+            'companions' => 1,
+        ]));
+        $hub->breaksWith = null;
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertCount(3, Type\vec(Type\string())->coerce($this->last()['created'] ?? null));
+        self::assertSame(6, $this->people());
+        self::assertSame(
+            ['Guest 1' => 1, 'Guest 2' => 1, 'Guest 3' => 1],
+            Dict\count_values(Vec\map(
+                Type\vec(Type\shape(['fullName' => Type\string()], true))->coerce($this->as('GET', $this->guests())['guests'] ?? []),
+                static fn (array $guest): string => $guest['fullName'],
+            )),
+        );
+        self::assertTrue($records->hasRecordThatPasses(
+            static fn (LogRecord $record): bool => LogicException::class === ($record->context['exception'] ?? null),
+            Level::Error,
+        ), 'the failed live update is logged');
     }
 
     /**

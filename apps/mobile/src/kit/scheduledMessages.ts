@@ -58,9 +58,12 @@ export function rowMoment(
   return message.sentAt;
 }
 
-/** The words of a message stopped in its ten seconds, back as they were in the box; To falls back to All guests where the app's three choices cannot say its conditions. */
+/** The words of a message stopped in its ten seconds, back as they were in the box with its ticks; To falls back to All guests where the app's three choices cannot say its conditions. */
 export function writtenOf(
-  message: Pick<GuestMessageDetails, 'audience' | 'conditions' | 'subject' | 'message'>,
+  message: Pick<
+    GuestMessageDetails,
+    'audience' | 'conditions' | 'subject' | 'message' | 'channels'
+  >,
 ): Written {
   const only = message.conditions?.length === 1 ? message.conditions[0]?.type : undefined;
   const to: ToChoice =
@@ -68,7 +71,12 @@ export function writtenOf(
       ? only
       : 'all';
 
-  return { to, subject: message.subject ?? '', message: message.message };
+  return {
+    to,
+    subject: message.subject ?? '',
+    message: message.message,
+    channels: message.channels,
+  };
 }
 
 export type AudienceOf =
