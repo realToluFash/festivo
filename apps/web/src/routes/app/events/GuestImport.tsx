@@ -200,7 +200,12 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const analysis = useMemo<Analysis | null>(() => {
     if (source == null || load.kind !== 'ready') return null;
 
-    return withRefusals(analyse(source.sheet.rows, columns, { ...load.context, gone }), refused);
+    return withRefusals(
+      analyse(source.sheet.rows, columns, { ...load.context, gone }),
+      refused,
+      source.sheet.rows,
+      columns,
+    );
   }, [source, columns, load, refused, gone]);
   const plan = useMemo(
     () => (analysis == null ? null : planOf(analysis, decisions)),
