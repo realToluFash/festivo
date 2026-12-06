@@ -52,7 +52,8 @@ export type Kind =
   | 'dietary'
   | 'group'
   | 'twice'
-  | 'onList';
+  | 'onList'
+  | 'gone';
 
 export type Outcome = 'create' | 'drop' | 'skip' | 'update' | 'merge';
 
@@ -349,6 +350,53 @@ export function sampleProblems(codes = FILE_CODES): Problem[] {
       ],
     },
   ];
+}
+
+const ADD_NEW: Fix = {
+  key: 'addNew',
+  label: 'Add as a new guest',
+  done: 'Added as a new guest, with the file’s details',
+  outcome: 'create',
+};
+
+/** Who the reloaded list holds with the row's email or mobile, once the guest it was updating is gone. */
+export type Gone = 'nobody' | 'other';
+
+export const GONE_MATCH = 'Ada Okafor';
+
+/** sc-129650: the row reopens undecided; nothing it decided carries over to a different guest. */
+export function goneOf(problem: Problem, gone: Gone): Problem {
+  const name = problem.name ?? IW.noName;
+  if (gone === 'other') {
+    const match = problem.inFile.startsWith('+') ? 'mobile number' : 'email';
+
+    return { ...problem, kind: 'onList', sentence: IW.goneMatch(GONE_MATCH, match) };
+  }
+
+  return { ...problem, kind: 'gone', sentence: IW.goneSentence(name), fixes: [ADD_NEW] };
+}
+
+export interface GoneRefusal {
+  on: Import;
+  decisions: Decisions;
+  rows: readonly number[];
+}
+
+/** The API's rows.N.update (validation.guest_import_update_gone) on the first row decided as Update their details. */
+export function refuseGone(on: Import, decisions: Decisions, gone: Gone): GoneRefusal | null {
+  const hit = on.problems.find((problem) => decidedFix(problem, decisions)?.outcome === 'update');
+  if (hit == null) return null;
+
+  return {
+    on: {
+      ...on,
+      problems: on.problems.map((problem) =>
+        problem.row === hit.row ? goneOf(problem, gone) : problem,
+      ),
+    },
+    decisions: undo(decisions, hit.row),
+    rows: [hit.row],
+  };
 }
 
 export function fixesOf(problem: Problem): readonly Fix[] {
@@ -653,7 +701,14 @@ export const IW = {
     group: 'Group',
     twice: 'Twice in the file',
     onList: 'Already on the list',
+    gone: 'Not accepted',
   } satisfies Record<Kind, string>,
+  goneSentence: (name: string) =>
+    `${name} is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.`,
+  goneMatch: (name: string, match: string) =>
+    `${name} is already on the list, with the same ${match}.`,
+  reopened: (rows: readonly number[], verb: Exclude<Verb, 'nothing'>) =>
+    `${rows.length === 1 ? 'Row' : 'Rows'} ${rows.map((row) => figure(row)).join(', ')} ${rows.length === 1 ? 'was' : 'were'} not accepted, so nothing was ${verb === 'update' ? 'updated' : 'created'}. ${rows.length === 1 ? 'It is' : 'They are'} open in Fix rows.`,
   inFile: 'In the file',
   undo: 'Undo',
   undone: (row: number) => `Row ${figure(row)} is back to decide.`,
@@ -706,7 +761,7 @@ export const IW = {
   inviteThem: 'Invite the new guests',
 } as const;
 
-export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling';
+export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone;
 
 export const PEOPLE_ON = 62;
 export const CEILING_ON = 9_820;
@@ -743,6 +798,8 @@ export interface ImportStart {
   kept: number;
   reopened: boolean;
   discarding: boolean;
+  /** The status line a screen reader hears (sc-128457). */
+  said: string;
 }
 
 const ALL_DECIDED: Decisions = {
@@ -818,6 +875,12 @@ export const IMPORT_STATES = [
   'updated',
   'kept',
   'keptDiscard',
+  'createGone',
+  'createGoneMixed',
+  'fixGone',
+  'fixGoneAdded',
+  'fixGoneDropped',
+  'fixGoneOther',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -850,6 +913,7 @@ export function importStart(state: ImportState): ImportStart {
     kept: 0,
     reopened: false,
     discarding: false,
+    said: '',
   };
   const refused = REFUSED[state];
   if (refused != null) return { ...base, file: { kind: 'refused', ...refused } };
@@ -950,6 +1014,47 @@ export function importStart(state: ImportState): ImportStart {
         decisions: SOME_DECIDED,
         kept: 4,
       };
+    case 'createGone':
+      return {
+        ...base,
+        step: 'create',
+        columns: decidedColumns(),
+        on: reImport(),
+        decisions: RE_UPDATES,
+        outcome: 'nobody',
+      };
+    case 'createGoneMixed':
+      return {
+        ...base,
+        step: 'create',
+        columns: decidedColumns(),
+        decisions: { ...ALL_DECIDED, 118: 'update' },
+        outcome: 'nobody',
+      };
+    case 'fixGone':
+    case 'fixGoneAdded':
+    case 'fixGoneDropped':
+    case 'fixGoneOther': {
+      const refused = refuseGone(
+        reImport(),
+        RE_UPDATES,
+        state === 'fixGoneOther' ? 'other' : 'nobody',
+      );
+      if (refused == null) return base;
+      const [row = 0] = refused.rows;
+      const chosen =
+        state === 'fixGoneAdded' ? 'addNew' : state === 'fixGoneDropped' ? 'drop' : null;
+
+      return {
+        ...base,
+        step: 'fix',
+        columns: decidedColumns(),
+        on: refused.on,
+        decisions: chosen == null ? refused.decisions : decide(refused.decisions, row, chosen),
+        filter: chosen == null ? 'open' : 'decided',
+        said: IW.reopened(refused.rows, 'update'),
+      };
+    }
     case 'kept':
     case 'keptDiscard':
       return {
@@ -1034,6 +1139,17 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('updated', 'Only updated: 4 guests updated, with no Invite the new guests'),
       at('kept', 'The kept rows reopening from Import, with Choose a different file'),
       at('keptDiscard', 'Choose a different file: discard the kept rows, or keep them'),
+    ],
+  },
+  {
+    name: 'A row whose guest was deleted before Update (sc-129650)',
+    states: [
+      at('createGone', 'Update 4 guests, one guest deleted since the file was read (press it)'),
+      at('createGoneMixed', 'Create, with row 118 updating a guest since deleted (press it)'),
+      at('fixGone', 'Reopened: Not accepted, with Add as a new guest and Drop this row'),
+      at('fixGoneAdded', 'Add as a new guest decided, with Undo: Create 1 guest'),
+      at('fixGoneDropped', 'Drop this row decided, with Undo'),
+      at('fixGoneOther', 'Another guest now has their email: Already on the list, undecided'),
     ],
   },
 ];
