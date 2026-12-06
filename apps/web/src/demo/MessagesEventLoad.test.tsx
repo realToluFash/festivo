@@ -114,6 +114,38 @@ describe('the event loading at a Messages address', () => {
     ).toBeDefined();
   });
 
+  it(
+    'draws the very bones Messages and Automatic messages draw while they load',
+    SLOW,
+    async () => {
+      const bones = (pick: string) =>
+        Array.from(document.querySelectorAll(pick), (bone) => bone.outerHTML).join('');
+      const drawn = async (path: string, words: string) => {
+        open(path);
+        await screen.findByText(words, undefined, WAIT);
+        const seen = [
+          bones('.mg-loading > ul'),
+          bones('.mg-pane.is-loading .mg-bone-bubble'),
+          bones('.am-card .am-rows'),
+        ];
+        cleanup();
+        return seen;
+      };
+
+      const [rows, bubbles] = await drawn(`${AT}?state=loading`, 'Loading messages…');
+      const [, , card] = await drawn(`${AT}/automatic?state=loading`, 'Loading automatic messages');
+      const [eventRows, eventBubbles] = await drawn(`${AT}?event=loading`, 'Loading the event…');
+      const [, , eventCard] = await drawn(`${AT}/automatic?event=loading`, 'Loading the event…');
+
+      expect(rows).not.toBe('');
+      expect(bubbles).not.toBe('');
+      expect(card).not.toBe('');
+      expect(eventRows).toBe(rows);
+      expect(eventBubbles).toBe(bubbles);
+      expect(eventCard).toBe(card);
+    },
+  );
+
   it('links each state from the demo home, at the Messages addresses', () => {
     for (const { to } of EVENT_LOAD_PAGE.states) {
       const url = new URL(to, 'https://demo.test');

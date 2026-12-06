@@ -1,11 +1,12 @@
 import { type ReactNode, useEffect, useState } from 'react';
 
-import { AUTO_KEYS, AW } from './automaticMessages.ts';
+import { AW } from './automaticMessages.ts';
 import { DemoBell } from './DemoBell.tsx';
 import { EventUnavailable } from './EventLinkStates.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { TODAY_IDS, sampleEvent } from './events.ts';
 import { EventNotLoaded } from './KeptOffline.tsx';
+import { AutoRowBones, BubbleBones, ListBones } from './MessagesBones.tsx';
 import {
   type EventLoad,
   type EventLoadState,
@@ -88,20 +89,7 @@ function MessagesWaiting({ id, automatic }: { id: string; automatic: boolean }) 
                   </span>
                 </li>
               </ul>
-              <div className="mg-loading" role="status">
-                <p>{LOADING}</p>
-                <ul aria-hidden="true">
-                  {[1, 2, 3, 4, 5, 6].map((one) => (
-                    <li key={one} className={`mg-bones b${one}`}>
-                      <span className="mg-bone-face" />
-                      <span className="mg-bone-words">
-                        <span className="mg-bone-title" />
-                        <span className="mg-bone-line" />
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+              <ListBones words={LOADING} />
             </div>
           </section>
           {automatic ? (
@@ -114,15 +102,7 @@ function MessagesWaiting({ id, automatic }: { id: string; automatic: boolean }) 
                   </div>
                 </div>
                 <div className="am-card" aria-hidden="true">
-                  <ul className="am-rows">
-                    {AUTO_KEYS.map((key) => (
-                      <li key={key} className="am-row am-bones">
-                        <span className="am-bone am-bone-title" />
-                        <span className="am-bone am-bone-line" />
-                        <span className="am-bone am-bone-inset" />
-                      </li>
-                    ))}
-                  </ul>
+                  <AutoRowBones />
                 </div>
               </div>
             </section>
@@ -133,10 +113,7 @@ function MessagesWaiting({ id, automatic }: { id: string; automatic: boolean }) 
                   <DemoBell tell={tell} />
                 </div>
               </div>
-              <span className="mg-bone-bubble is-right b1" aria-hidden="true" />
-              <span className="mg-bone-bubble b2" aria-hidden="true" />
-              <span className="mg-bone-bubble is-right b3" aria-hidden="true" />
-              <span className="mg-bone-bubble b4" aria-hidden="true" />
+              <BubbleBones />
             </section>
           )}
         </div>
