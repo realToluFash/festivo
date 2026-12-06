@@ -85,7 +85,7 @@ export function useMeasuredAt(
   start: number,
   words: readonly string[],
   kept?: Map<string, number>,
-  weight: 'regular' | 'semibold' = 'semibold',
+  weight: 'regular' | 'semibold' | 'bold' = 'semibold',
 ): { widths: (number | undefined)[]; measure: ReactNode } {
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
 
