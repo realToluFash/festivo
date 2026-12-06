@@ -981,12 +981,15 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
 export function withRefusals(
   analysis: Analysis,
   refused: ReadonlyMap<number, ReadonlySet<string>>,
+  rows: readonly SheetRow[],
+  columns: readonly ImportColumn[],
 ): Analysis {
   const problems = [...analysis.problems];
 
   for (const [row, fields] of refused) {
     const draft = analysis.drafts.find((one) => one.row === row);
-    if (draft == null) continue;
+    const sheetRow = rows.find((one) => one.row === row);
+    if (draft == null || sheetRow == null) continue;
     const found = new Set(
       problems.filter((one) => one.row === row).map((one) => FIELD_OF_KIND[one.kind]),
     );
@@ -1009,7 +1012,7 @@ export function withRefusals(
         name: draft.fullName === '' ? null : shownName(draft.fullName),
         kind: 'refused',
         detail: { field },
-        inFile: inFileOf(draft, field),
+        inFile: inFileOf(sheetRow, columns, field),
         fixes: fix == null ? [] : [fix],
       });
     }
@@ -1055,22 +1058,21 @@ export function goneGuests(
   return gone;
 }
 
-function inFileOf(draft: Draft, field: string): string {
+function inFileOf(row: SheetRow, columns: readonly ImportColumn[], field: string): string {
+  const cells = (meaning: ImportMeaning) => cellsOf(row, columns, meaning).join(', ');
   switch (field) {
     case 'email':
-      return draft.email ?? '';
+      return cells('email');
     case 'mobile':
-      return draft.mobile?.number ?? '';
+      return cells('phone');
     case 'group':
-      return draft.group == null ? '' : 'name' in draft.group ? draft.group.name : '';
+      return cells('group');
     case 'companions':
-      return String(draft.companions);
+      return cells('companions');
     case 'needs':
-      return [...draft.allergies, ...draft.diet, draft.note ?? '']
-        .filter((one) => one !== '')
-        .join(', ');
+      return [cells('dietary'), cells('note')].filter((one) => one !== '').join(', ');
     default:
-      return draft.fullName;
+      return cells('name');
   }
 }
 
