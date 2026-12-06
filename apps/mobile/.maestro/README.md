@@ -400,6 +400,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   no Expo Go): each fills, reveals, sends or screenshots one thing, and the pass chains them,
   passing `ID`, `NEXT`, `OUT`, `EMAIL`, `PASSWORD`, `SUBMIT`, `ANSWER`, `PWD_ID` and `EMAIL_ID`
   as each needs. None is a check on its own.
+- **The `_sc123666-*` flows are sc-123666's QA.** `checks/_sc123666-create.yaml` is a batch check:
+  it fills New event, picks `Hoxton Square` from the suggestions and reads the created line.
+  `sc123666-slow-swipe.yaml` is a hand run, not a check: it needs a lookup that answers about 2 s
+  late, which no `batch/helper.js` path sets, and it only screenshots for a person to read.
 - **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.

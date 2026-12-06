@@ -58,9 +58,6 @@ appId: host.exp.Exponent
       id: 'events.pick.done'
     timeout: 10000
 - tapOn:
-    text: '7'
-    optional: true
-- tapOn:
     id: 'events.pick.done'
 - waitForAnimationToEnd
 - tapOn:
@@ -95,4 +92,4 @@ appId: host.exp.Exponent
     file: ../batch/helper.js
     env:
       ASK: /shot?name=created-line
-- assertVisible: { text: 'Created. Opening the event.' }
+- assertVisible: { text: '{{t:eventForm.created}}' }
