@@ -404,6 +404,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   it fills New event, picks `Hoxton Square` from the suggestions and reads the created line.
   `sc123666-slow-swipe.yaml` is a hand run, not a check: it needs a lookup that answers about 2 s
   late, which no `batch/helper.js` path sets, and it only screenshots for a person to read.
+  `sc123666-tap-as-arrives-android.sh` is an Android-only hand run, not a check (decided with qa, 6 Dec): the text and the
+  tap leave one `adb shell`, the tap 0.9 s after the last letter, aimed at the list's expected arrival and not tied to it (Maestro cannot tap that soon after its own `inputText`; iOS has no way to). It has not been shown to go red with `PICKS_HELD_MS` at 0, so a slow lookup passes it too; it is
+  not in `checks/`, so no batch runs it. A green run counts only if a person saw the list on screen when the tap landed (watch the emulator, or the screenshot the read step takes). Its two Maestro steps are `sc123666-tap-as-arrives-android-{focus,read}.yaml`.
+  The tap point is read from Address's bounds and is unverified on a device: set `TAP_X` and `TAP_Y` if it misses.
 - **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
