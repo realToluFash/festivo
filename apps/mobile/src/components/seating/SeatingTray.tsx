@@ -14,6 +14,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { trayChips, withoutSeat } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField } from '../Field.tsx';
+import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
@@ -110,9 +111,12 @@ export function SeatingTray({
         accessibilityState={{ expanded: true }}
         testID="seating.without"
       >
-        <Text size={17} weight="bold" accessible={false} style={styles.figures}>
+        <Text size={17} weight="bold" accessible={false} style={[styles.grow, styles.figures]}>
           {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
         </Text>
+        <View style={styles.foldMark}>
+          <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+        </View>
       </Pressable>
       {filter.unsure && undecided > 0 && (
         <Text size={14} weight="medium" style={styles.secondary}>
@@ -226,7 +230,13 @@ const styles = StyleSheet.create({
   gap: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
-  head: { minHeight: tokens.sizeHitPhonePrimary, justifyContent: 'center' },
+  head: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  foldMark: { transform: [{ rotate: '-90deg' }] },
   switchRow: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
