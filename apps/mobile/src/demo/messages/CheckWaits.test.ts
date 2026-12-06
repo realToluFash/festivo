@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -148,6 +151,20 @@ describe('the check at 0 credits (sc-3963)', () => {
     const both = startOf('checkWaitsBoth', false).draft ?? blankDraft();
     expect(shownCheckOf(both, shown('checkWaitsBoth')).instead).toBe(checkOf(both).instead);
     expect(checkOf(both).instead).toBeDefined();
+  });
+
+  it('draws the card from that check, so the lines reach the screen', () => {
+    const card = readFileSync(join(import.meta.dirname, 'CheckCard.tsx'), 'utf8');
+
+    expect(card).toMatch(/const check = shownCheckOf\(draft, waiting\);/);
+    expect(card).not.toMatch(/waiting\?\.check \?\? checkOf\(/);
+    expect(card).toMatch(
+      /check\.smsReach != null && <ChannelReach channel="sms" line=\{check\.smsReach\} \/>/,
+    );
+    expect(card).toMatch(
+      /check\.reach != null && <ChannelReach channel="wa" line=\{check\.reach\} \/>/,
+    );
+    expect(card).toMatch(/check\.instead != null && <InsteadLine line=\{check\.instead\} \/>/);
   });
 });
 
