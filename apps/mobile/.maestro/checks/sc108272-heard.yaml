@@ -1,0 +1,16 @@
+# sc-108272: leaves event B open over Who's here, for reading ‹'s accessibility label.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/events/${A}/whos-here
+- extendedWaitUntil:
+    visible:
+      id: 'whosHere.page'
+    timeout: 30000
+- openLink: ${METRO_URL}/--/events/${B}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: over-whos-here

@@ -1,0 +1,13 @@
+# sc-108272: the demo's opener ?from=${FROM} (whosHere, settings or untitled), for a pair beside the product. Needs ${FROM}.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?from=${FROM}
+- extendedWaitUntil:
+    visible:
+      id: frame.back
+    timeout: 20000
+- assertVisible:
+    id: frame.back
+    text: '.+'
+- takeScreenshot: demo-${FROM}
