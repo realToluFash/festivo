@@ -418,6 +418,17 @@ describe('withRefusals', () => {
     expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
   });
 
+  it('shows refused needs in the file’s own words, diet and notes together', () => {
+    const analysis = refusedIn(
+      [['Bisi Adeyemi', '', '', '', '', 'Vegetarian', 'step-free access']],
+      new Map([[2, new Map([['needs', 'create' as const]])]]),
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe(
+      'Vegetarian, step-free access',
+    );
+  });
+
   it('adds no second problem for a field the device already found wrong', () => {
     const analysis = refusedIn(
       [['Ada Obi', 'ada@', '', '', '', '', '']],
