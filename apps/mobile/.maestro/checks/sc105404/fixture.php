@@ -1,5 +1,5 @@
 <?php
-// sc-105404 retest data: run as `docker compose exec -T api php -- <eventId> <ownerEmail> < fixture.php`.
+// sc-105404 retest data: run as `docker compose exec -T api php -- <eventId> <ownerId> < fixture.php`.
 // Starter, Main and Dessert; Table 1 (five guests with flags), Table 3 (one guest, to be dished), Table 2 (two plain guests).
 declare(strict_types=1);
 
@@ -32,9 +32,9 @@ $kernel = new App\Kernel($_SERVER['APP_ENV'], (bool) $_SERVER['APP_DEBUG']);
 $kernel->boot();
 $em = $kernel->getContainer()->get('doctrine')->getManager();
 
-[$eventId, $email] = [$argv[1], $argv[2]];
+[$eventId, $ownerId] = [$argv[1], $argv[2]];
 $event = $em->find(Event::class, Uuid::fromString($eventId)) ?? throw new RuntimeException('no event');
-$owner = $em->find(User::class, Uuid::fromString($email)) ?? throw new RuntimeException('no owner');
+$owner = $em->find(User::class, Uuid::fromString($ownerId)) ?? throw new RuntimeException('no owner');
 $out = ['courses' => [], 'dishes' => [], 'guests' => [], 'tables' => []];
 
 $starter = new MenuCourse($event, 'Starter', null, 0);

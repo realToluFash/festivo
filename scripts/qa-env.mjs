@@ -4194,8 +4194,11 @@ export function apiMoves(from, to) {
   return [[to === 'paused' ? 'pause' : 'stop', 'api']];
 }
 
-export const apiStateOf = (containerState) =>
-  ({ running: 'up', paused: 'paused' })[containerState.trim()] ?? 'stopped';
+// A batch killed while offline leaves the api exited and mercure stopped: both are read.
+export const apiStateOf = (apiState, mercureState = 'running') => {
+  const api = { running: 'up', paused: 'paused' }[apiState.trim()] ?? 'stopped';
+  return api === 'stopped' && mercureState.trim() !== 'running' ? 'offline' : api;
+};
 
 // A check holds Event View's reads by pausing the API once the list has loaded. Each move waits
 // for the one before it. The state is read from Docker on the first move and after a failed one,
@@ -4214,7 +4217,7 @@ export function apiControl({
   let moving = Promise.resolve();
   const move = (to) => {
     const next = moving.then(async () => {
-      state ??= apiStateOf(await read());
+      state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
       await through(async () => {
@@ -4271,8 +4274,12 @@ const composeApi = (root, onAndroid) =>
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
     read: () =>
-      capture('docker', ['compose', 'ps', '-a', 'api', '--format', '{{.State}}'], { cwd: root }) ??
-      '',
+      ['api', 'mercure'].map(
+        (service) =>
+          capture('docker', ['compose', 'ps', '-a', service, '--format', '{{.State}}'], {
+            cwd: root,
+          }) ?? '',
+      ),
     ...(onAndroid && {
       unreached: (moves) =>
         withoutReverse(CONFIG.ports.API_PORT, (args) => adbOut(androidTools(), args), moves),

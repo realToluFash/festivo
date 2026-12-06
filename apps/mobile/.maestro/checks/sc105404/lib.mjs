@@ -1,6 +1,9 @@
-// Shared helpers for the sc-105404 retest on the qa2 stack.
+// Shared helpers for the sc-105404 retest, on the stack QA_TESTER names (default 1).
 import { readFileSync, existsSync } from 'node:fs';
-export const API = 'http://127.0.0.1:28080';
+import { qaConfig } from '../../../../../scripts/qa-env.mjs';
+const { urls } = qaConfig(Number(process.env.QA_TESTER ?? 1));
+export const API = urls.api;
+const ORIGIN = urls.web;
 export const DIR = new URL('.', import.meta.url).pathname;
 export const state = () =>
   existsSync(DIR + 'state.json') ? JSON.parse(readFileSync(DIR + 'state.json', 'utf8')) : {};
@@ -8,7 +11,7 @@ export const state = () =>
 export async function login(email, password) {
   const r = await fetch(API + '/api/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Origin: 'http://qa2.localhost:25173' },
+    headers: { 'Content-Type': 'application/json', Origin: ORIGIN },
     body: JSON.stringify({ email, password }),
   });
   const b = await r.json();
@@ -21,7 +24,7 @@ export async function call(path, { method = 'GET', token, body, lang } = {}) {
     method,
     headers: {
       'Content-Type': 'application/json',
-      Origin: 'http://qa2.localhost:25173',
+      Origin: ORIGIN,
       ...(lang ? { 'Accept-Language': lang } : {}),
       'Idempotency-Key': crypto.randomUUID(),
       ...(token ? { Authorization: `Bearer ${token}` } : {}),

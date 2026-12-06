@@ -1,4 +1,4 @@
-// The sc105404-done-refused / done-stage checks' trigger on the qa2 stack: GET /flag?name=&a=, /tray?course=&table=, /mercure?to=stop|start.
+// The sc105404-done-refused / done-stage checks' trigger on the stack QA_TESTER names: GET /flag?name=&a=, /tray?course=&table=, /mercure?to=stop|start.
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';

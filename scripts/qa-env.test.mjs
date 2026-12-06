@@ -2552,13 +2552,15 @@ describe('the API a check holds', () => {
     expect(apiStateOf('paused')).toBe('paused');
     expect(apiStateOf('exited')).toBe('stopped');
     expect(apiStateOf('')).toBe('stopped');
+    expect(apiStateOf('exited', 'exited')).toBe('offline');
+    expect(apiStateOf('running', 'exited')).toBe('up');
   });
 });
 
-function dockerDouble(container, { failing = [], healthy } = {}) {
+function dockerDouble(container, { failing = [], healthy, mercure = 'running' } = {}) {
   const ran = [];
   const control = apiControl({
-    read: async () => container,
+    read: async () => [container, mercure],
     ...(healthy && { healthy }),
     run: async (args) => {
       ran.push(args.join(' '));
@@ -2582,6 +2584,17 @@ describe('the API a batch holds', () => {
     await control.move('up');
     expect(ran).toEqual(['unpause api']);
     expect(control.state()).toBe('up');
+  });
+
+  it('reads a batch killed while offline as offline, and brings both back', async () => {
+    const { control, ran } = dockerDouble('exited', { mercure: 'exited' });
+    await control.move('stopped');
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'stop api',
+      'reached',
+    ]);
   });
 
   it('tracks the state across queued moves', async () => {
