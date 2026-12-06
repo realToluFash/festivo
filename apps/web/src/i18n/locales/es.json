@@ -7334,7 +7334,7 @@
     "paperSize": "Tamaño del papel",
     "a4": "A4",
     "letter": "Carta",
-    "usual": "{{size}} is the usual size where {{organisation}} is based ({{country}}).",
+    "usual": "{{size}} es el tamaño habitual donde tiene su sede {{organisation}} ({{country}}).",
     "lists": "Listas de mesas",
     "listsLine": "Un bloque por mesa, con los invitados por orden de silla",
     "cards": "Tarjetas de mesa",
