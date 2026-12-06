@@ -346,6 +346,7 @@
     "audit.what.staff.link_issued": "Created {target}’s staff link",
     "audit.what.staff.link_marked_sent": "Marked {target}’s staff link as sent",
     "audit.what.staff.link_replaced": "Replaced {target}’s staff link",
+    "audit.what.staff.link_texted": "Texted staff links: {target}",
     "audit.what.staff.reminder_switched": "Changed the staff’s shift reminders",
     "audit.what.staff.walked_on": "Added {target} on the day",
     "audit.what.staff.mobile_added": "Added {target}’s mobile number",

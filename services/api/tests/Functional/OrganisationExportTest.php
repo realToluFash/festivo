@@ -165,6 +165,7 @@ final class OrganisationExportTest extends ApiTestCase
         'join_offer_dismissals' => "a person's own account (sc-611's rule)",
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
+        'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
         'notification_preferences' => "notifications: one person's, or deliveries",
