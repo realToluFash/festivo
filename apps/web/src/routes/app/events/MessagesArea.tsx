@@ -3701,7 +3701,7 @@ function ReachedLine({
       ? null
       : smsFailed(delivery)
         ? smsFailureWords(delivery.reason, delivery.code, t)
-        : byWhatsApp && whatsAppFailed(delivery)
+        : whatsAppFailed(delivery)
           ? null
           : delivery.state === 'not_sent'
             ? notSentWords(delivery.channel, delivery.reason, t)

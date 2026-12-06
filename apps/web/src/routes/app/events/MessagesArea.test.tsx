@@ -2826,6 +2826,11 @@ describe('Messages by SMS (sc-3946)', () => {
       expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
       expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
       expect(await row('Mailish Mo')).toMatch(/WhatsApp · Failed$/);
+      for (const name of ['Failed Fola', 'Tried Tunde', 'Bare Bisi', 'Mailish Mo']) {
+        expect(
+          (await screen.findByText(name)).closest('li')?.querySelector('.mg-mark')?.className,
+        ).toBe('mg-mark is-bounced');
+      }
       expect(screen.queryByText(/We could not send this email|Address is bouncing/)).toBeNull();
     });
   });
