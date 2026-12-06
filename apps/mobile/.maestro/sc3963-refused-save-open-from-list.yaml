@@ -5,10 +5,10 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/events
 - extendedWaitUntil:
     visible:
-      id: events.row.${EV}
+      id: 'events\.(row|now)\.${EV}'
     timeout: 30000
 - tapOn:
-    id: events.row.${EV}
+    id: 'events\.(row|now)\.${EV}'
 - extendedWaitUntil:
     visible:
       id: event.nav.messages
