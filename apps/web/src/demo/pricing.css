@@ -193,7 +193,12 @@
   letter-spacing: var(--typeNumberTileTracking);
   font-variant-numeric: tabular-nums;
   color: var(--colorInk);
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+}
+
+/* An amount in a sentence: the words around it wrap, the amount never does. */
+.pr-whole {
+  white-space: nowrap;
 }
 
 .pr-year {
@@ -238,6 +243,20 @@
 .pr-offer-price {
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+.pr-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXs);
+}
+
+.pr-support {
+  margin: 0;
+  font: var(--typeBody);
+  color: var(--colorInkSecondary);
+  text-align: center;
+  user-select: text;
 }
 
 .pr-go {

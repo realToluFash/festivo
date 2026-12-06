@@ -2,18 +2,29 @@ import { describe, expect, it } from 'vitest';
 
 import {
   OFFER,
+  type PlanPrice,
+  amountText,
   countryOptions,
-  founding,
   foundingPrice,
   lastStartDate,
   offerShows,
   pageLangOf,
   planPrice,
+  providerRate,
   rowOf,
   startCountry,
   talkHref,
-  writtenIn,
+  taxLineShows,
 } from './pricing.ts';
+
+const enterprise = (country: string, providerSays = true) =>
+  planPrice('enterprise', rowOf(country), providerRate(country, providerSays), true)!;
+
+const written = (price: PlanPrice, country: string, lang: 'en' | 'fr' = 'en') => ({
+  month: amountText(price.month.value, rowOf(country).currency, lang),
+  year: amountText(price.year.value, rowOf(country).currency, lang),
+  plus: price.month.plus,
+});
 
 describe('Where the Country picker starts (sc-131639)', () => {
   it('takes the region subtag of the first language', () => {
@@ -48,25 +59,47 @@ describe('The country’s row decides the currency, never the language', () => {
     for (const code of ['BY', 'CU', 'IR', 'KP', 'RU', 'SY']) expect(rowOf(code).sold).toBe(false);
   });
 
-  it('writes the AC’s amounts in each pattern', () => {
-    expect(planPrice('enterprise', 'GBP', writtenIn('en', 'en-GB'), true)).toEqual({
-      month: '£199',
-      year: '£1,990',
+  it('shows Enterprise with the provider’s tax where the row has with_tax, as Compare plans does', () => {
+    expect(written(enterprise('GB'), 'GB')).toEqual({
+      month: '£238.80',
+      year: '£2,388',
+      plus: null,
     });
-    expect(planPrice('enterprise', 'USD', writtenIn('en', 'en-NG'), true)).toEqual({
-      month: 'US$249',
-      year: 'US$2,490',
+    expect(written(enterprise('NG'), 'NG')).toEqual({
+      month: '$267.68',
+      year: '$2,676.75',
+      plus: null,
     });
-    expect(planPrice('free', 'GBP', writtenIn('en', 'en-GB'), true)).toEqual({
-      month: '£0',
-      year: '£0',
-    });
-    expect(planPrice('enterprise', 'EUR', writtenIn('fr', 'fr-FR'), true)?.month).toBe('229 €');
+    expect(written(enterprise('FR'), 'FR', 'fr').month).toMatch(/^274,80\s€$/);
+    expect(taxLineShows(enterprise('GB'), rowOf('GB'))).toBe(true);
   });
 
-  it('shows no Enterprise price where the catalogue publishes none', () => {
-    expect(planPrice('enterprise', 'GBP', 'en-GB', false)).toBeNull();
-    expect(planPrice('free', 'GBP', 'en-GB', false)).not.toBeNull();
+  it('shows it before tax, plus the tax’s name, with no tax line, in the US, CA, or where the provider cannot say', () => {
+    expect(written(enterprise('US'), 'US')).toEqual({
+      month: '$249',
+      year: '$2,490',
+      plus: 'sales_tax',
+    });
+    expect(enterprise('CA').month.plus).toBe('gst');
+    expect(written(enterprise('GB', false), 'GB')).toEqual({
+      month: '£199',
+      year: '£1,990',
+      plus: 'vat',
+    });
+    for (const country of ['US', 'CA'])
+      expect(taxLineShows(enterprise(country), rowOf(country))).toBe(false);
+    expect(taxLineShows(enterprise('GB', false), rowOf('GB'))).toBe(false);
+  });
+
+  it('writes amounts in the language’s number tag, never the browser’s region (sc-39398)', () => {
+    expect(amountText(249, 'USD', 'en')).toBe('$249');
+    expect(amountText(2490, 'USD', 'fr')).toMatch(/^2\s490\s\$US$/);
+  });
+
+  it('shows Free as nothing to add tax to, and no Enterprise price where the catalogue publishes none', () => {
+    expect(planPrice('free', rowOf('US'), null, true)?.month).toEqual({ value: 0, plus: null });
+    expect(planPrice('enterprise', rowOf('GB'), 2000, false)).toBeNull();
+    expect(taxLineShows(null, rowOf('GB'))).toBe(false);
   });
 });
 
@@ -85,13 +118,21 @@ describe('The founding offer (sc-127912)', () => {
     expect(offerShows('NG', OFFER.endsBefore)).toBe(false);
   });
 
-  it('is the list price less 40%, to the cent', () => {
-    expect(founding(199)).toBe(119.4);
-    expect(founding(1990)).toBe(1194);
-    expect(foundingPrice('GBP', 'en-GB')).toEqual({ month: '£119.40', year: '£1,194' });
-    expect(foundingPrice('USD', writtenIn('en', 'en-NG'))).toEqual({
-      month: 'US$149.40',
-      year: 'US$1,494',
+  it('is 60% of the price shown above it, to the cent, in the same form', () => {
+    expect(written(foundingPrice(enterprise('GB')), 'GB')).toEqual({
+      month: '£143.28',
+      year: '£1,432.80',
+      plus: null,
+    });
+    expect(written(foundingPrice(enterprise('NG')), 'NG')).toEqual({
+      month: '$160.61',
+      year: '$1,606.05',
+      plus: null,
+    });
+    expect(written(foundingPrice(enterprise('GB', false)), 'GB')).toEqual({
+      month: '£119.40',
+      year: '£1,194',
+      plus: 'vat',
     });
   });
 
@@ -102,10 +143,15 @@ describe('The founding offer (sc-127912)', () => {
 });
 
 describe('Talk to us is an email (pm, 6 Dec)', () => {
-  it('names the offer in its subject only where it shows', () => {
-    expect(talkHref(false)).toBe('mailto:support@soirely.com?subject=Soirely%20Enterprise');
-    expect(talkHref(true)).toBe(
-      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20founding%20offer',
+  it('writes its subject in the page language, naming the country, and the offer only where it shows', () => {
+    expect(talkHref(false, 'en', 'US')).toBe(
+      'mailto:support@soirely.com?subject=Soirely%20Enterprise%2C%20United%20States',
+    );
+    expect(decodeURIComponent(talkHref(true, 'en', 'GB').split('subject=')[1]!)).toBe(
+      'Soirely Enterprise, founding offer, United Kingdom',
+    );
+    expect(decodeURIComponent(talkHref(true, 'fr', 'GB').split('subject=')[1]!)).toBe(
+      'Soirely Enterprise, offre fondateurs, Royaume-Uni',
     );
   });
 });

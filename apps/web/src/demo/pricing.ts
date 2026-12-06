@@ -1,6 +1,6 @@
-import { COUNTRY_CODES, countryChoices, formattingLocale } from '@soirely/domain';
+import { COUNTRY_CODES, countryChoices, formattingLocale, pluralLocale } from '@soirely/domain';
 
-import type { Currency } from './billing.ts';
+import { type Currency, money } from './billing.ts';
 import {
   CATALOGUE,
   FEATURE_ORDER,
@@ -33,6 +33,47 @@ const row = (currency: Currency, tax: TaxName, withTax = true, sold = true): Cou
 });
 
 export const DEFAULT_ROW: CountryRow = row('USD', 'sales_tax');
+
+/** What the provider charges a buyer with no tax ID, in basis points: sample rates, as the product asks the provider for them. A country missing here is one the provider cannot say for. */
+const PROVIDER_RATES: Readonly<Record<string, number>> = {
+  AT: 2000,
+  BE: 2100,
+  BG: 2000,
+  CY: 1900,
+  DE: 1900,
+  EE: 2400,
+  ES: 2100,
+  FI: 2550,
+  FR: 2000,
+  GR: 2400,
+  HR: 2500,
+  IE: 2300,
+  IT: 2200,
+  LT: 2100,
+  LU: 1700,
+  LV: 2100,
+  MT: 1800,
+  NL: 2100,
+  PT: 2300,
+  SI: 2200,
+  SK: 2300,
+  CZ: 2100,
+  DK: 2500,
+  HU: 2700,
+  PL: 2300,
+  RO: 2100,
+  SE: 2500,
+  GB: 2000,
+  AU: 1000,
+  IN: 1800,
+  NZ: 1500,
+  SG: 900,
+  NG: 750,
+};
+
+export function providerRate(country: string, providerSays = true): number | null {
+  return providerSays ? (PROVIDER_RATES[country] ?? null) : null;
+}
 
 /** countries.yaml as of 6 Dec 2026, copied as sample data: the product reads it from the API. */
 const ROWS: Readonly<Record<string, CountryRow>> = {
@@ -108,7 +149,7 @@ export function pricingLang(code: string): PricingLang {
   return pageLangOf(code);
 }
 
-/** How amounts and dates are written: the page's language, in the browser's region while the browser speaks it. The country never changes it. */
+/** How dates are written: the page's language, in the browser's region while the browser speaks it. The country never changes it. */
 export function writtenIn(lang: PricingLang, browser: string): string {
   return formattingLocale(lang, browser);
 }
@@ -150,15 +191,14 @@ export function offerShows(country: string, now: number): boolean {
   return OFFER.countries.includes(country) && now < OFFER.endsBefore;
 }
 
-export function founding(amount: number): number {
-  return Math.round(amount * 100 * (1 - OFFER.off)) / 100;
-}
-
 export const SUPPORT = 'support@soirely.com';
 
-/** Talk to us: an email, no form (pm, 6 Dec). The subject stays English: support reads it. */
-export function talkHref(offer: boolean): string {
-  const subject = offer ? 'Soirely Enterprise, founding offer' : 'Soirely Enterprise';
+/** Talk to us: an email, no form, no body (pm, 6 Dec), its subject in the page language naming the country as the picker does. */
+export function talkHref(offer: boolean, lang: PricingLang, country: string): string {
+  const w = PRICING_WORDS[lang];
+  const subject = [w.subject, ...(offer ? [w.subjectOffer] : []), countryName(country, lang)].join(
+    ', ',
+  );
 
   return `mailto:${SUPPORT}?subject=${encodeURIComponent(subject)}`;
 }
@@ -191,42 +231,60 @@ export function hasFeature(plan: PlanKey, feature: Feature): boolean {
   return CATALOGUE[plan].features.includes(feature);
 }
 
-/** An amount in the country's currency, in the page's pattern with the browser's region kept: en-NG writes US$249 where a bare en would write $249. */
-export function amount(value: number, currency: Currency, locale: string): string {
-  return new Intl.NumberFormat(locale, {
-    style: 'currency',
-    currency,
-    maximumFractionDigits: Number.isInteger(value) ? 0 : 2,
-  }).format(value);
+/** The tag amounts are written in: the page language's number tag, never the browser's region (sc-39398), so en-NG writes $249. */
+export function numberTag(lang: PricingLang): string {
+  return pluralLocale(lang);
+}
+
+/** A price as the page shows it (sc-3940's Prices follow the buyer, for a buyer with no tax ID): with the provider's tax where the row has `with_tax`, else before tax and followed by "plus" the tax's name. */
+export interface Shown {
+  value: number;
+  plus: TaxName | null;
 }
 
 export interface PlanPrice {
-  month: string;
-  year: string;
+  month: Shown;
+  year: Shown;
+}
+
+function withTax(list: number, row: CountryRow, rate: number | null): Shown {
+  if (list === 0) return { value: 0, plus: null };
+  if (!row.withTax || rate == null) return { value: list, plus: row.tax };
+
+  return { value: Math.round((list * 100 * (10000 + rate)) / 10000) / 100, plus: null };
 }
 
 export function planPrice(
   plan: PlanKey,
-  currency: Currency,
-  locale: string,
+  row: CountryRow,
+  rate: number | null,
   published: boolean,
 ): PlanPrice | null {
   if (plan === 'enterprise' && !published) return null;
-  const price = CATALOGUE[plan].prices[currency];
+  const price = CATALOGUE[plan].prices[row.currency];
 
+  return { month: withTax(price.month, row, rate), year: withTax(price.year, row, rate) };
+}
+
+/** The founding price: 60% of the price shown above it, to the cent, in the same form. */
+export function founding(shown: Shown): Shown {
   return {
-    month: amount(price.month, currency, locale),
-    year: amount(price.year, currency, locale),
+    value: Math.round(Math.round(shown.value * 100) * (1 - OFFER.off)) / 100,
+    plus: shown.plus,
   };
 }
 
-export function foundingPrice(currency: Currency, locale: string): PlanPrice {
-  const price = CATALOGUE.enterprise.prices[currency];
+export function foundingPrice(price: PlanPrice): PlanPrice {
+  return { month: founding(price.month), year: founding(price.year) };
+}
 
-  return {
-    month: amount(founding(price.month), currency, locale),
-    year: amount(founding(price.year), currency, locale),
-  };
+/** "Prices include VAT." only where a price on the page carries the tax. */
+export function taxLineShows(price: PlanPrice | null, row: CountryRow): boolean {
+  return row.sold && price != null && price.month.plus == null && price.month.value !== 0;
+}
+
+export function amountText(value: number, currency: Currency, lang: PricingLang): string {
+  return money(value, currency, numberTag(lang));
 }
 
 export function percentOff(locale: string): string {
@@ -239,17 +297,16 @@ export function lastStartDate(locale: string): string {
   );
 }
 
-/** The page's own words, proposals for [en] and l10n. The rows, the tax line, Sold by contract, Talk to us and Get started are the product's, read from its catalogue. */
+/** The page's own words, proposals for [en] and l10n. The prices' words, the rows, the tax line, Sold by contract, Talk to us and Get started are Compare plans', read from the product's copy. */
 export const PRICING_WORDS = {
   en: {
     title: 'Pricing',
+    subject: 'Soirely Enterprise',
+    subjectOffer: 'founding offer',
     country: 'Country',
     countries: 'Countries',
     noCountry: (typed: string) => `No country matches “${typed}”.`,
-    aMonth: 'a month',
-    aYear: (price: string) => `${price} a year`,
     offerTitle: (off: string) => `Founding offer: ${off} off`,
-    offerPrice: (month: string, year: string) => `${month} a month · ${year} a year`,
     offerTerm: (date: string) =>
       `For a contract of up to 12 months that starts on or before ${date}.`,
     notSold: (country: string) => `Soirely’s plans are not sold in ${country}.`,
@@ -259,13 +316,12 @@ export const PRICING_WORDS = {
   },
   es: {
     title: 'Precios',
+    subject: 'Soirely Enterprise',
+    subjectOffer: 'oferta fundacional',
     country: 'País',
     countries: 'Países',
     noCountry: (typed: string) => `Ningún país coincide con «${typed}».`,
-    aMonth: 'al mes',
-    aYear: (price: string) => `${price} al año`,
     offerTitle: (off: string) => `Oferta fundacional: ${off} de descuento`,
-    offerPrice: (month: string, year: string) => `${month} al mes · ${year} al año`,
     offerTerm: (date: string) =>
       `Para un contrato de hasta 12 meses que empiece el ${date} o antes.`,
     notSold: (country: string) => `Los planes de Soirely no se venden en ${country}.`,
@@ -275,13 +331,12 @@ export const PRICING_WORDS = {
   },
   fr: {
     title: 'Tarifs',
+    subject: 'Soirely Enterprise',
+    subjectOffer: 'offre fondateurs',
     country: 'Pays',
     countries: 'Pays',
     noCountry: (typed: string) => `Aucun pays ne correspond à « ${typed} ».`,
-    aMonth: 'par mois',
-    aYear: (price: string) => `${price} par an`,
     offerTitle: (off: string) => `Offre fondateurs : ${off} de réduction`,
-    offerPrice: (month: string, year: string) => `${month} par mois · ${year} par an`,
     offerTerm: (date: string) =>
       `Pour un contrat de 12 mois maximum qui commence au plus tard le ${date}.`,
     notSold: (country: string) =>
@@ -292,13 +347,12 @@ export const PRICING_WORDS = {
   },
   pt: {
     title: 'Preços',
+    subject: 'Soirely Enterprise',
+    subjectOffer: 'oferta de fundador',
     country: 'País',
     countries: 'Países',
     noCountry: (typed: string) => `Nenhum país corresponde a «${typed}».`,
-    aMonth: 'por mês',
-    aYear: (price: string) => `${price} por ano`,
     offerTitle: (off: string) => `Oferta de fundador: ${off} de desconto`,
-    offerPrice: (month: string, year: string) => `${month} por mês · ${year} por ano`,
     offerTerm: (date: string) =>
       `Para um contrato de até 12 meses que comece até ${date}, inclusive.`,
     notSold: (country: string) => `Os planos da Soirely não são vendidos neste país: ${country}.`,
@@ -319,19 +373,32 @@ export interface PricingState {
   load?: PricingLoad;
   today?: number;
   published?: boolean;
+  providerSays?: boolean;
   picker?: boolean;
 }
 
 export const PRICING_STATES: readonly PricingState[] = [
-  { key: 'gb', name: 'en-GB: United Kingdom, £, VAT, the founding offer', browser: 'en-GB' },
-  { key: 'ng', name: 'en-NG: Nigeria, US$, VAT, the founding offer', browser: 'en-NG' },
-  { key: 'us', name: 'en, no region: United States, US$, no tax line, no offer', browser: 'en' },
+  {
+    key: 'gb',
+    name: 'en-GB: United Kingdom, £238.80 with VAT, the founding offer',
+    browser: 'en-GB',
+  },
+  {
+    key: 'ng',
+    name: 'en-NG: Nigeria, $ with VAT as the provider charges it (7.5% as sample), the founding offer',
+    browser: 'en-NG',
+  },
+  {
+    key: 'us',
+    name: 'en, no region: United States, $249 plus sales tax, no tax line, no offer',
+    browser: 'en',
+  },
   { key: 'es-419', name: 'es-419: United States in Spanish', browser: 'es-419' },
-  { key: 'fr', name: 'fr-FR: France in French, €, TVA, no offer', browser: 'fr-FR' },
-  { key: 'es', name: 'es-ES: Spain in Spanish, €, IVA', browser: 'es-ES' },
+  { key: 'fr', name: 'fr-FR: France in French, € with TVA, no offer', browser: 'fr-FR' },
+  { key: 'es', name: 'es-ES: Spain in Spanish, € with IVA', browser: 'es-ES' },
   {
     key: 'pt',
-    name: 'pt-BR: Brazil, no row so default, in Portuguese (try it at 320 px)',
+    name: 'pt-BR: Brazil in Portuguese, the default row, plus sales tax (try it at 320 px)',
     browser: 'pt-BR',
   },
   { key: 'not-sold', name: 'ru-RU: Russia, not sold', browser: 'ru-RU' },
@@ -343,9 +410,15 @@ export const PRICING_STATES: readonly PricingState[] = [
   },
   {
     key: 'unpublished',
-    name: 'en-GB, Enterprise with no published list price',
+    name: 'en-GB, no published list price: the offer’s title and term, no amounts, no tax line',
     browser: 'en-GB',
     published: false,
+  },
+  {
+    key: 'no-rate',
+    name: 'en-GB, the provider cannot say the tax: before tax, plus VAT, no tax line',
+    browser: 'en-GB',
+    providerSays: false,
   },
   { key: 'loading', name: 'Loading, the Country picker usable', browser: 'en-GB', load: 'loading' },
   { key: 'failed', name: 'The plans did not load', browser: 'en-GB', load: 'failed' },

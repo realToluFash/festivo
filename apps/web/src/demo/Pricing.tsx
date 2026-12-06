@@ -18,6 +18,9 @@ import {
   type PricingLang,
   type PricingState,
   SAMPLE_TODAY,
+  SUPPORT,
+  type Shown,
+  amountText,
   countryName,
   countryOptions,
   foundingPrice,
@@ -29,15 +32,40 @@ import {
   percentOff,
   planPrice,
   pricingLang,
+  numberTag,
   pricingStateOf,
+  providerRate,
   rowOf,
   startCountry,
   talkHref,
+  taxLineShows,
   writtenIn,
 } from './pricing.ts';
 import './pricing.css';
 
 const COMPARE = 'planAndBilling.compare';
+const AMOUNT = '\u2063';
+
+/** A sentence of copy with its amount kept whole: the amount never breaks across two lines, the words around it may. */
+function Written({
+  text,
+  amount,
+  amountClass = 'pr-whole',
+}: {
+  text: string;
+  amount: string;
+  amountClass?: string;
+}) {
+  const [before = '', ...after] = text.split(AMOUNT);
+
+  return (
+    <>
+      {before}
+      <span className={amountClass}>{amount}</span>
+      {after.join('')}
+    </>
+  );
+}
 
 /** /pricing (sc-131639): the two plans in the visitor's country's currency, for somebody with no account. */
 export function PricingPage() {
@@ -76,7 +104,7 @@ function PricingBoard({ state, browser }: { state: PricingState; browser: string
             startOpen={state.picker === true}
             onChoose={setCountry}
           />
-          <Plans state={state} lang={lang} locale={locale} country={country} />
+          <Plans state={state} lang={lang} dateLocale={locale} country={country} />
         </div>
       </main>
       <I18nextProvider i18n={local}>
@@ -204,12 +232,12 @@ function CountryField({
 function Plans({
   state,
   lang,
-  locale,
+  dateLocale,
   country,
 }: {
   state: PricingState;
   lang: PricingLang;
-  locale: string;
+  dateLocale: string;
   country: string;
 }) {
   const w = PRICING_WORDS[lang];
@@ -244,10 +272,11 @@ function Plans({
           key={plan}
           plan={plan}
           lang={lang}
-          locale={locale}
+          dateLocale={dateLocale}
           country={country}
           today={state.today ?? SAMPLE_TODAY}
           published={state.published ?? true}
+          providerSays={state.providerSays ?? true}
         />
       ))}
     </div>
@@ -257,26 +286,49 @@ function Plans({
 function Plan({
   plan,
   lang,
-  locale,
+  dateLocale,
   country,
   today,
   published,
+  providerSays,
 }: {
   plan: PlanKey;
   lang: PricingLang;
-  locale: string;
+  dateLocale: string;
   country: string;
   today: number;
   published: boolean;
+  providerSays: boolean;
 }) {
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
   const id = useId();
+  const locale = numberTag(lang);
   const row = rowOf(country);
-  const price = planPrice(plan, row.currency, locale, published);
+  const price = planPrice(plan, row, providerRate(country, providerSays), published);
   const enterprise = plan === 'enterprise';
   const offer = enterprise && offerShows(country, today);
-  const founding = foundingPrice(row.currency, locale);
+  const founding = price == null ? null : foundingPrice(price);
+  const written = (shown: Shown) => ({
+    amount: amountText(shown.value, row.currency, lang),
+    frame:
+      shown.plus == null
+        ? AMOUNT
+        : t(`${COMPARE}.plusTax`, {
+            price: AMOUNT,
+            tax: t(`planAndBilling.taxNames.${shown.plus}`),
+          }),
+  });
+  const month = (shown: Shown) => {
+    const { amount, frame } = written(shown);
+
+    return { amount, text: t(`${COMPARE}.perMonth`, { price: frame }) };
+  };
+  const year = (shown: Shown) => {
+    const { amount, frame } = written(shown);
+
+    return { amount, text: t(`${COMPARE}.orYear`, { price: frame }) };
+  };
 
   return (
     <section className={`pr-plan pr-plan-${plan}`} aria-labelledby={id}>
@@ -289,29 +341,43 @@ function Plan({
             {price != null && (
               <>
                 <p className="pr-month">
-                  <span className="pr-amount">{price.month}</span> <span>{w.aMonth}</span>
+                  <Written {...month(price.month)} amountClass="pr-amount" />
                 </p>
-                <p className="pr-year">{w.aYear(price.year)}</p>
+                {price.year.value !== 0 && (
+                  <p className="pr-year">
+                    <Written {...year(price.year)} />
+                  </p>
+                )}
               </>
             )}
             {enterprise && <p className="pr-contract">{t(`${COMPARE}.soldByContract`)}</p>}
-            {enterprise && price != null && row.withTax && (
+            {enterprise && taxLineShows(price, row) && (
               <p className="pr-tax">{t(`${COMPARE}.taxIncluded.${row.tax}`)}</p>
             )}
           </div>
           {offer && (
             <div className="pr-offer">
               <p className="pr-offer-title">{w.offerTitle(percentOff(locale))}</p>
-              {price != null && (
-                <p className="pr-offer-price">{w.offerPrice(founding.month, founding.year)}</p>
+              {founding != null && (
+                <div className="pr-offer-price">
+                  <p>
+                    <Written {...month(founding.month)} />
+                  </p>
+                  <p>
+                    <Written {...year(founding.year)} />
+                  </p>
+                </div>
               )}
-              <p>{w.offerTerm(lastStartDate(locale))}</p>
+              <p>{w.offerTerm(lastStartDate(dateLocale))}</p>
             </div>
           )}
           {enterprise ? (
-            <a className="button pr-go" href={talkHref(offer)}>
-              {t(`${COMPARE}.talk`)}
-            </a>
+            <div className="pr-talk">
+              <a className="button pr-go" href={talkHref(offer, lang, country)}>
+                {t(`${COMPARE}.talk`)}
+              </a>
+              <p className="pr-support">{SUPPORT}</p>
+            </div>
           ) : (
             <Link className="button button-primary pr-go" to="/demo/create-account">
               {t('public.getStarted')}
