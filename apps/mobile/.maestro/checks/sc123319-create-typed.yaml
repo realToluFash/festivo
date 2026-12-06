@@ -1,0 +1,12 @@
+# sc-123319: Create an organisation with a name typed in Organisation name, keys up; the rest (Back, Cancel, Keep editing) is driven by adb.
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- runFlow: ../open-create-organisation.yaml
+- tapOn:
+    id: 'createWalk.name'
+- inputText: 'Keys Down'
+- waitForAnimationToEnd: { timeout: 2000 }
+- assertVisible:
+    text: 'Keys Down'
+- takeScreenshot: keys-up

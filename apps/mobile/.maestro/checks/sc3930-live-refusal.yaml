@@ -1,0 +1,32 @@
+# sc-3930: Make live past the plan's live events, at ${ORIENT}: the refusal over the draft, then Back to the draft keeps it a draft. With billing.manage the in-app line, without it no in-app line. Needs ${METRO_URL}, ${MANAGE}, ${DRAFT} a hosted draft with the plan's live events in use.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.limit.title' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refusal
+- runFlow:
+    when:
+      true: ${MANAGE == 'true'}
+    commands:
+      - scrollUntilVisible:
+          { element: { id: 'events.makeLive.limit.inApp' }, direction: DOWN, timeout: 5000 }
+- runFlow:
+    when:
+      true: ${MANAGE != 'true'}
+    commands:
+      - assertNotVisible: { id: 'events.makeLive.limit.inApp' }
+- scrollUntilVisible:
+    { element: { id: 'events.makeLive.limit.back' }, direction: DOWN, timeout: 5000 }
+- waitForAnimationToEnd
+- assertVisible: { id: 'events.makeLive.limit.back' }
+- takeScreenshot: refusal-end
+- tapOn: { id: 'events.makeLive.limit.back' }
+- extendedWaitUntil: { visible: { id: 'events.card.step' }, timeout: 10000 }
+- takeScreenshot: after-back
