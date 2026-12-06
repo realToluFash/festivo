@@ -103,8 +103,50 @@ final readonly class FeatureMark
 
         $local = self::turn($point->x - $this->x, $point->y - $this->y, -$this->rotation);
 
-        return FeatureShape::Oval === $this->shape
-            ? ($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 <= 1 + self::ROUNDING
-            : Math\abs($local->x) <= $ex + self::ROUNDING && Math\abs($local->y) <= $ey + self::ROUNDING;
+        if (FeatureShape::Rectangle === $this->shape) {
+            return Math\abs($local->x) <= $ex + self::ROUNDING && Math\abs($local->y) <= $ey + self::ROUNDING;
+        }
+
+        $a = $this->w / 2;
+        $b = $this->l / 2;
+
+        return ($local->x / $a) ** 2 + ($local->y / $b) ** 2 <= 1 + self::ROUNDING
+            && ($inset <= 0.0 || self::depth($a, $b, $local->x, $local->y) >= $inset - self::ROUNDING);
+    }
+
+    /** How far a point inside the ellipse of semi-axes $a and $b lies from its outline, the inner parallel of an ellipse being no ellipse (Eberly's bisection). */
+    private static function depth(float $a, float $b, float $x, float $y): float
+    {
+        [$x, $y] = [Math\abs($x), Math\abs($y)];
+        if ($a < $b) {
+            [$a, $b, $x, $y] = [$b, $a, $y, $x];
+        }
+
+        if (0.0 === $y) {
+            $foot = $a * $a - $b * $b;
+            if ($x * $a >= $foot) {
+                return $a - $x;
+            }
+            $x0 = $a * $a * $x / $foot;
+
+            return Math\sqrt(($x0 - $x) ** 2 + $b * $b * (1 - ($x0 / $a) ** 2));
+        }
+
+        if (0.0 === $x) {
+            return $b - $y;
+        }
+
+        [$low, $high] = [-$b * $b, 0.0];
+        for ($i = 0; $i < 100; ++$i) {
+            $t = ($low + $high) / 2;
+            if (($a * $x / ($t + $a * $a)) ** 2 + ($b * $y / ($t + $b * $b)) ** 2 > 1) {
+                $low = $t;
+            } else {
+                $high = $t;
+            }
+        }
+        $t = ($low + $high) / 2;
+
+        return Math\sqrt(($a * $a * $x / ($t + $a * $a) - $x) ** 2 + ($b * $b * $y / ($t + $b * $b) - $y) ** 2);
     }
 }

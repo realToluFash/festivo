@@ -62,6 +62,24 @@ final class FeatureChipsTest extends TestCase
     }
 
     #[Test]
+    public function anOvalHoldsAChipOnlyWhenEveryCornerIs06PtFromItsOutlineNotFromAShrunkEllipse(): void
+    {
+        $oval = FeatureMark::fromCm(RoomFeatureKind::Area, ['Cake table'], FeatureShape::Oval, 3000, 1000, 2000, 200, 0, 0.1);
+
+        self::assertTrue($oval->holds(Box::around(300.0, 100.0, 102.0, 16.0)), 'corners 0.6 pt from the outline');
+        self::assertFalse($oval->holds(Box::around(300.0, 100.0, 104.0, 16.0)), 'corners 0.53 pt from it, inside the axes shrunk by 0.6 pt');
+    }
+
+    #[Test]
+    public function aTurnedOvalMeasuresItsCornersTheSameWay(): void
+    {
+        $oval = FeatureMark::fromCm(RoomFeatureKind::Area, ['Cake table'], FeatureShape::Oval, 3000, 1000, 200, 2000, 90, 0.1);
+
+        self::assertTrue($oval->holds(Box::around(300.0, 100.0, 102.0, 16.0)));
+        self::assertFalse($oval->holds(Box::around(300.0, 100.0, 104.0, 16.0)));
+    }
+
+    #[Test]
     public function the80CmBarOfThe120TableSample176PtDeepHoldsBar(): void
     {
         $bar = FeatureMark::fromCm(RoomFeatureKind::Bar, ['Bar'], FeatureShape::Rectangle, 2050, 1200, 500, 80, 0, 0.22);
