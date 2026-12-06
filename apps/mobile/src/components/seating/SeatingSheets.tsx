@@ -14,7 +14,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
-import { CHAIR_SIDE, ChairMark } from './SeatingMarks.tsx';
+import { CHAIR_SIDE, ChairMark, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
 
@@ -186,10 +186,12 @@ export function MoveSheet({
       <RowList
         items={targets.map((row) => ({
           key: row.id,
+          inset: TILE_SIDE + tokens.spaceLg,
           row: (
             <Row
               title={placeName(t, row)}
               line={t('seating.freeLine', { section: sectionWords(t, plan, row), n: row.free })}
+              lead={<ShapeTile plan={plan} item={row.item} />}
               opens
               pad={8}
               onPress={() => onMove(row)}
