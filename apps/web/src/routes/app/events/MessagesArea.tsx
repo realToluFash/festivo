@@ -304,6 +304,10 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
 
   const topics = useMemo(() => [realtimeTopic('EventMessages', event.id)], [event.id]);
   const again = useCallback(() => setAsk((n) => n + 1), []);
+  const reload = useCallback(() => {
+    setList({ kind: 'loading' });
+    again();
+  }, [again]);
   useHubTopics(topics, () => api.guestMessagesSubscription(event.id), again, again);
 
   const say = useCallback((words: string) => {
@@ -426,13 +430,11 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 }}
               />
               {list.kind === 'loading' ? (
-                <p className="mg-loading" role="status">
-                  {t('eventMessages.loading')}
-                </p>
+                <ListBones words={t('eventMessages.loading')} />
               ) : list.kind === 'failed' ? (
                 <div className="mg-empty" role="alert">
                   <p>{t('eventMessages.loadFailed')}</p>
-                  <button type="button" className="desk-text" onClick={again}>
+                  <button type="button" className="desk-text" onClick={reload}>
                     {t('eventMessages.tryAgain')}
                   </button>
                 </div>
@@ -579,6 +581,8 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                   focus('heading');
                 }}
               />
+            ) : list.kind === 'loading' ? (
+              <Bones bubbles={4} />
             ) : (
               <Idle
                 desk={desk}
@@ -3387,12 +3391,36 @@ function Said({
   );
 }
 
-function Bones() {
+function Bones({ bubbles = 2 }: { bubbles?: 2 | 4 }) {
   return (
     <div className="mg-pane is-loading">
       <BellRow />
-      <span className="mg-bone-bubble is-right b1" aria-hidden="true" />
-      <span className="mg-bone-bubble b2" aria-hidden="true" />
+      {Array.from({ length: bubbles }, (_, at) => (
+        <span
+          key={at}
+          className={`mg-bone-bubble b${at + 1}${at % 2 === 0 ? ' is-right' : ''}`}
+          aria-hidden="true"
+        />
+      ))}
+    </div>
+  );
+}
+
+function ListBones({ words }: { words: string }) {
+  return (
+    <div className="mg-loading" role="status">
+      <p>{words}</p>
+      <ul aria-hidden="true">
+        {[1, 2, 3, 4, 5, 6].map((one) => (
+          <li key={one} className={`mg-bones b${one}`}>
+            <span className="mg-bone-face" />
+            <span className="mg-bone-words">
+              <span className="mg-bone-title" />
+              <span className="mg-bone-line" />
+            </span>
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

@@ -3206,3 +3206,85 @@ describe('An open conversation and Who it reached end their top row with the bel
     lastIn('.mg-head', await theBell());
   });
 });
+
+describe('Messages while its list loads (sc-130896)', () => {
+  const HELD = { 'GET /api/events/ev_1/messages': () => new Promise<Response>(() => {}) };
+
+  function listRows(): Element[] {
+    return [...document.querySelectorAll('.mg-list .mg-loading .mg-bones')];
+  }
+
+  function paneBubbles(): string[] {
+    return [...document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')].map((one) =>
+      one.classList.contains('is-right') ? 'right' : 'left',
+    );
+  }
+
+  it('holds six rows under Automatic messages and the bell over four bubbles, with no idle line or composer', async () => {
+    onMessages(HELD);
+
+    const words = await screen.findByText('Loading messages…');
+    expect(words.closest('.mg-loading')?.getAttribute('role')).toBe('status');
+    expect(listRows()).toHaveLength(6);
+    expect(document.querySelector('.mg-loading ul')?.getAttribute('aria-hidden')).toBe('true');
+    expect(paneBubbles()).toEqual(['right', 'left', 'right', 'left']);
+    expect(document.querySelector('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+    expect(screen.queryByText('Pick a conversation, or write to your guests below.')).toBeNull();
+    expect(screen.queryByText('Pick a conversation.')).toBeNull();
+    expect(screen.queryByPlaceholderText('Write to your guests')).toBeNull();
+    expect(document.querySelector('.mg-in.is-idle')).toBeNull();
+  });
+
+  it('holds the same bubbles for a closed event', async () => {
+    onMessages(HELD, { phase: 'draft', status: 'draft' });
+
+    await waitFor(() => expect(paneBubbles()).toHaveLength(4));
+    expect(screen.queryByText('Pick a conversation.')).toBeNull();
+  });
+
+  it('holds the same bubbles for a member who may only read Messages', async () => {
+    signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['messages.read'] });
+    onMessages(HELD, { permissions: ['messages.read'] });
+
+    await waitFor(() => expect(paneBubbles()).toHaveLength(4));
+    expect(listRows()).toHaveLength(6);
+  });
+
+  it('draws the composer it was opened to, and the six rows beside it', async () => {
+    onMessages(HELD, {}, { write: 'chosen', ids: ['g_1'] });
+
+    await waitFor(() => expect(listRows()).toHaveLength(6));
+    expect(paneBubbles()).toEqual([]);
+    expect(document.querySelector('.mg-in.is-compose')).not.toBeNull();
+  });
+
+  it('draws the six rows and four bubbles again while Try again reloads a failed list', async () => {
+    let asked = 0;
+    onMessages({
+      'GET /api/events/ev_1/messages': () => {
+        asked += 1;
+        return asked === 1 ? new Response('{}', { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+
+    const failed = await screen.findByText('The messages did not load.');
+    expect(paneBubbles()).toEqual([]);
+    expect(screen.getByText('Pick a conversation, or write to your guests below.')).toBeTruthy();
+
+    fireEvent.click(
+      within(failed.parentElement as HTMLElement).getByRole('button', { name: 'Try again' }),
+    );
+
+    await waitFor(() => expect(listRows()).toHaveLength(6));
+    expect(paneBubbles()).toHaveLength(4);
+  });
+
+  it('draws no rows or bubbles once the list is in', async () => {
+    onMessages();
+
+    await screen.findByText('No conversations yet');
+    expect(document.querySelector('.mg-in.is-idle')).not.toBeNull();
+    expect(listRows()).toEqual([]);
+    expect(paneBubbles()).toEqual([]);
+  });
+});
