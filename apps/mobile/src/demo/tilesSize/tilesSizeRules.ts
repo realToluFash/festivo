@@ -1,5 +1,5 @@
+import { TILE, type TileWidest, tileRoom } from '../../layout/guestTilesFit.ts';
 import { atAccessibilitySizes, fitWidest, labelStart } from '../../layout/textSize.ts';
-import { tokens } from '../../theme/tokens.ts';
 
 export type TilesWidth = 'narrow' | 'phone';
 export type TilesSize = 'device' | 'default' | 'android180' | 'android200';
@@ -66,11 +66,7 @@ export function tilesScale(choice: TilesSize, phoneScale: number): number {
   return choice === 'device' ? phoneScale : PICKED_SCALE[choice];
 }
 
-/** Main's tile: its name and line at 14, its figure at 28, the tick at 16 a gap from the name. */
-export const TILE = { name: 14, line: 14, figure: 28, tick: 16 } as const;
-
-const TILE_PAD = 16;
-const TILE_RING = 1;
+export { TILE, tileRoom, tilesStacked, type TileWidest } from '../../layout/guestTilesFit.ts';
 
 /** Each label's start: main's size × the scale, no larger than the frame's title `cap`. */
 export function tileStarts(
@@ -84,37 +80,10 @@ export function tileStarts(
   };
 }
 
-/** One tile's widest word in each label, measured at its start. */
-export interface TileWidest {
-  name: number;
-  line: number;
-  figure: number;
-}
-
 export interface TileDrawn {
   name: number;
   line: number;
   figure: number;
-}
-
-/** The words' room inside a tile `width` wide, and the name's room with the tick kept beside it, chosen or not. */
-export function tileRoom(width: number): { inside: number; name: number } {
-  const inside = width - 2 * (TILE_PAD + TILE_RING);
-
-  return { inside, name: inside - TILE.tick - tokens.spaceXs };
-}
-
-function fitsWhole(widest: TileWidest, width: number): boolean {
-  const room = tileRoom(width);
-
-  return widest.name <= room.name && widest.line <= room.inside && widest.figure <= room.inside;
-}
-
-/** Side by side as on main; from the accessibility sizes, one above the other once a word in either tile would not fit whole side by side. */
-export function tilesStacked(scale: number, room: number, tiles: readonly TileWidest[]): boolean {
-  const side = (room - tokens.spaceMd) / 2;
-
-  return atAccessibilitySizes(scale) && !tiles.every((tile) => fitsWhole(tile, side));
 }
 
 /** A tile's labels: each at its start while its widest word fits; from the accessibility sizes, else alone at the largest size at which it fits, never under main's. */

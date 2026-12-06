@@ -242,11 +242,11 @@ final readonly class KeyedSheet
         )));
     }
 
-    /** @return array{float, float} how far the names, and the room's own walls, run past the paper's 12 pt edge on the left and the names' reach beside the key on the right */
+    /** @return array{float, float} how far the names, and the room's own walls drawn outside it, run past the paper's 12 pt edge on the left and the names' reach beside the key on the right */
     private function over(Frame $fit, Chip ...$chips): array
     {
-        $left = Sheet::PRINTABLE - $fit->ox;
-        $right = $fit->ox + $this->roomW * $fit->s - $fit->right();
+        $left = Sheet::PRINTABLE - ($fit->ox - FloorPlanPaper::WALL_PT);
+        $right = $fit->ox + $this->roomW * $fit->s + FloorPlanPaper::WALL_PT - $fit->right();
         foreach ($chips as $one) {
             $left = Math\maxva($left, Sheet::PRINTABLE - ($fit->ox + $one->box()->x0));
             $right = Math\maxva($right, $fit->ox + $one->box()->x1 - $fit->right());

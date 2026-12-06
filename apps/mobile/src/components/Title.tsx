@@ -258,6 +258,7 @@ export function CappedWholeWords({
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
   breakAfterHyphens?: boolean | undefined;
+  line?: number | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const cap = useContext(TitleCap);

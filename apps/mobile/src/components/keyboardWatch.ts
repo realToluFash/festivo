@@ -6,11 +6,16 @@ import {
   Keyboard,
   type KeyboardEvent,
   Platform,
+  TextInput,
+  type TextInputInstance,
   type ViewInstance,
 } from 'react-native';
 
 import {
+  ANDROID_RAISE_LOOK_MS,
+  ANDROID_RAISE_LOOKS,
   endRaiseWatch,
+  holdKeysForAsk,
   keyboardInWindow,
   keyboardLift,
   keysDownThen,
@@ -251,6 +256,36 @@ export function focusKeysDown(field: HostInstance): void {
       if (connected()) field.setNativeProps({ showSoftInputOnFocus: true });
     }, INERT_LANDED_MS);
   }, INERT_LANDED_MS);
+}
+
+/** An ask or a refusal opening over a form holds the keys as `holdKeysForAsk` has it, here with the app's own keyboard and Android's inert field, its focus under keys down and its raise retried until the keys show. Returns what it calls as it closes, `kept` when the person went back to the form. */
+export function holdKeysUnderLayer(): (kept: boolean) => TextInputInstance | null {
+  return holdKeysForAsk<TextInputInstance>({
+    focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
+    up: () => Keyboard.isVisible(),
+    putDown: () => putKeysAway(),
+    raise: (field) => raiseKeysOn(field),
+    inert: Platform.OS === 'android' ? inertUnderAsk : undefined,
+    focusKeysDown: Platform.OS === 'android' ? focusKeysDown : undefined,
+    retry:
+      Platform.OS === 'android'
+        ? {
+            everyMs: ANDROID_RAISE_LOOK_MS,
+            times: ANDROID_RAISE_LOOKS,
+            later: (run, afterMs) => {
+              const timer = setTimeout(run, afterMs);
+
+              return () => clearTimeout(timer);
+            },
+            onShown: (shown) => {
+              const listener = Keyboard.addListener('keyboardDidShow', shown);
+
+              return () => listener.remove();
+            },
+            mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
+          }
+        : undefined,
+  });
 }
 
 /** Gives up a field's input focus natively. TextInput's blur() skips a field JS no longer counts as focused, as one left behind a menu's own search field is (sc-44356). */

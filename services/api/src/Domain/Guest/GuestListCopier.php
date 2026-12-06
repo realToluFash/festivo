@@ -6,32 +6,26 @@ namespace App\Domain\Guest;
 
 use App\Audit\Auditor;
 use App\Domain\Guest\Link\InvitationLinks;
-use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\GuestGroup;
 use App\Entity\User;
 use App\Repository\GuestGroupRepository;
-use App\Repository\GuestRepository;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Vec;
-use Symfony\Component\Uid\Uuid;
 
 /** A duplicated event's guests as sc-1468 records them, names, contact details and companions, with no reply and nobody invited (sc-3656), inside the duplicator's transaction. */
 final readonly class GuestListCopier
 {
     public function __construct(
-        private GuestRepository $guestRepository,
+        private GuestListPages $guestListPages,
         private GuestGroupRepository $guestGroupRepository,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
     ) {
     }
 
-    private const int BATCH = 500;
-
     /**
-     * A page at a time, each flushed and let go before the next, so a list at the ceiling fits in a request's memory.
+     * A page of hosts at a time, each page's copies flushed before {@see GuestListPages} lets it go, so a list at the ceiling fits in a request's memory.
      *
      * @param array<string, GuestGroup> $groups the copy's groups by the original's group id, as {@see copyGroups} made them
      *
@@ -39,42 +33,29 @@ final readonly class GuestListCopier
      */
     public function copy(Event $original, Event $copy, User $by, array $groups): int
     {
-        $hosts = [];
         $copied = 0;
 
-        for ($offset = 0; [] !== ($page = $this->guestRepository->findOnListPage($original, $offset, self::BATCH)); $offset += self::BATCH) {
-            $copiedHosts = $this->copiedHosts($page, $hosts);
-            $held = [...$page, ...Vec\values($copiedHosts)];
+        foreach ($this->guestListPages->hosts($original) as $page) {
+            $copiedHosts = [];
 
-            foreach ($page as $guest) {
-                $host = $guest->getHost();
+            foreach ($page['hosts'] as $guest) {
+                $copiedGuest = Guest::listed($copy, (string) $guest->getFullName(), (string) $guest->getNameKey(), $guest->getEmail(), $guest->getMobile(), $by, InvitationLinks::token(), InvitationLinks::token());
+                $group = $guest->getGroup();
+                $copiedGuest->setGroup(null === $group ? null : $groups[$group->getId()->toRfc4122()] ?? null);
+                $copiedHosts[$guest->getId()->toRfc4122()] = $copiedGuest;
+                $this->added($copiedGuest, $by);
+                ++$copied;
+            }
 
-                if (null === $host) {
-                    $copiedGuest = Guest::listed($copy, (string) $guest->getFullName(), (string) $guest->getNameKey(), $guest->getEmail(), $guest->getMobile(), $by, InvitationLinks::token(), InvitationLinks::token());
-                    $group = $guest->getGroup();
-                    $copiedGuest->setGroup(null === $group ? null : $groups[$group->getId()->toRfc4122()] ?? null);
-                    $copiedHosts[$guest->getId()->toRfc4122()] = $copiedGuest;
-                    $hosts[$guest->getId()->toRfc4122()] = $copiedGuest->getId();
-                    \array_push($held, $copiedGuest, $this->added($copiedGuest, $by));
-                    ++$copied;
-
-                    continue;
-                }
-
-                $held[] = $host;
-                $copiedHost = $copiedHosts[$host->getId()->toRfc4122()] ?? null;
+            foreach ($page['companions'] as $guest) {
+                $copiedHost = $copiedHosts[$guest->getHost()?->getId()->toRfc4122() ?? ''] ?? null;
 
                 if (null !== $copiedHost) {
-                    $companion = Guest::companionOf($copiedHost, $guest->getFullName(), $guest->getNameKey(), $guest->getPosition(), $by);
-                    \array_push($held, $companion, $this->added($companion, $by));
+                    $this->added(Guest::companionOf($copiedHost, $guest->getFullName(), $guest->getNameKey(), $guest->getPosition(), $by), $by);
                 }
             }
 
             $this->entityManager->flush();
-
-            foreach ($held as $entity) {
-                $this->entityManager->detach($entity);
-            }
         }
 
         return $copied;
@@ -98,42 +79,9 @@ final readonly class GuestListCopier
         return $groups;
     }
 
-    /**
-     * The copies already made, and let go, of the hosts whose companions are on this page.
-     *
-     * @param list<Guest>         $page
-     * @param array<string, Uuid> $hosts the copied host's id by the original's
-     *
-     * @return array<string, Guest> the copied host by the original's id
-     */
-    private function copiedHosts(array $page, array $hosts): array
-    {
-        $originals = [];
-        $copiedIds = [];
-
-        foreach ($page as $guest) {
-            $originalId = $guest->getHost()?->getId()->toRfc4122();
-            $copiedId = null === $originalId ? null : $hosts[$originalId] ?? null;
-
-            if (null !== $originalId && null !== $copiedId) {
-                $originals[$copiedId->toRfc4122()] = $originalId;
-                $copiedIds[$copiedId->toRfc4122()] = $copiedId;
-            }
-        }
-
-        $copiedHosts = [];
-
-        foreach ([] === $copiedIds ? [] : $this->guestRepository->findBy(['id' => Vec\values($copiedIds)]) as $copiedHost) {
-            $copiedHosts[$originals[$copiedHost->getId()->toRfc4122()]] = $copiedHost;
-        }
-
-        return $copiedHosts;
-    }
-
-    private function added(Guest $guest, User $by): AuditEntry
+    private function added(Guest $guest, User $by): void
     {
         $this->entityManager->persist($guest);
-
-        return GuestAdder::recordAdded($this->auditor, $guest, $by);
+        GuestAdder::recordAdded($this->auditor, $guest, $by);
     }
 }

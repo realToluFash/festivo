@@ -25,6 +25,7 @@ import { Text } from '../Text.tsx';
 export function SeatingTray({
   plan,
   open,
+  fixed = false,
   filter,
   picked,
   readOnly,
@@ -34,6 +35,7 @@ export function SeatingTray({
 }: {
   plan: SeatingPlan;
   open: boolean;
+  fixed?: boolean;
   filter: TrayFilter;
   picked: string | null;
   readOnly: boolean;
@@ -103,21 +105,27 @@ export function SeatingTray({
           testID="seating.unsure"
         />
       </View>
-      <Pressable
-        onPress={() => onOpen(false)}
-        style={styles.head}
-        accessibilityRole="button"
-        accessibilityLabel={heading}
-        accessibilityState={{ expanded: true }}
-        testID="seating.without"
-      >
-        <Text size={17} weight="bold" accessible={false} style={[styles.grow, styles.figures]}>
+      {fixed ? (
+        <Text size={17} weight="bold" accessibilityRole="header" style={styles.figures}>
           {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
         </Text>
-        <View style={styles.foldMark}>
-          <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
-        </View>
-      </Pressable>
+      ) : (
+        <Pressable
+          onPress={() => onOpen(false)}
+          style={styles.head}
+          accessibilityRole="button"
+          accessibilityLabel={heading}
+          accessibilityState={{ expanded: true }}
+          testID="seating.without"
+        >
+          <Text size={17} weight="bold" accessible={false} style={[styles.grow, styles.figures]}>
+            {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
+          </Text>
+          <View style={styles.foldMark}>
+            <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+          </View>
+        </Pressable>
+      )}
       {filter.unsure && undecided > 0 && (
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('seating.moreUnsure', { count: undecided })}

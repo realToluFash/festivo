@@ -55,7 +55,7 @@ final class GuestImportMemoryTest extends FunctionalTestCase
 
         $out = $this->import($made['eventId'], $made['token']);
         self::assertJson($out, $out);
-        $answer = Type\shape(['status' => Type\int(), 'created' => Type\int(), 'answered' => Type\int(), 'peak' => Type\int()])->coerce(Json\decode($out));
+        $answer = Type\shape(['status' => Type\int(), 'created' => Type\int(), 'answered' => Type\int(), 'peak' => Type\int()], true)->coerce(Json\decode($out));
 
         self::assertSame(201, $answer['status'], $out);
         self::assertSame(GuestImportRules::ROWS_MOST, $answer['created'], $out);

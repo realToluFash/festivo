@@ -213,7 +213,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                 {!r.started && <NotStarted />}
                 <div className="sr-room sr-room-demo" data-panel={open != null || undefined}>
                   <div className="sr-floor">
-                    <Sections r={r} />
+                    {r.hasPlan && <Sections r={r} />}
                     {showing === 'plan' ? (
                       r.hasPlan ? (
                         <Plan r={r} act={act} />
@@ -231,8 +231,17 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                           </button>
                         </section>
                       )
-                    ) : (
+                    ) : r.hasPlan ? (
                       <List r={r} act={act} />
+                    ) : (
+                      <section className="hig-card sr-no-plan" aria-labelledby="sr-no-plan">
+                        <h2 id="sr-no-plan" className="hig-card-title">
+                          No floor plan for this venue
+                        </h2>
+                        <p className="hig-meta">
+                          Tables show here once they’re added to the event’s seating plan.
+                        </p>
+                      </section>
                     )}
                   </div>
                   {open != null ? (

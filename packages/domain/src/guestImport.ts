@@ -289,6 +289,7 @@ export interface ProblemDetail {
   listed?: string;
   field?: string;
   group?: string;
+  verb?: RefusedVerb;
 }
 
 export interface ImportProblem {
@@ -977,20 +978,46 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
   refused: null,
 };
 
+/** The press a refusal answered, kept with each refused field so its sentence never follows a later press (sc-130913). */
+export type RefusedVerb = Exclude<ImportVerb, 'nothing'>;
+
+/** Every field the API refused in this import, by row, each with the press that refused it. */
+export type Refusals = ReadonlyMap<number, ReadonlyMap<string, RefusedVerb>>;
+
+/** The refusals once a press is refused too: its rows join the earlier ones, which none of it takes back (sc-132259). */
+export function addRefusals(
+  was: Refusals,
+  rows: ReadonlyMap<number, ReadonlySet<string>>,
+  verb: RefusedVerb,
+): Refusals {
+  const next = new Map(was);
+
+  for (const [row, fields] of rows) {
+    const known = new Map(next.get(row));
+    for (const field of fields) known.set(field, verb);
+    next.set(row, known);
+  }
+
+  return next;
+}
+
 /** A field the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
 export function withRefusals(
   analysis: Analysis,
-  refused: ReadonlyMap<number, ReadonlySet<string>>,
+  refused: Refusals,
+  rows: readonly SheetRow[],
+  columns: readonly ImportColumn[],
 ): Analysis {
   const problems = [...analysis.problems];
 
   for (const [row, fields] of refused) {
     const draft = analysis.drafts.find((one) => one.row === row);
-    if (draft == null) continue;
+    const sheetRow = rows.find((one) => one.row === row);
+    if (draft == null || sheetRow == null) continue;
     const found = new Set(
       problems.filter((one) => one.row === row).map((one) => FIELD_OF_KIND[one.kind]),
     );
-    for (const field of fields) {
+    for (const [field, verb] of fields) {
       if (field === 'listed' || field === 'update' || found.has(field)) continue;
       const empties: Partial<Record<string, ImportFix>> = {
         email: { key: 'emailEmpty', outcome: 'create', patch: { email: null } },
@@ -1008,8 +1035,8 @@ export function withRefusals(
         row,
         name: draft.fullName === '' ? null : shownName(draft.fullName),
         kind: 'refused',
-        detail: { field },
-        inFile: inFileOf(draft, field),
+        detail: { field, verb },
+        inFile: inFileOf(sheetRow, columns, field),
         fixes: fix == null ? [] : [fix],
       });
     }
@@ -1055,22 +1082,21 @@ export function goneGuests(
   return gone;
 }
 
-function inFileOf(draft: Draft, field: string): string {
+function inFileOf(row: SheetRow, columns: readonly ImportColumn[], field: string): string {
+  const first = (meaning: ImportMeaning) => cellsOf(row, columns, meaning)[0] ?? '';
   switch (field) {
     case 'email':
-      return draft.email ?? '';
+      return first('email');
     case 'mobile':
-      return draft.mobile?.number ?? '';
+      return first('phone');
     case 'group':
-      return draft.group == null ? '' : 'name' in draft.group ? draft.group.name : '';
+      return first('group');
     case 'companions':
-      return String(draft.companions);
+      return first('companions');
     case 'needs':
-      return [...draft.allergies, ...draft.diet, draft.note ?? '']
-        .filter((one) => one !== '')
-        .join(', ');
+      return [...cellsOf(row, columns, 'dietary'), ...cellsOf(row, columns, 'note')].join(', ');
     default:
-      return draft.fullName;
+      return shownName(first('name'));
   }
 }
 

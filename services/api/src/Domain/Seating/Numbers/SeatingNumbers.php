@@ -6,7 +6,6 @@ namespace App\Domain\Seating\Numbers;
 
 use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Entity\Event;
-use App\Entity\Guest;
 use App\Entity\SeatAssignment;
 use App\Repository\SeatAssignmentRepository;
 use App\Repository\SeatingPlanRepository;
@@ -14,6 +13,7 @@ use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 
@@ -44,7 +44,7 @@ final readonly class SeatingNumbers
      */
     public function of(Event $event): array
     {
-        $coming = $this->headcountCalculator->coming($event);
+        $coming = $this->headcountCalculator->comingIds($event);
         $plan = $this->seatingPlanRepository->findOneForEvent($event);
 
         if (null === $plan) {
@@ -65,8 +65,8 @@ final readonly class SeatingNumbers
             $this->seatingSeatRepository->findInPlan($plan),
             $assignments,
         );
-        $seatedIds = Vec\map($assignments, static fn (SeatAssignment $at): string => $at->getGuest()->getId()->toRfc4122());
-        $comingAndSeated = Iter\count(Vec\filter($coming, static fn (Guest $person): bool => Iter\contains($seatedIds, $person->getId()->toRfc4122())));
+        $seated = Dict\from_keys(Vec\map($assignments, static fn (SeatAssignment $at): string => $at->getGuest()->getId()->toRfc4122()), static fn (): bool => true);
+        $comingAndSeated = Iter\count(Vec\filter($coming, static fn (string $person): bool => Iter\contains_key($seated, $person)));
         $empty = 0 === $tally['plan']['tables'] + $tally['plan']['rows'] + $tally['plan']['singleSeats'];
 
         return [

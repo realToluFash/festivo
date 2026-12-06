@@ -2125,6 +2125,7 @@ export function bundlerLog(root) {
 }
 
 async function startBundler(root, env = process.env, args = []) {
+  await replaceBundler(CONFIG.ports.METRO_PORT);
   const log = bundlerLog(root);
   const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
   const metro = spawn(
@@ -2159,16 +2160,41 @@ export function bundlerGroups(port, look = capture) {
   return [...new Set(groups)];
 }
 
-function stopBundler() {
-  const port = CONFIG.ports.METRO_PORT;
-  const groups = bundlerGroups(port);
+export function stopGroups(groups, kill = process.kill, signal = 'SIGTERM') {
   for (const group of groups) {
     try {
-      process.kill(-group, 'SIGTERM');
+      kill(-group, signal);
     } catch (error) {
       if (error.code !== 'ESRCH') throw error;
     }
   }
+}
+
+// A bundler left from the other platform, or an earlier checkout, would answer for the new one.
+export async function replaceBundler(
+  port,
+  { look = capture, kill = process.kill, wait = pause, tries = 20 } = {},
+) {
+  const groups = bundlerGroups(port, look);
+  if (!groups.length) return false;
+  stopGroups(groups, kill);
+  for (let i = 0; i < tries && bundlerGroups(port, look).length; i++) await wait(500);
+  const survivors = bundlerGroups(port, look);
+  if (survivors.length) {
+    stopGroups(survivors, kill, 'SIGKILL');
+    for (let i = 0; i < tries && bundlerGroups(port, look).length; i++) await wait(500);
+  }
+  if (bundlerGroups(port, look).length) {
+    throw new Error(`The bundler on ${port} would not stop; stop it by hand and run again.`);
+  }
+  console.log(`A bundler already on ${port} is stopped, and a new one started for this run.`);
+  return true;
+}
+
+function stopBundler() {
+  const port = CONFIG.ports.METRO_PORT;
+  const groups = bundlerGroups(port);
+  stopGroups(groups);
   console.log(groups.length ? `Stopped the bundler on ${port}.` : `No bundler on ${port}.`);
 }
 
