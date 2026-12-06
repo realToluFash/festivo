@@ -667,6 +667,8 @@
     "guestReplies.email.needs": "Notas sobre alimentação atualizadas:",
     "guestReplies.email.flagged": "A ligação pode ter chegado a outra pessoa:",
     "guestReplies.email.flaggedFix": "Substitua a ligação a partir da lista de convidados.",
+    "guestReplies.email.waitingForCredits": "À espera de créditos: {count, number, ::group-auto}",
+    "guestReplies.email.waitingForCreditsNote": "Mensagens a convidados que seguirão quando forem adicionados créditos.",
     "guestReplies.email.notSeated": "Sem lugar: {count, number, ::group-auto}",
     "guestReplies.email.noMealChosen": "Sem escolha de menu: {count, number, ::group-auto}",
     "guestReplies.email.openGuestList": "Abrir a lista de convidados",
