@@ -3,7 +3,14 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, dayLineWords, initials, messageDayAt, numberFormat } from '@soirely/domain';
+import {
+  byGuest,
+  dayLineWords,
+  heldCountsOf,
+  initials,
+  messageDayAt,
+  numberFormat,
+} from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -27,6 +34,7 @@ import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
+import { HeldSentLine } from './HeldPage.tsx';
 import { WaysPast } from './WaysPast.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -217,6 +225,7 @@ export function SentMessage({
           testID="messages.who"
         />
       </View>
+      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </View>
   );
 }
