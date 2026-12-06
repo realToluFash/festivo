@@ -13,7 +13,8 @@ appId: host.exp.Exponent
     times: 3
     commands:
       - swipe:
-          from: 'Messages'
+          from:
+            id: 'audit.menu.type.messages'
           direction: UP
           duration: 600
 - extendedWaitUntil:

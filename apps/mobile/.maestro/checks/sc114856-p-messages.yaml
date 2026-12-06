@@ -1,5 +1,5 @@
 # sc-114856: filtered to messages, one entry's detail, and its On link followed.
-# Needs: signed in as the owner of the Enterprise organisation whose log holds entry 7fab906a-f4b7-4668-aa5c-efc60cc71b8e.
+# Needs: ${METRO_URL}; signed in as the owner of an Enterprise organisation whose audit log holds at least one entry of this type (the first one under the filter is opened).
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
@@ -19,11 +19,11 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'audit.entry.7fab906a-f4b7-4668-aa5c-efc60cc71b8e'
+      id: 'audit.entry.*'
     timeout: 15000
 - takeScreenshot: filtered
 - tapOn:
-    id: 'audit.entry.7fab906a-f4b7-4668-aa5c-efc60cc71b8e'
+    id: 'audit.entry.*'
 - extendedWaitUntil:
     visible:
       id: 'audit.detail.on'
@@ -35,7 +35,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      id: 'sc114856.never'
-    timeout: 5000
-    optional: true
+      id: 'messages.row.*'
+    timeout: 20000
+- waitForAnimationToEnd
 - takeScreenshot: followed
