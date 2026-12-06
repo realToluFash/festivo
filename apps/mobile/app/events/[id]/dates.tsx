@@ -9,7 +9,7 @@ import {
   PushedBack,
   PushedTitle,
   pushedBody,
-  useEventsUp,
+  useEventUp,
 } from '../../../src/components/PushedTop.tsx';
 import { Refreshing } from '../../../src/components/Refreshing.tsx';
 import { Screen } from '../../../src/components/Screen.tsx';
@@ -34,7 +34,7 @@ export default function EventDates() {
   const [offline, setOffline] = useState<ScreenOffline>(NOT_OFFLINE);
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const card = useSidebarCard(event?.id === id ? event : null);
-  const eventsUp = useEventsUp();
+  const eventUp = useEventUp(id);
   const refreshing = offline.refreshing ? (
     <Refreshing testID="timeline.allDates.refreshing" />
   ) : null;
@@ -48,7 +48,7 @@ export default function EventDates() {
       shownTitle={t('timeline.allDates')}
       offline={offline.stale}
       besideBack={phone ? refreshing : undefined}
-      back={phone ? { label: t('runView.back'), onPress: back } : eventsUp}
+      back={phone ? { label: t('runView.back'), onPress: back } : eventUp}
       backInBody={kind === 'tabletLandscape'}
       inEvent={{
         area: 'overview',
@@ -58,7 +58,12 @@ export default function EventDates() {
     >
       <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
         {!phone && (
-          <PushedBack label={t('runView.back')} onPress={back} testID="timeline.allDates.back" />
+          <PushedBack
+            label={t('runView.back')}
+            onPress={back}
+            swipe={kind === 'tabletPortrait' ? eventUp.onPress : null}
+            testID="timeline.allDates.back"
+          />
         )}
         <PushedTitle
           kind={kind}

@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AppFrame } from '../../../src/components/AppFrame.tsx';
 import { bodyEdges } from '../../../src/components/bodyEdges.ts';
-import { PushedBack, pushedBody, useEventsUp } from '../../../src/components/PushedTop.tsx';
+import { PushedBack, pushedBody, useEventUp } from '../../../src/components/PushedTop.tsx';
 import { RunView } from '../../../src/components/RunView.tsx';
 import { Screen } from '../../../src/components/Screen.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
@@ -24,7 +24,7 @@ export default function EventRun() {
   const title = useRef<TextHandle>(null);
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const card = useSidebarCard(event?.id === id ? event : null);
-  const eventsUp = useEventsUp();
+  const eventUp = useEventUp(id);
 
   return (
     <AppFrame
@@ -33,7 +33,7 @@ export default function EventRun() {
       titleRef={title}
       untitled
       shownTitle={t('runView.title')}
-      back={phone ? { label: t('runView.back'), onPress: back } : eventsUp}
+      back={phone ? { label: t('runView.back'), onPress: back } : eventUp}
       backInBody={kind === 'tabletLandscape'}
       inEvent={{
         area: 'schedule',
@@ -45,7 +45,14 @@ export default function EventRun() {
       }}
     >
       <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
-        {!phone && <PushedBack label={t('runView.back')} onPress={back} testID="run.back" />}
+        {!phone && (
+          <PushedBack
+            label={t('runView.back')}
+            onPress={back}
+            swipe={kind === 'tabletPortrait' ? eventUp.onPress : null}
+            testID="run.back"
+          />
+        )}
         <RunView
           eventId={id}
           kind={kind}

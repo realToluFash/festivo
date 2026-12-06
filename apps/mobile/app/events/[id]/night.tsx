@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 
 import { AppFrame } from '../../../src/components/AppFrame.tsx';
 import { NightView } from '../../../src/components/NightView.tsx';
-import { PushedBack, useEventsUp } from '../../../src/components/PushedTop.tsx';
+import { PushedBack, useEventUp } from '../../../src/components/PushedTop.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
 import { type TextHandle } from '../../../src/components/Text.tsx';
 import { goToArea, goToEndNow, goUpToEvent } from '../../../src/kit/upToEvent.ts';
@@ -22,7 +22,7 @@ export default function EventNight() {
   const title = useRef<TextHandle>(null);
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const card = useSidebarCard(event?.id === id ? event : null);
-  const eventsUp = useEventsUp();
+  const eventUp = useEventUp(id);
 
   return (
     <AppFrame
@@ -31,7 +31,7 @@ export default function EventNight() {
       titleRef={title}
       untitled
       shownTitle={t('runView.title')}
-      back={phone ? { label: t('runView.back'), onPress: back } : eventsUp}
+      back={phone ? { label: t('runView.back'), onPress: back } : eventUp}
       backInBody={kind === 'tabletLandscape'}
       inEvent={{
         area: 'schedule',
@@ -46,7 +46,14 @@ export default function EventNight() {
         eventId={id}
         kind={kind}
         back={
-          phone ? null : <PushedBack label={t('runView.back')} onPress={back} testID="night.back" />
+          phone ? null : (
+            <PushedBack
+              label={t('runView.back')}
+              onPress={back}
+              swipe={kind === 'tabletPortrait' ? eventUp.onPress : null}
+              testID="night.back"
+            />
+          )
         }
         title={t('runView.title')}
         titleRef={title}
