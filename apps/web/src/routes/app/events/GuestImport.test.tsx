@@ -799,6 +799,213 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
   });
 });
 
+describe('A row whose guest was deleted before Update reopens to decide (sc-129650)', () => {
+  const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447700900790' };
+  const EMEKA_ROW = ['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n');
+
+  function listOf(...guests: (typeof EMEKA)[]): Response {
+    return json({
+      ...LIST,
+      guests,
+      counts: { people: guests.length, guests: guests.length, companions: 0 },
+    });
+  }
+
+  function goneOnce(...rows: number[]): Answer {
+    let refused = false;
+
+    return () => {
+      if (refused) return json({ created: ['g_new'], updated: 0 }, 201);
+      refused = true;
+
+      return problem('validation_failed', 422, {
+        violations: rows.map((row) => ({
+          propertyPath: `rows.${row}.update`,
+          message: 'validation.guest_import_update_gone',
+          code: 'validation_failed',
+        })),
+      });
+    };
+  }
+
+  function reloading(...lists: (typeof EMEKA)[][]): Answer {
+    let at = 0;
+
+    return () => listOf(...(lists[Math.min(at++, lists.length - 1)] ?? []));
+  }
+
+  async function updateAll(text: string, fix: string, updates: string[], press: string) {
+    await choose('Guests.csv', text);
+    fireEvent.click(await screen.findByRole('button', { name: fix }));
+    await screen.findByRole('heading', { name: /rows? need a look/u });
+    for (const name of updates) {
+      fireEvent.click(within(rowOf(name)).getByRole('button', { name: 'Update their details' }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+    fireEvent.click(screen.getByRole('button', { name: press }));
+  }
+
+  function pressed(name: string): boolean {
+    return screen.getByRole('button', { name: new RegExp(`^${name}`, 'u') }).ariaPressed === 'true';
+  }
+
+  it('reopens a row matching nobody as Not accepted, with Add as a new guest and Drop this row', async () => {
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA], []),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(EMEKA_ROW, 'Next · fix 1 row', ['Emeka Obi'], 'Update 1 guest');
+
+    await waitFor(() =>
+      expect(within(rowOf('Emeka Obi')).queryByText('Not accepted')).not.toBeNull(),
+    );
+    const row = rowOf('Emeka Obi');
+    expect(pressed('Still to decide')).toBe(true);
+    expect(
+      within(row).getByText(
+        'Emeka Obi is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.',
+      ),
+    ).toBeTruthy();
+    expect(within(row).getByText('+44 7700 900789')).toBeTruthy();
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Add as a new guest', 'Drop this row']);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(row).getByRole('heading', { level: 3 })),
+    );
+  });
+
+  it('reopens the row though the reloaded list still holds the deleted guest', async () => {
+    onImport({ 'POST /api/events/ev_1/guests/import': goneOnce(2) });
+    await updateAll(EMEKA_ROW, 'Next · fix 1 row', ['Emeka Obi'], 'Update 1 guest');
+
+    await waitFor(() =>
+      expect(within(rowOf('Emeka Obi')).queryByText('Not accepted')).not.toBeNull(),
+    );
+    expect(screen.queryByRole('button', { name: 'Update their details' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Skip this row' })).toBeNull();
+  });
+
+  it('sends a row added as a new guest without an update, counted in Create', async () => {
+    const sent = onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA], []),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(EMEKA_ROW, 'Next · fix 1 row', ['Emeka Obi'], 'Update 1 guest');
+    fireEvent.click(await screen.findByRole('button', { name: 'Add as a new guest' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+
+    expect(
+      within(rowOf('Emeka Obi')).getByText('Added as a new guest, with the file’s details'),
+    ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 guest created' });
+    const posts = sent.filter((one) => one.line === 'POST /api/events/ev_1/guests/import');
+    expect(posts).toHaveLength(2);
+    expect(posts[1]?.body).toMatchObject({ rows: [{ fullName: 'Emeka Obi' }] });
+    expect(JSON.stringify(posts[1]?.body)).not.toContain('"update"');
+  });
+
+  it('leaves a dropped row out', async () => {
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA], []),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(EMEKA_ROW, 'Next · fix 1 row', ['Emeka Obi'], 'Update 1 guest');
+    fireEvent.click(await screen.findByRole('button', { name: 'Drop this row' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+
+    expect(within(rowOf('Emeka Obi')).getByText('Dropped · not created')).toBeTruthy();
+    expect(within(rowOf('Emeka Obi')).getByRole('button', { name: 'Undo' })).toBeTruthy();
+  });
+
+  it('asks again when another guest on the reloaded list has their number', async () => {
+    const ADA = { ...EMEKA, id: 'g_ada', fullName: 'Ada Okafor' };
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA], [ADA]),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(EMEKA_ROW, 'Next · fix 1 row', ['Emeka Obi'], 'Update 1 guest');
+
+    await waitFor(() =>
+      expect(
+        within(rowOf('Emeka Obi')).queryByText(
+          'Ada Okafor is already on the list, with the same mobile number.',
+        ),
+      ).not.toBeNull(),
+    );
+    const row = rowOf('Emeka Obi');
+    expect(within(row).getByText('Already on the list')).toBeTruthy();
+    expect(
+      within(row)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Skip this row', 'Update their details', 'Drop this row']);
+  });
+
+  it('reopens two rows refused at once, each as the reloaded list has it, with focus on the first', async () => {
+    const ADA = { ...CHIOMA, id: 'g_ada', fullName: 'Ada Okafor' };
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA, CHIOMA], [ADA]),
+      'POST /api/events/ev_1/guests/import': goneOnce(2, 3),
+    });
+    await updateAll(
+      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Chioma Eze,+44 7700 900790'].join('\n'),
+      'Next · fix 2 rows',
+      ['Emeka Obi', 'Chioma Eze'],
+      'Update 2 guests',
+    );
+
+    await waitFor(() =>
+      expect(
+        within(rowOf('Chioma Eze')).queryByText(
+          'Ada Okafor is already on the list, with the same mobile number.',
+        ),
+      ).not.toBeNull(),
+    );
+    expect(pressed('Still to decide')).toBe(true);
+    expect(within(rowOf('Chioma Eze')).getByText('Already on the list')).toBeTruthy();
+    expect(within(rowOf('Emeka Obi')).getByText('Not accepted')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(rowOf('Emeka Obi')).getByRole('heading', { level: 3 }),
+      ),
+    );
+  });
+
+  it('reopens only the refused row of a file that creates 1 and updates 2', async () => {
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA, CHIOMA], [CHIOMA]),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(
+      [
+        'Name,Mobile',
+        'Emeka Obi,+44 7700 900789',
+        'Chioma Eze,+44 7700 900790',
+        'Adaeze Okafor,+44 7400 123456',
+      ].join('\n'),
+      'Next · fix 2 rows',
+      ['Emeka Obi', 'Chioma Eze'],
+      'Create 1 guest',
+    );
+
+    await waitFor(() =>
+      expect(within(rowOf('Emeka Obi')).queryByText('Not accepted')).not.toBeNull(),
+    );
+    expect(screen.queryByRole('heading', { name: 'Chioma Eze', level: 3 })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Decided/u }));
+    expect(
+      within(rowOf('Chioma Eze')).getByText('Their details are updated from the file'),
+    ).toBeTruthy();
+  });
+});
+
 describe('The import writes its numbers as the shown language does (sc-127187)', () => {
   async function inPortuguese(check: () => Promise<void>): Promise<void> {
     await act(() => i18next.changeLanguage('pt'));

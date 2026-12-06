@@ -111,7 +111,7 @@ import { bodyEdges } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
-import { useKeysUp } from '../keyboardWatch.ts';
+import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
@@ -934,6 +934,7 @@ export function EventMessages({
 
     if (refusal != null) {
       setEditing((was) => (was == null ? was : { ...was, refused: refusal, busy: false }));
+      putKeysAway();
       setTimeout(() => moveScreenReaderFocus(alertRef.current), SETTLED_MS);
 
       return;
@@ -950,6 +951,7 @@ export function EventMessages({
   const saveEdit = () => {
     if (editing == null || editing.busy) return;
     if (editing.refused != null) {
+      putKeysAway();
       moveScreenReaderFocus(alertRef.current);
 
       return;
@@ -1320,12 +1322,11 @@ export function EventMessages({
     .filter((one) => sectionOf(one) === 'scheduled')
     .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
     .map(itemOf);
-  const sectioned = scheduledItems.length > 0;
   const items = [
     ...(draftItem == null ? [] : [draftItem]),
-    ...listed.filter((one) => !sectioned || sectionOf(one) === 'sending').map(itemOf),
+    ...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),
   ];
-  const doneItems = sectioned ? listed.filter((one) => sectionOf(one) === 'done').map(itemOf) : [];
+  const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);
   const empty =
     list.kind === 'loaded' &&
     conversations.length === 0 &&
@@ -1439,7 +1440,7 @@ export function EventMessages({
               <RowList items={items} gutter={10} />
             </View>
           )}
-          {sectioned && (
+          {scheduledItems.length > 0 && (
             <>
               <SectionTitle word={t('eventMessages.scheduled')} count={scheduledItems.length} />
               <View style={styles.bleed}>
