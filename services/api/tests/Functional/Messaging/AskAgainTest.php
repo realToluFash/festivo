@@ -464,9 +464,9 @@ final class AskAgainTest extends ApiTestCase
         self::mockTime(new DateTimeImmutable('2030-10-15T08:00:00Z'));
         $this->answer($token, 'maybe');
 
-        foreach (['week', 'week', 'twoWeeks', 'never', 'never'] as $minute => $when) {
+        foreach ([['week', '2030-10-22'], ['week', '2030-10-22'], ['twoWeeks', '2030-10-29'], ['never', null], ['never', null]] as $minute => [$when, $on]) {
             self::mockTime(new DateTimeImmutable('2030-10-15T08:0' . $minute . ':00Z'));
-            $this->choose($token, $when);
+            $this->choose($token, $when, $on);
         }
 
         self::service(PlanChanger::class)->change($this->organisation, Plan::Enterprise, 'Ada at Soirely', 'A test needs it.');
