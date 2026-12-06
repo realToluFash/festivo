@@ -2058,6 +2058,7 @@ function RowsFrom({
   seatPlan: SeatingPlan | null;
 }) {
   const { t } = useTranslation();
+  const locale = dateLocale();
 
   return (
     <>
@@ -2066,16 +2067,15 @@ function RowsFrom({
         const { guest, companion } = person;
         const noReply = choice === 'noReply';
         const change = 'change' in row ? (row as ChangedRow).change : null;
-        const words = rowWords(t, person, indent, timeZone, dateLocale(), {
+        const words = rowWords(t, person, indent, timeZone, locale, {
           places: noReply ? null : 'named',
           contact: true,
           invitation:
             companion != null
               ? null
               : noReply
-                ? invitationLine(t, guest, timeZone, dateLocale())
-                : (askAgainRow(t, guest, dateLocale()) ??
-                  decideRow(t, guest, replyBy, dateLocale())),
+                ? invitationLine(t, guest, timeZone, locale)
+                : (askAgainRow(t, guest, locale) ?? decideRow(t, guest, replyBy, locale)),
         });
         const name = words.name;
         const line =
@@ -2083,7 +2083,7 @@ function RowsFrom({
             ? words.line
             : t('guestList.changed.line', {
                 answer: changeAnswer(t, change, person),
-                when: changeWhen(t, change, readerZone, dateLocale(), new Date()),
+                when: changeWhen(t, change, readerZone, locale, new Date()),
               });
 
         if (companion == null)

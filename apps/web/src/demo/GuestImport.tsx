@@ -42,6 +42,7 @@ import {
   missingOf,
   refuseGone,
   refuseGoneTwo,
+  refuseValue,
   sampleImport,
   shown,
   summaryOf,
@@ -171,14 +172,16 @@ function ImportPage({
     setSaid('');
     timer.current = window.setTimeout(() => {
       setBusy(false);
+      const verb = verbOf(summary) === 'update' ? 'update' : 'create';
       const refused =
-        outcome === 'several'
-          ? (refuseGoneTwo(on, decisions) ?? refuseGone(on, decisions, 'nobody'))
-          : outcome === 'nobody' || outcome === 'other'
-            ? refuseGone(on, decisions, outcome)
-            : null;
+        outcome === 'value'
+          ? refuseValue(on, decisions, verb)
+          : outcome === 'several'
+            ? (refuseGoneTwo(on, decisions) ?? refuseGone(on, decisions, 'nobody'))
+            : outcome === 'nobody' || outcome === 'other'
+              ? refuseGone(on, decisions, outcome)
+              : null;
       if (refused != null) {
-        const verb = verbOf(summary) === 'update' ? 'update' : 'create';
         setOn(refused.on);
         setDecisions(refused.decisions);
         setOutcome('ok');
@@ -972,6 +975,7 @@ function CreateDemo({
             ['fails', 'Fails'],
             ['plan', 'Over people per event (sc-3930)'],
             ['ceiling', 'Over the 10,000 ceiling'],
+            ['value', 'A mobile the API refuses (sc-130913)'],
             ...(updates > 0
               ? ([
                   ['nobody', 'A guest to update was deleted (sc-129650)'],

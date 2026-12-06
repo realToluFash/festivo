@@ -9296,6 +9296,7 @@
       "group": "Grupo",
       "twice": "Repetida no ficheiro",
       "onList": "Já está na lista",
+      "gone": "Não aceite",
       "refused": "Não aceite"
     },
     "sentence": {
@@ -9317,7 +9318,8 @@
       "twiceMobile": "A linha {{row, number}} é a mesma pessoa que a linha {{first, number}}: o mesmo número de telemóvel.",
       "onListEmail": "{{name}} já está na lista, com o mesmo e-mail.",
       "onListMobile": "{{name}} já está na lista, com o mesmo número de telemóvel.",
-      "refused": "Esta linha não foi aceite na criação dos convidados. Altere-a aqui ou exclua-a."
+      "gone": "{{name}} já não está na lista, por isso não há ninguém para atualizar. Adicione a linha como novo convidado ou exclua-a.",
+      "refused": "Esta linha não foi aceite. Altere-a aqui ou exclua-a."
     },
     "fix": {
       "useEmail": "Usar para já o e-mail como nome",
@@ -9340,6 +9342,7 @@
       "keepOne": "Manter só uma",
       "skip": "Saltar esta linha",
       "update": "Atualizar os dados",
+      "addNew": "Adicionar como novo convidado",
       "needsEmpty": "Deixar em branco",
       "groupEmpty": "Deixar em branco",
       "drop": "Excluir esta linha"
@@ -9365,6 +9368,7 @@
       "keepOne": "Fica um só convidado, na linha {{value, number}}, com os dados das duas linhas",
       "skip": "Saltada · já está na lista",
       "update": "Os dados são atualizados a partir do ficheiro",
+      "addNew": "Adicionado como novo convidado, com os dados do ficheiro",
       "needsEmpty": "Necessidades alimentares em branco",
       "groupEmpty": "Grupo em branco",
       "drop": "Excluída · não é criada"

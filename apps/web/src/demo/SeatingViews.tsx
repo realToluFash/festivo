@@ -261,6 +261,7 @@ export function TablesView() {
           const lit = ui.hover === item.id || ui.chosen.includes(item.id);
           const section = sectionOf(plan, item);
           const marks = marksOf(ui.rings, ui.presence, item.id);
+          const proposed = item.chairs.some((chair) => chair.proposed != null);
 
           return (
             <li key={item.id} className="st-card-slot" data-card={item.id}>
@@ -269,6 +270,7 @@ export function TablesView() {
                   'st-card',
                   lit && 'is-lit',
                   marks.length > 0 && 'is-marked',
+                  proposed && 'is-proposed',
                   (broken.has(item.id) || needsAt(needs, item.id).length > 0) &&
                     'snote-card-broken',
                 ]
@@ -278,7 +280,11 @@ export function TablesView() {
                 <button
                   type="button"
                   className="st-card-hit"
-                  aria-label={itemName(plan, item, chosenWords(marks))}
+                  aria-label={itemName(
+                    plan,
+                    item,
+                    (proposed ? SW.tableProposed : '') + chosenWords(marks),
+                  )}
                   aria-pressed={ui.chosen.includes(item.id)}
                   onPointerEnter={() =>
                     picking && set((now) => ({ ...now, hover: item.id, hoverChair: null }))

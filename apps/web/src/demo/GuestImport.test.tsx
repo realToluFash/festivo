@@ -361,4 +361,76 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
       ]);
     });
   });
+
+  describe('a row refused on a value, in the pressed button’s verb (sc-130913)', () => {
+    const rowOf = (name: string) => {
+      const row = screen.getByRole('heading', { level: 3, name }).closest('li');
+      if (row == null) throw new Error('no row');
+      return row;
+    };
+    const pressRefused = (button: RegExp) => {
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: /A mobile the API refuses/u }));
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      act(() => vi.runAllTimers());
+    };
+    const sentence = (verb: string) =>
+      `This was not accepted when the guests were ${verb}. Change it here, or drop the row.`;
+
+    it('says updated after Update, with Leave empty and Drop this row', async () => {
+      await opened('createUpdates');
+      pressRefused(/^Update 4 guests$/u);
+
+      expect(
+        screen.getByText('Row 5 was not accepted, so nothing was updated. It is open in Fix rows.'),
+      ).toBeDefined();
+      expect(screen.getByRole('button', { name: /Still to decide/u }).ariaPressed).toBe('true');
+      const row = rowOf('Bisi Adeyemi');
+      expect(within(row).getByText('Not accepted')).toBeDefined();
+      expect(within(row).getByText(sentence('updated'))).toBeDefined();
+      expect(within(row).getByText('+44 7700 900456')).toBeDefined();
+      expect(
+        within(row)
+          .getAllByRole('button')
+          .map((button) => button.textContent),
+      ).toEqual(['Leave empty', 'Drop this row']);
+    });
+
+    it('says created after Create, as today', async () => {
+      await opened('create');
+      pressRefused(/^Create \d/u);
+
+      expect(
+        screen.getByText(
+          'Row 47 was not accepted, so nothing was created. It is open in Fix rows.',
+        ),
+      ).toBeDefined();
+      expect(within(rowOf('Funmi Bakare')).getByText(sentence('created'))).toBeDefined();
+    });
+
+    it('says created for a row decided as Update in a file that also creates', async () => {
+      await opened('createValueMixed');
+      pressRefused(/^Create \d/u);
+
+      expect(within(rowOf('Emeka Obi')).getByText(sentence('created'))).toBeDefined();
+    });
+
+    it('keeps Update the button once Leave empty is decided after an Update', async () => {
+      await opened('fixValueUpdate');
+      fireEvent.click(within(rowOf('Bisi Adeyemi')).getByRole('button', { name: 'Leave empty' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+
+      expect(screen.getByRole('button', { name: 'Update 4 guests' })).toBeDefined();
+    });
+
+    it.each([
+      ['fixValueUpdate', 'Bisi Adeyemi', 'updated'],
+      ['fixValue', 'Funmi Bakare', 'created'],
+      ['fixValueMixed', 'Emeka Obi', 'created'],
+    ] as const)('opens %s with %s’s row saying %s', async (state, name, verb) => {
+      await opened(state);
+
+      expect(within(rowOf(name)).getByText(sentence(verb))).toBeDefined();
+    });
+  });
 });

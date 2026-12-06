@@ -4,8 +4,8 @@ import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useS
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
-import { AfterResendWait, CodeField, Resend, fieldClass, useBusy } from './parts.tsx';
-import { COUNTRIES, SAMPLE, codeDigits } from './rules.ts';
+import { AfterResendWait, CodeField, Resend, useBusy } from './parts.tsx';
+import { COUNTRIES, SAMPLE } from './rules.ts';
 import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
   ANSWERS,
@@ -403,7 +403,7 @@ function NumberForm({
 
   return (
     <form className="tm-form" noValidate onSubmit={submit}>
-      <div className={fieldClass(wrong != null)}>
+      <div className="demo-field">
         <label htmlFor="tm-number">{W.number}</label>
         <div className="tm-number-row">
           <select
@@ -549,7 +549,7 @@ function CodeStep({
             field={field}
             value={code}
             busy={busy}
-            shape={codeDigits}
+            boxed
             onChange={(typed) => {
               check.type(typed);
               onPress(null);

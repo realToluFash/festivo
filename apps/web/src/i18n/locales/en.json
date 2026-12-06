@@ -8757,6 +8757,7 @@
       "group": "Group",
       "twice": "Twice in the file",
       "onList": "Already on the list",
+      "gone": "Not accepted",
       "refused": "Not accepted"
     },
     "sentence": {
@@ -8778,7 +8779,8 @@
       "twiceMobile": "Row {{row, number}} is the same person as row {{first, number}}: the same mobile number.",
       "onListEmail": "{{name}} is already on the list, with the same email.",
       "onListMobile": "{{name}} is already on the list, with the same mobile number.",
-      "refused": "This was not accepted when the guests were created. Change it here, or drop the row."
+      "gone": "{{name}} is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.",
+      "refused": "This was not accepted. Change it here, or drop the row."
     },
     "fix": {
       "useEmail": "Use the email as the name for now",
@@ -8800,6 +8802,7 @@
       "keepOne": "Keep one",
       "skip": "Skip this row",
       "update": "Update their details",
+      "addNew": "Add as a new guest",
       "needsEmpty": "Leave empty",
       "groupEmpty": "Leave empty",
       "drop": "Drop this row"
@@ -8824,6 +8827,7 @@
       "keepOne": "Kept as one guest, row {{value, number}}, with the details of both",
       "skip": "Skipped · already on the list",
       "update": "Their details are updated from the file",
+      "addNew": "Added as a new guest, with the file’s details",
       "needsEmpty": "Dietary needs left empty",
       "groupEmpty": "Group left empty",
       "drop": "Dropped · not created"

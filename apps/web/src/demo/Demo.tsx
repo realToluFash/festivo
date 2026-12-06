@@ -50,6 +50,7 @@ import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
 import { LINK_PAGE } from './eventLink.ts';
+import { EVENT_LOAD_PAGE } from './messagesEventLoad.ts';
 import { EventPage } from './EventPage.tsx';
 import { Events } from './Events.tsx';
 import { NewEventTop } from './NewEventTop.tsx';
@@ -793,6 +794,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="36" title="36 · Messaging · Messages on an event">
           <h3>Messaging in B · Conversations · desktop</h3>
           <BoardPages pages={MESSAGES_PAGES} />
+          <h3>Messages while the event itself loads · desktop (sc-130910)</h3>
+          <BoardPages pages={[EVENT_LOAD_PAGE]} />
           <h3>
             Automatic messages: Reminders to answer and Before you come, opened from the Messages
             list (sc-3974) · desktop
