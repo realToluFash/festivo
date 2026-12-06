@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Deletion\Pruner;
 use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Credits\IncludedCredits;
 use App\Domain\Organisation\Members\MembershipMachine;
@@ -140,6 +141,17 @@ final class CreditPacksTest extends ApiTestCase
     }
 
     #[Test]
+    public function thePaidCountIsThePurchasesAndATransactionSoirelyNeverOpenedAddsNothing(): void
+    {
+        $this->opened('txn_pack', 1000);
+
+        $this->deliver($this->packEvent('evt_paid', 'transaction.paid', 'txn_pack', 20000));
+        $this->deliver($this->packEvent('evt_stranger', 'transaction.paid', 'txn_stranger', 5000));
+
+        self::assertSame([1000, [['bought', 1000]]], [$this->balance(), $this->ledger()]);
+    }
+
+    #[Test]
     public function aFailedPaymentAddsNothingAndSaysSoInTheBuyersTab(): void
     {
         $this->opened('txn_pack', 1000);
@@ -207,6 +219,44 @@ final class CreditPacksTest extends ApiTestCase
         self::assertSame([['included', 50], ['included', 50], ['bought', 1000], ['used', -70]], $this->ledger());
         self::assertSame(1030, $this->balance());
         self::assertSame(70, Type\int()->coerce(self::connection()->fetchOne('SELECT SUM(used) FROM included_credit_grants')));
+    }
+
+    #[Test]
+    public function aPurgedOrganisationTakesItsAccountWithItsLedgerGrantsAndPurchases(): void
+    {
+        self::service(IncludedCredits::class)->bringUpToDate();
+        $this->opened('txn_pack', 1000);
+        $this->deliver($this->packEvent('evt_paid', 'transaction.paid', 'txn_pack', 1000));
+        self::assertSame([['included', 50], ['bought', 1000]], $this->ledger());
+
+        self::connection()->executeStatement("UPDATE organisations SET deleted_at = '2026-01-01 00:00:00' WHERE id = :organisation", ['organisation' => $this->organisation->getId()->toRfc4122()]);
+        self::assertSame(1, self::service(Pruner::class)->prune());
+
+        self::assertSame(
+            [0, 0, 0, 0],
+            Vec\map(
+                ['billing_accounts', 'credit_ledger_entries', 'included_credit_grants', 'credit_pack_purchases'],
+                static fn (string $table): int => Type\int()->coerce(self::connection()->fetchOne(Str\format('SELECT COUNT(*) FROM %s', $table))),
+            ),
+        );
+    }
+
+    #[Test]
+    public function anOrganisationPurgedFromAPooledAccountLeavesTheAccountsLedgerAsItWas(): void
+    {
+        $second = self::service(OrganisationFounder::class)->found($this->owner, 'Ire Weddings', 'GB', 'Europe/London');
+        self::em()->flush();
+        $account = $this->subscription($this->organisation)->getBillingAccount()->getId()->toRfc4122();
+        self::connection()->executeStatement('UPDATE subscriptions SET billing_account_id = :account WHERE organisation_id = :organisation', ['account' => $account, 'organisation' => $second->getId()->toRfc4122()]);
+        self::em()->clear();
+        $this->opened('txn_pack', 1000);
+        $this->deliver($this->packEvent('evt_paid', 'transaction.paid', 'txn_pack', 1000));
+
+        self::connection()->executeStatement("UPDATE organisations SET deleted_at = '2026-01-01 00:00:00' WHERE id = :organisation", ['organisation' => $this->organisation->getId()->toRfc4122()]);
+        self::service(Pruner::class)->prune();
+
+        self::assertSame([['bought', 1000]], $this->ledger());
+        self::assertSame(1000, Type\int()->coerce(self::connection()->fetchOne('SELECT credit_balance FROM billing_accounts WHERE id = :account', ['account' => $account])));
     }
 
     private function use(int $credits, ?Organisation $by = null): void

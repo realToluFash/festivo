@@ -27,7 +27,7 @@ class IncludedCreditGrant
 
     public function __construct(
         #[ORM\ManyToOne(targetEntity: BillingAccount::class)]
-        #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
+        #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private BillingAccount $billingAccount,
         #[ORM\ManyToOne(targetEntity: Organisation::class)]
         #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]

@@ -17,10 +17,12 @@ use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\CreditPackPurchase;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
@@ -410,7 +412,10 @@ final class GuestMessagesTest extends ApiTestCase
         $this->work();
         self::assertSame([['Emeka Nwosu', 'sms', $id], ['Oliver Grant', 'sms', $id]], $this->waiting());
 
-        self::service(PackPayments::class)->paid('txn_pack', $this->organisation->getId(), $pound + 32, new DateTimeImmutable('2026-11-21T13:20:10+00:00'));
+        $subscription = self::em()->getRepository(Subscription::class)->findOneBy(['organisation' => $this->organisation]) ?? self::fail('no subscription');
+        self::em()->persist(new CreditPackPurchase('txn_pack', $subscription->getBillingAccount(), $subscription->getOrganisation(), null, $pound + 32, new DateTimeImmutable('2026-11-21T13:20:00+00:00')));
+        self::em()->flush();
+        self::service(PackPayments::class)->paid('txn_pack', new DateTimeImmutable('2026-11-21T13:20:10+00:00'));
         $this->work();
 
         self::assertSame(['+447700900123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));

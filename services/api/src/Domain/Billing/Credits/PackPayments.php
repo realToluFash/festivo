@@ -8,7 +8,6 @@ use App\Entity\CreditPackPurchase;
 use App\Enum\CreditLedgerKind;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
-use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\ORM\EntityManagerInterface;
@@ -21,36 +20,33 @@ final readonly class PackPayments
 {
     public function __construct(
         private EntityManagerInterface $entityManager,
-        private SubscriptionRepository $subscriptionRepository,
         private CreditLedger $creditLedger,
         private LoggerInterface $logger,
     ) {
     }
 
     /**
-     * The provider's "credit pack paid": one bought line, however often it is delivered, and the account's held messages are tried at once.
+     * The provider's "credit pack paid": the count Soirely wrote at checkout, as one bought line however often it is delivered, and the account's held messages are tried at once.
      *
      * @return bool whether credits were added now
      */
-    public function paid(string $transactionId, Uuid $organisationId, int $credits, DateTimeImmutable $at): bool
+    public function paid(string $transactionId, DateTimeImmutable $at): bool
     {
-        $subscription = $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]);
+        $purchase = $this->entityManager->find(CreditPackPurchase::class, $transactionId);
 
-        if (null === $subscription) {
-            $this->logger->error('A credit pack was paid for an organisation Soirely does not hold.', ['transactionId' => $transactionId]);
+        if (null === $purchase) {
+            $this->logger->error('A credit pack was paid on a transaction Soirely never opened.', ['transactionId' => $transactionId]);
 
             return false;
         }
 
-        $account = $subscription->getBillingAccount();
-        $purchase = $this->entityManager->find(CreditPackPurchase::class, $transactionId);
-        $purchase?->paid($at);
-
-        $added = $this->creditLedger->write($account->getId(), $organisationId, CreditLedgerKind::Bought, $credits, 'bought/' . $transactionId, $at);
+        $purchase->paid($at);
+        $accountId = $purchase->getBillingAccount()->getId();
+        $added = $this->creditLedger->write($accountId, $purchase->getOrganisation()->getId(), CreditLedgerKind::Bought, $purchase->getCredits(), 'bought/' . $transactionId, $at);
         $this->entityManager->flush();
 
         if ($added) {
-            $this->tryHeld($account->getId());
+            $this->tryHeld($accountId);
         }
 
         return $added;

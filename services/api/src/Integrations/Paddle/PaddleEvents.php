@@ -120,22 +120,20 @@ final readonly class PaddleEvents
         );
     }
 
-    /** A pack's transaction carries its count (sc-3932): paid or completed adds its credits once, and a failed payment is said in the buyer's tab. */
+    /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
     private function pack(string $type, DateTimeImmutable $occurredAt, mixed $data): void
     {
         $transaction = Type\shape([
             'id' => Type\string(),
             'custom_data' => Type\optional(Type\nullable(Type\shape(['credits' => Type\optional(Type\positive_int())], true))),
         ], true)->coerce($data);
-        $credits = $transaction['custom_data']['credits'] ?? null;
-        $organisationId = self::organisationOf($data);
 
-        if (null === $credits || null === $organisationId) {
+        if (null === ($transaction['custom_data']['credits'] ?? null)) {
             return;
         }
 
         if ('transaction.paid' === $type || 'transaction.completed' === $type) {
-            $this->packPayments->paid($transaction['id'], $organisationId, $credits, $occurredAt);
+            $this->packPayments->paid($transaction['id'], $occurredAt);
         } elseif ('transaction.payment_failed' === $type) {
             $this->packPayments->failed($transaction['id'], $occurredAt);
         }

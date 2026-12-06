@@ -111,7 +111,9 @@ final readonly class IncludedCredits
                 return false;
             }
 
-            $this->creditLedger->write($account->getId(), $organisation->getId(), CreditLedgerKind::Included, $amount, 'included/' . $id->toRfc4122(), $inForce->period->start > $now ? $now : $inForce->period->start);
+            if (0 < $amount) {
+                $this->creditLedger->write($account->getId(), $organisation->getId(), CreditLedgerKind::Included, $amount, 'included/' . $id->toRfc4122(), $inForce->period->start > $now ? $now : $inForce->period->start);
+            }
 
             return true;
         });

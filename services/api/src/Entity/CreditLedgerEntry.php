@@ -15,6 +15,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'credit_ledger_entries')]
 #[ORM\UniqueConstraint(name: 'uniq_credit_ledger_reference', columns: ['kind', 'reference'])]
 #[ORM\Index(name: 'idx_credit_ledger_account', columns: ['billing_account_id', 'occurred_at'])]
+#[ORM\Index(name: 'idx_credit_ledger_organisation', columns: ['organisation_id'])]
 class CreditLedgerEntry
 {
     #[ORM\Id]
@@ -23,11 +24,11 @@ class CreditLedgerEntry
 
     public function __construct(
         #[ORM\ManyToOne(targetEntity: BillingAccount::class)]
-        #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
+        #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private BillingAccount $billingAccount,
-        #[ORM\ManyToOne(targetEntity: Organisation::class)]
-        #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
-        private ?Organisation $organisation,
+        /** The organisation that spent or was given the credits, kept as history once it is purged from a pooled account. */
+        #[ORM\Column(type: 'uuid', nullable: true)]
+        private ?Uuid $organisationId,
         #[ORM\Column(type: Types::STRING, length: 20, enumType: CreditLedgerKind::class)]
         private CreditLedgerKind $kind,
         /** Signed: what the line adds to the balance. */
@@ -52,9 +53,9 @@ class CreditLedgerEntry
         return $this->billingAccount;
     }
 
-    public function getOrganisation(): ?Organisation
+    public function getOrganisationId(): ?Uuid
     {
-        return $this->organisation;
+        return $this->organisationId;
     }
 
     public function getKind(): CreditLedgerKind

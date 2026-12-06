@@ -31,8 +31,8 @@ final class Version20261206120000 extends AbstractMigration
         $this->addSql('CREATE UNIQUE INDEX uniq_credit_ledger_reference ON credit_ledger_entries (kind, reference)');
         $this->addSql('CREATE INDEX idx_credit_ledger_account ON credit_ledger_entries (billing_account_id, occurred_at)');
         $this->addSql('CREATE INDEX idx_credit_ledger_organisation ON credit_ledger_entries (organisation_id)');
-        $this->addSql('ALTER TABLE credit_ledger_entries ADD CONSTRAINT fk_credit_ledger_account FOREIGN KEY (billing_account_id) REFERENCES billing_accounts (id) ON DELETE RESTRICT NOT DEFERRABLE');
-        $this->addSql('ALTER TABLE credit_ledger_entries ADD CONSTRAINT fk_credit_ledger_organisation FOREIGN KEY (organisation_id) REFERENCES organisations (id) ON DELETE SET NULL NOT DEFERRABLE');
+        // The ledger goes with its account and outlives an organisation in a pooled one, so the line keeps the id of whichever organisation sent, with no key on it.
+        $this->addSql('ALTER TABLE credit_ledger_entries ADD CONSTRAINT fk_credit_ledger_account FOREIGN KEY (billing_account_id) REFERENCES billing_accounts (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql("ALTER TABLE credit_ledger_entries ADD CONSTRAINT credit_ledger_kind CHECK (kind IN ('bought', 'included', 'lapsed', 'used', 'refunded', 'granted'))");
 
         // A balance from before the ledger opens it, so the sum stays what the account held.
@@ -46,6 +46,9 @@ final class Version20261206120000 extends AbstractMigration
         $this->addSql(<<<'SQL'
             CREATE FUNCTION credit_ledger_unchanged() RETURNS trigger AS $$
             BEGIN
+                IF TG_OP = 'DELETE' AND NOT EXISTS (SELECT 1 FROM billing_accounts WHERE id = OLD.billing_account_id) THEN
+                    RETURN OLD;
+                END IF;
                 RAISE EXCEPTION 'A credit ledger line is never edited or deleted: write another (sc-3932).';
             END $$ LANGUAGE plpgsql
             SQL);
@@ -82,7 +85,7 @@ final class Version20261206120000 extends AbstractMigration
             SQL);
         $this->addSql('CREATE UNIQUE INDEX uniq_included_credit_grant ON included_credit_grants (organisation_id, period_start)');
         $this->addSql('CREATE INDEX idx_included_credit_grant_open ON included_credit_grants (billing_account_id, period_end) WHERE lapsed_at IS NULL');
-        $this->addSql('ALTER TABLE included_credit_grants ADD CONSTRAINT fk_included_credit_grant_account FOREIGN KEY (billing_account_id) REFERENCES billing_accounts (id) ON DELETE RESTRICT NOT DEFERRABLE');
+        $this->addSql('ALTER TABLE included_credit_grants ADD CONSTRAINT fk_included_credit_grant_account FOREIGN KEY (billing_account_id) REFERENCES billing_accounts (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE included_credit_grants ADD CONSTRAINT fk_included_credit_grant_organisation FOREIGN KEY (organisation_id) REFERENCES organisations (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE included_credit_grants ADD CONSTRAINT included_credit_grant_used CHECK (used >= 0 AND used <= amount)');
 
@@ -100,7 +103,7 @@ final class Version20261206120000 extends AbstractMigration
             )
             SQL);
         $this->addSql('CREATE INDEX idx_credit_pack_purchase_organisation ON credit_pack_purchases (organisation_id)');
-        $this->addSql('ALTER TABLE credit_pack_purchases ADD CONSTRAINT fk_credit_pack_purchase_account FOREIGN KEY (billing_account_id) REFERENCES billing_accounts (id) ON DELETE RESTRICT NOT DEFERRABLE');
+        $this->addSql('ALTER TABLE credit_pack_purchases ADD CONSTRAINT fk_credit_pack_purchase_account FOREIGN KEY (billing_account_id) REFERENCES billing_accounts (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE credit_pack_purchases ADD CONSTRAINT fk_credit_pack_purchase_organisation FOREIGN KEY (organisation_id) REFERENCES organisations (id) ON DELETE CASCADE NOT DEFERRABLE');
         $this->addSql('ALTER TABLE credit_pack_purchases ADD CONSTRAINT fk_credit_pack_purchase_opened_by FOREIGN KEY (opened_by_id) REFERENCES users (id) ON DELETE SET NULL NOT DEFERRABLE');
 

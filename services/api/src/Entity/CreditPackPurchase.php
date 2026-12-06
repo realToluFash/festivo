@@ -24,7 +24,7 @@ class CreditPackPurchase
         #[ORM\Column(type: Types::STRING, length: 64)]
         private string $transactionRef,
         #[ORM\ManyToOne(targetEntity: BillingAccount::class)]
-        #[ORM\JoinColumn(nullable: false, onDelete: 'RESTRICT')]
+        #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
         private BillingAccount $billingAccount,
         #[ORM\ManyToOne(targetEntity: Organisation::class)]
         #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
