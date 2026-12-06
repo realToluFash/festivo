@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# sc-123666, Android only: a tap on the first suggestion as the list arrives picks nothing.
+# A HAND RUN, not a check. sc-123666, Android only: a tap on the first suggestion as the list arrives picks nothing.
 # The text and the tap go out in one adb shell, the tap a fixed 0.9 s after the last letter: it is aimed at the list's expected arrival, not tied to it.
+# A green run counts only if you saw the list on screen when the tap landed.
 # UNPROVEN: it has not been run red with PICKS_HELD_MS at 0, so a slow lookup (tap lands before the list) passes it too.
 # Needs one emulator or device on adb, METRO_URL and the stack as for any Maestro flow here.
 # TAP_X and TAP_Y override where the first suggestion sits (default: its centre, one row under Address).
