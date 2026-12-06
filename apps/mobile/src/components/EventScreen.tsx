@@ -56,7 +56,7 @@ import {
   openedOrMoved,
   openedWithoutAsking,
 } from '../kit/eventsOpen.ts';
-import { ASKS_END, SHOWN_EVENT, goUpToEvent } from '../kit/upToEvent.ts';
+import { ASKS_END, SHOWN_EVENT } from '../kit/upToEvent.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { backRow } from '../layout/backRow.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -95,11 +95,10 @@ import { BodyTitle } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { useSidebarCard } from './sidebarCard.ts';
 import { backToEvents, eventTop } from '../kit/eventTop.ts';
-import { backPlace, eventBack, overviewGivesWay } from '../kit/eventBack.ts';
-import { titleShown } from '../kit/shownTitles.ts';
-import { SEARCH_HREF, SEARCH_OPENED_WITH } from '../kit/searchLinks.ts';
+import { overviewGivesWay } from '../kit/eventBack.ts';
 import { toastOverPage } from '../kit/savedRowFocus.ts';
 import { EdgeSwipeBack } from './useEdgeSwipeBack.ts';
+import { useLeaveEvent } from './useLeaveEvent.ts';
 import { useSystemBack } from './useSystemBack.ts';
 
 interface Editing {
@@ -319,27 +318,14 @@ export function EventScreen({
     setSeatingOpens(opens);
     chooseArea('seating');
   };
-  const stack = navigation.getState();
-  const behind = eventBack(stack?.routes ?? [], stack?.index ?? 0, searched, titleShown);
-  const leave = () => {
-    if (original != null) goUpToEvent(navigation, router, original);
-    else if (behind.way === 'back' && router.canGoBack()) router.back();
-    else if (behind.way === 'search')
-      router.replace({ pathname: SEARCH_HREF, params: { [SEARCH_OPENED_WITH]: behind.term } });
-    else backToEvents(router);
-  };
+  const eventLeave = useLeaveEvent(eventId, { searched, copiedFrom });
+  const { behind } = eventLeave;
+  const leave = eventLeave.onPress;
   const fromSearch = phone && opensGuest != null;
   const back = !fromSearch && areaBack(area) === 'overview' ? () => chooseArea('overview') : leave;
   const backs = outside == null || area !== 'overview' || heldOverScreen(behind, chosen);
   const bare = area === 'overview' && outside != null && readsOverview(outside.role);
-  const behindPlace = backPlace(behind, (key) => t(key));
-  const behindBack =
-    original != null
-      ? { label: t('timeline.backToEvent') }
-      : {
-          label: behindPlace ?? t('frame.back'),
-          orBack: { place: behindPlace, plain: t('frame.back') },
-        };
+  const behindBack = eventLeave.back;
   const backLabel = fromSearch ? t('todayScreen.search') : t('eventNav.overview');
 
   useSystemBack(backs, back);

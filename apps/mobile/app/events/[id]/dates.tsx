@@ -1,11 +1,16 @@
 import { router, useLocalSearchParams, useNavigation } from 'expo-router';
 import type { OrganisationEvent } from '@soirely/api-client';
 import { useRef, useState } from 'react';
-import { StyleSheet } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { AppFrame, BackButton } from '../../../src/components/AppFrame.tsx';
+import { AppFrame } from '../../../src/components/AppFrame.tsx';
 import { bodyEdges } from '../../../src/components/bodyEdges.ts';
+import {
+  PushedBack,
+  PushedTitle,
+  pushedBody,
+  useEventUp,
+} from '../../../src/components/PushedTop.tsx';
 import { Refreshing } from '../../../src/components/Refreshing.tsx';
 import { Screen } from '../../../src/components/Screen.tsx';
 import { useSidebarCard } from '../../../src/components/sidebarCard.ts';
@@ -15,7 +20,6 @@ import { goToArea, goUpToEvent } from '../../../src/kit/upToEvent.ts';
 import { useServerNow } from '../../../src/kit/serverNow.ts';
 import { useLayout } from '../../../src/layout/useLayout.ts';
 import { NOT_OFFLINE, type ScreenOffline } from '../../../src/offline.ts';
-import { tokens } from '../../../src/theme/tokens.ts';
 
 /** Every milestone on the event, opened from Coming up's All dates (sc-3624); inside the event, so Overview is current; with its band and Refreshing… (sc-27086). */
 export default function EventDates() {
@@ -30,6 +34,7 @@ export default function EventDates() {
   const [offline, setOffline] = useState<ScreenOffline>(NOT_OFFLINE);
   const [event, setEvent] = useState<OrganisationEvent | null>(null);
   const card = useSidebarCard(event?.id === id ? event : null);
+  const eventUp = useEventUp(id);
   const refreshing = offline.refreshing ? (
     <Refreshing testID="timeline.allDates.refreshing" />
   ) : null;
@@ -39,25 +44,33 @@ export default function EventDates() {
       current="events"
       title={t('timeline.allDates')}
       titleRef={title}
+      untitled
+      shownTitle={t('timeline.allDates')}
       offline={offline.stale}
       besideBack={phone ? refreshing : undefined}
-      besideTitle={phone ? undefined : refreshing}
-      back={phone ? { label: t('timeline.backToEvent'), onPress: back } : undefined}
-      backInBody
+      back={phone ? { label: t('runView.back'), onPress: back } : eventUp}
+      backInBody={kind === 'tabletLandscape'}
       inEvent={{
         area: 'overview',
         onArea: (area) => (area === 'overview' ? back() : goToArea(navigation, router, id, area)),
         card,
       }}
     >
-      <Screen edges={bodyEdges(kind)} contentStyle={styles.content}>
+      <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
         {!phone && (
-          <BackButton
-            label={t('timeline.backToEvent')}
+          <PushedBack
+            label={t('runView.back')}
             onPress={back}
+            swipe={kind === 'tabletPortrait' ? eventUp.onPress : null}
             testID="timeline.allDates.back"
           />
         )}
+        <PushedTitle
+          kind={kind}
+          title={t('timeline.allDates')}
+          titleRef={title}
+          beside={phone ? null : refreshing}
+        />
         <AllDates
           kind={kind}
           eventId={id}
@@ -70,7 +83,3 @@ export default function EventDates() {
     </AppFrame>
   );
 }
-
-const styles = StyleSheet.create({
-  content: { gap: tokens.spaceLg, padding: tokens.spaceXl },
-});

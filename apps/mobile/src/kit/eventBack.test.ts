@@ -4,7 +4,16 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { nameOrBack, pillBack, pillWidth } from '../layout/focusedHeader.ts';
-import { BACK_KEY, OUTSIDE_THE_APP, backPlace, eventBack, overviewGivesWay } from './eventBack.ts';
+import {
+  BACK_KEY,
+  OUTSIDE_THE_APP,
+  backPlace,
+  eventBack,
+  eventLeave,
+  eventPageUnder,
+  leaveLabel,
+  overviewGivesWay,
+} from './eventBack.ts';
 import { titleAtTop } from './shownTitles.ts';
 
 const locales = ['en', 'es', 'fr', 'pt'].map(
@@ -361,5 +370,87 @@ describe('Refreshing… gives way to Overview’s ‹ (sc-83008)', () => {
   it('nowhere ‹ does not show', () => {
     expect(overviewGivesWay('tabletLandscape', true)).toBe(false);
     expect(overviewGivesWay('phone', false)).toBe(false);
+  });
+});
+
+describe('a page pushed inside an event draws the event’s own ‹ (sc-129079)', () => {
+  const titleOf = (at: string) => shown[at];
+  const run = { name: 'events/[id]/run', key: 'run-key', params: { id: 'e1' } };
+
+  it('names Today behind the event and goes back past the event to it', () => {
+    const routes = [
+      { name: 'index', key: 'today-key' },
+      { name: 'events/[id]/index', key: 'event-key', params: { id: 'e1' } },
+      run,
+    ];
+    const page = eventPageUnder(routes, 2, 'e1');
+    const { behind, original, go } = eventLeave(routes, 2, page, titleOf);
+
+    expect(page?.at).toBe(1);
+    expect(behind).toEqual({ screen: 'today', way: 'back' });
+    expect(leaveLabel(behind, original, (key) => key).label).toBe(BACK_KEY.today);
+    expect(go).toEqual({ way: 'pop', count: 2 });
+  });
+
+  it('names the event the bell opened this one over and goes back to it, not to Events (sc-84453)', () => {
+    const routes = [
+      { name: 'events/[id]/index', key: 'a-key', params: { id: 'a' } },
+      { name: 'events/[id]/index', key: 'b-key', params: { id: 'e1' } },
+      run,
+    ];
+    const { behind, original, go } = eventLeave(
+      routes,
+      2,
+      eventPageUnder(routes, 2, 'e1'),
+      titleOf,
+    );
+
+    expect(behind).toEqual({ screen: 'event', way: 'back' });
+    expect(leaveLabel(behind, original, (key) => key).label).toBe(BACK_KEY.event);
+    expect(go).toEqual({ way: 'pop', count: 2 });
+  });
+
+  it('on the event’s own page, goes back one screen, as before', () => {
+    const routes = [
+      { name: 'index', key: 'today-key' },
+      { name: 'events/[id]/index', key: 'event-key', params: { id: 'e1' } },
+    ];
+
+    expect(
+      eventLeave(routes, 1, { at: 1, searched: undefined, copiedFrom: undefined }, titleOf).go,
+    ).toEqual({
+      way: 'pop',
+      count: 1,
+    });
+  });
+
+  it('reads Events and opens Events with no event page under it', () => {
+    const { behind, go } = eventLeave([run], 0, eventPageUnder([run], 0, 'e1'), titleOf);
+
+    expect(behind).toEqual({ screen: 'events', way: 'events' });
+    expect(go).toEqual({ way: 'events' });
+  });
+
+  it('takes Search and the duplicated event from the event’s page under it', () => {
+    const searched = [
+      { name: 'events/[id]/index', key: 'event-key', params: { id: 'e1', searched: 'Ada' } },
+      run,
+    ];
+    const copied = [
+      { name: 'events/[id]/index', key: 'o-key', params: { id: 'o', shown: 'o' } },
+      { name: 'events/[id]/index', key: 'event-key', params: { id: 'e1', from: 'o' } },
+      run,
+    ];
+    const fromCopy = eventLeave(copied, 2, eventPageUnder(copied, 2, 'e1'), titleOf);
+
+    expect(eventLeave(searched, 1, eventPageUnder(searched, 1, 'e1'), titleOf).go).toEqual({
+      way: 'search',
+      term: 'Ada',
+      replaces: false,
+    });
+    expect(leaveLabel(fromCopy.behind, fromCopy.original, (key) => key)).toEqual({
+      label: BACK_KEY.event,
+    });
+    expect(fromCopy.go).toEqual({ way: 'pop', count: 2 });
   });
 });
