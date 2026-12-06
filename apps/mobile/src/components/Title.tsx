@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  PixelRatio,
   Platform,
   type StyleProp,
   StyleSheet,
@@ -24,6 +25,7 @@ import {
   wordsIn,
   wordsRoomKey,
   wholeLineHeight,
+  wholePixelRoom,
   wordsSlot,
 } from '../layout/textSize.ts';
 import { useWindowFrame } from '../layout/useLayout.ts';
@@ -144,8 +146,9 @@ export function useWholeWords(
     ? words.map((word) => measured[`at|${start}|${word}`]).filter((width) => width != null)
     : widths;
   const fitted = slot > 0 && widths.length === words.length && atStart.length === words.length;
+  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(slot, PixelRatio.get()) : slot;
   const drawn = fitted
-    ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), slot)
+    ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
     : start;
 
   // Kept under its `wordsRoomKey`, the start, window and reported room, so it outlives a change of the texts.

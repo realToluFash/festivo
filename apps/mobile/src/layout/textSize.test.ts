@@ -11,6 +11,7 @@ import {
   drawnSize,
   drawsBelowScale,
   fitAsDrawn,
+  wholePixelRoom,
   besideGlyph,
   besideGlyphInPill,
   fitWidest,
@@ -271,6 +272,22 @@ describe('fitAsDrawn, Settings’ rows on a 320 dp Android phone at 200% (sc-131
 
   it('never steps below the default size: a word too wide even there breaks at the line’s end', () => {
     expect(fitAsDrawn(17, 34, 600, 700, 200)).toBe(17);
+  });
+});
+
+describe('wholePixelRoom, Notificações on a 320 dp Android phone at 200% (sc-131074)', () => {
+  // 540 dpi is 3.375 pixels a point; a 200.2 room is 675.675 pixels, which Android lays out in 675, and one more is the rounding a word's width read back may hide.
+  it('cuts the room to whole pixels less one, so a word measured a fraction under the room steps down', () => {
+    expect(wholePixelRoom(200.2, 3.375)).toBeCloseTo(674 / 3.375, 6);
+    expect(fitAsDrawn(17, 34, 200, 236, wholePixelRoom(200.2, 3.375))).toBeLessThan(34);
+  });
+
+  it('keeps the start for a word clear of the room by more than a pixel', () => {
+    expect(fitAsDrawn(17, 34, 198, 233, wholePixelRoom(200.2, 3.375))).toBe(34);
+  });
+
+  it('leaves an unknown room unknown', () => {
+    expect(wholePixelRoom(0, 3.375)).toBe(0);
   });
 });
 
