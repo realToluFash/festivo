@@ -1,12 +1,13 @@
-# sc-614: type Q into the open person menu's search, photograph as N.
+# sc-614: type Q into an open person menu's search, photograph as N.
+#   ID  the Ask's id: members.remove.ask (Remove) or members.handOver.ask (Hand over now)
 appId: host.exp.Exponent
 ---
 - tapOn:
-    id: 'members.remove.ask.search'
+    id: '${ID}.search'
 - eraseText: 30
 - inputText: ${Q}
 - waitForAnimationToEnd:
     timeout: 2000
 - assertVisible:
-    id: 'members.remove.ask.search'
+    id: '${ID}.search'
 - takeScreenshot: ${N}
