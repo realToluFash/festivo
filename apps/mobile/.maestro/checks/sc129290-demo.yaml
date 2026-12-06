@@ -44,5 +44,5 @@ appId: host.exp.Exponent
     index: 0
 - waitForAnimationToEnd: { timeout: 4000 }
 - assertVisible:
-    id: 'messages\..*'
+    id: 'messages.noManage'
 - takeScreenshot: noManage-sent-${LAYOUT}-demo
