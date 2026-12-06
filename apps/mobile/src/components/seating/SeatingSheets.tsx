@@ -5,7 +5,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { ListRow } from '../../kit/seatingList.ts';
 import { moveTargets, sheetChairs } from '../../kit/seatingActs.ts';
-import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
+import { freeWords, kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { AlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -192,7 +192,7 @@ export function MoveSheet({
           row: (
             <Row
               title={placeName(t, row)}
-              line={t('seating.freeLine', { section: sectionWords(t, plan, row), count: row.free })}
+              line={freeWords(t, plan, row)}
               lead={<ShapeTile plan={plan} item={row.item} />}
               opens
               pad={8}
