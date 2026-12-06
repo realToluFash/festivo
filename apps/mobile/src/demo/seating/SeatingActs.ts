@@ -32,6 +32,7 @@ import {
   type ViewName,
   SHAPE_CHOICES,
   SHAPE_KIND,
+  handlesLive,
   isTable,
   itemOf,
   length as shown,
@@ -97,8 +98,6 @@ export type Action =
   | { type: 'undo' }
   | { type: 'unseat'; id: string; chair: number }
   | { type: 'moveTo'; id: string; chair: number; to: string }
-  | { type: 'unseatAll'; id: string }
-  | { type: 'moveAll'; id: string; to: string }
   | { type: 'sheet'; sheet: Sheet | null }
   | { type: 'sheetChair'; chair: number | null }
   | { type: 'listTab'; tab: ListTab }
@@ -372,31 +371,6 @@ function moveTo(m: Seating, id: string, chair: number, to: string): Seating {
   };
 }
 
-function moveAll(m: Seating, id: string, to: string): Seating {
-  const it = itemOf(m, id);
-  const dest = itemOf(m, to);
-  if (it == null || dest == null) return m;
-  const who = it.chairs.flatMap((c) => (c.state === 'taken' ? [c.who] : []));
-  if (free(dest) < who.length) return m;
-  const targets = firstEmpty(dest, who.length);
-  const out = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
-    ...one,
-    chairs: one.chairs.map((c) => (c.state === 'taken' ? { state: 'empty', who: null } : c)),
-  }));
-  return {
-    ...patch(out, to, (one) => ({
-      ...one,
-      chairs: one.chairs.map((c, i) => {
-        const k = targets.indexOf(i);
-        return k < 0 ? c : { state: 'taken', who: who[k] ?? null };
-      }),
-    })),
-    pop: null,
-    lit: [to],
-    bar: { kind: 'white', words: say.movedAll(who.length, dest.name), undo: true },
-  };
-}
-
 function unseatOne(m: Seating, id: string, chair: number): Seating {
   const who = itemOf(m, id)?.chairs[chair]?.who;
   if (who == null) return m;
@@ -407,16 +381,6 @@ function unseatOne(m: Seating, id: string, chair: number): Seating {
     sheet: m.layout === 'phone' ? null : m.sheet,
     lit: [id],
     bar: { kind: 'white', words: say.noSeatNow(who), undo: true },
-  };
-}
-
-function unseatAll(m: Seating, id: string): Seating {
-  const it = itemOf(m, id);
-  if (it == null || filled(it) === 0) return m;
-  return {
-    ...unseatChairs({ ...m, undo: snapshot(m) }, id, () => true),
-    lit: [id],
-    bar: { kind: 'white', words: say.emptyNow(it.name), undo: true },
   };
 }
 
@@ -847,7 +811,13 @@ function tapChair(m: Seating, id: string, chair: number): Seating {
     if (c.state === 'empty') return seatAt(m, id, chair);
     return m;
   }
+  if (!handlesLive(m)) return opened(m, id, chair);
   return { ...choose(m, id), chair };
+}
+
+/** With nobody picked, outside Arrange on the Floor plan, a tap opens the table's sheet and the tab stays (sc-5033, 6 Dec). */
+function opened(m: Seating, id: string, chair: number | null): Seating {
+  return { ...m, sheet: { kind: 'table', id }, chair, pop: null, fields: NO_FIELDS };
 }
 
 function mark(m: Seating, id: string, chair: number): Seating {
@@ -891,6 +861,7 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, tab: a.tab, pop: null };
     case 'tapItem':
       if (m.picked != null) return seatAt(m, a.id);
+      if (!handlesLive(m)) return opened(m, a.id, null);
       return refusedOnLeaving(m, a.id) ?? choose(m, a.id);
     case 'tapChair':
       return tapChair(m, a.id, a.chair);
@@ -1083,10 +1054,6 @@ function act(m: Seating, a: Action): Seating {
       return unseatOne(m, a.id, a.chair);
     case 'moveTo':
       return moveTo(m, a.id, a.chair, a.to);
-    case 'unseatAll':
-      return unseatAll(m, a.id);
-    case 'moveAll':
-      return moveAll(m, a.id, a.to);
     case 'sheet':
       return {
         ...m,
