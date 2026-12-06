@@ -1772,9 +1772,10 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
   if (!CONFIG.simulated) {
-    const pushBase = CONFIG.overrides.EXPO_PUSH_API_BASE;
+    const stackEnv = existsSync(join(root, '.env')) ? readFileSync(join(root, '.env'), 'utf8') : '';
+    const pushBase = stackEnv.match(/^EXPO_PUSH_API_BASE=(.+)$/m)?.[1].trim();
     console.log(
-      `  Push         ${pushBase ? `${pushBase}   (from ${lanPushFile()})` : 'the mock, Smocker'}`,
+      `  Push         ${pushBase && !pushBase.includes('smocker') ? pushBase : 'the mock, Smocker'}`,
     );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
