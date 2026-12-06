@@ -1,0 +1,350 @@
+import { describe, expect, it } from 'vitest';
+import {
+  type FloorRead,
+  type ServiceCourseRead,
+  type ServiceGuestRead,
+  type ServiceOrderRead,
+  type ServicePlateRead,
+  type ServiceTableRead,
+  type ServiceTrayRead,
+  withKeptTaps,
+} from './serviceFloor.ts';
+import { canBringAfter, nextRequests, nextView, unsettled } from './serviceNext.ts';
+import type { GuestRequestRead } from './serviceRequests.ts';
+import type { PlateStage } from './serviceStages.ts';
+
+const NO_FLAGS = { allergens: [], allergenOther: null, diet: [], dietOther: null };
+const FISH = { ...NO_FLAGS, allergens: ['fish'] };
+const ME = 'u-bisi';
+
+function plate(
+  id: string,
+  stage: PlateStage,
+  extra: Partial<ServicePlateRead> = {},
+): ServicePlateRead {
+  return {
+    id,
+    guestId: 'g',
+    courseId: 'main',
+    isOrder: true,
+    stage,
+    items: [
+      { key: 'rice', name: 'Jollof rice', state: 'ready' },
+      { key: 'chicken', name: 'Chicken', state: 'ready' },
+    ],
+    trayId: null,
+    owedReason: null,
+    sentBack: [],
+    ...extra,
+  };
+}
+
+function order(
+  id: string,
+  stage: PlateStage,
+  extra: Partial<ServiceOrderRead> = {},
+): ServiceOrderRead {
+  return { ...plate(id, stage), held: false, holding: [], choice: null, owed: [], ...extra };
+}
+
+function guest(
+  id: string,
+  seat: number,
+  at: ServiceOrderRead | null,
+  extra: Partial<ServiceGuestRead> = {},
+): ServiceGuestRead {
+  return { id, seat, name: `Guest ${id}`, flags: NO_FLAGS, order: at, noOrder: null, ...extra };
+}
+
+function table(
+  name: string,
+  guests: ServiceGuestRead[],
+  extra: Partial<ServiceTableRead> = {},
+): ServiceTableRead {
+  return {
+    key: name,
+    kind: 'table',
+    name,
+    seats: [],
+    section: { id: 'B', name: 'Section B' },
+    people: [{ id: 's1', name: 'Bisi Lawal', you: true }],
+    firedAt: '2027-03-06T19:00:00Z',
+    guests,
+    plates: guests.flatMap((g) =>
+      g.order != null && g.order.stage === 'toServe' && !g.order.held && g.order.trayId == null
+        ? [g.order]
+        : [],
+    ),
+    ...extra,
+  };
+}
+
+function course(tables: ServiceTableRead[], trays: ServiceTrayRead[] = []): ServiceCourseRead {
+  return {
+    course: { id: 'main', name: 'Main' },
+    items: [
+      {
+        key: 'rice',
+        name: 'Jollof rice',
+        state: 'ready',
+        readyIn: null,
+        station: { id: 'jollof', name: 'Rice' },
+      },
+      {
+        key: 'chicken',
+        name: 'Chicken',
+        state: 'preparing',
+        readyIn: 6,
+        station: { id: 'grill', name: 'Grill' },
+      },
+    ],
+    tables,
+    trays,
+  };
+}
+
+function floor(courses: ServiceCourseRead[], extra: Partial<FloorRead> = {}): FloorRead {
+  return {
+    event: 'Wedding',
+    courses,
+    yours: [{ id: 'B', name: 'Section B' }],
+    floorLead: 'Tomi Bello',
+    manage: false,
+    you: ME,
+    leadsFloor: false,
+    platesPerTrip: 3,
+    ...extra,
+  };
+}
+
+function request(
+  id: string,
+  tableKey: string,
+  extra: Partial<GuestRequestRead> = {},
+): GuestRequestRead {
+  return {
+    id,
+    table: tableKey,
+    seat: null,
+    kind: 'table',
+    words: 'Still water',
+    openedAt: '2027-03-06T19:10:00+00:00',
+    takenBy: null,
+    takenAt: null,
+    closed: null,
+    canTake: true,
+    canDone: false,
+    canDecline: true,
+    ...extra,
+  };
+}
+
+describe('the next tray', () => {
+  it('takes table order with Table 2 before Table 10, seats in order, up to plates per trip', () => {
+    const ten = table('Table 10', [guest('a', 1, order('a1', 'toServe'))]);
+    const two = table(
+      'Table 2',
+      [1, 2, 3, 4].map((n) => guest(`b${n}`, n, order(`b${n}p`, 'toServe'))),
+    );
+    const view = nextView(floor([course([ten, two])], { platesPerTrip: 3 }), 'en');
+
+    expect(view.offer?.table.key).toBe('Table 2');
+    expect(view.offer?.plates.map((one) => one.plate.id)).toEqual(['b1p', 'b2p', 'b3p']);
+    expect(
+      nextView(floor([course([ten, two])], { platesPerTrip: 1 }), 'en').offer?.plates,
+    ).toHaveLength(1);
+    expect(
+      nextView(floor([course([ten, two])], { platesPerTrip: 8 }), 'en').offer?.plates,
+    ).toHaveLength(4);
+  });
+
+  it('goes first to the table with the oldest owed plate', () => {
+    const owed = plate('owed', 'toServe', {
+      isOrder: false,
+      owedReason: 'bringAfter',
+      owedAt: '2027-03-06T19:09:00Z',
+    });
+    const two = table('Table 2', [guest('b', 1, order('b1', 'toServe'))]);
+    const ten = table('Table 10', [guest('a', 1, order('a1', 'served', { owed: [owed] }))], {
+      plates: [owed],
+    });
+
+    expect(nextView(floor([course([two, ten])]), 'en').offer?.table.key).toBe('Table 10');
+  });
+
+  it('offers nothing while a tray is in hand, and nothing at another section', () => {
+    const tray: ServiceTrayRead = {
+      id: 't',
+      courseId: 'main',
+      table: 'Table 2',
+      waiter: { id: ME, name: 'Bisi' },
+      plates: ['b1'],
+      done: false,
+      stops: [],
+    };
+    const two = table('Table 2', [
+      guest('b', 1, order('b1', 'dishing', { trayId: 't' })),
+      guest('c', 2, order('c1', 'toServe')),
+    ]);
+    expect(nextView(floor([course([two], [tray])]), 'en').offer).toBeNull();
+
+    const theirs = table('Table 3', [guest('d', 1, order('d1', 'toServe'))], {
+      section: { id: 'C', name: 'Section C' },
+    });
+    expect(nextView(floor([course([theirs])]), 'en').offer).toBeNull();
+  });
+});
+
+describe('the tray in hand', () => {
+  const stops = [
+    { id: 'pass', name: 'Pass', cooks: ['Ronke Alade'], marks: [] },
+    {
+      id: 'jollof',
+      name: 'Rice',
+      cooks: [],
+      marks: [
+        { plateId: 'b1', item: 'rice', mark: 'on' as const },
+        { plateId: 'c1', item: 'rice', mark: null },
+      ],
+    },
+    {
+      id: 'grill',
+      name: 'Grill',
+      cooks: ['Tayo Bamidele'],
+      marks: [
+        { plateId: 'b1', item: 'chicken', mark: 'notOn' as const },
+        { plateId: 'c1', item: 'chicken', mark: null },
+      ],
+    },
+  ];
+  const tray: ServiceTrayRead = {
+    id: 't',
+    courseId: 'main',
+    table: 'Table 2',
+    waiter: { id: ME, name: 'Bisi' },
+    plates: ['c1', 'b1'],
+    done: false,
+    stops,
+    paused: null,
+  };
+  const read = floor([
+    course(
+      [
+        table('Table 2', [
+          guest('b', 1, order('b1', 'dishing', { trayId: 't' })),
+          guest('c', 2, order('c1', 'dishing', { trayId: 't' }), { flags: FISH }),
+        ]),
+      ],
+      [tray],
+    ),
+  ]);
+
+  it('lists its stops in route order with each plate by seat, and what is still to settle', () => {
+    const inHand = nextView(read, 'en').tray;
+
+    expect(inHand?.stops.map((stop) => stop.name)).toEqual(['Pass', 'Rice', 'Grill']);
+    expect(inHand?.plates.map((one) => one.plate.id)).toEqual(['b1', 'c1']);
+    expect(inHand?.stage).toBe('route');
+    expect(inHand == null ? [] : unsettled(inHand)).toEqual([
+      { plateId: 'c1', item: 'rice' },
+      { plateId: 'b1', item: 'chicken' },
+      { plateId: 'c1', item: 'chicken' },
+    ]);
+    expect(inHand != null && canBringAfter(inHand, 'b1', 'chicken')).toBe(true);
+    expect(inHand != null && canBringAfter(inHand, 'c1', 'chicken')).toBe(false);
+  });
+
+  it('shows kept steps as made: a mark, the check, a pause, and plates per trip', () => {
+    const kept = (kind: string, path: string, body: object) => ({
+      key: kind + path,
+      kind,
+      path,
+      body,
+      tappedAt: '2027-03-06T19:20:00Z',
+    });
+    const marked = withKeptTaps(read, [
+      kept('mark', '/trays/t/marks', { plateId: 'c1', item: 'rice', mark: 'on' }),
+    ]);
+    expect(nextView(marked, 'en').tray?.stops[1]?.rows[1]?.items[0]?.mark).toBe('on');
+
+    const checked = withKeptTaps(read, [kept('check', '/trays/t/check', {})]);
+    expect(nextView(checked, 'en').tray?.stage).toBe('checked');
+
+    const paused = withKeptTaps(read, [kept('pauseTray', '/trays/t/pause', {})]);
+    expect(nextView(paused, 'en').tray?.tray.paused?.at).toBe('2027-03-06T19:20:00Z');
+
+    const perTrip = withKeptTaps(read, [
+      kept('platesPerTrip', `/waiters/${ME}/plates-per-trip`, { plates: 5 }),
+    ]);
+    expect(nextView(perTrip, 'en').platesPerTrip).toBe(5);
+  });
+
+  it('All served kept leaves the flagged guest to be ticked by name', () => {
+    const away = withKeptTaps(read, [
+      { key: '1', kind: 'takeToTable', path: '/trays/t/take-to-table', body: {}, tappedAt: '' },
+      { key: '2', kind: 'allServed', path: '/trays/t/all-served', body: {}, tappedAt: '' },
+    ]);
+
+    expect(nextView(away, 'en').tray?.plates.map((one) => one.plate.stage)).toEqual([
+      'served',
+      'onItsWay',
+    ]);
+  });
+});
+
+describe('requests on Next', () => {
+  const two = table('Table 2', []);
+  const nobody = table('Table 7', [], { section: { id: 'D', name: 'Section D' }, people: [] });
+  const theirs = table('Table 9', [], { section: { id: 'C', name: 'Section C' } });
+
+  it('lists the untaken at your section and the ones you took anywhere, oldest first, never a moment', () => {
+    const read = floor([course([two, nobody, theirs])], {
+      requests: [
+        request('mine', 'Table 9', {
+          takenBy: { name: 'Bisi', you: true },
+          openedAt: '2027-03-06T19:05:00+00:00',
+        }),
+        request('untaken', 'Table 2'),
+        request('taken', 'Table 2', { takenBy: { name: 'Kemi', you: false } }),
+        request('closed', 'Table 2', {
+          closed: { outcome: 'done', by: null, at: '', reason: null },
+        }),
+        request('moment', 'Table 2', { kind: 'moment' }),
+        request('elsewhere', 'Table 9'),
+        request('leads', 'Table 7'),
+      ],
+    });
+
+    expect(nextRequests(read).map((one) => one.id)).toEqual(['mine', 'untaken']);
+    expect(nextRequests({ ...read, leadsFloor: true }).map((one) => one.id)).toEqual([
+      'mine',
+      'untaken',
+      'leads',
+    ]);
+    expect(nextRequests({ ...read, manage: true }).map((one) => one.id)).toEqual([
+      'mine',
+      'untaken',
+    ]);
+  });
+});
+
+describe('waiting on the kitchen', () => {
+  it('lists held guests at your tables, oldest held first, with the time the station gave', () => {
+    const held = (id: string, at: string) =>
+      order(id, 'toServe', {
+        held: true,
+        holding: ['chicken'],
+        steps: [{ stage: 'toServe', at, by: null }],
+      });
+    const two = table('Table 2', [
+      guest('b', 1, held('b1', '2027-03-06T19:12:00Z')),
+      guest('c', 2, held('c1', '2027-03-06T19:05:00Z')),
+    ]);
+    const waiting = nextView(floor([course([two])]), 'en').waiting;
+
+    expect(waiting.map((one) => one.order.id)).toEqual(['c1', 'b1']);
+    expect(waiting[0]?.items).toEqual(['Chicken']);
+    expect(waiting[0]?.readyIn).toBe(6);
+    expect(waiting[0]?.anyReady).toBe(true);
+  });
+});
