@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
@@ -10,6 +10,7 @@ import { FloorScreen } from './FloorScreen.tsx';
 import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { Text } from './Text.tsx';
+import { TAB_GAP, TAB_PAD, useTabLabels } from './UndoBand.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 const TAB_WORD = {
@@ -125,6 +126,7 @@ function useBackLabel(from: 'overview' | 'night' | null): string {
   return t('service.floor.listBack');
 }
 
+/** Every label whole on one line at one size, the widest deciding it (sc-126439). */
 function TabBar({
   tabs,
   current,
@@ -137,10 +139,18 @@ function TabBar({
   bottom: number;
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const labels = tabs.map((tab) => t(TAB_WORD[tab]));
+  const fit = useTabLabels(labels, fontScale);
 
   return (
-    <View style={[styles.tabs, { paddingBottom: bottom }]} accessibilityRole="tablist">
-      {tabs.map((tab) => (
+    <View
+      style={[styles.tabs, { paddingBottom: bottom }]}
+      onLayout={(e) => fit.onBar(e.nativeEvent.layout.width - tokens.spaceSm * 2)}
+      accessibilityRole="tablist"
+    >
+      {fit.probe}
+      {tabs.map((tab, at) => (
         <Pressable
           key={tab}
           onPress={() => onPick(tab)}
@@ -150,12 +160,12 @@ function TabBar({
           testID={`service.tab.${tab}`}
         >
           <Text
-            size={15}
+            size={fit.size}
             weight={current === tab ? 'bold' : 'semibold'}
+            allowFontScaling={false}
             style={current === tab ? styles.accent : styles.secondary}
-            numberOfLines={1}
           >
-            {t(TAB_WORD[tab])}
+            {labels[at]}
           </Text>
         </Pressable>
       ))}
@@ -170,7 +180,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   tabs: {
     flexDirection: 'row',
-    gap: 4,
+    gap: TAB_GAP,
     paddingHorizontal: tokens.spaceSm,
     paddingTop: tokens.spaceSm,
     backgroundColor: tokens.colorCard,
@@ -180,7 +190,9 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1,
     minWidth: 0,
-    height: 52,
+    minHeight: 52,
+    paddingHorizontal: TAB_PAD,
+    paddingVertical: tokens.spaceXs,
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
