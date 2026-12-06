@@ -218,6 +218,54 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function paySeparatelyAskedThroughTheAccountsSideIsThatSidesToKeep(): void
+    {
+        $this->joined();
+        $both = $this->member($this->acme, 'tunde@ire.events', SeededRole::Admin);
+        $this->enrol($this->ire, $both, SeededRole::Owner);
+        $acmeOnly = $this->ownerOf($this->acme, 'sade@acme.events');
+
+        $this->signIn($both);
+        $this->paySeparately($this->acme, $this->acme);
+        self::assertResponseIsSuccessful();
+        self::assertSame([BillingAccountMoves::LEAVE_CHOSEN_HERE], Vec\filter($this->history($this->ire), static fn (string $action): bool => BillingAccountMoves::LEAVE_CHOSEN_HERE === $action), 'Ìrè’s billing.manage let it through');
+        self::assertSame('keep', $this->row($this->ire, 'Acme Events')[1]);
+
+        $this->signIn($acmeOnly);
+        $this->keep($this->acme, $this->acme);
+        self::assertSame([403, 'billing_manage_required'], $this->refusal(), 'Acme’s managers never asked for it');
+
+        $this->signIn($both);
+        $this->keep($this->ire, $this->acme);
+        self::assertResponseStatusCodeSame(204, 'the person who asked can undo it');
+    }
+
+    #[Test]
+    public function keepForAnOrganisationThatNeverLeftThisAccountIsNotFound(): void
+    {
+        $ngozi = $this->account('ngozi@lagos.club');
+        self::onboard($ngozi, withOrganisation: false);
+        $other = self::service(OrganisationFounder::class)->found($ngozi, 'Lagos Supper Club', 'US', 'America/New_York');
+        self::em()->flush();
+
+        $this->keep($this->ire, $other);
+        self::assertSame([404, 'not_found'], $this->refusal());
+        self::assertArrayNotHasKey('since', $this->answer());
+
+        $this->join($this->ire, $this->acme);
+        self::mockTime(new DateTimeImmutable('2026-12-14T09:00:00Z'));
+        $this->carryOut();
+        $this->keep($this->ire, $this->acme);
+        self::assertSame([409, 'already_staying'], $this->refusal());
+
+        $lagos = self::em()->find(User::class, $ngozi->getId()) ?? self::fail('Gone.');
+        $this->signIn($lagos);
+        $this->keep($other, $this->acme);
+        self::assertSame([404, 'not_found'], $this->refusal(), 'it moved between other accounts, never off this one');
+        self::assertArrayNotHasKey('since', $this->answer());
+    }
+
+    #[Test]
     public function aJoinCancelledLeavesTheOrganisationWhereItWasAndChargesNothing(): void
     {
         $this->join($this->ire, $this->acme);
@@ -548,12 +596,17 @@ final class BillingAccountMovesTest extends ApiTestCase
     {
         $user = $this->account($address);
         self::onboard($user, withOrganisation: false);
+        $this->enrol($organisation, $user, $as);
+
+        return $user;
+    }
+
+    private function enrol(Organisation $organisation, User $user, SeededRole $as): void
+    {
         $role = Type\instance_of(Role::class)->coerce(self::em()->getRepository(Role::class)->findOneBy(['organisation' => $organisation->getId(), 'seededAs' => $as]));
         $joined = self::em()->find(Organisation::class, $organisation->getId()) ?? self::fail('Gone.');
         self::service(MembershipMachine::class)->join($joined, $user, $role, MembershipStatus::Active, MembershipChannel::Invitation, $user);
         self::em()->flush();
-
-        return $user;
     }
 
     private function signIn(User $user): void

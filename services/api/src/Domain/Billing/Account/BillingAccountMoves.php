@@ -37,6 +37,7 @@ use App\Repository\BillingAccountMoveRepository;
 use App\Repository\MembershipRepository;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Math;
@@ -196,38 +197,40 @@ final readonly class BillingAccountMoves
         }
 
         $this->refuseUnpayable($here);
-        $refusal = $this->refusalOf($joining, $account);
 
-        if (null !== $refusal) {
-            throw new ApiException($refusal, ErrorCode::OnContract === $refusal ? 'billing.account.on_contract' : 'billing.account.already_on_account');
-        }
+        // Locked before the provider is told, so of two accounts adding it at once the database picks one and the other is refused.
+        return $this->entityManager->wrapInTransaction(function () use ($joining, $account, $here, $user): ?BillingAccountMove {
+            $this->entityManager->refresh($joining, LockMode::PESSIMISTIC_WRITE);
+            $refusal = $this->refusalOf($joining, $account);
 
-        $now = $this->clock->now();
+            if (null !== $refusal) {
+                throw new ApiException($refusal, ErrorCode::OnContract === $refusal ? 'billing.account.on_contract' : 'billing.account.already_on_account');
+            }
 
-        if (self::joinsNow($joining)) {
-            $this->entityManager->wrapInTransaction(function () use ($joining, $account, $here, $user, $now): void {
+            $now = $this->clock->now();
+
+            if (self::joinsNow($joining)) {
                 $this->carryOut($joining, $account, ChangedBy::member($user->getId()), $now);
                 $this->record(self::JOIN_CHOSEN, self::JOIN_CHOSEN_HERE, $joining->getOrganisation(), $here->getOrganisation(), $user);
                 $this->tell(MoveNotice::Joined, $joining, $account, null);
-            });
 
-            return null;
-        }
+                return null;
+            }
 
-        $open = self::open($joining);
-        $move = new BillingAccountMove($joining, BillingAccountMoveKind::Join, $account, $here->getOrganisation(), $user->getId(), $open ? null : $joining->getPeriodEnd(), $now);
-
-        if (!$open) {
-            $this->moveAtProvider($move);
-        }
-
-        $this->entityManager->wrapInTransaction(function () use ($move, $joining, $here, $user, $account, $open): void {
+            $open = self::open($joining);
+            $move = new BillingAccountMove($joining, BillingAccountMoveKind::Join, $account, $here->getOrganisation(), $user->getId(), $open ? null : $joining->getPeriodEnd(), $now);
             $this->entityManager->persist($move);
+            $this->entityManager->flush();
+
+            if (!$open) {
+                $this->moveAtProvider($move);
+            }
+
             $this->record(self::JOIN_CHOSEN, self::JOIN_CHOSEN_HERE, $joining->getOrganisation(), $here->getOrganisation(), $user);
             $this->tell($open ? MoveNotice::JoinsOnceSettled : MoveNotice::Joins, $joining, $account, $move);
-        });
 
-        return $move;
+            return $move;
+        });
     }
 
     public function cancelJoin(Subscription $here, Uuid $organisationId, User $user): void
@@ -265,7 +268,9 @@ final readonly class BillingAccountMoves
             throw ApiException::notFound('access.not_found');
         }
 
-        if (!$this->mayPaySeparately($leaving, $account, $user)) {
+        $side = $this->consentingSide($leaving, $here, $user);
+
+        if (null === $side) {
             throw new ApiException(ErrorCode::BillingManageRequired, 'billing.account.billing_manage_required');
         }
 
@@ -280,7 +285,7 @@ final readonly class BillingAccountMoves
         }
 
         $now = $this->clock->now();
-        $move = new BillingAccountMove($leaving, BillingAccountMoveKind::Leave, $account, $here->getOrganisation(), $user->getId(), $leaving->getPeriodEnd() ?? $now, $now);
+        $move = new BillingAccountMove($leaving, BillingAccountMoveKind::Leave, $account, $side, $user->getId(), $leaving->getPeriodEnd() ?? $now, $now);
 
         // A downgrade it had already chosen stays its own, so Keep never undoes it.
         if ($this->contracts->isSelfServe($leaving) && null === $leaving->getScheduledPlan()) {
@@ -288,9 +293,9 @@ final readonly class BillingAccountMoves
             $move->markProviderMoved();
         }
 
-        $this->entityManager->wrapInTransaction(function () use ($move, $leaving, $here, $user, $account): void {
+        $this->entityManager->wrapInTransaction(function () use ($move, $leaving, $side, $user, $account): void {
             $this->entityManager->persist($move);
-            $this->record(self::LEAVE_CHOSEN, self::LEAVE_CHOSEN_HERE, $leaving->getOrganisation(), $here->getOrganisation(), $user);
+            $this->record(self::LEAVE_CHOSEN, self::LEAVE_CHOSEN_HERE, $leaving->getOrganisation(), $side, $user);
             $this->tell(MoveNotice::Leaves, $leaving, $account, $move);
         });
 
@@ -309,7 +314,13 @@ final readonly class BillingAccountMoves
                 throw new ApiException(ErrorCode::AlreadyStaying, 'billing.account.already_staying');
             }
 
-            throw new ApiException(ErrorCode::PaidSeparately, 'billing.account.paid_separately', members: ['since' => $this->leftAt($subscription)?->format(\DATE_ATOM)]);
+            $since = null === $subscription ? null : $this->leftAt($subscription, $account);
+
+            if (null === $since) {
+                throw ApiException::notFound('access.not_found');
+            }
+
+            throw new ApiException(ErrorCode::PaidSeparately, 'billing.account.paid_separately', members: ['since' => $since->format(\DATE_ATOM)]);
         }
 
         if (!$this->mayKeep($move, $user)) {
@@ -506,18 +517,36 @@ final readonly class BillingAccountMoves
         return null !== $move && $kind === $move->getKind() && $move->getBillingAccount()->getId()->equals($account->getId()) ? $move : null;
     }
 
-    private function leftAt(?Subscription $subscription): ?DateTimeImmutable
+    /** When it last left this account, and null when its last move was not off this account. */
+    private function leftAt(Subscription $subscription, BillingAccount $account): ?DateTimeImmutable
     {
-        if (null === $subscription) {
-            return null;
-        }
-
-        $at = $this->entityManager->getConnection()->fetchOne(
-            "SELECT MAX(occurred_at) FROM subscription_changes WHERE subscription_id = :subscription AND kind = 'billing_account'",
+        $last = $this->entityManager->getConnection()->fetchAssociative(
+            "SELECT from_value, occurred_at FROM subscription_changes WHERE subscription_id = :subscription AND kind = 'billing_account' ORDER BY occurred_at DESC, id DESC LIMIT 1",
             ['subscription' => $subscription->getId()->toRfc4122()],
         );
 
-        return \is_string($at) ? new DateTimeImmutable($at) : null;
+        if (false === $last || $last['from_value'] !== $account->getId()->toRfc4122()) {
+            return null;
+        }
+
+        return new DateTimeImmutable(Type\string()->coerce($last['occurred_at']));
+    }
+
+    /** The side whose billing.manage lets Pay separately through: the page's organisation first, then the leaving one, then any other on the account. */
+    private function consentingSide(Subscription $leaving, Subscription $here, User $user): ?Organisation
+    {
+        if ($this->manages($user, $here->getOrganisation())) {
+            return $here->getOrganisation();
+        }
+
+        if ($this->manages($user, $leaving->getOrganisation())) {
+            return $leaving->getOrganisation();
+        }
+
+        return Iter\search(
+            $this->paidFor($leaving->getBillingAccount()),
+            fn (Subscription $other): bool => !$other->getId()->equals($leaving->getId()) && $this->manages($user, $other->getOrganisation()),
+        )?->getOrganisation();
     }
 
     private function manages(User $user, Organisation $organisation): bool
