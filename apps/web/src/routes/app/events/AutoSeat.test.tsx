@@ -1,0 +1,167 @@
+import { type SeatingGuest, type SeatingPlan } from '@soirely/api-client';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import '../../../i18n/index.ts';
+import { LayersContext } from '../../../layers.ts';
+import { AutoSeatBlock, ProposalTray } from './AutoSeat.tsx';
+import { TRAY_SAID, inProposal } from './autoSeat.ts';
+
+function guest(id: string, name: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
+  return {
+    id,
+    fullName: name,
+    leadId: null,
+    position: 0,
+    reply: 'coming',
+    groupId: null,
+    groupName: 'Work',
+    seat: null,
+    ...over,
+  };
+}
+
+function table(id: string, name: string) {
+  return {
+    id,
+    name,
+    sectionId: null,
+    shape: 'round' as const,
+    seats: 4,
+    widthCm: 180,
+    lengthCm: 180,
+    endSeats: 0,
+    rotation: 0,
+    xCm: 300,
+    yCm: 300,
+    unusableSeats: [],
+    wheelchairSpaces: [],
+    version: 1,
+    changedBy: null,
+    seated: [],
+  };
+}
+
+const GUESTS = [
+  guest('ada', 'Ada Obi'),
+  guest('chidi', 'Chidi Obi', { leadId: 'ada' }),
+  guest('bola', 'Bola Ade'),
+  guest('ife', 'Ifeanyi Okafor'),
+];
+
+function plan(proposal: SeatingPlan['proposal'], guests = GUESTS): SeatingPlan {
+  return {
+    id: 'p',
+    roomName: null,
+    widthCm: 2400,
+    lengthCm: 1800,
+    version: 1,
+    changedBy: null,
+    sharing: { sharedAt: null, shareBy: null },
+    sections: [],
+    tables: [table('t1', 'Table 1'), table('t4', 'Table 4')],
+    rows: [],
+    singleSeats: [],
+    features: [],
+    withoutSection: { tables: 2, rows: 0, singleSeats: 0, seats: 8 },
+    guests,
+    proposal,
+    counts: { sections: 0, tables: 2, rows: 0, singleSeats: 0, seatedGuests: 0 },
+  };
+}
+
+const PROPOSAL: NonNullable<SeatingPlan['proposal']> = {
+  by: 'Amara Nwosu',
+  at: '2026-11-03T20:14:00+01:00',
+  tables: [
+    {
+      tableId: 't1',
+      changed: false,
+      seats: [
+        { seat: 1, guestId: 'ada' },
+        { seat: 2, guestId: 'chidi' },
+      ],
+    },
+    { tableId: 't4', changed: true, seats: [{ seat: 1, guestId: 'bola' }] },
+  ],
+  leftOver: [{ guestId: 'ife', size: 1, reason: 'exit' }],
+};
+
+function acts() {
+  return { onPropose: vi.fn(), onAccept: vi.fn(), onDiscard: vi.fn() };
+}
+
+describe('Auto-seat by group (sc-4019)', () => {
+  it('asks first, saying how many it will seat and whose proposal it replaces', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const done = acts();
+
+    render(
+      <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+        <AutoSeatBlock plan={plan(PROPOSAL)} acts={done} />
+      </LayersContext.Provider>,
+    );
+    expect(screen.getByText('Proposed by Amara Nwosu · 20:14.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Auto-seat by group' }));
+
+    const ask = within(host);
+    expect(
+      ask.getByText('Seat 4 guests who are coming without a seat. Nobody already seated moves.'),
+    ).toBeTruthy();
+    expect(ask.getByText('This replaces the proposal by Amara Nwosu · 20:14.')).toBeTruthy();
+    fireEvent.click(ask.getByRole('button', { name: 'Propose' }));
+    expect(done.onPropose).toHaveBeenCalledOnce();
+    host.remove();
+  });
+
+  it('is disabled with nobody to seat, described by the tray’s own line', () => {
+    render(
+      <AutoSeatBlock
+        plan={plan(null, [guest('ada', 'Ada Obi', { seat: { kind: 'table', id: 't1', seat: 1 } })])}
+        acts={acts()}
+      />,
+    );
+    const button = screen.getByRole('button', { name: 'Auto-seat by group' });
+
+    expect(button).toHaveProperty('disabled', true);
+    expect(button.getAttribute('aria-describedby')).toBe(TRAY_SAID);
+  });
+
+  it('accepts or discards everything, counting the guests proposed', () => {
+    const done = acts();
+
+    render(<AutoSeatBlock plan={plan(PROPOSAL)} acts={done} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Accept all (3 guests)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Discard all' }));
+
+    expect(done.onAccept).toHaveBeenCalledWith(null);
+    expect(done.onDiscard).toHaveBeenCalledWith(null);
+  });
+
+  it('lists each table’s parties with Accept and Discard, and a changed table with Run Auto-seat again', () => {
+    const done = acts();
+
+    render(<ProposalTray plan={plan(PROPOSAL)} acts={done} picked={null} onPick={() => {}} />);
+
+    expect(screen.getByText('Proposed · 3')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Accept Table 1' }));
+    expect(done.onAccept).toHaveBeenCalledWith(['t1']);
+    expect(
+      screen.getByText('Table 4 has changed since this was proposed. Run Auto-seat again.'),
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Accept Table 4' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Run Auto-seat again' }));
+    expect(done.onPropose).toHaveBeenCalledOnce();
+  });
+
+  it('names each party left over and why, and leaves the proposal’s parties out of the rest', () => {
+    render(<ProposalTray plan={plan(PROPOSAL)} acts={acts()} picked={null} onPick={() => {}} />);
+
+    expect(screen.getByText('Left over · 1')).toBeTruthy();
+    expect(
+      screen.getByText('Not placed: Needs a seat near an exit, and none is free'),
+    ).toBeTruthy();
+    expect([...inProposal(plan(PROPOSAL))].sort()).toEqual(['ada', 'bola', 'ife']);
+  });
+});

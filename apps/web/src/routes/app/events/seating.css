@@ -2136,6 +2136,19 @@
   stroke: var(--stTaken);
 }
 
+.st-chair.is-proposed {
+  fill: var(--colorCard);
+  stroke: var(--colorAttention);
+  stroke-dasharray: 3 2.5;
+}
+
+.st-chair-q {
+  fill: var(--colorAttention);
+  font-family: var(--fontFamily);
+  font-weight: 700;
+  pointer-events: none;
+}
+
 .st-chair-text.is-on-dark {
   fill: var(--colorInkOnDark);
   font-weight: 700;

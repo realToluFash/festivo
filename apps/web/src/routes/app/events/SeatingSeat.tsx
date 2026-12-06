@@ -18,6 +18,7 @@ import {
   waitingParties,
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
+import { TRAY_SAID } from './autoSeat.ts';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
 import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
@@ -32,6 +33,8 @@ export function SeatTray({
   onPick,
   readOnly,
   chips = true,
+  leaveOut,
+  before,
 }: {
   plan: SeatingPlan;
   filter: TrayFilter;
@@ -40,6 +43,8 @@ export function SeatTray({
   onPick: (id: string | null) => void;
   readOnly: boolean;
   chips?: boolean;
+  leaveOut?: ReadonlySet<string>;
+  before?: ReactNode;
 }) {
   const { t } = useTranslation();
   const notes = useNotes();
@@ -51,7 +56,10 @@ export function SeatTray({
     .filter((party) => party.lead.reply !== 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
   const groupRank = (party: WaitingParty) => groupOf(party) ?? '';
-  const shown = shownParties(parties, filter).sort(
+  const shown = shownParties(
+    parties.filter((party) => leaveOut?.has(party.lead.id) !== true),
+    filter,
+  ).sort(
     (a, b) =>
       (groupRank(a) === ''
         ? 1
@@ -119,8 +127,11 @@ export function SeatTray({
       {filter.unsure && unsure > 0 && (
         <p className="st-line is-strong">{t('seating.moreUnsure', { count: unsure })}</p>
       )}
+      {before}
       {count === 0 && (!filter.unsure || unsure === 0) && !searching ? (
-        <Line>{nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}</Line>
+        <p className="st-line" id={TRAY_SAID}>
+          {nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}
+        </p>
       ) : (
         <>
           <div className="st-search">
@@ -159,7 +170,10 @@ export function SeatTray({
               ))}
             </div>
           )}
-          {shown.length === 0 ? (
+          {shown.length === 0 &&
+          leaveOut != null &&
+          leaveOut.size > 0 &&
+          !searching ? null : shown.length === 0 ? (
             <div className="st-stack is-tight">
               <p className="st-strong">{t('seating.noMatch')}</p>
               <div className="st-acts">

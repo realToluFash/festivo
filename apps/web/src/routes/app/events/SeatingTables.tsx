@@ -64,6 +64,7 @@ import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
 import { chosenBy, useRings } from './seatingPresence.ts';
 import { placementOf } from './seatingItems.ts';
+import { proposedAt } from './autoSeat.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { WheelchairGlyph } from './roomFeatureGlyphs.tsx';
@@ -505,6 +506,7 @@ export function TableDrawing({
             square={table.shape === 'cocktail'}
             label={near ? chairLabel(state, guest, chair.seat) : undefined}
             space={table.wheelchairSpaces.includes(chair.seat)}
+            proposed={proposedAt(plan, table.id, chair.seat) != null}
           />
           {(chosen || picking || pointer) && (!picking || seatsOn(state)) && (
             <circle
@@ -773,6 +775,7 @@ export function ChairMark({
   square,
   label,
   space = false,
+  proposed = false,
 }: {
   x: number;
   y: number;
@@ -781,9 +784,11 @@ export function ChairMark({
   square: boolean;
   label: string | undefined;
   space?: boolean;
+  proposed?: boolean;
 }) {
   const near = label != null ? ' is-near' : '';
-  const className = `st-chair is-${state}${near}`;
+  const shown = proposed && state === 'empty';
+  const className = `st-chair is-${shown ? 'proposed' : state}${near}`;
   const k = r * 0.45;
 
   if (space)
@@ -825,7 +830,20 @@ export function ChairMark({
           d={`M${f(x)} ${f(y - r)} A${f(r)} ${f(r)} 0 0 0 ${f(x)} ${f(y + r)} Z`}
         />
       )}
-      {state === 'unusable' ? (
+      {shown ? (
+        (r >= 11 || label != null) && (
+          <text
+            className="st-chair-q"
+            x={f(x)}
+            y={f(y)}
+            fontSize={f(Math.max(12, r * 1.1))}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            ?
+          </text>
+        )
+      ) : state === 'unusable' ? (
         <path
           className={`st-chair-cross${near}`}
           d={`M${f(x - k)} ${f(y - k)}L${f(x + k)} ${f(y + k)}M${f(x + k)} ${f(y - k)}L${f(x - k)} ${f(y + k)}`}
@@ -858,11 +876,13 @@ export function StateMark({
   state,
   square = false,
   space = false,
+  proposed = false,
   size = 22,
 }: {
   state: ChairState;
   square?: boolean;
   space?: boolean;
+  proposed?: boolean;
   size?: number;
 }) {
   return (
@@ -881,13 +901,14 @@ export function StateMark({
         square={square}
         label=""
         space={space}
+        proposed={proposed}
       />
     </svg>
   );
 }
 
 /** What the seats show: each state's shape beside its word (sc-4013). */
-export function SeatLegend() {
+export function SeatLegend({ proposing = false }: { proposing?: boolean }) {
   const { t } = useTranslation();
   const states: ChairState[] = ['taken', 'held', 'empty', 'unusable'];
 
@@ -906,6 +927,12 @@ export function SeatLegend() {
           )}
         </li>
       ))}
+      {proposing && (
+        <li>
+          <StateMark state="empty" proposed size={16} />
+          {t('autoSeat.proposed')}
+        </li>
+      )}
     </ul>
   );
 }
@@ -1322,7 +1349,7 @@ export function ChairPanel({
       )}
       {refused?.seat === seat && <Said>{refused.words}</Said>}
       {ctx.notice != null && <Said>{ctx.notice}</Said>}
-      <SeatLegend />
+      <SeatLegend proposing={(plan.proposal?.tables.length ?? 0) > 0} />
     </div>
   );
 }

@@ -144,6 +144,8 @@ import {
   type SeatingNoteKind,
   type SeatingNotes,
   asAssignUndone,
+  asProposalAccepted,
+  type ProposalAccepted,
   asSeatingMoved,
   asTableAssigned,
   type AssignUndone,
@@ -6641,6 +6643,43 @@ export class ApiClient {
         freeWhenChosen,
       }),
       asTableAssigned,
+    );
+  }
+
+  /** Auto-seat by group (sc-4019): replaces the event's proposal and seats nobody. */
+  async proposeSeating(
+    eventId: string,
+  ): Promise<{ seating: Seating; proposed: { guests: number; tables: number; leftOver: number } }> {
+    const body = await this.post<{ seating?: unknown; proposed?: unknown }>(
+      `${this.seatingPath(eventId)}/auto-seat`,
+    );
+    const proposed = body?.proposed as Record<string, unknown> | undefined;
+    const count = (value: unknown) => (typeof value === 'number' ? value : 0);
+
+    return {
+      seating: this.seatingOf(body),
+      proposed: {
+        guests: count(proposed?.guests),
+        tables: count(proposed?.tables),
+        leftOver: count(proposed?.leftOver),
+      },
+    };
+  }
+
+  /** The tables named, or all of them: seated as proposed, `refused` naming those changed since. One table changed since is refused 409 `seating_proposal_changed`. */
+  async acceptProposal(eventId: string, tableIds: string[] | null): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(`${this.seatingPath(eventId)}/auto-seat/accept`, { tableIds }),
+      asProposalAccepted,
+    );
+  }
+
+  /** The tables named, or the whole proposal. */
+  async discardProposal(eventId: string, tableIds: string[] | null): Promise<Seating> {
+    return this.seatingOf(
+      await this.post<{ seating?: unknown }>(`${this.seatingPath(eventId)}/auto-seat/discard`, {
+        tableIds,
+      }),
     );
   }
 

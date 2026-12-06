@@ -201,6 +201,8 @@ import {
   StepLine,
 } from './SeatingSelection.tsx';
 import { ShareTables } from './SeatingShare.tsx';
+import { type AutoSeatActs, AutoSeatBlock, ProposalTray } from './AutoSeat.tsx';
+import { changedWords, inProposal, readyWords, seatedWords as seatedProposal } from './autoSeat.ts';
 import { AddToRoom, FeatureLayer, FeaturePanel } from './RoomFeatures.tsx';
 import { featureName, notASeatWords } from './roomFeatures.ts';
 import {
@@ -1838,6 +1840,63 @@ function Plan({
             : t('seating.notSaved'),
         ),
     );
+  const tableNames = (ids: readonly string[]) =>
+    ids.map((id) => plan?.tables.find((one) => one.id === id)?.name ?? '');
+  const autoSeatActs: AutoSeatActs = {
+    onPropose: () => {
+      setBar(null);
+      api.proposeSeating(event.id).then(
+        ({ seating: next, proposed }) => {
+          onSeating(next);
+          setHeard(readyWords(t, proposed));
+        },
+        () => refuseStep(t('autoSeat.notSaved')),
+      );
+    },
+    onAccept: (tableIds) => {
+      setBar(null);
+      api.acceptProposal(event.id, tableIds).then(
+        (done) => {
+          onSeating(done.seating);
+          if (done.accepted.length === 0) {
+            refuseStep(changedWords(t, tableNames(done.refused), locale));
+            return;
+          }
+          const words = [
+            seatedProposal(t, done.moves.length, done.accepted.length),
+            done.refused.length > 0 ? changedWords(t, tableNames(done.refused), locale) : null,
+          ]
+            .filter(Boolean)
+            .join(' ');
+
+          setBar({ tone: 'undo', words, undo: () => undoMoves(done.moves) });
+          setHeard(words);
+        },
+        (error: unknown) =>
+          refuseStep(
+            error instanceof ApiError && error.is('seating_proposal_changed')
+              ? changedWords(t, tableNames(tableIds ?? []), locale)
+              : t('seating.notSaved'),
+          ),
+      );
+    },
+    onDiscard: (tableIds) => {
+      setBar(null);
+      api.discardProposal(event.id, tableIds).then(
+        (next) => {
+          onSeating(next);
+          const words =
+            tableIds?.length === 1
+              ? t('autoSeat.discarded', { table: tableNames(tableIds)[0] })
+              : t('autoSeat.discardedAll');
+
+          setBar({ tone: 'undo', words });
+          setHeard(words);
+        },
+        () => refuseStep(t('seating.notSaved')),
+      );
+    },
+  };
   const seatedWords = (name: string, others: number, apart: boolean, place: string) =>
     others === 0
       ? t('seating.seatedOne', { name, table: place })
@@ -3400,7 +3459,7 @@ function Plan({
         };
 
   function seatBody(plan: SeatingPlan) {
-    const trayOf = (chips: boolean) => (
+    const trayOf = (chips: boolean, proposal = false) => (
       <SeatTray
         plan={plan}
         filter={tray}
@@ -3409,6 +3468,12 @@ function Plan({
         onPick={pickGuest}
         readOnly={readOnly}
         chips={chips}
+        leaveOut={proposal ? inProposal(plan) : undefined}
+        before={
+          proposal ? (
+            <ProposalTray plan={plan} acts={autoSeatActs} picked={pickedGuest} onPick={pickGuest} />
+          ) : undefined
+        }
       />
     );
     const shownPlace =
@@ -3425,7 +3490,15 @@ function Plan({
           <NotesList chosen={chosenIds} />
         </div>
       );
-    if (item == null || item.kind === 'seat') return trayOf(true);
+    if (item == null || item.kind === 'seat')
+      return readOnly ? (
+        trayOf(true)
+      ) : (
+        <>
+          <AutoSeatBlock plan={plan} acts={autoSeatActs} />
+          {trayOf(true, true)}
+        </>
+      );
     return (
       <PlaceGuests
         plan={plan}
