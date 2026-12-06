@@ -256,6 +256,30 @@ describe('Auto-seat by group (sc-4019)', () => {
     expect(drawn().getAttribute('aria-label')).not.toContain('Auto-seat');
   });
 
+  it('says who a proposed chair on the room is proposed for, in place of Empty', () => {
+    render(
+      <svg>
+        <TableDrawing
+          plan={plan(PROPOSAL)}
+          table={plan(PROPOSAL).tables[0]!}
+          s={1}
+          ox={0}
+          oy={0}
+          chosen
+          chosenSeat={null}
+          outside={false}
+          onChoose={() => {}}
+          onChair={() => {}}
+        />
+      </svg>,
+    );
+
+    expect(
+      screen.getByRole('button', { name: /^Table 1, Seat 1, Proposed: Ada Obi/ }),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^Table 1, Seat 3, Empty/ })).toBeTruthy();
+  });
+
   it('marks a proposed table’s card in the Tables view and says so in its name', () => {
     const seating = plan({
       ...PROPOSAL,

@@ -478,6 +478,11 @@ export function TableDrawing({
         table.unusableSeats.includes(chair.seat),
       );
       const seated = rings.filter((ring) => ring.chair === chair.seat);
+      const proposed = state === 'empty' ? proposedAt(plan, table.id, chair.seat) : null;
+      const said =
+        proposed == null
+          ? chairSaid(t, state, guest)
+          : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
 
       seated.forEach((ring, step) =>
         seatRings.push(
@@ -509,7 +514,7 @@ export function TableDrawing({
             square={table.shape === 'cocktail'}
             label={near ? chairLabel(state, guest, chair.seat) : undefined}
             space={table.wheelchairSpaces.includes(chair.seat)}
-            proposed={proposedAt(plan, table.id, chair.seat) != null}
+            proposed={proposed != null}
           />
           {(chosen || picking || pointer) && (!picking || seatsOn(state)) && (
             <circle
@@ -523,7 +528,7 @@ export function TableDrawing({
                 t('seating.chairName', {
                   table: table.name,
                   seat: chair.seat,
-                  state: chairSaid(t, state, guest),
+                  state: said,
                 }),
                 seated.map((ring) => ({ ...ring, chair: null })),
               )}
@@ -537,7 +542,7 @@ export function TableDrawing({
                 r,
                 words: t('seating.seatLabel', {
                   seat: chair.seat,
-                  state: chairSaid(t, state, guest),
+                  state: said,
                 }),
               })}
               onClick={(event) => {
