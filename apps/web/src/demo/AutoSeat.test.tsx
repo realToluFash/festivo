@@ -185,6 +185,9 @@ describe('Auto-seat by group (sc-4019)', () => {
 
     await seating('autoReadOnly');
     expect(screen.queryByRole('region', { name: 'Auto-seat by group' })).toBeNull();
+    expect(screen.queryByRole('region', { name: /^Proposed · / })).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: /^(Accept|Discard)/u })).toBeNull();
+    expect(within(panel()).getByRole('button', { name: /^Amaka Eze/u })).toBeDefined();
   });
 
   it('seats a proposed guest by hand, and they leave the proposal', SLOW, async () => {
