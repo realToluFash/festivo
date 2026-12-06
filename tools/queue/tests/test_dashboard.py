@@ -53,6 +53,12 @@ class Snapshot(unittest.TestCase):
         return dashboard.snapshot(self.db, self.platform, NOW, self.home,
                                   load=lambda: self.settings)
 
+    def test_a_stalled_sync_is_a_warning_until_a_whole_sync_completes(self):
+        store.set_meta(self.db, "synced_ok_at", NOW - 3600)
+        self.assertTrue(any(w.startswith("sync stalled on") for w in self.snap()["warnings"]))
+        store.set_meta(self.db, "synced_ok_at", NOW - 60)
+        self.assertFalse(any(w.startswith("sync stalled") for w in self.snap()["warnings"]))
+
     def test_the_header_offers_an_undo_until_the_file_is_changed_by_hand(self):
         kept = self.root / "agents.json"
         kept.write_text("{}\n")

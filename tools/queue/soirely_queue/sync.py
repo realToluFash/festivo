@@ -107,8 +107,8 @@ def sync_shortcut(db, shortcut, now, full=False):
 
 
 def read_stories(db, shortcut, pool, stale, states, epics):
-    """Reads each story and stores it as it arrives; returns what was read and the
-    OutOfTime that cut the rest, if one did. A story whose ux/ push check a cut denied is
+    """Reads each story, then stores what was read; returns it and the OutOfTime that cut
+    the rest, if one did. A story whose ux/ push check a cut denied is
     stored without its `updated_at`, so the next sync reads it again and checks it."""
     def read(story_id):
         try:
