@@ -2348,12 +2348,10 @@ textarea.mg-field::placeholder {
 }
 
 .mg.is-one .mg-in,
-.mg.is-one .am-pane,
 .mg.is-one .mg-pane.is-loading {
   padding-inline: var(--spaceXxl);
 }
 
-.mg-one-top + .mg-pane .mg-in,
-.mg-one-top + .mg-pane .am-pane {
+.mg-one-top + .mg-pane .mg-in {
   padding-top: 14px;
 }
