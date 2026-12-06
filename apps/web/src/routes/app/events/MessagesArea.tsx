@@ -3676,7 +3676,6 @@ function ReachedPane({
   );
 }
 
-/** One way a guest was told: its state, why, when, and the address it went to. */
 /** A paid message Soirely stopped before it went: too late for credits (sc-3946), or its credits given back after 24 hours (sc-127811). It reads with no time after it. */
 function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null {
   if (delivery.state !== 'not_sent') return null;
@@ -3685,6 +3684,7 @@ function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null
   return null;
 }
 
+/** One way a guest was told: its state, why, when, and the address it went to. */
 function ReachedLine({
   delivery,
   texted,
