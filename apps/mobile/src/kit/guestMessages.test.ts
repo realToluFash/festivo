@@ -12,12 +12,10 @@ import { describe, expect, it } from 'vitest';
 import {
   BLANK,
   cantBeTold,
-  conversationsOf,
   deliveryLines,
   firstOver,
   followChip,
   followFoot,
-  followUpBusy,
   headLine,
   inputOf,
   messageTitle,
@@ -570,24 +568,6 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(sendKey(alone, written, () => 'b', null, 'm1').key).toBe('b');
   });
 
-  it('lists a follow-up under the message it follows, one conversation, the newest last', () => {
-    const other = { ...first, id: 'm3', sentAt: '2026-11-28T09:00:00Z' };
-    const conversations = conversationsOf([followUp, other, first]);
-
-    expect(conversations.map((one) => one.id)).toEqual(['m1', 'm3']);
-    expect(conversations[0]?.messages.map((one) => one.id)).toEqual(['m1', 'm2']);
-    expect(conversations[0]?.first.id).toBe('m1');
-    expect(conversations[0]?.newest.id).toBe('m2');
-    expect(conversations[1]?.newest.id).toBe('m3');
-  });
-
-  it('starts the row with Follow-up only while the follow-up is in its ten seconds or sending', () => {
-    expect(followUpBusy({ ...followUp, state: 'countdown' })).toBe(true);
-    expect(followUpBusy({ ...followUp, sending: true })).toBe(true);
-    expect(followUpBusy(followUp)).toBe(false);
-    expect(followUpBusy({ ...first, state: 'countdown' })).toBe(false);
-  });
-
   it('reads a sent follow-up’s row as any sent row: the first message’s audience, the follow-up’s own reach', () => {
     expect(rowLine(t, followUp, first)).toBe('eventMessages.toAll · eventMessages.reached 2 7');
   });
@@ -617,13 +597,5 @@ describe('a follow-up under a message sent to guests (sc-129290)', () => {
     expect(
       followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
     ).toBe('eventMessages.hasntReplied · 1');
-  });
-
-  it('says a closed event’s 409 as the API words it, the event’s reason', () => {
-    expect(sendProblem(refusal(409))).toEqual({
-      kind: 'refused',
-      line: null,
-      said: 'Said by the API',
-    });
   });
 });

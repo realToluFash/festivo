@@ -8,6 +8,10 @@ const opened = page.slice(
   page.indexOf("else if (open != null && open.kind !== 'new') {"),
   page.indexOf('const whenItGoes ='),
 );
+const followFootWritten = opened.slice(
+  opened.indexOf('followingOpen && draft != null ? ('),
+  opened.indexOf('<NewComposer'),
+);
 
 describe('Write a follow-up in the app (sc-129290)', () => {
   it('checks and sends a follow-up naming the conversation it follows, through the ten seconds', () => {
@@ -20,8 +24,28 @@ describe('Write a follow-up in the app (sc-129290)', () => {
     expect(page).toContain("onPress: () => setOpen({ kind: 'message', id: first.id })");
   });
 
-  it('starts a row with Follow-up only while it counts down or sends', () => {
-    expect(page).toContain("followUpBusy(row) ? `${t('eventMessages.followUp')} · ` : ''");
+  it('starts a row with Follow-up by the rule the web uses', () => {
+    expect(page).toContain('busy: followUpBusy(conversation)');
+    expect(page).toContain("followUp ? `${t('eventMessages.followUp')} · ` : ''");
+  });
+
+  it('turns the foot off from the list’s row of the newest follow-up, before or without its details', () => {
+    expect(page).toMatch(
+      /const newestFollow =\s+openConversation != null && openConversation\.messages\.length > 1\s+\? openConversation\.newest/,
+    );
+    expect(opened).toContain('(newestFollow ?? shown)');
+  });
+
+  it('offers Try again when a follow-up’s details fail to load', () => {
+    expect(page).toContain('() => current && setFollowFailed(openId)');
+    expect(opened).toMatch(/followFailed === openId && \(\s*<Failed/);
+  });
+
+  it('says a closed event’s 409 over the follow-up being written, in the API’s words', () => {
+    expect(page).toContain('problem.line == null ? problem.said');
+    expect(followFootWritten).toContain(
+      '{draft.line != null && <RefusedLine words={draft.line} />}',
+    );
   });
 
   it('sits the follow line above each follow-up and above the one being written', () => {

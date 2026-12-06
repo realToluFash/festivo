@@ -16,7 +16,9 @@ import {
   answeredWithin,
   byGuest,
   closedOf,
+  conversationsOf,
   dayLineWords,
+  followUpBusy,
   messageDayAt,
   formatEventClock,
   formatEventDate,
@@ -60,11 +62,9 @@ import {
   TO_CHOICES,
   type ToChoice,
   type Written,
-  conversationsOf,
   firstOver,
   followChip,
   followFoot,
-  followUpBusy,
   headLine,
   inputOf,
   messageTitle,
@@ -367,16 +367,16 @@ export function EventMessages({
         ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
         : open.id;
   const followingOpen = open?.kind === 'message' && draft?.follows?.id === openId;
+  const openConversation = conversations.find((one) => one.id === openId) ?? null;
   const followIds =
     open?.kind === 'message'
-      ? (conversations.find((one) => one.id === openId)?.messages.slice(1) ?? [])
-          .map((one) => one.id)
-          .join(' ')
+      ? (openConversation?.messages.slice(1) ?? []).map((one) => one.id).join(' ')
       : '';
   const [followed, setFollowed] = useState<{
     of: string;
     messages: GuestMessageDetails[];
   } | null>(null);
+  const [followFailed, setFollowFailed] = useState<string | null>(null);
   const sentDay = open?.kind === 'sent' ? open.row.id : null;
   const [sentSend, setSentSend] = useState<AutomaticSendDetails | null>(null);
   const [sentFailed, setSentFailed] = useState<string | null>(null);
@@ -422,8 +422,12 @@ export function EventMessages({
     let current = true;
 
     Promise.all(followIds.split(' ').map((id) => api.guestMessage(event.id, id))).then(
-      (found) => current && setFollowed({ of: openId, messages: found }),
-      () => undefined,
+      (found) => {
+        if (!current) return;
+        setFollowed({ of: openId, messages: found });
+        setFollowFailed(null);
+      },
+      () => current && setFollowFailed(openId),
     );
 
     return () => {
@@ -432,7 +436,11 @@ export function EventMessages({
   }, [event.id, openId, followIds, ask]);
 
   const followUps = followIds !== '' && followed?.of === openId ? followed.messages : [];
-  const newestFollow = followUps.at(-1) ?? null;
+  // The list's row says where the newest follow-up stands, before or without its details.
+  const newestFollow =
+    openConversation != null && openConversation.messages.length > 1
+      ? openConversation.newest
+      : null;
   const pendingFollow =
     sent != null &&
     sent.follows != null &&
@@ -1161,21 +1169,22 @@ export function EventMessages({
       automatic: true,
     });
   const listed = [
-    ...conversations.map(({ first, newest }) => ({
+    ...conversations.map((conversation) => ({
       kind: 'message' as const,
-      at: rowMoment(newest),
-      row: newest,
-      first,
+      at: rowMoment(conversation.newest),
+      row: conversation.newest,
+      first: conversation.first,
+      busy: followUpBusy(conversation),
     })),
     ...automatic.map((send) => ({ kind: 'automatic' as const, at: send.sentAt, send })),
   ].sort((one, other) => Date.parse(other.at) - Date.parse(one.at));
   const zone = event.timeZone;
   const locale = currentLocale();
   // A conversation's row: its first message's title and audience, where its newest stands.
-  const messageItem = (row: GuestMessageRow, first: GuestMessageRow) => {
+  const messageItem = (row: GuestMessageRow, first: GuestMessageRow, followUp: boolean) => {
     const missed = missedBy(row);
     const audience = toWords(t, first);
-    const busy = followUpBusy(row) ? `${t('eventMessages.followUp')} · ` : '';
+    const busy = followUp ? `${t('eventMessages.followUp')} · ` : '';
     const goes = row.goesAt == null ? '' : formatEventMoment(row.goesAt, zone, locale);
     const ended = row.endedAt == null ? '' : formatEventClock(row.endedAt, zone, locale);
     const shown =
@@ -1241,7 +1250,7 @@ export function EventMessages({
     return one.row.state === 'countdown' || one.row.sending ? 'sending' : 'done';
   };
   const itemOf = (one: (typeof listed)[number]) =>
-    one.kind === 'automatic' ? sentItem(one.send) : messageItem(one.row, one.first);
+    one.kind === 'automatic' ? sentItem(one.send) : messageItem(one.row, one.first, one.busy);
   const scheduledItems = listed
     .filter((one) => sectionOf(one) === 'scheduled')
     .sort((one, other) => Date.parse(one.at) - Date.parse(other.at))
@@ -1614,6 +1623,14 @@ export function EventMessages({
             )}
           </Fragment>
         ))}
+        {followFailed === openId && (
+          <Failed
+            onRetry={() => {
+              setFollowFailed(null);
+              again();
+            }}
+          />
+        )}
         {pendingFollow != null && (
           <>
             <FollowLine count={followPeople} />

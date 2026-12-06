@@ -403,43 +403,6 @@ export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
   );
 }
 
-export interface Conversation {
-  id: string;
-  first: GuestMessageRow;
-  newest: GuestMessageRow;
-  /** Oldest first: the first message, then its follow-ups. */
-  messages: GuestMessageRow[];
-}
-
-/** Every message as a conversation, a follow-up under the message it follows, as the web lists them (sc-3942). */
-export function conversationsOf(rows: readonly GuestMessageRow[]): Conversation[] {
-  const byId = new Map<string, GuestMessageRow[]>();
-
-  for (const row of rows) {
-    const id = row.follows ?? row.id;
-    byId.set(id, [...(byId.get(id) ?? []), row]);
-  }
-
-  return [...byId].flatMap(([id, found]) => {
-    const messages = [...found].sort(
-      (one, other) =>
-        Number(one.follows != null) - Number(other.follows != null) ||
-        Date.parse(one.sentAt) - Date.parse(other.sentAt),
-    );
-    const first = messages[0];
-    const newest = messages.at(-1);
-
-    return first == null || newest == null ? [] : [{ id, first, newest, messages }];
-  });
-}
-
-/** "Follow-up · " starts a conversation's row only while its newest, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
-export function followUpBusy(
-  newest: Pick<GuestMessageSummary, 'follows' | 'state' | 'sending'>,
-): boolean {
-  return newest.follows != null && (newest.state === 'countdown' || newest.sending);
-}
-
 export type FollowFoot = 'none' | 'readOnly' | 'off' | 'on';
 
 /** What sits at an opened conversation's foot: nothing until its first message has gone, sc-3957's line for a member who only reads, else Write a follow-up, off while the newest message is in its ten seconds. */
