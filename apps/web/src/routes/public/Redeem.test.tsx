@@ -290,6 +290,23 @@ describe('the browser’s redeem pages (sc-72)', () => {
     expect(screen.queryByRole('heading', { name: /You’re in for/ })).toBeNull();
   });
 
+  it.each([
+    ['full', 'The Waiter shift is full, so you’re not on it. Tell whoever gave you the code.'],
+    ['ended', 'The Waiter shift has ended, so you’re not on it. Tell whoever gave you the code.'],
+  ])('says so on You’re in when the code’s shift is %s (sc-234)', async (why, line) => {
+    signedIn();
+    at('/d/K7P2QX9M', {
+      'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+      'POST /api/door-codes/K7P2QX9M/redeem': () =>
+        json({ ...IN, shift: { landsOn: 'in', notJoined: why, job: 'Waiter' } }, 201),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Join as Kemi Okafor' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: /You’re in for/u })).toBeDefined();
+    expect(screen.getByText(line)).toBeDefined();
+  });
+
   it('signed out, asks a name and a mobile, sends a code to it, and joins on the right one', async () => {
     signedOut();
     const sent = at('/d/K7P2QX9M', {

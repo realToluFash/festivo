@@ -1,4 +1,5 @@
-import type { DoorCodeCard } from '@soirely/api-client';
+import type { DoorCodeCard, DoorShift } from '@soirely/api-client';
+import { withShift } from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -21,7 +22,9 @@ import {
   newCode,
   renewal,
   roleLine,
+  pickedLine,
   saidCode,
+  shiftLine,
   shownCode,
   underCard,
 } from './doorCodes.ts';
@@ -48,6 +51,18 @@ const CARD: DoorCodeCard = {
   expiresAt: '2026-11-14T23:30:00+00:00',
   stoppedAt: null,
   createdAt: '2026-11-07T16:00:00+00:00',
+  shift: null,
+};
+
+const WAITER: DoorShift = {
+  id: 'waiter',
+  job: 'Waiter',
+  level: 'can_work_floor',
+  startsAt: '2026-11-14T18:00:00+00:00',
+  endsAt: '2026-11-15T01:00:00+00:00',
+  places: 8,
+  taken: 5,
+  status: 'open',
 };
 
 const ON_THE_DAY: CodeClock = {
@@ -132,7 +147,14 @@ describe('the card’s steps', () => {
 
 describe('Make', () => {
   it('starts on Can view, the least access, ending when the event ends', () => {
-    expect(BLANK_FORM).toEqual({ role: 'can_view', label: '', cap: '', ends: { kind: 'event' } });
+    expect(BLANK_FORM).toEqual({
+      role: 'can_view',
+      label: '',
+      cap: '',
+      ends: { kind: 'event' },
+      shift: null,
+      before: 'can_view',
+    });
   });
 
   it('needs a whole number from 1 to 500', () => {
@@ -175,6 +197,8 @@ describe('Make', () => {
           label: '  Bar  ',
           cap: '30',
           ends: { kind: 'earlier', date: '2026-07-14', time: '18:00' },
+          shift: null,
+          before: 'can_check_in',
         },
         { ...ON_THE_DAY, now: new Date('2026-07-01T00:00:00Z') },
         'old',
@@ -184,6 +208,7 @@ describe('Make', () => {
       jobLabel: 'Bar',
       useCap: 30,
       expiresAt: '2026-07-14T17:00:00.000Z',
+      shiftId: null,
       replaces: 'old',
     });
     expect(newCode({ ...BLANK_FORM, cap: '5' }, ON_THE_DAY, null)).toEqual({
@@ -191,6 +216,7 @@ describe('Make', () => {
       jobLabel: null,
       useCap: 5,
       expiresAt: '2026-11-14T23:30:00.000Z',
+      shiftId: null,
     });
   });
 
@@ -236,6 +262,8 @@ describe('a new code in place of an old one', () => {
       label: 'Bar and drinks',
       cap: '30',
       ends: { kind: 'event' },
+      shift: null,
+      before: 'can_check_in',
     });
   });
 
@@ -250,5 +278,39 @@ describe('a new code in place of an old one', () => {
     expect(renewal({ ...CARD, expiresAt: '2026-11-14T12:00:00+00:00' }, ON_THE_DAY).expiresAt).toBe(
       ON_THE_DAY.endsAt,
     );
+  });
+});
+
+describe('a door code and its shift (sc-234)', () => {
+  it('words the shift by its weekday and its free places', () => {
+    expect(shiftLine(WAITER, ON_THE_DAY, t)).toBe('Waiter · Saturday 18:00 to 01:00');
+    expect(pickedLine(WAITER, ON_THE_DAY, t)).toBe(
+      'Waiter · Saturday 18:00 to 01:00 · 3 of 8 places free',
+    );
+    expect(pickedLine({ ...WAITER, places: 1, taken: 0 }, ON_THE_DAY, t)).toBe(
+      'Waiter · Saturday 18:00 to 01:00 · 1 of 1 place free',
+    );
+  });
+
+  it('sends the picked shift with the new code', () => {
+    const picked = withShift({ ...BLANK_FORM, role: 'can_check_in' }, WAITER);
+
+    expect(newCode({ ...picked, cap: '5' }, ON_THE_DAY, null).shiftId).toBe('waiter');
+  });
+
+  it('Make a new code keeps a shift that can still be named, at its job’s level now', () => {
+    const form = formFrom({ ...CARD, shift: { ...WAITER, level: 'can_work_pass' } });
+
+    expect([form.shift?.id, form.role, withShift(form, null).role]).toEqual([
+      'waiter',
+      'can_work_pass',
+      'can_check_in',
+    ]);
+  });
+
+  it.each(['full', 'ended'] as const)('drops a %s shift and keeps the old level', (status) => {
+    const form = formFrom({ ...CARD, shift: { ...WAITER, status } });
+
+    expect([form.shift, form.role]).toEqual([null, 'can_check_in']);
   });
 });

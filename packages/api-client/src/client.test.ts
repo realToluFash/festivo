@@ -4263,6 +4263,17 @@ describe('door codes (sc-72)', () => {
     expiresAt: '2026-11-14T23:30:00+00:00',
     stoppedAt: null,
     createdAt: '2026-11-07T16:00:00+00:00',
+    shift: null,
+  };
+  const WAITER = {
+    id: '018f3a4c-7b2e-7c3d-9e1f-2a3b4c5d6e80',
+    job: 'Waiter',
+    level: 'can_work_floor',
+    startsAt: '2026-11-14T18:00:00+00:00',
+    endsAt: '2026-11-15T01:00:00+00:00',
+    places: 8,
+    taken: 5,
+    status: 'open',
   };
   const OPENED = {
     role: 'can_view',
@@ -4316,8 +4327,18 @@ describe('door codes (sc-72)', () => {
     const sent: { path: string; body: unknown; auth: string | null }[] = [];
 
     expect(
-      await client(json({ doorCodes: [CARD] }), store('live', null), sent).doorCodes('e1'),
-    ).toEqual([CARD]);
+      await client(
+        json({
+          doorCodes: [CARD, { ...CARD, shift: { ...WAITER, status: 'full' } }],
+          shifts: [WAITER],
+        }),
+        store('live', null),
+        sent,
+      ).doorCodes('e1'),
+    ).toEqual({
+      codes: [CARD, { ...CARD, shift: { ...WAITER, status: 'full' } }],
+      shifts: [WAITER],
+    });
     expect(
       await client(json({ doorCode: CARD }, 201), store('live', null), sent).makeDoorCode('e1', {
         role: 'can_check_in',
@@ -4347,9 +4368,16 @@ describe('door codes (sc-72)', () => {
 
   test('refuses a card in a shape it does not know', async () => {
     await expect(
-      client(json({ doorCodes: [{ ...CARD, status: 'paused' }] }), store('live', null)).doorCodes(
-        'e1',
-      ),
+      client(
+        json({ doorCodes: [{ ...CARD, status: 'paused' }], shifts: [] }),
+        store('live', null),
+      ).doorCodes('e1'),
+    ).rejects.toThrow(/DoorCodesController/);
+    await expect(
+      client(
+        json({ doorCodes: [CARD], shifts: [{ ...WAITER, status: 'gone' }] }),
+        store('live', null),
+      ).doorCodes('e1'),
     ).rejects.toThrow(/DoorCodesController/);
   });
 

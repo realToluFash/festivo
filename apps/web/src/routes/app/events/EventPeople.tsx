@@ -1,6 +1,7 @@
 import {
   type AddableMember,
   type DoorCodeCard,
+  type DoorShift,
   EVENT_LEVELS,
   EVENT_ROLES,
   type EventPerson,
@@ -67,6 +68,8 @@ type Load =
       addable: AddableMember[] | null;
       /** Null for whoever may not change People, and absent from a list kept before door codes (sc-72); oldest first. */
       doorCodes?: DoorCodeCard[] | null;
+      /** The shifts a new door code may name (sc-234), read with the codes. */
+      doorShifts?: DoorShift[];
     };
 
 type Open = { kind: 'person'; id: string; visit: number } | { kind: 'add' } | null;
@@ -108,9 +111,14 @@ export function EventPeople({ event }: { event: OrganisationEvent }) {
       (async () => {
         const read = await api.eventPeople(event.id);
         const addable = manages ? await api.addableEventMembers(event.id) : null;
-        const doorCodes = manages ? (await api.doorCodes(event.id)).reverse() : null;
+        const board = manages ? await api.doorCodes(event.id) : null;
 
-        return { ...read, addable, doorCodes };
+        return {
+          ...read,
+          addable,
+          doorCodes: board == null ? null : board.codes.reverse(),
+          doorShifts: board?.shifts ?? [],
+        };
       })(),
     ).then(
       (loaded) => current && setLoad({ kind: 'loaded', ...loaded }),
@@ -139,10 +147,14 @@ export function EventPeople({ event }: { event: OrganisationEvent }) {
       const before = loadNow.current;
       // Codes before people, so the list is never behind a code's count.
       (async () => {
-        const doorCodes = manages ? (await api.doorCodes(event.id)).reverse() : null;
+        const board = manages ? await api.doorCodes(event.id) : null;
         const read = await api.eventPeople(event.id);
 
-        return { ...read, doorCodes };
+        return {
+          ...read,
+          doorCodes: board == null ? null : board.codes.reverse(),
+          doorShifts: board?.shifts ?? [],
+        };
       })().then(
         (fresh) => {
           if (!current) return;
@@ -325,6 +337,7 @@ export function EventPeople({ event }: { event: OrganisationEvent }) {
           event={event}
           organisationName={organisationName}
           codes={loaded.doorCodes}
+          shifts={loaded.doorShifts ?? []}
           onCodes={(change) =>
             setLoad((was) =>
               was.kind === 'loaded' ? { ...was, doorCodes: change(was.doorCodes ?? []) } : was,

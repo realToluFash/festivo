@@ -3935,7 +3935,21 @@
     "tag": "Código de acesso",
     "joinedWith": "Juntou-se ao evento com o código de acesso {{code}} ({{time}}).",
     "runRefused": "Um código de acesso não pode dar permissão para chefiar a sala.",
-    "runRefusedLine": "Dê «Pode chefiar a sala» a uma só pessoa, com a sua própria ligação a partir da lista da equipa."
+    "runRefusedLine": "Dê «Pode chefiar a sala» a uma só pessoa, com a sua própria ligação a partir da lista da equipa.",
+    "shift": "Shift (optional)",
+    "noShift": "No shift",
+    "noShiftLine": "Pick one to put whoever joins on it while it has a free place.",
+    "shiftLine": "Whoever joins goes on this shift while it has a free place, and is clocked in if they join from an hour before it starts.",
+    "noShiftToOffer": "No shift has a place a code can fill",
+    "shiftNamed": "{{job}} · {{day}} {{start}} to {{end}}",
+    "shiftPicked": "{{shift}} · {{free}}",
+    "shiftLock": "Set by the {{job}} shift. Pick No shift to choose another.",
+    "shiftFull": "Shift full",
+    "shiftOver": "Shift over",
+    "notPutOn": "People who join now are not put on it.",
+    "placesFree_one": "{{free, number}} of {{count, number}} place free",
+    "placesFree_many": "{{free, number}} of {{count, number}} places free",
+    "placesFree_other": "{{free, number}} of {{count, number}} places free"
   },
   "redeem": {
     "enterTitle": "Introduza um código de acesso",
@@ -3962,6 +3976,8 @@
     "inTitle": "Juntou-se a {{event}} · {{job}}",
     "inTitleNoJob": "Juntou-se a {{event}}",
     "endsLine": "O seu acesso dura até o evento terminar.",
+    "notOnFull": "The {{job}} shift is full, so you’re not on it. Tell whoever gave you the code.",
+    "notOnEnded": "The {{job}} shift has ended, so you’re not on it. Tell whoever gave you the code.",
     "openEvent": "Abrir o evento",
     "signedInAs": "Sessão iniciada como {{name}}",
     "signedOutAt": "A sessão é encerrada a esta hora: {{time}}.",
@@ -9319,7 +9335,8 @@
       "onListEmail": "{{name}} já está na lista, com o mesmo e-mail.",
       "onListMobile": "{{name}} já está na lista, com o mesmo número de telemóvel.",
       "gone": "{{name}} já não está na lista, por isso não há ninguém para atualizar. Adicione a linha como novo convidado ou exclua-a.",
-      "refused": "Esta linha não foi aceite. Altere-a aqui ou exclua-a."
+      "refused": "Esta linha não foi aceite. Altere-a aqui ou exclua-a.",
+      "refusedUpdate": "This was not accepted when the guests were updated. Change it here, or drop the row."
     },
     "fix": {
       "useEmail": "Usar para já o e-mail como nome",
