@@ -2,6 +2,8 @@ import type { MyNight, MyNightGuest } from '@soirely/api-client';
 import { formatWallClock, wallOfZoned } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import { openStationOf } from './stationWayIn.ts';
+
 /** 24-hour, on the event's clock whatever the reader's zone. */
 export function clockAt(at: string, locale: string): string {
   return formatWallClock(wallOfZoned(at), locale);
@@ -16,6 +18,14 @@ export function weekdayOf(at: string, locale: string): string {
 
 export function crossesMidnight(shift: { startsAt: string; endsAt: string }): boolean {
   return wallOfZoned(shift.startsAt).slice(0, 10) !== wallOfZoned(shift.endsAt).slice(0, 10);
+}
+
+/** The title at Your night's top (sc-110944): the event's name once the night is shown, and none while it loads, before it opens (sc-112423) or once it is gone. */
+export function myNightTitle(
+  seen:
+    { kind: 'loading' } | { kind: 'gone' } | { kind: 'ahead' } | { kind: 'shown'; night: MyNight },
+): string | null {
+  return seen.kind === 'shown' ? seen.night.event.name : null;
 }
 
 /** What the dark card heads with: the station, or the job with none. */
@@ -101,7 +111,29 @@ export function checkInBackOf(
     : { label: 'checkIn.back', href: null };
 }
 
+export interface NightButton {
+  opens: 'checkIn' | 'station' | 'floor' | 'whosHere';
+  kind: 'primary' | 'secondary';
+}
+
+/** Your night's buttons above Your shift, in order: Check-in first for a door job (sc-28230), then Open {station} (sc-95382) or Open Floor (sc-98893), never both, then Who's here (sc-3918). The first is the page's one primary; the rest are secondary under it. */
+export function nightButtonsOf(night: MyNight): NightButton[] {
+  const opens: NightButton['opens'][] = [];
+
+  if (checkInOf(night) != null) opens.push('checkIn');
+  if (openStationOf(night) != null) opens.push('station');
+  if (opensFloorOf(night)) opens.push('floor');
+  if (night.whosHere) opens.push('whosHere');
+
+  return opens.map((one, index) => ({ opens: one, kind: index === 0 ? 'primary' : 'secondary' }));
+}
+
 /** Where My night's Check-in leads, for a job whose level opens check-in at the door (sc-28230); null shows no button. */
 export function checkInOf(night: MyNight) {
   return night.checksIn ? checkInHrefOf(night.event.id, 'night') : null;
+}
+
+/** Open Floor above Your shift (sc-98893): their station is a section station and their access opens the floor; false shows no button. */
+export function opensFloorOf(night: MyNight): boolean {
+  return night.floor;
 }

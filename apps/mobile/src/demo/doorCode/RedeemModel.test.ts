@@ -27,6 +27,7 @@ import {
   flowAt,
   freshFlow,
   signedOut,
+  signedOutOnCode,
   JOAO,
   phoneTitle,
   REDEEM_STATES,
@@ -72,6 +73,10 @@ describe('joining, every state (spec §5)', () => {
       'code-exhausted': 'code',
       'code-failed': 'code',
       'used-up': 'event',
+      'event-keys': 'event',
+      'event-keys-number': 'event',
+      'event-keys-refused': 'event',
+      'event-keys-failed': 'event',
       'code-second-number': 'code',
       'second-number': 'event',
       'code-provider-only': 'code',
@@ -81,11 +86,33 @@ describe('joining, every state (spec §5)', () => {
       'provider-only-apple': 'providerOnly',
       'provider-only-both': 'providerOnly',
       in: 'in',
+      'in-shift-full': 'in',
+      'in-shift-over': 'in',
       'event-in': 'inside',
       'event-in-view': 'inside',
       'people-in': 'peopleIn',
       'more-in': 'inside',
     } satisfies Record<string, RedeemStep>);
+  });
+
+  it('opens the keys-up states on the field and the refusal each names (sc-97734)', () => {
+    expect(flowAt('event-keys')).toMatchObject({ name: '', keys: 'name', usedUp: false });
+    expect(flowAt('event-keys-number')).toMatchObject({
+      name: JOAO.name,
+      number: '',
+      keys: 'number',
+    });
+    expect(flowAt('event-keys-refused')).toMatchObject({
+      usedUp: true,
+      failed: false,
+      keys: 'name',
+    });
+    expect(flowAt('event-keys-failed')).toMatchObject({
+      usedUp: false,
+      failed: true,
+      keys: 'name',
+    });
+    expect(freshFlow()).toMatchObject({ failed: false, keys: null });
   });
 
   it('opens on the welcome for anything else', () => {
@@ -278,6 +305,18 @@ describe('a name and a number, then the phone code (sc-4235)', () => {
     });
     expect(flowAt('signed-out')).toEqual(signedOut());
     expect(flowAt('enter').signedOut).toBe(false);
+  });
+
+  it('signs out of Join as onto the same code, name and number empty, saying Signed out. (sc-108230)', () => {
+    const code = flowAt('join-as').code;
+    expect(signedOutOnCode(code)).toMatchObject({
+      step: 'event',
+      code,
+      signedOut: true,
+      name: '',
+      number: '',
+      keys: null,
+    });
   });
 });
 

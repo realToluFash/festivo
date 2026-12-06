@@ -97,3 +97,16 @@ export function switcherFocusBack(
 ): 'overdueHeading' | 'opener' {
   return overdueIn != null && overdueIn !== openedOnOverdue ? 'overdueHeading' : 'opener';
 }
+
+/** How long focus waits to go back to an opener drawn anew after a pick, against `saidUntil` for "Now working in …" to be said in full: a move sooner cuts it off, and TalkBack does not say it again (sc-46032). */
+export function pickFocusBackMs(saidUntil: number, now: number, settledMs: number): number {
+  return Math.max(settledMs, saidUntil - now);
+}
+
+/** How long after "Now working in …" is said a pill drawn anew still takes focus: one drawn later, after a Retry or on coming back to Today, is not where the member is (sc-46032). */
+export const PICK_FOCUS_STALE_MS = 5000;
+
+/** Whether an opener drawn at `now` still takes the focus a pick left waiting, against `saidUntil` for the notice to be said in full (sc-46032). */
+export function pickFocusStillDue(saidUntil: number, now: number): boolean {
+  return now <= saidUntil + PICK_FOCUS_STALE_MS;
+}

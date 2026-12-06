@@ -34,7 +34,9 @@ import { titleAtWidth, titleWithInkRoom, UNMEASURED_TITLE } from './titleWidth.t
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph, type GlyphName } from './Glyph.tsx';
+import { ReadOut } from './ReadOut.tsx';
 import { type MarkKind, ShapeMark } from './StatusMark.tsx';
+import { actionBox, cellBoxes, consequenceCell, labelBox } from './textActionBox.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -199,7 +201,7 @@ export function Tag({
   kind: TagKind;
   word: string;
   turning?: boolean | undefined;
-  /** Wraps at every text size, not only at the accessibility sizes, where a tag always wraps rather than be cut (sc-67338). */
+  /** Never cut at any text size: below the accessibility sizes the tag goes whole under its title, and breaks only where it is wider than the line (sc-67338, sc-32077). */
   wraps?: boolean | undefined;
 }) {
   const look = TAGS[kind];
@@ -227,7 +229,7 @@ export function Tag({
         { backgroundColor: look.fill, paddingLeft: kind === 'now' && !turning ? TAG_END : 7 },
         turning && styles.tagTurning,
         look.ring != null && { borderWidth: 1, borderColor: look.ring },
-        wraps && styles.tagWraps,
+        wraps && (grown ? styles.tagWraps : styles.tagWhole),
       ]}
     >
       {turning && <TurningMark />}
@@ -247,7 +249,7 @@ export function Tag({
           size={TAG_SIZE}
           weight="semibold"
           numberOfLines={wraps ? undefined : 1}
-          style={{ color: look.ink }}
+          style={[wraps && styles.tagWords, { color: look.ink }]}
         >
           {word}
         </Text>
@@ -547,6 +549,7 @@ export function TextAction({
   wraps = false,
   drawnAt,
   consequence,
+  checking,
   accessibilityLabel,
   maxFontSizeMultiplier,
   testID,
@@ -566,6 +569,8 @@ export function TextAction({
   /** The label's size already grown to the text size by the caller, drawn as it is (sc-75214). */
   drawnAt?: number | undefined;
   consequence?: string;
+  /** Checking before it opens its Ask: the label stays with the turning mark after it, these words take the consequence's place and are read out, and a tap does nothing (sc-120407). */
+  checking?: string | null | undefined;
   accessibilityLabel?: string;
   /** Set by a caller that steps its labels down to keep each word whole (sc-13496). */
   maxFontSizeMultiplier?: number | undefined;
@@ -581,14 +586,15 @@ export function TextAction({
         : plain
           ? tokens.colorInk
           : tokens.colorAccentText;
+  const busy = checking != null;
   const action = (
     <Pressable
       ref={ref}
-      onPress={off ? undefined : onPress}
+      onPress={off || busy ? undefined : onPress}
       disabled={off}
-      style={({ pressed }) => [styles.action, wraps && styles.wraps, pressed && styles.pressed]}
+      style={({ pressed }) => [...actionBox(wraps, busy), pressed && !busy && styles.pressed]}
       accessibilityRole="button"
-      accessibilityState={off ? { disabled: true } : undefined}
+      accessibilityState={off ? { disabled: true } : busy ? { busy: true } : undefined}
       accessibilityLabel={accessibilityLabel ?? label}
       testID={testID}
     >
@@ -604,24 +610,60 @@ export function TextAction({
           { color: ink },
           figures && styles.figures,
           onFill && styles.onFill,
-          wraps && styles.wrapsLabel,
+          labelBox(wraps),
           drawnAt != null && { lineHeight: Math.ceil(drawnAt * LABEL_LINE) },
         ]}
       >
         {label}
       </Text>
       {after != null && <Glyph name={after} size={16} ink={ink} weight={2.4} />}
+      {busy && <TurningMark side={14} />}
     </Pressable>
   );
+  const line = (words: string, seen = true) => (
+    <Text
+      size={14}
+      weight="medium"
+      style={[styles.secondary, styles.consequence]}
+      accessible={seen ? undefined : false}
+    >
+      {words}
+    </Text>
+  );
 
-  if (consequence == null) return action;
+  if (consequence == null)
+    return busy ? (
+      <>
+        {action}
+        <ReadOut words={checking} />
+      </>
+    ) : (
+      action
+    );
+
+  const [under, over] = consequenceCell(consequence, checking);
 
   return (
     <View>
       {action}
-      <Text size={14} weight="medium" style={[styles.secondary, styles.consequence]}>
-        {consequence}
-      </Text>
+      {over == null ? (
+        line(under.words)
+      ) : (
+        <View style={cellBoxes.shared}>
+          <View
+            style={cellBoxes.layer}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          >
+            <View style={cellBoxes.unseen}>{line(under.words, under.seen)}</View>
+          </View>
+          <View style={[cellBoxes.layer, cellBoxes.over]}>
+            <ReadOut words={over.words} testID={testID == null ? undefined : `${testID}.checking`}>
+              {line(over.words)}
+            </ReadOut>
+          </View>
+        </View>
+      )}
     </View>
   );
 }
@@ -662,6 +704,7 @@ const styles = StyleSheet.create({
   tagWords: { flexShrink: 1 },
   tagTurning: { gap: tokens.spaceXs },
   tagWraps: { flexShrink: 1 },
+  tagWhole: { maxWidth: '100%' },
   head: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headTitle: { flex: 1, minWidth: 0, letterSpacing: -0.18, lineHeight: HEAD_SIZE * 1.25 },
   headStacked: { flexDirection: 'column', alignItems: 'flex-start' },
@@ -685,14 +728,4 @@ const styles = StyleSheet.create({
   count: { fontVariant: ['tabular-nums'] },
   hairline: { height: 1, backgroundColor: tokens.colorBorder },
   figures: { fontVariant: ['tabular-nums'] },
-  action: {
-    minHeight: tokens.sizeHit,
-    minWidth: tokens.sizeHit,
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 5,
-  },
-  wraps: { maxWidth: '100%', paddingVertical: 11 },
-  wrapsLabel: { flexShrink: 1, lineHeight: 22 },
 });

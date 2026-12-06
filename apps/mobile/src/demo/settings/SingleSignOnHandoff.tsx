@@ -18,7 +18,7 @@ export function SsoHandoff({
   failed,
   onAnotherWay,
 }: {
-  way: Exclude<SsoWay, 'password' | 'breakGlass'>;
+  way: Exclude<SsoWay, 'password'>;
   email: string;
   failed: string | null;
   onAnotherWay: (() => void) | null;
@@ -71,9 +71,9 @@ export function useHandoff(opener: RefObject<ViewInstance | null>, onSignedIn: (
       name={P}
       opener={opener}
       stop={S.stop}
-      onCame={(worked) => {
+      onCame={(came) => {
         setOpen(false);
-        if (worked) onSignedIn();
+        if (came === 'worked') onSignedIn();
         else setFailed(S.didNotWork(P));
       }}
       onStop={() => setOpen(false)}
@@ -91,10 +91,9 @@ export function useHandoff(opener: RefObject<ViewInstance | null>, onSignedIn: (
   };
 }
 
-export function BreakGlass({ owner, onBack }: { owner: boolean; onBack: () => void }) {
+export function BreakGlass({ onBack }: { onBack: () => void }) {
   return (
     <View style={styles.block}>
-      {owner && <Says words={S.breakGlass(P)} quiet />}
       <View style={styles.start}>
         <QuietButton label={S.backTo(P)} onPress={onBack} testID="demo.sso.backTo" />
       </View>

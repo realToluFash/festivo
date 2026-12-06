@@ -33,6 +33,9 @@ afterEach(() => {
 describe('an answer link from the invitation, on the guest’s page (sc-1291)', () => {
   it('lists every state once on the demo home', async () => {
     await open('/demo');
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }),
+    );
     const hrefs = screen.getAllByRole('link').map((one) => one.getAttribute('href'));
 
     for (const state of GUEST_LINK_PAGES.flatMap((one) => one.states))
@@ -116,6 +119,22 @@ describe('an answer link from the invitation, on the guest’s page (sc-1291)', 
     const confirm = screen.getByRole('button', { name: 'Confirm' });
 
     expect(note.compareDocumentPosition(confirm) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('keeps the answer chosen when Confirm was not sent, and records at Confirm again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await open('/demo/guest?state=linkNotSent');
+
+    expect(
+      screen.getByText('Your answer was not sent. Everything you chose is still here. Try again.'),
+    ).toBeDefined();
+    expect(screen.getByText('From your message')).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+    expect(screen.queryByText(/Your answer was not sent/u)).toBeNull();
+    await wait(SEND_MS);
+
+    expect(screen.getByRole('heading', { name: 'You’re down as not coming.' })).toBeDefined();
   });
 
   it('opens with nothing chosen and no error for a link with no answer', async () => {

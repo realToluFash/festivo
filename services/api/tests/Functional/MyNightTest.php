@@ -33,6 +33,7 @@ use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\SecureRandom;
@@ -95,14 +96,16 @@ final class MyNightTest extends ApiTestCase
         $night = $this->night($this->signedIn());
 
         self::assertSame(200, $this->statusCode(), Json\encode($night));
-        self::assertSame(['pastAccess', 'clock', 'event', 'endsAt', 'station', 'job', 'shift', 'later', 'lead', 'timing', 'doorsAt', 'tables', 'checksIn', 'dishes', 'rules'], Vec\keys($night));
+        self::assertSame(['pastAccess', 'clock', 'event', 'endsAt', 'station', 'job', 'shift', 'later', 'longEvent', 'organisation', 'lead', 'timing', 'doorsAt', 'tables', 'checksIn', 'dishes', 'floor', 'whosHere', 'rules'], Vec\keys($night));
+        self::assertFalse($night['whosHere'], 'a waiter who leads nothing does not read Who\'s here');
         self::assertSame(['id' => $this->eventId, 'name' => 'Owambe', 'timeZone' => 'Africa/Lagos'], $night['event']);
         self::assertFalse($night['checksIn']);
         self::assertFalse($night['dishes'], 'a section station dishes nothing');
+        self::assertTrue($night['floor'], "a Waiter's Can work the floor on a section station opens it");
         self::assertSame('2027-03-07T02:00:00+01:00', $night['endsAt'], "the event's end, before 2 hours after the last shift");
         self::assertSame(['Section B', 'Waiter'], [$night['station'], $night['job']]);
-        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T17:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00'], $night['shift']);
-        self::assertNull($night['later']);
+        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T17:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($night['shift']), ['job', 'startsAt', 'endsAt', 'cantMakeIt']));
+        self::assertSame([], $night['later']);
         self::assertSame(['name' => 'Dayo Okafor', 'phone' => self::LEAD_NUMBER, 'floor' => false], $night['lead']);
         self::assertSame([
             ['at' => '2027-03-06T18:30:00+01:00', 'title' => 'Staff briefing', 'for' => 'staff'],
@@ -171,6 +174,46 @@ final class MyNightTest extends ApiTestCase
 
         $this->as($this->owner, 'PUT', $this->path('jobs/' . $this->jobId), ['name' => 'Waiter', 'access' => 'pass']);
         self::assertTrue($this->night($user)['dishes'] ?? null, "a job's Can work the pass opens them through the staff link");
+    }
+
+    #[Test]
+    public function aSectionStationWorksTheFloorOnlyForAnAccountWhoseAccessOpensIt(): void
+    {
+        $user = $this->signedIn();
+        $this->seatedSection(withLead: false);
+        $section = self::em()->getRepository(StaffStation::class)->findOneBy(['event' => $this->event(), 'kind' => StationKind::Section]) ?? self::fail('no section station');
+        $grill = new StaffStation($this->event(), StationKind::Place, 'Grill', 'grill', null, 2);
+        self::em()->persist($grill);
+        self::em()->flush();
+
+        foreach (['view' => false, 'check_in' => false, 'pass' => false, 'floor' => true, 'run' => true] as $access => $opens) {
+            $this->as($this->owner, 'PUT', $this->path('jobs/' . $this->jobId), ['name' => 'Waiter', 'access' => $access]);
+            self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+            self::em()->clear();
+            self::assertSame($opens, $this->night($user)['floor'] ?? null, "a job's {$access} through the staff link");
+        }
+
+        $this->as($this->owner, 'PUT', $this->path('jobs/' . $this->jobId), ['name' => 'Waiter', 'access' => 'view']);
+        self::em()->clear();
+        foreach ([[EventRole::Lead, true], [EventRole::CanEdit, true], [EventRole::CanRunFloor, true], [EventRole::CanWorkFloor, true], [EventRole::CanWorkPass, false], [EventRole::CanCheckIn, false]] as [$role, $opens]) {
+            $grant = EventPerson::outside($this->event(), self::em()->find(User::class, $user->getId()) ?? self::fail('no account'), $role, null, null);
+            self::em()->persist($grant);
+            self::em()->flush();
+            self::assertSame($opens, $this->night($user)['floor'] ?? null, $role->value . ' granted on the event');
+            self::em()->remove(self::em()->find(EventPerson::class, $grant->getId()) ?? self::fail('no grant'));
+            self::em()->flush();
+        }
+
+        $this->as($this->owner, 'PUT', $this->path('jobs/' . $this->jobId), ['name' => 'Waiter', 'access' => 'floor']);
+        self::em()->clear();
+        $this->putOn($grill);
+        self::assertFalse($this->night($user)['floor'] ?? null, 'a kitchen station is not the floor');
+
+        $this->putOn(null);
+        self::assertFalse($this->night($user)['floor'] ?? null, 'on no station');
+
+        $this->putOn($section);
+        self::assertTrue($this->night($user)['floor'] ?? null, 'back on the section');
     }
 
     #[Test]
@@ -248,6 +291,24 @@ final class MyNightTest extends ApiTestCase
     }
 
     #[Test]
+    public function theFloorLeadAndAStationsLeadAreToldTheyReadWhosHere(): void
+    {
+        $this->seatedSection(withLead: false);
+        $user = $this->signedIn();
+        self::assertFalse($this->night($user)['whosHere'] ?? null, 'on a station they do not lead');
+
+        $this->entry($this->grace)->setFloorLead(true);
+        self::em()->flush();
+        self::assertTrue($this->night($user)['whosHere'] ?? null, 'the floor lead reads the whole floor');
+
+        $grace = $this->entry($this->grace);
+        $grace->setFloorLead(false);
+        $grace->getStation()?->setLead($grace);
+        self::em()->flush();
+        self::assertTrue($this->night($user)['whosHere'] ?? null, "a station's lead reads their own station");
+    }
+
+    #[Test]
     public function withNoStationLeadTheFloorLeadStandsInAndWithNeitherThereIsNone(): void
     {
         $this->seatedSection(withLead: false);
@@ -277,7 +338,30 @@ final class MyNightTest extends ApiTestCase
         $night = $this->night($this->signedIn());
 
         self::assertSame('2027-03-06T17:00:00+01:00', Type\shape(['startsAt' => Type\string()], true)->coerce($night['shift'])['startsAt']);
-        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T23:00:00+01:00'], $night['later']);
+        self::assertSame([['job' => 'Waiter', 'startsAt' => '2027-03-06T23:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false, 'changeable' => true]], self::later($night, ['job', 'startsAt', 'endsAt', 'cantMakeIt', 'changeable']));
+    }
+
+    #[Test]
+    public function withThreeShiftsEachAfterTheShownOneIsLaterSoonestFirst(): void
+    {
+        $this->onShift($this->grace, '2027-03-06T17:00', '2027-03-06T21:00');
+        $this->onShift($this->grace, '2027-03-06T23:00', '2027-03-07T01:00');
+        $this->onShift($this->grace, '2027-03-06T21:00', '2027-03-06T23:00');
+        $night = $this->night($this->signedIn());
+
+        self::assertSame('2027-03-06T17:00:00+01:00', Type\shape(['startsAt' => Type\string()], true)->coerce($night['shift'])['startsAt']);
+        self::assertSame([['startsAt' => '2027-03-06T21:00:00+01:00', 'changeable' => true], ['startsAt' => '2027-03-06T23:00:00+01:00', 'changeable' => true]], self::later($night, ['startsAt', 'changeable']));
+    }
+
+    /**
+     * @param array<string, mixed> $night
+     * @param list<string>         $keys
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function later(array $night, array $keys): array
+    {
+        return Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($night['later']), static fn (array $shift): array => Dict\select_keys($shift, $keys));
     }
 
     #[Test]

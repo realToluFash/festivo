@@ -1,4 +1,12 @@
-import { type FormEvent, useEffect, useRef, useState } from 'react';
+import {
+  type FormEvent,
+  type ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import {
   Link,
   Navigate,
@@ -12,11 +20,25 @@ import {
 import { NotFound } from '../routes/public/NotFound.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
+import { ALL_DATES_PAGES } from './allDates.ts';
 import { BoardPage, OrLine, Providers } from './BoardPage.tsx';
 import { Billing } from './Billing.tsx';
-import { BILLING_PAGES } from './billing.ts';
+import { BILLING_PAGES, COMPARE_PAGES } from './billing.ts';
+import { BA_PAGES } from './billingAccount.ts';
+import { A_PAGES } from './planBillingA.ts';
+import { TI_PAGES } from './taxInvoices.ts';
+import { ContractBilling } from './ContractBilling.tsx';
+import { ContractEmail } from './ContractEmail.tsx';
+import { CONTRACT_PAGES } from './contract.ts';
+import { AllCredits } from './Credits.tsx';
+import { CREDITS_PAGES } from './credits.ts';
+import { StaffContract } from './StaffContract.tsx';
 import { UsageWarning } from './UsageWarning.tsx';
 import { USAGE_WARNING_PAGES } from './usageWarning.ts';
+import { LimitReached } from './LimitReached.tsx';
+import { ReadOnly } from './ReadOnly.tsx';
+import { LIMIT_PAGES } from './limitReached.ts';
+import { READ_ONLY_PAGES } from './readOnly.ts';
 import { Calendar } from './Calendar.tsx';
 import { Consultations } from './Consultations.tsx';
 import { CONSULTATION_PAGES } from './consultations.ts';
@@ -28,12 +50,15 @@ import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
 import { LINK_PAGE } from './eventLink.ts';
+import { EVENT_LOAD_PAGE } from './messagesEventLoad.ts';
 import { EventPage } from './EventPage.tsx';
 import { Events } from './Events.tsx';
 import { NewEventTop } from './NewEventTop.tsx';
 import { EVENTS_PAGES } from './events.ts';
 import { ENQUIRIES_PAGES } from './enquiries.ts';
 import { ENQUIRY_EVENT_PAGES } from './enquiryToEvent.ts';
+import { ASSIST_PAGES } from './assistantDraft.ts';
+import { ERASE_PAGES } from './enquiryErase.ts';
 import { EnquiriesArea, EnquiriesList } from './Enquiries.tsx';
 import { EditEnquiry, NewEnquiry } from './EnquiryForm.tsx';
 import { EnquiryPage } from './EnquiryPage.tsx';
@@ -68,11 +93,15 @@ import { GUEST_NOTE_PAGES } from './guestNote.ts';
 import { GUEST_LINK_PAGES } from './guestLink.ts';
 import { GUEST_CHANGE_PAGES } from './guestChange.ts';
 import { Guests } from './Guests.tsx';
+import { GuestImport } from './GuestImport.tsx';
+import { IMPORT_PAGES } from './guestImport.ts';
 import { GUESTS_PAGES } from './guests.ts';
 import { GuestsMark } from './GuestsMark.tsx';
 import { MARK_PAGES } from './guestsMark.ts';
 import { GuestsMany } from './GuestsMany.tsx';
+import { GuestsSeating } from './GuestsSeating.tsx';
 import { MANY_PAGES } from './guestsMany.ts';
+import { SEATING_PAGES as GUEST_SEATING_PAGES } from './guestsSeating.ts';
 import { KitchenPage } from './Kitchen.tsx';
 import { KitchenSheetPage } from './KitchenSheet.tsx';
 import { SHEET_PAGES, STATION_PAGES } from './kitchenSheet.ts';
@@ -84,7 +113,7 @@ import { PARTY_PAGES } from './mealParty.ts';
 import { MEAL_PAGES } from './mealStep.ts';
 import { MenuLibraryPage } from './MenuLibrary.tsx';
 import { LIBRARY_PAGES } from './menuLibrary.ts';
-import { CHANGES_PAGES, KITCHEN_PAGES } from './kitchen.ts';
+import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
 import { LEGAL_PAGES } from './legal.ts';
 import { NewAccountBoard } from './NewAccount.tsx';
@@ -96,6 +125,12 @@ import { HowItsGoingPage } from './HowItsGoing.tsx';
 import { SERVICE_STATES, SERVICE_STATE_WHAT } from './howItsGoing.ts';
 import { ServiceRoomPage } from './ServiceRoom.tsx';
 import { ROOM_STATES, ROOM_STATE_WHAT } from './serviceRoom.ts';
+import { ServiceFirePage } from './ServiceFire.tsx';
+import { AutomaticMessagesPage } from './AutomaticMessages.tsx';
+import { AUTO_STATES, AUTO_STATE_WHAT } from './automaticMessages.ts';
+import { FIRE_STATES, FIRE_STATE_WHAT } from './serviceFire.ts';
+import { HowServiceWentPage } from './HowServiceWent.tsx';
+import { HSW_STATES, HSW_STATE_WHAT } from './howServiceWent.ts';
 import { QUEUE_STATES, type QueueStateName } from './queue.ts';
 import { JobsShiftsPage } from './JobsShifts.tsx';
 import { StaffHoursPage } from './StaffHours.tsx';
@@ -109,10 +144,14 @@ import { JOBS_PAGES } from './shifts.ts';
 import { RunViewPage } from './RunView.tsx';
 import { RoomScreenPage } from './RoomScreen.tsx';
 import { SCREEN_PAGES } from './roomScreen.ts';
+import { CuePageRoute, CuePreviewRoute } from './CuePage.tsx';
+import { CUE_PAGES } from './cueLinks.ts';
+import { TEXT_ME_PAGES } from './textMe.ts';
 import { RUN_PAGES } from './runView.ts';
 import { NightPage } from './Night.tsx';
 import { NIGHT_KEPT_PAGES, NIGHT_PAGES } from './night.ts';
 import { StationsPage } from './Stations.tsx';
+import { STAFF_TAB_PAGES } from './staffTabs.ts';
 import { STATIONS_PAGES } from './stations.ts';
 import { TeamPage } from './Team.tsx';
 import { TEAM_STATES, type TeamStateName } from './team.ts';
@@ -125,8 +164,10 @@ import { PEOPLE_PAGES } from './people.ts';
 import { Redeem } from './Redeem.tsx';
 import { DoorCheckIn, ShiftPage } from './DoorCheckIn.tsx';
 import { CHECK_IN_PAGES } from './doorCheckIn.ts';
-import { MyNight } from './MyNight.tsx';
+import { MyNight, MyNightFloor } from './MyNight.tsx';
 import { MY_NIGHT_PAGES } from './myNight.ts';
+import { CantMakeIt } from './CantMakeIt.tsx';
+import { CANT_PAGES } from './cantMakeIt.ts';
 import { REDEEM_PAGES } from './redeem.ts';
 import { StaffSignIn } from './StaffSignIn.tsx';
 import { STAFF_SIGN_IN_PAGES } from './staffSignIn.ts';
@@ -138,6 +179,7 @@ import {
   SIGN_IN_SSO,
   SIGN_IN_SSO_PAGES,
   SSO_PAGES,
+  passwordOutcome,
   refusedUnderRequired,
   ssoDomainOf,
   ssoSignInOf,
@@ -175,7 +217,6 @@ import {
   backIn,
   fieldLines,
   refuse,
-  samplePair,
   timeOfDay,
   twoFactorAt,
 } from './rules.ts';
@@ -272,12 +313,25 @@ const SIGN_IN_STATES: { key: string; name: string; notice?: SignInNotice; fillsE
 export default function Demo() {
   const { state } = useLocation() as { state: { from?: string } | null };
   const [from] = useState(() => state?.from ?? '/sign-in');
+  const [drawn, setDrawn] = useState<ReadonlySet<PageId>>(() => new Set());
+  const [left, setLeft] = useState<PageId | null>(null);
 
   useEffect(() => leave, []);
+  useEffect(() => {
+    // On Back the browser would put the window where it was after DemoPage scrolls its page to the top.
+    const restoration = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => {
+      history.scrollRestoration = restoration;
+    };
+  }, []);
 
   return (
     <Routes>
-      <Route index element={<DemoHome from={from} />} />
+      <Route
+        index
+        element={<DemoHome from={from} home={{ drawn, left, draw: setDrawn, leave: setLeft }} />}
+      />
       <Route path="sign-in" element={<SignInBoard />} />
       <Route path="create-account" element={<NewAccountBoard />} />
       <Route path="get-back-in" element={<GetBackInBoard />} />
@@ -301,6 +355,7 @@ export default function Demo() {
       <Route path="events/:id" element={<EventPage />} />
       <Route path="events/:id/dates" element={<EventPage dates />} />
       <Route path="events/:id/messages" element={<EventPage messages />} />
+      <Route path="events/:id/messages/automatic" element={<EventPage messages automatic />} />
       <Route path="events/:id/seating" element={<SeatingPage />} />
       <Route path="events/:id/kitchen" element={<KitchenPage />} />
       <Route path="events/:id/kitchen/sheet" element={<KitchenSheetPage />} />
@@ -311,9 +366,11 @@ export default function Demo() {
       <Route path="events/:id/staff/jobs" element={<JobsShiftsPage />} />
       <Route path="events/:id/staff/hours" element={<StaffHoursPage />} />
       <Route path="events/:id/schedule" element={<SchedulePage />} />
+      <Route path="events/:id/schedule/cues/:who" element={<CuePreviewRoute />} />
       <Route path="events/:id/run" element={<RunViewPage />} />
       <Route path="events/:id/night" element={<NightPage />} />
       <Route path="screen/:place" element={<RoomScreenPage />} />
+      <Route path="cue/:who" element={<CuePageRoute />} />
       <Route path="handoff" element={<HandoffPage />} />
       <Route path="calendar" element={<Calendar />} />
       <Route path="consultations" element={<Consultations />} />
@@ -358,7 +415,13 @@ export default function Demo() {
       />
       <Route path="settings/vendors" element={<Settings open="vendors" />} />
       <Route path="settings/plan-and-billing" element={<Billing />} />
+      <Route path="settings/plan-and-billing/credits" element={<AllCredits />} />
+      <Route path="settings/plan-and-billing/contract" element={<ContractBilling />} />
+      <Route path="support/contract" element={<StaffContract />} />
+      <Route path="contract-email" element={<ContractEmail />} />
       <Route path="usage-warning" element={<UsageWarning />} />
+      <Route path="limit-reached" element={<LimitReached />} />
+      <Route path="read-only" element={<ReadOnly />} />
       <Route path="settings/payment-reminders" element={<Settings open="vendors" reminders />} />
       <Route path="people" element={<People />} />
       <Route path="redeem" element={<Redeem />} />
@@ -367,6 +430,8 @@ export default function Demo() {
       <Route path="check-in/shift" element={<ShiftPage />} />
       <Route path="staff-sign-in" element={<StaffSignIn />} />
       <Route path="my-night" element={<MyNight />} />
+      <Route path="my-night/floor" element={<MyNightFloor />} />
+      <Route path="staff-link/cant-make-it" element={<CantMakeIt />} />
       <Route path="vendors" element={<VendorsMoved />} />
       <Route path="share/:scope" element={<ShareRecipient />} />
       <Route path="unsubscribe" element={<Unsubscribe />} />
@@ -377,10 +442,15 @@ export default function Demo() {
       <Route path="guests" element={<Guests />} />
       <Route path="guests/select" element={<GuestsMark />} />
       <Route path="guests/many" element={<GuestsMany />} />
+      <Route path="guests/seating" element={<GuestsSeating />} />
+      <Route path="guests/import" element={<GuestImport />} />
       <Route path="pass" element={<PassPage />} />
       <Route path="queue" element={<QueuePage />} />
       <Route path="team" element={<TeamPage />} />
       <Route path="how-its-going" element={<HowItsGoingPage />} />
+      <Route path="service-fire" element={<ServiceFirePage />} />
+      <Route path="how-service-went" element={<HowServiceWentPage />} />
+      <Route path="automatic-messages" element={<AutomaticMessagesPage />} />
       <Route path="service-room" element={<ServiceRoomPage />} />
       <Route path="later" element={<Later />} />
       <Route path="*" element={<NotFound />} />
@@ -388,8 +458,44 @@ export default function Demo() {
   );
 }
 
-function DemoHome({ from }: { from: string }) {
+const PAGE_IDS = [
+  '26',
+  '31221',
+  '29',
+  '30',
+  '32',
+  '32-library',
+  '32-sheet',
+  '32-kitchen',
+  '33',
+  '34',
+  '35',
+  '81',
+  '81-quotes',
+  '81-budget',
+  '36',
+  '31',
+  '28',
+  '37',
+  '27',
+] as const;
+
+type PageId = (typeof PAGE_IDS)[number];
+
+/** Held by Demo rather than the home, so a board's way back and the browser's Back find the same pages drawn (sc-124967). */
+interface Home {
+  drawn: ReadonlySet<PageId>;
+  left: PageId | null;
+  draw: (drawn: ReadonlySet<PageId>) => void;
+  leave: (page: PageId) => void;
+}
+
+const HomeContext = createContext<Home | null>(null);
+const LeaveContext = createContext<() => void>(() => undefined);
+
+function DemoHome({ from, home }: { from: string; home: Home }) {
   const navigate = useNavigate();
+  const every = PAGE_IDS.every((id) => home.drawn.has(id));
 
   useEffect(() => {
     forgetBudget();
@@ -400,347 +506,424 @@ function DemoHome({ from }: { from: string }) {
     <main id="content" className="demo-home">
       <header className="demo-home-header">
         <h1>Design demo</h1>
-        <button className="button" type="button" onClick={() => void navigate(from)}>
-          Close
-        </button>
+        <div className="demo-home-actions">
+          <button
+            className="link-button"
+            type="button"
+            onClick={() => home.draw(new Set(every ? [] : PAGE_IDS))}
+          >
+            {every ? 'Hide every board' : 'Show every board'}
+          </button>
+          <button className="button" type="button" onClick={() => void navigate(from)}>
+            Close
+          </button>
+        </div>
       </header>
-      <p className="demo-home-line">
-        The designs, working on sample data. Nothing is sent. Sign in with{' '}
-        <strong>{SAMPLE.email}</strong> and <strong>{SAMPLE.password}</strong>. The code from the
-        email or the phone is <strong>{SAMPLE.code}</strong>. The authenticator’s code is{' '}
-        <strong>{SAMPLE.authenticator}</strong>, a recovery code <strong>{SAMPLE.recovery}</strong>,
-        and <strong>{SAMPLE.usedRecovery}</strong> one used already.
-      </p>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-26">
-        <h2 id="demo-page-26">26 · Foundation</h2>
-        <h3>Search in A · Command palette (sc-39534) · desktop</h3>
-        <BoardPages pages={SEARCH_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-31221">
-        <h2 id="demo-page-31221">31221 · Enquiries</h2>
-        <h3>
-          Enquiries, New enquiry, an enquiry’s page and Search enquiries (sc-31226, sc-42749) ·
-          desktop, and 320 px
-        </h3>
-        <BoardPages pages={ENQUIRIES_PAGES} />
-        <h3>Consultations on an enquiry (sc-31228) · desktop, and 320 px</h3>
-        <BoardPages pages={CONSULTATION_PAGES} />
-        <h3>Tell the client (sc-37133) · desktop, and 320 px</h3>
-        <BoardPages pages={TELL_PAGES} />
-        <h3>An enquiry becomes an event (sc-31232) · desktop, and 320 px</h3>
-        <BoardPages pages={ENQUIRY_EVENT_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-29">
-        <h2 id="demo-page-29">29 · Today · where signing in lands</h2>
-        <h3>Today in B Confetti · desktop</h3>
-        <ul className="demo-home-rows">
-          {TODAY_MOMENTS.map((moment) => (
-            <li key={moment.key}>
-              <Link className="demo-home-row" to={`today?moment=${moment.key}`}>
-                <span>{moment.name}</span>
-                <span aria-hidden="true">›</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-        <h3>Events in A · Summary first · desktop</h3>
-        <BoardPages pages={EVENTS_PAGES} />
-        <h3>An event in a phone browser hands over to the app · 390 and 320 px</h3>
-        <BoardPages pages={HANDOFF_PAGES} />
-        <h3>Today, Events and Calendar fit a phone’s window (sc-57468) · 390 and 320 px</h3>
-        <BoardPages pages={PHONE_FIT_PAGES} />
-        <h3>Today fits a narrow desk window (sc-57575) · 641 to 1439 px</h3>
-        <BoardPages pages={DESK_FIT_PAGES} />
-        <h3>The organisation switcher in B · Places · desktop</h3>
-        <BoardPages pages={SWITCHER_PAGES} />
-        <h3>The Calendar in B · A · Weeks as lanes · desktop</h3>
-        <BoardPages pages={CALENDAR_PAGES} />
-        <h3>Create an organisation in B · A short walk · desktop</h3>
-        <BoardPages pages={CREATE_PAGES} />
-        <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_PAGES} />
-        <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_KITCHEN_PAGES} />
-        <h3>The host’s arrival note on the guest’s page · sc-24385 · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_NOTE_PAGES} />
-        <h3>A change’s note in the guest’s Messages · sc-4330 · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_CHANGE_PAGES} />
-        <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_PARTY_PAGES} />
-        <h3>
-          An answer link from the invitation, on the guest’s page · sc-1291 · phone, tablet and desk
-        </h3>
-        <BoardPages pages={GUEST_LINK_PAGES} />
-        <h3>
-          Not sure yet, when to ask again, on the guest’s page · sc-1363 · phone, tablet and desk
-        </h3>
-        <BoardPages pages={GUEST_ASK_PAGES} />
-        <h3>The guest’s page on the event’s day · sc-24381 · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_DAY_PAGES} />
-        <h3>
-          Your table on the guest’s page (sc-4022) · phone, tablet portrait, tablet landscape and
-          desk
-        </h3>
-        <BoardPages pages={GUEST_TABLE_PAGES} />
-        <h3>
-          Keep the check-in code in Apple or Google Wallet (sc-9956) · phone, tablet portrait,
-          tablet landscape and desk
-        </h3>
-        <BoardPages pages={WALLET_PAGES} />
-        <h3>A guest’s link in a chat: its card (sc-89272) · WhatsApp at a phone’s width</h3>
-        <BoardPages pages={LINK_CARD_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-30">
-        <h2 id="demo-page-30">30 · Guests · the planner’s side</h2>
-        <h3>Guests in A · Summary first · desktop</h3>
-        <BoardPages pages={GUESTS_PAGES} />
-        <h3>Mark many as invited, from the selection bar · sc-46880 · desktop</h3>
-        <BoardPages pages={MARK_PAGES} />
-        <h3>
-          Select many guests, Add to group and Remove from the list · sc-3776 · desktop and 320
-        </h3>
-        <BoardPages pages={MANY_PAGES} />
-        <h3>Final numbers due and the kitchen’s copies, in Guests A · desktop</h3>
-        <BoardPages pages={KITCHEN_PAGES} />
-        <h3>Changes since the kitchen’s last copy, in Guests A · desktop</h3>
-        <BoardPages pages={CHANGES_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-32">
-        <h2 id="demo-page-32">32 · Menu</h2>
-        <h3>
-          Courses in order, and the dishes on each · sc-3902 · desktop, and a web window down to 320
-          px (tweaks: &amp;format=fr or pt for the allergen names, &amp;budget=no)
-        </h3>
-        <BoardPages pages={COURSES_PAGES} />
-        <h3>
-          See picks, Choose for them and Choose who gets it · sc-3909 · desktop, and a web window
-          down to 320 px
-        </h3>
-        <BoardPages pages={PICKS_PAGES} />
-        <h3>The guest’s questions inside a dish · sc-3904 · phone, tablet and desk</h3>
-        <BoardPages pages={MEAL_PAGES} />
-        <h3>
-          A meal for each person coming · sc-3907 · phone, tablet and desk, from 320 px (tweak:
-          &amp;preview=1 for Preview as guest)
-        </h3>
-        <BoardPages pages={PARTY_PAGES} />
-        <h3>How a course is served, and a dish’s parts · sc-34230 · desktop</h3>
-        <BoardPages pages={MENU_PAGES} />
-      </section>
-      <section className="demo-home-page" aria-labelledby="demo-page-32-library">
-        <h2 id="demo-page-32-library">32 · Menu · the Menu library</h2>
-        <h3>The organisation’s dishes and what each contains · sc-3901 · desktop</h3>
-        <BoardPages pages={LIBRARY_PAGES} />
-      </section>
-      <section className="demo-home-page" aria-labelledby="demo-page-32-sheet">
-        <h2 id="demo-page-32-sheet">32 · Menu · the kitchen sheet</h2>
-        <h3>
-          Allergies first, then what to cook · sc-3911 · desktop, a web window down to 320 px, and
-          printed on A4 and Letter (entry: Kitchen sheet on the Menu with its picks)
-        </h3>
-        <BoardPages pages={SHEET_PAGES} />
-      </section>
-      <section className="demo-home-page" aria-labelledby="demo-page-32-kitchen">
-        <h2 id="demo-page-32-kitchen">32 · Menu · the kitchen sheet by station</h2>
-        <h3>
-          Each course’s items under the station that serves them · sc-34244 · desktop, a web window
-          down to 320 px, and printed on A4 and Letter
-        </h3>
-        <BoardPages pages={STATION_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-33">
-        <h2 id="demo-page-33">33 · Run of show</h2>
-        <h3>Building the schedule, a table per place (sc-3893) · desktop and 40rem</h3>
-        <BoardPages pages={SCHEDULE_PAGES} />
-        <h3>The run view: expected times, how far behind, fixed times (sc-1404) · desktop</h3>
-        <BoardPages pages={RUN_PAGES} />
-        <h3>The night: Done, Skip and Start now, even with no signal (sc-3895) · desktop</h3>
-        <BoardPages pages={NIGHT_PAGES} />
-        <h3>Offline, another area keeps the event and the night its count (sc-65646) · desktop</h3>
-        <BoardPages pages={NIGHT_KEPT_PAGES} />
-        <h3>The day on the guest’s page (sc-3899) · phone, tablet and desk</h3>
-        <BoardPages pages={GUEST_PROGRAMME_PAGES} />
-        <h3>A screen in the room: what is on and what is coming (sc-3897) · 16:9 and 4:3</h3>
-        <BoardPages pages={SCREEN_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-34">
-        <h2 id="demo-page-34">34 · Staffing</h2>
-        <h3>The roster: who works the event, without making them members (sc-3906) · desktop</h3>
-        <BoardPages pages={ROSTER_PAGES} />
-        <h3>
-          The briefing: house rules and everyone’s shift, sent with one tap (sc-3917) · desktop and
-          narrow web
-        </h3>
-        <BoardPages pages={BRIEFING_PAGES} />
-        <h3>
-          A person on the staff is told when their shift changes, and reminded the day before
-          (sc-4333) · desktop
-        </h3>
-        <BoardPages pages={NOTICE_PAGES} />
-        <h3>Jobs and shifts, and where it’s short-handed (sc-3908) · desktop</h3>
-        <BoardPages pages={JOBS_PAGES} />
-        <h3>Stations and leads, what each station serves, the walking order (sc-3910) · desktop</h3>
-        <BoardPages pages={STATIONS_PAGES} />
-        <h3>Hours worked: actual times, the two marks and Correct times (sc-234) · desktop</h3>
-        <BoardPages pages={HOURS_PAGES} />
-        <h3>The clock card on a person’s own shift, in a browser (sc-234) · phone</h3>
-        <BoardPages pages={SHIFT_CLOCK_PAGES} />
-        <h3>
-          A staff member’s whole night on one page (sc-3915) · 390 first, two columns from 800
-        </h3>
-        <BoardPages pages={MY_NIGHT_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-35">
-        <h2 id="demo-page-35">35 · Service · the pass</h2>
-        <h3>The pass’s print controls, in page 35’s language · desktop, Printing in version B</h3>
-        <BoardPages pages={PASS_PAGES} />
-        <h3>Service · the section’s queue (sc-36033) · desktop</h3>
-        <BoardPages pages={QUEUE_PAGES} />
-        <h3>Service · Team, the floor lead moves someone (sc-36034) · desktop</h3>
-        <BoardPages pages={TEAM_PAGES} />
-        <h3>Service · How it’s going (sc-34107) · desktop</h3>
-        <BoardPages pages={HOW_ITS_GOING_PAGES} />
-        <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
-        <BoardPages pages={ROOM_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-81">
-        <h2 id="demo-page-81">81 · Budget and costs</h2>
-        <h3>Vendors in A · Summary first · Settings › Vendors · desktop</h3>
-        <BoardPages pages={VENDORS_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-81-quotes">
-        <h2 id="demo-page-81-quotes">81 · Budget and costs · quotes and what is due</h2>
-        <h3>Quotes in A · Summary first · desktop</h3>
-        <BoardPages pages={QUOTES_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-81-budget">
-        <h2 id="demo-page-81-budget">81 · Budget and costs · Budget in A · Summary first</h2>
-        <h3>The Budget page, the ceiling, payments and margin · desktop</h3>
-        <BoardPages pages={BUDGET_PAGES} />
-        <h3>Payments on a vendor’s page, the reminder setting and the shapes · desktop</h3>
-        <BoardPages pages={PAYMENTS_PAGES} />
-        <h3>Who is paying · desktop</h3>
-        <BoardPages pages={PAYERS_PAGES} />
-        <h3>Against plan · desktop and A4</h3>
-        <BoardPages pages={PLAN_PAGES} />
-        <h3>Templates and calibration · desktop</h3>
-        <BoardPages pages={TEMPLATES_PAGES} />
-        <h3>Staff rates · desktop</h3>
-        <BoardPages pages={STAFF_RATES_PAGES} />
-        <h3>What a decision costs, in Add guest · desktop</h3>
-        <BoardPages pages={DECIDE_PAGES} />
-        <h3>Share links, and the signed-out share · desktop, phone and tablet</h3>
-        <BoardPages pages={SHARE_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-36">
-        <h2 id="demo-page-36">36 · Messaging · Messages on an event</h2>
-        <h3>Messaging in B · Conversations · desktop</h3>
-        <BoardPages pages={MESSAGES_PAGES} />
-        <h3>The unsubscribe page, signed out · phone, tablet and desk</h3>
-        <BoardPages pages={UNSUBSCRIBE_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-31">
-        <h2 id="demo-page-31">31 · Venue and seating · Seating on an event</h2>
-        <h3>Seating in A · The room · desktop</h3>
-        <BoardPages pages={SEATING_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-28">
-        <h2 id="demo-page-28">28 · Organisations and access · Settings at a desk</h2>
-        <h3>Settings in B · Summary first · desktop</h3>
-        <BoardPages pages={SETTINGS_PAGES} />
-        <h3>Your account in B · Summary first · desktop</h3>
-        <BoardPages pages={ACCOUNT_PAGES} />
-        <h3>Security in B · Summary first · desktop</h3>
-        <BoardPages pages={SECURITY_PAGES} />
-        <h3>Notification settings in B · Summary first · desktop</h3>
-        <BoardPages pages={NOTIFICATIONS_PAGES} />
-        <h3>Personalisation in A · Swatches · desktop</h3>
-        <BoardPages pages={PERSONALISATION_PAGES} />
-        <h3>General in B · Summary first · desktop</h3>
-        <BoardPages pages={GENERAL_PAGES} />
-        <h3>Sign-in rules in B · Where you stand · desktop</h3>
-        <BoardPages pages={SIGN_IN_RULES_PAGES} />
-        <h3>Single sign-on in B · Where you stand · desktop (sc-610)</h3>
-        <BoardPages pages={SSO_PAGES} />
-        <h3>Data and control in B · One place · desktop</h3>
-        <BoardPages pages={DATA_CONTROL_PAGES} />
-        <h3>People on an event · desktop</h3>
-        <BoardPages pages={PEOPLE_PAGES} />
-        <h3>An event’s link from another organisation · desktop (sc-80863)</h3>
-        <BoardPages pages={[LINK_PAGE]} />
-        <h3>Working an event without joining in A · The door code · desktop</h3>
-        <BoardPages pages={[...DOOR_PAGES, NO_ORG_PAGE, OUTSIDE_PAGE, OUTSIDE_MEMBER_PAGE]} />
-        <h3>The door code’s redeem pages, signed out · phone, tablet and desk</h3>
-        <BoardPages pages={REDEEM_PAGES} />
-        <h3>
-          Check-in in the browser, from a staff link or a door code (sc-28230) · 390, 320 and desk
-        </h3>
-        <BoardPages pages={CHECK_IN_PAGES} />
-        <h3>A staff link in the browser, signed out (sc-4235) · 390 first, one column wider</h3>
-        <BoardPages pages={STAFF_SIGN_IN_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-37">
-        <h2 id="demo-page-37">37 · Billing</h2>
-        <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
-        <BoardPages pages={BILLING_PAGES} />
-        <h3>The 80% and 100% usage warning: the bell item and its email (sc-3931) · desktop</h3>
-        <BoardPages pages={USAGE_WARNING_PAGES} />
-      </section>
-
-      <section className="demo-home-page" aria-labelledby="demo-page-27">
-        <h2 id="demo-page-27">27 · Sign in · desktop polish</h2>
-        <h3>Sign in · desktop · second pass</h3>
-        <ul className="demo-home-rows">
-          {SIGN_IN_STATES.map((state) => (
-            <li key={state.key}>
-              <Link className="demo-home-row" to={`sign-in?state=${state.key}`}>
-                <span>{state.name}</span>
-                <span aria-hidden="true">›</span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-
-        <h3>Single sign-on at sign-in, and its email · desktop (sc-610)</h3>
-        <BoardPages pages={SIGN_IN_SSO_PAGES} />
-
-        <h3>Create an account · desktop</h3>
-        <BoardPages pages={NEW_ACCOUNT_PAGES} />
-
-        <h3>Getting back in · desktop</h3>
-        <BoardPages pages={GET_BACK_IN_PAGES} />
-
-        <h3>Two-factor · desktop</h3>
-        <BoardPages pages={TWO_FACTOR_PAGES} />
-
-        <h3>Terms and Privacy · desktop and a phone’s width · sample text</h3>
-        <BoardPages pages={LEGAL_PAGES} />
-
-        <h3>Other ways in · desktop</h3>
+      <HomeContext value={home}>
         <p className="demo-home-line">
-          The organisation is <strong>{SAMPLE.organisation}</strong>, and the invitation is from{' '}
-          <strong>
-            {SAMPLE.inviter}, {SAMPLE.role}
-          </strong>
-          .
+          The designs, working on sample data. Nothing is sent. Sign in with{' '}
+          <strong>{SAMPLE.email}</strong> and <strong>{SAMPLE.password}</strong>. The code from the
+          email or the phone is <strong>{SAMPLE.code}</strong>. The authenticator’s code is{' '}
+          <strong>{SAMPLE.authenticator}</strong>, a recovery code{' '}
+          <strong>{SAMPLE.recovery}</strong>, and <strong>{SAMPLE.usedRecovery}</strong> one used
+          already.
         </p>
-        <BoardPages pages={WAYS_IN_PAGES} />
-      </section>
+
+        <DemoPage id="26" title="26 · Foundation">
+          <h3>Search in A · Command palette (sc-39534) · desktop</h3>
+          <BoardPages pages={SEARCH_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="31221" title="31221 · Enquiries">
+          <h3>
+            Enquiries, New enquiry, an enquiry’s page and Search enquiries (sc-31226, sc-42749) ·
+            desktop, and 320 px
+          </h3>
+          <BoardPages pages={ENQUIRIES_PAGES} />
+          <h3>Consultations on an enquiry (sc-31228) · desktop, and 320 px</h3>
+          <BoardPages pages={CONSULTATION_PAGES} />
+          <h3>Tell the client (sc-37133) · desktop, and 320 px</h3>
+          <BoardPages pages={TELL_PAGES} />
+          <h3>An enquiry becomes an event (sc-31232) · desktop, and 320 px</h3>
+          <BoardPages pages={ENQUIRY_EVENT_PAGES} />
+          <h3>The assistant drafts the event (sc-31233) · desktop, and 320 px</h3>
+          <BoardPages pages={ASSIST_PAGES} />
+          <h3>Erased after 12 months, and Delete enquiry (sc-31235) · desktop, and 320 px</h3>
+          <BoardPages pages={ERASE_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="29" title="29 · Today · where signing in lands">
+          <h3>Today in B Confetti · desktop</h3>
+          <ul className="demo-home-rows">
+            {TODAY_MOMENTS.map((moment) => (
+              <Row key={moment.key} to={`today?moment=${moment.key}`} name={moment.name} />
+            ))}
+          </ul>
+          <h3>Events in A · Summary first · desktop</h3>
+          <BoardPages pages={EVENTS_PAGES} />
+          <h3>All dates in A, loading and failed (sc-98187) · desktop and 320 px</h3>
+          <BoardPages pages={ALL_DATES_PAGES} />
+          <h3>An event in a phone browser hands over to the app · 390 and 320 px</h3>
+          <BoardPages pages={HANDOFF_PAGES} />
+          <h3>Today, Events and Calendar fit a phone’s window (sc-57468) · 390 and 320 px</h3>
+          <BoardPages pages={PHONE_FIT_PAGES} />
+          <h3>Today fits a narrow desk window (sc-57575) · 641 to 1439 px</h3>
+          <BoardPages pages={DESK_FIT_PAGES} />
+          <h3>The organisation switcher in B · Places · desktop</h3>
+          <BoardPages pages={SWITCHER_PAGES} />
+          <h3>The Calendar in B · A · Weeks as lanes · desktop</h3>
+          <BoardPages pages={CALENDAR_PAGES} />
+          <h3>Create an organisation in B · A short walk · desktop</h3>
+          <BoardPages pages={CREATE_PAGES} />
+          <h3>Guest’s page in A · The cover card · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_PAGES} />
+          <h3>The kitchen step on the guest’s page · sc-3778 · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_KITCHEN_PAGES} />
+          <h3>The host’s arrival note on the guest’s page · sc-24385 · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_NOTE_PAGES} />
+          <h3>A change’s note in the guest’s Messages · sc-4330 · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_CHANGE_PAGES} />
+          <h3>Who’s coming with you, on the guest’s page · sc-3779 · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_PARTY_PAGES} />
+          <h3>
+            An answer link from the invitation, on the guest’s page · sc-1291 · phone, tablet and
+            desk
+          </h3>
+          <BoardPages pages={GUEST_LINK_PAGES} />
+          <h3>
+            Not sure yet, when to ask again, on the guest’s page · sc-1363 · phone, tablet and desk
+          </h3>
+          <BoardPages pages={GUEST_ASK_PAGES} />
+          <h3>The guest’s page on the event’s day · sc-24381 · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_DAY_PAGES} />
+          <h3>
+            Your table on the guest’s page (sc-4022) · phone, tablet portrait, tablet landscape and
+            desk
+          </h3>
+          <BoardPages pages={GUEST_TABLE_PAGES} />
+          <h3>
+            Keep the check-in code in Apple or Google Wallet (sc-9956) · phone, tablet portrait,
+            tablet landscape and desk
+          </h3>
+          <BoardPages pages={WALLET_PAGES} />
+          <h3>A guest’s link in a chat: its card (sc-89272) · WhatsApp at a phone’s width</h3>
+          <BoardPages pages={LINK_CARD_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="30" title="30 · Guests · the planner’s side">
+          <h3>Guests in A · Summary first · desktop</h3>
+          <BoardPages pages={GUESTS_PAGES} />
+          <h3>Mark many as invited, from the selection bar · sc-46880 · desktop</h3>
+          <BoardPages pages={MARK_PAGES} />
+          <h3>
+            Select many guests, Add to group and Remove from the list · sc-3776 · desktop and 320
+          </h3>
+          <BoardPages pages={MANY_PAGES} />
+          <h3>
+            The list reads the plan: Table, Unseated, Seat and Assign table · sc-4025 · desktop and
+            320
+          </h3>
+          <BoardPages pages={GUEST_SEATING_PAGES} />
+          <h3>Final numbers due and the kitchen’s copies, in Guests A · desktop</h3>
+          <BoardPages pages={KITCHEN_PAGES} />
+          <h3>Changes since the kitchen’s last copy, in Guests A · desktop</h3>
+          <BoardPages pages={CHANGES_PAGES} />
+          <h3>
+            The sheet’s own states, in Guests A · sc-3911 and sc-34244 · desktop, and a web window
+            down to 320 px
+          </h3>
+          <BoardPages pages={SHEET_A_PAGES} />
+          <h3>
+            Import guests from a spreadsheet: File, Columns, Fix rows, Create · sc-3781 · desktop,
+            and a web window down to 320 px
+          </h3>
+          <BoardPages pages={IMPORT_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="32" title="32 · Menu">
+          <h3>
+            Courses in order, and the dishes on each · sc-3902 · desktop, and a web window down to
+            320 px (tweaks: &amp;format=fr or pt for the allergen names, &amp;budget=no)
+          </h3>
+          <BoardPages pages={COURSES_PAGES} />
+          <h3>
+            See picks, Choose for them and Choose who gets it · sc-3909 · desktop, and a web window
+            down to 320 px
+          </h3>
+          <BoardPages pages={PICKS_PAGES} />
+          <h3>The guest’s questions inside a dish · sc-3904 · phone, tablet and desk</h3>
+          <BoardPages pages={MEAL_PAGES} />
+          <h3>
+            A meal for each person coming · sc-3907 · phone, tablet and desk, from 320 px (tweak:
+            &amp;preview=1 for Preview as guest)
+          </h3>
+          <BoardPages pages={PARTY_PAGES} />
+          <h3>How a course is served, and a dish’s parts · sc-34230 · desktop</h3>
+          <BoardPages pages={MENU_PAGES} />
+        </DemoPage>
+        <DemoPage id="32-library" title="32 · Menu · the Menu library">
+          <h3>The organisation’s dishes and what each contains · sc-3901 · desktop</h3>
+          <BoardPages pages={LIBRARY_PAGES} />
+        </DemoPage>
+        <DemoPage id="32-sheet" title="32 · Menu · the kitchen sheet">
+          <h3>
+            Allergies first, then what to cook · sc-3911 · desktop, a web window down to 320 px, and
+            printed on A4 and Letter (entry: Kitchen sheet on the Menu with its picks)
+          </h3>
+          <BoardPages pages={SHEET_PAGES} />
+        </DemoPage>
+        <DemoPage id="32-kitchen" title="32 · Menu · the kitchen sheet by station">
+          <h3>
+            Each course’s items under the station that serves them · sc-34244 · desktop, a web
+            window down to 320 px, and printed on A4 and Letter
+          </h3>
+          <BoardPages pages={STATION_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="33" title="33 · Run of show">
+          <h3>Building the schedule, a table per place (sc-3893) · desktop and 40rem</h3>
+          <BoardPages pages={SCHEDULE_PAGES} />
+          <h3>The run view: expected times, how far behind, fixed times (sc-1404) · desktop</h3>
+          <BoardPages pages={RUN_PAGES} />
+          <h3>The night: Done, Skip and Start now, even with no signal (sc-3895) · desktop</h3>
+          <BoardPages pages={NIGHT_PAGES} />
+          <h3>
+            Offline, another area keeps the event and the night its count (sc-65646) · desktop
+          </h3>
+          <BoardPages pages={NIGHT_KEPT_PAGES} />
+          <h3>The day on the guest’s page (sc-3899) · phone, tablet and desk</h3>
+          <BoardPages pages={GUEST_PROGRAMME_PAGES} />
+          <h3>A screen in the room: what is on and what is coming (sc-3897) · 16:9 and 4:3</h3>
+          <BoardPages pages={SCREEN_PAGES} />
+          <h3>
+            The person on the microphone sees only their own cues, with the screen kept on (sc-3896)
+            · phone first, tablet and desk
+          </h3>
+          <BoardPages pages={CUE_PAGES} />
+          <h3>
+            The person speaking gets a text when they’re nearly on (sc-14611) · phone first, tablet
+            and desk
+          </h3>
+          <BoardPages pages={TEXT_ME_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="34" title="34 · Staffing">
+          <h3>The roster: who works the event, without making them members (sc-3906) · desktop</h3>
+          <BoardPages pages={ROSTER_PAGES} />
+          <h3>
+            The briefing: house rules and everyone’s shift, sent with one tap (sc-3917) · desktop
+            and narrow web
+          </h3>
+          <BoardPages pages={BRIEFING_PAGES} />
+          <h3>
+            A person on the staff is told when their shift changes, and reminded the day before
+            (sc-4333) · desktop
+          </h3>
+          <BoardPages pages={NOTICE_PAGES} />
+          <h3>Jobs and shifts, and where it’s short-handed (sc-3908) · desktop</h3>
+          <BoardPages pages={JOBS_PAGES} />
+          <h3>
+            Stations and leads, what each station serves, the walking order (sc-3910) · desktop
+          </h3>
+          <BoardPages pages={STATIONS_PAGES} />
+          <h3>Hours worked: actual times, the two marks and Correct times (sc-234) · desktop</h3>
+          <BoardPages pages={HOURS_PAGES} />
+          <h3>
+            The Staff tabs keep their words whole, wrapping to another row (sc-99786) · desktop
+          </h3>
+          <BoardPages pages={STAFF_TAB_PAGES} />
+          <h3>The clock card on a person’s own shift, in a browser (sc-234) · phone</h3>
+          <BoardPages pages={SHIFT_CLOCK_PAGES} />
+          <h3>
+            A staff member’s whole night on one page (sc-3915) · 390 first, two columns from 800
+          </h3>
+          <BoardPages pages={MY_NIGHT_PAGES} />
+          <h3>
+            Can’t make it, from the person’s own staff link, and the organiser told (sc-112434) ·
+            390 first, one column wider
+          </h3>
+          <BoardPages pages={CANT_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="35" title="35 · Service · the pass">
+          <h3>The pass’s print controls, in page 35’s language · desktop, Printing in version B</h3>
+          <BoardPages pages={PASS_PAGES} />
+          <h3>Service · the section’s queue (sc-36033) · desktop</h3>
+          <BoardPages pages={QUEUE_PAGES} />
+          <h3>Service · Team, the floor lead moves someone (sc-36034) · desktop</h3>
+          <BoardPages pages={TEAM_PAGES} />
+          <h3>Service · How it’s going (sc-34107) · desktop</h3>
+          <BoardPages pages={HOW_ITS_GOING_PAGES} />
+          <h3>Service · the whole room as a plan or a list (sc-4026) · desktop</h3>
+          <BoardPages pages={ROOM_PAGES} />
+          <h3>Service · starting service and firing each course (sc-4009) · desktop</h3>
+          <BoardPages pages={FIRE_PAGES} />
+          <h3>How service went, read from Overview once service has ended (sc-4029) · desktop</h3>
+          <BoardPages pages={HSW_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="81" title="81 · Budget and costs">
+          <h3>Vendors in A · Summary first · Settings › Vendors · desktop</h3>
+          <BoardPages pages={VENDORS_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="81-quotes" title="81 · Budget and costs · quotes and what is due">
+          <h3>Quotes in A · Summary first · desktop</h3>
+          <BoardPages pages={QUOTES_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="81-budget" title="81 · Budget and costs · Budget in A · Summary first">
+          <h3>The Budget page, the ceiling, payments and margin · desktop</h3>
+          <BoardPages pages={BUDGET_PAGES} />
+          <h3>Payments on a vendor’s page, the reminder setting and the shapes · desktop</h3>
+          <BoardPages pages={PAYMENTS_PAGES} />
+          <h3>Who is paying · desktop</h3>
+          <BoardPages pages={PAYERS_PAGES} />
+          <h3>Against plan · desktop and A4</h3>
+          <BoardPages pages={PLAN_PAGES} />
+          <h3>Templates and calibration · desktop</h3>
+          <BoardPages pages={TEMPLATES_PAGES} />
+          <h3>Staff rates · desktop</h3>
+          <BoardPages pages={STAFF_RATES_PAGES} />
+          <h3>What a decision costs, in Add guest · desktop</h3>
+          <BoardPages pages={DECIDE_PAGES} />
+          <h3>Share links, and the signed-out share · desktop, phone and tablet</h3>
+          <BoardPages pages={SHARE_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="36" title="36 · Messaging · Messages on an event">
+          <h3>Messaging in B · Conversations · desktop</h3>
+          <BoardPages pages={MESSAGES_PAGES} />
+          <h3>Messages while the event itself loads · desktop (sc-130910)</h3>
+          <BoardPages pages={[EVENT_LOAD_PAGE]} />
+          <h3>
+            Automatic messages: Reminders to answer and Before you come, opened from the Messages
+            list (sc-3974) · desktop
+          </h3>
+          <BoardPages pages={AUTO_PAGES} />
+          <h3>The unsubscribe page, signed out · phone, tablet and desk</h3>
+          <BoardPages pages={UNSUBSCRIBE_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="31" title="31 · Venue and seating · Seating on an event">
+          <h3>Seating in A · The room · desktop</h3>
+          <BoardPages pages={SEATING_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="28" title="28 · Organisations and access · Settings at a desk">
+          <h3>Settings in B · Summary first · desktop</h3>
+          <BoardPages pages={SETTINGS_PAGES} />
+          <h3>Your account in B · Summary first · desktop</h3>
+          <BoardPages pages={ACCOUNT_PAGES} />
+          <h3>Security in B · Summary first · desktop</h3>
+          <BoardPages pages={SECURITY_PAGES} />
+          <h3>Notification settings in B · Summary first · desktop</h3>
+          <BoardPages pages={NOTIFICATIONS_PAGES} />
+          <h3>Personalisation in A · Swatches · desktop</h3>
+          <BoardPages pages={PERSONALISATION_PAGES} />
+          <h3>General in B · Summary first · desktop</h3>
+          <BoardPages pages={GENERAL_PAGES} />
+          <h3>Sign-in rules in B · Where you stand · desktop</h3>
+          <BoardPages pages={SIGN_IN_RULES_PAGES} />
+          <h3>Single sign-on in B · Where you stand · desktop (sc-610)</h3>
+          <BoardPages pages={SSO_PAGES} />
+          <h3>Data and control in B · One place · desktop</h3>
+          <BoardPages pages={DATA_CONTROL_PAGES} />
+          <h3>People on an event · desktop</h3>
+          <BoardPages pages={PEOPLE_PAGES} />
+          <h3>An event’s link from another organisation · desktop (sc-80863)</h3>
+          <BoardPages pages={[LINK_PAGE]} />
+          <h3>Working an event without joining in A · The door code · desktop</h3>
+          <BoardPages pages={[...DOOR_PAGES, NO_ORG_PAGE, OUTSIDE_PAGE, OUTSIDE_MEMBER_PAGE]} />
+          <h3>The door code’s redeem pages, signed out · phone, tablet and desk</h3>
+          <BoardPages pages={REDEEM_PAGES} />
+          <h3>
+            Check-in in the browser, from a staff link or a door code (sc-28230) · 390, 320 and desk
+          </h3>
+          <BoardPages pages={CHECK_IN_PAGES} />
+          <h3>A staff link in the browser, signed out (sc-4235) · 390 first, one column wider</h3>
+          <BoardPages pages={STAFF_SIGN_IN_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="37" title="37 · Billing">
+          <h3>
+            Plan and billing in A · Summary first: Your plan, Usage this period, Credits, Payment
+            method and the page’s states (sc-3934) · desktop, and 320 px in English and French
+          </h3>
+          <BoardPages pages={A_PAGES} />
+          <h3>
+            Tax and invoices in A: the tax ID, Invoices and payments and the card’s states (sc-3940)
+            · desktop, and 320 px in English and French
+          </h3>
+          <BoardPages pages={TI_PAGES} />
+          <h3>
+            On this account in A: one billing account paying for several organisations, Add an
+            organisation, Pay separately and Keep it on this account (sc-3944) · desktop, and 320 px
+            in English and French
+          </h3>
+          <BoardPages pages={BA_PAGES} />
+          <h3>Plan and billing: the hosted checkout and Update (sc-3933) · desktop</h3>
+          <BoardPages pages={BILLING_PAGES} />
+          <h3>Compare plans: change plan after seeing what changes (sc-3935) · desktop</h3>
+          <BoardPages pages={COMPARE_PAGES} />
+          <h3>
+            Enterprise on a contract, paid by Paddle’s invoice: the overdue banner, the staff form
+            and the emails (sc-613) · desktop, the emails at 600 px
+          </h3>
+          <BoardPages pages={CONTRACT_PAGES} />
+          <h3>
+            The Credits card’s ledger and All credit entries (sc-99054) · desktop, and 320 px in
+            English and French
+          </h3>
+          <BoardPages pages={CREDITS_PAGES} />
+          <h3>The 80% and 100% usage warning: the bell item and its email (sc-3931) · desktop</h3>
+          <BoardPages pages={USAGE_WARNING_PAGES} />
+          <h3>
+            A plan’s hard limit, or the ceiling, refused (sc-3930) · desktop, and the desk reflowed
+            at 320
+          </h3>
+          <BoardPages pages={LIMIT_PAGES} />
+          <h3>
+            A failed payment makes new work wait, never a live event (sc-3937) · desktop, and the
+            desk reflowed at 320
+          </h3>
+          <BoardPages pages={READ_ONLY_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="27" title="27 · Sign in · desktop polish">
+          <h3>Sign in · desktop · second pass</h3>
+          <ul className="demo-home-rows">
+            {SIGN_IN_STATES.map((state) => (
+              <Row key={state.key} to={`sign-in?state=${state.key}`} name={state.name} />
+            ))}
+          </ul>
+
+          <h3>Single sign-on at sign-in, and its email · desktop (sc-610)</h3>
+          <BoardPages pages={SIGN_IN_SSO_PAGES} />
+
+          <h3>Create an account · desktop</h3>
+          <BoardPages pages={NEW_ACCOUNT_PAGES} />
+
+          <h3>Getting back in · desktop</h3>
+          <BoardPages pages={GET_BACK_IN_PAGES} />
+
+          <h3>Two-factor · desktop</h3>
+          <BoardPages pages={TWO_FACTOR_PAGES} />
+
+          <h3>Terms and Privacy · desktop and a phone’s width · sample text</h3>
+          <BoardPages pages={LEGAL_PAGES} />
+
+          <h3>Other ways in · desktop</h3>
+          <p className="demo-home-line">
+            The organisation is <strong>{SAMPLE.organisation}</strong>, and the invitation is from{' '}
+            <strong>
+              {SAMPLE.inviter}, {SAMPLE.role}
+            </strong>
+            .
+          </p>
+          <BoardPages pages={WAYS_IN_PAGES} />
+        </DemoPage>
+      </HomeContext>
     </main>
   );
 }
@@ -830,6 +1013,42 @@ const HOW_ITS_GOING_PAGES = [
   },
 ];
 
+const AUTO_PAGES = [
+  {
+    name: 'The host switches automatic messages on and off',
+    states: AUTO_STATES.map((state) => ({
+      to: `/demo/automatic-messages?state=${state}`,
+      name: AUTO_STATE_WHAT[state],
+    })),
+  },
+];
+
+const FIRE_PAGES = [
+  {
+    name: 'The floor lead starts service and fires each course',
+    states: FIRE_STATES.map((state) => ({
+      to: `/demo/service-fire?state=${state}`,
+      name: FIRE_STATE_WHAT[state],
+    })),
+  },
+];
+
+const HSW_PAGES = [
+  {
+    name: 'How service went: each course’s waits, what ran out, and what guests asked for',
+    states: [
+      ...HSW_STATES.map((state) => ({
+        to: `/demo/how-service-went?state=${state}`,
+        name: HSW_STATE_WHAT[state],
+      })),
+      {
+        to: '/demo/events/evt-wed-4?state=serviceEnded',
+        name: 'The How service went row on the event’s Overview, once service has ended',
+      },
+    ],
+  },
+];
+
 function BoardPages({
   pages,
 }: {
@@ -840,16 +1059,73 @@ function BoardPages({
       <h4>{page.name}</h4>
       <ul className="demo-home-rows">
         {page.states.map((state) => (
-          <li key={state.to}>
-            <Link className="demo-home-row" to={state.to}>
-              <span>{state.name}</span>
-              <span aria-hidden="true">›</span>
-            </Link>
-          </li>
+          <Row key={`${state.to} ${state.name}`} to={state.to} name={state.name} />
         ))}
       </ul>
     </div>
   ));
+}
+
+/** A page of the demo home: its heading draws its boards, which are not rendered until then (sc-124967). */
+function DemoPage({ id, title, children }: { id: PageId; title: string; children: ReactNode }) {
+  const home = useContext(HomeContext);
+  const button = useRef<HTMLButtonElement>(null);
+  const drawn = home?.drawn.has(id) ?? false;
+  const boards = `demo-page-${id}-boards`;
+  // `left` is never cleared: only a way back mounts the home again, so it is read once per return.
+  const back = home?.left === id;
+
+  useEffect(() => {
+    if (!back) return;
+    button.current?.focus({ preventScroll: true });
+    button.current?.closest('section')?.scrollIntoView?.({ block: 'start' });
+  }, [back]);
+
+  function toggle(): void {
+    if (!home) return;
+    const next = new Set(home.drawn);
+    if (drawn) next.delete(id);
+    else next.add(id);
+    home.draw(next);
+  }
+
+  return (
+    <section
+      className={drawn ? 'demo-home-page demo-home-page-drawn' : 'demo-home-page'}
+      aria-labelledby={`demo-page-${id}`}
+    >
+      <h2 id={`demo-page-${id}`}>
+        <button
+          ref={button}
+          className="demo-home-toggle"
+          type="button"
+          aria-expanded={drawn}
+          aria-controls={drawn ? boards : undefined}
+          onClick={toggle}
+        >
+          <span>{title}</span>
+          <span aria-hidden="true">›</span>
+        </button>
+      </h2>
+      {drawn && (
+        <div id={boards}>
+          <LeaveContext value={() => home?.leave(id)}>{children}</LeaveContext>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Row({ to, name }: { to: string; name: string }) {
+  const leave = useContext(LeaveContext);
+
+  return (
+    <li>
+      <Link className="demo-home-row" to={to} onClick={leave}>
+        {name}
+      </Link>
+    </li>
+  );
 }
 
 function SearchBoard() {
@@ -942,11 +1218,12 @@ function SignInForm({ state }: { state: string }) {
 
     setRevealed(false);
     after(() => {
-      if (sso === 'required' && refusedUnderRequired(typed.email)) {
+      const outcome = passwordOutcome(sso === 'required', typed.email, typed.password);
+      if (outcome === 'refused') {
         setSsoRefused(true);
         return;
       }
-      if (samplePair(typed.email, typed.password)) {
+      if (outcome === 'signedIn') {
         if (arrival.recovered === true) void navigate(twoFactorAt('setup'));
         else void navigate(twoFactor ? twoFactorAt('code') : '/demo/today');
         return;

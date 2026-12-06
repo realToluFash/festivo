@@ -4,6 +4,7 @@ import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { DataFrame, useEmailDomainsPage } from '../../../src/components/DataAndControl.tsx';
+import { EnterpriseLockStep } from '../../../src/components/EnterpriseLockStep.tsx';
 import { Lead, TagRow } from '../../../src/components/DataParts.tsx';
 import { useBackToSettings } from '../../../src/components/SettingsList.tsx';
 import {
@@ -67,12 +68,13 @@ export default function DataAndControl() {
     const { page } = load;
     const card = hubCard(t, page, organisation.name, dateLocale());
     const step = card.step;
+    const locked = page.plan === 'free';
 
     return (
       <>
         <SummaryCard
           size={kind === 'tabletPortrait' ? 'wide' : 'page'}
-          height={step == null ? 170 : 210}
+          height={step == null && !locked ? 170 : 210}
           step={
             step == null
               ? null
@@ -84,6 +86,9 @@ export default function DataAndControl() {
             <CardSays text={card.says} size={kind === 'tabletLandscape' ? 26 : 24} heading />
           )}
           <OnCard text={card.line} />
+          {locked && (
+            <EnterpriseLockStep page="data_and_control" testID="dataAndControl.enterprise" />
+          )}
         </SummaryCard>
         <View>
           <Section title={t('dataAndControl.control')}>

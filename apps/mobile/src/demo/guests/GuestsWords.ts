@@ -24,6 +24,9 @@ export const W = {
   loading: 'Loading…',
   draftLine: 'Guests can’t be invited until this event is live.',
   pausedLine: 'Guests can’t be invited while this event is paused.',
+  endPassedLine: 'This event’s end has passed, so it cannot be made live. Change its dates first.',
+  endPassedReaderLine:
+    'This event’s end has passed, so it cannot be made live. Someone who can edit this event can change its dates.',
   finishedLine: 'This event has finished, so guests can’t be invited.',
   markNotInvited: 'Mark as not invited',
   unmarked: 'Marked as not invited.',
@@ -149,13 +152,15 @@ export const W = {
   onlyChosen: 'Only the number you choose is kept.',
   useThisNumber: 'Use this number',
   clearNumber: 'Clear the number',
+  clearEmail: 'Clear the email',
+  reviewNameBlank: 'Enter a full name.',
   toFix: 'To fix',
   onList: 'Already on the list',
   places: 'Places for companions',
   fewer: 'Fewer places',
   more: 'More places',
   everyoneKept: 'Everyone stays on this list as you left it.',
-  offlineKept: 'Everyone stays on this list. Add them again once you’re connected.',
+  offlineKept: 'Everyone stays on this list. Add them again once you are connected.',
   keepReviewing: 'Keep reviewing',
   discard: 'Discard',
   discardPickedLine: 'Nobody has been added yet. They stay in your phone’s contacts.',
@@ -273,6 +278,7 @@ export const say = {
   changedDay: (date: string) => `Changed ${date}`,
   group: (word: string, count: number) => `${word} · ${count}`,
   repliedOn: (when: string) => `replied ${when}`,
+  emailLink: 'from the email link',
   askedBy: (date: string) => `asked to decide by ${date}`,
   willBeAskedAgain: (date: string) => `will be asked again ${date}`,
   askedAgain: (date: string) => `asked again ${date}`,
@@ -357,16 +363,20 @@ export const say = {
   savedAs: (e164: string) => `Saved as ${e164}`,
   numberOf: (label: string, index: number, count: number) =>
     `${label} · ${index} of ${count} numbers on this contact`,
-  unreadable: (country: string) => `This number can’t be read for ${country}.`,
+  unreadable: (country: string) => `This number cannot be read for ${country}.`,
   stillAdded: (name: string) =>
-    `${name} is already on the list. It is still added unless you remove this row.`,
+    `${name} is already on the list. This row is still added unless you remove it.`,
   roomFor: (count: number) => `Room for ${count} more on your plan`,
-  peopleOf: (count: number) =>
-    `${count} of 100 people · a companion counts as one person · Free plan`,
+  peopleOf: (count: number) => `${count} of 100 people · companions count as people · Free plan`,
   makeRoom: (listed: number, more: number) =>
     `Ireti at 40 has ${listed} on its list. Make room for ${more} more to add these:`,
-  notAddedLine: (people: number, companions: number, listed: number) =>
-    `${people} people and ${companions} companions were not added. Ireti at 40 has ${listed} people on its list.`,
+  notAddedLine: (people: number, companions: number, listed: number) => {
+    const who = people === 1 ? '1 person' : `${people} people`;
+    const on = `Ireti at 40 has ${listed === 1 ? '1 person' : `${listed} people`} on its list.`;
+    if (companions === 0) return `${who} ${people === 1 ? 'was' : 'were'} not added. ${on}`;
+    const along = companions === 1 ? '1 companion' : `${companions} companions`;
+    return `${who} and ${along} were not added. ${on}`;
+  },
   discardPicked: (count: number) => `Discard ${count} picked people?`,
   firstOf: (picked: number) => `${picked} were picked; the first 250 are here.`,
   matches: (count: number) => `${count} match`,

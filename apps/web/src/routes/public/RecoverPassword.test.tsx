@@ -644,6 +644,32 @@ describe('setting a new password from the link', () => {
     );
   });
 
+  it('under required single sign-on, sets it and ends at the way to the provider (sc-610)', async () => {
+    checked({
+      'POST /api/auth/password/reset': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'ade@ire.events',
+          },
+          403,
+        ),
+    });
+    at('/reset-password?token=t1');
+    await screen.findByLabelText('New password');
+
+    fireEvent.change(screen.getByLabelText('New password'), {
+      target: { value: 'a brand new passphrase' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Set password and sign in' }));
+
+    expect(await screen.findByRole('button', { name: 'Continue to Okta' })).toBeDefined();
+  });
+
   it('under a Google-or-Apple-only rule, sets it and ends at the provider buttons, as a sign-in would (sc-69)', async () => {
     checked({
       'POST /api/auth/password/reset': () =>
@@ -725,6 +751,7 @@ describe('setting a new password from the link', () => {
       '/api/auth/password/reset/code',
       '/api/auth/password/reset',
       '/api/orgs',
+      '/api/auth/timezones',
     ]);
     expect(sent[1]?.body).toEqual({ token: 't1', code: '123456' });
   });

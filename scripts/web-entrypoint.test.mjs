@@ -108,6 +108,27 @@ describe('the web entrypoint', () => {
     expect(policy).toMatch(/font-src 'self';/);
   });
 
+  it("lets Paddle's script and checkout frame in only where a client token is configured (sc-3934)", () => {
+    const none = readFileSync(join(run({}), 'headers.conf'), 'utf8');
+    const sandbox = readFileSync(
+      join(run({ SOIRELY_PADDLE_CLIENT_TOKEN: 'test_abc' }), 'headers.conf'),
+      'utf8',
+    );
+    const live = readFileSync(
+      join(run({ SOIRELY_PADDLE_CLIENT_TOKEN: 'live_abc' }), 'headers.conf'),
+      'utf8',
+    );
+
+    expect(none).not.toContain('paddle');
+    expect(none).toMatch(/script-src 'self'; style-src 'self';.*frame-src 'self';/);
+    expect(sandbox).toMatch(/script-src 'self' https:\/\/cdn\.paddle\.com;/);
+    expect(sandbox).toMatch(/frame-src 'self' https:\/\/sandbox-buy\.paddle\.com;/);
+    expect(live).toMatch(/frame-src 'self' https:\/\/buy\.paddle\.com;/);
+    expect(json(run({ SOIRELY_PADDLE_CLIENT_TOKEN: 'test_abc' }), 'config.json')).toMatchObject({
+      paddleClientToken: 'test_abc',
+    });
+  });
+
   it('refuses to start on a control character, naming the variable', () => {
     expect(() => run({ SOIRELY_SCHEME: 'a\tb' })).toThrow(
       /SOIRELY_SCHEME contains a control character/,

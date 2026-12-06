@@ -31,6 +31,8 @@ The epics' boards are read here, not in the old Claude Design project through `D
 **A refused read stops you.** Without the `Artifact` tool, or when the read is refused or
 finds no board at the path the story gives, say so on the story tagged `[ops]`, with the
 refusal, and build nothing from memory, from `DesignSync` or from an older design.
+A run on Codex has no `Artifact` tool by design, and nothing is broken: there, follow the
+run's brief, which names who to tell, and do not tag `[ops]`.
 
 Read in this order, every time, before writing any markup:
 
@@ -200,6 +202,11 @@ about before you write a screen rather than after: a hook called inside a condit
 effect that calls `setState` synchronously in its own body, are both correct TypeScript and
 both wrong. It found one of each in a skeleton of twenty-one components.
 
+A media query that script reads lives once, in `apps/web/src/phoneWidth.ts` beside
+`PHONE_WIDTH`, `WIDE_WIDTH` and `DESK_WIDTH`, documented with the width the stylesheet
+changes at. A local `const DOCKED = '(width >= 80rem)'` in a screen is a second name for a
+width that will move in one place and not the other.
+
 ## 4. A number you render is a claim you own
 
 The costliest class of bug in the previous build, and it comes in through the design.
@@ -337,6 +344,18 @@ is held to what both can do:
 
 - Can the keyboard cover it, or the button under it? Anything low, in a sheet, or in a
   modal — assume yes, and lift or scroll it.
+- **The step's dock rule is given the focused field's whole block, label and line
+  included, measured by the lift that keeps it and never by the step from the bare
+  input.** A bar docks on the keys only while that block fits above it (`barFits`,
+  sc-7099), and `StepScreen` learns it only through `ScreenScroll.focusedGroup`: the kit's
+  `useAboveKeyboard` reports it from the group it lifts, and a lift of its own
+  (`FieldsAboveSend`) reports the focused field's block. A lift keeps more than that
+  block only inside the room the dock leaves, and never reports what it keeps: the kept
+  tier is chosen in the frame the lift measured, which an undocked bar stretches to the
+  keys, so reporting it holds the bar undocked where the field alone would fit above a
+  docked one. Without the report the step measures the bare input itself, keeps the bar
+  docked, and the block the lift keeps lands under the top bar. Two measurements of one
+  field is how sc-97734 failed QA.
 - `keyboardShouldPersistTaps="handled"`, or the first tap after typing only dismisses the
   keyboard.
 - `cursorColor` and `selectionColor` set to the input's own text colour. The platform
@@ -356,6 +375,16 @@ Accessible as drawn: real `button`, `a`, `input` + `label`; `aria-label` on icon
 controls; focus always visible; **and anything designed around dragging needs a
 click-click path** — pick, then place — because dragging is not an accessible interaction
 on its own.
+
+**On the web, when a change removes the element holding focus, the element that replaces it
+takes focus in the same commit.** A lost focus falls to the page body, and a screen reader
+reads the page from the top. Hand it over with `useHandOver()` from `layers.ts`, whose
+layout effect focuses the target in the commit that draws it, then tries again for a few
+frames. From inside a layout effect, pass `{ committed: true }`: the hook's own layout effect
+has already run in that commit, and without it focus waits a task on the body. Never write a second copy of it. `focusWhenFree` waits a task and leaves the body
+focused until then: it is fine for focus moved by choice, never for one whose holder has
+gone. Its target returns null when focus is no longer on the body, as Seating's
+`focusLost()` checks, so focus the person has already put somewhere else stays there (sc-109521, raised on #4571 and #4678).
 
 A mark, or a name's initials in a tile beside the name, next to words that say the same
 thing is hidden from screen readers. On the web that is `aria-hidden="true"`. On the app it

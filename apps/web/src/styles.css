@@ -352,6 +352,11 @@ span {
   background: var(--colorCard);
 }
 
+/* In the shell a page that borrows Settings' .desk-page never scrolls itself: the card scrolls it from 641 px and the window under that. A page that scrolled itself would clip a part opened past its rows into sideways scroll, and hold its sticky bars and panels where they sit (sc-98499). */
+.shell-content .desk-page {
+  overflow: visible;
+}
+
 /* From 641 px the sidebar is beside the page (sc-60699). */
 @media (width > 40rem) {
   /* At a desk no page has the band (sc-39471, sc-39509): the page is one card 10 from the window's edges, and it scrolls inside the card. */
@@ -1372,8 +1377,18 @@ span {
   }
 }
 
-/* The reading column stops at 680, so a wider window leaves the room at the right. A column cap leaves out .dialog and .dialog-scrim, which are fixed to the window. */
-.settings-desk .settings-desk-page > * > :not(.account-header, .toast, .dialog, .dialog-scrim) {
+/* At a phone the page's gutter is the frame's own, so a desk page inside Settings adds none (sc-91831). */
+@media (width <= 40rem) {
+  .settings-desk-page .desk > .desk-page {
+    padding-inline: 0;
+  }
+}
+
+/* The reading column stops at 680, so a wider window leaves the room at the right. A column cap leaves out .dialog, .dialog-scrim and a page's layers, which are fixed to the window. */
+.settings-desk
+  .settings-desk-page
+  > :not(.desk-layers)
+  > :not(.account-header, .toast, .dialog, .dialog-scrim) {
   max-width: 42.5rem;
 }
 
@@ -2391,6 +2406,11 @@ span {
   scroll-margin-block: var(--spaceLg);
 }
 
+/* A heading opening a page scrolls to rests where a notice does, its ring clear of the edge (sc-126196). */
+[data-arrival-landing] {
+  scroll-margin-block: var(--spaceLg);
+}
+
 /* A click on Close rings where focus lands as a key does. A click on the words themselves does not.
    Important, because a page heading's own :focus { outline: none } would otherwise hide it (sc-74701);
    a scope whose ring is another colour sets --noticeRing. */
@@ -3390,6 +3410,10 @@ span {
 .actions-pair.is-row {
   flex-direction: row;
   align-items: center;
+}
+
+.actions-pair.is-stacked {
+  flex-direction: column;
 }
 
 /* ── An invitation to join ────────────────────────────────────────────────── */
@@ -4878,25 +4902,6 @@ button.members-row {
 
 .timeline-failed-mark {
   color: var(--colorBroken);
-}
-
-.timeline-key {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--spaceSm) var(--spaceXl);
-  margin: var(--spaceLg) 0 0;
-}
-
-.timeline-key div {
-  display: flex;
-  align-items: center;
-  gap: var(--spaceSm);
-}
-
-.timeline-key dd {
-  margin: 0;
-  color: var(--colorInkSecondary);
-  font: var(--typeSmall);
 }
 
 /* On a phone the pills leave the date line for their own, as in the app, so a far-off date in another zone and the longer fr and pt words wrap within the rows' floor rather than past it. */

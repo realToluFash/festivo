@@ -21,7 +21,7 @@ import {
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { dateLocale } from '../../i18n/index.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { type AreaBadge, EventFrame } from '../events/EventFrame.tsx';
+import { type AreaBadge, type Behind, EventFrame } from '../events/EventFrame.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
 import type { Shown } from '../events/EventsModel.ts';
 import type { AreaKey } from '../events/EventsSample.ts';
@@ -50,6 +50,7 @@ import {
   notCopiedLine,
   countsAt,
   guestsOpening,
+  foldedGuests,
   groupRows,
   isIn,
   markedInvited,
@@ -145,7 +146,7 @@ export function GuestsScreen({
   /** sc-4331: the last look the bell's item counts from, taken before it marked the item read. */
   sinceFrom?: string | null;
   /** Upright, ‹ above the list names the screen the event was opened over, as at its other areas: Event over another event's page from the bell (sc-84453). */
-  behind?: { label: string; onPress: () => void } | undefined;
+  behind?: Behind | undefined;
   onWrite: () => void;
   onConversation: (guest: string) => void;
   onMakeLive: () => void;
@@ -191,13 +192,11 @@ export function GuestsScreen({
   const [toast, setToast] = useState<{ words: string; mark?: boolean } | null>(
     pasted.recorded
       ? { words: W.recorded }
-      : start.toast === 'saved'
-        ? { words: W.saved }
-        : start.toast === 'copied'
-          ? { words: W.linkCopied, mark: true }
-          : start.toast === 'manyAdded'
-            ? { words: say.manyAdded(start.added) }
-            : null,
+      : start.toast === 'copied'
+        ? { words: W.linkCopied, mark: true }
+        : start.toast === 'manyAdded'
+          ? { words: say.manyAdded(start.added) }
+          : null,
   );
   const [replies, setReplies] = useState(start.replies);
   const [replaced, setReplaced] = useState(start.replaced);
@@ -205,7 +204,9 @@ export function GuestsScreen({
   const [flagged, setFlagged] = useState(start.flagged);
   const [copyFailed, setCopyFailed] = useState(start.copyFailed);
   const [unmarked, setUnmarked] = useState(start.unmarked);
-  const [status, setStatus] = useState<string | null>(start.recorded ? W.recorded : null);
+  const [status, setStatus] = useState<string | null>(
+    start.recorded ? W.recorded : start.saved ? W.saved : null,
+  );
   const exported = useMemo(() => exportStart(state), [state]);
   const [exporting, setExporting] = useState(exported.open);
   const [exportRound, setExportRound] = useState(0);
@@ -343,14 +344,17 @@ export function GuestsScreen({
   const groups: Partial<Record<GroupKey, Person[]>> = {};
   if (!looking)
     for (const group of GROUPS)
-      groups[group] = groupRows(
-        guests,
-        group,
-        locale,
-        replyBy,
-        event.id !== WEDDING || expanded.includes(group),
-        owner,
-      );
+      groups[group] =
+        event.id === WEDDING
+          ? groupRows(guests, group, locale, replyBy, expanded.includes(group), owner)
+          : groupRows(
+              foldedGuests(guests, group, expanded.includes(group)),
+              group,
+              locale,
+              replyBy,
+              true,
+              owner,
+            );
   const showAll = (group: GroupKey) => {
     const before = new Set((groups[group] ?? []).map((p) => p.key));
     const next = groupRows(guests, group, locale, replyBy, true, owner).find(
@@ -642,7 +646,7 @@ export function GuestsScreen({
             onSaved={(next) => {
               replace(next);
               close();
-              setToast({ words: W.saved });
+              setStatus(W.saved);
             }}
           />
           <RecordReply
@@ -672,7 +676,7 @@ export function GuestsScreen({
               replace(next);
               from.current = 'whatsAppRow';
               close();
-              setToast({ words: W.saved });
+              setStatus(W.saved);
             }}
           />
           <MarkInvited

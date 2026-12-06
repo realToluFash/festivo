@@ -1,8 +1,8 @@
 import type { OrganisationEvent } from '@soirely/api-client';
-import { copyEndsLine } from '@soirely/domain';
+import { type LimitRefusal, type ReadOnlyRefusal, copyEndsLine, roleHolds } from '@soirely/domain';
 import { router } from 'expo-router';
 import { type RefObject, useEffect, useRef, useState } from 'react';
-import { StyleSheet, View, type ViewInstance } from 'react-native';
+import { Platform, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
@@ -12,40 +12,33 @@ import {
   OPENING_AFTER,
   type Starts,
   answeredRun,
+  copyLists,
+  createdLine,
   duplicateEvent,
   duplicateRunOf,
+  guestsToCopy,
   pickedRun,
   startsAfter,
 } from '../kit/eventDuplicate.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useSignedIn } from '../signedIn.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { EventNotice } from './EventNotice.tsx';
+import { LimitRefusalLayer } from './LimitRefusal.tsx';
+import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { useShellLayout } from './settingsShell.ts';
+import { CheckMark } from './SecurityTwoFactor.tsx';
 import { FocusedScreen, SectionHead } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Original = Pick<OrganisationEvent, 'name' | 'startsAt' | 'endsAt' | 'timeZone'>;
 
-const COPIED = [
-  'copiedName',
-  'copiedType',
-  'copiedVenue',
-  'copiedCover',
-  'copiedTimeZone',
-  'copiedCurrency',
-  'copiedLength',
-] as const;
-
-const NOT_COPIED = [
-  'notCopiedHosts',
-  'notCopiedGuests',
-  'notCopiedReplies',
-  'notCopiedHappened',
-] as const;
+/** The box is a whole row, 44 pt on iOS and 48 dp on Android. */
+const BOX_HEIGHT = Platform.OS === 'android' ? tokens.sizeHitPhonePrimary : tokens.sizeHit;
 
 /** The copy's start, a year on from the original's, as the screen opens. */
 export function firstStarts(event: Pick<OrganisationEvent, 'startsAt'>): Starts {
@@ -68,6 +61,31 @@ export function DuplicateEvent({
   const [run, setRun] = useState(() => duplicateRunOf(firstStarts(event)));
   const [refusals, setRefusals] = useState(0);
   const [landing, setLanding] = useState<`/events/${string}` | null>(null);
+  const { organisation } = useSignedIn();
+  const [listed, setListed] = useState(0);
+  const [ticked, setTicked] = useState(false);
+  const [copied, setCopied] = useState<number | null>(null);
+  const [refusal, setRefusal] = useState<LimitRefusal | null>(null);
+  const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
+  const allowed = roleHolds(event, 'guests.manage') && roleHolds(event, 'events.create');
+  const guests = guestsToCopy(listed, event);
+  const copying = ticked && guests != null;
+
+  useEffect(() => {
+    if (!allowed) return undefined;
+    let current = true;
+
+    api.guests(event.id).then(
+      (list) => {
+        if (current) setListed(list.counts.guests);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [allowed, event.id]);
 
   const closing = useRef(onClose);
 
@@ -88,11 +106,25 @@ export function DuplicateEvent({
   async function create(): Promise<void> {
     const { date, time } = run.starts;
     if (date !== '' && time !== '') setRun({ ...run, status: 'creating', error: null });
-    const answer = await duplicateEvent(api, event.id, date, time, t);
+    const answer = await duplicateEvent(
+      api,
+      event.id,
+      date,
+      time,
+      t,
+      copying,
+      dateLocale(),
+      organisation?.name ?? '',
+    );
 
     setRun((now) => answeredRun(now, answer));
     if (answer.kind === 'refused') setRefusals((count) => count + 1);
-    if (answer.kind === 'created') setLanding(answer.href);
+    if (answer.kind === 'limited') setRefusal(answer.refusal);
+    if (answer.kind === 'readOnly') setReadOnly(answer.refusal);
+    if (answer.kind === 'created') {
+      setCopied(answer.copied);
+      setLanding(answer.href);
+    }
   }
 
   return (
@@ -102,8 +134,20 @@ export function DuplicateEvent({
       locale={dateLocale()}
       run={run}
       refusals={refusals}
+      guests={guests}
+      ticked={ticked}
+      copied={copied}
+      refusal={refusal}
+      readOnly={readOnly}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      eventId={event.id}
       opener={opener}
       onClose={onClose}
+      onTick={() => setTicked((was) => !was)}
+      onBack={() => {
+        setRefusal(null);
+        setReadOnly(null);
+      }}
       onPick={(starts) => setRun((now) => pickedRun(now, starts))}
       onCreate={() => void create()}
       testID="eventDuplicate"
@@ -118,9 +162,18 @@ export function DuplicateScreen({
   locale,
   run,
   refusals,
+  guests = null,
+  ticked = false,
+  copied = null,
+  refusal = null,
+  readOnly = null,
+  billing = false,
+  eventId,
   opener,
   onClose,
   onPick,
+  onTick = () => {},
+  onBack = () => {},
   onCreate,
   testID,
 }: {
@@ -130,9 +183,23 @@ export function DuplicateScreen({
   run: DuplicateRun;
   /** Counts each refused start, so each one moves focus to the half it names. */
   refusals: number;
+  /** The guests a ticked copy would bring; null hides the box. */
+  guests?: number | null;
+  ticked?: boolean;
+  /** The count the API says it copied. */
+  copied?: number | null;
+  refusal?: LimitRefusal | null;
+  /** New work refused while the organisation is read-only (sc-3937). */
+  readOnly?: ReadOnlyRefusal | null;
+  /** Holds billing.manage, so a plan limit says the plan cannot be changed here. */
+  billing?: boolean;
+  /** The event being duplicated, which Ask an owner's email names. */
+  eventId?: string;
   opener: Opener;
   onClose: () => void;
   onPick: (starts: Starts) => void;
+  onTick?: () => void;
+  onBack?: () => void;
   onCreate: () => void;
   testID: string;
 }) {
@@ -144,6 +211,7 @@ export function DuplicateScreen({
   const busy = status === 'creating' || status === 'created';
   const gap = useShellLayout() === 'phone' ? tokens.spaceXl : tokens.spaceLg;
   const startsLabel = t('eventDuplicate.starts');
+  const lists = copyLists(guests != null && ticked, guests ?? 0, t);
   const choose = (mode: 'date' | 'time') =>
     pick(
       {
@@ -183,18 +251,45 @@ export function DuplicateScreen({
       onCancel={onClose}
       cancelTestID={`${testID}.cancel`}
       opener={opener}
-      toast={
-        status === 'created' ? { words: t('eventDuplicate.created'), onClose: () => {} } : null
-      }
+      toast={status === 'created' ? { words: createdLine(copied, t), onClose: () => {} } : null}
       over={
-        picking == null
-          ? null
-          : {
+        readOnly != null
+          ? {
               layer: (
-                <PickerLayer picking={picking} locale={locale} onClose={() => setPicking(null)} />
+                <ReadOnlyRefusalLayer
+                  refusal={readOnly}
+                  billing={billing}
+                  onBack={onBack}
+                  testID={`${testID}.readOnly`}
+                />
               ),
-              onClose: () => setPicking(null),
+              onClose: onBack,
             }
+          : refusal != null
+            ? {
+                layer: (
+                  <LimitRefusalLayer
+                    refusal={refusal}
+                    billing={billing}
+                    eventId={eventId}
+                    onBack={onBack}
+                    testID={`${testID}.limit`}
+                  />
+                ),
+                onClose: onBack,
+              }
+            : picking == null
+              ? null
+              : {
+                  layer: (
+                    <PickerLayer
+                      picking={picking}
+                      locale={locale}
+                      onClose={() => setPicking(null)}
+                    />
+                  ),
+                  onClose: () => setPicking(null),
+                }
       }
       testID={testID}
     >
@@ -207,14 +302,8 @@ export function DuplicateScreen({
       <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
         {t('eventDuplicate.body')}
       </Text>
-      <Listed
-        title={t('eventDuplicate.copied')}
-        items={COPIED.map((key) => t(`eventDuplicate.${key}`))}
-      />
-      <Listed
-        title={t('eventDuplicate.notCopied')}
-        items={NOT_COPIED.map((key) => t(`eventDuplicate.${key}`))}
-      />
+      <Listed title={t('eventDuplicate.copied')} items={lists.copied} />
+      <Listed title={t('eventDuplicate.notCopied')} items={lists.notCopied} />
       <View style={styles.starts}>
         <Text size={14} weight="semibold" style={styles.label}>
           {startsLabel}
@@ -247,6 +336,28 @@ export function DuplicateScreen({
       <Text size={14} weight="medium" style={[styles.secondary, styles.said]}>
         {copyEndsLine(starts.date, starts.time, event, locale, t)}
       </Text>
+      {guests != null && (
+        <Pressable
+          style={[styles.box, { minHeight: BOX_HEIGHT }]}
+          disabled={busy}
+          onPress={onTick}
+          accessibilityRole="checkbox"
+          accessibilityState={{ checked: ticked, disabled: busy }}
+          accessibilityLabel={t('eventDuplicate.copyGuests', { count: guests })}
+          accessibilityHint={t('eventDuplicate.copyGuestsHint')}
+          testID={`${testID}.guests`}
+        >
+          <CheckMark on={ticked} />
+          <View style={styles.grow}>
+            <Text size={15.5} weight="semibold" accessible={false} style={styles.lines}>
+              {t('eventDuplicate.copyGuests', { count: guests })}
+            </Text>
+            <Text size={14} accessible={false} style={[styles.secondary, styles.said]}>
+              {t('eventDuplicate.copyGuestsHint')}
+            </Text>
+          </View>
+        </Pressable>
+      )}
     </FocusedScreen>
   );
 }
@@ -273,4 +384,6 @@ const styles = StyleSheet.create({
   said: { lineHeight: 14 * 1.45 },
   starts: { gap: 7 },
   pair: { flexDirection: 'row', gap: tokens.spaceSm },
+  box: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg, paddingVertical: 10 },
+  grow: { flex: 1, minWidth: 0 },
 });

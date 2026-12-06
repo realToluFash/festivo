@@ -83,12 +83,13 @@ describe('Make live’s states (sc-3971)', () => {
       'makeLiveOfferNobody',
       'makeLiveOfferRefused',
       'makeLiveOfferForbidden',
+      'makeLiveOfferNotAvailable',
       'makeLiveEndPassed',
       'makeLivePlanLimit',
       'makeLiveNoOffer',
       'madeLive',
     ]);
-    expect(MAKE_LIVE_STATES).toHaveLength(27);
+    expect(MAKE_LIVE_STATES).toHaveLength(28);
     for (const state of MAKE_LIVE_STATES) expect(EVENT_STATES).toContain(state);
   });
 
@@ -108,6 +109,7 @@ describe('Make live’s states (sc-3971)', () => {
     expect(eventIn('makeLiveOffer').status).toBe('live');
     expect(eventIn('makeLiveOfferEmail').status).toBe('live');
     expect(eventIn('makeLiveOfferRefused').status).toBe('live');
+    expect(eventIn('makeLiveOfferNotAvailable').status).toBe('live');
     expect(eventIn('makeLiveNoOffer', 'evt-cena-4').hosts).toEqual(['Fundación Lucía']);
     expect(eventIn('madeLive', 'evt-cena-4').status).toBe('live');
     expect(eventIn('makeLiveEndPassed', 'evt-shower-2').hosts).toEqual(['Kemi Adebayo']);
@@ -308,6 +310,13 @@ describe('the alerts', () => {
       later: null,
       confirm: null,
     });
+    expect(alertIn('makeLiveOfferNotAvailable')).toMatchObject({
+      title: 'The invitations cannot be sent yet.',
+      reason: 'Nothing was sent. This event is not available.',
+      later: null,
+      keep: { label: 'Close' },
+      confirm: null,
+    });
   });
 
   it('tells the end has passed, and that somebody else made it live', () => {
@@ -405,6 +414,7 @@ describe('each branch', () => {
       expect(s.live).toBe(true);
     }
     expect(run('makeLiveOfferForbidden', [{ type: 'keep' }]).live).toBe(true);
+    expect(run('makeLiveOfferNotAvailable', [{ type: 'keep' }]).live).toBe(true);
     expect(run('makeLiveChanged', [{ type: 'keep' }]).live).toBe(true);
   });
 

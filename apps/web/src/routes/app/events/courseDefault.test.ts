@@ -34,6 +34,8 @@ const MAIN: MenuCourse = {
   id: 'c_main',
   name: 'Main',
   servedAt: null,
+  firedAt: null,
+  scheduleItem: null,
   answer: 'choose',
   skippable: false,
   ownItems: [],

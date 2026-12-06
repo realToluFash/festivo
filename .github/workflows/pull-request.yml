@@ -41,6 +41,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       api: ${{ steps.filter.outputs.api }}
+      render: ${{ steps.filter.outputs.render }}
       web: ${{ steps.filter.outputs.web }}
       mobile: ${{ steps.filter.outputs.mobile }}
       packages: ${{ steps.filter.outputs.packages }}
@@ -183,7 +184,7 @@ jobs:
         # tests sign a URL and then fetch it, which is the point of them — a
         # signature the provider rejects is the failure worth catching, and a
         # mocked store cannot catch it.
-        run: docker compose up -d --wait postgres redis storage
+        run: docker compose up -d --wait postgres redis storage render
 
       - name: Create the buckets
         # A one-shot that exits. Without it the store is up and empty, and
@@ -392,7 +393,7 @@ jobs:
           npx expo customize tsconfig.json
           test -f .expo/types/router.d.ts || { echo "::error::typed routes were not generated"; exit 1; }
       - run: npm run typecheck --workspace @soirely/mobile
-      - run: npm run test --workspace @soirely/mobile
+      - run: npm run test --workspace @soirely/mobile -- --reporter=verbose
       # The web target, because it is the one a runner can build without a
       # simulator — and it bundles the same module graph, so a missing import
       # or a broken package fails here. It does NOT prove the app runs on a
@@ -416,6 +417,58 @@ jobs:
       - run: npm ci
       - run: npm run typecheck --workspace @soirely/domain --workspace @soirely/api-client --workspace @soirely/i18n-lint --workspace @soirely/agent-gateway
       - run: npm run test --workspace @soirely/domain --workspace @soirely/api-client --workspace @soirely/agent-gateway
+
+  # ── The PDF service ─────────────────────────────────────────────────────────
+  #
+  # Renders fixture documents through the real image and holds every PDF to PDF/UA-1.
+  # Inside `required`, so a non-conforming PDF cannot merge green.
+  render:
+    name: Render
+    needs: changes
+    if: needs.changes.outputs.render == 'true' || needs.changes.outputs.everything == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t soirely-render services/render
+      - name: Unit tests
+        run: docker run --rm -w /app -v "${PWD}/services/render/tests:/app/tests:ro" soirely-render python -m unittest discover -s tests -p 'test_*.py'
+      - name: Start it, one CPU and the memory it ships with
+        run: docker run -d --name render --cpus 1 --memory 512m -p 127.0.0.1:8000:8000 soirely-render
+      - name: Wait for health
+        run: |
+          for _ in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/health && exit 0
+            sleep 2
+          done
+          docker logs render
+          exit 1
+      - name: Render the fixtures
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq poppler-utils
+          python3 services/render/tests/check.py http://127.0.0.1:8000 "${RUNNER_TEMP}/pdfs"
+      - name: Nothing private
+        run: services/render/tests/nothing_private.sh "${RUNNER_TEMP}/pdfs"
+      - name: Nothing private can fail
+        run: services/render/tests/nothing_private_catches.sh http://127.0.0.1:8000 "${RUNNER_TEMP}/leak"
+      - name: Two renders at once inside the memory limit
+        run: python3 services/render/tests/two_at_once.py http://127.0.0.1:8000
+      - name: PDF/UA-1 with veraPDF
+        run: |
+          docker run --rm -v "${RUNNER_TEMP}/pdfs:/pdfs:ro" ghcr.io/verapdf/cli@sha256:9ec16d5c45d18e3a6f02d47f03ab25d781ce51fdb568dcd5226e876214abcd6b \
+            --flavour ua1 --format text /pdfs | tee "${RUNNER_TEMP}/verapdf.txt"
+          # veraPDF is also the .notdef proof: PDF/UA-1 rule 7.21.8 forbids a .notdef reference.
+          expected=$(find "${RUNNER_TEMP}/pdfs" -maxdepth 1 -name '*.pdf' | wc -l)
+          passed=$(grep -c '^PASS' "${RUNNER_TEMP}/verapdf.txt" || true)
+          if grep -q '^FAIL' "${RUNNER_TEMP}/verapdf.txt" || grep -qi 'error' "${RUNNER_TEMP}/verapdf.txt" || [ "$expected" -eq 0 ] || [ "$passed" -ne "$expected" ]; then
+            echo "::error::A PDF is not PDF/UA-1, or veraPDF did not check all $expected ($passed passed)."
+            exit 1
+          fi
+      - name: What the service logged
+        if: failure()
+        run: docker logs render
 
   # ── Localisation, its own status ────────────────────────────────────────────
   #
@@ -451,7 +504,7 @@ jobs:
   required:
     name: All checks
     if: always()
-    needs: [changes, lint, comments, api, web, web-tests, mobile, packages, locales]
+    needs: [changes, lint, comments, api, render, web, web-tests, mobile, packages, locales]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any check that ran did not pass

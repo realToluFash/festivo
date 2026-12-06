@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Account } from '@soirely/api-client';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { followAccount } from '../../../accountLanguage.ts';
 import { __setConfig, config } from '../../../config.ts';
+import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -33,6 +36,28 @@ const EVENT = {
   concludedAt: null,
   createdAt: '2026-10-21T09:00:00+00:00',
   permissions: OWNER_PERMISSIONS,
+};
+
+const ACCOUNT: Account = {
+  id: 'acc_folake',
+  name: 'Folake Adeyemi',
+  businessName: null,
+  countryCode: null,
+  organisationCountry: null,
+  locale: null,
+  timezone: null,
+  verified: true,
+  complete: true,
+  needsOrganisation: false,
+  hasPassword: true,
+  twoFactorSetupPrompt: false,
+  colourScheme: null,
+  waitingFor: null,
+  providers: [],
+  emailAddresses: [],
+  phoneNumbers: [],
+  outsideEvents: [],
+  signedOutAt: null,
 };
 
 function signedIn(): void {
@@ -250,7 +275,13 @@ describe('The event’s Schedule (sc-3893)', () => {
     ).toContain('--roWordCap: calc(100cqw - 72px - var(--spaceMd));');
   });
 
-  it("sits inside the desk's button and field resets, and gives the narrow page its own padding", async () => {
+  it("holds a long course pill inside the Item column, so the page doesn't scroll sideways at 320 px (sc-3898)", () => {
+    expect(cssRule('.ro-course', SCHEDULE_CSS)).toContain(
+      'max-width: min(18rem, var(--roWordCap, 100%));',
+    );
+  });
+
+  it("sits inside the desk's button and field resets, and gives the narrow page no inset beyond the shell's gutter", async () => {
     await onSchedule({
       'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, BRUNCH]) }),
     });
@@ -259,7 +290,7 @@ describe('The event’s Schedule (sc-3893)', () => {
     expect(tab.closest('.desk.ev')).not.toBeNull();
     expect(
       cssRule('.ro.desk-page', SCHEDULE_CSS.slice(SCHEDULE_CSS.indexOf('(width <= 40rem)'))),
-    ).toContain('padding: var(--spaceLg) var(--spaceMd) var(--space3xl);');
+    ).toContain('padding: var(--spaceLg) 0 var(--space3xl);');
   });
 
   it("starts where the event's other pages do at a desk, the card's padding its only one", async () => {
@@ -437,6 +468,7 @@ describe('The event’s Schedule (sc-3893)', () => {
       note: null,
       fixedTime: false,
       showToGuests: false,
+      courseId: null,
     });
     expect(screen.getByRole('table', { name: 'Garden' }).textContent).toContain('Fireworks');
   });
@@ -935,5 +967,386 @@ describe('Show on a screen (sc-3897)', () => {
     expect(within(row).getByRole('button', { name: 'Copy screen link' })).toBeDefined();
     expect(document.activeElement).toBe(within(row).getByRole('button', { name: 'Replace link' }));
     expect(sent.some(({ line }) => line.endsWith('/replace'))).toBe(false);
+  });
+});
+
+describe('Cue links (sc-3896)', () => {
+  const LINKS = {
+    links: [
+      { owner: 'Ebele Nwosu', token: 'tok_ebele', replacedAt: null },
+      { owner: 'Tunde', token: 'tok_tunde', replacedAt: null },
+    ],
+  };
+  const TUNDE = item('it_toasts', 'Toasts', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    ownerName: 'Tunde',
+  });
+  const withLinks = (more: Record<string, Answer> = {}) => ({
+    'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS, TUNDE]) }),
+    'GET /api/events/ev_1/cue-links': () => json(LINKS),
+    ...more,
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const said = () => document.querySelector('.ss-said')?.textContent;
+  const rowsOf = () =>
+    within(screen.getByRole('dialog', { name: 'Cue links' })).findAllByRole('listitem');
+
+  it('is offered only to those who manage the run of show', async () => {
+    await onSchedule(
+      withLinks(),
+      OWNER_PERMISSIONS.filter((one) => one !== 'run_of_show.manage'),
+    );
+    await screen.findByRole('link', { name: 'Run view' });
+
+    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('is not offered while no item has an owner', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([PHOTOS]) }),
+    });
+    await screen.findByRole('button', { name: 'Show on a screen' });
+
+    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('lists a link for each owner with Copy cue link, Preview as and Replace link', async () => {
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Cue links' });
+    await within(dialog).findByText(`${window.location.origin}/c/tok_tunde`);
+    expect(document.activeElement?.id).toBe('cl-title');
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(rows.map((row) => within(row).getByRole('heading').textContent)).toEqual([
+      'Ebele Nwosu',
+      'Tunde',
+    ]);
+    expect(
+      within(rows[1]!).getByRole('link', { name: 'Preview as Tunde' }).getAttribute('href'),
+    ).toBe('/app/events/ev_1/schedule/cues/Tunde');
+    expect(within(rows[1]!).getByRole('button', { name: 'Copy cue link' })).toBeDefined();
+    expect(within(rows[1]!).getByRole('button', { name: 'Replace link' })).toBeDefined();
+  });
+
+  it('says the link was copied only once the clipboard took it', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Copy cue link' }));
+
+    await waitFor(() => expect(said()).toBe('Cue link for Tunde copied.'));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/tok_tunde`);
+  });
+
+  it('asks in the row before replacing, then shows the new link and when it was replaced', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/replace': () =>
+          json({
+            links: [
+              LINKS.links[0],
+              { owner: 'Tunde', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+            ],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+
+    const ask = within(row).getByRole('group', { name: 'Replace the cue link for Tunde?' });
+    expect(
+      within(ask).getByText(
+        'A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.',
+      ),
+    ).toBeDefined();
+    expect(document.activeElement?.textContent).toBe('Keep this link');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+    await within(row).findByText(`${window.location.origin}/c/tok_new`);
+    expect(within(row).getByText('Replaced at 17:25. The old link shows nothing.')).toBeDefined();
+    expect(said()).toBe('Cue link for Tunde replaced.');
+    expect(sent.find(({ line }) => line.endsWith('/replace'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('previews exactly what the owner’s link shows, in the member’s language, full width outside the shell', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () =>
+          json({
+            kind: 'cues',
+            eventId: 'ev_1',
+            name: 'Tunde',
+            locale: 'fr',
+            at: '2030-11-15T19:00:00+00:00',
+            role: null,
+            place: null,
+            left: 1,
+            on: {
+              id: 'it_toasts',
+              title: 'Toasts',
+              place: null,
+              note: null,
+              startsAt: '2030-11-15T20:00:00+00:00',
+            },
+            later: [],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('link', { name: 'Preview as Tunde' }));
+
+    expect(await screen.findByRole('heading', { name: 'Your cues, Tunde' })).toBeDefined();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(
+      screen.getByText(
+        'What Tunde sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.',
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Times move as the event moves. This screen stays on and stays bright.'),
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to the schedule' }).getAttribute('href')).toBe(
+      '/app/events/ev_1/schedule',
+    );
+    expect(sent.find(({ line }) => line.endsWith('/preview'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('opened directly, previews in the member’s saved language', async () => {
+    signedIn();
+    await followAccount({ ...ACCOUNT, locale: 'fr' });
+    await setLanguage(null);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1') return json({ event: EVENT });
+
+      return line === 'POST /api/events/ev_1/cue-links/preview'
+        ? json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' })
+        : json({});
+    });
+
+    try {
+      render(
+        <RouterProvider
+          router={createMemoryRouter(routes, {
+            initialEntries: ['/app/events/ev_1/schedule/cues/Tunde'],
+          })}
+        />,
+      );
+
+      expect(await screen.findByRole('link', { name: 'Retour au programme' })).toBeDefined();
+      expect(
+        screen.getByText(
+          'Ce que Tunde voit avec son lien de consignes, dans votre langue. Son téléphone l’affiche dans la sienne. Rien ici ne modifie l’événement.',
+        ),
+      ).toBeDefined();
+    } finally {
+      await followAccount({ ...ACCOUNT, locale: null });
+      await setLanguage(null);
+    }
+  });
+
+  it('says in the frame when the preview did not load, and Try again loads it', async () => {
+    let asks = 0;
+    await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () => {
+          asks += 1;
+
+          return asks === 1
+            ? problem('server.error', 500)
+            : json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' });
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(within((await rowsOf())[1]!).getByRole('link', { name: 'Preview as Tunde' }));
+    const frame = await screen.findByRole('region', { name: 'Preview' });
+
+    await waitFor(() =>
+      expect(within(frame).getByRole('status').textContent).toBe('The preview did not load.'),
+    );
+    expect(screen.getByRole('link', { name: 'Back to the schedule' })).toBeDefined();
+
+    fireEvent.click(within(frame).getByRole('button', { name: 'Try again' }));
+
+    expect(within(frame).getByRole('status').textContent).toBe('Loading the preview…');
+    expect(
+      await within(frame).findByRole('heading', { name: 'No more cues today.' }),
+    ).toBeDefined();
+  });
+});
+
+const MENU = {
+  menu: {
+    courses: [
+      { id: 'k_starter', name: 'Starter', servedAt: '19:00', scheduleItem: null },
+      { id: 'k_main', name: 'Main course', servedAt: '20:30', scheduleItem: null },
+    ].map((one) => ({
+      ...one,
+      answer: 'choose',
+      skippable: false,
+      dishes: [],
+      ownItems: [],
+      items: [],
+      picksClose: null,
+      default: null,
+    })),
+  },
+};
+
+const MAINS = item('it_mains', 'Mains go out', '2030-11-15T20:15:00+00:00', '2030-11-15', {
+  course: { id: 'k_main', name: 'Main course' },
+});
+
+describe('A schedule item as a course (sc-3898)', () => {
+  it('names the course beside the title, to everyone who reads the schedule', async () => {
+    await onSchedule(
+      { 'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([MAINS]) }) },
+      ['events.read', 'run_of_show.read'],
+    );
+
+    const pill = await screen.findByText('Course · Main course');
+    expect(pill.closest('tr')?.textContent).toContain('Mains go out');
+  });
+
+  it('lists the menu’s courses with their served time, links one, and sends its id', async () => {
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS]) }),
+      'GET /api/events/ev_1/menu': () => json(MENU),
+      'PUT /api/events/ev_1/schedule/items/it_drinks': () =>
+        json({ schedule: schedule([DRINKS]), itemId: 'it_drinks' }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Course/ }));
+    const list = await screen.findByRole('group', { name: 'Courses on the menu' });
+    expect(
+      within(list)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['', 'No course', 'Starter served 19:00', 'Main course served 20:30']);
+
+    fireEvent.click(within(list).getByRole('button', { name: /^Main course/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+
+    await waitFor(() =>
+      expect(sent.find(({ line }) => line.startsWith('PUT'))?.body).toMatchObject({
+        courseId: 'k_main',
+      }),
+    );
+  });
+
+  it("doesn't say the menu has no courses while it is still loading (sc-104509)", async () => {
+    let release: () => void = () => {};
+    const pending = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS]) }),
+      'GET /api/events/ev_1/menu': async () => {
+        await pending;
+
+        return json(MENU);
+      },
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Course/ }));
+    const list = await screen.findByRole('group', { name: 'Courses on the menu' });
+
+    expect(screen.queryByText('No courses on the menu yet')).toBeNull();
+    release();
+
+    expect(await within(list).findByRole('button', { name: /^Starter/ })).toBeDefined();
+    expect(within(list).getByRole('button', { name: /^Main course/ })).toBeDefined();
+    expect(screen.queryByText('No courses on the menu yet')).toBeNull();
+  });
+
+  it("wraps the ask's buttons and keeps them at least 48 px tall when narrow (sc-104509)", () => {
+    expect(cssRule('.ro-ask-acts', SCHEDULE_CSS)).toContain('flex-wrap: wrap;');
+    expect(
+      cssRule(
+        '.ro-ask-acts .desk-text',
+        SCHEDULE_CSS.slice(SCHEDULE_CSS.indexOf('(width <= 720px)')),
+      ),
+    ).toContain('min-height: 48px;');
+  });
+
+  it('asks before moving a course held by another item, and shows the other loses it', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, MAINS]) }),
+      'GET /api/events/ev_1/menu': () => json(MENU),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Welcome drinks' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^Course/ }));
+    const list = await screen.findByRole('group', { name: 'Courses on the menu' });
+    expect(
+      within(list).getByRole('button', { name: /Main course.*linked to Mains go out/ }),
+    ).toBeDefined();
+
+    fireEvent.click(within(list).getByRole('button', { name: /^Main course/ }));
+
+    expect(await screen.findByText('Main course is linked to Mains go out.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Move the link' }));
+    expect(screen.getByText('Mains go out loses this course when you save.')).toBeDefined();
+  });
+
+  it('leaves Course out of a save, and does not offer it, without menu.read', async () => {
+    const sent = await onSchedule(
+      {
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([MAINS]) }),
+        'PUT /api/events/ev_1/schedule/items/it_mains': () =>
+          json({ schedule: schedule([MAINS]), itemId: 'it_mains' }),
+      },
+      ['events.read', 'run_of_show.read', 'run_of_show.manage'],
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Mains go out' }));
+    expect(screen.queryByRole('button', { name: /^Course/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Save item' }));
+
+    await waitFor(() => expect(sent.some(({ line }) => line.startsWith('PUT'))).toBe(true));
+    expect(sent.find(({ line }) => line.startsWith('PUT'))?.body).not.toHaveProperty('courseId');
+    expect(sent.some(({ line }) => line === 'GET /api/events/ev_1/menu')).toBe(false);
+  });
+
+  it('shows the notice to a planner only, and dismissing it ends it', async () => {
+    const notice = item('it_mains', 'Mains go out', '2030-11-15T20:15:00+00:00', '2030-11-15', {
+      courseNotice: true,
+    });
+    const sent = await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([notice]) }),
+      'DELETE /api/events/ev_1/schedule/items/it_mains/course-notice': () =>
+        json({ schedule: schedule([{ ...notice, courseNotice: false }]), itemId: 'it_mains' }),
+    });
+
+    expect(await screen.findByText('Mains go out is no longer linked to a course.')).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+
+    await waitFor(() =>
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
+    );
+    expect(sent.some(({ line }) => line.startsWith('DELETE'))).toBe(true);
+  });
+
+  it('shows no notice without run_of_show.manage', async () => {
+    const notice = item('it_mains', 'Mains go out', '2030-11-15T20:15:00+00:00', '2030-11-15', {
+      courseNotice: true,
+    });
+    await onSchedule(
+      { 'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([notice]) }) },
+      ['events.read', 'run_of_show.read'],
+    );
+
+    await screen.findByText('Mains go out');
+    expect(screen.queryByText(/no longer linked/)).toBeNull();
   });
 });

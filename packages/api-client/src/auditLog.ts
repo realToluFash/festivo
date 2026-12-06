@@ -1,8 +1,16 @@
-/** Data and control › Audit log, as the API answers it (sc-611): the organisation's entries for 365 days, newest first. */
+/** Data and control › Audit log, as the API answers it (sc-611, sc-71986, sc-114856): the organisation's entries for 365 days, newest first. */
 
 export const AUDIT_TYPES = [
   'events',
   'event_access',
+  'guests',
+  'menu',
+  'seating',
+  'messages',
+  'service',
+  'schedule',
+  'staff',
+  'budget',
   'members',
   'security',
   'organisation',
@@ -26,10 +34,29 @@ export interface AuditWho {
   email: string | null;
 }
 
+/** The eight types that are each an event's section of the same name. */
+export type AuditSection =
+  'guests' | 'menu' | 'seating' | 'messages' | 'service' | 'schedule' | 'staff' | 'budget';
+
+const AUDIT_SECTIONS: readonly AuditSection[] = [
+  'guests',
+  'menu',
+  'seating',
+  'messages',
+  'service',
+  'schedule',
+  'staff',
+  'budget',
+];
+
+/** What an entry was done to, and where it is seen while it exists: the event, one of its sections, a guest, or an organisation's dish. */
 export interface AuditOn {
   name: string;
   eventId: string | null;
   gone: boolean;
+  kind: 'event' | 'section' | 'guest' | 'dish';
+  section: AuditSection | null;
+  guestId: string | null;
 }
 
 /** A row an entry records beside any change, in the reader's words: an export's Format, Filters and Entries, a plan change's Reason. */
@@ -111,9 +138,20 @@ function asWho(raw: unknown): AuditWho | null {
 
 function asOn(raw: unknown): AuditOn | null {
   if (!isRecord(raw) || typeof raw.name !== 'string' || !text(raw.eventId)) return null;
-  if (typeof raw.gone !== 'boolean') return null;
+  if (typeof raw.gone !== 'boolean' || !text(raw.guestId)) return null;
+  const kind = (['event', 'section', 'guest', 'dish'] as const).find((one) => one === raw.kind);
+  const section = AUDIT_SECTIONS.find((one) => one === raw.section) ?? null;
 
-  return { name: raw.name, eventId: raw.eventId, gone: raw.gone };
+  if (kind == null || (raw.section !== null && section == null)) return null;
+
+  return {
+    name: raw.name,
+    eventId: raw.eventId,
+    gone: raw.gone,
+    kind,
+    section,
+    guestId: raw.guestId,
+  };
 }
 
 function asLines(raw: unknown): string[] | null {

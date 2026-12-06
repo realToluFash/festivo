@@ -11,7 +11,7 @@ import { EventSidebar } from './EventSidebar.tsx';
 import { type SampleEvent, sampleEvent } from './events.ts';
 import { Pill } from './GuestsParts.tsx';
 import { clockOfKitchen } from './kitchen.ts';
-import { IconButton, Wrong } from './MenuServed.tsx';
+import { FiredLine, IconButton, Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
 import {
   type Changed,
@@ -33,6 +33,7 @@ import {
   noLeadLine,
   noStationLine,
   personById,
+  firstFire,
   placeMeta,
   placesOf,
   removeLine,
@@ -52,6 +53,7 @@ import {
   onNow,
   tonightSub,
 } from './stations.ts';
+import { type StaffLang, staffLangOf, staffQuery, staffTabWords } from './staffTabs.ts';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -343,11 +345,12 @@ function StationsView({
             <Dishes
               state={state}
               manage={manage}
+              fired={first.fired}
               onPick={(courseId, item, placeId) =>
                 apply(setDishedAt(state, courseId, item, placeId))
               }
             />
-            <Walk state={state} manage={manage} onMove={move} />
+            <Walk state={state} manage={manage} firedAt={firstFire(first.fired)} onMove={move} />
             <section className="sn-card" aria-labelledby="sn-none">
               <h2 id="sn-none">{SW.noStation}</h2>
               <p className="sn-line">{noStationLine(state)}</p>
@@ -640,10 +643,12 @@ function StationRow({
 function Dishes({
   state,
   manage,
+  fired,
   onPick,
 }: {
   state: Stations;
   manage: boolean;
+  fired: Readonly<Record<string, string>>;
   onPick: (courseId: string, item: string, placeId: string) => void;
 }) {
   const places = placesOf(state);
@@ -663,6 +668,7 @@ function Dishes({
               <span className="sn-eyebrow">Course {index + 1}</span>
               {course.name}
             </h3>
+            {fired[course.id] != null && <FiredLine time={fired[course.id] ?? ''} />}
             {course.items.length === 0 ? (
               <p className="sn-empty">{SW.noDishes}</p>
             ) : (
@@ -676,7 +682,7 @@ function Dishes({
                       <span className="sn-item-name" translate="no">
                         {item}
                       </span>
-                      {manage ? (
+                      {manage && fired[course.id] == null ? (
                         <Select
                           id={`sn-at-${course.id}-${index}`}
                           value={at}
@@ -707,10 +713,12 @@ function Dishes({
 function Walk({
   state,
   manage,
+  firedAt,
   onMove,
 }: {
   state: Stations;
   manage: boolean;
+  firedAt: string | null;
   onMove: (placeId: string, by: -1 | 1) => void;
 }) {
   const last = state.walk.length - 1;
@@ -721,6 +729,7 @@ function Walk({
         <h2 id="sn-walk-title">{SW.walk}</h2>
         <p className="mn-sub">{SW.walkSub}</p>
       </div>
+      {firedAt != null && <FiredLine time={firedAt} />}
       {state.walk.length === 0 ? (
         <p className="sn-empty">{SW.walkEmpty}</p>
       ) : (
@@ -746,7 +755,7 @@ function Walk({
                   <span className="sn-stop-name">{name}</span>
                   <span className="mn-quiet">{dishesLine(itemsAt(state, id))}</span>
                 </span>
-                {manage && (
+                {manage && firedAt == null && (
                   <span className="sn-stop-acts">
                     {at > 0 ? (
                       <IconButton
@@ -868,31 +877,35 @@ function PeoplePanel({
   );
 }
 
-/** The Staff page's tabs: Roster and Stations open each other; the rest are their own stories. */
+/** The Staff page's tabs, in the product's words for ?locale= (sc-99786): each opens its page in the same language. */
 export function StaffTabs({
   on,
   eventId,
   tell,
-  words = SW.tabs,
+  lang,
 }: {
   on: string;
   eventId: string;
   tell: Tell;
-  /** Each tab's shown name, in SW.tabs' order: the Roster's French (sc-73291). */
-  words?: readonly string[];
+  /** The Roster's own language; the other pages take ?locale=. */
+  lang?: StaffLang;
 }) {
+  const [params] = useSearchParams();
+  const shownLang = lang ?? staffLangOf(params.get('locale')) ?? 'en';
+  const words = staffTabWords(shownLang);
+  const query = staffQuery(shownLang);
   const pages: Record<string, string> = {
-    Roster: `/demo/events/${eventId}/staff/roster`,
-    'Jobs and shifts': `/demo/events/${eventId}/staff/jobs`,
-    Stations: `/demo/events/${eventId}/staff/stations`,
-    'Hours worked': `/demo/events/${eventId}/staff/hours`,
+    Roster: `/demo/events/${eventId}/staff/roster${query}`,
+    'Jobs and shifts': `/demo/events/${eventId}/staff/jobs${query}`,
+    Stations: `/demo/events/${eventId}/staff/stations${query}`,
+    'Hours worked': `/demo/events/${eventId}/staff/hours${query}`,
   };
 
   return (
-    <nav className="sn-tabs" aria-label={SW.title}>
+    <nav className="sn-tabs" aria-label={words.title}>
       {SW.tabs.map((tab, at) => {
         const to = pages[tab];
-        const shown = words[at] ?? tab;
+        const shown = words.tabs[at] ?? tab;
         if (tab === on)
           return (
             <span key={tab} className="sn-tab" aria-current="page">

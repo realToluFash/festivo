@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Menu;
 
 use App\Audit\Auditor;
+use App\Domain\Guest\Reminder\AnswerReminders;
+use App\Domain\Menu\Interfaces\SchedulePublishedInterface;
 use App\Domain\Menu\Model\ChoiceDetails;
 use App\Domain\Menu\Model\CourseDetails;
 use App\Domain\Menu\Model\DishDetails;
@@ -23,6 +25,7 @@ use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\MenuDishChoice;
 use App\Entity\MenuDishVariant;
+use App\Entity\ServiceFiring;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
@@ -35,6 +38,8 @@ use App\Repository\MenuCourseRepository;
 use App\Repository\MenuDishChoiceRepository;
 use App\Repository\MenuDishRepository;
 use App\Repository\MenuDishVariantRepository;
+use App\Repository\ScheduleItemRepository;
+use App\Repository\ServiceFiringRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
@@ -96,8 +101,13 @@ final readonly class MenuEditor
         private DefaultRules $defaultRules,
         private DefaultMoves $defaultMoves,
         private ClockInterface $clock,
+        private ScheduleItemRepository $scheduleItemRepository,
+        private ServiceFiringRepository $serviceFiringRepository,
+        private CourseItemLister $courseItemLister,
+        private SchedulePublishedInterface $schedulePublished,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
+        private AnswerReminders $answerReminders,
     ) {
     }
 
@@ -123,21 +133,29 @@ final readonly class MenuEditor
     }
 
     /**
-     * Everyone gets the same (`$guestsChoose` false) is refused 409 `menu_same_one_dish` unless the course has exactly one dish.
+     * Everyone gets the same (`$guestsChoose` false) is refused 409 `menu_same_one_dish` unless the course has exactly one dish. A linked course's time is its item's: a `$servedAtSent` that differs is refused 409 `menu_course_linked`, and one not sent leaves it.
      *
      * @param ?SentDefault $default null keeps the default and its date (sc-1362); a change after the date that moves anyone is refused 409 `menu_default_move` with `move` and `back` until sent with `$confirmMove`
      */
-    public function changeCourse(Event $event, MenuCourse $course, CourseDetails $details, bool $guestsChoose, bool $skippable, ?OwnItems $ownItems, User $by, ?array $default = null, bool $confirmMove = false): void
+    public function changeCourse(Event $event, MenuCourse $course, CourseDetails $details, bool $servedAtSent, bool $guestsChoose, bool $skippable, ?OwnItems $ownItems, User $by, ?array $default = null, bool $confirmMove = false): void
     {
-        $this->locked($event, function () use ($event, $course, $details, $guestsChoose, $skippable, $ownItems, $by, $default, $confirmMove): void {
+        $renamed = false;
+        $this->locked($event, function () use ($event, $course, $details, $servedAtSent, $guestsChoose, $skippable, $ownItems, $by, $default, $confirmMove, &$renamed): void {
             $this->entityManager->refresh($course);
 
             if (!$guestsChoose && 1 !== Iter\count($this->menuDishRepository->findOnCourse($course))) {
                 throw new ApiException(ErrorCode::MenuSameOneDish, 'menu.same_one_dish');
             }
 
+            $linked = $this->scheduleItemRepository->findOneByCourse($course);
+
+            if (null !== $linked && $servedAtSent && $details->servedAt !== $course->getServedAt()) {
+                throw new ApiException(ErrorCode::MenuCourseLinked, 'menu.course_linked');
+            }
+
             $before = self::recordedCourse($course);
-            $course->describe($details->name, $details->servedAt);
+            $course->describe($details->name, $servedAtSent && null === $linked ? $details->servedAt : $course->getServedAt());
+            $renamed = null !== $linked && $before['name'] !== $course->getName();
             $course->setGuestsChoose($guestsChoose);
             $course->setSkippable($skippable);
 
@@ -157,6 +175,10 @@ final readonly class MenuEditor
         });
 
         $this->menuPublisher->published($event);
+
+        if ($renamed) {
+            $this->schedulePublished->published($event);
+        }
     }
 
     /** @param SentDefault $sent */
@@ -239,10 +261,15 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    /** Refused 409 `menu_course_picked` once anyone has picked from it. Its dishes go with it. */
+    /** Refused 409 `course_fired` once fired, and 409 `menu_course_picked` once anyone has picked from it. Its dishes go with it. */
     public function deleteCourse(Event $event, MenuCourse $course, User $by): void
     {
-        $this->locked($event, function () use ($event, $course, $by): void {
+        $linked = false;
+        $this->locked($event, function () use ($event, $course, $by, &$linked): void {
+            if ($this->serviceFiringRepository->anyOf($course)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
             $dishes = $this->menuDishRepository->findOnCourse($course);
 
             if (Iter\any($dishes, fn (MenuDish $dish): bool => [] !== $this->menuReasks->naming($dish))) {
@@ -254,6 +281,9 @@ final readonly class MenuEditor
             }
 
             $this->audit(self::COURSE_DELETED, 'MenuCourse', $course->getId(), $by, Auditor::diff(self::recordedCourse($course), []));
+            $item = $this->scheduleItemRepository->findOneByCourse($course);
+            $item?->courseWasRemoved($this->clock->now());
+            $linked = null !== $item;
             $this->entityManager->remove($course);
             $this->entityManager->flush();
 
@@ -263,6 +293,10 @@ final readonly class MenuEditor
         });
 
         $this->menuPublisher->published($event);
+
+        if ($linked) {
+            $this->schedulePublished->published($event);
+        }
     }
 
     /** Marks the library dish used, so the library archives it rather than deleting it. */
@@ -656,6 +690,35 @@ final readonly class MenuEditor
         return $dish;
     }
 
+    /**
+     * A fired course's items, and the dishes they come from, as one comparable value: the kitchen plates them and later arrivals are ordered from them (sc-4009).
+     *
+     * @return array<string, array{dishes: list<string>, items: list<string>}>
+     */
+    private function firedItems(Event $event): array
+    {
+        $fired = Vec\map($this->serviceFiringRepository->findOnEvent($event), static fn (ServiceFiring $firing): string => $firing->getCourse()->getId()->toRfc4122());
+
+        if ([] === $fired) {
+            return [];
+        }
+
+        $items = [];
+
+        foreach ($this->courseItemLister->onEvent($event) as ['course' => $course, 'items' => $names]) {
+            $id = $course->getId()->toRfc4122();
+
+            if (Iter\contains($fired, $id)) {
+                $items[$id] = [
+                    'dishes' => Vec\map($this->menuDishRepository->findOnCourse($course), static fn (MenuDish $dish): string => $dish->getId()->toRfc4122()),
+                    'items' => $names,
+                ];
+            }
+        }
+
+        return $items;
+    }
+
     private static function keepAnswerHonest(MenuCourse $course, int $dishes): void
     {
         if (!$course->guestsChoose() && 1 !== $dishes) {
@@ -674,9 +737,16 @@ final readonly class MenuEditor
     {
         return $this->entityManager->wrapInTransaction(function () use ($event, $change): mixed {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $fired = $this->firedItems($event);
             $changed = $change();
             $this->menuReasks->refusePast($event);
             $this->entityManager->flush();
+
+            if ([] !== $fired && $fired !== $this->firedItems($event)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
+            $this->answerReminders->plan($event);
 
             return $changed;
         });

@@ -101,6 +101,8 @@ export interface SeatingTable {
   xCm: number;
   yCm: number;
   unusableSeats: number[];
+  /** Chairs taken away for a wheelchair (sc-4010): still seats, by seat number from 1. */
+  wheelchairSpaces: number[];
   version: number;
   changedBy: string | null;
   seated: SeatedGuest[];
@@ -116,11 +118,58 @@ export interface SeatingTableChanges {
   endSeats?: number;
   rotation?: number;
   unusableSeats?: number[];
+  wheelchairSpaces?: number[];
+}
+
+/** The six things a room has that hold nobody (sc-4010). */
+export const ROOM_FEATURE_KINDS = [
+  'stage',
+  'dance_floor',
+  'bar',
+  'exit',
+  'pillar',
+  'area',
+] as const;
+
+export type RoomFeatureKind = (typeof ROOM_FEATURE_KINDS)[number];
+
+export type FeatureShape = 'rectangle' | 'oval';
+
+/** A stage, a bar, an exit: drawn under the furniture, never counted and never seated at (sc-4010). */
+export interface RoomFeature {
+  id: string;
+  kind: RoomFeatureKind;
+  /** Always set on an area; null when the host gave another kind none. */
+  name: string | null;
+  shape: FeatureShape;
+  widthCm: number;
+  lengthCm: number;
+  rotation: number;
+  /** The feature's centre from the room's top left corner. */
+  xCm: number;
+  yCm: number;
+  version: number;
+  changedBy: string | null;
+}
+
+export interface RoomFeatureChanges {
+  name?: string | null;
+  shape?: FeatureShape;
+  widthCm?: number;
+  lengthCm?: number;
+  rotation?: number;
+}
+
+/** The plan after Add to the room, the new feature's id, and whether it landed at the room's centre or the nearest free space. */
+export interface RoomFeatureAdded {
+  seating: Seating;
+  featureId: string;
+  atCentre: boolean;
 }
 
 /** One item in a Floor plan step: where it goes, and a table's or row's turn and a table's size (sc-5028). */
 export interface SeatingArrangement {
-  kind: 'table' | 'row' | 'seat';
+  kind: 'table' | 'row' | 'seat' | 'feature';
   id: string;
   version: number;
   xCm: number;
@@ -152,6 +201,7 @@ export interface SeatingRestoredItem {
   rotation?: number;
   spacingCm?: number;
   unusableSeats?: number[];
+  wheelchairSpaces?: number[];
   unusable?: boolean;
   /** Who the Delete freed from it, back in the chairs they had (sc-57680). */
   guests?: { guestId: string; seat: number }[];
@@ -244,6 +294,7 @@ export interface SeatingPlan {
   tables: SeatingTable[];
   rows: SeatingRow[];
   singleSeats: SingleSeat[];
+  features: RoomFeature[];
   withoutSection: SectionContents;
   guests: SeatingGuest[];
   counts: {
@@ -281,6 +332,8 @@ export const SEATING_LIMITS = {
   tableSizeMinimumCm: 40,
   tableSizeMaximumCm: 1000,
   rotationStep: 15,
+  featureSizeMinimumCm: 30,
+  featureNameMaximum: 40,
   rowLabelMaximum: 10,
   rowSeatsMinimum: 1,
   rowSeatsMaximum: 60,
@@ -328,8 +381,10 @@ function asTable(raw: unknown): SeatingTable | null {
   const { id, name, sectionId, shape, seats, widthCm, lengthCm, endSeats, rotation, xCm, yCm } =
     raw;
   const { unusableSeats, version, changedBy } = raw;
+  const wheelchairSpaces = Array.isArray(raw.wheelchairSpaces) ? raw.wheelchairSpaces : [];
 
   if (
+    !wheelchairSpaces.every(isCount) ||
     typeof id !== 'string' ||
     typeof name !== 'string' ||
     !(sectionId === null || typeof sectionId === 'string') ||
@@ -361,9 +416,44 @@ function asTable(raw: unknown): SeatingTable | null {
     xCm: xCm as number,
     yCm: yCm as number,
     unusableSeats: unusableSeats as number[],
+    wheelchairSpaces: wheelchairSpaces as number[],
     version,
     changedBy,
     seated: asSeated(raw.seated),
+  };
+}
+
+function asFeature(raw: unknown): RoomFeature | null {
+  if (!isRecord(raw)) return null;
+  const { id, kind, name, shape, widthCm, lengthCm, rotation, xCm, yCm, version, changedBy } = raw;
+
+  if (
+    typeof id !== 'string' ||
+    !(ROOM_FEATURE_KINDS as readonly unknown[]).includes(kind) ||
+    !(name === null || typeof name === 'string') ||
+    (shape !== 'rectangle' && shape !== 'oval') ||
+    !isCount(widthCm) ||
+    !isCount(lengthCm) ||
+    !isCount(rotation) ||
+    !Number.isInteger(xCm) ||
+    !Number.isInteger(yCm) ||
+    !isCount(version) ||
+    !(changedBy === null || typeof changedBy === 'string')
+  )
+    return null;
+
+  return {
+    id,
+    kind: kind as RoomFeatureKind,
+    name,
+    shape,
+    widthCm,
+    lengthCm,
+    rotation,
+    xCm: xCm as number,
+    yCm: yCm as number,
+    version,
+    changedBy,
   };
 }
 
@@ -488,6 +578,49 @@ export function asSeatingMoved(raw: unknown): SeatingMoved | null {
   return { seating, moves, apart: raw.apart === true };
 }
 
+/** A party Assign table left out: its guest, and the people the party is named by (sc-4025). */
+export interface LeftOut {
+  guestId: string;
+  size: number;
+}
+
+export interface TableAssigned extends SeatingMoved {
+  noRoom: LeftOut[];
+  notComing: LeftOut[];
+  /** The table had more free seats when it was chosen than when pressed, and someone was left out. */
+  filledUp: boolean;
+}
+
+/** Assign table's Undo: `stayed` are the guests whose old chair was taken or removed since. */
+export interface AssignUndone extends SeatingMoved {
+  stayed: string[];
+}
+
+function asLeftOut(raw: unknown): LeftOut[] | null {
+  if (!Array.isArray(raw)) return null;
+  const left: LeftOut[] = [];
+  for (const one of raw) {
+    if (!isRecord(one) || typeof one.guestId !== 'string' || !isCount(one.size)) return null;
+    left.push({ guestId: one.guestId, size: one.size });
+  }
+  return left;
+}
+
+export function asTableAssigned(raw: unknown): TableAssigned | null {
+  const moved = asSeatingMoved(raw);
+  if (moved == null || !isRecord(raw)) return null;
+  const noRoom = asLeftOut(raw.noRoom);
+  const notComing = asLeftOut(raw.notComing);
+  if (noRoom == null || notComing == null) return null;
+  return { ...moved, noRoom, notComing, filledUp: raw.filledUp === true };
+}
+
+export function asAssignUndone(raw: unknown): AssignUndone | null {
+  const moved = asSeatingMoved(raw);
+  if (moved == null || !isRecord(raw) || !Array.isArray(raw.stayed)) return null;
+  return { ...moved, stayed: raw.stayed.filter((id): id is string => typeof id === 'string') };
+}
+
 function asSharing(raw: unknown): TableSharing {
   if (!isRecord(raw)) return { sharedAt: null, shareBy: null };
 
@@ -505,6 +638,7 @@ function asPlan(raw: unknown): SeatingPlan | null {
   const tables = Array.isArray(raw.tables) ? raw.tables.map(asTable) : null;
   const rows = Array.isArray(raw.rows) ? raw.rows.map(asRow) : null;
   const singleSeats = Array.isArray(raw.singleSeats) ? raw.singleSeats.map(asSingleSeat) : null;
+  const features = Array.isArray(raw.features) ? raw.features.map(asFeature) : [];
 
   if (
     typeof id !== 'string' ||
@@ -521,6 +655,7 @@ function asPlan(raw: unknown): SeatingPlan | null {
     !rows.every((row) => row != null) ||
     singleSeats == null ||
     !singleSeats.every((seat) => seat != null) ||
+    !features.every((feature) => feature != null) ||
     withoutSection == null ||
     !isRecord(counts) ||
     !isCount(counts.sections) ||
@@ -543,6 +678,7 @@ function asPlan(raw: unknown): SeatingPlan | null {
     tables: tables as SeatingTable[],
     rows: rows as SeatingRow[],
     singleSeats: singleSeats as SingleSeat[],
+    features: features as RoomFeature[],
     withoutSection,
     guests: asGuests(raw.guests),
     counts: {
@@ -571,4 +707,56 @@ export function asSeating(raw: unknown): Seating | null {
 /** The ETag the API gave the room's, a section's, a table's, a row's or a seat's version (`EntityTag::of`). */
 export function versionTag(version: number): string {
   return `"${version}"`;
+}
+
+export type SeatingNoteKind = 'together' | 'apart';
+
+/** Two guests the host wants at one table or not (sc-1364): one note for the pair, shown on both. */
+export interface SeatingNote {
+  id: string;
+  kind: SeatingNoteKind;
+  guestId: string;
+  otherGuestId: string;
+}
+
+/** The two access needs (sc-3777) the room can check (sc-4010). */
+export type RoomNeed = 'near_exit' | 'wheelchair_space';
+
+/** The notes, and every guest or named companion who can hold one, whatever their reply, with the room's needs among theirs; read and written with seating.manage alone. */
+export interface SeatingNotes {
+  notes: SeatingNote[];
+  guests: { id: string; fullName: string; access: RoomNeed[] }[];
+}
+
+export function asSeatingNotes(raw: unknown): SeatingNotes | null {
+  if (!isRecord(raw) || !Array.isArray(raw.notes) || !Array.isArray(raw.guests)) return null;
+  const notes: SeatingNote[] = [];
+  for (const one of raw.notes) {
+    if (
+      !isRecord(one) ||
+      typeof one.id !== 'string' ||
+      (one.kind !== 'together' && one.kind !== 'apart') ||
+      typeof one.guestId !== 'string' ||
+      typeof one.otherGuestId !== 'string'
+    )
+      return null;
+    notes.push({
+      id: one.id,
+      kind: one.kind,
+      guestId: one.guestId,
+      otherGuestId: one.otherGuestId,
+    });
+  }
+  const guests: SeatingNotes['guests'] = [];
+  for (const one of raw.guests) {
+    if (!isRecord(one) || typeof one.id !== 'string' || typeof one.fullName !== 'string')
+      return null;
+    const access = Array.isArray(one.access)
+      ? one.access.filter(
+          (need): need is RoomNeed => need === 'near_exit' || need === 'wheelchair_space',
+        )
+      : [];
+    guests.push({ id: one.id, fullName: one.fullName, access });
+  }
+  return { notes, guests };
 }

@@ -1,27 +1,21 @@
 import {
   type SeatingArrangement,
   type SeatingPlan,
-  type SeatingRow,
   type SeatingTable,
-  type SingleSeat,
   type TableShape,
 } from '@soirely/api-client';
 import {
-  CHAIR_RADIUS_CM,
-  type Footprint,
+  type FloorItem,
+  floorItems,
+  footprintOf,
   isRoundShape,
   overlapping,
-  rowExtent,
-  tableExtent,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 
-export type ItemKind = SeatingArrangement['kind'];
+export { type FloorItem, floorItems, footprintOf, seatsOf } from '@soirely/domain';
 
-export type FloorItem =
-  | { kind: 'table'; one: SeatingTable }
-  | { kind: 'row'; one: SeatingRow }
-  | { kind: 'seat'; one: SingleSeat };
+export type ItemKind = Exclude<SeatingArrangement['kind'], 'feature'>;
 
 /** What one step changes of an item: where it stands, a table's or row's turn and a table's size, and the item's version when the step began. */
 export type Placement = SeatingArrangement;
@@ -72,32 +66,8 @@ export function pressedHandle(
   return nearest;
 }
 
-export function floorItems(plan: SeatingPlan): FloorItem[] {
-  return [
-    ...plan.tables.map((one) => ({ kind: 'table' as const, one })),
-    ...plan.rows.map((one) => ({ kind: 'row' as const, one })),
-    ...plan.singleSeats.map((one) => ({ kind: 'seat' as const, one })),
-  ];
-}
-
 export function itemName(t: TFunction, item: FloorItem): string {
   return item.kind === 'row' ? t('seating.rowName', { label: item.one.label }) : item.one.name;
-}
-
-export function footprintOf(item: FloorItem): Footprint {
-  const { xCm, yCm } = item.one;
-
-  if (item.kind === 'table')
-    return {
-      xCm,
-      yCm,
-      rotation: item.one.rotation,
-      round: isRoundShape(item.one.shape),
-      half: tableExtent(item.one),
-    };
-  if (item.kind === 'row')
-    return { xCm, yCm, rotation: item.one.rotation, round: false, half: rowExtent(item.one) };
-  return { xCm, yCm, rotation: 0, round: true, half: [CHAIR_RADIUS_CM, CHAIR_RADIUS_CM] };
 }
 
 /** The plan as it shows while a step is being dragged or saved: the change stays on screen until it is saved or refused. */
@@ -120,6 +90,7 @@ export function withPlacements(
     tables: plan.tables.map(placed),
     rows: plan.rows.map(placed),
     singleSeats: plan.singleSeats.map(placed),
+    features: plan.features.map(placed),
   };
 }
 

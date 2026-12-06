@@ -7,6 +7,7 @@ namespace App\Tests\Functional\Messaging;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\Command\WorkNotificationsCommand;
 use App\Domain\Messaging\EventMuter;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Entity\User;
@@ -134,7 +135,7 @@ final class InAppNotificationsTest extends MessagingTestCase
         $previous = \ini_get('default_socket_timeout');
         // @mago-expect lint:no-ini-set the worker's own setting, which is what bounds the hung call
         \ini_set('default_socket_timeout', (string) WorkNotificationsCommand::PROVIDER_CALL_LIMIT);
-        self::sender()->through = new EmailSender(new Mailer(Transport::fromDsn('smtp://' . $address)), 'Soirely <hello@soirely.test>');
+        self::sender()->through = new EmailSender(new Mailer(Transport::fromDsn('smtp://' . $address)), 'Soirely <hello@soirely.test>', self::service(MemberEmailHtml::class));
 
         try {
             self::scheduler()->schedule('test.interrupted', 'hung', 'hung', Trigger::at(new DateTimeImmutable('-1 minute')), $this->everyone());

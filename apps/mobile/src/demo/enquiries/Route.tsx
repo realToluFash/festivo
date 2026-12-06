@@ -9,6 +9,8 @@ import { W } from './EnquiriesWords.ts';
 import { newStartOf, newStateOf } from './EnquiryFormModel.ts';
 import { EnquiryPage } from './EnquiryPage.tsx';
 import { EnquiryEventPage } from './EnquiryEvent.tsx';
+import { ASSIST_FORM, ASSIST_SOURCE, assistStateOf } from './AssistantDraftModel.ts';
+import { ERASE_WORDS as E, erasePageStateOf, landingOf } from './EraseModel.ts';
 import { pageStateOf } from './EnquiryPageModel.ts';
 import { formStateOf, pageStateOf as madeStateOf } from './EnquiryToEventModel.ts';
 import { TellClient } from './TellClient.tsx';
@@ -16,12 +18,18 @@ import { tellStateOf } from './TellClientModel.ts';
 
 /** /demo/enquiries: the list and its search, with ?state= for each state the board names. */
 export function EnquiriesRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    tab?: string;
+    mine?: string;
+    deleted?: string;
+  }>();
   const state = enquiryStateOf(params.state);
+  const landing = landingOf(params);
 
   return (
-    <EventsShell key={state}>
-      <EnquiriesList state={state} />
+    <EventsShell key={`${state}.${landing.deleted ?? ''}`}>
+      <EnquiriesList state={state} landing={landing} />
     </EventsShell>
   );
 }
@@ -50,20 +58,32 @@ export function EnquiryRoute() {
     as?: string;
     saved?: string;
     new?: string;
+    from?: string;
+    back?: string;
   }>();
-  const form = formStateOf(params.new);
+  const assist = assistStateOf(params.new);
+  const form =
+    formStateOf(params.new) ?? (assist == null ? null : ASSIST_FORM[ASSIST_SOURCE[assist]]);
   const made = madeStateOf(params.state) ?? (form == null ? null : 'open-admin');
   const state = pageStateOf(params.state);
+  const erase = erasePageStateOf(params.state);
 
   return (
     <EventsShell
-      key={`${params.id ?? ''}.${made ?? state}.${form ?? ''}`}
+      key={`${params.id ?? ''}.${made ?? erase ?? state}.${assist ?? form ?? ''}`}
       told={params.saved === '1' ? W.saved : undefined}
     >
       {made == null ? (
-        <EnquiryPage id={params.id} state={state} as={params.as} />
+        <EnquiryPage
+          id={params.id}
+          state={state}
+          erase={erase}
+          as={params.as}
+          from={params.from}
+          backTo={params.back}
+        />
       ) : (
-        <EnquiryEventPage id={params.id} state={made} form={form} />
+        <EnquiryEventPage id={params.id} state={made} form={form} assist={assist} />
       )}
     </EventsShell>
   );
@@ -75,7 +95,7 @@ export function ConsultationsRoute() {
   const state = consultationStateOf(params.state);
 
   return (
-    <EventsShell key={state}>
+    <EventsShell key={state} told={state === 'deleted-from-calendar' ? E.deleted : undefined}>
       <Consultations state={state} />
     </EventsShell>
   );

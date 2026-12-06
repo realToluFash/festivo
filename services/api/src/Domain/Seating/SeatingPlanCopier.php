@@ -5,12 +5,14 @@ declare(strict_types=1);
 namespace App\Domain\Seating;
 
 use App\Entity\Event;
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\User;
+use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
@@ -18,7 +20,7 @@ use App\Repository\SeatingSectionRepository;
 use App\Repository\SeatingTableRepository;
 use Doctrine\ORM\EntityManagerInterface;
 
-/** A duplicated event's room, sections, tables, rows and single seats, with nobody seated (sc-3998, sc-3593, sc-4000, sc-4003); the duplicator flushes. */
+/** A duplicated event's room, sections, tables, rows, single seats and room features, with nobody seated (sc-3998, sc-3593, sc-4000, sc-4003, sc-4010); the duplicator flushes. */
 final readonly class SeatingPlanCopier
 {
     public function __construct(
@@ -27,6 +29,7 @@ final readonly class SeatingPlanCopier
         private SeatingTableRepository $seatingTableRepository,
         private SeatingRowRepository $seatingRowRepository,
         private SeatingSeatRepository $seatingSeatRepository,
+        private SeatingFeatureRepository $seatingFeatureRepository,
         private EntityManagerInterface $entityManager,
     ) {
     }
@@ -52,6 +55,7 @@ final readonly class SeatingPlanCopier
         foreach ($this->seatingTableRepository->findInPlan($plan) as $table) {
             $copy = new SeatingTable($copied, $table->getName(), $table->getNameKey(), $table->getShape(), $table->getXCm(), $table->getYCm(), $by);
             $copy->lay($table->getShape(), $table->getSeats(), $table->getWidthCm(), $table->getLengthCm(), $table->getEndSeats(), $table->getRotation(), $table->getUnusableSeats());
+            $copy->setWheelchairSpaces($table->getWheelchairSpaces());
             $sectionId = $table->getSection()?->getId()->toRfc4122();
             $copy->setSection(null === $sectionId ? null : $sections[$sectionId] ?? null);
             $this->entityManager->persist($copy);
@@ -71,6 +75,12 @@ final readonly class SeatingPlanCopier
             $sectionId = $seat->getSection()?->getId()->toRfc4122();
             $copiedSeat->setSection(null === $sectionId ? null : $sections[$sectionId] ?? null);
             $this->entityManager->persist($copiedSeat);
+        }
+
+        foreach ($this->seatingFeatureRepository->findInPlan($plan) as $feature) {
+            $copiedFeature = new SeatingFeature($copied, $feature->getKind(), $feature->getName(), $feature->getShape(), $feature->getWidthCm(), $feature->getLengthCm(), $feature->getXCm(), $feature->getYCm(), $by);
+            $copiedFeature->setRotation($feature->getRotation());
+            $this->entityManager->persist($copiedFeature);
         }
     }
 }

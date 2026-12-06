@@ -54,6 +54,32 @@ final readonly class StaffLinkGrants
         return $live;
     }
 
+    /**
+     * Before the link opens (sc-112423): the account's entries on the event whose window has a start still to come. No grant comes with it, only their own shifts.
+     *
+     * @return list<array{entry: StaffMember, from: DateTimeImmutable}>
+     */
+    public function notYet(User $user, Uuid $eventId): array
+    {
+        $ahead = [];
+
+        foreach ($this->staffMemberRepository->findLinkedOn($user, $eventId) as $entry) {
+            $window = $this->staffLinks->window($entry);
+
+            if (!$window->open && !$window->ended && null !== $window->from) {
+                $ahead[] = ['entry' => $entry, 'from' => $window->from];
+            }
+        }
+
+        return $ahead;
+    }
+
+    /** Whether a staff link of the account's on the event ended only because the event did. */
+    public function endedWithTheEvent(User $user, Uuid $eventId): bool
+    {
+        return Iter\any($this->staffMemberRepository->findLinkedOn($user, $eventId), $this->staffLinks->endedWithTheEvent(...));
+    }
+
     /** @return list<array{entry: StaffMember, until: DateTimeImmutable, level: EventRole}> a join code's shift opens its night at the code's level, never the job's (sc-234) */
     public function byCode(User $user, Uuid $eventId): array
     {

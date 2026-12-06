@@ -17,6 +17,8 @@ export interface Person extends OnRoster {
   reach?: Reach;
   notice?: ShiftNotice | null;
   ended?: Finished | null;
+  /** sc-112423: the person marked a shift Can't make it; the line under their Briefing word. */
+  cant?: string | null;
 }
 
 export const RULES_MAX = 2000;
@@ -62,7 +64,6 @@ export const BW = {
   notCopied: '[Not copied. That did not work. Try again in a moment.]',
   refused: 'The link could not be copied. Copy it from the link field.',
   linkFor: (name: string) => `Link for ${name}`,
-  link: 'Link',
   copiedBy: (trail: Trail) => `Copied by ${trail.by} · ${trail.at} · not marked as sent`,
   markedBy: (trail: Trail) => `Marked as sent by ${trail.by} · ${trail.at}`,
   markSent: 'Mark as sent',
@@ -159,6 +160,24 @@ export function noteOf(one: Person): string | null {
 /** A text is owed nobody whose number stopped texts (sc-3946), and nobody with a text already held (sc-3932) or waiting: that one goes by itself. */
 const textable = (one: Person) =>
   one.mobile != null && one.stopped !== true && !one.heldText && !one.waitText;
+
+export interface Offers {
+  /** Copy link on the card and on each row, and the rules editable. */
+  acts: boolean;
+  sends: boolean;
+  rules: string;
+  preview: string;
+}
+
+export function offersOf(first: Pick<BriefingStart, 'access' | 'finished' | 'live'>): Offers {
+  const acts = first.access === 'manage' && !first.finished;
+  return {
+    acts,
+    sends: acts && first.live,
+    rules: acts ? BW.editRules : BW.rules,
+    preview: BW.previewAs,
+  };
+}
 
 export function dueAll(people: readonly Person[]): Person[] {
   return people.filter((one) => textable(one) && one.shift != null && one.brief === 'none');
@@ -402,8 +421,6 @@ export interface BriefingStart {
   /** 22:40 the night before (sc-3946): every shift starts after 09:00 and the event is not Happening now, so texts wait. */
   quiet: boolean;
   result: { lines: string[]; held: string[] } | null;
-  /** sc-4333: the event is Finished, so no send is offered while Copy link stays; the phone shows it too. */
-  concluded?: boolean;
   anyLayout?: boolean;
 }
 

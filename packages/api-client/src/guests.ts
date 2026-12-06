@@ -217,6 +217,10 @@ export interface Guest {
   companions: Companion[];
   /** Who let them answer again after Reply by, and when, in the event's zone (sc-3780); null until then, and absent reads as null. */
   repliesReopened?: { by: string; at: string } | null;
+  /** When a Not sure yet guest will be, or was, asked again, or that they won't be (sc-1363); null otherwise, and absent reads as null. */
+  askAgain?: HostAskAgain | null;
+  /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
+  fromEmailLink?: boolean;
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
   replyRecorded?: GuestReplyRecorded | null;
   /** Added at the door with a name and nothing else (sc-1454): their reply reads Walk-in. */
@@ -291,11 +295,77 @@ export interface NewGuest {
   allowDuplicate?: boolean;
 }
 
+/** One row of a pick from the phone's contacts, as the review list checked it (sc-7579): `companions` is how many places. */
+export interface ContactGuest {
+  fullName: string;
+  email: string | null;
+  mobile: { countryCode: string; number: string } | null;
+  companions: number;
+}
+
+/** One row of a spreadsheet import as the host left it (sc-3781): `row` is its number in the file, which a refusal names (`rows.<row>.email`); `update` is the guest of this event it adds to, absent for a guest to create. */
+export interface ImportRow {
+  row: number;
+  fullName: string;
+  email: string | null;
+  mobile: { countryCode: string; number: string } | null;
+  companions: number;
+  needs: { allergies: Allergen[]; diet: Diet[]; note: string | null } | null;
+  group: { id: string } | { name: string } | null;
+  update?: string | null;
+}
+
+/** What the import left out, for its one audit entry: counts only. */
+export interface ImportCounts {
+  fixed: number;
+  skipped: number;
+  dropped: number;
+  kept: number;
+}
+
+/** The guests the import created, by id, which Invite the new guests writes to; and how many it updated. */
+export interface ImportedGuests {
+  created: string[];
+  updated: number;
+}
+
+/** The plan's people per event, null for no limit, beside the people on the list. */
+export interface GuestRoom {
+  plan: string;
+  allowed: number | null;
+  people: number;
+  /** Whose plan it is, which Ask an owner sends to, and whether it is on a contract, which offers no ask (sc-100169). */
+  organisationId: string | null;
+  onContract: boolean;
+}
+
 /** One guest as their details show them (sc-3773). */
 export interface GuestDetails extends Guest {
   added: { at: string; by: string | null };
   /** What Not set falls back to; null as `email` is. */
   organisationLanguage: string | null;
+  /** When the address now on each row was opted out for this organisation (sc-3969), null while it is not; absent without guests.manage. */
+  optOuts?: GuestOptOuts;
+  /** The WhatsApp agreement in force on the mobile number now on the row (sc-3950), null for none; absent without guests.manage. */
+  whatsAppConsent?: WhatsAppConsent | null;
+}
+
+export const WHATSAPP_CONSENT_HOWS = ['inPerson', 'byPhone', 'inWriting'] as const;
+
+export type WhatsAppConsentHow = (typeof WHATSAPP_CONSENT_HOWS)[number];
+
+/** `at` is in the event's zone; `how` and `recordedBy` are the host's record, null for the guest's own. */
+export interface WhatsAppConsent {
+  at: string;
+  by: 'guest' | 'host';
+  how: WhatsAppConsentHow | null;
+  recordedBy: string | null;
+}
+
+export interface GuestOptOuts {
+  email: string | null;
+  texts: string | null;
+  whatsApp: string | null;
 }
 
 /** The whole guest as Edit saves it: each companion kept by `id`, one with no id added, one left out removed. */
@@ -316,6 +386,22 @@ export interface GuestCalendarLink {
   webcal: string;
   google: string;
 }
+
+/** When a Not sure yet guest may be asked again (sc-1363), each in the event's zone. */
+export type AskAgainWhen = 'week' | 'twoWeeks' | 'weekBefore' | 'beforeClose' | 'never';
+
+export interface GuestAskAgain {
+  state: 'question' | 'will' | 'wont' | 'none';
+  /** The day saved, as `YYYY-MM-DD`, while it is still to be asked. */
+  on: string | null;
+  /** What qualifies today by our clock, in the page's order; `never` has no day. */
+  options: { key: AskAgainWhen; on: string | null }[];
+  /** Reply by bounds the options, so the third is three days before answers close. */
+  replyBy: boolean;
+}
+
+/** The host's line for a Not sure yet guest (sc-1363); null as without it, Not sent: too late included. */
+export type HostAskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
 
 /** What a guest's own link opens (sc-1526): their name as the host typed it, their answer (sc-1439), and the event behind it. */
 export interface GuestPage {
@@ -345,6 +431,8 @@ export interface GuestPage {
     hosts: string[];
     /** The hosts' own words, never translated; only once it is Finished (sc-6476). */
     thankYou: string | null;
+    /** The organisation's display name, which Your messages' way in names (sc-3969); empty from an API without it. */
+    organisation: string;
     /** With the event's own offset. */
     startsAt: string;
     timeZone: string;
@@ -357,6 +445,8 @@ export interface GuestPage {
   };
   /** The day this guest's answers closed by Reply by, in the event's zone; null while they may answer (sc-3780). */
   answersClosedOn?: string | null;
+  /** After Not sure yet, while answers are open (sc-1363): the question with what qualifies today, the day saved, Don't ask me again, or nothing to show. */
+  askAgain?: GuestAskAgain | null;
   /** As the guest reads it (sc-3591): Paused, Called off and Finished each close answers with a notice. */
   phase: GuestPagePhase;
   /** From the start, in the event's zone. */
@@ -375,6 +465,15 @@ export interface GuestPage {
   checkInCode: { code: string; qrSvg: string } | null;
   /** The courses that ask guests anything, and each person's answers (sc-3907); no courses is no meal step. */
   meals: GuestMeals;
+  /** Whether Check and send offers Send me updates on WhatsApp (sc-3950): a mobile number and no agreement in force. */
+  whatsApp?: { offered: boolean };
+}
+
+/** The words of a WhatsApp agreement exactly as the guest saw them, and the language they were shown in (sc-3950). */
+export interface WhatsAppShown {
+  label: string;
+  line: string;
+  language: string;
 }
 
 /** As a guest is offered it (sc-3907): only Everyone variants, finished choices, and no costs. */
@@ -796,7 +895,9 @@ export function asGuest(value: unknown): Guest | null {
     needs: asNeeds(row.needs),
     companions: companions as Companion[],
     repliesReopened: asReopened(row.repliesReopened),
+    askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
+    fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
     arrival: asArrival(row.arrival),
   };
@@ -809,6 +910,17 @@ function asRecorded(value: unknown): GuestReplyRecorded | null {
   const how = GUEST_REPLY_HOWS.find((known) => known === recorded.how);
 
   return how == null ? null : { by, how };
+}
+
+function asHostAskAgain(value: unknown): HostAskAgain | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const ask = value as Record<string, unknown>;
+  const on = text(ask.on);
+  if (ask.kind === 'wont') return { kind: 'wont' };
+
+  return (ask.kind === 'will' || ask.kind === 'asked') && on != null
+    ? { kind: ask.kind, on }
+    : null;
 }
 
 function asReopened(value: unknown): { by: string; at: string } | null {
@@ -953,6 +1065,37 @@ export function asGuestDetails(value: unknown): GuestDetails | null {
     ...guest,
     added: { at, by: text(added?.by) },
     organisationLanguage: text((value as { organisationLanguage?: unknown }).organisationLanguage),
+    ...optOutsOf((value as { optOuts?: unknown }).optOuts),
+    ...whatsAppConsentOf(value as { whatsAppConsent?: unknown }),
+  };
+}
+
+function whatsAppConsentOf(value: { whatsAppConsent?: unknown }): {
+  whatsAppConsent?: WhatsAppConsent | null;
+} {
+  if (!('whatsAppConsent' in value)) return {};
+  const said = value.whatsAppConsent as Record<string, unknown> | null;
+  const at = typeof said === 'object' && said != null ? text(said.at) : null;
+
+  if (said == null || at == null) return { whatsAppConsent: null };
+  const how = said.how;
+
+  return {
+    whatsAppConsent: {
+      at,
+      by: said.by === 'host' ? 'host' : 'guest',
+      how: WHATSAPP_CONSENT_HOWS.find((known) => known === how) ?? null,
+      recordedBy: text(said.recordedBy),
+    },
+  };
+}
+
+function optOutsOf(value: unknown): { optOuts?: GuestOptOuts } {
+  if (typeof value !== 'object' || value == null) return {};
+  const said = value as Record<string, unknown>;
+
+  return {
+    optOuts: { email: text(said.email), texts: text(said.texts), whatsApp: text(said.whatsApp) },
   };
 }
 

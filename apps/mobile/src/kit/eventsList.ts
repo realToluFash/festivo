@@ -14,6 +14,8 @@ import {
   numberFormat,
   shownDays,
   stepAwaitsMilestones,
+  placeWords,
+  venueCity,
   wallDayNumber,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -45,6 +47,8 @@ export interface ListEvent {
   concludedAt: string | null;
   /** The list's place: the venue's name, or its address; null until there is a venue. */
   place: string | null;
+  /** The venue's city, only when its name is the place: the line writes them together. */
+  city: string | null;
   photo: CardPhoto | null;
   /** Null while they are still being read: an event's page reads them apart from the event. */
   milestones: readonly Milestone[] | null;
@@ -67,6 +71,7 @@ export function listEventOf(event: OrganisationEvent & Pick<ListEvent, 'mileston
   return {
     ...event,
     place: event.venue?.name ?? event.venue?.address?.formatted ?? null,
+    city: venueCity(event.venue),
     photo: event.cover == null ? null : { cover: event.cover, type: event.type },
   };
 }
@@ -100,7 +105,7 @@ export function rowLine(
 ): string {
   return t('todayScreen.dayAndPlace', {
     day: daysWords(event, now, locale, list, t),
-    place: event.place ?? t('eventPage.venueToBeConfirmed'),
+    place: placeWords(event.place, event.city, (key, values) => t(key, values ?? {})),
   });
 }
 
@@ -236,8 +241,14 @@ export type CardStep =
   /** On with nothing ahead: no step, in the room its finished step takes, so nothing below moves when it comes (sc-93858). */
   | { kind: 'none'; keeps: ButtonStep };
 
-/** The card's one step, by the domain's nextStep: what the phase asks for, else the next thing that happens; Duplicate once it is over. Null while a live event's milestones are still unread. */
-export function cardStep(event: Shown, now: Date, locale: string, t: TFunction): CardStep | null {
+/** The card's one step, by the domain's nextStep: what the phase asks for, else the next thing that happens; Duplicate once it is over. Null while a live event's milestones are still unread. A step the viewer cannot `take` says who can instead (sc-111057). */
+export function cardStep(
+  event: Shown,
+  now: Date,
+  locale: string,
+  t: TFunction,
+  takes: (action: StepAction) => boolean,
+): CardStep | null {
   if (event.milestones == null && stepAwaitsMilestones(event.phase)) return null;
 
   const step = nextStep({ ...event, milestones: event.milestones ?? [] }, event.phase, now);
@@ -253,14 +264,16 @@ export function cardStep(event: Shown, now: Date, locale: string, t: TFunction):
     case 'changeDates':
       return {
         kind: 'button',
-        line: t('eventsScreen.nextChangeDates'),
+        line: t(
+          takes('changeDates') ? 'eventsScreen.nextChangeDates' : 'eventLive.endPassedReader',
+        ),
         label: t('eventLive.changeDates'),
         action: 'changeDates',
       };
     case 'resume':
       return {
         kind: 'button',
-        line: t('eventsScreen.nextResume'),
+        line: t(takes('resume') ? 'eventsScreen.nextResume' : 'eventsScreen.nextResumeReader'),
         label: t('eventPause.resume'),
         action: 'resume',
       };

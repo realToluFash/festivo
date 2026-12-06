@@ -14,6 +14,7 @@ import {
   rowLine,
 } from '../eventsList.ts';
 import type { Mesh } from '../mesh.ts';
+import { RunningNormally } from './BillingStatus.tsx';
 import { Glyph } from './Glyph.tsx';
 import { CardStep as StepButton } from './SettingsParts.tsx';
 import './desk.css';
@@ -180,6 +181,7 @@ export function EventCard({
               {tag.word}
             </li>
           ))}
+          <RunningNormally phase={event.phase} as="li" />
         </ul>
         <Name ref={nameRef} className="ev-card-name" tabIndex={level === 1 ? -1 : undefined}>
           {to == null ? (

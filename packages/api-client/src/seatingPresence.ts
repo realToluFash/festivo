@@ -63,6 +63,88 @@ export function asColleagueChoice(raw: unknown): ColleagueChoice | null {
   return { userId, chosen: { kind, id, chair: typeof chair === 'number' ? chair : null } };
 }
 
+/** True for the room's numbers as the API publishes them on the seating topic (sc-103): a nudge for consumers of the numbers, not a plan, so the plan's readers ignore it. */
+export function isSeatingNumbers(raw: unknown): boolean {
+  return (
+    isRecord(raw) &&
+    isRecord(raw['people']) &&
+    isRecord(raw['plan']) &&
+    isRecord(raw['noSection']) &&
+    Array.isArray(raw['sections']) &&
+    !('measurementSystem' in raw)
+  );
+}
+
+/** One breakdown of the room's numbers: tables, rows, single seats and what the seats are doing (sc-103). */
+export interface SeatingBreakdown {
+  tables: number;
+  rows: number;
+  singleSeats: number;
+  seats: number;
+  taken: number;
+  heldForCompanion: number;
+  unusable: number;
+  free: number;
+}
+
+/** The room in numbers as the API gives them (sc-103): what the summary line reads, never counted again by the web. */
+export interface SeatingNumbers {
+  reason: string | null;
+  plan: SeatingBreakdown;
+  people: { coming: number; comingAndSeated: number; withoutSeat: number };
+}
+
+function count(raw: Record<string, unknown>, key: string): number | null {
+  const value = raw[key];
+
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+/** The room's numbers from the API's answer or its push on the seating topic, or null for anything else. */
+export function asSeatingNumbers(raw: unknown): SeatingNumbers | null {
+  if (!isSeatingNumbers(raw) || !isRecord(raw)) return null;
+  const { plan, people, reason } = raw as {
+    plan: Record<string, unknown>;
+    people: Record<string, unknown>;
+    reason?: unknown;
+  };
+  const [tables, rows, singleSeats, seats, taken, heldForCompanion, unusable, free] = [
+    'tables',
+    'rows',
+    'singleSeats',
+    'seats',
+    'taken',
+    'heldForCompanion',
+    'unusable',
+    'free',
+  ].map((key) => count(plan, key));
+  const [coming, comingAndSeated, withoutSeat] = ['coming', 'comingAndSeated', 'withoutSeat'].map(
+    (key) => count(people, key),
+  );
+
+  if (
+    tables == null ||
+    rows == null ||
+    singleSeats == null ||
+    seats == null ||
+    taken == null ||
+    heldForCompanion == null ||
+    unusable == null ||
+    free == null ||
+    coming == null ||
+    comingAndSeated == null ||
+    withoutSeat == null
+  ) {
+    return null;
+  }
+
+  return {
+    reason: typeof reason === 'string' ? reason : null,
+    plan: { tables, rows, singleSeats, seats, taken, heldForCompanion, unusable, free },
+    people: { coming, comingAndSeated, withoutSeat },
+  };
+}
+
 /** The userId of someone saying they still have the plan open, or null for anything else. */
 export function asPlanBeat(raw: unknown): string | null {
   if (!isRecord(raw) || raw['here'] !== true || typeof raw['userId'] !== 'string') return null;

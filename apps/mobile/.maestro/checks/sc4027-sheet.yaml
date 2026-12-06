@@ -1,0 +1,40 @@
+# sc-4027: on ${EV}'s Seating with nobody picked, Seats on ${TABLE} opens its sheet; a taken chair, then an unusable one, opened.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.summary'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+- swipe:
+    start: 50%, 70%
+    end: 50%, 45%
+- tapOn:
+    id: 'seating\.act\.${TABLE}'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.sheet'
+    timeout: 10000
+- takeScreenshot: sheet
+- tapOn:
+    id: 'seating\.chair\.1'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.sheet\.unseat'
+    timeout: 5000
+- takeScreenshot: chair-taken
+- scrollUntilVisible:
+    element:
+      id: 'seating\.chair\.8'
+    direction: DOWN
+- tapOn:
+    id: 'seating\.chair\.8'
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.sheet\.mark'
+    timeout: 5000
+- takeScreenshot: chair-unusable

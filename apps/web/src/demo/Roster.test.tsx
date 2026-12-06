@@ -381,7 +381,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
       expect(cells.length).toBeGreaterThan(1);
       for (const cell of cells) {
         expect(cell.textContent).toBe(words);
-        expect([...cell.classList]).toEqual(['rs-no-shift', 'rs-quiet']);
+        expect([...cell.classList]).toEqual(['rs-no-shift', 'rs-quiet', 'rs-beside']);
       }
     },
   );
@@ -389,7 +389,7 @@ describe('/demo/events/evt-wed-4/staff/roster (sc-3906)', () => {
   it('keeps a Shift cell with no shift on one line below 720 px only, beside ones with a shift (sc-71607)', async () => {
     await open('populated');
     const cell = screen.getByText('Not on a shift yet', { selector: 'td' });
-    expect([...cell.classList]).toEqual(['rs-no-shift', 'rs-quiet']);
+    expect([...cell.classList]).toEqual(['rs-no-shift', 'rs-quiet', 'rs-beside']);
     expect(cssRule('.rs-table td.rs-shift', ROSTER_CSS)).toContain('white-space: nowrap;');
     const start = ROSTER_CSS.indexOf('@media (width <= 720px)');
     const end = ROSTER_CSS.indexOf('\n}\n', start) + 3;
@@ -553,5 +553,84 @@ describe('the Roster from 961 to 1279 px, in English and French (sc-73291)', () 
     expect(screen.getByText('Personne dans l’équipe pour l’instant')).toBeTruthy();
     press('Annuler');
     expect(document.activeElement).toBe(button('Ajouter une personne'));
+  });
+});
+
+describe('a person open beside the Roster from 1280 px (sc-102333)', () => {
+  const held = () =>
+    (screen.getByLabelText('Link for Tolu Bello') as HTMLElement).closest(
+      'td',
+    ) as HTMLTableCellElement;
+
+  it('spans the held link across the four columns left in view while docked', async () => {
+    const was = window.matchMedia;
+    window.matchMedia = (query) =>
+      ({
+        matches: query === '(width >= 80rem)',
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as never;
+    try {
+      await open('dockedRefused');
+      expect(held().colSpan).toBe(4);
+    } finally {
+      window.matchMedia = was;
+    }
+  });
+
+  it('spans all five columns below 1280, where nothing gives way', async () => {
+    await open('dockedRefused');
+    expect(held().colSpan).toBe(5);
+  });
+});
+
+describe('a Briefing panel beside the Roster from 1280 px (sc-102774)', () => {
+  it.each([
+    'briefingSideRules',
+    'briefingSideRulesEdit',
+    'briefingSidePreview',
+    'briefingSideCopy',
+    'briefingSideErased',
+    'briefingSideRulesLong',
+  ])(
+    'lets Job, Station and Shift give way and keeps Name, Briefing and Link in %s',
+    async (state) => {
+      await open(state);
+      const heads = within(screen.getByRole('table')).getAllByRole('columnheader');
+      expect(
+        heads.filter((one) => one.classList.contains('rs-beside')).map((one) => one.textContent),
+      ).toEqual(['Job', 'Station', 'Shift']);
+      expect(
+        heads.filter((one) => !one.classList.contains('rs-beside')).map((one) => one.textContent),
+      ).toEqual(['Name', 'Briefing', 'Link']);
+      expect(
+        cssRule(
+          '.rs .mn-split:has(> .bf-panel) .rs-frame > .rs-table .rs-beside',
+          ROSTER_CSS.slice(ROSTER_CSS.lastIndexOf('@media (width >= 80rem)')),
+        ),
+      ).toContain('display: none;');
+    },
+  );
+
+  it('spans a link the browser refused across the three columns left in view', async () => {
+    const was = window.matchMedia;
+    window.matchMedia = (query) =>
+      ({
+        matches: query === '(width >= 80rem)',
+        media: query,
+        addEventListener() {},
+        removeEventListener() {},
+      }) as never;
+    vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+    try {
+      await open('briefingSideRules');
+      press('Copy link for the briefing: Sade Lawal');
+      const field = await screen.findByLabelText('Link for Sade Lawal', {}, { timeout: 4000 });
+      expect((field.closest('td') as HTMLTableCellElement).colSpan).toBe(3);
+    } finally {
+      window.matchMedia = was;
+      vi.unstubAllGlobals();
+    }
   });
 });

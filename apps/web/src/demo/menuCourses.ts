@@ -53,6 +53,7 @@ import {
 } from './dishChoices.ts';
 import { type CourseDefault, type DefaultForm, type Given, DFW } from './courseDefault.ts';
 import { MENU_EVENT, moved } from './menuServed.ts';
+import { HOME_READER, linkedItems, timeOf } from './schedule.ts';
 import { type Close, type PicksDates, SAMPLE_PICKS, closeOf } from './picksClose.ts';
 import type { DemoLink } from './settings.ts';
 import { type MenuChange, addedAllergens, pickedWithAdded, recordedOf } from './menuChange.ts';
@@ -94,6 +95,8 @@ export interface EvCourse {
   pick?: CourseDefault | null;
   /** sc-1362: the people given the default once its date passed. */
   given?: readonly Given[];
+  /** sc-3898: the schedule item this course is linked to; while linked, its start is the course's served time. */
+  linked?: { title: string; at: string } | null;
 }
 
 export const CW = {
@@ -109,6 +112,8 @@ export const CW = {
   ready: (ready: number, all: number) => `${ready} of ${all} courses ready`,
   courseOf: (n: number, all: number) => `Course ${n} of ${all}`,
   served: (time: string) => `served ${time}`,
+  fromSchedule: (time: string, title: string) => `${time}, from the schedule: ${title}`,
+  fromScheduleHelp: 'It follows the item’s start on the Schedule page.',
   readyTag: 'Ready',
   emptyTag: 'Empty · not shown to guests',
   emptyCourse: 'No dishes yet. Guests don’t see this course until it has one.',
@@ -446,6 +451,26 @@ function course(
   return { id, name, servedAt, answer: 'choose', skip: false, dishes, ...more };
 }
 
+/** sc-3898: the item the Schedule demo links Main to, so both demos give one answer to when the mains go out. */
+function mainsItem(): { title: string; at: string } {
+  const item = linkedItems().find((one) => one.course === 'k2');
+  if (item == null) throw new Error('The Schedule demo links no item to Main.');
+
+  return { title: item.title, at: timeOf(item.starts, HOME_READER) };
+}
+
+/** sc-3898: the sample menu with Main linked to the Schedule demo's Mains go out. */
+function linkedMain(): EvCourse[] {
+  return sampleCourses().map((one) => (one.id === 'k2' ? { ...one, linked: mainsItem() } : one));
+}
+
+/** sc-3898: Main once its link has ended, keeping the time it last showed as its own. */
+function unlinkedMain(): EvCourse[] {
+  return sampleCourses().map((one) =>
+    one.id === 'k2' ? { ...one, servedAt: mainsItem().at, linked: null } : one,
+  );
+}
+
 export function sampleCourses(): EvCourse[] {
   return [
     course('k1', 'Starter', '18:30', [from('d-pepper', 'k1-pepper')], { answer: 'same' }),
@@ -711,6 +736,13 @@ export type Refused =
   | { kind: 'addVariant'; dishId: string; why: 'limit' | 'picked' }
   | { kind: 'addChoice'; dishId: string; why: 'limit' | 'picked' };
 
+/** sc-4009: a course fired during service, and which of its dishes' parts are items (sc-34230). */
+export interface FiredCourse {
+  at: string;
+  /** By dish id; a dish not here has no items, so its name is the course's item. */
+  items: Readonly<Record<string, { choices: readonly string[]; variants: boolean }>>;
+}
+
 export interface CoursesStart {
   name: string;
   note: string;
@@ -749,6 +781,8 @@ export interface CoursesStart {
   changingBack?: string | null;
   /** sc-3913: the event's date has passed, so Change and ask them gets the 409. */
   pastDate?: boolean;
+  /** sc-4009: the courses fired for any table, by course id. */
+  fired?: Readonly<Record<string, FiredCourse>>;
 }
 
 function start(over: Partial<CoursesStart> & { name: string; note: string }): CoursesStart {
@@ -853,6 +887,22 @@ function defaultCourses(): EvCourse[] {
 }
 
 const MAIN_OWN = { k2: '2026-10-16' };
+
+/** The Starter fired at 19:42, its dishes no items; the Main at 20:41: Jollof rice's Two sides? and Coconut rice's variants are items, Coconut rice's side is not, and Suya wrap's items are its own. */
+const FIRED: Readonly<Record<string, FiredCourse>> = {
+  k1: { at: '19:42', items: {} },
+  [MAIN]: {
+    at: '20:41',
+    items: {
+      'k2-jollof': { choices: ['c-two'], variants: false },
+      'k2-coconut': { choices: [], variants: true },
+      'ev-wrap': { choices: [], variants: false },
+    },
+  },
+};
+
+const fired = (over: Partial<CoursesStart> & { name: string; note: string }): CoursesStart =>
+  start({ courses: defaultCourses(), fired: FIRED, ...over });
 const AFTER_DATE: PicksDates = { ...SAMPLE_PICKS, today: '2026-10-17', own: STARTER_OWN };
 
 const SIDEBAR_NOTE =
@@ -940,6 +990,26 @@ const STATES = {
         press: true,
         serverFull: true,
       },
+    }),
+  courseLinkedLine: () =>
+    start({
+      name: 'A course linked to a schedule item: Main, served at Mains go out’s start',
+      note: 'Main shows 19:50, the start of Mains go out on the Schedule page, not its own 20:00 (sc-3898, Decided 28 Nov).',
+      courses: linkedMain(),
+    }),
+  courseLinkedForm: () =>
+    start({
+      name: 'Edit course on a linked course: Served at is text, from the schedule',
+      note: 'While Main is linked, Served at is its item’s start and not a field; Save keeps that time.',
+      courses: linkedMain(),
+      opened: { kind: 'editCourse', courseId: 'k2' },
+    }),
+  courseLinkEnded: () =>
+    start({
+      name: 'Edit course once the link has ended: Served at is a field again',
+      note: 'Mains go out no longer holds Main, so Served at is a field again, filled with 19:50, the time Main last showed.',
+      courses: unlinkedMain(),
+      opened: { kind: 'editCourse', courseId: 'k2' },
     }),
   editCourse: () =>
     start({
@@ -2352,6 +2422,59 @@ const STATES = {
         choices: [sideChoice(false)],
       }),
     }),
+  firedMenu: () =>
+    fired({
+      name: 'Courses fired during service',
+      note: 'Starter fired at 19:42 and Main at 20:41 (sc-4009): no Delete course, Add dish or Remove dish on either. On Jollof rice, Two sides? is an item, so it has no Remove…; on Coconut rice the variants are an item, so no Add variant and no Remove… on them, and its side is not one, so it keeps Remove…. Dessert is not fired yet and keeps every control.',
+    }),
+  firedDishName: () =>
+    fired({
+      name: 'Edit dish, fired, a dish with no items',
+      note: 'Canapé selection has no items, so its name is the Starter’s item: Name reads only, with the line; Description and Contains still change.',
+      opened: { kind: 'editDish', courseId: 'k1', dishId: 'k1-canape' },
+    }),
+  firedDishItems: () =>
+    fired({
+      name: 'Edit dish, fired, a dish with items',
+      note: 'Suya wrap’s items are its own, so its name is not one of them: every field still changes.',
+      opened: { kind: 'editDish', courseId: MAIN, dishId: 'ev-wrap' },
+    }),
+  firedChoice: () =>
+    fired({
+      name: 'Edit a choice that is an item, fired',
+      note: 'Two sides? is one of Jollof rice’s items: its options’ names read only, with no Remove {option} and no Add an option. The question, each option’s Contains and how many to pick still change.',
+      opened: {
+        kind: 'choice',
+        courseId: MAIN,
+        dishId: 'k2-jollof',
+        mode: 'edit',
+        choiceId: 'c-two',
+      },
+    }),
+  firedChoiceFree: () =>
+    fired({
+      name: 'Edit a choice that is not an item, fired',
+      note: 'Coconut rice’s And a side? is not one of its items: options, names and Add an option all still change.',
+      opened: {
+        kind: 'choice',
+        courseId: MAIN,
+        dishId: 'k2-coconut',
+        mode: 'edit',
+        choiceId: 'c-side',
+      },
+    }),
+  firedVariant: () =>
+    fired({
+      name: 'Edit a variant, fired, the variants an item',
+      note: 'Coconut rice’s variants are one of its items: the variant’s Name reads only, with the line; For, Contains and Suitable for still change.',
+      opened: {
+        kind: 'variants',
+        courseId: MAIN,
+        dishId: 'k2-coconut',
+        mode: 'edit',
+        variantId: 'v-fish',
+      },
+    }),
   courseOfDrafts: () =>
     start({
       name: 'A course of drafts',
@@ -2398,6 +2521,10 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'emptyReadOnly',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'A course linked to a schedule item (sc-3898)',
+    states: (['courseLinkedLine', 'courseLinkedForm', 'courseLinkEnded'] as const).map(link),
   },
   {
     name: 'When picks close (sc-3905)',
@@ -2610,6 +2737,19 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'setCourseChildrenChoice',
         'courseOfDrafts',
         'courseOneFinished',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Courses fired during service (sc-4009)',
+    states: (
+      [
+        'firedMenu',
+        'firedDishName',
+        'firedDishItems',
+        'firedChoice',
+        'firedChoiceFree',
+        'firedVariant',
       ] as const
     ).map(link),
   },

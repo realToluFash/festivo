@@ -25,10 +25,33 @@ export function sheetKeysCover({
   return keysOver({ y: 0, height: windowHeight }, keysTop);
 }
 
+export const SHEET_FOOT = 34;
+
+/** A tablet dialog over a focused screen, and any refusal drawn as one (sc-3937). */
+export const LAYER_WIDTH = 540;
+
+/** The app's dialog card on a tablet, and a limit refusal over a focused screen drawn as that card (sc-3930). */
+export const DIALOG_WIDTH = 480;
+export const NAV_BAR_CLEAR = 16;
+
+/** The space under a layer sheet's last control: iOS keeps 34; on an Android phone it is never less, and clears the navigation bar by 16 (sc-7579, sc-108769). */
+export function layerSheetFoot({
+  os,
+  phone,
+  bottomInset,
+}: {
+  os: string;
+  phone: boolean;
+  bottomInset: number;
+}): number {
+  return phone && os === 'android' ? Math.max(SHEET_FOOT, bottomInset + NAV_BAR_CLEAR) : SHEET_FOOT;
+}
+
 export interface SheetPadding {
   scrimTop: number;
   scrimLeft: number;
   scrimRight: number;
+  scrimBottom: number;
   frameBottom: number;
 }
 
@@ -48,16 +71,35 @@ export function sheetPadding({
       scrimTop: insets.top,
       scrimLeft: insets.left,
       scrimRight: insets.right,
+      scrimBottom: 0,
       // The card runs on under the keys, so a rounding of where they start shows card, never the screen behind (sc-9472).
       frameBottom: keysCover ?? insets.bottom,
     };
   }
 
+  const card = tabletSheetScrim({ keysUp: keysCover != null, insets });
+
   return {
-    scrimTop: Math.max(tokens.spaceXxl, insets.top),
-    scrimLeft: Math.max(tokens.spaceXxl, insets.left),
-    scrimRight: Math.max(tokens.spaceXxl, insets.right),
+    scrimTop: card.paddingTop,
+    scrimLeft: card.paddingLeft,
+    scrimRight: card.paddingRight,
+    scrimBottom: card.paddingBottom,
     frameBottom: 0,
+  };
+}
+
+/** Every tablet sheet, modal or a task screen's, sits 20 clear of the system bars on every side; with the keys up the avoiding view's padding already holds the bottom bar's strip (sc-112050). */
+export function tabletSheetScrim({ keysUp, insets }: { keysUp: boolean; insets: EdgeInsets }): {
+  paddingTop: number;
+  paddingLeft: number;
+  paddingRight: number;
+  paddingBottom: number;
+} {
+  return {
+    paddingTop: insets.top + tokens.spaceXxl,
+    paddingLeft: Math.max(tokens.spaceXxl, insets.left),
+    paddingRight: Math.max(tokens.spaceXxl, insets.right),
+    paddingBottom: (keysUp ? 0 : insets.bottom) + tokens.spaceXxl,
   };
 }
 

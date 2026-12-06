@@ -25,6 +25,7 @@ const PAGE: Record<SsoState, readonly [string, string]> = {
   test_running: ['testing', 'The system browser’s stand-in, It worked or not'],
   test_passed: ['test worked', 'Who came back, and the switch'],
   test_failed: ['test did not work', 'The provider’s error in plain words'],
+  test_failed_checks: ['test failed our checks', 'Soirely’s own reason, no “Okta said:”'],
   switch_untested: ['switch before a test', 'Refused until a test works'],
   on: ['on', 'Required sign-on, Change provider…, Remove Okta…'],
   required_confirm: ['Require sign-on?', 'The owners’ own sign-in stays'],
@@ -82,12 +83,12 @@ export const SSO_BOARDS: readonly Board[] = [
   },
   {
     title: 'Sign in · Okta required',
-    what: 'Priya: a password, Google and Apple refused',
+    what: 'Priya: another way and her password, then refused',
     href: signInSsoHref('sso_required', SSO_MEMBER),
   },
   {
     title: 'Sign in · Okta required, an owner',
-    what: 'Folake can still sign in another way',
+    what: 'Folake: another way still signs her in',
     href: signInSsoHref('sso_required', SAMPLE.email),
   },
 ];

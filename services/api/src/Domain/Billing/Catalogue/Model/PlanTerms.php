@@ -25,6 +25,10 @@ final readonly class PlanTerms
         private array $limits,
         private array $prices,
         private array $features,
+        /** Whether a plan sold by contract shows "From {price} a month" (sc-3935); a version written before the flag reads as published. */
+        public bool $listPricePublished = true,
+        /** Null on a plan nobody pays for, and on a version written before sc-3937. */
+        public ?NonPayment $nonPayment = null,
     ) {
     }
 

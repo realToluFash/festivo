@@ -13,13 +13,20 @@ import { api } from '../../api.ts';
 import { Brand } from '../../components/Brand.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { ProviderSignIn } from '../../components/ProviderSignIn.tsx';
+import { SingleSignOnContinue } from '../../components/SingleSignOnContinue.tsx';
 import { providerList } from '../../providerList.ts';
 import { holdReturn } from '../../heldReturn.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { meshFor } from '../../mesh.ts';
-import { type ProviderOnly, adoptAccount, useSessionState } from '../../session.ts';
+import {
+  type ProviderOnly,
+  type SsoRequired,
+  adoptAccount,
+  useSessionState,
+} from '../../session.ts';
 import { useSignOut } from '../../signOut.ts';
 import { codePassed } from '../../providerSignIn.ts';
+import type { Refusal } from './CantMakeIt.tsx';
 import { MyNightPage } from './MyNight.tsx';
 import { PhoneCodeStep, Primary, SignOutLine, Title } from './RedeemPhone.tsx';
 import { StaffTwoFactor } from './StaffTwoFactor.tsx';
@@ -33,6 +40,7 @@ type Step =
   | { kind: 'twoFactor'; challenge: TwoFactorChallenge }
   | { kind: 'alternative' }
   | { kind: 'providerOnly'; refusal: ProviderOnly }
+  | { kind: 'ssoRequired'; refusal: SsoRequired }
   | { kind: 'tooMany'; when: string | null; words: string };
 
 type Confirm = Extract<Step, { kind: 'confirm' }>;
@@ -51,11 +59,24 @@ export function StaffLinkSignIn({
   link,
   onGone,
   onSignedIn,
+  back,
+  question = null,
+  onQuestion = () => undefined,
+  refusal,
+  onRefusal,
 }: {
   token: string;
   link: OpenStaffLink;
   onGone: () => void;
   onSignedIn: () => Promise<void>;
+  /** Where a sign-in that leaves the page comes back to; the link itself unless a press is waiting on it (sc-112434). */
+  back?: string;
+  /** Can't make it's open question, kept by the link's page (sc-115840). */
+  question?: string | null;
+  onQuestion?: (shiftId: string | null) => void;
+  /** A refused Can't make it, kept by the link's page across the reload (sc-112434). */
+  refusal: Refusal | null;
+  onRefusal: (refusal: Refusal | null) => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -88,7 +109,7 @@ export function StaffLinkSignIn({
         go({ kind: 'twoFactor', challenge: outcome }, 'field');
         return;
       }
-      holdReturn(`/w/${token}`);
+      holdReturn(back ?? `/w/${token}`);
       void navigate('/sign-in/code', { replace: true, state: outcome });
       return;
     }
@@ -123,6 +144,11 @@ export function StaffLinkSignIn({
         source={token}
         read={() => api.staffLinkNight(token)}
         clockTap={(action) => api.staffLinkClock(token, action)}
+        token={token}
+        question={question}
+        onQuestion={onQuestion}
+        refusal={refusal}
+        onRefusal={onRefusal}
         name={name}
         onSignOut={() => void signOut()}
         stillSignedIn={unreached}
@@ -198,6 +224,8 @@ export function StaffLinkSignIn({
               if (leave.kind === 'alternative') go({ kind: 'alternative' });
               else if (leave.kind === 'providerOnly')
                 go({ kind: 'providerOnly', refusal: leave.refusal });
+              else if (leave.kind === 'ssoRequired')
+                go({ kind: 'ssoRequired', refusal: leave.refusal });
               else if (leave.kind === 'refused') refused(leave.error);
               else void signedIn(leave.signedIn);
             }}
@@ -212,7 +240,7 @@ export function StaffLinkSignIn({
             onPassed={(passed) => signedIn(codePassed(passed))}
             onExpired={() => go(CONFIRM)}
             onRecovery={() => {
-              holdReturn(`/w/${token}`);
+              holdReturn(back ?? `/w/${token}`);
               void navigate('/sign-in/code', {
                 replace: true,
                 state: { ...step.challenge, opensOn: 'recovery' },
@@ -242,6 +270,14 @@ export function StaffLinkSignIn({
               })}
             </p>
             <ProviderSignIn only={step.refusal.providers} returnTo={`/w/${token}`} />
+          </>
+        );
+      case 'ssoRequired':
+        return (
+          <>
+            <Title titleRef={title}>{t('signIn.ssoNotice', { ...step.refusal })}</Title>
+            <LinkCard link={link} />
+            <SingleSignOnContinue refusal={step.refusal} returnTo={`/w/${token}`} />
           </>
         );
       case 'tooMany':

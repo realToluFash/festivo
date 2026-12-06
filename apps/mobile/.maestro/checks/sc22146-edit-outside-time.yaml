@@ -26,8 +26,8 @@ appId: host.exp.Exponent
       id: 'events.pick.done'
     timeout: 10000
 - swipe:
-    start: 35%, 80%
-    end: 35%, 70%
+    start: 35%, 52%
+    end: 35%, 45%
 - waitForAnimationToEnd
 - takeScreenshot: picked
 - tapOn:

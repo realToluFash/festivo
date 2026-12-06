@@ -1,9 +1,10 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
+import { cssRule, stylesheet } from '../test-styles.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -258,4 +259,164 @@ describe('/demo/events/evt-wed-4/schedule (sc-3893)', () => {
       expect(tabs[6]?.getAttribute('aria-selected')).toBe('true');
     },
   );
+});
+
+describe('Course on the item form (sc-3898)', () => {
+  it('lists the menu’s courses in order, each with its served time and holder', SLOW, async () => {
+    await open('coursePicker');
+    const list = document.getElementById('ro-course-list') as HTMLElement;
+    const rows = within(list)
+      .getAllByRole('button')
+      .filter((one) => one.classList.contains('ro-course-row'))
+      .map((one) => one.textContent);
+    expect(rows).toEqual([
+      'No course',
+      'Starter served 17:30 · linked to Dinner',
+      'Main served 19:50 · linked to Mains go out',
+      'Dessert served 21:30',
+      'Late-night bites',
+    ]);
+    expect(document.activeElement?.id).toBe('ro-course-first');
+  });
+
+  it('asks before moving a link, and Keep it leaves it where it was', SLOW, async () => {
+    await open('coursePicker');
+    fireEvent.click(screen.getByRole('button', { name: /^Main served/ }));
+    expect(screen.getByText('Main is linked to Mains go out.')).toBeTruthy();
+    expect(document.activeElement?.id).toBe('ro-move-cancel');
+    fireEvent.click(screen.getByRole('button', { name: 'Keep it on Mains go out' }));
+    expect(screen.queryByText('Main is linked to Mains go out.')).toBeNull();
+    expect(document.getElementById('ro-course')?.textContent).toBe('No course');
+  });
+
+  it('moves the link on Save: the row shows Main, Mains go out loses it', SLOW, async () => {
+    await open('courseMove');
+    fireEvent.click(screen.getByRole('button', { name: 'Move the link' }));
+    expect(screen.getByText('Mains go out loses this course when you save.')).toBeTruthy();
+    fireEvent.click(button('Save item') as HTMLElement);
+    const late = document.getElementById('ro-open-late')?.closest('tr') as HTMLElement;
+    const mains = document.getElementById('ro-open-mains')?.closest('tr') as HTMLElement;
+    expect(within(late).getByText('Course · Main')).toBeTruthy();
+    expect(within(mains).queryByText(/^Course · /)).toBeNull();
+  });
+
+  it('points to the Menu page when the menu has no courses', SLOW, async () => {
+    await open('courseNone');
+    expect(screen.getByText('No courses on the menu yet')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Open the menu' }).getAttribute('href')).toBe(
+      '/demo/events/evt-wed-4/menu',
+    );
+  });
+
+  it(
+    'offers no Course field without menu.read, and the rest of the form as before',
+    SLOW,
+    async () => {
+      await open('courseRefused');
+      expect(document.getElementById('ro-course')).toBeNull();
+      expect(screen.getByRole('textbox', { name: /Title/ })).toBeTruthy();
+      expect(screen.getByRole('switch', { name: 'Fixed time' })).toBeTruthy();
+    },
+  );
+
+  it('says an item lost its course when the course left the menu', SLOW, async () => {
+    await open('courseUnlinked');
+    expect(screen.getByText('Mains go out is no longer linked to a course.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+  });
+
+  it('ends the unlinked notice on a save from that item’s form', SLOW, async () => {
+    await open('courseUnlinked');
+    fireEvent.click(document.getElementById('ro-open-mains') as HTMLElement);
+    fireEvent.click(button('Save item') as HTMLElement);
+    expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+  });
+
+  it('ends the unlinked notice when that item is deleted', SLOW, async () => {
+    await open('courseUnlinked');
+    fireEvent.click(document.getElementById('ro-open-mains') as HTMLElement);
+    fireEvent.click(button('Delete item…') as HTMLElement);
+    fireEvent.click(button('Delete item') as HTMLElement);
+    expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+  });
+
+  it(
+    'keeps the notice and says so under it when Dismiss fails, focus on Dismiss (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissOffline');
+      const notice = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+      const line = within(notice).getByRole('alert');
+      expect(line.textContent).toBe('Not dismissed. Check your connection and try again.');
+      expect(document.activeElement).toBe(within(notice).getByRole('button', { name: 'Dismiss' }));
+    },
+  );
+
+  it(
+    'says to try again in a moment when the server refuses the Dismiss (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissRefused');
+      expect(screen.getByRole('alert').textContent).toBe('Not dismissed. Try again in a moment.');
+    },
+  );
+
+  it(
+    'fails once, then ends the notice and its line on the next press (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissFails');
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBeTruthy();
+      expect(screen.getByText('Mains go out is no longer linked to a course.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+      expect(screen.queryByText('Not dismissed. Check your connection and try again.')).toBeNull();
+      expect(document.activeElement?.tagName).toBe('H2');
+    },
+  );
+
+  it(
+    'puts focus on the place picker, not a hidden table name, when the last notice goes at 320 px (sc-128276)',
+    SLOW,
+    async () => {
+      const laidOut = vi
+        .spyOn(HTMLElement.prototype, 'getClientRects')
+        .mockImplementation(function (this: HTMLElement) {
+          return (this.id === 'ro-picker' ? [new DOMRect()] : []) as unknown as DOMRectList;
+        });
+      try {
+        await open('dismissFails');
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(document.activeElement).toBe(document.getElementById('ro-picker'));
+      } finally {
+        laidOut.mockRestore();
+      }
+    },
+  );
+
+  it('shows the line only under the notice whose Dismiss failed (sc-128276)', SLOW, async () => {
+    await open('dismissTwo');
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    expect(within(dinner).queryByRole('alert')).toBeTruthy();
+    expect(within(mains).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(dinner).getByRole('button', { name: 'Dismiss' }));
+    expect(document.getElementById('ro-unlinked-dinner')).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('ro-unlinked-mains-go-out'));
+  });
+
+  it('says nothing in an open item form when the Dismiss fails (sc-128276)', SLOW, async () => {
+    await open('dismissFormOpen');
+    expect(screen.queryByText('Not saved. What you entered is still here. Try again.')).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
+  it("holds a long course pill inside the Item column, as the desk's schedule does (sc-3898)", () => {
+    expect(cssRule('.ro-course', stylesheet(import.meta.dirname, 'schedule.css'))).toContain(
+      'max-width: min(18rem, var(--roWordCap, 100%));',
+    );
+  });
 });

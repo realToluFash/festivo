@@ -10,7 +10,15 @@ enum DeliveryNotSentReason: string
     case NoAddress = 'no_address';
     case Bouncing = 'bouncing';
     case Complained = 'complained';
+    /** The guest stopped this organisation's emails (sc-3969). */
+    case Unsubscribed = 'unsubscribed';
+    /** The guest stopped this organisation's texts or WhatsApp (sc-3969). */
+    case OptedOut = 'opted_out';
+    /** The guest's number has no agreement to this organisation's WhatsApp in force (sc-110578). */
+    case NoWhatsAppConsent = 'no_whatsapp_consent';
     case ProviderBlocked = 'provider_blocked';
+    /** Held for credits 48 hours, or past the start of its event (sc-3946). */
+    case TooLate = 'too_late';
     /** Out of retries. */
     case Failed = 'failed';
 }

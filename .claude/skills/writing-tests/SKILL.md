@@ -143,6 +143,14 @@ to discriminate. And `ActorReadableTest` only proved it covered four locales onc
 
 Say in the report which assertion you broke and what it printed.
 
+**Test the call site, not only the helper it calls.** A helper with its own test proves
+nothing about the screen or hook that is meant to call it: put the call back the way it was
+and the helper's test stays green. The lead found this twice in one pull request (#4661: a
+10 s timeout tested on `answerWithin` and not where Done and Decline call it, and an
+own-close rule tested on `closedFirstByOther` and not on the card list). Where the
+call site has no test harness, move the wiring itself into a function the screen calls as
+it is, and test that; then break the call and watch it go red.
+
 **A web test of focus after a dialog or an Ask closes has to honour `inert`.** jsdom does
 not: `focus()` on an element inside `[inert]` still moves focus there, so a test that focus
 lands right after a closing layer passes with the fix taken out. The lead found this twice

@@ -73,7 +73,10 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
   it('is linked from the demo home, every state once, in a Guest’s page group', SLOW, async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
-    const head = await screen.findByRole('heading', { level: 3, name: /^Guest’s page/u }, SLOW);
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }, SLOW),
+    );
+    const head = screen.getByRole('heading', { level: 3, name: /^Guest’s page/u });
 
     expect(head.textContent).toBe('Guest’s page in A · The cover card · phone, tablet and desk');
     const hrefs = screen.getAllByRole('link').map((one) => one.getAttribute('href'));
@@ -98,7 +101,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
     );
 
     expect(guestLinks).toEqual(GUEST_PAGES.flatMap((one) => one.states).map((one) => one.to));
-    expect(guestLinks).toHaveLength(92);
+    expect(guestLinks).toHaveLength(99);
   });
 
   it('opens on the cover card: the invitation, the guest, the event, when and where', async () => {
@@ -147,6 +150,11 @@ const STOPPED = 'You won’t get emails from Ire Events any more.';
 const ON_AGAIN = 'Emails from Ire Events are on again.';
 const EMAILS_OFF = 'Emails from Ire Events are off.';
 const TEXTS_OFF = 'Texts from Ire Events are off.';
+const STOP_TEXTS = 'Stop texts from Ire Events';
+const TEXTS_STOPPED = 'You won’t get texts from Ire Events any more.';
+const TEXTS_ON_AGAIN = 'Texts from Ire Events are on again.';
+const BROKEN_TEXT_BODY =
+  'Nothing has changed. Open the link again from the most recent text you were sent.';
 const FAILED = 'Saving did not work. Nothing has changed.';
 const NO_EMAIL = 'Ire Events has no email address for you.';
 const NO_PHONE = 'Ire Events has no phone number for you.';
@@ -351,6 +359,13 @@ const SAYS: [string, () => void][] = [
     () => expect(document.querySelector('.gp-yours [aria-busy="true"]')).not.toBeNull(),
   ],
   ['messagesLinkBroken', () => screen.getByRole('heading', { level: 1, name: BROKEN })],
+  ['messagesFromText', () => screen.getByRole('button', { name: STOP_TEXTS })],
+  ['messagesTextStopFailed', () => expect(screen.getByRole('alert').textContent).toContain(FAILED)],
+  ['messagesTextsStopped', () => screen.getByText(TEXTS_STOPPED)],
+  ['messagesTextsUndone', () => screen.getByText(TEXTS_ON_AGAIN)],
+  ['messagesTextsAlreadyOff', () => expect(sms().checked).toBe(false)],
+  ['messagesTextLinkBroken', () => screen.getByText(BROKEN_TEXT_BODY)],
+  ['messagesTextsNoMobile', () => expect(screen.getAllByText(NO_PHONE)).toHaveLength(2)],
 ];
 
 describe('every state, deep-linked by ?state=', () => {
@@ -533,6 +548,52 @@ function press(control: HTMLElement): HTMLElement {
 }
 
 const content = () => document.getElementById('content') as HTMLElement;
+
+describe('Your messages from a text’s stop link: ux’s proposal (sc-3946)', () => {
+  it('leads with Stop texts in the email button’s place, with no Back, and Email untouched', async () => {
+    await guest('messagesFromText');
+
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    expect(screen.queryByRole('button', { name: STOP })).toBeNull();
+    expect(screen.getByRole('button', { name: STOP_TEXTS }).className).toBe('gp-filled is-wraps');
+    expect(sms().checked).toBe(true);
+    expect(email().checked).toBe(true);
+    expect(document.head.querySelector('meta[name="robots"]')?.getAttribute('content')).toBe(
+      'noindex',
+    );
+  });
+
+  it('turns texts off on a press, then Undo turns them on again', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await guest('messagesFromText');
+
+    fireEvent.click(screen.getByRole('button', { name: STOP_TEXTS }));
+    await wait(SEND_MS);
+    expect(document.activeElement).toBe(screen.getByText(TEXTS_STOPPED));
+    expect(sms().checked).toBe(false);
+    expect(email().checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+    await wait(SEND_MS);
+    expect(screen.getByText(TEXTS_ON_AGAIN)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+    expect(sms().checked).toBe(true);
+  });
+
+  it('shows the Text messages switch off and no button when texts are already off', async () => {
+    await guest('messagesTextsAlreadyOff');
+
+    expect(screen.queryByRole('button', { name: STOP_TEXTS })).toBeNull();
+    expect(sms().checked).toBe(false);
+  });
+
+  it('shows the no-phone line and no button when the guest has no mobile number any more', async () => {
+    await guest('messagesTextsNoMobile');
+
+    expect(screen.queryByRole('button', { name: STOP_TEXTS })).toBeNull();
+    expect(screen.getAllByText(NO_PHONE)).toHaveLength(2);
+  });
+});
 
 describe('Your messages from an email’s link: the button and Undo (sc-3969)', () => {
   it('leads with the button between the intro and the rows, with no Back', async () => {

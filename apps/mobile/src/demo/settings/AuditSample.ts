@@ -3,13 +3,15 @@ import es from '../../i18n/locales/es.json';
 import fr from '../../i18n/locales/fr.json';
 import pt from '../../i18n/locales/pt.json';
 
-/** sc-611's six with sc-71986's six between them, in the AC's order. */
+/** sc-611's six with sc-71986's six and sc-114856's two between them, in the AC's order. */
 export const AUDIT_TYPES = [
   'Events',
   'Event access',
   'Guests',
   'Menu',
   'Seating',
+  'Messages',
+  'Service',
   'Schedule',
   'Staff',
   'Budget',
@@ -27,6 +29,7 @@ const SECTIONS = {
   Guests: 'guests',
   Menu: 'menu',
   Seating: 'seating',
+  Messages: 'messages',
   Schedule: 'schedule',
   Staff: 'staff',
   Budget: 'budget',
@@ -38,13 +41,22 @@ const sectionWords = (nav: Record<(typeof SECTIONS)[keyof typeof SECTIONS], stri
     string
   >;
 
-/** The six new types are the event's sections' own words (eventNav); sc-611's six outside English are proposals for the linguist. */
+/** The menu's first row, as the product's own auditLog.allTypes reads it. */
+export const ALL_TYPES: Record<TypeLang, string> = {
+  en: en.auditLog.allTypes,
+  es: es.auditLog.allTypes,
+  fr: fr.auditLog.allTypes,
+  pt: pt.auditLog.allTypes,
+};
+
+/** The event's sections' own words (eventNav), and Service's as the web's sidebar reads it; sc-611's six outside English are proposals for the linguist. */
 export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
   en: Object.fromEntries(AUDIT_TYPES.map((type) => [type, type])) as Record<AuditType, string>,
   es: {
     Events: 'Eventos',
     'Event access': 'Acceso a eventos',
     ...sectionWords(es.eventNav),
+    Service: 'Servicio',
     'Members and invitations': 'Miembros e invitaciones',
     'Sign-in and security': 'Inicio de sesión y seguridad',
     Organisation: 'Organización',
@@ -54,6 +66,7 @@ export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
     Events: 'Événements',
     'Event access': 'Accès aux événements',
     ...sectionWords(fr.eventNav),
+    Service: 'Service',
     'Members and invitations': 'Membres et invitations',
     'Sign-in and security': 'Connexion et sécurité',
     Organisation: 'Organisation',
@@ -63,6 +76,7 @@ export const TYPE_WORDS: Record<TypeLang, Record<AuditType, string>> = {
     Events: 'Eventos',
     'Event access': 'Acesso a eventos',
     ...sectionWords(pt.eventNav),
+    Service: 'Serviço',
     'Members and invitations': 'Membros e convites',
     'Sign-in and security': 'Início de sessão e segurança',
     Organisation: 'Organização',
@@ -79,8 +93,8 @@ export interface AuditEntry {
   whoEmail: string | null;
   type: AuditType;
   action: string;
-  /** What it was done to; `href` is where it is seen while it exists, null where the app shows it nowhere. */
-  on: { name: string; href: string | null; gone: boolean };
+  /** What inside the organisation it was done to; `href` is where it is seen while it exists. None for the organisation itself, as the API gives none (sc-121073). */
+  on: { name: string; href: string | null; gone: boolean } | null;
   /** The event it is on, for the Event filter. */
   event: string | null;
   changes: string | null;
@@ -94,7 +108,6 @@ export interface AuditEntry {
 const FOLAKE = { who: 'Folake Adeyemi', whoEmail: 'folake@ire.events' };
 const JULIEN = { who: 'Julien Moreau', whoEmail: 'julien@ire.events' };
 const PRIYA = { who: 'Priya Shah', whoEmail: 'priya@ire.events' };
-const ORGANISATION = { name: 'Ire Events', href: null, gone: false };
 const quiet = { event: null, changes: null, address: null, device: null };
 
 export const WEDDING = 'Adaeze & Tunde’s wedding';
@@ -110,6 +123,8 @@ const eventHref = (id: string, query: { area?: string; state?: string } = {}) =>
 
   return search === '' ? `/demo/events/${id}` : `/demo/events/${id}?${search}`;
 };
+/** The floor lead's Service, where service is started and each course fired (sc-4009). */
+const SERVICE_HREF = '/demo/service-fire?state=started';
 const section = (type: AuditType, area: string) => ({
   name: `${WEDDING} · ${type}`,
   href: eventHref(WEDDING_ID, { area }),
@@ -126,7 +141,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Exported the audit log',
     type: 'Audit log',
     action: 'audit_log.exported',
-    on: ORGANISATION,
+    on: null,
     reference: '7c3e9a14-2b6d-4f81-9e05-d8a1f62b3c47',
     recorded: [
       { label: 'Format', value: 'CSV' },
@@ -142,7 +157,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Downloaded Ire Events’s data',
     type: 'Organisation',
     action: 'data_export.downloaded',
-    on: ORGANISATION,
+    on: null,
     reference: '5e2b7c90-1d4a-4f6e-8b3c-2a9d7e1f4c58',
   },
   {
@@ -153,7 +168,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Asked for an export of Ire Events’s data',
     type: 'Organisation',
     action: 'data_export.requested',
-    on: ORGANISATION,
+    on: null,
     reference: '9a4f1e27-6c3b-4d8a-b5e2-7f0c3d9a1b64',
   },
   {
@@ -171,6 +186,18 @@ export const ENTRIES: readonly AuditEntry[] = [
   {
     ...quiet,
     ...PRIYA,
+    id: 'courseFired',
+    at: '2026-10-18T19:05:44Z',
+    what: 'Fired a course',
+    type: 'Service',
+    action: 'service.fired',
+    on: { name: `${WEDDING} · Service`, href: SERVICE_HREF, gone: false },
+    event: WEDDING,
+    reference: '4b7e2a91-0c5d-4f38-9a16-e3d8b5c7f204',
+  },
+  {
+    ...quiet,
+    ...PRIYA,
     id: 'skipped',
     at: '2026-10-18T18:42:09Z',
     what: 'Skipped Toasts during the event',
@@ -182,15 +209,26 @@ export const ENTRIES: readonly AuditEntry[] = [
   },
   {
     ...quiet,
+    ...JULIEN,
+    id: 'messageSent',
+    at: '2026-10-18T16:30:18Z',
+    what: 'Sent a message to the guests',
+    type: 'Messages',
+    action: 'guest_message.sent',
+    on: section('Messages', 'messages'),
+    event: WEDDING,
+    reference: 'e2a9c4f7-6b13-4d85-8f0a-1c7d3b5e9a62',
+  },
+  {
+    ...quiet,
     ...PRIYA,
     id: 'floorLead',
     at: '2026-10-18T15:10:31Z',
-    what: 'Made Ifeoma Nduka the floor lead',
+    what: 'Chose the floor lead',
     type: 'Staff',
     action: 'stations.floor_lead_set',
     on: section('Staff', 'staff'),
     event: WEDDING,
-    changes: 'Floor lead: None → Ifeoma Nduka',
     reference: '3f9d1b6e-7c24-4a85-9e0b-5d8c2a7f1e43',
   },
   {
@@ -265,7 +303,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Turned on deleting guest data 90 days after an event',
     type: 'Organisation',
     action: 'retention.turned_on',
-    on: ORGANISATION,
+    on: null,
     reference: '3b8e6d24-7f1a-4c9e-9d2b-5a4c1e8f7b06',
   },
   {
@@ -289,7 +327,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Invited nnamdi.eze@ire.events as Member',
     type: 'Members and invitations',
     action: 'invitation.sent',
-    on: ORGANISATION,
+    on: null,
     reference: '6f1d9b3e-8a2c-4e7f-b0d5-3c6a9e2f1d87',
   },
   {
@@ -300,7 +338,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Changed the sign-in rules: everyone needs two-factor',
     type: 'Sign-in and security',
     action: 'sign_in_rules.changed',
-    on: { name: 'Ire Events’s sign-in rules', href: null, gone: false },
+    on: null,
     changes: 'Everyone needs two-factor: Off → On',
     address: '203.0.113.17',
     device: 'Safari on macOS',
@@ -314,7 +352,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     what: 'Added ireevents.com to Email domains',
     type: 'Sign-in and security',
     action: 'email_domain.added',
-    on: { name: 'ireevents.com', href: null, gone: false },
+    on: null,
     address: '203.0.113.17',
     reference: 'e8b1c6d3-4f2a-4b7e-a9d0-6c5e3f1b8a72',
   },
@@ -339,7 +377,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     whoEmail: null,
     type: 'Organisation',
     action: 'organisation.plan_changed',
-    on: ORGANISATION,
+    on: null,
     reference: '3b8e1f6a-0c4d-4a92-b7e5-6d2f9a1c8e07',
     changes: 'Plan: Free → Enterprise',
     recorded: [{ label: 'Reason', value: 'QA retest' }],
@@ -353,7 +391,7 @@ export const ENTRIES: readonly AuditEntry[] = [
     whoEmail: null,
     type: 'Sign-in and security',
     action: 'email_domain.proved',
-    on: { name: 'ire.events', href: null, gone: false },
+    on: null,
     reference: '7d4a2e9c-6b1f-4c8d-a3e5-0f9b8c2d6e41',
   },
   {

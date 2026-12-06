@@ -14,7 +14,10 @@ import {
   offerOf,
   phaseOf,
   seededEvent,
+  smsAboutOf,
 } from './makeLive.ts';
+import { WEDDING, sampleGuests } from './guests.ts';
+import { inviteSmsOf, oneGuestOf } from './inviteSms.ts';
 
 const OWN: Partial<Record<MakeLiveState, string>> = {
   makeLiveEndPassed: 'evt-shower-2',
@@ -64,6 +67,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       'makeLiveOfferNobody',
       'makeLiveOfferRefused',
       'makeLiveOfferForbidden',
+      'makeLiveOfferNotAvailable',
       'makeLiveEndPassed',
       'makeLiveNoOffer',
       'madeLive',
@@ -77,7 +81,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
         key,
       ).toHaveLength(1);
     }
-    expect(MAKE_LIVE_STATES).toHaveLength(24);
+    expect(MAKE_LIVE_STATES).toHaveLength(25);
     expect(isMakeLive('makeLiveOfferRefused')).toBe(true);
     expect(isMakeLive('draft')).toBe(false);
   });
@@ -91,6 +95,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
     expect(seeded('makeLiveOfferNotYet').status).toBe('live');
     expect(seeded('makeLiveOfferEmail').status).toBe('live');
     expect(seeded('makeLiveOfferRefused').status).toBe('live');
+    expect(seeded('makeLiveOfferNotAvailable').status).toBe('live');
     expect(seeded('madeLive')).toMatchObject({ hosts: ['Fundación Lucía'], status: 'live' });
     expect(seeded('makeLiveNoOffer')).toMatchObject({
       hosts: ['Fundación Lucía'],
@@ -127,6 +132,28 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
       either: null,
       waits: null,
     });
+  });
+
+  it('dates the offer’s texts in the event’s zone with no weekday, and the reply-by as a date, not as ISO', () => {
+    const draft = seeded('makeLiveOffer');
+    const wedding = sampleEvent(WEDDING);
+
+    if (wedding == null) throw new Error('no wedding');
+
+    expect(smsAboutOf(draft)).toMatchObject({ date: 'January 9, 2027', replyBy: null });
+    expect(smsAboutOf(wedding)).toMatchObject({
+      date: 'November 5, 2026',
+      replyBy: 'November 4, 2026',
+    });
+
+    const [guest] = sampleGuests(WEDDING);
+
+    if (guest == null) throw new Error('no wedding guest');
+
+    const { text } = inviteSmsOf(oneGuestOf(guest), smsAboutOf(wedding));
+
+    expect(text).toContain('on November 5, 2026. Please reply by November 4, 2026 at');
+    expect(text).not.toMatch(/day|2026-11-04/);
   });
 
   it('sends only the texts whose whole cost is covered, and says what waits in sc-3963’s lines', () => {
@@ -206,6 +233,7 @@ describe('Make live and the offer to send invitations (sc-3971)', () => {
     expect(phaseOf('makeLiveOfferNotSent')).toEqual({ at: 'offer', failed: true });
     expect(phaseOf('makeLiveOfferNobody')).toEqual({ at: 'cannot', why: 'nobody' });
     expect(phaseOf('makeLiveOfferForbidden')).toEqual({ at: 'cannot', why: 'forbidden' });
+    expect(phaseOf('makeLiveOfferNotAvailable')).toEqual({ at: 'cannot', why: 'notAvailable' });
     expect(phaseOf('makeLiveOfferSent')).toBeNull();
     expect(phaseOf('makeLiveOfferNotYet')).toBeNull();
     expect(phaseOf('madeLive')).toBeNull();

@@ -24,9 +24,7 @@
 }
 
 .demo-home h2 {
-  margin: 0 0 var(--spaceXxs);
-  font: var(--typeSmall);
-  color: var(--colorInkSecondary);
+  margin: 0;
 }
 
 .demo-home h3 {
@@ -45,11 +43,55 @@
   font-weight: 600;
 }
 
+.demo-home-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+}
+
+/* A closed page is its heading row alone, so the 19 stack as a short list (sc-124967). */
 .demo-home-page {
-  padding: var(--space3xl);
+  padding: var(--spaceSm);
   background: var(--colorCard);
   border: var(--borderCard);
   border-radius: var(--radiusCardDesktop);
+}
+
+.demo-home-page-drawn {
+  padding: var(--space3xl);
+}
+
+.demo-home-page-drawn h2 + div > :first-child {
+  margin-top: var(--spaceSm);
+}
+
+.demo-home-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceLg);
+  width: 100%;
+  min-height: var(--sizeHit);
+  padding: 0 var(--spaceLg);
+  border: 0;
+  border-radius: var(--radiusNav);
+  background: none;
+  color: var(--colorInk);
+  font: var(--typeRowTitle);
+  text-align: start;
+  cursor: pointer;
+}
+
+.demo-home-toggle:hover {
+  background: var(--colorInset);
+}
+
+.demo-home-toggle > [aria-hidden] {
+  transition: transform var(--motionFast) var(--motionEase);
+}
+
+.demo-home-toggle[aria-expanded='true'] > [aria-hidden] {
+  transform: rotate(90deg);
 }
 
 .demo-home-rows {
@@ -69,6 +111,10 @@
   color: var(--colorInk);
   font: var(--typeRowTitle);
   text-decoration: none;
+}
+
+.demo-home-row::after {
+  content: '›' / '';
 }
 
 .demo-home-row:hover {
@@ -808,4 +854,69 @@
   text-align: start;
   white-space: normal;
   overflow-wrap: anywhere;
+}
+
+/* sc-99215: Paste code beside a phone's code field, its line beside it, under it when there is no room. */
+.demo-paste {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+}
+
+.demo-paste-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXs) var(--spaceMd);
+}
+
+.button.demo-paste-button {
+  --buttonHit: var(--sizeHit);
+
+  white-space: nowrap;
+}
+
+.demo-paste-nothing {
+  flex: 1 1 11rem;
+  min-width: 0;
+  margin: 0;
+  font: var(--typeSmall);
+  color: var(--colorInkSecondary);
+}
+
+.demo-paste-nothing:empty {
+  flex: 0 0 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}
+
+.demo-paste-copied {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--spaceXxs);
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderAdd);
+  border-radius: var(--radiusRow);
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.demo-paste-copied p {
+  margin: 0;
+}
+
+.demo-checking {
+  cursor: default;
+}
+
+.demo-checking:hover {
+  text-decoration: none;
+}
+
+.demo-checking.is-wraps .pending-spinner {
+  display: inline-block;
+  margin-inline-start: var(--spaceXs);
+  vertical-align: -1px;
 }

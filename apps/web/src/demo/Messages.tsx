@@ -10,9 +10,10 @@ import {
   useRef,
   useState,
 } from 'react';
-import { useSearchParams } from 'react-router';
+import { useNavigate, useSearchParams } from 'react-router';
 
 import { KeptHere } from './KeptOffline.tsx';
+import { ListBones } from './MessagesBones.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
@@ -64,7 +65,19 @@ import { isBellState } from './bellFeed.ts';
 import { offButton } from '../offButton.ts';
 import { Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
+import { AutomaticPane } from './AutomaticMessages.tsx';
+import { HeldPane, HeldRow } from './MessagesHeld.tsx';
+import { heldOf, heldOpenOf, isHeldState } from './messagesHeld.ts';
+import {
+  AW,
+  type AutoState,
+  type AutoStateName,
+  NO_SWITCH,
+  entryLine,
+  seed as autoSeed,
+} from './automaticMessages.ts';
 import './messages.css';
+import './automaticMessages.css';
 
 const iw = demoWords(IW);
 const ARRIVES_MS = 1200;
@@ -187,10 +200,13 @@ export function MessagesPage({
   event,
   state,
   now,
+  auto = null,
 }: {
   event: SampleEvent;
   state: MessagesState | null;
   now: Date;
+  /** /messages/automatic: the Automatic messages card open in the pane, at this state (sc-3974, #107681). */
+  auto?: AutoStateName | null;
 }) {
   const [params] = useSearchParams();
   const [inbox, act] = useReducer(changed, null, () => {
@@ -220,7 +236,9 @@ export function MessagesPage({
         />
       )}
     >
-      {(tell) => <Messages inbox={inbox} act={act} tell={tell} state={state} mesh={event.mesh} />}
+      {(tell) => (
+        <Messages inbox={inbox} act={act} tell={tell} state={state} mesh={event.mesh} auto={auto} />
+      )}
     </EventsShell>
   );
 }
@@ -238,12 +256,14 @@ function Messages({
   tell,
   state,
   mesh,
+  auto,
 }: {
   inbox: Inbox;
   act: Dispatch<Change>;
   tell: Tell;
   state: MessagesState | null;
   mesh: SampleEvent['mesh'];
+  auto: AutoStateName | null;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
@@ -266,7 +286,20 @@ function Messages({
   const to = useTo(state);
   const groups = to.book.groups;
   const sections = useMemo(() => sectionsOf(inbox, groups), [inbox, groups]);
-  const lit = litOf(inbox);
+  const [automatic, setAutomatic] = useState<AutoState>(() =>
+    autoSeed(auto ?? (state === 'closedDraft' ? 'draft' : 'live')),
+  );
+  const [autoOpen, setAutoOpen] = useState(auto != null);
+  const navigate = useNavigate();
+  const [autoAt, setAutoAt] = useState(auto);
+  if (autoAt !== auto) {
+    setAutoAt(auto);
+    setAutoOpen(auto != null);
+  }
+  const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
+  const held = heldOf(state);
+  const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
+  const lit = autoOpen || heldOn ? null : litOf(inbox);
 
   const say = useCallback((words: string) => {
     window.setTimeout(() => setSaid(''), 0);
@@ -349,7 +382,17 @@ function Messages({
     return () => window.clearTimeout(timer);
   }, [sendingAnswer, act]);
 
+  function leaveCard(id: ConvoId | null): void {
+    setHeldOn(false);
+    if (!autoOpen) return;
+    setAutoOpen(false);
+    if (auto == null) return;
+    if (id == null) navigate(isHeldState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT);
+    else navigate(state == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
+  }
+
   function openRow(id: ConvoId, toHeading: boolean): void {
+    leaveCard(id);
     const drafting = isNew(id) && outsIn(inbox, id).length === 0;
 
     if (drafting) {
@@ -371,6 +414,7 @@ function Messages({
 
   function startNew(): void {
     if (closed != null || !to.manage) return;
+    leaveCard(null);
     if (inbox.pane.kind !== 'compose')
       act({
         kind: 'compose',
@@ -418,6 +462,7 @@ function Messages({
       else markDone(lit);
     } else if (
       key === 'r' &&
+      !autoOpen &&
       closed == null &&
       to.manage &&
       inbox.pane.kind === 'convo' &&
@@ -490,8 +535,44 @@ function Messages({
           </div>
           {closed != null && <WhyNot id={whyId} words={closed} />}
           <div ref={list} className="mg-list-body">
+            <AutomaticRow
+              line={entryLine(automatic)}
+              href={automaticAt(state)}
+              on={autoOpen}
+              mesh={mesh}
+              onOpen={() => {
+                setHeldOn(false);
+                setAutoOpen(true);
+                focus('automatic');
+                if (auto == null) navigate(automaticAt(state));
+              }}
+            />
+            {held.length > 0 && (
+              <HeldRow
+                list={held}
+                on={heldOn}
+                mesh={mesh}
+                onOpen={() => {
+                  leaveCard(null);
+                  setHeldOn(true);
+                  focus('heading');
+                }}
+              />
+            )}
             {inbox.loading ? (
-              <Loading />
+              <ListBones words={MW.loading} />
+            ) : notLoaded ? (
+              <div className="mg-empty" role="alert">
+                <p>{MW.loadFailed}</p>
+                <button
+                  type="button"
+                  className="desk-text"
+                  data-focus="list-again"
+                  onClick={() => setNotLoaded(false)}
+                >
+                  {MW.tryAgain}
+                </button>
+              </div>
             ) : empty ? (
               <div className="mg-empty">
                 <h2>{MW.noneYet}</h2>
@@ -568,7 +649,22 @@ function Messages({
             </p>
           </div>
         </section>
-        <ConversationPane state={state} onDone={markDone} />
+        {autoOpen ? (
+          <section className="mg-pane">
+            <AutomaticPane
+              s={automatic}
+              onChange={setAutomatic}
+              manage={to.manage}
+              whyOff={to.manage ? null : NO_SWITCH}
+            />
+          </section>
+        ) : heldOn ? (
+          <section className="mg-pane">
+            <HeldPane list={held} state={state} />
+          </section>
+        ) : (
+          <ConversationPane state={state} onDone={markDone} />
+        )}
         <p className="desk-unseen" role="status">
           {said}
         </p>
@@ -600,22 +696,61 @@ function sendingSaid(inbox: Inbox, groups: readonly Group[]): string {
   }
 }
 
-function Loading() {
+/** The way in to Automatic messages (sc-3974, #107681): pinned above every conversation, and there with none, or with the list failed. Not a conversation: no time, and J and K skip it. */
+/** The card's own state for a Messages state it stands in, so the card's URL reloads to what was on screen. */
+const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
+  closedDraft: 'draft',
+  noManage: 'viewOnly',
+};
+
+function automaticAt(state: MessagesState | null): string {
+  if (isHeldState(state)) return `${MESSAGES_AT}/automatic?state=${state}`;
+  const card = state == null ? undefined : CARD_FOR[state];
+
+  return card == null ? `${MESSAGES_AT}/automatic` : `${MESSAGES_AT}/automatic?state=${card}`;
+}
+
+function AutomaticRow({
+  line,
+  href,
+  on,
+  mesh,
+  onOpen,
+}: {
+  line: string;
+  href: string;
+  on: boolean;
+  mesh: SampleEvent['mesh'];
+  onOpen: () => void;
+}) {
   return (
-    <div className="mg-loading" role="status">
-      <p>{MW.loading}</p>
-      <ul aria-hidden="true">
-        {[1, 2, 3, 4, 5, 6].map((one) => (
-          <li key={one} className={`mg-bones b${one}`}>
-            <span className="mg-bone-face" />
-            <span className="mg-bone-words">
-              <span className="mg-bone-title" />
-              <span className="mg-bone-line" />
+    <ul className="mg-rows">
+      <li>
+        <a
+          href={href}
+          className={['mg-row', on && 'is-on'].filter(Boolean).join(' ')}
+          aria-label={`${AW.heading}, ${line}`}
+          aria-current={on ? 'true' : undefined}
+          data-focus="row:automatic"
+          data-auto-row=""
+          onClick={(event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onOpen();
+          }}
+        >
+          <span className={`mg-group today-cover is-${mesh} is-40`} aria-hidden="true">
+            <Glyph name="clock" size={20} weight={2.1} />
+          </span>
+          <span className="desk-row-words">
+            <span className="desk-row-title">
+              <span className="desk-row-name">{AW.heading}</span>
             </span>
-          </li>
-        ))}
-      </ul>
-    </div>
+            <span className="desk-row-line">{line}</span>
+          </span>
+        </a>
+      </li>
+    </ul>
   );
 }
 

@@ -44,6 +44,7 @@ import { Pill } from './SettingsParts.tsx';
 import { RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 import { useCoverStatusBar } from './Welcome.tsx';
+import { useShownTitle } from './useShownTitle.ts';
 
 const READ_AGAIN_MS = 10_000;
 const SIDE_PANEL = 420;
@@ -465,6 +466,7 @@ export function ScannerView({
   onSearch: () => void;
 }) {
   const { t } = useTranslation();
+  useShownTitle(t('checkIn.scan.title'));
   useCoverStatusBar('light', false);
   const insets = useSafeAreaInsets();
   const { account } = useSignedIn();

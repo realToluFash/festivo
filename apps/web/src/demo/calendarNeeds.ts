@@ -1,4 +1,11 @@
-import { type Milestone, agendaDays, calendarDays, monthOfDay, wallDay } from '@soirely/domain';
+import {
+  type Milestone,
+  agendaDays,
+  calendarDays,
+  isOverdue,
+  monthOfDay,
+  wallDay,
+} from '@soirely/domain';
 import { type TFunction } from 'i18next';
 
 import {
@@ -147,10 +154,6 @@ export function daysFor(
   return show === 'needs' ? needsDays(events, locale) : calendarDays(events, show);
 }
 
-export function isOverdue(milestone: Milestone, now: Date): boolean {
-  return Date.parse(milestone.at) <= now.getTime();
-}
-
 /** Where Today and Agenda land under needs: the day asked for when it holds a row, else the month's next that does, else its last, else its empty line. */
 export function needsLanding(days: ReadonlyMap<string, CalItem[]>, from: string): string {
   const month = monthOfDay(from);
@@ -160,7 +163,7 @@ export function needsLanding(days: ReadonlyMap<string, CalItem[]>, from: string)
 }
 
 export function needsLabel(t: TFunction, item: CalMark, locale: string, now: Date): string {
-  const words = isOverdue(item.milestone, now) ? W.needsRowLabelOverdue : W.needsRowLabel;
+  const words = isOverdue(item.milestone.at, now) ? W.needsRowLabelOverdue : W.needsRowLabel;
 
   return words(
     item.milestone.title,

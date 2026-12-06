@@ -42,7 +42,7 @@ function membership(overrides: Partial<Membership> = {}): Membership {
     contactAddress: 'hello@ire.events',
     locale: 'en',
     plan: 'free',
-    subscription: { status: 'active', periodEnd: null },
+    subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
     role: { id: 'role_2', seededAs: 'administrator', name: null },
     permissions: ['events.read'],
     withheldUntilTwoFactor: [],

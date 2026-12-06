@@ -60,14 +60,14 @@ function refusedAtWall(now: Ui, name: string): Ui {
   return { ...now, bar: { kind: 'amber', words: say(SW.edgeRefused, { name }) } };
 }
 
-export function ChooseBar() {
+export function ChooseBar({ measure }: { measure?: (node: HTMLDivElement | null) => void }) {
   const { ui, set, choose } = useSeating();
   const hint = useId();
   const kindButton = useRef<HTMLButtonElement>(null);
 
   return (
     <>
-      <div className="st-choose" role="group" aria-label={SW.chooseBar}>
+      <div ref={measure} className="st-choose" role="group" aria-label={SW.chooseBar}>
         <button
           type="button"
           className="st-tool"

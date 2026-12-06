@@ -25,6 +25,7 @@ import {
   firstOf,
   readKept,
 } from '../../../components/calendarWeeks.ts';
+import { needsLens } from '../../../components/calendarNeeds.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { DeskPage } from '../../../components/SettingsParts.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
@@ -44,6 +45,7 @@ type Load =
 export function Calendar() {
   const session = useSession();
   const organisation = session.organisation;
+  const [show, setShow] = useState<CalendarShow>('all');
 
   if (organisation == null) return null;
 
@@ -53,6 +55,8 @@ export function Calendar() {
       kept={calendarPlaceKey(session.userId)}
       organisationId={organisation.id}
       organisationName={organisation.name}
+      show={show}
+      onShow={setShow}
       creates={can(session, 'events.create')}
     />
   );
@@ -62,11 +66,16 @@ function CalendarOf({
   kept,
   organisationId,
   organisationName,
+  show: shown,
+  onShow,
   creates,
 }: {
   kept: string;
   organisationId: string;
   organisationName: string;
+  /** Show, kept by the page above so switching organisation, which remounts this, keeps it. */
+  show: CalendarShow;
+  onShow: (show: CalendarShow) => void;
   creates: boolean;
 }) {
   const { t } = useTranslation();
@@ -86,7 +95,7 @@ function CalendarOf({
     return {
       view: place?.view ?? 'month',
       at: place == null || inMonth(today, place.month) ? today : firstOf(place.month),
-      show: 'all',
+      show: shown,
       menu: false,
       open: null,
     };
@@ -124,6 +133,7 @@ function CalendarOf({
     [load, now],
   );
   const frame = useMemo<CalendarFrame>(() => ({ now, today, zone, linkOf }), [now, today, zone]);
+  const needs = useMemo(() => needsLens(t, frame, locale), [t, frame, locale]);
   const source = useMemo<FeedSource>(
     () => ({
       read: () => api.calendarFeed(organisationId),
@@ -158,9 +168,14 @@ function CalendarOf({
               events={events}
               load={load.kind}
               shows={CALENDAR_SHOWS}
-              showWords={{ all: t('calendar.showAll'), events: t('calendar.showEvents') }}
-              daysFor={daysFor}
-              lensOf={noLens}
+              onShow={onShow}
+              showWords={{
+                all: t('calendar.showAll'),
+                events: t('calendar.showEvents'),
+                needs: t('calendar.showNeedsYou'),
+              }}
+              daysFor={(shown, show) => calendarDays(shown, show, now)}
+              lensOf={(show: CalendarShow) => (show === 'needs' ? needs : null)}
               held={covered}
               locale={locale}
               onRetry={() => {
@@ -193,14 +208,6 @@ function calEvent(event: ListedEvent, phase: EventPhase): CalEvent {
     mesh: meshFor(event.id),
     photo: event.cover,
   };
-}
-
-function daysFor(events: readonly CalEvent[], show: CalendarShow): Map<string, Item[]> {
-  return calendarDays(events, show);
-}
-
-function noLens(): null {
-  return null;
 }
 
 /** An event opens its page; a milestone its action's link, or else its event's All dates. */

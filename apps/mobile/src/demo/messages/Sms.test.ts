@@ -150,6 +150,20 @@ describe('quiet hours', () => {
     const now = startOf('checkNow', false);
     expect(quietOf(now.draft, now.clock)).toBeNull();
   });
+
+  it('shows the morning wait on Send now for a scheduled message, as the web does', () => {
+    const sendNow = startOf('sendNowQuiet', false);
+    expect(sendNow).toMatchObject({
+      clock: QUIET_NOW,
+      draft: { step: 'check', to: 'coming', channels: ticks('email', 'sms') },
+    });
+    expect(sendNow.draft?.at).not.toBeNull();
+    expect(quietOf(sendNow.draft, sendNow.clock)).toBe(
+      'Texts to 4 people wait until 09:00, their time.',
+    );
+    const plain = startOf('sendNow', false);
+    expect(quietOf(plain.draft, plain.clock)).toBeNull();
+  });
 });
 
 describe('the quiet check with both ticked', () => {

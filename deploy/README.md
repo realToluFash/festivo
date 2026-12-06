@@ -48,8 +48,9 @@ deploy/deploy.sh <sha>
 | `postgres`, `redis`, `mercure` | the stores and the realtime hub, on the internal network only                                                                                               |
 
 **Timeouts at the proxy.** `/api/assistant/*` may take 200 s before the API answers:
-seating and floor plan take up to 180 s with the fallback (sc-3987). Its one route today
-is `POST /api/assistant/chat`, the request to time on the first deploy. Every other API
+seating and floor plan take up to 180 s with the fallback (sc-3987). Its routes today
+are `POST /api/assistant/organisations/{id}/chat` and `/api/assistant/events/{id}/chat`,
+the requests to time on the first deploy. Every other API
 route is given 60 s. The realtime hub has none, as it streams.
 
 **Client addresses.** The API believes `X-Forwarded-For` from the proxy's fixed address
@@ -99,6 +100,29 @@ port and `REDIS_PASSWORD`; this path does not set it.
 - Every other provider's credentials are in `deploy/env.example`, one per line. A
   variable that `env.example` does not list is read by nothing, and the pre-flight
   refuses it: `MERCURE_JWT_SECRET` is gone from the repository for that reason.
+
+## A QA deploy
+
+`DEPLOY_KIND=qa` in `deploy/.env` marks a deploy as QA (sc-127942); empty, the default, is
+production, and `deploy/preflight.sh` refuses any other value. A QA deploy:
+
+- **may leave these empty, which turns them off**: the mail webhook
+  (`MAIL_WEBHOOK_SECRET`, `MAIL_WEBHOOK_ALLOWED_RANGES`), storage, SMS, WhatsApp, Google
+  sign-in, Apple sign-in and the assistant. The pre-flight names each one it found off.
+  It still refuses every other empty key, `APP_HOST`, `API_HOST`, `ACME_EMAIL`,
+  `MAILER_DSN` and the generated secrets among them.
+- **catches every email in Mailpit** on the server, which relays nothing. Set
+  `MAILER_DSN=smtp://mailpit:1025`. The inbox is at `https://$INBOX_HOST`, which for
+  `qa.soirely.com` is `https://inbox.qa.soirely.com` (its DNS record points at the
+  server like the others), with the user `inbox` and the password `INBOX_PASSWORD` from
+  that server's `deploy/.env`, generated with `openssl rand -hex 32`. Without the
+  password its page and API answer 401.
+
+A deploy without the mark starts no Mailpit and serves no inbox address.
+
+To register an account on QA:
+`SOIRELY_API_URL=https://<API_HOST> MAILPIT_URL=https://inbox.qa.soirely.com MAILPIT_PASSWORD=<INBOX_PASSWORD> node scripts/qa-account.mjs`.
+The local stack is untouched: with none of these set, the script uses `localhost`.
 
 ## Alerts on
 
@@ -213,7 +237,7 @@ Each line of sc-1612, ticked on the first deploy:
 - [ ] The migrations ran in the deploy's output before the containers were replaced.
 - [ ] `docker compose -p soirely logs scheduler` shows `app:two-factor-recovery:expire`
       running every 5 minutes.
-- [ ] An assistant seating request (`POST /api/assistant/chat`) that takes over 60 s
+- [ ] An assistant seating request (`POST /api/assistant/events/{id}/chat`) that takes over 60 s
       comes back, and a slow request on any other route ends at 60 s.
 - [ ] The "nobody can confirm this" screen names this environment's `SUPPORT_EMAIL`.
 - [ ] A test webhook from the mail provider is recorded.

@@ -39,6 +39,7 @@ import {
   formDraftReasons,
   hasChoiceProblem,
   hasProblem,
+  isItem,
   type ItemRow,
   listFormat,
   menuClose,
@@ -71,12 +72,14 @@ import {
   useAnsweredAgain,
   useKeptAsShown,
 } from '../../../tabKept.ts';
+import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { canOn, outsideOn, useSession } from '../../../session.ts';
 import {
   type CourseForm,
@@ -88,7 +91,6 @@ import {
   menuCounts,
   moveTarget,
   servedTime,
-  zoneCity,
 } from './menuArea.ts';
 import { type ChoiceAsk, ChoiceFields, ChoiceIntro } from './ChoiceParts.tsx';
 import { allergensInSentence } from './allergenWords.ts';
@@ -386,6 +388,7 @@ function Courses({
   onMenu: (menu: EventMenu) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const zone = useZoneCity(event.timeZone);
   const session = useSession();
   const organisation = session.organisation;
   const language = moneyLanguage(i18n.language);
@@ -444,6 +447,7 @@ function Courses({
       ? (openDish?.choices.find((one) => one.id === open.choiceId) ?? null)
       : null;
   const orList = useOrList();
+  const firedLock = useFiredWords(event.timeZone)(openCourse?.firedAt ?? null);
   const editingDish =
     open?.kind === 'editDish'
       ? (openCourse?.dishes.find((one) => one.id === open.dishId) ?? null)
@@ -855,7 +859,8 @@ function Courses({
       const course = openCourse;
       if (course == null) return;
       const changed = await api.changeMenuCourse(event.id, course.id, {
-        ...details,
+        name: details.name,
+        ...(course.scheduleItem == null ? { servedAt: details.servedAt } : {}),
         answer: course.answer,
         skippable: course.skippable,
         ownItems: open.own.map((one) => one.name.trim()),
@@ -924,7 +929,7 @@ function Courses({
     try {
       const changed = await api.changeMenuCourse(event.id, course.id, {
         name: course.name,
-        servedAt: course.servedAt,
+        ...(course.scheduleItem == null ? { servedAt: course.servedAt } : {}),
         answer,
         skippable,
       });
@@ -2016,9 +2021,17 @@ function Courses({
                   form={open.form}
                   adding={open.kind === 'addCourse'}
                   problems={open.pressed ? courseProblems(open.form) : null}
-                  zone={zoneCity(event.timeZone)}
+                  zone={zone}
+                  linked={
+                    open.kind === 'editCourse' &&
+                    openCourse?.scheduleItem != null &&
+                    openCourse.servedAt != null
+                      ? { time: openCourse.servedAt, title: openCourse.scheduleItem.title }
+                      : null
+                  }
                   own={open.own}
                   ownProblems={open.pressed ? ownItemProblems(open.own) : null}
+                  firedLock={open.kind === 'editCourse' ? firedLock : null}
                   onOwn={(own) => setOpen({ ...open, own })}
                   onPatch={(next) =>
                     setOpen({ ...open, form: { ...open.form, ...next }, full: false })
@@ -2035,7 +2048,7 @@ function Courses({
                       ? checkDefault(open.pair, openCourse, datesOf(openCourse), t, day)
                       : null
                   }
-                  zone={zoneCity(event.timeZone)}
+                  zone={zone}
                   day={day}
                   onPatch={(pair) => setOpen({ ...open, pair, move: null })}
                 />
@@ -2101,6 +2114,7 @@ function Courses({
                   prices={prices}
                   language={language}
                   currency={event.currency}
+                  firedLock={firedLock}
                   others={(dish) => variantOthers(dish, open.variantId, open.mode)}
                   onPatch={(at, next) =>
                     setOpen({
@@ -2129,6 +2143,9 @@ function Courses({
                       : null
                   }
                   optionsFull={open.optionsFull}
+                  optionsLock={
+                    open.choiceId != null && isItem(openDish, open.choiceId) ? firedLock : null
+                  }
                   intro={
                     <ChoiceIntro
                       ways={openDish.variants.length}
@@ -2165,6 +2182,7 @@ function Courses({
                       ? dishItemProblems(open.items, editingDish, orList)
                       : null
                   }
+                  firedLock={firedLock}
                   onItems={(items) => setOpen({ ...open, items })}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                 />
@@ -2337,6 +2355,7 @@ function VariantPanel({
   prices,
   language,
   currency,
+  firedLock,
   others,
   onPatch,
 }: {
@@ -2345,6 +2364,7 @@ function VariantPanel({
   prices: boolean;
   language: ReturnType<typeof moneyLanguage>;
   currency: string;
+  firedLock: string | null;
   others: (dish: MenuDish | null) => MenuDish['variants'];
   onPatch: (at: number, next: Partial<VariantForm>) => void;
 }) {
@@ -2371,6 +2391,7 @@ function VariantPanel({
       language={language}
       eventCurrency={currency}
       pricedIn={variant?.pricedIn ?? null}
+      nameLock={isItem(dish, null) ? firedLock : null}
       after={
         dish.libraryDishId != null && <p className="lib-own-copy">{t('eventMenu.copyOnly')}</p>
       }

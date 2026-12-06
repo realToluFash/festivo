@@ -10,11 +10,15 @@ import {
   type GuestGroup,
   type GuestInvitationHow,
   type TaggedGuest,
+  WHATSAPP_CONSENT_HOWS,
 } from '@soirely/api-client';
 import {
   GREET_AS_MAXIMUM,
   formatPhone,
   invitationLine,
+  type LimitRefusal,
+  limitRefusalOf,
+  optOutLines,
   ownLanguageName,
   phoneE164,
   phoneFields,
@@ -26,6 +30,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { Ask, CardStep, Head, RowWords } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { type Mesh } from '../../../mesh.ts';
@@ -42,11 +47,13 @@ import {
 } from './GuestFields.tsx';
 import { GroupField } from './GuestGroups.tsx';
 import { RecordForm } from './GuestRecord.tsx';
+import { AgreeForm } from './GuestWhatsApp.tsx';
+import { whatsAppRowOf } from './whatsAppConsent.ts';
 import { RemoveAsk, type Removing } from './GuestRemove.tsx';
 import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
 import { languageNameInSentence } from '../settings/organisationDetails.ts';
-import { type Replies, closedLine, decideBy } from './guestReplyBy.ts';
+import { type Replies, askAgainLine, closedLine, decideBy } from './guestReplyBy.ts';
 import { type InvitationEvent, whatsAppHref } from './whatsAppSend.ts';
 import {
   type CompanionNeeds,
@@ -162,7 +169,8 @@ type Pane =
   | { kind: 'notFound' }
   | { kind: 'guest'; tagged: TaggedGuest; gone?: boolean; recorded?: boolean }
   | { kind: 'edit'; tagged: TaggedGuest }
-  | { kind: 'record'; tagged: TaggedGuest };
+  | { kind: 'record'; tagged: TaggedGuest }
+  | { kind: 'whatsApp'; tagged: TaggedGuest };
 
 type Replace =
   { kind: 'none' } | { kind: 'asking'; busy: boolean } | { kind: 'failed' } | { kind: 'replaced' };
@@ -189,6 +197,9 @@ export function GuestColumn({
   invites,
   draft,
   flagged,
+  seatSection,
+  companionSeat,
+  onSendInvitation,
   onCopy,
   onLink,
   onReplace,
@@ -226,6 +237,11 @@ export function GuestColumn({
   draft: boolean;
   /** Someone who opened this guest's link pressed Tell them; only ever true for those who can add guests. */
   flagged: boolean;
+  /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
+  seatSection: ReactNode;
+  companionSeat: ((id: string) => string) | null;
+  /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
+  onSendInvitation: (() => void) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
@@ -259,11 +275,18 @@ export function GuestColumn({
   const [attempt, setAttempt] = useState(0);
   const editing = useRef(false);
   const missed = useRef(false);
+  const afterRead = useRef<string[] | null>(null);
+  const read = useEffectEvent(() => {
+    const keys = afterRead.current;
+
+    afterRead.current = null;
+    if (keys != null) focus(...keys);
+  });
   const shown = pane.kind !== 'loading';
   const showing = useEffectEvent(onShown);
 
   useEffect(() => {
-    editing.current = pane.kind === 'edit' || pane.kind === 'record';
+    editing.current = pane.kind === 'edit' || pane.kind === 'record' || pane.kind === 'whatsApp';
   });
 
   useEffect(() => {
@@ -278,8 +301,8 @@ export function GuestColumn({
     let current = true;
 
     api.guest(eventId, guestId).then(
-      (tagged) =>
-        current &&
+      (tagged) => {
+        if (!current) return;
         setPane((was) => ({
           kind: 'guest',
           tagged,
@@ -287,9 +310,11 @@ export function GuestColumn({
             was.kind === 'guest' &&
             was.recorded === true &&
             was.tagged.guest.id === tagged.guest.id,
-        })),
-      (error: unknown) =>
-        current &&
+        }));
+        read();
+      },
+      (error: unknown) => {
+        if (!current) return;
         setPane((was) =>
           error instanceof ApiError && error.status === 404
             ? was.kind === 'guest'
@@ -298,7 +323,9 @@ export function GuestColumn({
             : was.kind === 'guest'
               ? was
               : { kind: 'failed' },
-        ),
+        );
+        read();
+      },
     );
 
     return () => {
@@ -443,6 +470,43 @@ export function GuestColumn({
     );
   }
 
+  if (pane.kind === 'whatsApp') {
+    const back = (tagged: TaggedGuest): void => {
+      setPane({ kind: 'guest', tagged });
+      if (missed.current) {
+        missed.current = false;
+        setAttempt((n) => n + 1);
+      }
+    };
+
+    return (
+      <AgreeForm
+        key={pane.tagged.guest.id}
+        eventId={eventId}
+        tagged={pane.tagged}
+        focus={focus}
+        onCancel={() => {
+          back(pane.tagged);
+          focus('whatsapp-agree');
+        }}
+        onGone={() => {
+          setPane({ kind: 'notFound' });
+          focus('guest-heading');
+        }}
+        onStale={() => {
+          missed.current = true;
+          afterRead.current = ['whatsapp-opted-out', 'guest-heading'];
+          back(pane.tagged);
+        }}
+        onSaved={(tagged) => {
+          back(tagged);
+          onSaved(tagged.guest);
+          focus('whatsapp');
+        }}
+      />
+    );
+  }
+
   return (
     <GuestView
       guest={pane.tagged.guest}
@@ -459,6 +523,9 @@ export function GuestColumn({
       invites={invites}
       draft={draft}
       flagged={flagged}
+      seatSection={seatSection}
+      companionSeat={companionSeat}
+      onSendInvitation={onSendInvitation}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -494,6 +561,10 @@ export function GuestColumn({
         setPane({ kind: 'edit', tagged: pane.tagged });
         focus('fullName');
       }}
+      onAgree={() => {
+        setPane({ kind: 'whatsApp', tagged: pane.tagged });
+        focus(`agree-${WHATSAPP_CONSENT_HOWS[0]}`);
+      }}
       backOnList={backOnList}
       onRemove={onRemove}
       onRemovedAlready={onRemovedAlready}
@@ -525,6 +596,9 @@ function GuestView({
   invites,
   draft,
   flagged,
+  seatSection,
+  companionSeat,
+  onSendInvitation,
   onCopy,
   onLink,
   onReplace,
@@ -536,6 +610,7 @@ function GuestView({
   onSentMarked,
   focus,
   onEdit,
+  onAgree,
   backOnList,
   onRemove,
   onRemovedAlready,
@@ -555,6 +630,10 @@ function GuestView({
   invites: boolean;
   draft: boolean;
   flagged: boolean;
+  seatSection: ReactNode;
+  companionSeat: ((id: string) => string) | null;
+  /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
+  onSendInvitation: (() => void) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -567,6 +646,8 @@ function GuestView({
   onSentMarked: () => void;
   focus: (...keys: string[]) => void;
   onEdit: () => void;
+  /** The guest agreed to WhatsApp (sc-3950): the column becomes its form. */
+  onAgree: () => void;
   backOnList: boolean;
   onRemove: (guest: GuestDetails) => Promise<void>;
   onRemovedAlready: () => void;
@@ -705,6 +786,9 @@ function GuestView({
     day: 'numeric',
   }).format(new Date(guest.added.at));
   const names = guest.companions.map((one) => one.fullName);
+  const optOuts = optOutLines(guest);
+  const dayOf = (at: string) => replyDate(at, timeZone, dateLocale());
+  const whatsApp = optOuts.whatsApp == null ? whatsAppRowOf(t, guest, dayOf) : null;
   const replied =
     guest.repliedAt == null ? null : replyDate(guest.repliedAt, timeZone, dateLocale());
   const reply = shownReply(guest);
@@ -714,7 +798,8 @@ function GuestView({
   const reopens = manages && !notYet && replies.closedOn != null && guest.repliesReopened == null;
   const records = manages && !notYet && !draft && !reopens;
   const recordedBy = guest.replyRecorded;
-  const decides = decideBy(t, guest, replies.replyBy, dateLocale());
+  const decides =
+    askAgainLine(t, guest, dateLocale()) ?? decideBy(t, guest, replies.replyBy, dateLocale());
   const cardLine =
     closed ??
     (replied != null
@@ -725,7 +810,10 @@ function GuestView({
             how: t(`guestList.toldInLine.${recordedBy.how}`),
             date: replied,
           })
-        : t('guestList.replied', { reply: t(REPLY_KEY[guest.reply]), date: replied })
+        : t(guest.fromEmailLink === true ? 'guestList.repliedFromEmailLink' : 'guestList.replied', {
+            reply: t(REPLY_KEY[guest.reply]),
+            date: replied,
+          })
       : notYet
         ? manages && invites
           ? t('guestList.copyFirst')
@@ -864,7 +952,13 @@ function GuestView({
                         how: t(`guestList.toldInLine.${recordedBy.how}`),
                         date: replied,
                       })
-                    : (decides ?? t('guestList.repliedOn', { date: replied })),
+                    : (decides ??
+                      t(
+                        guest.fromEmailLink === true
+                          ? 'guestList.repliedOnFromEmailLink'
+                          : 'guestList.repliedOn',
+                        { date: replied },
+                      )),
                 ]}
               />
             </li>
@@ -876,6 +970,7 @@ function GuestView({
           )}
         </section>
       )}
+      {seatSection}
       <section className="desk-block" aria-labelledby={`${heading}-details`}>
         <Head level={3} title={<span id={`${heading}-details`}>{t('guestList.details')}</span>}>
           {manages && (
@@ -905,6 +1000,12 @@ function GuestView({
                   lines={[t('guestList.emailAddress')]}
                 />
               </li>
+              {optOuts.email != null && (
+                <OptOutRow
+                  title={t('guestList.optedOutEmail', { date: dayOf(optOuts.email.at) })}
+                  closes={optOuts.email.closes}
+                />
+              )}
               <li className={guest.mobile == null ? 'desk-row is-none' : 'desk-row'}>
                 <IconLead name="phone" />
                 <RowWords
@@ -912,6 +1013,39 @@ function GuestView({
                   lines={[t('guestList.mobileNumber')]}
                 />
               </li>
+              {optOuts.texts != null && (
+                <OptOutRow
+                  title={t('guestList.optedOutTexts', { date: dayOf(optOuts.texts.at) })}
+                  closes={optOuts.texts.closes}
+                />
+              )}
+              {optOuts.whatsApp != null && (
+                <li className="desk-row" tabIndex={-1} data-focus="whatsapp-opted-out">
+                  <IconLead name="whatsApp" />
+                  <RowWords
+                    title={t('guestList.optedOutWhatsApp', { date: dayOf(optOuts.whatsApp) })}
+                    lines={[t('guestList.onlyTheGuest')]}
+                  />
+                </li>
+              )}
+              {whatsApp != null && (
+                <li className="desk-row gs-whatsapp" tabIndex={-1} data-focus="whatsapp">
+                  <IconLead name="whatsApp" />
+                  <div className="gs-row-words">
+                    <RowWords title={whatsApp.title} lines={[whatsApp.line]} />
+                    {whatsApp.agree && (
+                      <button
+                        type="button"
+                        className="desk-text gs-agree"
+                        data-focus="whatsapp-agree"
+                        onClick={onAgree}
+                      >
+                        {t('guestList.whatsAppGuestAgreed')}
+                      </button>
+                    )}
+                  </div>
+                </li>
+              )}
               <li className={guest.language == null ? 'desk-row is-none' : 'desk-row'}>
                 <IconLead name="globe" />
                 <div className="gs-row-words">
@@ -958,6 +1092,7 @@ function GuestView({
                       ? t('guestList.heldCompanion')
                       : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
                     ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
+                    ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
                   ]}
                 />
                 {companion.namedByGuest && (
@@ -1030,6 +1165,7 @@ function GuestView({
           markFailed={markFailed}
           send={sends && link != null ? whatsAppHref(guest, event, link) : null}
           asked={asked}
+          onSendInvitation={guest.walkIn === true ? null : onSendInvitation}
           onCopy={copied}
           onSend={() => {
             if (!notYet) return;
@@ -1093,6 +1229,18 @@ function GuestView({
         />
       )}
     </div>
+  );
+}
+
+/** sc-3969: a channel the guest stopped, under the row it concerns; a record, not a control. */
+function OptOutRow({ title, closes }: { title: string; closes: boolean }) {
+  const { t } = useTranslation();
+
+  return (
+    <li className="desk-row">
+      <IconLead name="slash" />
+      <RowWords title={title} lines={closes ? [t('guestList.onlyTheGuest')] : []} />
+    </li>
   );
 }
 
@@ -1373,6 +1521,7 @@ function EditForm({
     changed: readonly Field[];
   } | null>(null);
   const [failed, setFailed] = useState<boolean | string>(false);
+  const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const form = useRef<HTMLDivElement>(null);
@@ -1546,7 +1695,10 @@ function EditForm({
 
       onSaved(saved, true);
     } catch (error) {
-      if (error instanceof ApiError && error.status === 404) onGone();
+      const limit = limitRefusalOf(error, 'guestAdded', t, dateLocale());
+
+      if (limit != null) setLimited(limit);
+      else if (error instanceof ApiError && error.status === 404) onGone();
       else if (error instanceof ApiError && error.status === 412) {
         try {
           const theirs = await api.guest(eventId, host.id);
@@ -1818,6 +1970,14 @@ function EditForm({
           onChange={(companions) => change({ companions })}
         />
       </div>
+      {limited != null && (
+        <LimitRefusalDialog
+          refusal={limited}
+          guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
+          onBack={() => setLimited(null)}
+        />
+      )}
     </div>
   );
 }

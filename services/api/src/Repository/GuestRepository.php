@@ -94,14 +94,38 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
     public function findOnList(Event $event): array
     {
         /** @var list<Guest> */
-        return $this->createQueryBuilder('g')
-            ->where('g.event = :event')
-            ->andWhere('g.removedAt IS NULL')
-            ->setParameter('event', $event->getId(), 'uuid')
-            ->orderBy('g.position', 'ASC')
-            ->addOrderBy('g.id', 'ASC')
-            ->getQuery()
-            ->getResult();
+        return $this->onList($event)->getQuery()->getResult();
+    }
+
+    /** @return array{emails: array<string, true>, mobiles: array<string, true>} the listed people's emails, lowercased, and mobiles, without loading anyone */
+    public function findContactsOnList(Event $event): array
+    {
+        $rows = Type\vec(Type\shape(['email' => Type\nullable(Type\string()), 'mobile' => Type\nullable(Type\string())]))
+            ->coerce($this->onList($event)
+                ->select('LOWER(g.email) AS email', 'g.mobile AS mobile')
+                ->resetDQLPart('orderBy')
+                ->getQuery()
+                ->getScalarResult());
+        $contacts = ['emails' => [], 'mobiles' => []];
+
+        foreach ($rows as $row) {
+            if (null !== $row['email']) {
+                $contacts['emails'][$row['email']] = true;
+            }
+
+            if (null !== $row['mobile']) {
+                $contacts['mobiles'][$row['mobile']] = true;
+            }
+        }
+
+        return $contacts;
+    }
+
+    /** @return list<Guest> {@see findOnList} from `$offset`, at most `$limit` of it */
+    public function findOnListPage(Event $event, int $offset, int $limit): array
+    {
+        /** @var list<Guest> */
+        return $this->onList($event)->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getResult();
     }
 
     /**
@@ -312,6 +336,12 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->getResult();
     }
 
+    /** The guest added last with this number, whichever the organisation: whose language a keyword is answered in (sc-3946). */
+    public function findLatestByMobile(string $mobile): ?Guest
+    {
+        return $this->findOneBy(['mobile' => $mobile, 'removedAt' => null], ['id' => 'DESC']);
+    }
+
     /** Only through an event that is neither deleted nor a Draft, so their links answer as unknown ones and a restore brings them back (sc-1526, sc-3591). */
     public function findOneByLink(#[SensitiveParameter] string $token): ?Guest
     {
@@ -369,5 +399,15 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->orderBy('g.position', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    private function onList(Event $event): QueryBuilder
+    {
+        return $this->createQueryBuilder('g')
+            ->where('g.event = :event')
+            ->andWhere('g.removedAt IS NULL')
+            ->setParameter('event', $event->getId(), 'uuid')
+            ->orderBy('g.position', 'ASC')
+            ->addOrderBy('g.id', 'ASC');
     }
 }

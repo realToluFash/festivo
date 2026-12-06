@@ -540,13 +540,16 @@ function JobsShifts({
     }
   }
 
-  const coverageShifts: CoverageShift[] = plan.shifts.map((one) => ({
-    job: one.job,
-    startsAt: Date.parse(one.startsAt),
-    endsAt: Date.parse(one.endsAt),
-    needed: one.needed,
-    on: one.people.length,
-  }));
+  const coverageShifts: CoverageShift[] = plan.shifts.map((one) => {
+    const present = one.people.filter((person) => !one.cantMakeIt.includes(person));
+    return {
+      job: one.job,
+      startsAt: Date.parse(one.startsAt),
+      endsAt: Date.parse(one.endsAt),
+      needed: one.needed,
+      on: present.length,
+    };
+  });
   const window = coverageWindow(
     { startsAt: Date.parse(event.startsAt), endsAt: Date.parse(event.endsAt) },
     coverageShifts,
@@ -1005,12 +1008,35 @@ export function PanelFoot({
   );
 }
 
-function Chip({ name, manage, onDrop }: { name: string; manage: boolean; onDrop: () => void }) {
+function Chip({
+  name,
+  cant,
+  manage,
+  onDrop,
+}: {
+  name: string;
+  cant: boolean;
+  manage: boolean;
+  onDrop: () => void;
+}) {
   const { t } = useTranslation();
 
   return (
-    <li className="js-chip">
-      {name}
+    <li className={cant ? 'js-chip is-cant' : 'js-chip'}>
+      {cant ? (
+        <>
+          <span className="visually-hidden">{t('jobs.cantMakeItName', { name })}</span>
+          <span className="js-chip-words" aria-hidden="true">
+            {name}
+            <span className="js-cant">
+              <Glyph name="slash" size={14} weight={2.4} />
+              {t('jobs.cantMakeIt')}
+            </span>
+          </span>
+        </>
+      ) : (
+        name
+      )}
       {manage && (
         <button
           type="button"
@@ -1042,7 +1068,13 @@ function Places({
   return (
     <ul className="js-chips">
       {shift.people.map((id) => (
-        <Chip key={id} name={names(id)} manage={manage} onDrop={() => onDrop(id)} />
+        <Chip
+          key={id}
+          name={names(id)}
+          cant={shift.cantMakeIt.includes(id)}
+          manage={manage}
+          onDrop={() => onDrop(id)}
+        />
       ))}
       {Array.from({ length: open }, (_, index) => (
         <li key={`open-${index}`} className="js-chip is-open">

@@ -2,7 +2,6 @@ import { useTranslation } from 'react-i18next';
 import {
   createContext,
   type ReactNode,
-  type RefObject,
   useCallback,
   useContext,
   useEffect,
@@ -12,6 +11,7 @@ import {
 import {
   AccessibilityInfo,
   Animated,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
@@ -28,7 +28,12 @@ import Svg, { Path } from 'react-native-svg';
 
 import { QuietButton } from '../components/Buttons.tsx';
 import { controlTaken } from '../components/focusedField.ts';
-import { keyboardTopNow, useKeysUp, watchKeyboardTop } from '../components/keyboardWatch.ts';
+import {
+  useKeysCover,
+  useKeysUp,
+  useOnScreenKeysUp,
+  watchKeyboardTop,
+} from '../components/keyboardWatch.ts';
 import { stepShown } from '../components/landedScreen.ts';
 import { moveScreenReaderFocus } from '../components/screenReaderFocus.ts';
 import {
@@ -39,7 +44,7 @@ import {
   useScreenScrollView,
   useWindowOrigin,
 } from '../components/Screen.tsx';
-import { barFits, keysOver } from '../kit/keyboard.ts';
+import { dockInline } from '../kit/keyboard.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
@@ -161,50 +166,6 @@ export function StepBar({ step, steps }: { step: number; steps: number }) {
 /** Where UIKit pins a sheet too tall to clear the keys, under the status bar: 14pt on iPadOS 26, taken a little lower so the foot never runs under. */
 const SHEET_LIFTED_GAP = tokens.spaceXl;
 
-/** What the keys still cover, measured as Screen does: Android's avoiding view never hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them. */
-function useKeysCover(
-  page: RefObject<ViewInstance | null>,
-  on: boolean,
-  /** Where the page starts on screen beyond what it measures: inside a sheet it measures from the sheet's own top. */
-  offset: number,
-): number {
-  const origin = useWindowOrigin();
-  const top = useRef<number | null>(null);
-  const [cover, setCover] = useState(0);
-  const measure = useCallback(() => {
-    const keys = top.current;
-    if (keys == null) {
-      setCover(0);
-      return;
-    }
-    page.current?.measureInWindow((_x, y, _w, height) => {
-      setCover(keysOver({ y: y + offset, height }, keys));
-    });
-  }, [page, offset]);
-
-  useEffect(() => {
-    if (!on) return undefined;
-    top.current = keyboardTopNow(origin);
-    measure();
-    // Measured mid-transition, the page can still be sliding in.
-    const settled = setTimeout(measure, SETTLED_MS);
-    const unwatch = watchKeyboardTop(
-      () => origin,
-      (next) => {
-        top.current = next;
-        measure();
-      },
-    );
-
-    return () => {
-      clearTimeout(settled);
-      unwatch();
-    };
-  }, [on, origin, measure]);
-
-  return cover;
-}
-
 export function StepScreen({
   nav,
   children,
@@ -223,6 +184,8 @@ export function StepScreen({
   const insets = useSafeAreaInsets();
   const inSheet = useInSheet();
   const keysUp = useKeysUp();
+  // A bar over a hardware keyboard never takes the foot from the dock (sc-121298).
+  const keysOnScreen = useOnScreenKeysUp();
   const { width } = useWindowDimensions();
   const side = inSheet ? tokens.space5xl : width < 380 ? tokens.spaceXl : tokens.space3xl;
   const top = inSheet ? tokens.spaceLg : insets.top;
@@ -230,7 +193,9 @@ export function StepScreen({
   const page = useRef<ViewInstance>(null);
   const measured = ANDROID || inSheet;
   const sheetTop = inSheet ? insets.top + SHEET_LIFTED_GAP : 0;
-  const cover = useKeysCover(page, measured, sheetTop);
+  const origin = useWindowOrigin();
+  // Android's avoiding view never hears of keys already up as a screen opens, and UIKit lifts an iPad's sheet only to the top, where a tall one still runs under them.
+  const { cover } = useKeysCover(page, origin, { on: measured, offset: sheetTop });
   // The lifts read the keys against the sheet's own frame, as the cover does.
   const { screenScroll, scrollProps } = useScreenScrollView(sheetTop);
   useFocusedFieldAboveToast(screenScroll);
@@ -241,18 +206,13 @@ export function StepScreen({
     setSizes((was) => (was[key] === height ? was : { ...was, [key]: height }));
   };
   const [inline, setInline] = useState(false);
-  // While docked the scroll view ends at the foot, while in place at the keys.
-  const room = sizes.shown + (inline ? 0 : sizes.foot);
-  const nextInline =
-    foot != null &&
-    keysUp &&
-    sizes.field > 0 &&
-    !barFits({
-      room,
-      field: Math.max(sizes.field, sizes.group),
-      bar: sizes.foot,
-      margin: tokens.spaceLg,
-    });
+  const nextInline = dockInline({
+    keysUp: keysOnScreen,
+    hasFoot: foot != null,
+    sizes,
+    inline,
+    margin: tokens.spaceLg,
+  });
   if (nextInline !== inline) setInline(nextInline);
   const footRef = useRef<ViewInstance>(null);
   const wasInline = useRef(inline);
@@ -314,16 +274,55 @@ export function StepScreen({
     };
   }, [hasFoot, placeStep]);
 
+  // Apple's Paste control takes the keys down for a moment before a found code refocuses its boxes: a group forgotten then docks the foot over its Paste (sc-99215).
   useEffect(() => {
-    if (!keysUp) return;
+    if (!keysUp) {
+      const forget = setTimeout(
+        () => setSizes((was) => (was.group === 0 ? was : { ...was, group: 0 })),
+        SETTLED_MS,
+      );
+
+      return () => clearTimeout(forget);
+    }
     TextInput.State.currentlyFocusedInput()?.measure((_x, _y, _w, height) => {
       setSizes((was) => (was.field === height ? was : { ...was, field: height }));
     });
 
-    return () => {
-      setSizes((was) => (was.group === 0 ? was : { ...was, group: 0 }));
-    };
+    return undefined;
   }, [keysUp]);
+
+  // In that dip the scroll view grows over the keys' room, and a screen too short to fill it is pulled back by as much: the keys return with Paste under the docked foot (sc-99215).
+  useEffect(() => {
+    let before: number | null = null;
+    let forget: ReturnType<typeof setTimeout> | undefined;
+    let back: ReturnType<typeof setTimeout> | undefined;
+    const hidden = Keyboard.addListener(ANDROID ? 'keyboardDidHide' : 'keyboardWillHide', () => {
+      before = screenScroll.offset.current;
+      clearTimeout(forget);
+      clearTimeout(back);
+      forget = setTimeout(() => {
+        before = null;
+      }, SETTLED_MS);
+    });
+    const shown = Keyboard.addListener(ANDROID ? 'keyboardDidShow' : 'keyboardWillShow', () => {
+      const was = before;
+      before = null;
+      clearTimeout(forget);
+      if (was == null) return;
+      clearTimeout(back);
+      back = setTimeout(() => {
+        if (screenScroll.offset.current < was)
+          screenScroll.ref.current?.scrollTo({ y: was, animated: false });
+      }, SETTLED_MS);
+    });
+
+    return () => {
+      clearTimeout(forget);
+      clearTimeout(back);
+      hidden.remove();
+      shown.remove();
+    };
+  }, [screenScroll]);
 
   // The field's own lines, a rule or an error under it, have to fit above a docked foot too, kept apart from the input height so whichever lands last cannot undo the other.
   useEffect(() => {

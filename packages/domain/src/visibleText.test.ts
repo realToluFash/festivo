@@ -6,7 +6,7 @@ import { groupNameLength } from './guestGroups.ts';
 import { needsLength } from './guestNeeds.ts';
 import { hostNameLength, hostProblems } from './hosts.ts';
 import { newOrganisationProblem } from './organisations.ts';
-import { clusterLength, visibleLength } from './visibleText.ts';
+import { clusterLength, typedWithin, upToVisible, visibleLength } from './visibleText.ts';
 
 const YORUBA = 'Ẹ̀gbẹ́ Ọ̀rẹ́ Ìyàwó Àgbà';
 const EMOJI = '👨‍👩‍👧 🇳🇬';
@@ -82,5 +82,32 @@ describe('each limit counts visible characters', () => {
   it('refuses an organisation name only past 100 letters, quoting the letters typed', () => {
     expect(newOrganisationProblem('name', marked(100))).toBeNull();
     expect(newOrganisationProblem('name', marked(101))).toEqual({ kind: 'nameLong', length: 101 });
+  });
+});
+
+describe('a field cut at a visible limit (sc-105569)', () => {
+  it('keeps a text within the limit as it is', () => {
+    expect(upToVisible(EMOJI, 3)).toBe(EMOJI);
+  });
+
+  it('cuts at whole characters, never inside a family or a mark', () => {
+    expect(upToVisible(EMOJI, 2)).toBe('👨‍👩‍👧 ');
+    expect(upToVisible(marked(5), 2)).toBe(marked(2));
+  });
+
+  it('refuses a letter added mid-text at the limit, keeping the end of the reason', () => {
+    expect(typedWithin('abc', 'aXbc', 3)).toBe('abc');
+  });
+
+  it('cuts a paste into an empty field or onto the end of the text', () => {
+    expect(typedWithin('', 'abcdef', 3)).toBe('abc');
+    expect(typedWithin('ab', 'abcdef', 3)).toBe('abc');
+    expect(typedWithin('ab', 'abc', 3)).toBe('abc');
+  });
+
+  it('cuts a paste over a selection, the whole reason or part of it', () => {
+    expect(typedWithin('ab', 'wxyz', 3)).toBe('wxy');
+    expect(typedWithin('abc', 'aWXYZc', 3)).toBe('aWX');
+    expect(typedWithin('abc', 'WXYZc', 3)).toBe('WXY');
   });
 });

@@ -1,4 +1,4 @@
-import { ApiError } from '@soirely/api-client';
+import { ApiError, ProviderCancelled } from '@soirely/api-client';
 import { formatTimeOfDay, listFormat, lockLiftsAt } from '@soirely/domain';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -17,6 +17,7 @@ import { Heading, Says } from '../../src/steps/Lines.tsx';
 import { useShake } from '../../src/steps/shake.ts';
 import { useSignInOver } from '../../src/steps/signInOver.ts';
 import { InSheet, NavBar, StepScreen, useStepsInSheet } from '../../src/steps/StepScreen.tsx';
+import { signInThroughSingleSignOn, singleSignOnAt } from '../../src/ssoSignIn.ts';
 import { currentLocale, dateLocale } from '../../src/i18n/index.ts';
 import { emailMessage, useFormChecks } from '../../src/kit/formChecks.ts';
 import { tokens } from '../../src/theme/tokens.ts';
@@ -53,11 +54,14 @@ export default function SignIn() {
     email?: string;
     providers?: string;
     codeTimedOut?: string;
+    provider?: string;
+    ssoFailed?: string;
   }>();
   const [status, setStatus] = useState<Status>(() => {
     const refusal = refusalFromParams(params);
 
-    if (refusal?.kind === 'providerOnly') return { kind: 'ruled', refusal };
+    if (refusal != null && refusal.kind !== 'timedOut') return { kind: 'ruled', refusal };
+    if (params.ssoFailed != null) return { kind: 'failed' };
 
     return codeTimedOutFromParams(params) ? { kind: 'codeTimedOut' } : { kind: 'ready' };
   });
@@ -77,6 +81,51 @@ export default function SignIn() {
   const locked = status.kind === 'rateLimited';
   const refusal = status.kind === 'ruled' ? status.refusal : null;
   const liftsAt = locked ? status.liftsAt : null;
+  const [typedDomain, setTypedDomain] = useState(() => domainOf(carried));
+  const [found, setFound] = useState<Partial<Record<string, Handoff>>>({});
+  const [anotherWay, setAnotherWay] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const required = refusal?.kind === 'ssoRequired' ? refusal : null;
+  const sso = found[typedDomain] ?? null;
+  const handoff = anotherWay ? null : sso;
+  const throughProvider = required ?? handoff;
+
+  const asked = useRef(new Set<string>());
+  /** Asked once for each domain typed: one with single sign-on goes to its provider instead of a password. */
+  const discover = useCallback((address: string) => {
+    const email = address.trim();
+    const domain = domainOf(email);
+    if (!/^\S+@\S+\.\S+$/u.test(email) || asked.current.has(domain)) return;
+
+    asked.current.add(domain);
+
+    singleSignOnAt(email)
+      .then((start) => {
+        if (start != null) setFound((was) => ({ ...was, [domain]: { ...start, domain } }));
+      })
+      // Left on the password form: required sign-on's own refusal still sends them on.
+      .catch(() => asked.current.delete(domain));
+  }, []);
+
+  useEffect(() => discover(carried), [carried, discover]);
+
+  async function leave(): Promise<void> {
+    if (leaving) return;
+    setLeaving(true);
+    keysStayDown();
+    const email = required?.email || typed.current.email.trim();
+
+    try {
+      const outcome = await signInThroughSingleSignOn(email);
+      const next = await nextAfterSignIn(outcome, { alone: !below, typed: email });
+      tap.light();
+      router.replace(next);
+    } catch (error) {
+      if (!(error instanceof ProviderCancelled)) setStatus(refusalFrom(error));
+    } finally {
+      setLeaving(false);
+    }
+  }
   const liftLock = useCallback(() => setStatus({ kind: 'ready' }), []);
   const [passwordsWiped, wipePassword] = useState(0);
 
@@ -100,9 +149,14 @@ export default function SignIn() {
     if (
       status.kind === 'signingIn' ||
       status.kind === 'rateLimited' ||
-      !checks.passes({ email, password })
+      (throughProvider == null && !checks.passes({ email, password }))
     )
       return;
+
+    if (throughProvider != null) {
+      void leave();
+      return;
+    }
 
     keysStayDown();
     onSubmit(email.trim(), password);
@@ -154,7 +208,14 @@ export default function SignIn() {
           />
         }
         foot={
-          refusal?.kind === 'providerOnly' ? undefined : (
+          refusal?.kind === 'providerOnly' ? undefined : throughProvider != null ? (
+            <PrimaryButton
+              label={t('signIn.ssoContinue', { provider: throughProvider.provider })}
+              onPress={() => void leave()}
+              busy={leaving}
+              testID="signIn.sso.continue"
+            />
+          ) : (
             <PrimaryButton
               label={
                 locked
@@ -211,6 +272,7 @@ export default function SignIn() {
               only={refusal.providers}
               alone={!below}
               onFailed={(provider) => setStatus({ kind: 'providerFailed', provider })}
+              onSsoRequired={(rule) => setStatus({ kind: 'ruled', refusal: rule })}
             />
             <Text size={tokens.typeSmall.size} muted>
               {t('signIn.providerOnlyFootnote', { organisation: refusal.organisation })}
@@ -231,12 +293,18 @@ export default function SignIn() {
               <InsideField
                 ref={emailField}
                 label={t('signIn.email')}
-                defaultValue={carried}
+                defaultValue={required?.email || carried}
                 onChangeText={(text) => {
                   typed.current.email = text;
                   checks.edited('email', text);
+                  setTypedDomain(domainOf(text));
+                  setAnotherWay(false);
+                  if (required != null) setStatus({ kind: 'ready' });
                 }}
-                onBlur={() => checks.left('email', typed.current.email)}
+                onBlur={() => {
+                  checks.left('email', typed.current.email);
+                  discover(typed.current.email);
+                }}
                 state={checks.errors.email == null ? 'plain' : 'blank'}
                 line={checks.errors.email}
                 submitting={busy}
@@ -252,48 +320,111 @@ export default function SignIn() {
               />
               {checks.errors.email != null && <Says words={checks.errors.email} />}
             </Animated.View>
-            {/* A refusal answered before the keys come up: once they do, the reset link lifts with the field above the docked foot. */}
-            <AboveKeyboardView still={status.kind !== 'refused'}>
-              <Animated.View style={[styles.next, shaken]}>
-                <InsideField
-                  key={passwordsWiped}
-                  ref={passwordField}
-                  label={t('signIn.password')}
-                  onChangeText={(text) => {
-                    typed.current.password = text;
-                    checks.edited('password', text);
-                    if (status.kind === 'refused') setStatus({ kind: 'ready' });
-                  }}
-                  onBlur={() => checks.left('password', typed.current.password)}
-                  password
-                  state={checks.errors.password == null ? 'plain' : 'blank'}
-                  line={checks.errors.password}
-                  submitting={busy}
-                  autoComplete="current-password"
-                  textContentType="password"
-                  returnKeyType="go"
-                  submitBehavior="submit"
-                  onSubmitEditing={submit}
-                  autoFocus={carried !== ''}
-                  testID="signIn.password"
-                />
-              </Animated.View>
-              {checks.errors.password != null && <Says words={checks.errors.password} />}
-              {status.kind === 'refused' ? (
-                // The answer brings the reset link into sight too, above a foot docked on the keys.
-                <AnswerInView>
-                  <Says words={t('signIn.refused')} />
-                  {forgotLink}
-                </AnswerInView>
-              ) : (
-                forgotLink
-              )}
-            </AboveKeyboardView>
+            {throughProvider != null ? (
+              <View style={styles.next}>
+                {required != null ? (
+                  <>
+                    <Says
+                      words={t('signIn.ssoNotice', {
+                        organisation: required.organisation,
+                        provider: required.provider,
+                      })}
+                    />
+                    <Line
+                      words={t('signIn.ssoRequiredLine', { domain: domainOf(required.email) })}
+                    />
+                  </>
+                ) : (
+                  handoff != null && (
+                    <>
+                      <Text
+                        size={tokens.typeRowTitle.size}
+                        weight="semibold"
+                        accessibilityRole="header"
+                      >
+                        {t('signIn.ssoThrough', {
+                          organisation: handoff.organisation,
+                          provider: handoff.provider,
+                        })}
+                      </Text>
+                      <Line
+                        words={t('signIn.ssoThroughLine', {
+                          domain: handoff.domain,
+                          provider: handoff.provider,
+                        })}
+                      />
+                      <View style={styles.forgot}>
+                        <QuietButton
+                          label={t('signIn.ssoAnother')}
+                          onPress={() => setAnotherWay(true)}
+                          testID="signIn.sso.anotherWay"
+                        />
+                      </View>
+                    </>
+                  )
+                )}
+              </View>
+            ) : (
+              <>
+                {/* A refusal answered before the keys come up: once they do, the reset link lifts with the field above the docked foot. */}
+                <AboveKeyboardView still={status.kind !== 'refused'}>
+                  <Animated.View style={[styles.next, shaken]}>
+                    <InsideField
+                      key={passwordsWiped}
+                      ref={passwordField}
+                      label={t('signIn.password')}
+                      onChangeText={(text) => {
+                        typed.current.password = text;
+                        checks.edited('password', text);
+                        if (status.kind === 'refused') setStatus({ kind: 'ready' });
+                      }}
+                      onBlur={() => checks.left('password', typed.current.password)}
+                      password
+                      state={checks.errors.password == null ? 'plain' : 'blank'}
+                      line={checks.errors.password}
+                      submitting={busy}
+                      autoComplete="current-password"
+                      textContentType="password"
+                      returnKeyType="go"
+                      submitBehavior="submit"
+                      onSubmitEditing={submit}
+                      autoFocus={carried !== ''}
+                      testID="signIn.password"
+                    />
+                  </Animated.View>
+                  {checks.errors.password != null && <Says words={checks.errors.password} />}
+                  {status.kind === 'refused' ? (
+                    // The answer brings the reset link into sight too, above a foot docked on the keys.
+                    <AnswerInView>
+                      <Says words={t('signIn.refused')} />
+                      {forgotLink}
+                    </AnswerInView>
+                  ) : (
+                    forgotLink
+                  )}
+                </AboveKeyboardView>
+                {anotherWay && sso != null && (
+                  <View style={styles.back}>
+                    <QuietButton
+                      label={t('signIn.ssoBackTo', { provider: sso.provider })}
+                      onPress={() => setAnotherWay(false)}
+                      testID="signIn.sso.backTo"
+                    />
+                  </View>
+                )}
+              </>
+            )}
           </>
         )}
       </StepScreen>
     </InSheet>
   );
+}
+
+type Handoff = { domain: string; organisation: string; provider: string };
+
+function domainOf(email: string): string {
+  return email.trim().toLowerCase().split('@')[1] ?? '';
 }
 
 /** A notice as one plain line under the title: no box and no mark. */
@@ -307,7 +438,7 @@ function refusalFrom(error: unknown): Status {
   if (error.is('invalid_credentials')) return { kind: 'refused' };
 
   const refusal = ruleRefusal(error.problem);
-  if (refusal?.kind === 'providerOnly') return { kind: 'ruled', refusal };
+  if (refusal != null && refusal.kind !== 'timedOut') return { kind: 'ruled', refusal };
 
   if (error.is('too_many_attempts')) {
     const liftsAt = lockLiftsAt(Number(error.response?.headers.get('Retry-After')));
@@ -327,6 +458,7 @@ function refusalFrom(error: unknown): Status {
 const styles = StyleSheet.create({
   first: { marginTop: tokens.space3xl },
   next: { marginTop: tokens.spaceXl },
+  back: { marginTop: tokens.spaceXl, alignItems: 'flex-start' },
   forgot: { marginTop: tokens.spaceSm, alignItems: 'flex-start' },
   providerOnly: { marginTop: tokens.space3xl, gap: tokens.spaceXl },
 });

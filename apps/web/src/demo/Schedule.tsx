@@ -15,7 +15,9 @@ import { Pill } from './GuestsParts.tsx';
 import { clockOfKitchen } from './kitchen.ts';
 import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
+import { MENU_EVENT, menuAt } from './menuServed.ts';
 import {
+  type Course,
   type Errors,
   type Field,
   type Failure,
@@ -33,6 +35,8 @@ import {
   TITLE_MAX,
   blankForm,
   check,
+  courseLine,
+  courseOf,
   dayCount,
   dayName,
   dayOf,
@@ -41,6 +45,7 @@ import {
   formOf,
   formPlaces,
   headingLine,
+  holderOf,
   itemOf,
   itemsOn,
   lastsCell,
@@ -54,11 +59,15 @@ import {
   tablesOn,
   underLine,
   windowLine,
+  withCourseKept,
+  withTypedStart,
   zoneNamed,
 } from './schedule.ts';
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
+import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
+import { CueLinks } from './CueLinks.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -147,8 +156,6 @@ const FIELD_IDS: Record<Field, string> = {
   note: 'ro-note',
 };
 
-let added = 0;
-
 /** The crumb row; on the night, once this tab has loaded it, with the switch back to the Run of show (sc-65646). */
 function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
   return (
@@ -231,7 +238,15 @@ function ScheduleView({
   const [picked, setPicked] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [screens, setScreens] = useState(first.screens);
+  const [cues, setCues] = useState(first.cues);
+  const [courseOpen, setCourseOpen] = useState(first.courseOpen);
+  const [moveTo, setMoveTo] = useState(first.moveTo);
+  const [unlinked, setUnlinked] = useState(first.unlinked);
+  const [notDismissed, setNotDismissed] = useState(first.notDismissed);
+  const [failsNext, setFailsNext] = useState(first.failsNext);
+  const courses = first.courses;
   const focusAfter = useRef<string | null>(null);
+  const added = useRef(0);
   const manage = first.manage;
   const days = first.days;
 
@@ -245,15 +260,27 @@ function ScheduleView({
             ? FAILED_IDS[first.failed ?? 'save']
             : first.focus === 'ask'
               ? 'ro-keep'
-              : first.focus == null
-                ? null
-                : FIELD_IDS[first.focus];
-    if (at != null) document.getElementById(at)?.focus();
+              : first.focus === 'course'
+                ? COURSE_FIRST
+                : first.focus === 'dismiss'
+                  ? noticeId(first.notDismissed?.title ?? '')
+                  : first.focus === 'move'
+                    ? 'ro-move-cancel'
+                    : first.focus == null
+                      ? null
+                      : FIELD_IDS[first.focus];
+    if (at == null) return;
+    const there = document.getElementById(at);
+    (first.focus === 'dismiss' ? there?.querySelector('button') : there)?.focus();
   }, [first]);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
-    document.getElementById(focusAfter.current)?.focus();
+    const at =
+      focusAfter.current === AFTER_NOTICES
+        ? afterNotices()
+        : document.getElementById(focusAfter.current);
+    at?.focus();
     focusAfter.current = null;
   });
 
@@ -286,6 +313,27 @@ function ScheduleView({
     setConflict(null);
     setAsking(false);
     setFailed(null);
+    setCourseOpen(false);
+    setMoveTo(null);
+  }
+
+  function pickCourse(id: string | null) {
+    setCourseOpen(false);
+    if (form == null) return;
+    const holder = id == null ? null : holderOf(id, items, editing?.id ?? null);
+    if (holder != null && id !== form.course) {
+      setMoveTo(id);
+      focusAfter.current = 'ro-move-cancel';
+      return;
+    }
+    setForm({ ...form, course: id });
+    focusAfter.current = 'ro-course';
+  }
+
+  function moveCourse() {
+    if (form != null && moveTo != null) setForm({ ...form, course: moveTo });
+    setMoveTo(null);
+    focusAfter.current = 'ro-course';
   }
 
   function close(back?: string) {
@@ -298,11 +346,12 @@ function ScheduleView({
   }
 
   function keep(saved: Item, words: string) {
-    setItems((was) => [...was.filter((one) => one.id !== saved.id), saved]);
+    setItems((was) => withCourseKept(was, saved));
     setDay(dayOf(saved.starts));
     setPicked(placeOf(saved));
     setSaid(words);
     setUnrestored(null);
+    endNotice(editing?.title);
     close(`ro-open-${saved.id}`);
   }
 
@@ -329,8 +378,11 @@ function ScheduleView({
       keep(itemOf(panel.id, form, formPlaces(items, form)), RW.saved(form.title.trim()));
       return;
     }
-    added += 1;
-    keep(itemOf(`added-${added}`, form, formPlaces(items, form)), RW.added(form.title.trim()));
+    added.current += 1;
+    keep(
+      itemOf(`added-${added.current}`, form, formPlaces(items, form)),
+      RW.added(form.title.trim()),
+    );
   }
 
   function useTheirs() {
@@ -358,8 +410,26 @@ function ScheduleView({
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);
+    endNotice(editing.title);
     setSaid('');
     close('ro-add');
+  }
+
+  function endNotice(title: string | undefined) {
+    if (title == null) return;
+    setUnlinked((was) => was.filter((one) => one !== title));
+    if (notDismissed?.title === title) setNotDismissed(null);
+  }
+
+  function dismiss(title: string) {
+    if (failsNext != null) {
+      setNotDismissed({ title, why: failsNext });
+      setFailsNext(null);
+      return;
+    }
+    const after = unlinked[unlinked.indexOf(title) + 1];
+    endNotice(title);
+    focusAfter.current = after != null ? noticeId(after) : AFTER_NOTICES;
   }
 
   function undo() {
@@ -411,6 +481,17 @@ function ScheduleView({
             >
               <Glyph name="device" size={17} weight={2.2} />
               {SHOW_WORDS.open}
+            </button>
+          )}
+          {manage && ownersOf(items).length > 0 && (
+            <button
+              id="ro-cues"
+              type="button"
+              className="gs-pill is-secondary ro-run"
+              onClick={() => setCues('list')}
+            >
+              <Glyph name="link" size={17} weight={2.2} />
+              {CUE_LINK_WORDS.open}
             </button>
           )}
           {manage && (
@@ -473,6 +554,29 @@ function ScheduleView({
             {RW.notRestored(unrestored)}
           </p>
         )}
+        {manage &&
+          unlinked.map((title) => (
+            <div
+              key={title}
+              id={noticeId(title)}
+              className="sn-alert ro-unlinked ro-chrome"
+              role="status"
+              tabIndex={-1}
+            >
+              <Glyph name="warn" size={18} weight={2.2} />
+              <div className="ro-unlinked-words">
+                <p className="ro-unlinked-title">{RW.unlinked(title)}</p>
+                <p className="desk-help">{RW.unlinkedWhy}</p>
+                {notDismissed?.title === title && (
+                  <p className="desk-error ro-not-dismissed" role="alert">
+                    <Glyph name="alert" size={15} weight={2.2} />
+                    {RW.notDismissed[notDismissed.why]}
+                  </p>
+                )}
+              </div>
+              <TextAction label={RW.dismiss} onClick={() => dismiss(title)} />
+            </div>
+          ))}
         <div className="mn-split">
           <div
             id="ro-tables"
@@ -483,7 +587,9 @@ function ScheduleView({
             {tables.length === 0 ? (
               <section className="sn-card ro-empty" aria-labelledby="ro-empty">
                 <Glyph name="clock" size={28} weight={2} />
-                <h2 id="ro-empty">{RW.empty}</h2>
+                <h2 id="ro-empty" tabIndex={-1}>
+                  {RW.empty}
+                </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
                 {manage && <Pill label={RW.addItem} primary onClick={openAdd} />}
               </section>
@@ -511,6 +617,7 @@ function ScheduleView({
                     day={day}
                     reader={reader}
                     manage={manage}
+                    courses={courses}
                     lit={editing?.id ?? null}
                     shown={table.place === shownPlace}
                     single={tables.length === 1}
@@ -531,6 +638,30 @@ function ScheduleView({
               conflict={conflict}
               asking={asking}
               failed={failed}
+              course={
+                first.menuRead
+                  ? {
+                      courses,
+                      open: courseOpen,
+                      moveTo,
+                      onOpen: () => {
+                        setCourseOpen(!courseOpen);
+                        setMoveTo(null);
+                        focusAfter.current = courseOpen ? 'ro-course' : COURSE_FIRST;
+                      },
+                      onShut: () => {
+                        setCourseOpen(false);
+                        focusAfter.current = 'ro-course';
+                      },
+                      onPick: pickCourse,
+                      onMove: moveCourse,
+                      onCancelMove: () => {
+                        setMoveTo(null);
+                        focusAfter.current = 'ro-course';
+                      },
+                    }
+                  : null
+              }
               onChange={(next) => setForm({ ...form, ...next })}
               onSave={save}
               onClose={() => close()}
@@ -556,6 +687,16 @@ function ScheduleView({
           onClose={() => {
             setScreens(null);
             focusAfter.current = 'ro-screens';
+          }}
+        />
+      )}
+      {cues != null && (
+        <CueLinks
+          start={cues}
+          items={items}
+          onClose={() => {
+            setCues(null);
+            focusAfter.current = 'ro-cues';
           }}
         />
       )}
@@ -629,6 +770,7 @@ function PlaceTable({
   day,
   reader,
   manage,
+  courses,
   lit,
   shown,
   single,
@@ -639,6 +781,7 @@ function PlaceTable({
   day: string;
   reader: Reader;
   manage: boolean;
+  courses: readonly Course[];
   lit: string | null;
   shown: boolean;
   single: boolean;
@@ -654,7 +797,7 @@ function PlaceTable({
       aria-labelledby={id}
     >
       <div className="sn-card-top">
-        <h2 id={id} className="ro-place">
+        <h2 id={id} className="ro-place" tabIndex={-1}>
           {place}
         </h2>
         <p className="mn-sub ro-place-count">{RW.items(items.length)}</p>
@@ -676,59 +819,69 @@ function PlaceTable({
             </tr>
           </thead>
           <tbody>
-            {items.map((one) => (
-              <tr key={one.id} className={lit === one.id ? 'is-lit' : undefined}>
-                <td className="ro-starts">{startsCell(one, day, reader)}</td>
-                <td className="ro-wide ro-lasts">{lastsCell(one)}</td>
-                <td>
-                  <div className="ro-item">
-                    {manage ? (
-                      <button
-                        id={`ro-open-${one.id}`}
-                        type="button"
-                        className="ro-open"
-                        onClick={() => onOpen(one)}
-                      >
-                        {one.title}
-                      </button>
+            {items.map((one) => {
+              const course = courseOf(one.course, courses);
+              return (
+                <tr key={one.id} className={lit === one.id ? 'is-lit' : undefined}>
+                  <td className="ro-starts">{startsCell(one, day, reader)}</td>
+                  <td className="ro-wide ro-lasts">{lastsCell(one)}</td>
+                  <td>
+                    <div className="ro-item">
+                      <span className="ro-title-line">
+                        {manage ? (
+                          <button
+                            id={`ro-open-${one.id}`}
+                            type="button"
+                            className="ro-open"
+                            onClick={() => onOpen(one)}
+                          >
+                            {one.title}
+                          </button>
+                        ) : (
+                          <span className="ro-plain">{one.title}</span>
+                        )}
+                        {course != null && (
+                          <span className="ro-course" title={course.name}>
+                            {RW.courseTag(course.name)}
+                          </span>
+                        )}
+                      </span>
+                      <span className="ro-under">
+                        <Words text={underLine(one)} />
+                      </span>
+                      {(one.fixed || one.guests) && (
+                        <span className="ro-pills">
+                          {one.fixed && (
+                            <span className="ro-pill">
+                              <Glyph name="lock" size={13} weight={2.4} />
+                              {RW.fixed}
+                            </span>
+                          )}
+                          {one.guests && (
+                            <span className="ro-pill">
+                              <Glyph name="eye" size={13} weight={2.4} />
+                              {RW.shown}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  </td>
+                  <td className="ro-wide ro-owner">
+                    {one.owner == null ? (
+                      <span className="ro-quiet">{RW.noOwner}</span>
                     ) : (
-                      <span className="ro-plain">{one.title}</span>
+                      <>
+                        <span className="ro-owner-name">
+                          <Words text={one.owner} />
+                        </span>
+                        {one.role != null && <span className="ro-quiet">{one.role}</span>}
+                      </>
                     )}
-                    <span className="ro-under">
-                      <Words text={underLine(one)} />
-                    </span>
-                    {(one.fixed || one.guests) && (
-                      <span className="ro-pills">
-                        {one.fixed && (
-                          <span className="ro-pill">
-                            <Glyph name="lock" size={13} weight={2.4} />
-                            {RW.fixed}
-                          </span>
-                        )}
-                        {one.guests && (
-                          <span className="ro-pill">
-                            <Glyph name="eye" size={13} weight={2.4} />
-                            {RW.shown}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                  </div>
-                </td>
-                <td className="ro-wide ro-owner">
-                  {one.owner == null ? (
-                    <span className="ro-quiet">{RW.noOwner}</span>
-                  ) : (
-                    <>
-                      <span className="ro-owner-name">
-                        <Words text={one.owner} />
-                      </span>
-                      {one.role != null && <span className="ro-quiet">{one.role}</span>}
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
@@ -760,6 +913,7 @@ function ItemPanel({
   conflict,
   asking,
   failed,
+  course,
   onChange,
   onSave,
   onClose,
@@ -778,6 +932,7 @@ function ItemPanel({
   conflict: Item | null;
   asking: boolean;
   failed: Failure | null;
+  course: CourseControls | null;
   onChange: (next: Partial<Form>) => void;
   onSave: () => void;
   onClose: () => void;
@@ -1005,6 +1160,15 @@ function ItemPanel({
           </p>
           {errors.note != null && <Wrong id="ro-note-error">{errors.note}</Wrong>}
         </div>
+        {course != null && (
+          <CourseField
+            controls={course}
+            chosen={form.course}
+            items={withTypedStart(items, editing?.id ?? null, form)}
+            editingId={editing?.id ?? null}
+            reader={reader}
+          />
+        )}
         <Switch
           id="ro-fixed"
           label={RW.fixed}
@@ -1025,7 +1189,7 @@ function ItemPanel({
           <div className="ro-ask">
             <p className="ro-ask-words">{RW.deleteAsk(editing.title)}</p>
             <div className="ro-ask-acts">
-              <button id="ro-keep" type="button" className="desk-text" onClick={onKeep}>
+              <button id="ro-keep" type="button" className="desk-text is-wraps" onClick={onKeep}>
                 {RW.keepIt}
               </button>
               <button type="button" className="gs-pill is-secondary" onClick={onDelete}>
@@ -1059,6 +1223,170 @@ function ItemPanel({
     </aside>
   );
 }
+
+const COURSE_FIRST = 'ro-course-first';
+
+interface CourseControls {
+  courses: readonly Course[];
+  open: boolean;
+  moveTo: string | null;
+  onOpen: () => void;
+  onShut: () => void;
+  onPick: (id: string | null) => void;
+  onMove: () => void;
+  onCancelMove: () => void;
+}
+
+/** sc-3898: Course, a list of the event's menu courses in menu order, docked under the field and a sheet at 40rem and under. */
+function CourseField({
+  controls,
+  chosen,
+  items,
+  editingId,
+  reader,
+}: {
+  controls: CourseControls;
+  chosen: string | null;
+  items: readonly Item[];
+  editingId: string | null;
+  reader: Reader;
+}) {
+  const { courses, open, moveTo, onOpen, onShut, onPick, onMove, onCancelMove } = controls;
+  const current = courseOf(chosen, courses);
+  const holder = current == null ? null : holderOf(current.id, items, editingId);
+  const asked = courseOf(moveTo, courses);
+  const askedHolder = asked == null ? null : holderOf(asked.id, items, editingId);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (press: globalThis.KeyboardEvent) => {
+      if (press.key === 'Escape') onShut();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [open, onShut]);
+
+  return (
+    <div className="desk-field ro-course-field">
+      <span id="ro-course-label" className="desk-label gs-label">
+        {RW.course}
+        <Optional />
+      </span>
+      <button
+        id="ro-course"
+        type="button"
+        className="desk-box ro-course-box"
+        aria-labelledby="ro-course-label ro-course"
+        aria-describedby="ro-course-help"
+        aria-expanded={open}
+        aria-controls="ro-course-list"
+        onClick={onOpen}
+      >
+        <span className={current == null ? 'ro-course-none' : 'ro-course-name'}>
+          {current?.name ?? RW.noCourse}
+        </span>
+        <Glyph name={open ? 'chevup' : 'chevdown'} size={16} weight={2.4} />
+      </button>
+      <p id="ro-course-help" className="desk-help">
+        {holder != null ? RW.moving(holder.title) : RW.courseHelp}
+      </p>
+      {open && (
+        <>
+          <div className="ro-sheet-scrim" aria-hidden="true" />
+          <div
+            id="ro-course-list"
+            className="ro-course-list"
+            role="group"
+            aria-labelledby="ro-course-list-title"
+          >
+            <div className="ro-course-list-top">
+              <h3 id="ro-course-list-title">{RW.courseList}</h3>
+              <button
+                type="button"
+                className="ev-round ro-course-x"
+                aria-label={RW.close}
+                onClick={onShut}
+              >
+                <Glyph name="clear" size={16} weight={2.4} />
+              </button>
+            </div>
+            {courses.length === 0 ? (
+              <div className="ro-course-empty">
+                <p className="ro-course-empty-title">{RW.noCourses}</p>
+                <p className="desk-help">{RW.noCoursesLine}</p>
+                <Link id={COURSE_FIRST} className="desk-text" to={menuAt(MENU_EVENT)}>
+                  {RW.openMenu}
+                  <Glyph name="chevron" size={16} weight={2.4} />
+                </Link>
+              </div>
+            ) : (
+              <ul className="ro-course-rows">
+                {[null, ...courses].map((one, at) => {
+                  const on = (one?.id ?? null) === chosen;
+                  const line = one == null ? null : courseLine(one, items, editingId, reader);
+                  return (
+                    <li key={one?.id ?? 'none'}>
+                      <button
+                        id={at === 0 ? COURSE_FIRST : undefined}
+                        type="button"
+                        className="ro-course-row"
+                        aria-current={on || undefined}
+                        onClick={() => onPick(one?.id ?? null)}
+                      >
+                        <span className="ro-course-words">
+                          <span className="ro-course-row-name">{one?.name ?? RW.noCourse}</span>
+                          {line != null && (
+                            <>
+                              {' '}
+                              <span className="ro-course-row-line">{line}</span>
+                            </>
+                          )}
+                        </span>
+                        {on && <Glyph name="tick" size={17} weight={2.6} />}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        </>
+      )}
+      {asked != null && askedHolder != null && (
+        <div className="ro-move" role="group" aria-labelledby="ro-move-ask">
+          <p id="ro-move-ask" className="ro-ask-words">
+            {RW.moveAsk(asked.name, askedHolder.title)}
+          </p>
+          <p className="desk-help">{RW.moveLine(askedHolder.title)}</p>
+          <div className="ro-ask-acts">
+            <button
+              id="ro-move-cancel"
+              type="button"
+              className="desk-text is-wraps"
+              onClick={onCancelMove}
+            >
+              {RW.keepOn(askedHolder.title)}
+            </button>
+            <button type="button" className="gs-pill is-secondary" onClick={onMove}>
+              {RW.moveIt}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Where focus goes once the lowest notice is dismissed: the first table's name, or the empty card's (sc-128238). */
+const AFTER_NOTICES = 'ro-after-notices';
+
+function afterNotices(): HTMLElement | null {
+  const picker = document.getElementById('ro-picker');
+  if (picker != null && picker.getClientRects().length > 0) return picker;
+  return document.querySelector<HTMLElement>('#ro-tables h2');
+}
+
+const noticeId = (title: string) => `ro-unlinked-${title.replace(/\W+/g, '-').toLowerCase()}`;
 
 const FAILED_IDS: Record<Failure, string> = {
   save: 'ro-failed',

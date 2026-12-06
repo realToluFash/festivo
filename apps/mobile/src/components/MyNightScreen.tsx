@@ -5,11 +5,13 @@ import {
   type ClockPhase,
   type MyNight,
   type MyNightTable,
+  type OwnShift,
+  type ShiftsAhead,
   type ShiftClockCard as ClockCard,
 } from '@soirely/api-client';
 import { formatEventClock } from '@soirely/domain';
-import { router } from 'expo-router';
-import { type ReactNode, useEffect, useState } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -17,12 +19,16 @@ import Svg, { Path } from 'react-native-svg';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
+import { askOnArrival, opensLine, ownShiftLine } from '../kit/cantMakeIt.ts';
 import {
-  checkInOf,
+  type NightButton,
+  checkInHrefOf,
   clockAt,
   crossesMidnight,
   dietaryOf,
   headingOf,
+  myNightTitle,
+  nightButtonsOf,
   updatedAfter,
   weekdayOf,
 } from '../kit/myNight.ts';
@@ -33,11 +39,13 @@ import { signOutHere, useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Brand } from './Brand.tsx';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { useCantMakeIt } from './CantMakeIt.tsx';
 import { Glyph } from './Glyph.tsx';
 import { Notice } from './Notice.tsx';
 import { readOut, useReadOut } from './ReadOut.tsx';
 import { ShiftClockCard } from './ShiftClockCard.tsx';
 import { Text } from './Text.tsx';
+import { useShownTitle } from './useShownTitle.ts';
 
 /** Changes to their station, shift or lead show within 10 seconds (sc-3915). */
 const EVERY_MS = 10_000;
@@ -45,6 +53,8 @@ const EVERY_MS = 10_000;
 type Seen =
   | { kind: 'loading' }
   | { kind: 'gone' }
+  /** Before the night opens, the person's own shifts still to start (sc-112423). */
+  | { kind: 'ahead'; ahead: ShiftsAhead }
   | {
       kind: 'shown';
       night: MyNight;
@@ -55,8 +65,8 @@ type Seen =
       stale: boolean;
     };
 
-/** The person's night in the app (sc-3915), read again every 10 seconds; gone once the API no longer answers them. */
-export function useMyNight(eventId: string, every: number | null = EVERY_MS) {
+/** The person's night in the app (sc-3915), read again every 10 seconds; gone once the API no longer answers them. With `ahead`, before it opens it is their shifts still to start (sc-112423). */
+export function useMyNight(eventId: string, every: number | null = EVERY_MS, ahead = false) {
   const [seen, setSeen] = useState<Seen>({ kind: 'loading' });
   const [round, setRound] = useState(0);
 
@@ -67,8 +77,18 @@ export function useMyNight(eventId: string, every: number | null = EVERY_MS) {
         (night) => current && setSeen((was) => shown(was, night)),
         (error: unknown) => {
           if (!current) return;
-          if (error instanceof ApiError && error.status === 404) setSeen({ kind: 'gone' });
-          else setSeen((was) => (was.kind === 'shown' ? { ...was, stale: true } : was));
+          if (error instanceof ApiError && error.status === 404) {
+            if (ahead) readAhead();
+            else setSeen({ kind: 'gone' });
+          } else setSeen((was) => (was.kind === 'shown' ? { ...was, stale: true } : was));
+        },
+      );
+    const readAhead = () =>
+      api.myShiftsAhead(eventId).then(
+        (shifts) => current && setSeen({ kind: 'ahead', ahead: shifts }),
+        (error: unknown) => {
+          if (current && error instanceof ApiError && error.status === 404)
+            setSeen({ kind: 'gone' });
         },
       );
     void read();
@@ -78,9 +98,11 @@ export function useMyNight(eventId: string, every: number | null = EVERY_MS) {
       current = false;
       if (timer != null) clearInterval(timer);
     };
-  }, [eventId, every, round]);
+  }, [eventId, every, ahead, round]);
 
-  return { seen, again: () => setRound((n) => n + 1) };
+  const again = useCallback(() => setRound((n) => n + 1), []);
+
+  return { seen, again };
 }
 
 /** The night as it now reads, announcing a move to another station; the lead and the tables move with it. */
@@ -98,18 +120,43 @@ function shown(was: Seen, night: MyNight): Seen {
   };
 }
 
-/** A staff member's whole night on one page, opened from the event's Overview (sc-3915), as the app's demo /demo/my-night?state=app draws it: one column on a phone, two on a tablet. */
-export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: () => void }) {
+/** A staff member's whole night on one page, opened from the event's Overview (sc-3915), as the app's demo /demo/my-night?state=app draws it: one column on a phone, two on a tablet. Open Floor (sc-98893) and Open {station} (sc-95382) never show together: a station is a section or a kitchen station. */
+export function MyNightScreen({
+  eventId,
+  onBack,
+  day,
+  ask = false,
+}: {
+  eventId: string;
+  onBack: () => void;
+  /** The day S3 was for (sc-112423). */
+  day?: string | undefined;
+  /** Opened from S3's Can't make it: with one shift that day still to mark, its question is open. */
+  ask?: boolean;
+}) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const wide = kind !== 'phone';
   const { account } = useSignedIn();
-  const { seen, again } = useMyNight(eventId);
+  const { seen, again } = useMyNight(eventId, EVERY_MS, true);
+  const cant = useCant(eventId, seen, ask ? day : undefined, again);
+  const focusedBefore = useRef(false);
 
-  useEffect(() => {
-    if (seen.kind === 'gone') onBack();
-  }, [seen.kind, onBack]);
+  useFocusEffect(
+    useCallback(() => {
+      if (focusedBefore.current) again();
+      focusedBefore.current = true;
+    }, [again]),
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      if (seen.kind === 'gone') onBack();
+    }, [seen.kind, onBack]),
+  );
+
+  useShownTitle(myNightTitle(seen));
 
   useReadOut(
     seen.kind === 'shown' && seen.updated != null
@@ -117,6 +164,8 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
       : null,
     { quietAtMount: true },
   );
+
+  if (seen.kind === 'ahead') return <Ahead ahead={seen.ahead} cant={cant} />;
 
   const you = <You name={account?.name ?? ''} inBar={wide} />;
   const pastAccess = seen.kind === 'shown' && seen.night.pastAccess;
@@ -171,7 +220,14 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
       >
         <View style={wide && !pastAccess ? styles.wide : styles.column}>
           {seen.kind === 'shown' ? (
-            <Night eventId={eventId} night={seen.night} now={seen.at} wide={wide} reread={again} />
+            <Night
+              eventId={eventId}
+              night={seen.night}
+              now={seen.at}
+              wide={wide}
+              reread={again}
+              cant={cant}
+            />
           ) : (
             <View style={styles.card} accessibilityRole="progressbar" testID="myNight.loading">
               <Text size={17}>{t('myNight.loading')}</Text>
@@ -182,6 +238,84 @@ export function MyNightScreen({ eventId, onBack }: { eventId: string; onBack: ()
           {!wide && you}
         </View>
       </ScrollView>
+      {cant.sheet}
+    </View>
+  );
+}
+
+type Cant = ReturnType<typeof useCantMakeIt>;
+
+/** Can't make it on the shifts the page shows (sc-112423); from S3's action, the question for that day's one shift still to mark opens once they are read. */
+function useCant(eventId: string, seen: Seen, day: string | undefined, reread: () => void): Cant {
+  const read = useMemo(() => {
+    if (seen.kind === 'ahead') return seen.ahead;
+    if (seen.kind !== 'shown' || seen.night.pastAccess) return null;
+    const { organisation, longEvent, shift, later } = seen.night;
+
+    return { organisation, longEvent, shifts: [shift, ...later].filter((one) => one != null) };
+  }, [seen]);
+
+  return useCantMakeIt({
+    eventId,
+    organisation: read?.organisation ?? '',
+    longEvent: read?.longEvent ?? false,
+    shifts: read?.shifts ?? NO_SHIFTS,
+    asking: read == null ? null : askOnArrival(read.shifts, day),
+    onReload: reread,
+  });
+}
+
+const NO_SHIFTS: readonly OwnShift[] = [];
+
+/** Before Your night opens, as sc-112434's closed link page and the demo /demo/my-night?state=closed draw it: when it opens, and the person's own shifts with Can't make it, and nothing else of the event. It has no way back. */
+function Ahead({ ahead, cant }: { ahead: ShiftsAhead; cant: Cant }) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const wide = useLayout().kind !== 'phone';
+  const locale = dateLocale();
+
+  return (
+    <View style={[styles.page, { paddingTop: insets.top }]} testID="myNight.ahead">
+      <View style={styles.closedBar}>
+        <Brand height={22} />
+      </View>
+      <ScrollView
+        contentContainerStyle={[
+          styles.body,
+          wide ? styles.bodyWide : styles.bodyPhone,
+          { paddingBottom: insets.bottom + 48 },
+        ]}
+      >
+        <View style={[styles.column, styles.ahead]}>
+          {cant.notice}
+          <View style={styles.card}>
+            <Text size={22} weight="bold" accessibilityRole="header">
+              {opensLine(t, ahead.from, locale)}
+            </Text>
+            <Text size={17} style={styles.secondary}>
+              {t('myNight.cantMakeIt.notYetBody')}
+            </Text>
+          </View>
+          {ahead.shifts.length > 0 && (
+            <Card title={t('myNight.cantMakeIt.yourShifts')}>
+              {ahead.shifts.map((one, index) => (
+                <View
+                  key={one.id}
+                  style={[styles.aheadShift, index > 0 && styles.aheadRuled]}
+                  testID={`myNight.ahead.${one.id}`}
+                >
+                  <Text size={20} weight="bold">
+                    {one.job}
+                  </Text>
+                  <Text size={17}>{ownShiftLine(t, one, ahead.longEvent, locale)}</Text>
+                  {cant.acts(one)}
+                </View>
+              ))}
+            </Card>
+          )}
+        </View>
+      </ScrollView>
+      {cant.sheet}
     </View>
   );
 }
@@ -192,12 +326,14 @@ function Night({
   now,
   wide,
   reread,
+  cant,
 }: {
   eventId: string;
   night: MyNight;
   now: number;
   wide: boolean;
   reread: () => void;
+  cant: Cant;
 }) {
   const { t } = useTranslation();
   const locale = dateLocale();
@@ -213,16 +349,38 @@ function Night({
         {clock}
       </>
     );
-  const checkIn = checkInOf(night);
-  const station = openStationOf(night);
-  const openStation = () =>
-    router.push({
-      pathname: '/events/[id]/station',
-      params: { id: night.event.id, from: 'night' },
-    });
+  const buttons: Record<
+    NightButton['opens'],
+    { label: string; href: Parameters<typeof router.push>[0]; testID: string }
+  > = {
+    checkIn: {
+      label: t('checkIn.title'),
+      href: checkInHrefOf(night.event.id, 'night'),
+      testID: 'myNight.checkIn',
+    },
+    station: {
+      label: t('station.wayIn.open', { station: openStationOf(night) ?? '' }),
+      href: { pathname: '/events/[id]/station', params: { id: night.event.id, from: 'night' } },
+      testID: 'myNight.openStation',
+    },
+    floor: {
+      label: t('service.floor.wayIn.open'),
+      href: { pathname: '/events/[id]/floor', params: { id: night.event.id, from: 'night' } },
+      testID: 'myNight.openFloor',
+    },
+    whosHere: {
+      label: t('whosHere.open'),
+      href: {
+        pathname: '/events/[id]/whos-here',
+        params: { id: night.event.id, name: night.event.name },
+      },
+      testID: 'myNight.whosHere',
+    },
+  };
 
   const left = (
     <>
+      {cant.notice}
       <View style={styles.on}>
         <Text
           size={17}
@@ -238,28 +396,23 @@ function Night({
         </Text>
       </View>
       {clock}
-      {checkIn != null && (
-        <PrimaryButton
-          label={t('checkIn.title')}
-          onPress={() => router.push(checkIn)}
-          testID="myNight.checkIn"
-        />
-      )}
-      {station != null &&
-        (checkIn == null ? (
-          <PrimaryButton
-            label={t('station.wayIn.open', { station })}
-            onPress={openStation}
-            testID="myNight.openStation"
-          />
+      {nightButtonsOf(night).map(({ opens, kind }) => {
+        const { label, href, testID } = buttons[opens];
+        const press = () => router.push(href);
+
+        return kind === 'primary' ? (
+          <PrimaryButton key={opens} label={label} onPress={press} testID={testID} />
         ) : (
           <SecondaryButton
-            label={t('station.wayIn.open', { station })}
-            onPress={openStation}
-            testID="myNight.openStation"
+            key={opens}
+            label={label}
+            onPress={press}
+            tall={opens === 'floor' && !wide}
+            testID={testID}
           />
-        ))}
-      {night.shift != null && <Shift night={night} shift={night.shift} />}
+        );
+      })}
+      {night.shift != null && <Shift night={night} shift={night.shift} acts={cant.acts} />}
       <Card title={t('myNight.yourLead')}>
         <YourLead lead={night.lead} />
       </Card>
@@ -395,7 +548,7 @@ function Clock({
   );
 }
 
-function Card({ title, children }: { title: string; children: ReactNode }) {
+export function Card({ title, children }: { title: string; children: ReactNode }) {
   return (
     <View style={styles.card}>
       <Text size={17} weight="semibold" style={styles.secondary} accessibilityRole="header">
@@ -406,7 +559,16 @@ function Card({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-function Shift({ night, shift }: { night: MyNight; shift: NonNullable<MyNight['shift']> }) {
+export function Shift({
+  night,
+  shift,
+  acts,
+}: {
+  night: MyNight;
+  shift: NonNullable<MyNight['shift']>;
+  /** Can't make it under the times, and on the Later line (sc-112423). */
+  acts?: ((shift: OwnShift) => ReactNode) | undefined;
+}) {
   const { t } = useTranslation();
   const locale = dateLocale();
   const end = clockAt(shift.endsAt, locale);
@@ -422,21 +584,20 @@ function Shift({ night, shift }: { night: MyNight; shift: NonNullable<MyNight['s
           {t('myNight.endsOn', { day: weekdayOf(shift.endsAt, locale), time: end })}
         </Text>
       )}
-      {night.later != null && (
-        <View style={styles.inset}>
+      {acts?.(shift)}
+      {night.later.map((later) => (
+        <View key={later.id} style={[styles.inset, acts != null && styles.insetActs]}>
           <Text size={17}>
-            {t('myNight.later', {
-              job: night.later.job,
-              time: clockAt(night.later.startsAt, locale),
-            })}
+            {t('myNight.later', { job: later.job, time: clockAt(later.startsAt, locale) })}
           </Text>
+          {acts?.(later)}
         </View>
-      )}
+      ))}
     </Card>
   );
 }
 
-function YourLead({ lead }: { lead: MyNight['lead'] }) {
+export function YourLead({ lead, callable = true }: { lead: MyNight['lead']; callable?: boolean }) {
   const { t } = useTranslation();
 
   if (lead == null) {
@@ -462,7 +623,7 @@ function YourLead({ lead }: { lead: MyNight['lead'] }) {
           </View>
         )}
       </View>
-      {lead.phone != null && (
+      {callable && lead.phone != null && (
         <Pressable
           onPress={() => void Linking.openURL(`tel:${lead.phone}`)}
           accessibilityRole="link"
@@ -572,6 +733,14 @@ function You({ name, inBar }: { name: string; inBar: boolean }) {
 
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorPage },
+  ahead: { maxWidth: 560, alignSelf: 'center', width: '100%' },
+  aheadShift: { gap: tokens.spaceSm },
+  aheadRuled: {
+    paddingTop: tokens.spaceLg,
+    borderTopWidth: 1,
+    borderTopColor: tokens.colorBorder,
+  },
+  insetActs: { gap: tokens.spaceSm },
   rules: { lineHeight: 26 },
   bar: {
     flexDirection: 'row',
@@ -586,6 +755,16 @@ const styles = StyleSheet.create({
     borderBottomColor: tokens.colorHeaderBorder,
   },
   barWide: { paddingHorizontal: tokens.spaceXl },
+  closedBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    minHeight: 56,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceSm,
+    backgroundColor: tokens.colorHeader,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorHeaderBorder,
+  },
   brand: { flexGrow: 1 },
   back: {
     flexDirection: 'row',

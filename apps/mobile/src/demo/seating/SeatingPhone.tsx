@@ -66,11 +66,61 @@ function tile(m: Seating, it: Item) {
   return <ShapeTile kind={it.kind} hex={sec == null ? null : hexOf(sec.colour)} />;
 }
 
+function RowButton({
+  m,
+  label,
+  name,
+  on,
+  onPress,
+  testID,
+}: {
+  m: Seating;
+  label: string;
+  name: string;
+  on: boolean;
+  onPress: () => void;
+  testID: string;
+}) {
+  const off = !editable(m);
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={m.offline}
+      style={({ pressed }) => [
+        styles.button,
+        on ? styles.buttonOn : styles.buttonQuiet,
+        off && styles.buttonOff,
+        pressed && styles.pressed,
+      ]}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}, ${name}`}
+      testID={testID}
+    >
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={off ? styles.off : on ? styles.onDark : undefined}
+      >
+        {label}
+      </Text>
+    </Pressable>
+  );
+}
+
 function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
   const picked = m.picked != null;
-  const off = !editable(m);
   const names = namesLine(it);
-  const label = picked ? W.seatHere : W.seatsButton;
+  const seats = (
+    <RowButton
+      m={m}
+      label={W.seatsButton}
+      name={it.name}
+      on={false}
+      onPress={() => go({ type: 'sheet', sheet: { kind: 'table', id: it.id } })}
+      testID={picked ? `seating.row.${it.id}.seats` : `seating.row.${it.id}`}
+    />
+  );
   return (
     <Row
       title={it.name}
@@ -78,37 +128,27 @@ function ListRow({ m, go, it }: { m: Seating; go: Go; it: Item }) {
       lead={tile(m, it)}
       selected={m.lit.includes(it.id)}
       pad={11}
+      below={
+        picked ? (
+          <View style={styles.rowButtons}>
+            <RowButton
+              m={m}
+              label={W.seatHere}
+              name={it.name}
+              on
+              onPress={() => go({ type: 'seatAt', id: it.id })}
+              testID={`seating.row.${it.id}`}
+            />
+            {seats}
+          </View>
+        ) : undefined
+      }
       trail={
         <View style={styles.trail}>
           <Text size={14.5} weight="semibold" style={styles.figures}>
             {ofWords(it)}
           </Text>
-          <Pressable
-            onPress={() =>
-              picked
-                ? go({ type: 'seatAt', id: it.id })
-                : go({ type: 'sheet', sheet: { kind: 'table', id: it.id } })
-            }
-            disabled={m.offline}
-            style={({ pressed }) => [
-              styles.button,
-              picked ? styles.buttonOn : styles.buttonQuiet,
-              off && styles.buttonOff,
-              pressed && styles.pressed,
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel={`${label}, ${it.name}`}
-            testID={`seating.row.${it.id}`}
-          >
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={off ? styles.off : picked ? styles.onDark : undefined}
-            >
-              {label}
-            </Text>
-          </Pressable>
+          {!picked && seats}
         </View>
       }
     />
@@ -132,6 +172,7 @@ function Without({ m, go }: { m: Seating; go: Go }) {
       opens
       onPress={() => go({ type: 'trayOpen' })}
       accessibilityLabel={`${W.withoutSeat}, ${n}`}
+      accessibilityState={{ expanded: false }}
       testID="seating.without"
     />
   );
@@ -191,7 +232,7 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
                   label={chair.state === 'empty' ? W.seatHere : W.swap}
                   kind={chair.state === 'empty' ? 'primary' : 'secondary'}
                   full={false}
-                  height={tokens.sizeHit}
+                  height={tokens.sizeHitPhonePrimary}
                   onPress={() =>
                     chair.state === 'empty'
                       ? go({ type: 'seatAt', id: it.id, chair: i })
@@ -541,10 +582,16 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   button: {
-    minHeight: tokens.sizeHit,
+    minHeight: tokens.sizeHitPhonePrimary,
     paddingHorizontal: 14,
-    borderRadius: 22,
+    borderRadius: tokens.sizeHitPhonePrimary / 2,
     justifyContent: 'center',
+  },
+  rowButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: tokens.spaceSm,
+    paddingTop: tokens.spaceSm,
   },
   buttonOn: { backgroundColor: tokens.colorAccent },
   buttonQuiet: { backgroundColor: tokens.colorInset },

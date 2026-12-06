@@ -1,4 +1,4 @@
-import { type EventDeletion, type OrganisationEvent } from '@soirely/api-client';
+import { type EventDeletion, type OrganisationEvent, refusalTitle } from '@soirely/api-client';
 import { type EventPhase, typedNameMatches } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View } from 'react-native';
@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { deleteEvent, refusedVerb } from '../kit/eventDelete.ts';
-import { refusalTitle } from '../kit/refusal.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Field, focusChecked, focusRefused } from './Field.tsx';

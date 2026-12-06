@@ -1,4 +1,4 @@
-import { NO_ANSWER_MS } from './connection.ts';
+import { NO_ANSWER_MS, type Timers, answeredWithin, globalTimers } from './connection.ts';
 
 /** How fresh what a service device holds is (sc-4028). Every service view reads this one rule, and none has its own. */
 
@@ -39,16 +39,21 @@ export function freshnessKey(freshness: Freshness): string {
   return freshness.waiting > 0 ? FRESHNESS_KEYS.noConnectionWaiting : FRESHNESS_KEYS.noConnection;
 }
 
-export interface FreshnessTimers {
-  set: (run: () => void, ms: number) => unknown;
-  clear: (timer: unknown) => void;
+export type ShownFreshness =
+  | { state: 'connected'; asOf: Date }
+  | { state: 'noConnection'; asOf: Date; waiting: number }
+  | { state: 'notStarted' };
+
+/** Whether a view draws its strip: not before it holds a read, when there is no time to say it is as of (sc-115070). */
+export function showsStrip(freshness: Freshness): freshness is ShownFreshness {
+  return freshness.state !== 'noConnection' || freshness.asOf != null;
 }
 
 export interface ServiceFreshnessDeps {
-  /** sc-4005's read for the view, answering the service's phase; a rejection is a read that failed. */
-  read: () => Promise<ServicePhase>;
+  /** sc-4005's read for the view, answering the service's phase; a rejection is a read that failed, and so is one unanswered for 20 seconds, which the signal aborts. */
+  read: (signal?: AbortSignal) => Promise<ServicePhase>;
   now?: () => Date;
-  timers?: FreshnessTimers;
+  timers?: Timers;
 }
 
 export interface ServiceFreshness {
@@ -59,23 +64,28 @@ export interface ServiceFreshness {
   read(phase: ServicePhase): void;
   deviceOffline(): void;
   deviceOnline(): void;
+  /** A kept tap's send has gone out: unanswered for 20 seconds, it turns the strip as a send with no answer does (sc-106642). */
+  sending(): void;
+  /** A kept tap's send came back: answered is false for no answer, a 5xx or a 401, which a heartbeat does not undo; only a send or a read answered does. */
+  sent(answered: boolean): void;
   waiting(count: number): void;
   state(): Freshness;
   subscribe(listener: (freshness: Freshness) => void): () => void;
+  /** Told when service is on and nothing came for 20 seconds: a line cut on the way can die without an error, so the view opens it again (sc-106642). */
+  whenSilent(listener: () => void): () => void;
   stop(): void;
 }
 
 export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFreshness {
   const now = deps.now ?? (() => new Date());
-  const timers: FreshnessTimers = deps.timers ?? {
-    set: (run, ms) => setTimeout(run, ms),
-    clear: (timer) => clearTimeout(timer as never),
-  };
+  const timers = deps.timers ?? globalTimers;
   const listeners = new Set<(freshness: Freshness) => void>();
+  const silent = new Set<() => void>();
 
   let phase: ServicePhase | null = null;
   let known: Date | null = null;
   let heard = false;
+  let opening = true;
   let offline = false;
   let lastReadFailed = false;
   let kept = 0;
@@ -84,11 +94,13 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
   let attempt = 0;
   let running = false;
   let reading = false;
+  let unanswered = false;
+  let sendOut: unknown = null;
 
   const current = (): Freshness => {
     const noConnection = { state: 'noConnection' as const, asOf: known, waiting: kept };
 
-    if (offline) return noConnection;
+    if (offline || (unanswered && kept > 0)) return noConnection;
     if (phase === 'on') return heard ? { state: 'connected', asOf: known ?? now() } : noConnection;
     if (lastReadFailed || phase === null) return noConnection;
     if (phase === 'notStarted') return { state: 'notStarted' };
@@ -110,9 +122,21 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     known = now();
   };
 
+  /** A view's first read that succeeds is heard as a message would be, and only that one: a view coming back still waits for a message (sc-115070). */
+  const opened = (answered: ServicePhase) => {
+    if (!opening) return;
+    opening = false;
+    if (answered === 'on' && !offline) heard = true;
+  };
+
   const clearSilence = () => {
     if (silence != null) timers.clear(silence);
     silence = null;
+  };
+
+  const clearSendOut = () => {
+    if (sendOut != null) timers.clear(sendOut);
+    sendOut = null;
   };
 
   const clearRefetch = () => {
@@ -129,6 +153,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       attempt = 0;
       tell();
       schedule(refetchDelay(attempt));
+      for (const listener of [...silent]) listener();
     }, SERVICE_SILENCE_MS);
   };
 
@@ -164,11 +189,18 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     reading = true;
 
     try {
-      const answered = await deps.read();
+      const answered = await answeredWithin(
+        (signal) => deps.read(signal),
+        () => new Error('The service read went unanswered.'),
+        NO_ANSWER_MS,
+        timers,
+      );
 
       if (!running) return;
       lastReadFailed = false;
+      unanswered = false;
       learnt();
+      opened(answered);
       attempt = 0;
       clearRefetch();
       enter(answered);
@@ -200,6 +232,7 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       }
 
       learnt();
+      opened(first);
       enter(first);
       tell();
     },
@@ -207,6 +240,8 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       if (!running) return;
       learnt();
       heard = true;
+      offline = false;
+      opening = false;
       lastReadFailed = false;
       attempt = 0;
       clearRefetch();
@@ -219,13 +254,16 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     read(answered) {
       if (!running) return;
       lastReadFailed = false;
+      unanswered = false;
       learnt();
+      opened(answered);
       enter(answered);
       tell();
     },
     deviceOffline() {
       offline = true;
       heard = false;
+      opening = false;
       tell();
     },
     deviceOnline() {
@@ -234,6 +272,20 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
       attempt = 0;
       tell();
       void readNow();
+    },
+    sending() {
+      if (!running || sendOut != null) return;
+      sendOut = timers.set(() => {
+        sendOut = null;
+        unanswered = true;
+        tell();
+      }, SERVICE_SILENCE_MS);
+    },
+    sent(answered) {
+      clearSendOut();
+      if (!running) return;
+      unanswered = !answered;
+      tell();
     },
     waiting(count) {
       kept = count;
@@ -245,10 +297,16 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
 
       return () => listeners.delete(listener);
     },
+    whenSilent(listener) {
+      silent.add(listener);
+
+      return () => silent.delete(listener);
+    },
     stop() {
       running = false;
       clearSilence();
       clearRefetch();
+      clearSendOut();
     },
   };
 }

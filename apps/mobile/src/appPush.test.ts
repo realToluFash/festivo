@@ -2,13 +2,22 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const api = vi.hoisted(() => ({ registerPushTarget: vi.fn(async () => {}) }));
 const device = vi.hoisted(() => ({ isDevice: true }));
-const settings = vi.hoisted(() => ({ easProjectId: 'project' as string | undefined }));
+const settings = vi.hoisted(() => ({
+  easProjectId: 'project' as string | undefined,
+  environment: 'development',
+}));
 const notifications = vi.hoisted(() => ({
-  getPermissionsAsync: vi.fn(async () => ({ granted: true, status: 'granted' })),
+  getPermissionsAsync: vi.fn(
+    async (): Promise<{ granted: boolean; canAskAgain?: boolean; status: string }> => ({
+      granted: true,
+      status: 'granted',
+    }),
+  ),
   requestPermissionsAsync: vi.fn(async () => ({ granted: true, status: 'granted' })),
   getExpoPushTokenAsync: vi.fn(async () => ({ data: 'ExponentPushToken[abc]' })),
   setNotificationHandler: vi.fn(),
   setNotificationChannelAsync: vi.fn(async () => null),
+  setNotificationCategoryAsync: vi.fn(async () => null),
   AndroidImportance: { HIGH: 5, LOW: 2 },
   DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
   getLastNotificationResponse: vi.fn((): unknown => null),
@@ -26,6 +35,7 @@ const router = vi.hoisted(() => ({ push: vi.fn() }));
 const effects = vi.hoisted(() => ({ cleanups: [] as (() => void)[] }));
 const stored = vi.hoisted(() => new Map<string, string>());
 const platform = vi.hoisted(() => ({ OS: 'ios' }));
+const screen = vi.hoisted(() => ({ width: 390, height: 844 }));
 const appState = vi.hoisted(() => ({
   listener: null as ((state: string) => void) | null,
   remove: vi.fn(),
@@ -42,9 +52,21 @@ vi.mock('./config.ts', () => ({ config: settings }));
 vi.mock('expo-device', () => device);
 vi.mock('expo-notifications', () => notifications);
 vi.mock('expo-router', () => ({ router }));
-vi.mock('i18next', () => ({ t: (key: string) => key }));
+const language = vi.hoisted(() => ({
+  current: 'en',
+  changed: null as (() => void) | null,
+}));
+vi.mock('i18next', () => ({
+  default: {
+    on: (_: string, listener: () => void) => {
+      language.changed = listener;
+    },
+  },
+  t: (key: string) => (language.current === 'en' ? key : `${language.current}:${key}`),
+}));
 vi.mock('react-native', () => ({
   Platform: platform,
+  Dimensions: { get: () => screen },
   AppState: {
     addEventListener: (_: string, listener: (state: string) => void) => {
       appState.listener = listener;
@@ -62,17 +84,19 @@ vi.mock('@react-native-async-storage/async-storage', () => ({
   default: {
     getItem: async (key: string) => stored.get(key) ?? null,
     setItem: async (key: string, value: string) => void stored.set(key, value),
+    removeItem: async (key: string) => void stored.delete(key),
   },
 }));
 
 const {
-  followPushBlocked,
+  followDevicePush,
   markPushAsked,
   pushAskDue,
   pushedPlace,
   registerAppPush,
   showPushInForeground,
   turnOnAppPush,
+  turnOnPushFromSettings,
   usePushTaps,
 } = await import('./appPush.ts');
 
@@ -99,8 +123,12 @@ describe("the app's push (sc-3980)", () => {
     vi.clearAllMocks();
     device.isDevice = true;
     settings.easProjectId = 'project';
+    settings.environment = 'development';
     stored.clear();
     platform.OS = 'ios';
+    screen.width = 390;
+    screen.height = 844;
+    language.current = 'en';
   });
 
   it('registers the Expo token for the project once push is allowed', async () => {
@@ -137,7 +165,11 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('registers nothing until push is allowed', async () => {
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
 
     await registerAppPush();
 
@@ -156,9 +188,14 @@ describe("the app's push (sc-3980)", () => {
     expect(api.registerPushTarget).not.toHaveBeenCalled();
   });
 
-  it('offers the ask while the phone has not been asked, once per device', async () => {
-    notifications.getPermissionsAsync.mockResolvedValue({ granted: false, status: 'undetermined' });
+  it('offers the ask on every check until it is answered, then never on this device (sc-110164)', async () => {
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      status: 'undetermined',
+    });
 
+    expect(await pushAskDue()).toBe(true);
     expect(await pushAskDue()).toBe(true);
     await markPushAsked();
     expect(await pushAskDue()).toBe(false);
@@ -166,44 +203,113 @@ describe("the app's push (sc-3980)", () => {
     notifications.getPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted' });
   });
 
+  it('in a QA build asks on a simulator without a project id, and still registers no token', async () => {
+    settings.environment = 'qa';
+    settings.easProjectId = undefined;
+    device.isDevice = false;
+    notifications.getPermissionsAsync.mockResolvedValue({
+      granted: false,
+      canAskAgain: true,
+      status: 'undetermined',
+    });
+
+    expect(await pushAskDue()).toBe(true);
+    await registerAppPush();
+    expect(api.registerPushTarget).not.toHaveBeenCalled();
+
+    notifications.getPermissionsAsync.mockResolvedValue({ granted: true, status: 'granted' });
+  });
+
   it('offers no ask once the phone has answered, either way', async () => {
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     expect(await pushAskDue()).toBe(false);
 
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: true, status: 'granted' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: true,
+      canAskAgain: true,
+      status: 'granted',
+    });
     expect(await pushAskDue()).toBe(false);
   });
 
+  it('offers the ask on a fresh Android install, which reports denied while the alert can still appear', async () => {
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: true,
+      status: 'denied',
+    });
+    expect(await pushAskDue()).toBe(true);
+  });
+
   it('calls push blocked only once the phone has refused it', async () => {
-    const said: boolean[] = [];
-    for (const status of ['denied', 'granted', 'undetermined']) {
+    const said: string[] = [];
+    const phones = [
+      { status: 'denied', canAskAgain: false },
+      { status: 'granted', canAskAgain: true },
+      { status: 'undetermined', canAskAgain: true },
+      { status: 'denied', canAskAgain: true },
+    ];
+    for (const { status, canAskAgain } of phones) {
       notifications.getPermissionsAsync.mockResolvedValueOnce({
         granted: status === 'granted',
+        canAskAgain,
         status,
       });
       const before = said.length;
-      const stop = followPushBlocked((blocked) => said.push(blocked));
+      const stop = followDevicePush((state) => said.push(state));
       await vi.waitFor(() => expect(said).toHaveLength(before + 1));
       stop();
     }
 
-    expect(said).toEqual([true, false, false]);
+    expect(said).toEqual(['blocked', 'allowed', 'notAsked', 'notAsked']);
+  });
+
+  it('calls push blocked on a simulator in a QA build, and not in any other build', async () => {
+    device.isDevice = false;
+    const said: string[] = [];
+
+    settings.environment = 'development';
+    const stopOther = followDevicePush((state) => said.push(state));
+    await vi.waitFor(() => expect(said).toEqual(['allowed']));
+    stopOther();
+
+    settings.environment = 'qa';
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
+    const stop = followDevicePush((state) => said.push(state));
+    await vi.waitFor(() => expect(said).toEqual(['allowed', 'blocked']));
+    stop();
   });
 
   it('reads push again on the way back to the app, and registers the token once it is allowed', async () => {
-    const said: boolean[] = [];
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
-    const stop = followPushBlocked((blocked) => said.push(blocked));
-    await vi.waitFor(() => expect(said).toEqual([true]));
+    const said: string[] = [];
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
+    const stop = followDevicePush((state) => said.push(state));
+    await vi.waitFor(() => expect(said).toEqual(['blocked']));
 
-    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+    notifications.getPermissionsAsync.mockResolvedValueOnce({
+      granted: false,
+      canAskAgain: false,
+      status: 'denied',
+    });
     appState.listener?.('background');
     appState.listener?.('active');
-    await vi.waitFor(() => expect(said).toEqual([true, true]));
+    await vi.waitFor(() => expect(said).toEqual(['blocked', 'blocked']));
     expect(api.registerPushTarget).not.toHaveBeenCalled();
 
     appState.listener?.('active');
-    await vi.waitFor(() => expect(said).toEqual([true, true, false]));
+    await vi.waitFor(() => expect(said).toEqual(['blocked', 'blocked', 'allowed']));
     await vi.waitFor(() =>
       expect(api.registerPushTarget).toHaveBeenCalledWith({
         kind: 'expo',
@@ -216,11 +322,11 @@ describe("the app's push (sc-3980)", () => {
   });
 
   it('registers no token on the way back when push was already allowed', async () => {
-    const said: boolean[] = [];
-    followPushBlocked((blocked) => said.push(blocked));
-    await vi.waitFor(() => expect(said).toEqual([false]));
+    const said: string[] = [];
+    followDevicePush((state) => said.push(state));
+    await vi.waitFor(() => expect(said).toEqual(['allowed']));
     appState.listener?.('active');
-    await vi.waitFor(() => expect(said).toEqual([false, false]));
+    await vi.waitFor(() => expect(said).toEqual(['allowed', 'allowed']));
 
     expect(api.registerPushTarget).not.toHaveBeenCalled();
   });
@@ -235,6 +341,102 @@ describe("the app's push (sc-3980)", () => {
     });
     await turnOnAppPush();
     expect(api.registerPushTarget).toHaveBeenCalledTimes(1);
+  });
+
+  describe("Settings' Turn on push (sc-113227)", () => {
+    const unasked = { granted: false, canAskAgain: true, status: 'denied' };
+    const allowed = { granted: true, canAskAgain: true, status: 'granted' };
+
+    it('after Not now still reads as not asked, so Settings keeps its way back', async () => {
+      notifications.getPermissionsAsync.mockResolvedValueOnce(unasked);
+      await markPushAsked();
+      const said: string[] = [];
+      const stop = followDevicePush((state) => said.push(state));
+
+      await vi.waitFor(() => expect(said).toEqual(['notAsked']));
+      stop();
+    });
+
+    it('after Allow reads allowed, registers, and the bell asks no more', async () => {
+      notifications.getPermissionsAsync.mockResolvedValueOnce(unasked);
+      const said: string[] = [];
+      const stop = followDevicePush((state) => said.push(state));
+      await vi.waitFor(() => expect(said).toEqual(['notAsked']));
+      notifications.getPermissionsAsync.mockResolvedValue(allowed);
+
+      await turnOnPushFromSettings();
+
+      await vi.waitFor(() => expect(said).toEqual(['notAsked', 'allowed']));
+      expect(notifications.requestPermissionsAsync).toHaveBeenCalledTimes(1);
+      await new Promise((settled) => setTimeout(settled));
+      expect(api.registerPushTarget).toHaveBeenCalledTimes(1);
+      notifications.getPermissionsAsync.mockResolvedValue(unasked);
+      expect(await pushAskDue()).toBe(false);
+      notifications.getPermissionsAsync.mockResolvedValue(allowed);
+      stop();
+    });
+
+    it.each(['before', 'after'])(
+      'registers once when iOS comes back to the app %s the alert’s answer arrives',
+      async (order) => {
+        notifications.getPermissionsAsync.mockResolvedValueOnce(unasked);
+        const said: string[] = [];
+        const stop = followDevicePush((state) => said.push(state));
+        await vi.waitFor(() => expect(said).toEqual(['notAsked']));
+        notifications.getPermissionsAsync.mockResolvedValue(allowed);
+        notifications.requestPermissionsAsync.mockImplementationOnce(async () => {
+          if (order === 'before') {
+            appState.listener?.('active');
+            await new Promise((settled) => setTimeout(settled));
+          }
+          return { granted: true, status: 'granted' };
+        });
+
+        const turningOn = turnOnPushFromSettings();
+        await turningOn;
+        if (order === 'after') appState.listener?.('active');
+        await new Promise((settled) => setTimeout(settled));
+
+        expect(said.at(-1)).toBe('allowed');
+        expect(api.registerPushTarget).toHaveBeenCalledTimes(1);
+        stop();
+      },
+    );
+
+    it("after Don't allow reads blocked while Android could still ask, and the bell asks no more", async () => {
+      notifications.getPermissionsAsync.mockResolvedValue(unasked);
+      notifications.requestPermissionsAsync.mockResolvedValueOnce({
+        granted: false,
+        status: 'denied',
+      });
+      const said: string[] = [];
+      const stop = followDevicePush((state) => said.push(state));
+      await vi.waitFor(() => expect(said).toEqual(['notAsked']));
+
+      await turnOnPushFromSettings();
+
+      await vi.waitFor(() => expect(said).toEqual(['notAsked', 'blocked']));
+      expect(api.registerPushTarget).not.toHaveBeenCalled();
+      expect(await pushAskDue()).toBe(false);
+      stop();
+      notifications.getPermissionsAsync.mockResolvedValue(allowed);
+    });
+
+    it('forgets a refusal once push is allowed in the phone’s settings', async () => {
+      notifications.requestPermissionsAsync.mockResolvedValueOnce({
+        granted: false,
+        status: 'denied',
+      });
+      await turnOnAppPush();
+      const said: string[] = [];
+      const stop = followDevicePush((state) => said.push(state));
+      await vi.waitFor(() => expect(said).toEqual(['allowed']));
+      notifications.getPermissionsAsync.mockResolvedValueOnce(unasked);
+      appState.listener?.('active');
+
+      await vi.waitFor(() => expect(said).toEqual(['allowed', 'notAsked']));
+      stop();
+    });
   });
 
   it('shows a push that arrives with the app open, without a sound or a badge', async () => {
@@ -280,6 +482,87 @@ describe("the app's push (sc-3980)", () => {
     expect(pushedPlace(tap('/app/account/notifications') as never)).toBe('/settings/notifications');
     expect(pushedPlace(tap('/app/guests/g1') as never)).toBe('/notifications');
     expect(pushedPlace(tap(undefined) as never)).toBe('/notifications');
+  });
+
+  it("gives S3 its Can't make it button, opening the app after Face ID when locked (sc-112423)", async () => {
+    await registerAppPush();
+
+    expect(notifications.setNotificationCategoryAsync).toHaveBeenCalledWith('shift_reminder', [
+      {
+        identifier: 'cant_make_it',
+        buttonTitle: 'myNight.cantMakeIt.press',
+        options: { opensAppToForeground: true, isAuthenticationRequired: true },
+      },
+    ]);
+  });
+
+  it("words S3's button again in the app's new language, registering no token again (sc-112423)", async () => {
+    platform.OS = 'android';
+    language.current = 'fr';
+    language.changed?.();
+    await vi.waitFor(() => expect(notifications.setNotificationCategoryAsync).toHaveBeenCalled());
+
+    expect(notifications.setNotificationCategoryAsync).toHaveBeenCalledWith('shift_reminder', [
+      expect.objectContaining({ buttonTitle: 'fr:myNight.cantMakeIt.press' }),
+    ]);
+    expect(notifications.setNotificationChannelAsync).toHaveBeenCalledWith('event_day', {
+      name: 'fr:notificationSettings.category.event_day',
+      importance: 5,
+    });
+    expect(api.registerPushTarget).not.toHaveBeenCalled();
+  });
+
+  it("leaves S3's button as it is on a language change before push is allowed (sc-112423)", async () => {
+    notifications.getPermissionsAsync.mockResolvedValueOnce({ granted: false, status: 'denied' });
+
+    language.changed?.();
+    await vi.waitFor(() => expect(notifications.getPermissionsAsync).toHaveBeenCalled());
+    await Promise.resolve();
+
+    expect(notifications.setNotificationCategoryAsync).not.toHaveBeenCalled();
+  });
+
+  it("opens Your night from S3's Can't make it, asking, and from its tap without (sc-112423)", () => {
+    usePushTaps('u1');
+
+    tapped.listener?.(tap('/app/events/e1/my-night?day=2027-03-06', 'cant_make_it'));
+    tapped.listener?.(tap('/app/events/e1/my-night?day=2027-03-06'));
+
+    expect(router.push).toHaveBeenNthCalledWith(1, '/events/e1/my-night?day=2027-03-06&ask=1');
+    expect(router.push).toHaveBeenNthCalledWith(2, '/events/e1/my-night?day=2027-03-06');
+    unmountAll();
+  });
+
+  it("opens nothing from S3's Can't make it on a push for another account (sc-112423)", () => {
+    usePushTaps('u1');
+
+    tapped.listener?.(
+      tap('/app/events/e1/my-night?day=2027-03-06', 'cant_make_it', 'someone-else'),
+    );
+
+    expect(router.push).not.toHaveBeenCalled();
+    unmountAll();
+  });
+
+  it("holds S3's Can't make it through sign-in, then asks (sc-112423)", () => {
+    notifications.getLastNotificationResponse.mockReturnValueOnce(
+      tap('/app/events/e1/my-night?day=2027-03-06', 'cant_make_it'),
+    );
+    usePushTaps(undefined);
+    expect(router.push).not.toHaveBeenCalled();
+    unmountAll();
+
+    usePushTaps('u1');
+    expect(router.push).toHaveBeenCalledWith('/events/e1/my-night?day=2027-03-06&ask=1');
+    unmountAll();
+  });
+
+  it("opens the organiser's Can't make it push on the Staff area on a tablet and on Overview on a phone (sc-112423)", () => {
+    expect(pushedPlace(tap('/app/events/e1/staff') as never)).toBe('/events/e1');
+
+    screen.width = 834;
+    screen.height = 1194;
+    expect(pushedPlace(tap('/app/events/e1/staff') as never)).toBe('/events/e1?area=staff');
   });
 
   it('routes a tap once, however many frames are on the stack, and stops with the last', () => {

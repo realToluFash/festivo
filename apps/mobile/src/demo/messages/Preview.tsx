@@ -1,6 +1,7 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { SecondaryButton } from '../../components/Buttons.tsx';
 import { EventMesh } from '../../components/EventMesh.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Notice } from '../../components/Notice.tsx';
@@ -8,9 +9,10 @@ import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
 import type { Anchor } from '../../components/Summary.tsx';
 import { measuredUnder } from '../measuredUnder.ts';
-import { openOnceSettled } from '../menuSettles.ts';
+import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { meshFor } from '../../kit/today.ts';
+import { DemoOnly } from '../../steps/Lines.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import type { Action, Draft } from './MessagesModel.ts';
 import { EVENT, HOSTS, ORG, SAMPLE_EVENT_ID } from './MessagesSample.ts';
@@ -18,11 +20,14 @@ import { W, say } from './MessagesWords.ts';
 import {
   FILLING_MS,
   type Previewing,
+  alertTriesAgain,
   chosen,
+  connectionBack,
+  connectionDropped,
+  connectionFoundNext,
   coverFor,
   filledAs,
   filledIn,
-  greetingFor,
   noticeFor,
   previewLines,
   noticeWordsIn,
@@ -102,15 +107,7 @@ function EmailNotice({ person }: { person: PreviewPerson }) {
         {notice.subject}
       </Text>
       <Text size={14} weight="medium" style={styles.body}>
-        {`${say.dear(greetingFor(person))}\n${notice.body}`}
-      </Text>
-      <View style={styles.readIt}>
-        <Text size={14.5} weight="semibold">
-          {notice.button}
-        </Text>
-      </View>
-      <Text size={13} weight="medium" style={[styles.secondary, styles.stop]}>
-        {say.stopEmails(ORG)}
+        {notice.text}
       </Text>
     </View>
   );
@@ -195,17 +192,55 @@ function Filling({ name, columns }: { name: string; columns: boolean }) {
   );
 }
 
-/** It could not be filled in: the alert in place of the page and its lines, and Try again for the same guest. */
-function Failed({ name, onRetry }: { name: string; onRetry: () => void }) {
+/** It could not be filled in: the alert in place of the page and its lines; Try again for the same guest only with no band up (sc-124562). */
+function Failed({ name, onRetry }: { name: string; onRetry: (() => void) | null }) {
   return (
     <Notice
       tone="broken"
       mark={tokens.marks.broken.glyph}
       title={sayPreview.failed(name)}
       body={PW.failedLine}
-      action={{ label: W.tryAgain, onPress: onRetry, testID: 'messages.preview.tryAgain' }}
+      action={
+        onRetry == null
+          ? undefined
+          : { label: W.tryAgain, onPress: onRetry, testID: 'messages.preview.tryAgain' }
+      }
       announce
     />
+  );
+}
+
+/** What the board cannot press: the connection, which the band's Try again and the alert's answer to. */
+function Connection({ as, set }: { as: Previewing; set: (previewing: Previewing) => void }) {
+  return (
+    <DemoOnly title="Demo only">
+      {as.offline == null ? (
+        <SecondaryButton
+          label="The connection drops"
+          onPress={() => set(connectionDropped(as))}
+          testID="messages.preview.demo.drop"
+        />
+      ) : (
+        <>
+          {as.offline.back ? (
+            <Text size={14} style={styles.secondary}>
+              The connection is back: the band’s next Try again finds it.
+            </Text>
+          ) : (
+            <SecondaryButton
+              label="Back for the next Try again"
+              onPress={() => set(connectionFoundNext(as))}
+              testID="messages.preview.demo.next"
+            />
+          )}
+          <SecondaryButton
+            label="The connection comes back by itself"
+            onPress={() => set(connectionBack(as))}
+            testID="messages.preview.demo.back"
+          />
+        </>
+      )}
+    </DemoOnly>
   );
 }
 
@@ -240,6 +275,7 @@ export function Preview({
   const person = PREVIEW_PEOPLE[as.who];
   const control = useRef<ViewInstance>(null);
   const [at, setAt] = useState<Anchor | null>(null);
+  const sheetSettled = useSheetSettles(phone);
   const set = (previewing: Previewing) => dispatch({ type: 'previewing', previewing });
 
   useEffect(() => {
@@ -275,7 +311,12 @@ export function Preview({
   let shown: ReactNode;
   if (as.filling) shown = <Filling name={person.name} columns={columns} />;
   else if (as.failed === true)
-    shown = <Failed name={person.name} onRetry={() => set(retried(as))} />;
+    shown = (
+      <>
+        <Failed name={person.name} onRetry={alertTriesAgain(as) ? () => set(retried(as)) : null} />
+        <Connection as={as} set={set} />
+      </>
+    );
   else if (columns)
     shown = (
       <View style={styles.columns}>
@@ -321,7 +362,7 @@ export function Preview({
         </View>
       )}
       <PreviewAsChooser
-        open={as.choosing && (phone || at != null)}
+        open={as.choosing && (phone ? sheetSettled : at != null)}
         phone={phone}
         at={as.choosing ? at : null}
         shown={as.who}
@@ -389,16 +430,6 @@ const styles = StyleSheet.create({
   noticeSubject: { lineHeight: 15 * 1.3 },
   body: { lineHeight: 14 * 1.45 },
   body145: { lineHeight: 14.5 * 1.45 },
-  readIt: {
-    minHeight: tokens.sizeHit,
-    alignSelf: 'flex-start',
-    justifyContent: 'center',
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: tokens.spaceLg,
-    borderWidth: 1.5,
-    borderColor: tokens.colorInk,
-  },
-  stop: { textDecorationLine: 'underline' },
   sms: { gap: 5, alignItems: 'flex-start' },
   smsBubble: {
     maxWidth: 320,

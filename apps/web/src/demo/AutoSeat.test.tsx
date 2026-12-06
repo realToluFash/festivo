@@ -213,6 +213,26 @@ describe('Auto-seat by group (sc-4019)', () => {
     expect(panel().textContent).toContain('Nobody without a seat matches this search.');
   });
 
+  it(
+    'outlines a proposed table and its name on the room and in the Tables view',
+    SLOW,
+    async () => {
+      await seating('autoProposed');
+      const table = item(/^Table 8,/u);
+
+      expect(table.getAttribute('aria-label')).toContain('seats proposed by Auto-seat');
+      expect(table.querySelector('.st-proposed-edge')).not.toBeNull();
+      expect(table.querySelector('.st-name.is-proposed')).not.toBeNull();
+      fireEvent.click(within(panel()).getByRole('button', { name: 'Accept Table 8' }));
+      expect(item(/^Table 8,/u).querySelector('.st-proposed-edge')).toBeNull();
+
+      await seating('autoTables');
+      const card = document.querySelector('[data-card="t8"] .st-card');
+
+      expect(card?.classList.contains('is-proposed')).toBe(true);
+    },
+  );
+
   it('names a proposed chair in the List and keeps it free', SLOW, async () => {
     await seating('autoList');
     expect(screen.getAllByText('Proposed: Amaka Eze').length).toBeGreaterThan(0);

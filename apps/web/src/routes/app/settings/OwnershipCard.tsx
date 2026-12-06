@@ -15,6 +15,7 @@ import { useNavigate } from 'react-router';
 import { api } from '../../../api.ts';
 import { ActionPair } from '../../../components/ActionPair.tsx';
 import { FieldError } from '../../../components/FieldError.tsx';
+import { useLeadsCheck } from '../../../components/Handover.tsx';
 import { PasswordField } from '../../../components/PasswordField.tsx';
 import { AppleMark, GoogleMark } from '../../../components/ProviderSignIn.tsx';
 import { useFormChecks } from '../../../formChecks.ts';
@@ -28,8 +29,9 @@ import {
   startProviderSignIn,
 } from '../../../providerSignIn.ts';
 import { refreshAccount, useSession } from '../../../session.ts';
+import { LeaveHandover } from './LeaveHandover.tsx';
 import { ownsAndManages } from './organisationDetails.ts';
-import { focusStep, useFocusOnceShown, useStepFocus } from '../../../stepFocus.ts';
+import { focusStep, useFocusOnceShown } from '../../../stepFocus.ts';
 
 type Opener = 'transfer' | 'leave' | 'delete';
 
@@ -39,7 +41,7 @@ type Preview =
 type Step =
   | { kind: 'resting'; flash: string | null }
   | { kind: 'transfer'; from: Opener; returned: ProviderReturn | null }
-  | { kind: 'leave' }
+  | { kind: 'onlyOwner'; refused: boolean }
   | { kind: 'delete' };
 
 /** General's "Ownership and leaving" (sc-68): hand the organisation on, leave it, or delete it. */
@@ -62,6 +64,8 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
       : { kind: 'transfer', from: 'transfer', returned },
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
+  const [counted, setCounted] = useState(false);
+  const leave = useLeadsCheck(organisation.id, 'self');
   const title = useRef<HTMLHeadingElement>(null);
   const flash = useRef<HTMLDivElement>(null);
   const transferButton = useRef<HTMLButtonElement>(null);
@@ -79,8 +83,16 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
     let current = true;
 
     api.everyMember(organisation.id, 'active').then(
-      (active) => current && setMembers(active),
-      () => current && setMembers(null),
+      (active) => {
+        if (!current) return;
+        setMembers(active);
+        setCounted(true);
+      },
+      () => {
+        if (!current) return;
+        setMembers(null);
+        setCounted(true);
+      },
     );
 
     return () => {
@@ -99,6 +111,13 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
     owner &&
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
+
+  // Leave pressed before the owners were counted: an only owner is sent on once they are, and Leave checks until then.
+  if (leave.work != null && onlyOwner) {
+    leave.close();
+    setStep({ kind: 'onlyOwner', refused: false });
+  }
+  const leaveWaits = leave.checking || (leave.work != null && owner && !counted);
 
   return (
     <section className="card settings-card" aria-labelledby="ownership-title">
@@ -144,15 +163,25 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
               <p className="notice-title">
                 {t('ownership.leave', { organisation: organisation.name })}
               </p>
-              <p className="muted">
-                {t('ownership.leaveNote', { organisation: organisation.name })}
-              </p>
+              {leaveWaits ? (
+                <p className="muted" role="status">
+                  {t('handover.checkingYou')}
+                </p>
+              ) : (
+                <p className="muted">
+                  {t('ownership.leaveNote', { organisation: organisation.name })}
+                </p>
+              )}
             </div>
             <button
               type="button"
               className="button button-danger"
               ref={leaveButton}
-              onClick={() => setStep({ kind: 'leave' })}
+              aria-busy={leaveWaits || undefined}
+              {...(leaveWaits && offButton(true, { dim: false }))}
+              onClick={() =>
+                onlyOwner ? setStep({ kind: 'onlyOwner', refused: false }) : leave.tap()
+              }
             >
               <span className="button-label">
                 {t('ownership.leaveOpener', { organisation: organisation.name })}
@@ -195,10 +224,24 @@ export function OwnershipCard({ organisation }: { organisation: Membership }) {
         />
       )}
 
-      {step.kind === 'leave' && (
-        <Leave
+      {leave.work != null && !leaveWaits && (
+        <LeaveHandover
           organisation={organisation}
-          onlyOwner={onlyOwner}
+          work={leave.work}
+          onKeep={leave.close}
+          onTryAgain={leave.tryAgain}
+          onReread={leave.reread}
+          onLastOwner={() => {
+            leave.close();
+            setStep({ kind: 'onlyOwner', refused: true });
+          }}
+        />
+      )}
+
+      {step.kind === 'onlyOwner' && (
+        <OnlyOwner
+          organisation={organisation}
+          refused={step.refused}
           onTransfer={() => setStep({ kind: 'transfer', from: 'leave', returned: null })}
           onStay={() => rest('leave')}
         />
@@ -564,107 +607,50 @@ function Transfer({
   );
 }
 
-function Leave({
+/** Leave for the only owner: they hand the organisation on first. */
+function OnlyOwner({
   organisation,
-  onlyOwner,
+  refused,
   onTransfer,
   onStay,
 }: {
   organisation: Membership;
-  onlyOwner: boolean;
+  refused: boolean;
   onTransfer: () => void;
   onStay: () => void;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
-  const [busy, setBusy] = useState(false);
-  const [refused, setRefused] = useState<string | null>(null);
-  const [refusedLast, setRefusedLast] = useState(false);
-  const [openedOnlyOwner] = useState(onlyOwner);
-  const lastOwner = onlyOwner || refusedLast;
   const heading = useRef<HTMLHeadingElement>(null);
-  const [onlyOwnerNotice, arriveAtOnlyOwner] = useStepFocus<HTMLDivElement>();
+  const notice = useRef<HTMLDivElement>(null);
 
-  useLayoutEffect(() => focusStep(heading.current), []);
-
-  async function leave(): Promise<void> {
-    setBusy(true);
-    setRefused(null);
-
-    try {
-      await api.leaveOrganisation(organisation.id);
-      await refreshAccount();
-      void navigate('/app');
-    } catch (error) {
-      setBusy(false);
-      if (error instanceof ApiError && error.is('last_owner')) {
-        setRefusedLast(true);
-        arriveAtOnlyOwner();
-      } else
-        setRefused(
-          error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'),
-        );
-    }
-  }
+  useLayoutEffect(() => focusStep((refused ? notice : heading).current), [refused]);
 
   return (
     <div className="settings-form">
       <h3 tabIndex={-1} ref={heading}>
         {t('ownership.leaveTitle', { organisation: organisation.name })}
       </h3>
-      {lastOwner ? (
-        <>
-          <div
-            className="notice notice-attention"
-            role={openedOnlyOwner || refusedLast ? undefined : 'alert'}
-          >
-            <span className="mark mark-attention" aria-hidden="true">
-              !
-            </span>
-            <div className="notice-body" ref={onlyOwnerNotice} tabIndex={-1}>
-              <p className="notice-title">{t('ownership.onlyOwnerTitle')}</p>
-              <p>{t('ownership.onlyOwnerBody')}</p>
-            </div>
-          </div>
-          <ActionPair
-            dismiss={
-              <button type="button" className="link-button" onClick={onStay}>
-                {t('ownership.stay')}
-              </button>
-            }
-            confirm={
-              <button type="button" className="button button-primary" onClick={onTransfer}>
-                {t('ownership.transfer')}
-              </button>
-            }
-          />
-        </>
-      ) : (
-        <>
-          <p>{t('ownership.leaveBody', { organisation: organisation.name })}</p>
-          {refused != null && <FieldError id="leave-failed" message={refused} />}
-          <ActionPair
-            dismiss={
-              <button type="button" className="link-button" {...offButton(busy)} onClick={onStay}>
-                {t('ownership.stay')}
-              </button>
-            }
-            confirm={
-              <button
-                type="button"
-                className="button button-danger"
-                aria-busy={busy}
-                {...offButton(busy)}
-                onClick={() => void leave()}
-              >
-                <span className="button-label">
-                  {t('ownership.leave', { organisation: organisation.name })}
-                </span>
-              </button>
-            }
-          />
-        </>
-      )}
+      <div className="notice notice-attention">
+        <span className="mark mark-attention" aria-hidden="true">
+          !
+        </span>
+        <div className="notice-body" ref={notice} tabIndex={-1}>
+          <p className="notice-title">{t('ownership.onlyOwnerTitle')}</p>
+          <p>{t('ownership.onlyOwnerBody')}</p>
+        </div>
+      </div>
+      <ActionPair
+        dismiss={
+          <button type="button" className="link-button" onClick={onStay}>
+            {t('ownership.stay')}
+          </button>
+        }
+        confirm={
+          <button type="button" className="button button-primary" onClick={onTransfer}>
+            {t('ownership.transfer')}
+          </button>
+        }
+      />
     </div>
   );
 }

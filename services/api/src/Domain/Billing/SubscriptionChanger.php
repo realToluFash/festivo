@@ -9,9 +9,11 @@ use App\Domain\Billing\Model\SubscriptionState;
 use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
 use App\Entity\SubscriptionChange;
+use App\Enum\BillingInterval;
 use App\Enum\Plan;
 use App\Enum\SubscriptionChangeKind;
 use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
 use Closure;
 use DateTimeImmutable;
 use DateTimeInterface;
@@ -47,47 +49,184 @@ final readonly class SubscriptionChanger
         $this->entitlements->forget($subscription->getOrganisation()->getId());
     }
 
-    /** @return bool false for a provider's word older than the one the subscription was last set from, which changes nothing (sc-3933) */
-    public function apply(Subscription $subscription, SubscriptionState $state, ChangedBy $by): bool
-    {
+    /**
+     * @param ?Closure(): void $alongside written in the same transaction
+     *
+     * @return bool false for a word older than the last applied (sc-3933), or the end of a subscription since replaced
+     */
+    public function apply(
+        Subscription $subscription,
+        SubscriptionState $state,
+        ChangedBy $by,
+        ?Closure $alongside = null,
+    ): bool {
         $at = $by->at ?? $this->clock->now();
         $last = $subscription->getProviderUpdatedAt();
 
-        if (null !== $last && $at < $last) {
+        $ended = SubscriptionStatus::Cancelled === $state->status;
+        $replaced =
+            $ended
+            && null !== $subscription->getExternalRef()
+            && $subscription->getExternalRef() !== $state->externalRef;
+
+        if ($replaced || null !== $last && $at < $last) {
             return false;
         }
 
-        $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at): void {
-            if ($subscription->getPlan() !== $state->plan) {
-                $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $state->plan->value, $by);
-                $subscription->changePlan($state->plan, $state->source);
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $state, $by, $at, $alongside, $ended): void {
+            $plan = self::planUnder($state);
+
+            if ($subscription->getPlan() !== $plan) {
+                $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $plan->value, $by);
+                $subscription->changePlan($plan, $state->source);
             }
 
-            $endMoves = null !== $state->periodEnd && !self::same($subscription->getPeriodEnd(), $state->periodEnd);
-            $startMoves = null !== $state->billedFrom && !self::same($subscription->getPeriodStart(), $state->billedFrom);
+            // Free runs on with no end and nobody bills it, so a subscription that has ended keeps neither (sc-3935).
+            $periodEnd = $ended ? null : ($state->periodEnd ?? $subscription->getPeriodEnd());
+            $interval = $ended ? null : ($state->interval ?? $subscription->getBillingInterval());
+            $switchesToYearly = BillingInterval::Month === $subscription->getBillingInterval() && BillingInterval::Year === $interval;
+            $billedFrom = $state->billedFrom ?? ($switchesToYearly ? $state->currentPeriodStart : null);
 
-            if ($endMoves) {
-                $this->record($subscription, SubscriptionChangeKind::PeriodEnd, $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM), $state->periodEnd->format(DateTimeInterface::ATOM), $by);
-                $subscription->changePeriod($state->periodEnd);
+            if (!self::same($subscription->getPeriodEnd(), $periodEnd)) {
+                $this->record($subscription, SubscriptionChangeKind::PeriodEnd, $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM), $periodEnd?->format(DateTimeInterface::ATOM), $by);
+                $subscription->changePeriod($periodEnd);
             }
 
-            if ($startMoves) {
-                $this->record($subscription, SubscriptionChangeKind::PeriodStart, $subscription->getPeriodStart()->format(DateTimeInterface::ATOM), $state->billedFrom->format(DateTimeInterface::ATOM), $by);
-                $subscription->startPeriodAt($state->billedFrom);
+            if (null !== $billedFrom && !self::same($subscription->getPeriodStart(), $billedFrom)) {
+                $this->record($subscription, SubscriptionChangeKind::PeriodStart, $subscription->getPeriodStart()->format(DateTimeInterface::ATOM), $billedFrom->format(DateTimeInterface::ATOM), $by);
+                $subscription->startPeriodAt($billedFrom);
             }
+
+            if ($subscription->getBillingInterval() !== $interval) {
+                $this->record($subscription, SubscriptionChangeKind::BillingInterval, $subscription->getBillingInterval()?->value, $interval?->value, $by);
+                $subscription->changeBillingInterval($interval);
+            }
+
+            $this->reschedule(
+                $subscription,
+                $ended ? null : $state->scheduledPlan,
+                $ended ? null : $state->scheduledAt,
+                $by,
+            );
 
             if ($subscription->getStatus() !== $state->status) {
                 $this->record($subscription, SubscriptionChangeKind::Status, $subscription->getStatus()->value, $state->status->value, $by);
-                $subscription->changeStatus($state->status);
+                $subscription->changeStatus($state->status, $at);
+            }
+
+            if (SubscriptionStatus::PastDue === $state->status) {
+                $subscription->retryAt($state->retryAt);
             }
 
             $subscription->linkToProvider($state->source, $state->externalRef);
             $subscription->setProviderUpdatedAt($at);
+
+            if (null !== $alongside) {
+                $alongside();
+            }
         });
 
         $this->entitlements->forget($subscription->getOrganisation()->getId());
 
         return true;
+    }
+
+    /**
+     * A change of status alone, such as a payment, which no state the provider holds orders against its other events (sc-3937).
+     *
+     * @param ?Closure(): void $alongside written in the same transaction
+     */
+    public function changeStatus(Subscription $subscription, SubscriptionStatus $status, ChangedBy $by, ?Closure $alongside = null): void
+    {
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $status, $by, $alongside): void {
+            if ($subscription->getStatus() !== $status) {
+                $this->record($subscription, SubscriptionChangeKind::Status, $subscription->getStatus()->value, $status->value, $by);
+                $subscription->changeStatus($status, $by->at ?? $this->clock->now());
+            }
+
+            if (null !== $alongside) {
+                $alongside();
+            }
+        });
+
+        $this->entitlements->forget($subscription->getOrganisation()->getId());
+    }
+
+    /**
+     * Puts the subscription on a contract's term, or back on Free when one ends: each of the plan, the plans version and the period that changes writes its line (sc-613).
+     *
+     * @param ?DateTimeImmutable $periodEnd null runs on with no end, as Free does
+     * @param ?Closure(): void   $alongside written in the same transaction, such as the plan change's effects
+     */
+    public function moveOntoTerm(
+        Subscription $subscription,
+        Plan $plan,
+        SubscriptionSource $source,
+        CatalogueVersion $version,
+        DateTimeImmutable $periodStart,
+        ?DateTimeImmutable $periodEnd,
+        ChangedBy $by,
+        ?Closure $alongside = null,
+    ): void {
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $plan, $source, $version, $periodStart, $periodEnd, $by, $alongside): void {
+            if ($subscription->getPlan() !== $plan) {
+                $this->record($subscription, SubscriptionChangeKind::Plan, $subscription->getPlan()->value, $plan->value, $by);
+            }
+
+            $subscription->changePlan($plan, $source);
+
+            if ($subscription->getCatalogueVersion() !== $version) {
+                $this->record($subscription, SubscriptionChangeKind::CatalogueVersion, $subscription->getCatalogueVersion()->getName(), $version->getName(), $by);
+                $subscription->setCatalogueVersion($version);
+            }
+
+            if (!self::same($subscription->getPeriodStart(), $periodStart)) {
+                $this->record($subscription, SubscriptionChangeKind::PeriodStart, $subscription->getPeriodStart()->format(DateTimeInterface::ATOM), $periodStart->format(DateTimeInterface::ATOM), $by);
+                $subscription->startPeriodAt($periodStart);
+            }
+
+            if (!self::same($subscription->getPeriodEnd(), $periodEnd)) {
+                $this->record($subscription, SubscriptionChangeKind::PeriodEnd, $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM), $periodEnd?->format(DateTimeInterface::ATOM), $by);
+                $subscription->changePeriod($periodEnd);
+            }
+
+            $interval = $subscription->getBillingInterval();
+
+            if (null !== $interval) {
+                $this->record($subscription, SubscriptionChangeKind::BillingInterval, $interval->value, null, $by);
+                $subscription->changeBillingInterval(null);
+            }
+
+            $this->reschedule($subscription, null, null, $by);
+
+            if (null !== $alongside) {
+                $alongside();
+            }
+        });
+
+        $this->entitlements->forget($subscription->getOrganisation()->getId());
+    }
+
+    public static function planUnder(SubscriptionState $state): Plan
+    {
+        return SubscriptionStatus::Cancelled === $state->status ? Plan::Free : $state->plan;
+    }
+
+    /** @param ?Closure(): void $alongside written in the same transaction */
+    public function schedule(
+        Subscription $subscription,
+        ?Plan $plan,
+        ?DateTimeImmutable $at,
+        ChangedBy $by,
+        ?Closure $alongside = null,
+    ): void {
+        $this->entityManager->wrapInTransaction(function () use ($subscription, $plan, $at, $by, $alongside): void {
+            $this->reschedule($subscription, $plan, $at, $by);
+
+            if (null !== $alongside) {
+                $alongside();
+            }
+        });
     }
 
     /**
@@ -137,6 +276,15 @@ final readonly class SubscriptionChanger
         });
 
         $this->entitlements->forget($subscription->getOrganisation()->getId());
+    }
+
+    private function reschedule(Subscription $subscription, ?Plan $plan, ?DateTimeImmutable $at, ChangedBy $by): void
+    {
+        if ($subscription->getScheduledPlan() !== $plan) {
+            $this->record($subscription, SubscriptionChangeKind::ScheduledPlan, $subscription->getScheduledPlan()?->value, $plan?->value, $by);
+        }
+
+        $subscription->scheduleChange($plan, $at);
     }
 
     private function record(Subscription $subscription, SubscriptionChangeKind $kind, ?string $from, ?string $to, ChangedBy $by): void

@@ -4,12 +4,14 @@ declare(strict_types=1);
 
 namespace App\Domain\Staff\Controller;
 
+use App\Domain\Staff\Absence\ShiftAbsences;
 use App\Domain\Staff\Http\StaffSerialiser;
 use App\Domain\Staff\Link\MyNight;
 use App\Domain\Staff\Link\StaffLinkGrants;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\StaffLinkSignIn;
 use App\Domain\Staff\Link\StaffLinkWindow;
+use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\User\CallerSession;
 use App\Domain\User\Http\SignInResponse;
 use App\Domain\User\PhoneSignIn\PhoneHint;
@@ -19,6 +21,7 @@ use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\RefreshTokenDelivery;
+use App\Enum\StaffLinkStatus;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\Access\Policy\InEvent;
@@ -50,6 +53,7 @@ final readonly class StaffLinkController
         private CallerSession $callerSession,
         private StaffLinkGrants $staffLinkGrants,
         private MyNight $myNight,
+        private ShiftAbsences $shiftAbsences,
     ) {
     }
 
@@ -59,6 +63,16 @@ final readonly class StaffLinkController
     public function deliver(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
     {
         $url = $this->staffLinks->deliver($entry, $this->user());
+
+        return new JsonResponse(['url' => $url, 'staff' => $this->staffSerialiser->entry($entry)]);
+    }
+
+    /** As deliver, recorded as Shared: the app opens its share sheet with the link, which cannot say whether it went (sc-77903). */
+    #[Route('/api/events/{eventId}/staff/{staffId}/link/share', name: 'staff_link_share', methods: ['POST'])]
+    #[InEvent(Permission::StaffManage)]
+    public function share(#[InThisEvent('staffId')] StaffMember $entry): JsonResponse
+    {
+        $url = $this->staffLinks->deliver($entry, $this->user(), StaffLinkStatus::Shared);
 
         return new JsonResponse(['url' => $url, 'staff' => $this->staffSerialiser->entry($entry)]);
     }
@@ -162,6 +176,79 @@ final readonly class StaffLinkController
         return null === $clockOnly ? throw ApiException::notFound('access.not_found') : new JsonResponse($this->myNight->pastAccess($clockOnly['entry'], $clockOnly['until']));
     }
 
+    /** Before the link opens, the app's Your night (sc-112423): the account's own shifts still to start on the event, as the closed link page has them, and nothing else; 404 once it opens, and for anybody else. */
+    #[Route('/api/events/{eventId}/my-night/ahead', name: 'staff_my_night_ahead', methods: ['GET'])]
+    #[Authenticated]
+    public function ahead(string $eventId): JsonResponse
+    {
+        $event = Uuid::isValid($eventId) ? Uuid::fromString($eventId) : null;
+        $ahead = null === $event ? null : Iter\first($this->staffLinkGrants->notYet($this->user(), $event));
+
+        return null === $ahead ? throw ApiException::notFound('access.not_found') : new JsonResponse($this->myNight->closed($ahead['entry'], $ahead['from']));
+    }
+
+    /** Can't make it in the app (sc-112423), on a shift of the account's own entry on the event, inside its link's window or before it opens; 404 for anybody else. */
+    #[Route('/api/events/{eventId}/my-night/cant-make-it', name: 'staff_my_night_cant_make_it', methods: ['POST'])]
+    #[Authenticated]
+    public function mineCantMakeIt(string $eventId, Request $request): JsonResponse
+    {
+        return $this->markMine($eventId, $request, true);
+    }
+
+    #[Route('/api/events/{eventId}/my-night/can-make-it', name: 'staff_my_night_can_make_it', methods: ['POST'])]
+    #[Authenticated]
+    public function mineCanMakeIt(string $eventId, Request $request): JsonResponse
+    {
+        return $this->markMine($eventId, $request, false);
+    }
+
+    private function markMine(string $eventId, Request $request, bool $cant): JsonResponse
+    {
+        $user = $this->user();
+        $event = Uuid::isValid($eventId) ? Uuid::fromString($eventId) : throw ApiException::notFound('access.not_found');
+        $shiftId = Input::body($request, Type\shape(['shiftId' => Type\string()], true))['shiftId'];
+        $grant = Iter\first($this->staffLinkGrants->live($user, $event)) ?? Iter\first($this->staffLinkGrants->notYet($user, $event));
+
+        if (null === $grant) {
+            throw ApiException::notFound('access.not_found');
+        }
+
+        $this->shiftAbsences->mark($grant['entry'], $shiftId, $cant, $user);
+
+        return new JsonResponse(['cantMakeIt' => $cant]);
+    }
+
+    /** Can't make it on one of the person's own shifts (sc-112434), signed in as the link's person, before the link opens as well as inside it; anybody else is answered 404, as for a link that does not exist. */
+    #[Route('/api/staff-links/cant-make-it', name: 'staff_links_cant_make_it', methods: ['POST'])]
+    #[PublicAccess]
+    public function cantMakeIt(Request $request): JsonResponse
+    {
+        return $this->markShift($request, true);
+    }
+
+    /** I can make it after all: the mark goes at once, with no question. */
+    #[Route('/api/staff-links/can-make-it', name: 'staff_links_can_make_it', methods: ['POST'])]
+    #[PublicAccess]
+    public function canMakeIt(Request $request): JsonResponse
+    {
+        return $this->markShift($request, false);
+    }
+
+    private function markShift(Request $request, bool $cant): JsonResponse
+    {
+        $entry = $this->entry($request);
+        $shiftId = Input::body($request, Type\shape(['shiftId' => Type\string()], true))['shiftId'];
+        $reader = $this->security->getUser();
+
+        if (!$reader instanceof User || true !== $entry->getAccount()?->getId()->equals($reader->getId())) {
+            throw ApiException::notFound('access.not_found');
+        }
+
+        $this->shiftAbsences->mark($entry, $shiftId, $cant, $reader);
+
+        return new JsonResponse(['cantMakeIt' => $cant]);
+    }
+
     /** Sent by the page once it is visible, so a preview fetch records nothing; answers as `look` does. */
     #[Route('/api/staff-links/opened', name: 'staff_links_opened', methods: ['POST'])]
     #[PublicAccess]
@@ -173,18 +260,36 @@ final readonly class StaffLinkController
         return new JsonResponse($this->shown($entry));
     }
 
-    /** @return array<string, mixed> open, nothing past the event, the job and the masked number before the code (sc-4235); only another signed-in account is told whose link it is, and only the entry's own when its browser session ends */
+    /** @return array<string, mixed> open, nothing past the event, and before it opens the person's shifts still to start (sc-112434) with what the sign-in on the way shows; the job and the masked number before the code (sc-4235); only another signed-in account is told whose link it is, and only the entry's own when its browser session ends */
     private function shown(StaffMember $entry): array
     {
         $state = self::state($this->staffLinks->window($entry), $entry);
+        $closed = 'not_yet' === $state['state'] && isset($state['from']);
 
-        if ('open' !== $state['state']) {
+        if ('open' !== $state['state'] && !$closed) {
             return $state;
         }
 
         $reader = $this->security->getUser();
         $mobile = $entry->getMobile();
         $mine = $reader instanceof User && true === $entry->getAccount()?->getId()->equals($reader->getId());
+
+        if ($closed) {
+            return $state + [
+                'shifts' => $this->shiftAbsences->ahead($entry),
+                'longEvent' => ShiftNoticeWording::isLong($entry->getEvent()),
+                'event' => ['name' => $entry->getEvent()->getName()],
+                'organisation' => $mine ? $entry->getEvent()->getOrganisation()->getName() : null,
+                'job' => $entry->getJob()?->getName(),
+                'mobile' => null === $mobile ? null : PhoneHint::ofNumber($mobile),
+                'reader' => match (true) {
+                    !$reader instanceof User => null,
+                    $mine => 'yours',
+                    default => 'other',
+                },
+                'name' => $reader instanceof User && !$mine ? $entry->getFullName() : null,
+            ];
+        }
 
         return $state + [
             'event' => ['name' => $entry->getEvent()->getName()],

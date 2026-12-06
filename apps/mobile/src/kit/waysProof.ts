@@ -44,7 +44,7 @@ export function tripStartsOver(
   };
 }
 
-/** The press after a sign-out limit that came after a passed proof: the held proof again while it stands; once it lapsed, the proof starts over, back at the provider's button when the code was asked, else with this press making the trip (sc-22601). */
+/** The press after a sign-out limit that came after a passed proof: the held proof again while it stands; once it lapsed, the proof starts over, back at the provider's button with the lapsed notice when the code was asked (pm, 29 Nov), else with this press making the trip (sc-22601). */
 export function pressAfterLimit(
   held: string | null,
   codeAsked: boolean,
@@ -123,6 +123,11 @@ export function transferSentKept(vouched: object | null, pending: string | null)
 /** The server counted Unlink's proof as lapsed, however the phone's clock saw it: back to Confirm it's you (sc-12545). */
 export function unlinkProofLapsed(error: unknown): boolean {
   return error instanceof ApiError && error.is('proof_required');
+}
+
+/** The field a server refusal takes focus to: none while a field holds it, whichever field the refusal names, so the keys stay where they are (sc-20208). */
+export function refusalFocusTo<F>(named: F, focused: object | null): F | null {
+  return focused == null ? named : null;
 }
 
 /** Where a refused proof is said: a provider's refusal is the trip's, never a password field the screen doesn't show. */

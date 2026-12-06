@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from soirely_queue import actions, cli, github, roles, store, sync
+from soirely_queue import actions, cli, github, roles, store, sync, text, work
 
 STATES = {"1": "To Do", "2": "In Progress", "3": "In Review", "4": "Ready For QA",
           "5": "In QA", "6": "Passsed QA", "7": "Failed QA", "8": "Backlog", "9": "Done",
@@ -41,6 +41,8 @@ class FakeShortcut:
             self.raw[story_id]["moved_at"] = f"t{self.moves}"
         if "labels" in fields:
             self.raw[story_id]["labels"] = fields["labels"]
+        if "owner_ids" in fields:
+            self.raw[story_id]["owner_ids"] = fields["owner_ids"]
         if "description" in fields:
             self.raw[story_id]["description"] = fields["description"]
         self.raw[story_id]["updated_at"] = self.raw[story_id].get("updated_at", 0) + 1
@@ -221,6 +223,14 @@ class Writes(Base):
         self.assertEqual(self.state(1), "Ready For Dev")
         self.assertEqual(self.fake.comments, [])
 
+    def test_the_developer_on_the_mac_never_claims_a_story_without_the_xcode_label(self):
+        self.fake.add(1, "Ready For Dev", [])
+        with mock.patch("soirely_queue.machine.has_xcode", return_value=True), \
+                self.assertRaisesRegex(actions.Refused, "dev5 takes only needs xcode stories"):
+            actions.claim(self.as_("dev5"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.fake.comments, [])
+
     def test_a_tester_without_xcode_never_takes_over_a_stale_claim_that_needs_ios(self):
         self.fake.add(1, "In QA", ["needs ios"])
         self.fake.comment(1, "QA claim: qa")
@@ -263,6 +273,68 @@ class Writes(Base):
         self.fake.raw[1]["moved_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         actions.claim(self.as_("qa3"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
+
+    def held_story(self, state="Ready For QA", labels=(), owners=("member-1",)):
+        self.fake.add(1, state, labels)
+        self.fake.raw[1]["owner_ids"] = list(owners)
+
+    def unhold(self, role="pm", text="no person tests it"):
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            return actions.unhold(self.as_(role), args(story="sc-1", text=text))
+
+    def test_unhold_hands_a_person_s_story_to_the_agent_testers(self):
+        self.held_story("In QA", ["manual qa"], owners=("member-1", "other"))
+        self.fake.comment(1, "QA claim: @tester-one")
+        said = self.unhold()
+        self.assertEqual(said, "sc-1 is back in Ready For QA for the agent testers")
+        self.assertEqual(self.state(1), "Ready For QA")
+        self.assertEqual(self.fake.raw[1]["owner_ids"], ["other"])
+        self.assertNotIn("manual qa", self.labels(1))
+        self.assertEqual(self.fake.comments[-1],
+                         (1, "QA claim released: pm, no person tests it\n@tester-one"))
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            actions.claim(self.as_("qa2"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In QA")
+
+    def test_unhold_leaves_no_plan_for_any_tester(self):
+        self.held_story(labels=["manual qa"])
+        self.unhold()
+        released = store.story(self.db, 1)
+        self.assertEqual(work.plan_items([released], PEOPLE, "stack-mac"), [])
+
+    def test_unhold_on_a_label_alone_posts_the_first_line_only(self):
+        self.held_story(labels=["manual qa"], owners=())
+        self.unhold()
+        self.assertEqual(self.fake.comments[-1], (1, "QA claim released: pm, no person tests it"))
+
+    def test_unhold_refuses_other_states_unkept_stories_and_no_reason_in_that_order(self):
+        self.held_story("In Progress")
+        with self.assertRaisesRegex(actions.Refused, "sc-1 is In Progress: unhold takes a story "
+                                    "in Ready For QA or In QA"):
+            self.unhold(text="")
+        self.held_story(owners=())
+        with self.assertRaisesRegex(actions.Refused, "sc-1 is not kept for a person: nothing "
+                                    "changed"):
+            self.unhold(text="  ")
+        self.held_story()
+        with self.assertRaisesRegex(actions.Refused, "say why, with --text"):
+            self.unhold(text="  ")
+        self.assertEqual(self.fake.raw[1]["owner_ids"], ["member-1"])
+        self.assertEqual(self.fake.comments, [])
+
+    def test_unhold_a_second_time_is_refused(self):
+        self.held_story()
+        self.unhold()
+        with self.assertRaisesRegex(actions.Refused, "not kept for a person"):
+            self.unhold()
+
+    def test_only_pm_unholds(self):
+        self.held_story()
+        for role in ("qa", "dev", "lead"):
+            with self.assertRaisesRegex(actions.Refused,
+                                        f"{role} may not unhold: see `sq {role} help`"):
+                self.unhold(role)
+        self.assertEqual(self.fake.raw[1]["owner_ids"], ["member-1"])
 
     def test_only_the_claiming_tester_gives_a_story_back(self):
         self.fake.add(1, "Ready For QA")
@@ -1714,6 +1786,23 @@ class Merging(Base):
             self.assertIn(f"stays {state}", said)
             self.assertEqual(len(self.fake.comments), told)
 
+    def test_ops_merges_its_own_pr_on_a_developers_story_and_leaves_the_story(self):
+        for state in ("In Progress", "Failed QA", "Passed Code Review"):
+            self.fake.add(1, state, ["dev2"])
+            store.put_pr(self.db, dict(pr("pass"), branch="ops/sc-1-two-checks"))
+            told = len(self.fake.comments)
+            with mock.patch("soirely_queue.github.live", return_value=self.live()), \
+                    mock.patch("soirely_queue.github.merge") as merge, \
+                    mock.patch("soirely_queue.sync.sync_github"):
+                with self.assertRaisesRegex(actions.Refused, "PR #9 is ops's to merge"):
+                    actions.merge(self.as_("dev2"), args(pr=9, text=None))
+                said = actions.merge(self.as_("ops"), args(pr=9, text=None))
+            merge.assert_called_once_with(9, HEAD)
+            self.assertEqual(self.state(1), state)
+            self.assertIn(f"stays {state}", said)
+            self.assertNotIn("linguist", said)
+            self.assertEqual(len(self.fake.comments), told)
+
     def test_a_follow_up_pr_still_needs_a_pass_at_the_head(self):
         self.fake.add(1, "Ready For QA", ["dev2"])
         store.put_pr(self.db, pr("pass", at=OLD))
@@ -2064,6 +2153,60 @@ class EditingABody(Base):
         self.edited.assert_called_once_with(
             9, BODY.replace("- the old one", "- sc-1 and sc\u201128982"))
         self.assertIn("1 mention of other stories", said)
+
+    def add(self, body, section, text="New."):
+        self.fake.add(1, "In Review", ["dev2"])
+        live = dict(self.live(), body=body)
+        with mock.patch("soirely_queue.github.live", return_value=live):
+            said = actions.pr_edit(self.as_("dev2"), args(pr=9, section=section, text=text))
+        return said, self.edited.call_args[0][1]
+
+    def test_an_empty_body_fills_in_house_order(self):
+        body = ""
+        for name in ("Next steps", "Risks", "Description"):
+            said, body = self.add(body, name)
+        self.assertIn("added Description", said)
+        self.assertEqual(body, "# Description\n\nNew.\n\n# Risks\n\nNew.\n\n# Next Steps\n\nNew.\n")
+
+    def test_a_section_goes_after_the_nearest_earlier_one_and_keeps_every_byte(self):
+        body = "Top.\r\n\r\n# Description\r\n\r\nDid.\r\n\r\n## Sub\r\n\r\nx\r\n\r\n# Next Steps\r\n\r\nNone."
+        said, new = self.add(body, "Evidence")
+        self.assertIn("added Evidence of work", said)
+        self.assertEqual(new, "Top.\r\n\r\n# Description\r\n\r\nDid.\r\n\r\n## Sub\r\n\r\nx\r\n\r\n"
+                              "# Evidence of work\r\n\r\nNew.\r\n\r\n# Next Steps\r\n\r\nNone.")
+
+    def test_with_none_before_it_the_section_precedes_the_first_heading(self):
+        _, new = self.add("Top.\n# Next Steps\n\nNone.\n", "Risks")
+        self.assertEqual(new, "Top.\n\n# Risks\n\nNew.\n\n# Next Steps\n\nNone.\n")
+
+    def test_a_body_with_text_and_no_headings_gets_it_after(self):
+        _, new = self.add("Just text.", "Description")
+        self.assertEqual(new, "Just text.\n\n# Description\n\nNew.\n")
+
+    def test_names_that_cannot_be_added_are_refused(self):
+        for body, section, why in (
+                ("", "Summary", "no heading matches Summary; the body has: no headings; pr-edit "
+                                "can add Description, Risks, References, Evidence of work or "
+                                "Next Steps"),
+                ("", "R", "R matches Risks and References"),
+                ("#### Risks\n\nx\n", "Risks", "Risks is at level 4")):
+            with self.assertRaisesRegex(actions.Refused, why):
+                self.add(body, section)
+        self.edited.assert_not_called()
+
+    def test_a_heading_already_in_the_body_is_replaced_not_added(self):
+        said, new = self.add("# Risks long\n\nold\n", "Risks")
+        self.assertIn("replaced Risks long", said)
+        self.assertEqual(new, "# Risks long\n\nNew.\n")
+
+    def test_an_added_section_reads_back_at_once(self):
+        without = BODY.replace("## Risks\n\n- the old one\n\n", "")
+        store.put_pr(self.db, dict(pr("pass"), body=without))
+        _, new = self.add(without, "Risks")
+        stored = store.pr(self.db, 9)
+        self.assertEqual(stored["body"], new)
+        self.assertEqual(text.find(stored["body"], "Risks")[2], "New.")
+        self.assertEqual(stored["lead"], pr("pass")["lead"])
 
     def test_one_section_changes_and_reads_back_at_once(self):
         self.fake.add(1, "In Review", ["dev2"])

@@ -80,6 +80,7 @@ import {
   WhereGlyph,
 } from './MessagesParts.tsx';
 import { ReachedView } from './MessagesReached.tsx';
+import { AutomaticSent } from './AutomaticSent.tsx';
 import { PausedLine, RefusedSave } from './MessagesScheduled.tsx';
 import {
   SW,
@@ -95,7 +96,8 @@ import {
 import { useStopWriting } from './MessagesStop.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
-import { MessagesBell } from './MessagesBell.tsx';
+import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { newestInView } from './newestInView.ts';
 
@@ -116,11 +118,9 @@ export function ConversationPane({
 
   if (inbox.loading)
     return (
-      <section className="mg-pane is-loading" aria-hidden="true">
-        <span className="mg-bone-bubble is-right b1" />
-        <span className="mg-bone-bubble b2" />
-        <span className="mg-bone-bubble is-right b3" />
-        <span className="mg-bone-bubble b4" />
+      <section className="mg-pane is-loading">
+        <BellRow />
+        <BubbleBones />
       </section>
     );
 
@@ -147,7 +147,9 @@ function Idle() {
 
   return (
     <div className="mg-in is-idle">
-      <h2 className="desk-unseen">{MW.newMessage}</h2>
+      <BellRow>
+        <h2 className="desk-unseen">{MW.newMessage}</h2>
+      </BellRow>
       <p className="mg-idle-line">{inbox.present.length === 0 ? MW.noneLine : pick}</p>
       <MiniComposer to={{ kind: 'all' }} placeholder={MW.writeToGuests} thread={freshId(inbox)} />
     </div>
@@ -270,6 +272,10 @@ function Thread({
 
   if (isGuest(id) || id === 'unknown') return <GuestThread id={id} state={state} onDone={onDone} />;
   if (isSentTo(id)) return <SentToThread id={id} />;
+  if (id === 'auto')
+    return (
+      <AutomaticSent loading={state === 'automaticSentLoading'} both={inbox.autoBoth === true} />
+    );
   if (isSched(id) && outsIn(inbox, id).length === 0) {
     const sched = inbox.scheds.find((one) => one.id === id);
 

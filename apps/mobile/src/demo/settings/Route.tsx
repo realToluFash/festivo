@@ -24,6 +24,7 @@ import { MembersSection } from './Members.tsx';
 import { NotificationsSection } from './Notifications.tsx';
 import { OrganisationSection } from './Organisation.tsx';
 import { PersonalisationSection } from './Personalisation.tsx';
+import { PlanOpenContext, PlanSection } from './Plan.tsx';
 import { holdChoice, schemeOf } from './PersonalisationModel.ts';
 import { lookingAs, managesOrganisation, memberLooking, SECTIONS, viewerOf } from './sample.ts';
 import { underSavedName, useSavedName } from './savedName.ts';
@@ -105,10 +106,12 @@ export function SettingsRoute({
   section,
   data = null,
   sso = false,
+  plan = false,
 }: {
   section: ShellSection | null;
   data?: DataPage | null;
   sso?: boolean;
+  plan?: boolean;
 }) {
   const params = useLocalSearchParams<{
     as?: string;
@@ -126,11 +129,13 @@ export function SettingsRoute({
   const member = data != null && dataViewerOf(params.as) === 'ana';
   const viewer = member ? 'member' : fromNone ? 'noOrg' : viewerOf(params.as);
   const shown = section != null && sectionsFor(viewer).includes(section) ? section : null;
+  const held = heldOf(params.held);
   const dataShown = data != null && managesOrganisation(viewer) ? data : null;
+  // Plan is for billing.read, which the demo's owner holds and its member does not: without it Settings shows without the row.
+  const planShown = plan && managesOrganisation(viewer) && held == null;
   const seed = schemeOf(params.scheme);
   const bold = useBoldTextSwitch();
   const saved = useSavedName();
-  const held = heldOf(params.held);
 
   useCoverStatusBar('dark', false);
 
@@ -202,8 +207,9 @@ export function SettingsRoute({
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [layout, viewer, shown, openSection, toSettings, tell, onTab, handlers, bold, saved],
   );
-  const Page =
-    dataShown != null
+  const Page = planShown
+    ? PlanSection
+    : dataShown != null
       ? DATA_PAGES[dataShown]
       : shown == null
         ? null
@@ -227,17 +233,19 @@ export function SettingsRoute({
         <OrgSwitcherProvider state={switcherStateOf(params.switcher)} tell={tell}>
           <PausedHere.Provider value={held === 'paused'}>
             <View style={styles.fill}>
-              <DataOpenContext.Provider value={dataShown}>
-                {pausedOver !== false ? (
-                  pausedOver
-                ) : Page != null ? (
-                  <Page />
-                ) : member ? (
-                  <SeenBy looking={memberLooking(ANA)}>{home}</SeenBy>
-                ) : (
-                  home
-                )}
-              </DataOpenContext.Provider>
+              <PlanOpenContext.Provider value={planShown}>
+                <DataOpenContext.Provider value={dataShown}>
+                  {pausedOver !== false ? (
+                    pausedOver
+                  ) : Page != null ? (
+                    <Page />
+                  ) : member ? (
+                    <SeenBy looking={memberLooking(ANA)}>{home}</SeenBy>
+                  ) : (
+                    home
+                  )}
+                </DataOpenContext.Provider>
+              </PlanOpenContext.Provider>
               {told != null && (
                 <Told words={told} phone={layout === 'phone'} onClose={() => setTold(undefined)} />
               )}

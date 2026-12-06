@@ -1,15 +1,24 @@
 import type { Href } from 'expo-router';
 
 import { SECTION_HREF } from './appNav.ts';
+import { ASK_ON_ARRIVAL, REMINDER_DAY } from './cantMakeIt.ts';
 import { EVENT_AREA, GUESTS_FILTER } from './eventNav.ts';
 import { GUESTS_SINCE } from './guestChanges.ts';
 
-/** The server writes the web's path; the app opens its own screen for it, or stays in the bell when it has none. */
-export function appPlace(place: string | null): Href | null {
+/** The server writes the web's path; the app opens its own screen for it, or stays in the bell when it has none. The Staff area is a tablet's alone (sc-97614): a phone opens the event's Overview for it (sc-112423). */
+export function appPlace(place: string | null, tablet = false): Href | null {
   if (place == null) return null;
 
   const event = /^\/app\/events\/([^/?#]+)$/.exec(place);
   if (event?.[1] != null) return `/events/${event[1]}`;
+  const staff = /^\/app\/events\/([^/?#]+)\/staff$/.exec(place);
+  if (staff?.[1] != null)
+    return tablet ? (`/events/${staff[1]}?${EVENT_AREA}=staff` as Href) : `/events/${staff[1]}`;
+  const myNight = /^\/app\/events\/([^/?#]+)\/my-night(?:\?day=(\d{4}-\d{2}-\d{2}))?$/.exec(place);
+  if (myNight?.[1] != null)
+    return myNight[2] == null
+      ? `/events/${myNight[1]}/my-night`
+      : (`/events/${myNight[1]}/my-night?${REMINDER_DAY}=${myNight[2]}` as Href);
   const track = /^\/app\/events\/([^/?#]+)\/schedule\?track=([^&#]*)$/.exec(place);
   if (track?.[1] != null && track[2] != null)
     return `/events/${track[1]}/night?track=${track[2]}` as Href;
@@ -48,4 +57,11 @@ export function bellOpens(
   const here = kind === 'popover' ? sameEventParams(place, pathname) : null;
 
   return here == null ? { push: place } : { setParams: here };
+}
+
+/** S3's Can't make it opens Your night as its tap does, asking at once when that day has one shift still to mark (sc-112423). */
+export function askingAt(place: Href): Href {
+  if (typeof place !== 'string' || !/^\/events\/[^/?#]+\/my-night(\?|$)/.test(place)) return place;
+
+  return `${place}${place.includes('?') ? '&' : '?'}${ASK_ON_ARRIVAL}=1` as Href;
 }

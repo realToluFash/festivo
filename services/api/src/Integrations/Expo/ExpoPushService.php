@@ -46,18 +46,19 @@ final readonly class ExpoPushService implements PushServiceInterface
             'body' => $notification->body,
             // The app drops a tap on a push sent to somebody else who signed out on this phone.
             'data' => ['place' => $notification->place, 'recipient' => $target->userId] + ($notification->silent ? ['silent' => true] : []),
+            'categoryId' => $notification->actions,
             'collapseId' => $collapseKey,
             'threadId' => $collapseKey,
             'tag' => $collapseKey,
             // The app makes the event_day and run_of_show channels; every other push takes Android's default.
             'channelId' => match (true) {
                 $notification->silent => self::SILENT_CHANNEL,
-                NotificationCategory::EventDay === $category => $category->value,
+                NotificationCategory::EventDay === $category && !$notification->notYetUrgent => $category->value,
                 default => null,
             },
             'interruptionLevel' => match (true) {
                 $notification->silent => 'passive',
-                NotificationCategory::EventDay === $category => 'time-sensitive',
+                NotificationCategory::EventDay === $category && !$notification->notYetUrgent => 'time-sensitive',
                 default => null,
             },
         ]);

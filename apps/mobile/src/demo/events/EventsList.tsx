@@ -20,11 +20,12 @@ import {
   type GuestCounts,
   type GuestsTile,
   GUEST_WORDS as G,
-  SAMPLE_GUESTS,
   eventsOfTile,
   figureOf,
   guestCountsOf,
   rowGuests,
+  sampleGuestsOf,
+  tileNoneOf,
   withReply,
 } from './GuestCounts.ts';
 import { PHONE_TAB_BAR, PhoneTabBar, TabBarFade } from '../../components/TodayCover.tsx';
@@ -60,9 +61,11 @@ import {
   hostNames,
   howSoon,
   listStart,
+  pausedFirst,
   resultsOf,
   rowLine,
   rowTag,
+  stateEventsOf,
   summaryLine,
   withoutTab,
 } from './EventsModel.ts';
@@ -91,6 +94,8 @@ import { sideInsets } from '../../components/bodyEdges.ts';
 import { OfflineBand as ProductOfflineBand } from '../../components/OfflineBand.tsx';
 import { LIST_EDGES, LIST_GAP } from '../../components/listFrame.ts';
 import { openEvent } from './openEvent.ts';
+import { createsIn, readerTakes, readsOnly } from './Reader.ts';
+import { ReaderWords } from './ReaderWords.tsx';
 
 const SEARCH_PAUSE_MS = 300;
 const MENU_AFTER_MS = 700;
@@ -100,6 +105,7 @@ const REPLYING = 'evt-wed-4';
 const TILE_OF: Partial<Record<ListState, GuestsTile>> = {
   tileInvited: 'invited',
   tileReplied: 'replied',
+  tileRepliedNone: 'replied',
 };
 
 /** The card's step from the list: the event opens where the step is. */
@@ -125,6 +131,8 @@ export function EventsList({
   wayIn?: ReactNode;
 }) {
   const shell = useShell();
+  const viewing = readsOnly(state);
+  const takes = viewing ? readerTakes : () => true;
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const shownLocale = dateLocale();
   const now = useMemo(
@@ -157,16 +165,15 @@ export function EventsList({
   const events = useMemo(() => {
     if (first) return [];
     seedRunOfShow(state);
-    const all = (state === 'liveOneDay' ? [...EVENTS, DINER] : EVENTS).filter(
-      (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
-    );
+    const all = stateEventsOf(state, deleted);
     const emptied = emptyTabOf(state);
+    if (state === 'pausedCard' || state === 'pausedReader') return pausedFirst(all, now, locale);
 
     return emptied == null ? all : withoutTab(all, emptied, now, locale);
   }, [first, deleted, state, now, locale]);
   const home = useMemo(() => homeOf(events, now, locale), [events, now, locale]);
   const looking = searching(searched) || filtered(filters);
-  const [sample, setSample] = useState(() => (state === 'noGuests' ? {} : SAMPLE_GUESTS));
+  const [sample, setSample] = useState(() => sampleGuestsOf(state));
   const [tile, setTile] = useState<GuestsTile | null>(
     state == null ? null : (TILE_OF[state] ?? null),
   );
@@ -177,6 +184,7 @@ export function EventsList({
       tile == null ? [] : eventsOfTile(tile, homeOf(events, now, locale).upcoming, sample, now),
     [tile, events, sample, now, locale],
   );
+  const tileNone = tile == null ? null : tileNoneOf(tile, tileEvents.length, guests.invited);
   const results = useMemo(
     () => (looking ? resultsOf(events, searched, filters, now, locale) : null),
     [looking, events, searched, filters, now, locale],
@@ -266,7 +274,7 @@ export function EventsList({
         pill={<OrgPill />}
         bell={<ListTopEnd />}
         primary={
-          asks
+          asks || !createsIn(state)
             ? undefined
             : {
                 label: W.newEvent,
@@ -401,7 +409,11 @@ export function EventsList({
               testID="events.guests.clear"
             />
           </View>
-          <RowList items={tileEvents.map((event) => row(event, false))} />
+          {tileNone != null ? (
+            <TileNone words={G.tileNone[tileNone]} />
+          ) : (
+            <RowList items={tileEvents.map((event) => row(event, false))} />
+          )}
         </>
       ) : results == null ? (
         <>
@@ -416,54 +428,56 @@ export function EventsList({
           />
           {tabEvents.length === 0 && <EventsEmptyTab tab={tab} />}
           {card != null && (
-            <View>
-              {stepless(card.phase, card.milestones ?? [], now, card.status === 'ended') ? (
-                <KeepsHeight
-                  footed={
-                    <EventCard
-                      event={{ ...card, phase: 'finished' }}
-                      now={now}
-                      locale={shownLocale}
-                      wide={wide}
-                      takes={() => true}
-                      onStep={() => undefined}
-                      testID="events.card.unseen"
-                    />
-                  }
-                >
-                  {(height) => (
-                    <EventCard
-                      event={{ ...card, milestones: null }}
-                      now={now}
-                      locale={shownLocale}
-                      wide={wide}
-                      {...(height != null && { height })}
-                      onOpen={() =>
-                        openEvent(
-                          card.id,
-                          card.id === DINER.id ? { state: 'liveOneDay' } : undefined,
-                        )
-                      }
-                      takes={() => true}
-                      onStep={(step) => stepFrom(card, step, shell.tell)}
-                      testID="events.card"
-                    />
-                  )}
-                </KeepsHeight>
-              ) : (
-                <EventCard
-                  event={card}
-                  now={now}
-                  locale={shownLocale}
-                  wide={wide}
-                  onOpen={() => openEvent(card.id)}
-                  takes={() => true}
-                  onStep={(step) => stepFrom(card, step, shell.tell)}
-                  testID="events.card"
-                />
-              )}
-              {guestLine(card, 0)}
-            </View>
+            <ReaderWords reads={viewing}>
+              <View>
+                {stepless(card.phase, card.milestones ?? [], now, card.status === 'ended') ? (
+                  <KeepsHeight
+                    footed={
+                      <EventCard
+                        event={{ ...card, phase: 'finished' }}
+                        now={now}
+                        locale={shownLocale}
+                        wide={wide}
+                        takes={takes}
+                        onStep={() => undefined}
+                        testID="events.card.unseen"
+                      />
+                    }
+                  >
+                    {(height) => (
+                      <EventCard
+                        event={{ ...card, milestones: null }}
+                        now={now}
+                        locale={shownLocale}
+                        wide={wide}
+                        {...(height != null && { height })}
+                        onOpen={() =>
+                          openEvent(
+                            card.id,
+                            card.id === DINER.id ? { state: 'liveOneDay' } : undefined,
+                          )
+                        }
+                        takes={takes}
+                        onStep={(step) => stepFrom(card, step, shell.tell)}
+                        testID="events.card"
+                      />
+                    )}
+                  </KeepsHeight>
+                ) : (
+                  <EventCard
+                    event={card}
+                    now={now}
+                    locale={shownLocale}
+                    wide={wide}
+                    onOpen={() => openEvent(card.id)}
+                    takes={takes}
+                    onStep={(step) => stepFrom(card, step, shell.tell)}
+                    testID="events.card"
+                  />
+                )}
+                {guestLine(card, 0)}
+              </View>
+            </ReaderWords>
           )}
           {rows.length > 0 && <RowList items={rows.map((event) => row(event, false))} />}
           {more && (
@@ -721,7 +735,24 @@ export function OfflineBand({
   return <ProductOfflineBand stale={{ at, retry: onRetry, unanswered: 0 }} inFront />;
 }
 
+/** sc-23284: a tile that narrows Events to no event says why, as an emptied tab does; Clear stays beside the line above. */
+function TileNone({ words }: { words: { title: string; line: string } }) {
+  return (
+    <View style={styles.none} testID="events.guests.none">
+      <Text size={18} weight="bold" accessibilityRole="header" style={styles.noneTitle}>
+        {words.title}
+      </Text>
+      <Text size={15} weight="medium" style={styles.noneLine}>
+        {words.line}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  none: { gap: tokens.spaceXs, paddingTop: tokens.spaceXxs },
+  noneTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
+  noneLine: { color: tokens.colorInkSecondary, lineHeight: 15 * 1.45 },
   grow: { flex: 1, minWidth: 0 },
   page: { flex: 1, backgroundColor: tokens.colorCard },
   secondary: { color: tokens.colorInkSecondary },

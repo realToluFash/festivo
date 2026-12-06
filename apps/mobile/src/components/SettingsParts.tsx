@@ -1,6 +1,7 @@
 import { type ReactElement, type ReactNode, type Ref, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   type LayoutChangeEvent,
   Pressable,
   type StyleProp,
@@ -22,6 +23,7 @@ import {
   backRoomStands,
   backScale,
   backWordSize,
+  nameOrBack,
   pillBack,
 } from '../layout/focusedHeader.ts';
 import type { Family, WeightName } from '../theme/fonts.ts';
@@ -239,7 +241,7 @@ export function useGrownLabel({
   const cap = useContext(TitleCap);
   const start = size * capUnderTitle(cap ?? Infinity, size, fontScale);
   const key = `${start}|${label}`;
-  const words = [...new Set([...wordsIn([label]), ...piecesIn([label])])];
+  const words = [...new Set([...wordsIn([label]), ...piecesIn([label], Platform.OS)])];
   const [measured, setMeasured] = useState<{ key: string; widths: Record<string, number> }>({
     key: '',
     widths: {},
@@ -262,7 +264,7 @@ export function useGrownLabel({
       : besideGlyphInPill({
           size,
           start,
-          wrap: wrapOf(label, widths, whole),
+          wrap: wrapOf(label, widths, whole, Platform.OS),
           glyph,
           beside,
           width,
@@ -342,6 +344,8 @@ export function useBackWord(word: string, back: BackSizing, besideShown = false)
 
   return {
     size,
+    word: measured,
+    room: known,
     measure: (
       <MeasuredWords
         words={[word]}
@@ -384,34 +388,120 @@ export function Back({
   return (
     <>
       {word.measure}
-      <Pressable
+      <BackPill
+        place={place}
+        back={back}
+        size={word.size}
         onPress={onPress}
         onLayout={word.onLayout}
-        disabled={off}
-        style={({ pressed }) => [styles.back, pressed && styles.pressed]}
-        accessibilityRole="button"
-        accessibilityLabel={t('frame.backTo', { place })}
-        accessibilityState={{ disabled: off }}
+        off={off}
         testID={testID}
-      >
-        <Glyph
-          name="back"
-          size={(back.glyph / back.least) * word.size}
-          ink={off ? tokens.colorInkSecondary : tokens.colorInk}
-          weight={2.4}
-        />
-        <Text
-          size={word.size}
-          weight="semibold"
-          muted={off}
-          allowFontScaling={false}
-          numberOfLines={1}
-          accessible={false}
-        >
-          {place}
-        </Text>
-      </Pressable>
+      />
     </>
+  );
+}
+
+/** ‹ and a screen's name while the name sits whole at its size, else ‹ `plain`, spoken as itself rather than "Back to Back"; `place` null is a screen with no title (sc-108272). */
+export function NameOrBack({
+  place,
+  plain,
+  onPress,
+  besideShown = false,
+  testID,
+}: {
+  place: string | null;
+  plain: string;
+  onPress: () => void;
+  besideShown?: boolean;
+  testID?: string;
+}) {
+  const { fontScale } = useWindowDimensions();
+  const back = pillBack(backScale(fontScale, useContext(TitleCap)));
+  const name = useBackWord(place ?? plain, back, besideShown);
+  const short = useBackWord(plain, back, besideShown);
+
+  if (place != null && nameOrBack(back, name.word, name.room) === 'name')
+    return (
+      <>
+        {name.measure}
+        <BackPill
+          place={place}
+          back={back}
+          size={back.full}
+          onPress={onPress}
+          onLayout={name.onLayout}
+          testID={testID}
+        />
+      </>
+    );
+
+  return (
+    <>
+      {place != null && name.measure}
+      {short.measure}
+      <BackPill
+        place={plain}
+        heard={plain}
+        back={back}
+        size={short.size}
+        onPress={onPress}
+        onLayout={short.onLayout}
+        testID={testID}
+      />
+    </>
+  );
+}
+
+/** The Back pill with its word at `size`, sized by the caller; heard as `heard`, else "Back to" its word. */
+export function BackPill({
+  place,
+  heard,
+  back,
+  size,
+  onPress,
+  onLayout,
+  off = false,
+  testID,
+}: {
+  place: string;
+  heard?: string | undefined;
+  back: BackSizing;
+  size: number;
+  onPress: () => void;
+  onLayout?: ((event: LayoutChangeEvent) => void) | undefined;
+  off?: boolean | undefined;
+  testID?: string | undefined;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Pressable
+      onPress={onPress}
+      onLayout={onLayout}
+      disabled={off}
+      style={({ pressed }) => [styles.back, pressed && styles.pressed]}
+      accessibilityRole="button"
+      accessibilityLabel={heard ?? t('frame.backTo', { place })}
+      accessibilityState={{ disabled: off }}
+      testID={testID}
+    >
+      <Glyph
+        name="back"
+        size={(back.glyph / back.least) * size}
+        ink={off ? tokens.colorInkSecondary : tokens.colorInk}
+        weight={2.4}
+      />
+      <Text
+        size={size}
+        weight="semibold"
+        muted={off}
+        allowFontScaling={false}
+        numberOfLines={1}
+        accessible={false}
+      >
+        {place}
+      </Text>
+    </Pressable>
   );
 }
 

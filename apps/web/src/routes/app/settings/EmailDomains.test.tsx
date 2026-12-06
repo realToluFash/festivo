@@ -228,6 +228,24 @@ describe('Data and control › Email domains (sc-560)', () => {
     expect(screen.getAllByRole('button', { name: 'Notifications' })).toHaveLength(1);
   });
 
+  it('runs the verb on Enter in the field, with the same checks as a click', async () => {
+    signedIn();
+    const sent = answering({ [PAGE]: () => json(page([])), [ADD]: () => json(page([])) });
+    open();
+
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Prove a domain' })).at(-1)!);
+    const dialog = await screen.findByRole('dialog', { name: 'Prove a domain' });
+    const field = within(dialog).getByLabelText('Domain');
+
+    fireEvent.keyDown(field, { key: 'Enter' });
+    expect(within(dialog).getByText('Enter a domain, like ire.events.')).toBeDefined();
+    expect(sent.some((one) => one.line === ADD)).toBe(false);
+
+    fireEvent.change(field, { target: { value: 'ire.events' } });
+    fireEvent.keyDown(field, { key: 'Enter' });
+    await waitFor(() => expect(sent.some((one) => one.line === ADD)).toBe(true));
+  });
+
   it('checks the field before sending, then shows each refusal of the server under it', async () => {
     signedIn();
     let answer = json(page([]));

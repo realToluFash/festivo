@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { BellBody, type BellRowData } from '../../components/BellParts.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
@@ -157,7 +157,7 @@ function EmptyBody({
 }
 
 /** Main's Notification settings (BellBody) at the stand-in size, by the sentence's rule: whole words, one size, and from AX1 stepped down only until its widest word fits the body's line, never under 15. */
-function SettingsLink({
+export function SettingsLink({
   scale,
   onDrawn,
   onPress,
@@ -168,7 +168,7 @@ function SettingsLink({
 }) {
   const { t } = useTranslation();
   const label = t('notifications.settings');
-  const pieces = piecesOfLine(label);
+  const pieces = piecesOfLine(label, Platform.OS);
   const start = settingsStart(scale);
   const key = `${start}|${label}`;
   const [room, setRoom] = useState(0);
@@ -224,7 +224,7 @@ function SettingsLink({
 function EmptySentence({ scale, onDrawn }: { scale: number; onDrawn: (drawn: string) => void }) {
   const { t } = useTranslation();
   const sentence = t('notifications.empty');
-  const pieces = piecesOfLine(sentence);
+  const pieces = piecesOfLine(sentence, Platform.OS);
   const start = emptyStart(scale);
   const key = `${start}|${sentence}`;
   const [room, setRoom] = useState(0);

@@ -1,5 +1,5 @@
 import type { EmailDomainsPage } from '@soirely/api-client';
-import { type ReactNode, type RefObject, useEffect, useState } from 'react';
+import { type ComponentProps, type ReactNode, type RefObject, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -11,7 +11,7 @@ import { useOffline } from '../offline.ts';
 import { AppFrame, FrameTop, besideRow } from './AppFrame.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { PaneWithBack } from './DataParts.tsx';
-import { LIST_GAP, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
+import { LIST_GAP, PANE_TITLE_ROW, SETTINGS_PAGE, titleFoot } from './listFrame.ts';
 import { Refreshing } from './Refreshing.tsx';
 import { Screen } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -69,8 +69,10 @@ export function DataFrame({
   paneBack = null,
   stale,
   refreshing,
+  refreshingTestID = 'dataAndControl.refreshing',
   titleRef,
   over,
+  open = DATA_AND_CONTROL,
   children,
 }: {
   title: string;
@@ -78,14 +80,17 @@ export function DataFrame({
   paneBack?: { label: string; onPress: () => void } | null;
   stale: ReturnType<typeof useOffline>['stale'];
   refreshing: boolean;
+  refreshingTestID?: string;
   titleRef: RefObject<TextHandle | null>;
   over?: ReactNode;
+  /** The settings section the list beside it marks. */
+  open?: ComponentProps<typeof SettingsSplit>['open'];
   children: ReactNode;
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
   const alone = !settingsListBeside(kind);
-  const refreshingWords = refreshing ? <Refreshing testID="dataAndControl.refreshing" /> : null;
+  const refreshingWords = refreshing ? <Refreshing testID={refreshingTestID} /> : null;
 
   return (
     <AppFrame
@@ -98,7 +103,7 @@ export function DataFrame({
       title={alone ? title : t('settings.title')}
       back={alone ? back : undefined}
     >
-      <SettingsSplit open={DATA_AND_CONTROL}>
+      <SettingsSplit open={open}>
         <Screen edges={bodyEdges(kind)} contentStyle={CONTENT[kind]}>
           {alone && <FrameTop style={titleFoot(CONTENT[kind])} />}
           {!alone && paneBack != null && (
@@ -107,7 +112,7 @@ export function DataFrame({
             </PaneWithBack>
           )}
           {!alone && paneBack == null && (
-            <View style={besideRow.row}>
+            <View style={[besideRow.row, PANE_TITLE_ROW]}>
               <View style={styles.shrink}>
                 <Text
                   ref={titleRef}

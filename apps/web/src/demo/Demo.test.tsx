@@ -1,8 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
 import { __setConfig, config } from '../config.ts';
@@ -23,6 +23,34 @@ function at(path: string) {
   render(<RouterProvider router={router} />);
 
   return router;
+}
+
+/** The file's first render of the demo home takes seconds longer than any after it, so no single test pays it (sc-122626). */
+beforeAll(async () => {
+  inEnvironment('development');
+  at('/demo');
+  try {
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' }, { timeout: 10_000 });
+  } finally {
+    cleanup();
+    __setConfig(tested);
+  }
+});
+
+/** Naming every link in a section of the demo home takes seconds under load, so the link is named only in its own row (sc-122626). */
+function linkInRow(section: HTMLElement, name: string): HTMLElement {
+  const row = within(section).getByText(name).closest('li') as HTMLElement;
+
+  return within(row).getByRole('link', { name: new RegExp(name) });
+}
+
+/** The demo home with one page's boards drawn, the way a person opens it (sc-124967). */
+async function demoHome(page: string): Promise<HTMLElement> {
+  at('/demo');
+  await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+  fireEvent.click(screen.getByRole('button', { name: page }));
+
+  return screen.getByRole('region', { name: page });
 }
 
 async function signInBoard(state = 'first-visit') {
@@ -81,22 +109,31 @@ describe('the demo', () => {
 
   it('lists the board under its page, with the sample values, and closes back where it opened', async () => {
     const router = at('/register');
+    const restoration = history.scrollRestoration;
 
     fireEvent.click(screen.getByRole('link', { name: 'Design demo' }));
-    await screen.findByRole('heading', { name: 'Design demo' }, { timeout: 15_000 });
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+    fireEvent.click(screen.getByRole('button', { name: '27 · Sign in · desktop polish' }));
+    fireEvent.click(screen.getByRole('button', { name: '29 · Today · where signing in lands' }));
+    const signIn = screen.getByRole('region', { name: '27 · Sign in · desktop polish' });
+    const today = screen.getByRole('region', { name: '29 · Today · where signing in lands' });
 
-    expect(screen.getByRole('heading', { name: '27 · Sign in · desktop polish' })).toBeDefined();
     expect(
-      screen.getByRole('heading', { name: '29 · Today · where signing in lands' }),
+      within(signIn).getByRole('heading', { level: 2, name: '27 · Sign in · desktop polish' }),
     ).toBeDefined();
-    expect(screen.getByRole('link', { name: /A quiet week/ })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many tries/ })).toBeDefined();
-    expect(screen.getByText(SAMPLE.email)).toBeDefined();
-    expect(screen.getByText(SAMPLE.password)).toBeDefined();
+    expect(
+      within(today).getByRole('heading', { level: 2, name: '29 · Today · where signing in lands' }),
+    ).toBeDefined();
+    expect(linkInRow(today, 'A quiet week')).toBeDefined();
+    expect(linkInRow(signIn, 'Too many tries')).toBeDefined();
+    expect(screen.getByText(SAMPLE.email, { selector: 'strong' })).toBeDefined();
+    expect(screen.getByText(SAMPLE.password, { selector: 'strong' })).toBeDefined();
 
+    expect(history.scrollRestoration).toBe('manual');
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(router.state.location.pathname).toBe('/register');
-  }, 30_000);
+    await waitFor(() => expect(history.scrollRestoration).toBe(restoration));
+  });
 
   it('checks blank fields before anything is sent, and clears a line once the field is right', async () => {
     await signInBoard();
@@ -239,6 +276,174 @@ describe('the demo', () => {
   });
 });
 
+describe('the demo home draws a page’s boards when its heading is pressed (sc-124967)', () => {
+  const SIGN_IN = '27 · Sign in · desktop polish';
+  const TODAY = '29 · Today · where signing in lands';
+  const PAGES = [
+    '26 · Foundation',
+    '31221 · Enquiries',
+    TODAY,
+    '30 · Guests · the planner’s side',
+    '32 · Menu',
+    '32 · Menu · the Menu library',
+    '32 · Menu · the kitchen sheet',
+    '32 · Menu · the kitchen sheet by station',
+    '33 · Run of show',
+    '34 · Staffing',
+    '35 · Service · the pass',
+    '81 · Budget and costs',
+    '81 · Budget and costs · quotes and what is due',
+    '81 · Budget and costs · Budget in A · Summary first',
+    '36 · Messaging · Messages on an event',
+    '31 · Venue and seating · Seating on an event',
+    '28 · Organisations and access · Settings at a desk',
+    '37 · Billing',
+    SIGN_IN,
+  ];
+
+  beforeEach(() => inEnvironment('development'));
+
+  async function home() {
+    const router = at('/demo');
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+    return router;
+  }
+
+  function heading(name: string): HTMLElement {
+    return screen.getByRole('button', { name });
+  }
+
+  it('opens drawing at most 4,500 elements, every page heading in order and none drawn', async () => {
+    await home();
+
+    expect(document.body.querySelectorAll('*').length).toBeLessThanOrEqual(4500);
+    const headings = screen.getAllByRole('heading', { level: 2 });
+    expect(headings.map((one) => one.textContent?.replace('›', ''))).toEqual(PAGES);
+    for (const one of headings) {
+      const button = within(one).getByRole('button');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(button.hasAttribute('aria-controls')).toBe(false);
+    }
+    expect(document.querySelectorAll('.demo-home-row')).toHaveLength(0);
+  });
+
+  it('draws a page under its heading, leaves the others, and removes it on a second press', async () => {
+    await home();
+    const signIn = heading(SIGN_IN);
+    signIn.focus();
+
+    fireEvent.click(signIn);
+    expect(signIn.getAttribute('aria-expanded')).toBe('true');
+    expect(signIn.getAttribute('aria-controls')).toBe('demo-page-27-boards');
+    expect(document.getElementById('demo-page-27-boards')).not.toBeNull();
+    expect(document.activeElement).toBe(signIn);
+
+    fireEvent.click(heading(TODAY));
+    expect(signIn.getAttribute('aria-expanded')).toBe('true');
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+    expect(heading('34 · Staffing').getAttribute('aria-expanded')).toBe('false');
+
+    fireEvent.click(signIn);
+    expect(signIn.getAttribute('aria-expanded')).toBe('false');
+    expect(document.getElementById('demo-page-27-boards')).toBeNull();
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('shows every board from the header, then hides them all, with focus kept on the button', async () => {
+    await home();
+    const header = screen.getByRole('heading', { level: 1 }).parentElement as HTMLElement;
+    const all = within(header).getByRole('button', { name: 'Show every board' });
+    expect(all.nextElementSibling?.textContent).toBe('Close');
+    const buttons = PAGES.map((name) => heading(name));
+    const signIn = heading(SIGN_IN);
+    all.focus();
+
+    fireEvent.click(all);
+    expect(all.textContent).toBe('Hide every board');
+    expect(document.activeElement).toBe(all);
+    for (const button of buttons) expect(button.getAttribute('aria-expanded')).toBe('true');
+
+    fireEvent.click(signIn);
+    expect(all.textContent).toBe('Show every board');
+    fireEvent.click(signIn);
+    expect(all.textContent).toBe('Hide every board');
+
+    fireEvent.click(all);
+    expect(all.textContent).toBe('Show every board');
+    expect(document.querySelectorAll('.demo-home-row')).toHaveLength(0);
+  });
+
+  it('keeps the drawn pages when a board’s way back returns, with focus on the page it opened from', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const router = await home();
+    fireEvent.click(heading(TODAY));
+    fireEvent.click(heading(SIGN_IN));
+    const terms = document
+      .getElementById('demo-page-27-boards')
+      ?.querySelector('a[href="/demo/terms"]') as HTMLElement;
+
+    fireEvent.click(terms);
+    const way = await screen.findByRole('link', { name: 'All states in the demo' });
+    scroll.mockClear();
+    fireEvent.click(way);
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+    expect(router.state.location.pathname).toBe('/demo');
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+    expect(heading(SIGN_IN).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(heading(SIGN_IN));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('region', { name: SIGN_IN }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('keeps the drawn pages on the browser’s Back, with focus on the page it opened from', async () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    onTestFinished(() => {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    });
+    const router = await home();
+    fireEvent.click(heading(TODAY));
+    fireEvent.click(linkInRow(screen.getByRole('region', { name: TODAY }), 'A quiet week'));
+    await screen.findByRole('navigation', { name: 'Soirely' });
+    scroll.mockClear();
+
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await screen.findByRole('heading', { level: 1, name: 'Design demo' });
+
+    expect(history.scrollRestoration).toBe('manual');
+    expect(heading(TODAY).getAttribute('aria-expanded')).toBe('true');
+    expect(document.activeElement).toBe(heading(TODAY));
+    expect(scroll).toHaveBeenCalledOnce();
+    expect(scroll.mock.contexts[0]).toBe(screen.getByRole('region', { name: TODAY }));
+    expect(scroll).toHaveBeenCalledWith({ block: 'start' });
+  });
+
+  it('draws a page whose rows share an href with no React warning', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    try {
+      await home();
+      fireEvent.click(heading('33 · Run of show'));
+
+      const picker = document.querySelectorAll(
+        'a[href="/demo/events/evt-wed-4/schedule?state=coursePicker"]',
+      );
+      expect(picker).toHaveLength(2);
+      expect(error).not.toHaveBeenCalled();
+    } finally {
+      error.mockRestore();
+    }
+  });
+});
+
 describe('the demo creates an account (sc-29061)', () => {
   beforeEach(() => {
     inEnvironment('development');
@@ -257,12 +462,13 @@ describe('the demo creates an account (sc-29061)', () => {
   }
 
   it('lists the board under its own heading on the demo home, with the code', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Create an account · desktop' })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'The phone code' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many wrong tries/ })).toBeDefined();
+    expect(
+      within(section).getByRole('heading', { name: 'Create an account · desktop' }),
+    ).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'The phone code' })).toBeDefined();
+    expect(within(section).getByRole('link', { name: /Too many wrong tries/ })).toBeDefined();
     expect(screen.getByText(SAMPLE.code)).toBeDefined();
   });
 
@@ -412,6 +618,42 @@ describe('the demo creates an account (sc-29061)', () => {
     expect(screen.getByRole('heading', { name: 'Email verified' })).toBeDefined();
   });
 
+  it('drops the wrong-code line once the code changes, and keeps it for a refused key', async () => {
+    await page('?page=email&state=wrong', 'Check your email');
+    const code = screen.getByLabelText('Code from the email') as HTMLInputElement;
+    expect(code.getAttribute('aria-invalid')).toBe('true');
+
+    type('Code from the email', '482193x');
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+
+    type('Code from the email', '48219');
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+    expect(code.getAttribute('aria-invalid')).toBe('false');
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    type('Code from the email', '482');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify email' }));
+    expect(screen.getByText('The code is 6 digits.')).toBeDefined();
+    type('Code from the email', '4821');
+    expect(screen.getByText('The code is 6 digits.')).toBeDefined();
+  });
+
+  it('drops the phone’s wrong-code line on a keystroke, and a resubmit brings it back', async () => {
+    await page('?page=phone', 'Check your messages');
+    type('Code from WhatsApp', '111111');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    await wait();
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+
+    type('Code from WhatsApp', '11111');
+    expect(screen.queryByText(/That code does not match/)).toBeNull();
+
+    type('Code from WhatsApp', '111111');
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    await wait();
+    expect(screen.getByText(/That code does not match/)).toBeDefined();
+  });
+
   it('gives a dead code one Send a new code button in the field’s place', async () => {
     await page('?page=email&state=expired', 'Check your email');
 
@@ -434,6 +676,11 @@ describe('the demo creates an account (sc-29061)', () => {
     }
 
     expect(screen.getByText('Too many wrong tries')).toBeDefined();
+    expect(screen.getByText(/^Send a new code in 0:\d\d$/)).toBeDefined();
+    expect(screen.queryByRole('button', { name: 'Send a new code' })).toBeNull();
+
+    for (let second = 0; second <= 60; second++) await wait();
+    expect(screen.getByRole('button', { name: 'Send a new code' })).toBeDefined();
   });
 
   it('counts the resend down to a link, and a new code clears the wrong one', async () => {
@@ -504,6 +751,14 @@ describe('the demo creates an account (sc-29061)', () => {
     expect(screen.getByRole('heading', { name: 'Number verified' })).toBeDefined();
   });
 
+  it('verifies the number with the code its Copy code stand-in pastes', async () => {
+    await page('?page=phone', 'Check your messages');
+    fireEvent.click(screen.getByRole('button', { name: 'Copied: Copy code in WhatsApp' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Verify number' }));
+    await wait();
+    expect(screen.getByRole('heading', { name: 'Number verified' })).toBeDefined();
+  });
+
   it('shows Loading… only after 400 ms, with an empty header end', async () => {
     at('/demo/create-account?page=register&state=loading');
 
@@ -546,11 +801,14 @@ describe('the demo gets a password back (sc-29064)', () => {
   }
 
   it('lists the board on the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Getting back in · desktop' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /This link has already been used/ })).toBeDefined();
+    expect(
+      within(section).getByRole('heading', { name: 'Getting back in · desktop' }),
+    ).toBeDefined();
+    expect(
+      within(section).getByRole('link', { name: /This link has already been used/ }),
+    ).toBeDefined();
   });
 
   it('names the passkeys and the app in the lost link at the code step after a passkey (sc-86885)', async () => {
@@ -767,11 +1025,10 @@ describe('the demo signs in with two-factor (sc-29063)', () => {
   }
 
   it('lists the board on the demo home, with the authenticator and recovery codes', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Two-factor · desktop' })).toBeDefined();
-    expect(screen.getByRole('link', { name: /Too many wrong codes/ })).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'Two-factor · desktop' })).toBeDefined();
+    expect(within(section).getByRole('link', { name: /Too many wrong codes/ })).toBeDefined();
     expect(screen.getByText(SAMPLE.authenticator)).toBeDefined();
     expect(screen.getByText(SAMPLE.recovery)).toBeDefined();
   });
@@ -1142,8 +1399,7 @@ describe('the demo’s lost authenticator counts one code, and says when a cance
   const NOT_CANCELLED = 'Not cancelled. Your request is still waiting. Try again.';
 
   it('lists every new state on the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' }, { timeout: 15_000 });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
     for (const name of [
       'Start, no verified phone',
@@ -1154,9 +1410,9 @@ describe('the demo’s lost authenticator counts one code, and says when a cance
       'Both codes, five wrong tries',
       'Not cancelled',
     ]) {
-      expect(screen.getByRole('link', { name })).toBeDefined();
+      expect(within(section).getByRole('link', { name })).toBeDefined();
     }
-  }, 30_000);
+  });
 
   it('says one code on the start page with no verified phone, and sends the code', async () => {
     await page('?page=start&state=email-only', 'Get back in without your authenticator');
@@ -1311,13 +1567,12 @@ describe('the demo’s other ways in (sc-29062)', () => {
   }
 
   it('lists the board on the demo home, with its organisation and inviter', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
+    const section = await demoHome('27 · Sign in · desktop polish');
 
-    expect(screen.getByRole('heading', { name: 'Other ways in · desktop' })).toBeDefined();
-    expect(screen.getByRole('heading', { name: 'An invitation' })).toBeDefined();
-    expect(screen.getByText(`${SAMPLE.inviter}, ${SAMPLE.role}`)).toBeDefined();
-    expect(screen.getByRole('link', { name: /Cooling off/ })).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'Other ways in · desktop' })).toBeDefined();
+    expect(within(section).getByRole('heading', { name: 'An invitation' })).toBeDefined();
+    expect(within(section).getByText(`${SAMPLE.inviter}, ${SAMPLE.role}`)).toBeDefined();
+    expect(within(section).getByRole('link', { name: /Cooling off/ })).toBeDefined();
   });
 
   it('offers both ways in on a request link signed out, with the header’s end empty', async () => {
@@ -1667,45 +1922,42 @@ describe('Today at a desk (sc-29092)', () => {
   });
 
   it('opens the planning day with the party’s invitations not sent, from the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
-    expect(
-      screen
-        .getByRole('link', { name: /A planning day, invitations not sent/ })
-        .getAttribute('href'),
-    ).toBe('/demo/today?moment=plan&invites=none');
+    const section = await demoHome('29 · Today · where signing in lands');
+    const link = within(section).getByRole('link', {
+      name: /A planning day, invitations not sent/,
+    });
+    expect(link.getAttribute('href')).toBe('/demo/today?moment=plan&invites=none');
 
-    await today('plan&invites=none');
+    fireEvent.click(link);
+    await screen.findByRole('navigation', { name: 'Soirely' });
 
     expect(screen.getByText('Invitations not sent')).toBeDefined();
     expect(screen.queryByText('Send the invitations')).toBeNull();
   });
 
   it('opens an event starting later today as a planning day, from the demo home', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
-    expect(
-      screen
-        .getByRole('link', { name: /A planning day, the event starts later today/ })
-        .getAttribute('href'),
-    ).toBe('/demo/today?moment=plan&starts=later');
+    const section = await demoHome('29 · Today · where signing in lands');
+    const link = within(section).getByRole('link', {
+      name: /A planning day, the event starts later today/,
+    });
+    expect(link.getAttribute('href')).toBe('/demo/today?moment=plan&starts=later');
 
-    await today('plan&starts=later');
+    fireEvent.click(link);
+    await screen.findByRole('navigation', { name: 'Soirely' });
 
     expect(screen.getByText('Ire Events end-of-year party starts today at 19:00.')).toBeDefined();
     expect(screen.getByText('The party starts')).toBeDefined();
   });
 
   it('draws events sharing days in rows, from the demo home (sc-37302)', async () => {
-    at('/demo');
-    await screen.findByRole('heading', { name: 'Design demo' });
-    expect(
-      screen
-        .getByRole('link', { name: /A planning day, events sharing days in rows/ })
-        .getAttribute('href'),
-    ).toBe('/demo/today?moment=plan&week=rows');
+    const section = await demoHome('29 · Today · where signing in lands');
+    const link = within(section).getByRole('link', {
+      name: /A planning day, events sharing days in rows/,
+    });
+    expect(link.getAttribute('href')).toBe('/demo/today?moment=plan&week=rows');
 
-    await today('plan&week=rows');
+    fireEvent.click(link);
+    await screen.findByRole('navigation', { name: 'Soirely' });
 
     const week = screen.getByRole('region', { name: 'This week' });
     const rows = [...week.querySelectorAll('.today-bar-row')].map((row) =>

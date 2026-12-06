@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\AskAgain;
 use App\Enum\GuestInvitationMethod;
 use App\Enum\GuestReply;
 use App\Enum\GuestReplyHow;
@@ -82,6 +83,14 @@ class Guest
 
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: GuestReplyHow::class)]
     private ?GuestReplyHow $replyRecordedHow = null;
+
+    /** Set on the guest's page after Not sure yet (sc-1363); any other reply recorded, or a new link, clears it. */
+    #[ORM\Column(type: Types::STRING, length: 16, nullable: true, enumType: AskAgain::class)]
+    private ?AskAgain $askAgain = null;
+
+    /** The day, in the event's zone, an `On` or `TooLate` ask was for. */
+    #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $askAgainOn = null;
 
     /** A companion's place under their host, from 1; a host's is 0. */
     #[ORM\Column(type: Types::SMALLINT, options: ['default' => 0])]
@@ -304,12 +313,41 @@ class Guest
         $this->replySource = $source;
         $this->replyRecordedBy = $recordedBy;
         $this->replyRecordedHow = $how;
+        $this->forgetAskAgain();
 
         if (!$this->isInvited()) {
             $this->invite(GuestInvitationMethod::Reply, $at, null);
         }
 
         return true;
+    }
+
+    public function getAskAgain(): ?AskAgain
+    {
+        return $this->askAgain;
+    }
+
+    public function getAskAgainOn(): ?DateTimeImmutable
+    {
+        return $this->askAgainOn;
+    }
+
+    /** A day, or null for Don't ask me again; the last save wins. */
+    public function askAgain(?DateTimeImmutable $on): void
+    {
+        $this->askAgain = null === $on ? AskAgain::Never : AskAgain::On;
+        $this->askAgainOn = $on;
+    }
+
+    public function askAgainTooLate(): void
+    {
+        $this->askAgain = AskAgain::TooLate;
+    }
+
+    private function forgetAskAgain(): void
+    {
+        $this->askAgain = null;
+        $this->askAgainOn = null;
     }
 
     public function getRepliesReopenedAt(): ?DateTimeImmutable
@@ -567,6 +605,7 @@ class Guest
         $this->linkToken = $linkToken;
         $this->checkInCode = $checkInCode;
         $this->linkFlagged = false;
+        $this->forgetAskAgain();
     }
 
     public function isLinkFlagged(): bool

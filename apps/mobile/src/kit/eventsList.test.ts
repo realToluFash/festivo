@@ -1,5 +1,5 @@
 import type { ListedEvent } from '@soirely/api-client';
-import { numberFormat } from '@soirely/domain';
+import { numberFormat, placeWords } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
@@ -8,12 +8,18 @@ import {
   dayTiles,
   daysWords,
   listEventOf,
+  rowLine,
   rowTag,
   shownEvent,
   tabsFit,
 } from './eventsList.ts';
 
-const t = ((key: string) => key) as unknown as TFunction;
+const t = ((key: string, o?: Record<string, string>) =>
+  key === 'search.line.venueCity'
+    ? `${o?.venue}, ${o?.city}`
+    : key === 'todayScreen.dayAndPlace'
+      ? `${o?.day} · ${o?.place}`
+      : key) as unknown as TFunction;
 
 const EVENT = {
   id: 'ev-1',
@@ -29,6 +35,36 @@ const EVENT = {
   milestones: [],
 } as unknown as ListedEvent;
 
+describe('placeWords', () => {
+  it('writes the venue, a comma and its city, as Search does', () => {
+    const lineOf = (e: { place: string | null; city: string | null }) =>
+      placeWords(e.place, e.city, (key, values) => t(key, values ?? {}));
+    const of = (name: string | null, city: string | null) =>
+      lineOf(
+        listEventOf({
+          ...EVENT,
+          venue: { name, address: { formatted: 'Calle 1', city } },
+        } as unknown as ListedEvent),
+      );
+
+    expect(of('Finca Pilar', 'Toledo')).toBe('Finca Pilar, Toledo');
+    expect(of('Finca Pilar', null)).toBe('Finca Pilar');
+    expect(of(null, 'Toledo')).toBe('Calle 1');
+    expect(lineOf(listEventOf(EVENT))).toBe('search.line.venueToBeConfirmed');
+  });
+
+  it("is the place in the row's line", () => {
+    const event = listEventOf({
+      ...EVENT,
+      venue: { name: 'Finca Pilar', address: { formatted: 'Calle 1', city: 'Toledo' } },
+    } as unknown as ListedEvent);
+
+    expect(rowLine(shownEvent(event, 'live' as never), new Date('2026-11-01'), 'en', t)).toContain(
+      'Finca Pilar, Toledo',
+    );
+  });
+});
+
 describe('listEventOf', () => {
   it('has no place and no photo until the event has a venue and a cover', () => {
     expect(listEventOf(EVENT)).toMatchObject({ place: null, photo: null });
@@ -40,6 +76,19 @@ describe('listEventOf', () => {
 
     expect(listEventOf(named as unknown as ListedEvent).place).toBe('Finca Pilar');
     expect(listEventOf(unnamed as unknown as ListedEvent).place).toBe('Calle 1');
+  });
+
+  it("pairs the venue's name with its city only when the name is the place", () => {
+    const venue = (name: string | null, city: string | null) =>
+      listEventOf({
+        ...EVENT,
+        venue: { name, address: { formatted: 'Calle 1', city } },
+      } as unknown as ListedEvent).city;
+
+    expect(venue('Finca Pilar', 'Toledo')).toBe('Toledo');
+    expect(venue('Finca Pilar', null)).toBeNull();
+    expect(venue('Finca Pilar', '')).toBeNull();
+    expect(venue(null, 'Toledo')).toBeNull();
   });
 
   it('carries the cover with the event type it is drawn for', () => {
@@ -74,17 +123,20 @@ describe('rowTag', () => {
 });
 
 describe('cardStep', () => {
+  const manages = () => true;
   const NOW = new Date('2026-11-10T12:00:00Z');
   const unread = (phase: Parameters<typeof shownEvent>[1]) =>
     shownEvent({ ...listEventOf(EVENT), milestones: null }, phase);
 
   it('offers no step for a live event whose milestones are still unread, never Duplicate', () => {
-    expect(cardStep(unread('live'), NOW, 'en', t)).toBeNull();
-    expect(cardStep(unread('happening_now'), NOW, 'en', t)).toBeNull();
+    expect(cardStep(unread('live'), NOW, 'en', t, manages)).toBeNull();
+    expect(cardStep(unread('happening_now'), NOW, 'en', t, manages)).toBeNull();
   });
 
   it('offers no step while an event is on with no milestone left, in the room its Duplicate takes', () => {
-    expect(cardStep(shownEvent(listEventOf(EVENT), 'happening_now'), NOW, 'en', t)).toEqual({
+    expect(
+      cardStep(shownEvent(listEventOf(EVENT), 'happening_now'), NOW, 'en', t, manages),
+    ).toEqual({
       kind: 'none',
       keeps: {
         kind: 'button',
@@ -96,7 +148,9 @@ describe('cardStep', () => {
   });
 
   it('offers Duplicate once it is over', () => {
-    expect(cardStep(shownEvent(listEventOf(EVENT), 'finished'), NOW, 'en', t)).toMatchObject({
+    expect(
+      cardStep(shownEvent(listEventOf(EVENT), 'finished'), NOW, 'en', t, manages),
+    ).toMatchObject({
       kind: 'button',
       line: 'timeline.finished',
       action: 'duplicate',
@@ -125,20 +179,63 @@ describe('cardStep', () => {
         'live',
       );
 
-    expect(cardStep(nextUpAt('2028-04-29T17:00:00+02:00'), NOW, 'en-GB', withDate)).toMatchObject({
+    expect(
+      cardStep(nextUpAt('2028-04-29T17:00:00+02:00'), NOW, 'en-GB', withDate, manages),
+    ).toMatchObject({
       kind: 'next',
       when: 'Sat, 29 Apr 2028, 17:00',
     });
-    expect(cardStep(nextUpAt('2026-11-13T17:00:00+01:00'), NOW, 'en-GB', withDate)).toMatchObject({
+    expect(
+      cardStep(nextUpAt('2026-11-13T17:00:00+01:00'), NOW, 'en-GB', withDate, manages),
+    ).toMatchObject({
       kind: 'next',
       when: 'Fri 13 Nov, 17:00',
     });
   });
 
   it('does not wait on milestones where the phase alone decides the step', () => {
-    expect(cardStep(unread('draft'), NOW, 'en', t)).toMatchObject({ action: 'makeLive' });
-    expect(cardStep(unread('paused'), NOW, 'en', t)).toMatchObject({ action: 'resume' });
-    expect(cardStep(unread('finished'), NOW, 'en', t)).toMatchObject({ action: 'duplicate' });
+    expect(cardStep(unread('draft'), NOW, 'en', t, manages)).toMatchObject({ action: 'makeLive' });
+    expect(cardStep(unread('paused'), NOW, 'en', t, manages)).toMatchObject({ action: 'resume' });
+    expect(cardStep(unread('finished'), NOW, 'en', t, manages)).toMatchObject({
+      action: 'duplicate',
+    });
+  });
+
+  describe('sc-111057: by who can take the step', () => {
+    const passed = shownEvent(
+      { ...listEventOf({ ...EVENT, status: 'draft', endsAt: '2026-11-01T23:00:00+01:00' }) },
+      'draft',
+    );
+    const reads = () => false;
+
+    it('tells a manager of a Draft whose end has passed to change its dates, and tells a reader who can', () => {
+      expect(cardStep(passed, NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextChangeDates',
+        action: 'changeDates',
+      });
+      expect(cardStep(passed, NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventLive.endPassedReader',
+        action: 'changeDates',
+      });
+    });
+
+    it('tells a manager of a Paused event to resume it, and a reader that it waits to be resumed', () => {
+      expect(cardStep(unread('paused'), NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextResume',
+      });
+      expect(cardStep(unread('paused'), NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventsScreen.nextResumeReader',
+      });
+    });
+
+    it('says the same to both while the Draft can still go live', () => {
+      expect(cardStep(unread('draft'), NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventsScreen.nextMakeLive',
+      });
+      expect(cardStep(unread('draft'), NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextMakeLive',
+      });
+    });
   });
 });
 

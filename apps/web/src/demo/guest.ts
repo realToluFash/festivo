@@ -153,9 +153,9 @@ export interface Reach {
 /** What a press on Your messages sends: the lead button's Email off, Undo's Email on, or one switch. */
 export type Press = 'stop' | 'undo' | Channel;
 
-/** sc-3969's page as an email's link or the guest's page opens it; `lead` is the button or the words in its place. */
+/** sc-3969's page as an email's link, a text's stop link (sc-3946) or the guest's page opens it; `lead` is the button or the words in its place. */
 export interface Yours {
-  from: 'email' | 'page';
+  from: 'email' | 'text' | 'page';
   opening: 'loading' | 'open' | 'broken';
   emailAddress: boolean;
   lead: 'button' | 'stopped' | 'undone' | null;
@@ -172,7 +172,7 @@ export type View =
   | { kind: 'check'; busy: boolean; failed: boolean; refused: boolean; from: StepFrom }
   | { kind: 'kitchen'; busy?: boolean }
   | { kind: 'recorded'; same: boolean; downAs?: true }
-  | { kind: 'link'; picked: Answer; busy: boolean }
+  | { kind: 'link'; picked: Answer; busy: boolean; failed?: true }
   | { kind: 'changing'; busy: Answer | null }
   | { kind: 'closed' }
   | { kind: 'withYou'; from: StepFrom }
@@ -360,6 +360,14 @@ function yourMessages(yours: Partial<Yours>, rest: Partial<Visit> = {}): Partial
 const EMAIL_LINK: Partial<Yours> = { from: 'email', lead: 'button' };
 const STOPPED: Partial<Yours> = { from: 'email', lead: 'stopped' };
 const EMAIL_OFF: Partial<Visit> = { reach: { email: false, sms: true, saved: null } };
+const TEXT_LINK: Partial<Yours> = { from: 'text', lead: 'button' };
+const TEXTS_STOPPED: Partial<Yours> = { from: 'text', lead: 'stopped' };
+const TEXTS_OFF: Partial<Visit> = { reach: { email: true, sms: false, saved: null } };
+
+/** The channel a link's lead button stops: the email's own, or texts from a text's stop link. */
+export function linkChannel(yours: Pick<Yours, 'from'>): 'email' | 'sms' {
+  return yours.from === 'text' ? 'sms' : 'email';
+}
 
 function check(extra: Partial<Extract<View, { kind: 'check' }>> = {}): View {
   return { kind: 'check', busy: false, failed: false, refused: false, from: 'answer', ...extra };
@@ -760,6 +768,34 @@ const STATES = {
     name: 'Your messages: this link does not work',
     starts: yourMessages({ from: 'email', opening: 'broken' }),
   },
+  messagesFromText: {
+    name: 'Your messages from a text’s stop link, before the tap',
+    starts: yourMessages(TEXT_LINK),
+  },
+  messagesTextStopFailed: {
+    name: 'Your messages from a text: a save that failed, the button',
+    starts: yourMessages({ ...TEXT_LINK, failed: 'stop' }, { want: 'stop' }),
+  },
+  messagesTextsStopped: {
+    name: 'Your messages from a text: texts turned off',
+    starts: yourMessages(TEXTS_STOPPED, { ...TEXTS_OFF, want: 'yoursLead' }),
+  },
+  messagesTextsUndone: {
+    name: 'Your messages from a text: Undo done',
+    starts: yourMessages({ from: 'text', lead: 'undone' }, { want: 'yoursLead' }),
+  },
+  messagesTextsAlreadyOff: {
+    name: 'Your messages from a text’s stop link, already off',
+    starts: yourMessages({ from: 'text' }, TEXTS_OFF),
+  },
+  messagesTextLinkBroken: {
+    name: 'Your messages from a text: this link does not work',
+    starts: yourMessages({ from: 'text', opening: 'broken' }),
+  },
+  messagesTextsNoMobile: {
+    name: 'Your messages from a text: no mobile number on record any more',
+    starts: yourMessages({ from: 'text' }, { mobile: false }),
+  },
 } satisfies Record<string, { name: string; starts: Partial<Visit> }>;
 
 export type GuestStateName = keyof typeof STATES;
@@ -936,6 +972,20 @@ export const GUEST_PAGES: readonly { name: string; states: readonly DemoLink[] }
         'messagesEmailOff',
         'messagesLoading',
         'messagesLinkBroken',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Your messages, from a text’s stop link (sc-3946, ux’s proposal)',
+    states: (
+      [
+        'messagesFromText',
+        'messagesTextStopFailed',
+        'messagesTextsStopped',
+        'messagesTextsUndone',
+        'messagesTextsAlreadyOff',
+        'messagesTextLinkBroken',
+        'messagesTextsNoMobile',
       ] as const
     ).map(link),
   },
@@ -1210,12 +1260,16 @@ const BOARD_ENGLISH = {
   noEmail: '{{organisation}} has no email address for you.',
   stopEmails: 'Stop emails from {{organisation}}',
   stopped: 'You won’t get emails from {{organisation}} any more.',
+  stopTexts: 'Stop texts from {{organisation}}',
+  stoppedTexts: 'You won’t get texts from {{organisation}} any more.',
   undo: 'Undo',
   saving: U.saving,
   saveFailed: U.failed,
   linkBroken: U.unknownTitle,
   linkBrokenBody:
     'Nothing has changed. Open the link again from the most recent email you were sent.',
+  linkBrokenTextBody:
+    'Nothing has changed. Open the link again from the most recent text you were sent.',
   wayIn: 'Choose how {{organisation}} can reach you',
   switched: 'This page is now in English.',
   notSaved:
@@ -1426,15 +1480,19 @@ export function wordsFor(lang: Lang) {
     yourMessagesFoot: board('yourMessagesFoot', { organisation: ORGANISATION }),
     noEmail: board('noEmail', { organisation: ORGANISATION }),
     stopEmails: board('stopEmails', { organisation: ORGANISATION }),
-    lead: (lead: 'stopped' | 'undone'): string =>
-      lead === 'stopped'
-        ? board('stopped', { organisation: ORGANISATION })
-        : board('emailOn', { organisation: ORGANISATION }),
+    stopLink: (channel: 'email' | 'sms'): string =>
+      board(channel === 'sms' ? 'stopTexts' : 'stopEmails', { organisation: ORGANISATION }),
+    lead: (lead: 'stopped' | 'undone', channel: 'email' | 'sms' = 'email'): string =>
+      board(
+        lead === 'stopped' ? (channel === 'sms' ? 'stoppedTexts' : 'stopped') : `${channel}On`,
+        { organisation: ORGANISATION },
+      ),
     undo: board('undo'),
     saving: board('saving'),
     saveFailed: board('saveFailed'),
     linkBroken: board('linkBroken'),
     linkBrokenBody: board('linkBrokenBody'),
+    linkBrokenTextBody: board('linkBrokenTextBody'),
     wayIn: board('wayIn', { organisation: ORGANISATION }),
     switched: board('switched'),
     notSaved: board('notSaved'),

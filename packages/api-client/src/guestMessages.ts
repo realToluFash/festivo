@@ -1,3 +1,5 @@
+import type { GuestInvitationMethod } from './guests.ts';
+
 /** A host's messages to an event's guests (sc-3942), as the API answers them. */
 export type GuestMessageAudience = 'all' | 'chosen' | 'conditions';
 
@@ -43,10 +45,27 @@ export interface AudienceBook {
 
 /** Why email can't tell a guest; `provider_blocked` and `failed` only ever end a delivery, never flag a guest. */
 export type NotSentReason =
-  'no_address' | 'bouncing' | 'complained' | 'provider_blocked' | 'failed';
+  | 'no_address'
+  | 'bouncing'
+  | 'complained'
+  | 'unsubscribed'
+  | 'opted_out'
+  | 'no_whatsapp_consent'
+  | 'provider_blocked'
+  | 'failed'
+  | 'too_late'
+  | SmsFailureReason;
+
+/** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
+export type SmsFailureReason =
+  | 'number_not_in_use'
+  | 'number_cannot_receive_texts'
+  | 'phone_off'
+  | 'blocked_by_network'
+  | 'no_reason_given';
 
 export type DeliveryState =
-  'queued' | 'sent' | 'delivered' | 'reported_as_spam' | 'bounced' | 'not_sent';
+  'queued' | 'sent' | 'delivered' | 'read' | 'reported_as_spam' | 'bounced' | 'not_sent';
 
 export interface GuestMessageSummary {
   id: string;
@@ -55,25 +74,51 @@ export interface GuestMessageSummary {
   audience: GuestMessageAudience;
   /** The message's own copy of its conditions, when `audience` is `conditions`. */
   conditions: ShownCondition[] | null;
-  channels: string[];
+  /** The ways it went, email first; empty when nothing was ticked. */
+  channels: GuestMessageChannel[];
   sentBy: string;
   sentAt: string;
   reached: number;
   sending: boolean;
   /** The conversation's first message, on a follow-up; null on the first itself. */
   follows: string | null;
+  /** Where it stands (sc-3963): in its ten seconds, Scheduled for Later, or ended without going. */
+  state: GuestMessageState;
+  goes: 'now' | 'countdown' | 'later';
+  goesAt: string | null;
+  sendsAt: string | null;
+  wentAt: string | null;
+  /** How many guests it is on the page of: its check's count in its ten seconds, who matches now while Scheduled, the guests it went to once it has gone, null when it never went; null on a list's row, where nothing shows it (sc-117928, sc-3963). */
+  people: number | null;
+  paused: boolean;
+  /** How long after its time a Later message waits for its event before it is Not sent: too late. */
+  tooLateAfterHours: number;
+  cancelledBy: string | null;
+  reason: 'event_finished' | null;
+  endedAt: string | null;
+  version: number;
+  /** Soirely's invitation, whose conversation is named Invitation (sc-3971), or the hosts' own message. */
+  kind: GuestMessageKind;
 }
 
+export type GuestMessageState =
+  'sent' | 'countdown' | 'scheduled' | 'cancelled' | 'too_late' | 'nobody_matched';
+
 export interface GuestMessageRow extends GuestMessageSummary {
+  /** The guests it went to, each once however many ways. */
   deliveries: number;
 }
 
 export interface GuestMessageDelivery {
   guestId: string;
   name: string | null;
-  channel: 'email';
+  channel: 'email' | 'sms' | 'whatsapp';
   state: DeliveryState;
   reason: NotSentReason | null;
+  /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). */
+  held?: 'credits' | null;
+  /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */
+  waitsForMorning?: boolean;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
   at: string | null;
@@ -83,20 +128,88 @@ export interface GuestMessageDelivery {
 
 export interface GuestMessageDetails extends GuestMessageSummary {
   message: string;
+  /** The guests it was written to, when `audience` is `chosen`; kept from the moment it was written, so a Scheduled message has them before it goes. */
+  guestIds: string[];
   deliveries: GuestMessageDelivery[];
+}
+
+/** What a host ticks under Let them know by (sc-3946, WhatsApp sc-110578). */
+export type GuestMessageChannel = 'email' | 'sms' | 'whatsapp';
+
+/** A day's automatic send in Messages (sc-3974): a sent record, not a conversation; `id` is its day in the event's time zone. */
+export interface AutomaticSendRow {
+  id: string;
+  name: 'reminders';
+  /** The channels it went by, email first (sc-112821). */
+  channels: GuestMessageChannel[];
+  sentAt: string;
+  reached: number;
+  /** Everyone in its audience, the guests it could not reach included. */
+  deliveries: number;
+  sending: boolean;
+}
+
+export interface AutomaticSendDetails extends Omit<AutomaticSendRow, 'deliveries'> {
+  deliveries: GuestMessageDelivery[];
+}
+
+/** All messages: the host's own, and each day's automatic send beside them. */
+export interface GuestMessageList {
+  messages: GuestMessageRow[];
+  automatic: AutomaticSendRow[];
 }
 
 export interface GuestMessageCheck {
   people: number;
   toldByEmail: number;
-  cantBeTold: { guestId: string; name: string; reason: NotSentReason }[];
+  /** Guests no ticked channel reaches, each with why per ticked channel; `reason` is the first of them. */
+  cantBeTold: {
+    guestId: string;
+    name: string;
+    reason: NotSentReason;
+    reasons: { channel: GuestMessageChannel; reason: NotSentReason }[];
+    /** SMS is not ticked and a text would have reached them (sc-3954). */
+    smsOff: boolean;
+  }[];
+  /** Texts Soirely can send, and the guests it can't text with why; 0 and none when SMS is not ticked. */
+  toldByTexts: number;
+  cantBeToldByTexts: { guestId: string; name: string; reason: NotSentReason }[];
+  /** How many of the texts wait for 09:00 their time. */
+  textsWaiting: number;
+  textsHeld: number;
+  /** As the texts' figures, for WhatsApp: 0 and none when it is not ticked. */
+  toldByWhatsApp: number;
+  /** With SMS and WhatsApp both ticked, the people WhatsApp tells whom a text would have told too: left out of `toldByTexts` and the credits. */
+  insteadOfTexts: number;
+  cantBeToldByWhatsApp: { guestId: string; name: string; reason: NotSentReason }[];
+  whatsAppWaiting: number;
+  whatsAppHeld: number;
+  /** The people a text or a WhatsApp message waits for at 09:00, each counted once. */
+  peopleWaiting: number;
+  credits: { used: number; after: number } | null;
+  /** An invitation's guests already invited, A to Z, each with how and when (sc-3971). */
+  alreadyInvited?: AlreadyInvited[];
+  /** Whether the check offers Leave them out and Send again: only when leaving them out still leaves somebody. */
+  alreadyInvitedChoice?: boolean;
 }
+
+/** One guest of an invitation's audience who already has theirs: `how` is how they were marked invited, or `reply` when they answered first; `at` in the event's time zone. */
+export interface AlreadyInvited {
+  guestId: string;
+  name: string;
+  how: GuestInvitationMethod | null;
+  by: string | null;
+  at: string | null;
+}
+
+/** What a guest message is: the hosts' own words, or Soirely's invitation with the hosts' optional note (sc-3971). */
+export type GuestMessageKind = 'message' | 'invitation';
 
 /** One guest in Choose guests: `email` only for a member with guests.manage. */
 export interface PickableGuest {
   id: string;
   name: string;
-  flag: 'no_address' | 'bouncing' | 'complained' | null;
+  flag: 'no_address' | 'bouncing' | 'complained' | 'unsubscribed' | null;
   email?: string | null;
   /** The language Soirely's words reach them in (sc-3790). */
   language: string;
@@ -114,7 +227,19 @@ export interface GuestMessagePreview {
     language: string;
     languageFrom: LanguageFrom;
   };
-  notices: { channel: 'email'; subject: string; text: string }[];
+  notices: (
+    | { channel: 'email'; subject: string; text: string; from?: string }
+    | {
+        channel: 'sms';
+        subject: null;
+        text: string;
+        parts: number;
+        unicode: boolean;
+        characters: number;
+        firstText: boolean;
+      }
+    | { channel: 'whatsapp'; subject: null; text: string; button: string }
+  )[];
 }
 
 export interface GuestMessageInput {
@@ -124,12 +249,32 @@ export interface GuestMessageInput {
   subject?: string | null;
   message: string;
   follows?: string | null;
+  /** Left out, it goes at once; `countdown` waits ten seconds, `later` until `at` (sc-3963). */
+  goes?: 'now' | 'countdown' | 'later';
+  at?: string | null;
+  /** What is ticked under Let them know by; none is allowed and tells nobody. Left out, it is email. */
+  channels?: GuestMessageChannel[];
+  /** Send without (sc-114844): ticked paid channels left out, whose people are told on no other instead. */
+  without?: GuestMessageChannel[];
+  /** An invitation goes by email and SMS only, never later, with `note` in place of `message` (sc-3971). */
+  kind?: GuestMessageKind;
+  /** An invitation that goes to the guests already invited too: Send again, not Leave them out. */
+  again?: boolean;
+  note?: string | null;
 }
 
 export interface GuestMessageSent {
   id: string;
-  queued: { email: number };
-  notSent: { email: number };
+  goesAt: string | null;
+  queued: { email?: number; sms?: number; whatsapp?: number };
+  notSent: { email?: number; sms?: number; whatsapp?: number };
+}
+
+/** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */
+export interface GuestMessageEdit {
+  subject: string | null;
+  message: string;
+  at?: string | null;
 }
 
 /** What a message is called where it has no Subject: its first line. */
@@ -139,4 +284,26 @@ export function guestMessageTitle(
   const subject = message.subject?.trim() ?? '';
 
   return subject === '' ? message.firstLine : subject;
+}
+
+/** One row of the Automatic messages card (sc-3974); `next` and `waiting` only while it is on. */
+export interface AutomaticMessageRow {
+  key: 'reminders';
+  on: boolean;
+  /** Published and not unavailable: the switch can be pressed by someone with messages.manage. */
+  available: boolean;
+  /** No reply-by date, no picks close, and the 14-days ask already passed. */
+  unavailable: boolean;
+  noReplyBy: boolean;
+  /** The send time, "10:00", in the event's time zone. */
+  time: string;
+  /** The first day still ahead, Y-m-d in the event's time zone, with how many it would go to as things stand. */
+  next: { date: string; count: number } | null;
+  /** Every send waiting, which the off confirm counts. */
+  waiting: number;
+}
+
+export interface AutomaticMessages {
+  published: boolean;
+  rows: AutomaticMessageRow[];
 }

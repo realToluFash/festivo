@@ -115,6 +115,10 @@ class NotificationDelivery
     #[ORM\Column(type: Types::STRING, length: 16, nullable: true)]
     private ?string $providerCode = null;
 
+    /** A WhatsApp message's credits, held from its send until Meta's status says what it billed (sc-110578). */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $usageReservationId = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $createdAt;
 
@@ -260,5 +264,10 @@ class NotificationDelivery
     public function getClaimedUntil(): ?DateTimeImmutable
     {
         return $this->claimedUntil;
+    }
+
+    public function getUsageReservationId(): ?Uuid
+    {
+        return $this->usageReservationId;
     }
 }

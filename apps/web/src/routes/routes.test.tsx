@@ -13,6 +13,7 @@ import { routes } from './index.tsx';
 import { membership } from '../test-memberships.ts';
 import { STYLES, cssRule, stylesheet } from '../test-styles.ts';
 import { atPhoneWidth } from '../test-widths.ts';
+import { __forgetZoneCities } from '../zoneCities.ts';
 
 const MEMBERSHIP = membership({ id: 'org_1', name: 'Okonkwo Events' });
 
@@ -929,6 +930,9 @@ describe('the application tree', () => {
 });
 
 describe('the guest tree', () => {
+  // A desk page above may leave its zone names asked for and unanswered; the guest's language change would wait on them.
+  beforeEach(() => __forgetZoneCities());
+
   it('serves an invitation with no account and no application navigation', async () => {
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(
       new Response(

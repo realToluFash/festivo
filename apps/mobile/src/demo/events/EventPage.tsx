@@ -54,6 +54,7 @@ import {
 } from './EventLifecycle.tsx';
 import { invitedOf, refusalOf, refusedStartOf, usableManage } from './DeleteRefusal.ts';
 import { duplicateStateOf } from './Duplicate.ts';
+import { guestsOn } from './DuplicateGuests.ts';
 import {
   type CardStep,
   type EditPart,
@@ -118,6 +119,7 @@ import {
   sheetOf,
 } from '../messages/TellKinds.ts';
 import { MessagesScreen, badgeFor } from '../messages/MessagesScreen.tsx';
+import type { AutoStateName } from '../messages/AutomaticModel.ts';
 import { W as MW } from '../messages/MessagesWords.ts';
 import type { SeatingState } from '../seating/SeatingModel.ts';
 import { SeatingScreen } from '../seating/SeatingScreen.tsx';
@@ -146,9 +148,9 @@ import { Choices } from '../focusedHeader/FocusedHeaderScreen.tsx';
 import { RefreshingWords } from '../guests/RefreshingWords.tsx';
 import {
   BACK_HREF,
-  BACK_KEY,
   type Opened,
   type Opener,
+  backName,
   backScreenOf,
   bellOpens,
   openersFor,
@@ -168,6 +170,8 @@ import { EventsFailed } from '../../components/Events.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { type TonightRow, TonightRows } from '../station/TonightRows.tsx';
 import { isBellState } from '../messages/BellStates.ts';
+import { editsIn, readsOnly } from './Reader.ts';
+import { ReaderWords } from './ReaderWords.tsx';
 
 type Mute = 'ok' | 'notLoaded' | 'notSaved';
 
@@ -181,7 +185,7 @@ const ASKS: Partial<Record<EventDemoState, LifeAsk>> = {
   deleteDraft: 'deleteDraft',
 };
 
-const HOST = ['events.read', 'events.create', 'events.manage'];
+const HOST = ['events.read', 'events.create', 'events.manage', 'guests.manage'];
 const VIEWER = ['events.read'];
 
 /** Where sc-4330's states open: Messages for its list and rows, Overview under every sheet and its banner. */
@@ -239,6 +243,7 @@ export function EventScreen({
   state,
   area,
   messages = null,
+  auto = null,
   seating = null,
   guests = null,
   budget = null,
@@ -256,11 +261,15 @@ export function EventScreen({
   clock,
   night,
   station,
+  floor,
+  went,
 }: {
   id: string | undefined;
   state: EventDemoState | null;
   area: AreaKey | null;
   messages?: MessagesState | null;
+  /** Messages opens with Automatic messages at this state (sc-3974, #107681). */
+  auto?: AutoStateName | null;
   seating?: SeatingState | null;
   /** With Guests' own states, Guests opens on one, or Overview on its counts. */
   guests?: GuestsState | null;
@@ -291,6 +300,9 @@ export function EventScreen({
   night?: TonightRow | undefined;
   /** Kitchen station, under Your night or in its place, on the event's day (sc-95382). */
   station?: TonightRow | undefined;
+  /** Floor, under Kitchen station, else Your night, else in its place, on the event's day (sc-98893). */
+  floor?: TonightRow | undefined;
+  went?: TonightRow | undefined;
 }) {
   const shell = useShell();
   const top = useBehind(openedOver);
@@ -529,7 +541,8 @@ export function EventScreen({
     setMuted(!muted);
   };
 
-  const member = { permissions: thanks.canEnd ? HOST : VIEWER };
+  const reads = readsOnly(state);
+  const member = { permissions: thanks.canEnd && !reads ? HOST : VIEWER };
   const creates = takesCardStep(member, 'duplicate');
   const manages = takesCardStep(member, 'resume');
   const ended = shown.status === 'ended';
@@ -546,13 +559,14 @@ export function EventScreen({
       testID={unseen ? 'event.card.unseen' : 'event.card'}
     />
   );
-  const card = stepless(shown.phase, shown.milestones ?? [], now, ended) ? (
+  const steps = stepless(shown.phase, shown.milestones ?? [], now, ended) ? (
     <KeepsHeight footed={drawCard({ ...shown, phase: 'finished' }, undefined, true)}>
       {(height) => drawCard({ ...shown, milestones: null }, height)}
     </KeepsHeight>
   ) : (
     drawCard(shown)
   );
+  const card = <ReaderWords reads={reads}>{steps}</ReaderWords>;
   const details = (
     <Details
       shown={shown}
@@ -561,6 +575,7 @@ export function EventScreen({
       locale={locale}
       refFor={refFor}
       onEdit={openEdit}
+      edits={editsIn(state)}
       onMaps={() => shell.tell(W.mapsHandOff)}
       last={origin === 'from-enquiry' ? <FromEnquiryLine /> : null}
     />
@@ -570,7 +585,9 @@ export function EventScreen({
       shows={comingUpShows(event, shown.phase, shown.milestones ?? [], now, ended, locale)}
       timeZone={event.timeZone}
       now={now}
-      onAllDates={() => shell.tell(say.ownDesign(W.allDates))}
+      onAllDates={() =>
+        router.push((state == null ? '/demo/all-dates' : `/demo/all-dates?state=${state}`) as Href)
+      }
     />
   );
   const needsYou = (
@@ -595,7 +612,9 @@ export function EventScreen({
       }}
     />
   );
-  const nameCover = <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} />;
+  const nameCover = (
+    <NameAndCover shown={shown} refFor={refFor} onEdit={openEdit} edits={editsIn(state)} />
+  );
   const openGuests = (filter: FilterKey) => {
     setGuestsFrom(filter);
     setAt('guests');
@@ -614,7 +633,7 @@ export function EventScreen({
       else setAt('overview');
     },
   });
-  const tonight = <TonightRows night={night} station={station} />;
+  const tonight = <TonightRows night={night} station={station} floor={floor} went={went} />;
   const numbers = (
     <GuestNumbers
       state={guests != null && isIn(OVERVIEW_STATES, guests) ? guests : 'overview'}
@@ -877,6 +896,7 @@ export function EventScreen({
         onMore={setMore}
         onArea={setAt}
         onChanged={openChanged}
+        auto={auto}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
@@ -1051,6 +1071,9 @@ export function EventScreen({
             event={event}
             locale={locale}
             start={copies === 0 ? duplicateStateOf(state) : null}
+            guests={guestsOn(event.id, peopleOn(event.id))}
+            people={peopleOn(event.id)}
+            permissions={member.permissions}
             opener={opener}
             onClose={() => setDuplicating(false)}
             onCreated={(copy) => {
@@ -1088,11 +1111,13 @@ function useBehind(opened: Opened | undefined) {
   ) : null;
 
   return {
-    behind: upright ? { label: words(BACK_KEY[screen]), onPress: leave } : undefined,
+    behind: upright
+      ? { name: backName(screen, words), short: words('frame.back'), onPress: leave }
+      : undefined,
     besideBack: upright && node != null ? { node, onPlaced: setBeside } : undefined,
     ownLine: upright && node != null && !beside ? <View style={styles.ownLine}>{node}</View> : null,
     picker: upright ? (
-      <DemoOnly title="Demo only: what the event was opened over. ‹ reads that screen's name and goes back to it; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
+      <DemoOnly title="Demo only: what the event was opened over. ‹ reads that screen's name and goes back to it, whichever screen it is (Who's here, Settings); a screen with no title, or a name that will not sit whole on ‹'s row, reads Back and goes back to it the same way; a link from outside, a notification that started the app and the event after signing in have nothing behind them and read Events. Refreshing… sits beside ‹ while ‹ stays whole with it, else on its own line above the event's card. Spanish draws the top row in Spanish. On an iPad, another event's page from the bell reads Event and goes back to that event at its Guests, filtered to Coming; deleted meanwhile, that page reads This event is not available. The bell on this page opens over it: a notification for another event opens that event over this page (its Guest replies at Guests, Changed since you looked, where ‹ also reads Event and goes back to this page), one for this event opens here. Nothing is sent.">
         <Choices
           heading="Opened over"
           options={openersFor(shell.layout).map((key) => ({
@@ -1142,6 +1167,7 @@ function Details({
   locale,
   refFor,
   onEdit,
+  edits,
   onMaps,
   last,
 }: {
@@ -1151,6 +1177,7 @@ function Details({
   locale: string;
   refFor: RefFor;
   onEdit: (part: EditPart) => void;
+  edits: boolean;
   onMaps: () => void;
   last?: ReactNode;
 }) {
@@ -1166,23 +1193,25 @@ function Details({
       refFor={refFor}
       onEdit={onEdit}
       rows={[
-        { part: 'dates', ...dates, opens: !locked },
-        { part: 'replyBy', ...reply, opens: !locked },
+        { part: 'dates', ...dates, opens: edits && !locked },
+        { part: 'replyBy', ...reply, opens: edits && !locked },
         {
           part: 'venue',
           title: shown.venue?.name ?? W.venueToBeConfirmed,
           line: shown.venue?.address ? `${W.venue} · ${shown.venue.address}` : W.venue,
-          opens: shown.venue != null || shown.arrivalNote == null,
+          opens: edits && (shown.venue != null || shown.arrivalNote == null),
           after:
             shown.arrivalNote == null && !shown.venue?.address ? undefined : (
               <>
                 {shown.arrivalNote != null && <NoteInset note={shown.arrivalNote} />}
                 {shown.venue == null ? (
-                  <TextAction
-                    label={NOTE_WORDS.addVenue}
-                    onPress={() => onEdit('venue')}
-                    testID="event.addVenue"
-                  />
+                  edits && (
+                    <TextAction
+                      label={NOTE_WORDS.addVenue}
+                      onPress={() => onEdit('venue')}
+                      testID="event.addVenue"
+                    />
+                  )
                 ) : shown.venue.address ? (
                   <TextAction
                     label={W.openInMaps}
@@ -1194,13 +1223,13 @@ function Details({
               </>
             ),
         },
-        { part: 'hosts', ...hosts, opens: true },
-        { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: true },
+        { part: 'hosts', ...hosts, opens: edits },
+        { part: 'type', title: TYPE_WORDS[shown.type], line: W.type, opens: edits },
         {
           part: 'currency',
           title: currencyWords(shown.currency),
           line: W.currency,
-          opens: true,
+          opens: edits,
           after: last,
         },
       ]}
@@ -1212,10 +1241,12 @@ function NameAndCover({
   shown,
   refFor,
   onEdit,
+  edits,
 }: {
   shown: Shown;
   refFor: RefFor;
   onEdit: (part: EditPart) => void;
+  edits: boolean;
 }) {
   return (
     <PartsSection
@@ -1224,13 +1255,13 @@ function NameAndCover({
       refFor={refFor}
       onEdit={onEdit}
       rows={[
-        { part: 'name', title: shown.name, line: W.eventName, opens: true },
+        { part: 'name', title: shown.name, line: W.eventName, opens: edits },
         {
           part: 'cover',
           title: shown.photo ? W.yourPhoto : W.defaultCover,
           line: shown.photo ? `${W.cover} · ${W.showingMiddle}` : W.cover,
           lead: <EventThumb event={shown} side={28} radius={8} />,
-          opens: true,
+          opens: edits,
         },
       ]}
     />

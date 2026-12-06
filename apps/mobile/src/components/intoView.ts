@@ -4,9 +4,11 @@ import {
   type InContent,
   type IntoView,
   offsetShowingFoot,
+  offsetShowingList,
   settledAnswer,
   settledOffsetKeeping,
   shownAboveKeys,
+  SETTLED_MS,
 } from '../kit/keyboard.ts';
 import { scrollAsked } from '../kit/focusBack.ts';
 import { type ToastRest, restAboveToast } from '../kit/toastRest.ts';
@@ -15,8 +17,7 @@ import { keyboardTopNow } from './keyboardWatch.ts';
 import type { ScreenScrollView } from './Screen.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
 
-// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
-export const SETTLED_MS = 500;
+export { SETTLED_MS };
 
 export interface Sight {
   when?: IntoView;
@@ -79,6 +80,55 @@ export function bringIntoView(
       );
     },
     () => measured(null),
+  );
+}
+
+/** Rests `field` at the top of the sight above the keys with the suggestions arrived under it in view down to its foot, `box` its box and `first` the first suggestion, as offsetShowingList has it (sc-123666). */
+export function bringListIntoView(
+  scroll: SightScroll,
+  field: ScreenReaderTarget,
+  box: ScreenReaderTarget,
+  first: ScreenReaderTarget,
+  fresh: boolean,
+): void {
+  const view = scroll.ref.current;
+  const content = view?.getInnerViewRef();
+  const scrollHost = view?.getNativeScrollRef();
+  if (view == null || content == null || scrollHost == null) return;
+
+  field.measureLayout(
+    content,
+    (_fx, fieldY) =>
+      box.measureLayout(
+        content,
+        (_bx, boxY) =>
+          first.measureLayout(
+            content,
+            (_x, firstY, _w, height) =>
+              scrollHost.measureInWindow((_sx, y, _sw, scrollHeight) => {
+                const shown = shownAboveKeys(keyboardTopNow(scroll.origin.current), {
+                  y,
+                  height: scrollHeight,
+                });
+                const to = offsetShowingList(
+                  {
+                    fieldY,
+                    boxY,
+                    firstY,
+                    firstFoot: firstY + height,
+                    offset: scroll.offset.current,
+                    shown,
+                    margin: tokens.spaceLg,
+                  },
+                  fresh,
+                );
+                if (to != null) view.scrollTo({ y: to, animated: true });
+              }),
+            () => {},
+          ),
+        () => {},
+      ),
+    () => {},
   );
 }
 
@@ -203,5 +253,24 @@ export function followIntoView(
     if (on) return;
     unwatch();
     stopLanding();
+  });
+}
+
+/** Brings the Field a client check focused into view (sc-20721). With the keys up, a lift group's rule keeps it instead, as it may keep less than the whole box and a scroll to the box would undo it (sc-97734); with no on-screen keys a group moves nothing, so the box comes wholly into view as on any step until keys arrive (pm, 2 Dec 2026). */
+export function checkedIntoView(
+  scroll: ScreenScrollView,
+  field: ScreenReaderTarget,
+  inView?: () => void,
+  jump?: boolean,
+): () => void {
+  const lifted = inView == null && scroll.checkedLifts.size > 0;
+  if (lifted && Keyboard.isVisible()) {
+    scroll.checkedLifts.forEach((lift) => lift());
+    return () => {};
+  }
+
+  return followIntoView(scroll, () => (lifted && Keyboard.isVisible() ? null : field), {
+    inView,
+    jump,
   });
 }

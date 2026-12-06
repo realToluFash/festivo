@@ -87,7 +87,7 @@ export function asCostBasis(value: unknown): CostBasis | null {
   return COST_BASES.find((one) => one === value) ?? null;
 }
 
-function asLine(value: unknown): BudgetLine | null {
+export function asBudgetLine(value: unknown): BudgetLine | null {
   const one = record(value);
   const category = VENDOR_CATEGORIES.find((each) => each === one.category);
   const basis = asCostBasis(one.basis);
@@ -130,7 +130,7 @@ export function asEventBudget(value: unknown): EventBudget {
       COST_BASES.map((basis) => [basis, asQuantity(quantities[basis])]),
     ) as Record<CostBasis, BudgetQuantity>,
     lines: (Array.isArray(body.lines) ? body.lines : [])
-      .map(asLine)
+      .map(asBudgetLine)
       .filter((line): line is BudgetLine => line != null),
     staff: asStaffHeadline(body.staff),
   };

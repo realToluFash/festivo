@@ -1,3 +1,4 @@
+import { openFloorButton } from '../floor/floorWayIn.ts';
 import { type Card, cardOf } from '../shiftClock/shiftClockModel.ts';
 import { EVENT as STATION_EVENT } from '../station/stationModel.ts';
 import { type Access, type ShiftStation, openButton } from '../station/wayIn.ts';
@@ -22,6 +23,17 @@ export const MY_NIGHT_STATES = [
   'kitchen_floor',
   'kitchen_dishes_none',
   'kitchen_browser',
+  'floor_lead',
+  'station_lead',
+  'station_lead_pass',
+  'lead_moved',
+  'lead_ended',
+  'floor_lead_browser',
+  'section_app',
+  'section_checkin',
+  'section_door',
+  'section_pass',
+  'section_view',
 ] as const;
 
 export type MyNightState = (typeof MY_NIGHT_STATES)[number];
@@ -61,6 +73,8 @@ export type Night = {
   opens: string | null;
   /** The job's level opens check-in at the door (sc-28230). */
   checksIn: boolean;
+  /** Who's here (sc-3918) reads for this person: the floor lead, a station's lead, or staff.read. Where it opens, else null. */
+  whosHere: string | null;
 };
 
 export const MN = {
@@ -99,7 +113,10 @@ export const MN = {
   demoMoveButton: 'Move Grace to Section C',
   demoMoveBody: 'The page changes within 10 seconds and says so to screen readers.',
   demoKitchenMoveButton: 'Move Gbenga to the Grill',
+  demoOntoSectionButton: 'Put Grace on Section B',
+  demoOffSectionButton: 'Take Grace off her section',
   checkIn: 'Check-in',
+  whosHere: 'Who’s here',
 } as const;
 
 export function guestCount(table: Table): string {
@@ -175,6 +192,7 @@ const NIGHT: Night = {
   access: 'Can work the floor',
   opens: null,
   checksIn: false,
+  whosHere: null,
 };
 
 const RONKE: Lead = { name: 'Ronke Alade', phone: '+2348034567890', floor: false };
@@ -278,6 +296,65 @@ export function nightOf(state: MyNightState): Night {
       };
     case 'kitchen_browser':
       return { ...KITCHEN, state, inApp: false };
+    case 'floor_lead':
+    case 'floor_lead_browser':
+      return {
+        ...night,
+        name: 'Dayo Okafor',
+        station: null,
+        job: 'Floor lead',
+        starts: '14:00',
+        ends: '02:00',
+        lead: null,
+        tables: null,
+        kind: null,
+        access: 'Lead',
+        inApp: state === 'floor_lead',
+        whosHere: '/demo/whos-here?state=populated',
+      };
+    case 'station_lead':
+      return {
+        ...night,
+        station: 'Section A · T1–T6',
+        kind: { kind: 'section', name: 'Section A · T1–T6' },
+        lead: { name: 'Dayo Okafor', phone: '+2348035550101', floor: true },
+        access: 'Lead',
+        inApp: true,
+        whosHere: '/demo/whos-here?state=station_lead',
+      };
+    case 'lead_moved':
+      return {
+        ...night,
+        station: 'Section B · T7–T12',
+        kind: { kind: 'section', name: 'Section B · T7–T12' },
+        lead: { name: 'Dayo Okafor', phone: '+2348035550101', floor: true },
+        inApp: true,
+        updated: 'Section B · T7–T12',
+      };
+    case 'lead_ended':
+      return {
+        ...night,
+        station: 'Section A · T1–T6',
+        kind: { kind: 'section', name: 'Section A · T1–T6' },
+        lead: { name: 'Joy Okoro', phone: '+2348125550209', floor: false },
+        inApp: true,
+      };
+    case 'section_app':
+      return { ...night, inApp: true };
+    case 'section_checkin':
+      return { ...night, access: 'Lead', checksIn: true, inApp: true };
+    case 'section_door':
+      return { ...night, access: 'Can check guests in', checksIn: true };
+    case 'section_pass':
+      return { ...night, access: 'Can work the pass' };
+    case 'section_view':
+      return { ...night, access: 'Can view' };
+    case 'station_lead_pass':
+      return {
+        ...nightOf('kitchen_checkin'),
+        state,
+        whosHere: '/demo/whos-here?state=station_lead',
+      };
     default:
       return night;
   }
@@ -299,6 +376,34 @@ export function movedToGrill(night: Night): Night {
   };
 }
 
+/** Team or Cover (sc-36034, sc-3918) puts the person on Section B: Your shift and Open Floor change together. */
+export function movedOntoSection(night: Night): Night {
+  return {
+    ...night,
+    station: 'Section B',
+    kind: { kind: 'section', name: 'Section B' },
+    lead: DAYO,
+    tables: SECTION_B,
+    updated: 'Section B',
+  };
+}
+
+/** Team takes the person off their section: Open Floor goes with it. */
+export function movedOffSection(night: Night): Night {
+  return { ...night, station: null, kind: null, lead: KEMI, tables: null, updated: null };
+}
+
+/** Who's here above Your shift, in the app only as the screen is (sc-3918): primary when no button comes before it. */
+export function whosHereOf(night: Night): { label: string; href: string; primary: boolean } | null {
+  return night.whosHere == null || !night.inApp
+    ? null
+    : {
+        label: MN.whosHere,
+        href: night.whosHere,
+        primary: checkInOf(night) == null && openOf(night) == null && openFloorOf(night) == null,
+      };
+}
+
 /** Check-in above Your shift for a job that checks in, as sc-28230 draws it; null shows no button. */
 export function checkInOf(night: Night): { label: string; href: string } | null {
   return night.checksIn
@@ -315,16 +420,36 @@ export function openOf(night: Night): { label: string; href: string; primary: bo
     : { label, href: night.opens, primary: checkInOf(night) == null };
 }
 
+/** Open Floor above Your shift on a section station, in the app and in a browser; under Check-in as the secondary (sc-98893). */
+export function openFloorOf(
+  night: Night,
+): { label: string; href: string; primary: boolean } | null {
+  const label = openFloorButton(night.kind, night.access);
+
+  return label == null
+    ? null
+    : { label, href: '/demo/floor?state=yours&from=night', primary: checkInOf(night) == null };
+}
+
 export function fresh(night: Night): Night {
   return { ...night, staleAt: null };
 }
 
 const LEAD: Record<MyNightState, readonly [string, string]> = {
-  night: ['Tonight, 19:40', 'Doors open, tables open; the demo moves Grace to Section C'],
-  before_doors: ['Before doors, 16:20', 'Shown when doors open, at 19:00'],
+  night: [
+    'Tonight, 19:40',
+    'In a browser: Open Floor above Your shift, its way back ‹ Your night; the demo moves Grace to Section C',
+  ],
+  before_doors: [
+    'Before doors, 16:20',
+    'Shown when doors open, at 19:00; Open Floor shows already',
+  ],
   early: ['Early, 15:30', 'Clock in opens at 16:00; tables held'],
   two_shifts: ['Two shifts', 'Later: Bartender from 23:00'],
-  no_station: ['No station', 'Tonight you’re on Waiter, the floor lead, no tables'],
+  no_station: [
+    'No station',
+    'Tonight you’re on Waiter, the floor lead, no tables, no Open Floor; the demo puts Grace on Section B',
+  ],
   no_lead: ['No station lead', 'The floor lead stands in, with Call'],
   no_lead_none: ['No lead at all', 'No lead named yet, no Call'],
   updated: ['Updated', 'Updated: you’re now on Section C; the heading, lead and tables change'],
@@ -350,6 +475,41 @@ const LEAD: Record<MyNightState, readonly [string, string]> = {
   kitchen_browser: [
     'On a kitchen station, in a browser',
     'No button: the station is in the app only',
+  ],
+  floor_lead: ['The floor lead', 'Who’s here above Your shift opens the whole floor, with Cover'],
+  station_lead: [
+    'A station lead',
+    'Open Floor, then Who’s here the secondary under it, opening their own station’s people',
+  ],
+  station_lead_pass: [
+    'A station lead with Check-in and Open Pass',
+    'Who’s here comes last, a secondary button under the other two; it opens Who’s here’s station-lead sample',
+  ],
+  lead_moved: [
+    'After Who’s here, moved by Cover',
+    'Grace no longer leads Section A: no Who’s here button, Updated: you’re now on Section B · T7–T12',
+  ],
+  lead_ended: [
+    'After Who’s here, lead picked in Stations',
+    'Joy Okoro now leads Section A: no Who’s here button, Grace’s shift as it was, Joy Okoro her lead',
+  ],
+  section_app: [
+    'On a section, in the app',
+    'Open Floor above Your shift opens Floor, ‹ Your night; the demo takes Grace off her section and the button goes',
+  ],
+  section_checkin: [
+    'On a section, with Check-in',
+    'A Lead whose job checks in: Check-in first and primary, Open Floor the secondary button under it',
+  ],
+  section_door: [
+    'Can check guests in on a section',
+    'Check-in alone: the level does not open the floor, so no Open Floor',
+  ],
+  section_pass: ['Can work the pass on a section', 'No button: the level does not open the floor'],
+  section_view: ['Can view on a section', 'No button: the level does not open the floor'],
+  floor_lead_browser: [
+    'The floor lead, in a browser',
+    'No Who’s here: the screen is in the app only',
   ],
 };
 

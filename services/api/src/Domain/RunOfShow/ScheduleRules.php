@@ -11,11 +11,11 @@ use App\Entity\ScheduleItem;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Locale\SupportedLocales;
+use App\Locale\TwoDigitHour;
 use App\Locale\VisibleText;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
-use IntlDatePatternGenerator;
 use Psl\Regex;
 use Psl\Str;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -33,7 +33,7 @@ final readonly class ScheduleRules
     ) {
     }
 
-    /** @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool} $body */
+    /** @param array{title: string, startsAt: ?string, lengthMinutes?: ?int, place?: ?string, ownerName?: ?string, ownerRole?: ?string, note?: ?string, fixedTime?: bool, showToGuests?: bool, courseId?: ?string} $body */
     public function details(Event $event, array $body): ItemDetails
     {
         $violations = [];
@@ -108,7 +108,7 @@ final readonly class ScheduleRules
     private function written(DateTimeImmutable $at, DateTimeZone $zone): string
     {
         $dates = SupportedLocales::dates($this->translator->getLocale());
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern('EEEdMMMHHmm') ?: 'EEE d MMM HH:mm';
+        $pattern = TwoDigitHour::best($dates, 'EEEdMMMHHmm', 'EEE d MMM HH:mm');
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $zone, null, $pattern);
 
         return $formatter?->format($at) ?: $at->setTimezone($zone)->format('D j M H:i');

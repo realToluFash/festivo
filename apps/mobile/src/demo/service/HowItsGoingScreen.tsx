@@ -1,5 +1,5 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type RefObject, useRef, useState } from 'react';
+import { Fragment, type RefObject, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -60,6 +60,8 @@ import {
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
+import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { GOING_ORDER } from './serviceUprightLayout.ts';
 
 export function HowItsGoingRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
@@ -74,9 +76,60 @@ const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
   heldUp: 'the Grill',
 };
 
+/** How it's going inside the room's own demo upright, on sc-34107's sample, with its Give to… and run-out panels, online and with service.manage as the room is. */
+export function HowItsGoingInRoom({
+  wide,
+  online,
+  manage,
+}: {
+  wide: boolean;
+  online: boolean;
+  manage: boolean;
+}) {
+  const [s, setS] = useState<ServiceState>(() => ({ ...seed('populated'), online, manage }));
+  const [said, setSaid] = useState(0);
+  const [note, setNote] = useState<Note>(null);
+  const opener = useRef<ViewInstance | null>(null);
+  const runOpener = useRef<ViewInstance | null>(null);
+  const can: Can = { online: s.online, manage: s.manage };
+
+  useReadOut(said === 0 || s.say === '' ? null : s.say, { answer: said });
+
+  function apply(next: ServiceState): void {
+    setS(next);
+    setSaid((n) => n + 1);
+  }
+
+  function applyRunOut(next: RunOut): void {
+    apply({ ...s, runOut: next, say: next.say });
+  }
+
+  return (
+    <>
+      <Blocks
+        s={s}
+        apply={apply}
+        note={note}
+        setNote={setNote}
+        opener={opener}
+        wide={wide}
+        onChoose={(ref) => {
+          if (s.runOut == null) return;
+          runOpener.current = ref;
+          applyRunOut(openPanel(s.runOut, can));
+        }}
+      />
+      <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
+      <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
+    </>
+  );
+}
+
 function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
   const insets = useSafeAreaInsets();
-  const wide = useLayout().kind === 'tabletLandscape';
+  const kind = useLayout().kind;
+  const wide = kind === 'tabletLandscape';
+  const upright = kind === 'tabletPortrait';
   const [s, setS] = useState<ServiceState>(() => seed(start));
   const [said, setSaid] = useState(0);
   const [tab, setTab] = useState<TabId>(() => (seed(start).manage ? 'service' : 'next'));
@@ -133,11 +186,25 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
           <Text size={15} weight="medium" style={shared.secondary}>
             {s.started ? `Mains · ${EVENT}` : EVENT}
           </Text>
+          {upright && shown === 'service' && s.started && s.manage && (
+            <FireControls course="Mains" testPrefix="service" />
+          )}
           <Strip online={s.online} refused={s.give == null ? s.refused : ''} />
           {s.runOut != null && !s.runOut.panel && (
             <Refusal words={s.runOut.refused} offline={!s.online} />
           )}
         </View>
+        {upright && shown === 'service' && (
+          <ViewButtons
+            current="going"
+            onPick={(v) => {
+              if (v !== 'going')
+                router.push(`/demo/service-room?state=${v === 'list' ? 'list' : 'populated'}`);
+            }}
+            upright
+            testPrefix="service"
+          />
+        )}
         {shown === 'service' ? (
           s.started ? (
             <Blocks
@@ -313,7 +380,12 @@ function Blocks({
         </Text>
       )}
       {runAlert != null && (
-        <RunOutAlertRow title={runAlert.title} sub={runAlert.sub} onChoose={onChoose} />
+        <RunOutAlertRow
+          title={runAlert.title}
+          sub={runAlert.sub}
+          count={runAlert.count}
+          onChoose={onChoose}
+        />
       )}
       {sum.alerts.map((a, i) => (
         <AlertRow
@@ -358,14 +430,13 @@ function Blocks({
     </View>
   );
 
+  const parts = { course, sections, kitchen, alerts, earlier };
   if (!wide)
     return (
       <>
-        {course}
-        {sections}
-        {kitchen}
-        {alerts}
-        {earlier}
+        {GOING_ORDER.map((b) => (
+          <Fragment key={b}>{parts[b]}</Fragment>
+        ))}
       </>
     );
   return (
@@ -616,10 +687,12 @@ function RunOutKitchenRow({
 function RunOutAlertRow({
   title,
   sub,
+  count,
   onChoose,
 }: {
   title: string;
   sub: string;
+  count: string;
   onChoose: (ref: ViewInstance | null) => void;
 }) {
   const ref = useRef<ViewInstance | null>(null);
@@ -636,6 +709,11 @@ function RunOutAlertRow({
           <Text size={14} style={shared.secondary}>
             {sub}
           </Text>
+          {count !== '' && (
+            <Text size={14} weight="semibold" testID="service.alert.runOut.count">
+              {count}
+            </Text>
+          )}
         </View>
       </View>
       <PrimaryButton

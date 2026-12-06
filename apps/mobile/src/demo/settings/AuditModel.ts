@@ -5,6 +5,7 @@ import {
   AUDIT_PEOPLE,
   AUDIT_TYPES,
   ENTRIES,
+  ALL_TYPES,
   TYPE_WORDS,
   type TypeLang,
 } from './AuditSample.ts';
@@ -23,6 +24,7 @@ export const AUDIT_STATES = [
   'dates',
   'date_invalid',
   'filtered',
+  'filtered_service',
   'empty_filter',
   'detail',
   'detail_gone',
@@ -36,6 +38,8 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_message',
+  'detail_service',
   'export',
   'export_small',
   'export_preparing',
@@ -138,6 +142,8 @@ export function auditStart(state: AuditState): AuditStart {
       return { ...base, dates: { from: SAMPLE_RANGE.to, to: SAMPLE_RANGE.from } };
     case 'filtered':
       return { ...base, filters: { ...NO_FILTERS, type: 'Sign-in and security' } };
+    case 'filtered_service':
+      return { ...base, filters: { ...NO_FILTERS, type: 'Service' } };
     case 'empty_filter':
       return { ...base, filters: { ...NO_FILTERS, person: 'Ana Souza', type: 'Events' } };
     case 'detail':
@@ -164,6 +170,10 @@ export function auditStart(state: AuditState): AuditStart {
       return detail('exported');
     case 'detail_plan':
       return detail('planChanged');
+    case 'detail_message':
+      return detail('messageSent');
+    case 'detail_service':
+      return detail('courseFired');
     case 'export':
       return { ...base, exporting: { format: 'csv', refused: false } };
     case 'export_small':
@@ -248,7 +258,7 @@ export function menuChoices(menu: Menu, lang: TypeLang = 'en'): Choice[] {
     ];
   if (menu === 'type')
     return [
-      { value: null, word: A.allTypes },
+      { value: null, word: ALL_TYPES[lang] },
       ...AUDIT_TYPES.map((type) => ({ value: type, word: TYPE_WORDS[lang][type] })),
     ];
 
@@ -279,7 +289,7 @@ export function buttonWords(
 ): Record<Menu | 'dates', string> {
   return {
     person: filters.person ?? A.anyone,
-    type: filters.type == null ? A.allTypes : TYPE_WORDS[lang][filters.type],
+    type: filters.type == null ? ALL_TYPES[lang] : TYPE_WORDS[lang][filters.type],
     event: filters.event ?? A.allEvents,
     dates: rangeWords(filters.range, locale),
   };
@@ -315,11 +325,13 @@ export function detailRows(entry: AuditEntry, say: DataSay, lang: TypeLang = 'en
       value: entry.whoEmail == null ? entry.who : `${entry.who} · ${entry.whoEmail}`,
     },
     { label: L.what, value: entry.what },
-    {
-      label: L.on,
-      value: entry.on.gone ? A.gone(entry.on.name) : entry.on.name,
-      ...(entry.on.href == null || entry.on.gone ? {} : { href: entry.on.href }),
-    },
+    entry.on == null
+      ? null
+      : {
+          label: L.on,
+          value: entry.on.gone ? A.gone(entry.on.name) : entry.on.name,
+          ...(entry.on.href == null || entry.on.gone ? {} : { href: entry.on.href }),
+        },
     entry.changes == null ? null : { label: L.changes, value: entry.changes },
     ...(entry.recorded ?? []),
     { label: L.kind, value: `${TYPE_WORDS[lang][entry.type]} ·`, code: entry.action },

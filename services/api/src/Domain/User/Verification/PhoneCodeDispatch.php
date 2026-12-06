@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Verification;
 
+use App\Domain\User\Exception\TextMessageRefused;
+use App\Domain\User\Interfaces\PhoneCodeTextGateInterface;
 use App\Domain\User\Interfaces\WhatsAppSenderInterface;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Domain\User\Model\IssuedVerificationCode;
@@ -38,6 +40,7 @@ final readonly class PhoneCodeDispatch
         private VerificationChallengeRepository $verificationChallengeRepository,
         private EntityManagerInterface $entityManager,
         private LoggerInterface $logger,
+        private PhoneCodeTextGateInterface $phoneCodeTextGate,
     ) {
     }
 
@@ -57,12 +60,13 @@ final readonly class PhoneCodeDispatch
             // Refused outright (no WhatsApp account, a bad template): the text goes now, not in 30 seconds.
             $this->logger->warning('WhatsApp refused a phone code; texting it instead.', ['exception' => $e]);
             $this->record($country, PhoneCodeRoute::WhatsApp);
-            $this->text($phone, $issued->challenge, $issued->code, PhoneCodeRoute::SmsFallback);
+            $this->text($phone, $issued->challenge, $issued->code, PhoneCodeRoute::SmsFallback, whatsAppFailed: true);
 
             return;
         }
 
         $issued->challenge->sentByWhatsApp($messageId, $this->secretBox->seal($issued->code));
+        $this->phoneCodeTextGate->sentByWhatsApp($phone, $messageId);
         $this->record($country, PhoneCodeRoute::WhatsApp);
         $this->entityManager->flush();
     }
@@ -85,9 +89,8 @@ final readonly class PhoneCodeDispatch
             }
 
             $phone->chooseCodesByText();
-            $this->text($phone, $challenge, $this->openCode($challenge), PhoneCodeRoute::SmsChosen);
 
-            return true;
+            return $this->text($phone, $challenge, $this->openCode($challenge), PhoneCodeRoute::SmsChosen);
         });
 
         if (!$sent) {
@@ -100,19 +103,18 @@ final readonly class PhoneCodeDispatch
     {
         $challenge = $this->verificationChallengeRepository->findOneBy(['whatsAppMessageId' => $messageId]);
 
-        if (null === $challenge) {
-            return;
-        }
-
-        if ('failed' === $status) {
+        if (null !== $challenge && 'failed' === $status) {
             $this->fallBack($challenge, failed: true);
-        } elseif ('delivered' === $status || 'read' === $status) {
+        } elseif (null !== $challenge && ('delivered' === $status || 'read' === $status)) {
             $this->underLock($challenge, static function (VerificationChallenge $locked): bool {
                 $locked->deliveredByWhatsApp();
 
                 return true;
             });
         }
+
+        // Kept after its challenge has gone: a cue link's code is charged by the reports on it (sc-14611).
+        $this->phoneCodeTextGate->whatsAppReported($messageId, $status);
     }
 
     /** @return int how many waiting past the 30 seconds were texted: the backstop when no screen is polling */
@@ -146,9 +148,7 @@ final readonly class PhoneCodeDispatch
                 return false;
             }
 
-            $this->text($phone, $locked, $this->openCode($locked), PhoneCodeRoute::SmsFallback);
-
-            return true;
+            return $this->text($phone, $locked, $this->openCode($locked), PhoneCodeRoute::SmsFallback, $failed);
         });
     }
 
@@ -172,12 +172,33 @@ final readonly class PhoneCodeDispatch
         }
     }
 
-    private function text(TextableContact $phone, VerificationChallenge $challenge, #[SensitiveParameter] string $code, PhoneCodeRoute $route): void
+    /** @return bool false when the gate held it back, and nothing went */
+    private function text(TextableContact $phone, VerificationChallenge $challenge, #[SensitiveParameter] string $code, PhoneCodeRoute $route, bool $whatsAppFailed = false): bool
     {
-        $this->verificationCodeTexter->send($phone, $code);
+        if (!$this->phoneCodeTextGate->mayText($phone, $whatsAppFailed)) {
+            return false;
+        }
+
+        try {
+            $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->statusCallback($phone));
+        } catch (TextMessageRefused $refused) {
+            if (!$refused->isFinal() || !$this->phoneCodeTextGate->textRefused($phone)) {
+                throw $refused;
+            }
+
+            $challenge->texted($route);
+            $this->record(self::countryOf($phone), $route);
+            $this->entityManager->flush();
+
+            return true;
+        }
+
         $challenge->texted($route);
+        $this->phoneCodeTextGate->texted($phone, $sid);
         $this->record(self::countryOf($phone), $route);
         $this->entityManager->flush();
+
+        return true;
     }
 
     private function openCode(VerificationChallenge $challenge): string

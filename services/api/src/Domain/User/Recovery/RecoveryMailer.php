@@ -30,10 +30,10 @@ final readonly class RecoveryMailer
         $this->userMailer->sendTo(AccountMail::RecoveryLink, $user, 'recovery.link.subject', [
             $this->line('recovery.link.heading', $locale),
             $this->line('recovery.link.body', $locale),
-            $link,
+            $this->line('recovery.link.set', $locale, ['{link}' => $link]),
             $this->line('recovery.link.expiry', $locale, ['{minutes}' => (string) PasswordResetToken::LIFETIME_MINUTES]),
             $this->line('recovery.link.ignore', $locale),
-        ], $locale, new MailCode($token, PasswordResetToken::LIFETIME_MINUTES));
+        ], $locale, new MailCode($token, PasswordResetToken::LIFETIME_MINUTES), headed: true);
     }
 
     /** @param list<string> $providers the names the person signs in with, such as Google */

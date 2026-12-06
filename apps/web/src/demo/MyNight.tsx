@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 
 import { Brand } from '../components/Brand.tsx';
@@ -16,6 +16,7 @@ import {
   moved,
   myNightStateOf,
   nightOf,
+  openFloorOf,
   yoursAlone,
 } from './myNight.ts';
 import { useClockCard } from './shiftClock.ts';
@@ -38,14 +39,23 @@ export function MyNightAt({
   first,
   checkIn = false,
   onSignOut,
+  notice,
+  shiftActs,
+  laterActs,
 }: {
   first: Night;
   checkIn?: boolean;
   onSignOut?: () => void;
+  /** sc-112434: a refusal's line above the night, and Can't make it under Your shift and under each Later line. */
+  notice?: ReactNode;
+  shiftActs?: ReactNode;
+  laterActs?: readonly ReactNode[];
 }) {
   const [night, setNight] = useState(first);
   const navigate = useNavigate();
   const signOut = onSignOut ?? (() => void navigate(SIGNED_OUT_HREF));
+  const checksIn = checkIn || night.checksIn;
+  const openFloor = openFloorOf(night);
 
   return (
     <main id="content" className="myn">
@@ -90,6 +100,7 @@ export function MyNightAt({
           <Loading />
         ) : (
           <>
+            {notice}
             <div className="myn-head">
               <p className="myn-only">{MN.only(clockOf(night.linkEndsAt))}</p>
               <p className="myn-event">{night.event}</p>
@@ -103,12 +114,20 @@ export function MyNightAt({
                   </h1>
                 </div>
                 <Clock night={night} />
-                {checkIn && (
+                {checksIn && (
                   <Link className="ci-primary myn-check-in" to="/demo/check-in?state=list">
                     {CW.title}
                   </Link>
                 )}
-                <Shift night={night} />
+                {openFloor != null && (
+                  <Link
+                    className={`${checksIn ? 'ci-secondary' : 'ci-primary'} myn-check-in`}
+                    to={openFloor.href}
+                  >
+                    {openFloor.label}
+                  </Link>
+                )}
+                <Shift night={night} acts={shiftActs} laterActs={laterActs} />
                 <YourLead lead={night.lead} />
                 {night.rules != null && (
                   <section className="myn-card" aria-labelledby="myn-rules">
@@ -143,6 +162,33 @@ export function MyNightAt({
   );
 }
 
+/** Floor's way back in a browser (sc-98893): ‹ Your night returns to the person's own link page, still signed in. */
+export function MyNightFloor() {
+  const [params] = useSearchParams();
+  const state = myNightStateOf(params.get('state'));
+  const night = nightOf(state);
+
+  return (
+    <main id="content" className="myn">
+      <header className="myn-bar">
+        <Link className="myn-back" to={`/demo/my-night?state=${state}`}>
+          <Glyph name="back" size={20} weight={2.4} />
+          <span>{MN.title}</span>
+        </Link>
+        <span className="myn-brand">
+          <Brand />
+        </span>
+      </header>
+      <div className="myn-page">
+        <h1>{MN.floor}</h1>
+        <div className="myn-demo">
+          <p>{MN.floorStandsIn(night.name)}</p>
+        </div>
+      </div>
+    </main>
+  );
+}
+
 function Loading() {
   return (
     <div className="myn-card myn-loading" role="status">
@@ -160,7 +206,15 @@ function Clock({ night }: { night: Night }) {
   return <ClockCard c={c} busy={busy} onPress={press} />;
 }
 
-function Shift({ night }: { night: Night }) {
+function Shift({
+  night,
+  acts,
+  laterActs,
+}: {
+  night: Night;
+  acts?: ReactNode;
+  laterActs?: readonly ReactNode[] | undefined;
+}) {
   return (
     <section className="myn-card" aria-labelledby="myn-shift">
       <h2 id="myn-shift">{MN.yourShift}</h2>
@@ -169,9 +223,13 @@ function Shift({ night }: { night: Night }) {
       {night.endsOn != null && (
         <p className="myn-time myn-quiet">{MN.endsOn(night.endsOn, night.ends)}</p>
       )}
-      {night.later != null && (
-        <p className="myn-inset myn-time">{MN.later(night.later.job, night.later.from)}</p>
-      )}
+      {acts}
+      {night.later.map((one, index) => (
+        <Fragment key={`${one.job}-${one.from}`}>
+          <p className="myn-inset myn-time">{MN.later(one.job, one.from)}</p>
+          {laterActs?.[index]}
+        </Fragment>
+      ))}
     </section>
   );
 }

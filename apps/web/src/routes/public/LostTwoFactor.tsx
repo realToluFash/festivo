@@ -5,6 +5,7 @@ import {
   type RecoveryState,
   type TwoFactorChallenge,
 } from '@soirely/api-client';
+import { PasteCode } from '../../components/PasteCode.tsx';
 import {
   cleanCode,
   codeProblem,
@@ -947,6 +948,7 @@ function Codes({
                   )}
                 </div>
               ))}
+              {hasPhone && <PasteCode field="phoneCode" />}
             </div>
 
             <button className="button button-primary" type="submit" aria-busy={asking}>

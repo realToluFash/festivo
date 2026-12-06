@@ -22,17 +22,19 @@ use SplFileInfo;
 
 final class AuditTypeTest extends TestCase
 {
-    /** Areas about an event's guests, menu, seating, schedule, staff and budget: left out until sc-71986 gives them types (decided 19 Nov 2026). */
-    private const array LEFT_OUT = ['guest', 'guests', 'guest_group', 'guest_message', 'menu', 'dish', 'seating', 'run_of_show', 'staff', 'stations', 'budget_line', 'budget_markup', 'staff_rate', 'quote', 'scheduled_payment', 'payer'];
-
     /** Areas about a person's own account, which the log never shows. */
     private const array PERSONAL = ['name', 'email', 'phone', 'provider', 'sessions', 'two_factor_recovery'];
 
     /** Areas about Soirely itself rather than an organisation. */
-    private const array NOT_AN_ORGANISATION = ['catalogue'];
+    private const array NOT_AN_ORGANISATION = ['catalogue', 'support'];
 
     /** Codes and areas the scan finds that name something other than an audited action. */
-    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app'];
+    private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
+        'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'seating.share_tables',
+        'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
+
+    /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
+    private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
 
     /** Every action whose entry shows what changed on something already there: a new action goes here or on AuditType::CREATES_OR_REMOVES (#74875). */
     private const array CHANGES_A_VALUE = [
@@ -42,20 +44,104 @@ final class AuditTypeTest extends TestCase
         'managed_account.refused',
         'request_link.turned_on', 'request_link.turned_off', 'request_link.replaced',
         'membership.approved', 'membership.turned_down', 'membership.request_expired', 'membership.suspended', 'membership.suspension_expired',
-        'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left',
+        'membership.restored', 'membership.role_changed', 'membership.removed', 'membership.left', 'membership.work_handed_over',
         'owner_claim.found', 'owner_claim.stopped', 'owner_claim.withdrawn', 'owner_claim.lapsed', 'owner_claim.passed', 'owner_claim.ended',
         'sign_in_rules.changed', 'sign_in_rules.two_factor_held',
         'email_domain.proved', 'email_domain.failed', 'email_domain.record_missing', 'email_domain.lapsed',
         'email_domain.only_ours_on', 'email_domain.only_ours_notice_sent', 'email_domain.only_ours_applied', 'email_domain.only_ours_cancelled', 'email_domain.only_ours_off',
-        'organisation.plan_changed', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
+        'sso.changed', 'sso.tested', 'sso.test_failed', 'sso.switched_on', 'sso.switched_off', 'sso.required_on', 'sso.required_off', 'sso.sign_in_failed',
+        'organisation.plan_changed', 'organisation.subscription_status_changed', 'organisation.plan_change_scheduled', 'organisation.plan_change_undone', 'organisation.plan_enquiry_sent', 'organisation.contract_set_up', 'organisation.upgrade_asked', 'organisation.yearly_billing_asked', 'organisation.payment_reminders_changed', 'organisation.ownership_transferred', 'organisation.export_asked', 'organisation.export_downloaded',
         AuditType::VIEWED, AuditType::EXPORTED,
+        'guest.updated',
+        'guest.marked_invited',
+        'guest.marked_not_invited',
+        'guests.marked_invited',
+        'guests.moved_to_group',
+        'guests.removed_together',
+        'guest.answered',
+        'guest.reply_recorded',
+        'guest.ask_again_chosen',
+        'guest.needs_changed',
+        'guest.kitchen_updated',
+        'guest.link_replaced',
+        'guest.link_flagged',
+        'guest.replies_reopened',
+        'guest_group.renamed',
+        'guests.answer_reminders_switched',
+        'payer.changed',
+        'staff_rate.set',
+        'service.next_course',
+        'service.suggest_at',
+        'guests.exported',
+        'guests.imported',
+        'guest.arrived',
+        'guest.arrival_undone',
+        'menu.course_changed',
+        'menu.course_moved',
+        'menu.dish_changed',
+        'menu.dish_folded',
+        'menu.variant_changed',
+        'menu.choice_changed',
+        'dish.edited',
+        'dish.archived',
+        'dish.variant_edited',
+        'dish.folded',
+        'seating.plan_changed',
+        'seating.feature_changed',
+        'staff.cant_make_it',
+        'staff.can_make_it',
+        'seating.section_changed',
+        'seating.table_changed',
+        'seating.row_changed',
+        'seating.seat_changed',
+        'seating.arranged',
+        'seating.guest_moved',
+        'seating.tables_shared',
+        'seating.tables_unshared',
+        'seating.share_by_changed',
+        'run_of_show.item_changed',
+        'run_of_show.item_finished',
+        'run_of_show.item_skipped',
+        'run_of_show.course_notice_dismissed',
+        'staff.edited',
+        'staff.job_edited',
+        'staff.shift_edited',
+        'staff.assigned',
+        'staff.unassigned',
+        'staff.hours_corrected',
+        'staff.clocked_in',
+        'staff.clocked_out',
+        'staff.briefing_marked_sent',
+        'staff.rules_changed',
+        'staff.link_marked_sent',
+        'staff.link_replaced',
+        'staff.reminder_switched',
+        'staff.account_linked',
+        'stations.place_renamed',
+        'stations.person_placed',
+        'stations.lead_set',
+        'stations.floor_lead_set',
+        'stations.item_dished_at',
+        'stations.walk_ordered',
+        'stations.covered',
+        'budget_line.changed',
+        'budget_line.charged',
+        'budget_line.payers_chosen',
+        'budget_markup.set',
+        'budget_markup.cleared',
+        'quote.revised',
+        'quote.corrected',
+        'scheduled_payment.amended',
+        'scheduled_payment.marked_paid',
+        'scheduled_payment.unmarked',
+        'scheduled_payment.cancelled',
     ];
 
     #[Test]
     public function everyRecordedActionIsInExactlyOneTypeOrInAnAreaTheLogLeavesOut(): void
     {
         $recorded = $this->recordedCodes();
-        $leftOut = [...self::LEFT_OUT, ...self::PERSONAL, ...self::NOT_AN_ORGANISATION];
+        $leftOut = [...self::PERSONAL, ...self::NOT_AN_ORGANISATION];
 
         self::assertContains('guests.marked_invited', $recorded);
         self::assertContains('run_of_show.item_skipped', $recorded);
@@ -83,6 +169,27 @@ final class AuditTypeTest extends TestCase
         self::assertSame([], Vec\values(Vec\filter(AuditType::actions(), static fn (string $code): bool => !Iter\contains($classified, $code))), 'an action in neither AuditType::CREATES_OR_REMOVES nor CHANGES_A_VALUE');
         self::assertSame([], Vec\values(Vec\filter($classified, static fn (string $code): bool => !AuditType::isListed($code))), 'a classified action no type lists');
         self::assertCount(Iter\count($classified), Vec\unique($classified), 'an action classified twice');
+    }
+
+    #[Test]
+    public function everyListedActionReadsInWordsInEveryLocale(): void
+    {
+        foreach (['en', 'es', 'fr', 'pt'] as $locale) {
+            $keys = Vec\keys(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(File\read(\dirname(__DIR__, 2) . '/translations/messages+intl-icu.' . $locale . '.json'))));
+
+            self::assertSame([], Vec\values(Vec\filter(AuditType::actions(), static fn (string $code): bool => !Iter\contains($keys, 'audit.what.' . $code))), 'an action with no audit.what.* key in ' . $locale . ', which the log shows as its key path');
+        }
+    }
+
+    #[Test]
+    public function messagesAndServiceEachHoldExactlyTheirOwnCodes(): void
+    {
+        self::assertSame(['guest_message.sent'], AuditType::actions(AuditType::Messages));
+        self::assertSame(['service.started', 'service.fired', 'service.next_course', 'service.suggest_at', 'service.not_yet', 'service.not_now', 'service.ended'], AuditType::actions(AuditType::Service));
+        self::assertNotContains('guest_message.sent', AuditType::actions(AuditType::Guests));
+        self::assertSame([], Vec\values(Vec\filter(AuditType::actions(AuditType::Schedule), static fn (string $code): bool => 'run_of_show' !== self::area($code))), 'Schedule holds an action outside run_of_show');
+        self::assertTrue(AuditType::Messages->isAnEventSection());
+        self::assertTrue(AuditType::Service->isAnEventSection());
     }
 
     #[Test]
@@ -141,6 +248,6 @@ final class AuditTypeTest extends TestCase
             }
         }
 
-        return Vec\values(Vec\filter(Dict\diff(Dict\unique($codes), [...$keys, ...self::NOT_ACTIONS]), static fn (string $code): bool => !Iter\contains(self::NOT_ACTIONS, self::area($code))));
+        return Vec\values(Vec\filter(Dict\diff(Dict\unique($codes), [...Vec\filter($keys, static fn (string $key): bool => !Iter\contains(self::ALSO_KEYS, $key)), ...self::NOT_ACTIONS]), static fn (string $code): bool => !Iter\contains(self::NOT_ACTIONS, self::area($code))));
     }
 }

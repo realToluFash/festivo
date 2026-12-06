@@ -9,8 +9,10 @@ use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\UnknownReservation;
+use App\Domain\Billing\Meter\Exception\Unpriced;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\Model\UsageForecast;
 use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Organisation;
@@ -22,6 +24,7 @@ use App\Enum\UsagePayer;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
@@ -29,6 +32,7 @@ use LogicException;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Type;
+use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Uid\Uuid;
@@ -47,6 +51,7 @@ final readonly class UsageMeter
         private Catalogue $catalogue,
         private UnitPricer $unitPricer,
         private UsagePublisher $usagePublisher,
+        private UsageWarnings $usageWarnings,
         private ClockInterface $clock,
         private LoggerInterface $logger,
     ) {
@@ -66,9 +71,7 @@ final readonly class UsageMeter
 
         $reservation = $this->connection()->transactional(function () use ($organisation, $account, $version, $creditsPerUnit, $now, $period, $allowance, $use): UsageReservation {
             $balance = $this->lockAccount($account->getId());
-            $includedUnits = Math\minva($use->quantity, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance));
-            $creditUnits = $use->quantity - $includedUnits;
-            $credits = $creditUnits * $creditsPerUnit;
+            [$includedUnits, $creditUnits, $credits] = self::split($use, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance), $creditsPerUnit);
             $free = $balance['credit_balance'] - $balance['credits_held'];
 
             if (UsageKind::Email !== $use->kind && $credits > $free) {
@@ -101,6 +104,96 @@ final readonly class UsageMeter
         $this->usagePublisher->changed($organisationId);
 
         return new Hold($reservation->getId(), $use->kind, $use->quantity, $reservation->getIncludedUnits(), $reservation->getCreditUnits(), $version->versionId, $creditsPerUnit);
+    }
+
+    /**
+     * What these uses would take if they were reserved now, one after another (sc-3946), without holding anything. A use the credits do not cover is not covered, and the ones after it are still tried. A use no price covers is not waiting for credits either (topping up would never send it): it takes nothing and is left to the worker, which fails it.
+     *
+     * @param list<MeteredUse> $uses
+     * @param list<Uuid>       $freeing the organisation's own holds counted as given back first, as when one set of holds is to take another's place
+     */
+    public function forecast(Uuid $organisationId, array $uses, array $freeing = []): UsageForecast
+    {
+        $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
+        $version = $this->catalogue->unitCosts();
+        $inForce = $this->subscriptionPeriods->containing($subscription, $this->now());
+        $account = Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce($this->connection()->fetchAssociative(
+            'SELECT credit_balance, credits_held FROM billing_accounts WHERE id = :id',
+            ['id' => $subscription->getBillingAccount()->getId()->toRfc4122()],
+        ));
+        $freed = $this->freed($organisationId, $freeing);
+        $free = $account['credit_balance'] - $account['credits_held'] + $freed['credits'];
+        $included = [];
+        $covered = [];
+        $taken = 0;
+
+        foreach ($uses as $use) {
+            $included[$use->kind->value] ??= $this->includedFree($organisationId, $inForce->period->start, $use->kind, self::allowance($inForce->terms, $use->kind)) + ($freed['included'][$use->kind->value] ?? 0);
+
+            try {
+                $price = $this->unitPricer->in($version, $use);
+            } catch (Unpriced) {
+                $covered[] = true;
+
+                continue;
+            }
+
+            [$includedUnits, , $credits] = self::split($use, $included[$use->kind->value], $price);
+
+            if (UsageKind::Email !== $use->kind && $credits > $free) {
+                $covered[] = false;
+
+                continue;
+            }
+
+            $covered[] = true;
+            $included[$use->kind->value] -= $includedUnits;
+            $free -= $credits;
+            $taken += $credits;
+        }
+
+        return new UsageForecast($covered, $taken, $account['credit_balance'] - $account['credits_held'] - $taken);
+    }
+
+    /**
+     * @param list<Uuid> $reservationIds
+     *
+     * @return array{credits: int, included: array<string, int>} what those of the organisation's holds still open keep from the credits and from each kind's allowance
+     */
+    private function freed(Uuid $organisationId, array $reservationIds): array
+    {
+        if ([] === $reservationIds) {
+            return ['credits' => 0, 'included' => []];
+        }
+
+        $rows = Type\vec(Type\shape(['kind' => Type\string(), 'included' => Type\int(), 'credits' => Type\int()]))->coerce($this->connection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT kind, SUM(included_held)::int AS included, SUM(credit_units_held * credits_per_unit)::int AS credits
+                FROM usage_reservations
+                WHERE organisation_id = :organisation AND released_at IS NULL AND id IN (:ids)
+                GROUP BY kind
+                SQL,
+            ['organisation' => $organisationId->toRfc4122(), 'ids' => Vec\map($reservationIds, static fn (Uuid $id): string => $id->toRfc4122())],
+            ['ids' => ArrayParameterType::STRING],
+        ));
+        $included = [];
+        $credits = 0;
+
+        foreach ($rows as $row) {
+            $included[$row['kind']] = $row['included'];
+            $credits += $row['credits'];
+        }
+
+        return ['credits' => $credits, 'included' => $included];
+    }
+
+    /** @return array{int, int, int} the units the allowance takes, the units paid in credits, and those credits */
+    private static function split(MeteredUse $use, int $includedFree, int $creditsPerUnit): array
+    {
+        $includedUnits = Math\minva($use->quantity, $includedFree);
+        $creditUnits = $use->quantity - $includedUnits;
+
+        return [$includedUnits, $creditUnits, $creditUnits * $creditsPerUnit];
     }
 
     /** @param ?int<1, max> $heldUnits how many of the reservation's units the message was sent under, when it settled as another kind; the delivered quantity otherwise */
@@ -211,12 +304,13 @@ final readonly class UsageMeter
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
         $now = $this->now();
-        $period = $this->subscriptionPeriods->containing($subscription, $now)->period;
+        $inForce = $this->subscriptionPeriods->containing($subscription, $now);
+        $period = $inForce->period;
         $key = $organisationId->toRfc4122() . '/' . $day->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d');
         $organisation = $subscription->getOrganisation();
         $account = $subscription->getBillingAccount();
 
-        $record = $this->connection()->transactional(function () use ($organisation, $account, $bytes, $now, $period, $key): UsageRecord {
+        $record = $this->connection()->transactional(function () use ($organisation, $account, $bytes, $now, $inForce, $period, $key): UsageRecord {
             $this->lockAccount($account->getId());
             $record = $this->recordUnder($organisation->getId(), UsageKind::StorageBytes, $key);
 
@@ -237,6 +331,7 @@ final readonly class UsageMeter
                     SQL,
                 ['organisation' => $organisation->getId()->toRfc4122(), 'start' => $period->start->format(self::DATETIME), 'bytes' => $bytes],
             );
+            $this->usageWarnings->after($organisation->getId(), $period, UsageKind::StorageBytes, $bytes, self::allowance($inForce->terms, UsageKind::StorageBytes), 0);
 
             return $record;
         });
@@ -279,9 +374,11 @@ final readonly class UsageMeter
         $organisationId = $reservation->getOrganisation()->getId();
         $periodStart = $reservation->getPeriodStart();
         $reservedPrice = $reservation->getCreditsPerUnit();
-        $sameKind = $delivered->kind === $reservation->getKind();
+        // A WhatsApp message Meta billed in another category than it was reserved in is priced as it was billed (sc-110578).
+        $sameKind = $delivered->kind === $reservation->getKind() && $delivered->whatsAppCategory === $reservation->getWhatsAppCategory();
         $paidByReservedUnit = false;
-        $terms = $this->subscriptionPeriods->containing($this->subscriptionRepository->findCurrentOf($organisationId), $periodStart)->terms;
+        $inForce = $this->subscriptionPeriods->containing($this->subscriptionRepository->findCurrentOf($organisationId), $periodStart);
+        $terms = $inForce->terms;
         $free = $this->includedFree($organisationId, $periodStart, $delivered->kind, self::allowance($terms, $delivered->kind));
 
         if ($sameKind) {
@@ -310,6 +407,10 @@ final readonly class UsageMeter
         }
 
         $this->addToAccount($reservation->getBillingAccount()->getId(), balance: -$credits, held: -($fromCredits * $reservedPrice));
+
+        if (UsageKind::AiRequest === $delivered->kind) {
+            $this->usageWarnings->after($organisationId, $inForce->period, UsageKind::AiRequest, $this->used($organisationId, $periodStart, UsageKind::AiRequest), self::allowance($terms, UsageKind::AiRequest), $this->catalogue->unitCosts()->aiProposal);
+        }
 
         if ($late || $beyond > 0) {
             $this->logger->notice($late ? 'A late settle: its reservation was released before it.' : 'A settle went beyond what its reservation held.', ['reservationId' => $reservation->getId()->toRfc4122(), 'recordId' => $record->getId()->toRfc4122(), 'creditsTaken' => $credits]);
@@ -425,6 +526,15 @@ final readonly class UsageMeter
         ) ?: 0);
 
         return Math\maxva(0, $allowance->amount - $taken);
+    }
+
+    /** @return int<0, max> */
+    private function used(Uuid $organisationId, DateTimeImmutable $periodStart, UsageKind $kind): int
+    {
+        return Type\uint()->coerce($this->connection()->fetchOne(
+            'SELECT used FROM usage_totals WHERE organisation_id = :organisation AND period_start = :start AND kind = :kind',
+            ['organisation' => $organisationId->toRfc4122(), 'start' => $periodStart->format(self::DATETIME), 'kind' => $kind->value],
+        ) ?: 0);
     }
 
     /** @return array{credit_balance: int, credits_held: int} */

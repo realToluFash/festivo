@@ -1,4 +1,5 @@
 import {
+  type KeyboardEvent as ReactKeyboardEvent,
   type ReactNode,
   type Ref,
   type RefObject,
@@ -320,17 +321,22 @@ export function Tag({ kind, word }: { kind: MarkKind | 'now'; word: string }) {
 export function Head({
   title,
   level = 2,
+  headingRef,
   children,
 }: {
   title: ReactNode;
   level?: 2 | 3;
+  /** A heading that can be sent focus, as a retry's answer lands under it (sc-11369). */
+  headingRef?: Ref<HTMLHeadingElement>;
   children?: ReactNode;
 }) {
   const Heading = level === 2 ? 'h2' : 'h3';
 
   return (
     <div className="desk-head">
-      <Heading>{title}</Heading>
+      <Heading ref={headingRef} tabIndex={headingRef == null ? undefined : -1}>
+        {title}
+      </Heading>
       {children}
     </div>
   );
@@ -364,60 +370,94 @@ export function Chevron() {
   return <Glyph name="chevron" size={17} weight={2.3} className="desk-chevron" />;
 }
 
+/** `checking` keeps the label where it is with the turning mark after it, and takes no press until it is done (sc-120407). */
 export function TextAction({
   label,
   red = false,
   before,
   after,
+  checking = false,
   onClick,
 }: {
   label: string;
   red?: boolean;
   before?: 'plus' | 'copy' | 'tick';
   after?: 'chevron';
+  checking?: boolean;
   onClick: () => void;
 }) {
   return (
-    <button type="button" className={red ? 'desk-text is-red' : 'desk-text'} onClick={onClick}>
+    <button
+      type="button"
+      className={['desk-text', red && 'is-red', checking && 'is-checking']
+        .filter(Boolean)
+        .join(' ')}
+      aria-busy={checking || undefined}
+      {...(checking && offButton(true, { dim: false }))}
+      onClick={onClick}
+    >
       {before != null && <Glyph name={before} size={17} weight={2.3} />}
       {label}
       {after === 'chevron' && <Glyph name="chevron" size={16} weight={2.4} />}
+      {checking && <Turning />}
     </button>
   );
 }
 
-/** `wraps` shows a long label whole, on as many lines as it needs, its last letters and "…" kept on one line. */
+/** `wraps` shows a long label whole, on as many lines as it needs, its last letters and "…" kept on one line. `checking` names what it checks in place of its line, as a status. */
 export function RedAction({
   label,
   line,
   wraps = false,
+  checking,
   onClick,
 }: {
   label: string;
   line: string;
   wraps?: boolean;
+  checking?: string | null;
   onClick: () => void;
 }) {
   const [head, tail] = wraps ? tiedEnd(label) : [label, ''];
+  const busy = checking != null;
 
   return (
     <div className="desk-red">
       {wraps ? (
         <button
           type="button"
-          className="desk-text is-red is-wraps"
+          className={`desk-text is-red is-wraps${busy ? ' is-checking' : ''}`}
           aria-label={label}
+          aria-busy={busy || undefined}
+          {...(busy && offButton(true, { dim: false }))}
           onClick={onClick}
         >
           {head}
-          <span className="desk-tied">{tail}</span>
+          <span className="desk-tied">
+            {tail}
+            {busy && <Turning />}
+          </span>
         </button>
       ) : (
-        <TextAction label={label} red onClick={onClick} />
+        <TextAction label={label} red checking={busy} onClick={onClick} />
       )}
-      <p className="desk-note">{line}</p>
+      <RedLine line={line} checking={checking ?? null} />
     </div>
   );
+}
+
+export function RedLine({ line, checking }: { line: string; checking: string | null }) {
+  return checking == null ? (
+    <p className="desk-note">{line}</p>
+  ) : (
+    <p className="desk-note" role="status">
+      {checking}
+    </p>
+  );
+}
+
+function Turning() {
+  return <span className="pending-spinner desk-turning" aria-hidden="true" />;
 }
 
 export function tiedEnd(label: string): [string, string] {
@@ -598,6 +638,33 @@ export function Choices({
   );
 }
 
+const TYPED_INPUTS = new Set([
+  'text',
+  'email',
+  'tel',
+  'number',
+  'password',
+  'search',
+  'url',
+  'date',
+  'time',
+  'datetime-local',
+  'month',
+  'week',
+]);
+
+/** Enter in a single-line field the person types in, with no suggestion list open to take it, is the dialog's verb pressed. */
+function entersVerb(event: ReactKeyboardEvent<HTMLElement>): boolean {
+  const target = event.target;
+
+  if (event.key !== 'Enter' || event.defaultPrevented || event.nativeEvent.isComposing)
+    return false;
+  if (event.shiftKey || event.ctrlKey || event.altKey || event.metaKey) return false;
+  if (!(target instanceof HTMLInputElement) || !TYPED_INPUTS.has(target.type)) return false;
+
+  return target.getAttribute('aria-expanded') !== 'true';
+}
+
 /** A centred 540 dialog over the dimmed desk: Cancel, the title, and the verb, then its body, which scrolls. */
 export function Dialog(props: DialogProps) {
   const { host } = useContext(LayersContext);
@@ -615,7 +682,7 @@ interface DialogProps {
   on?: boolean;
   red?: boolean;
   locked?: boolean;
-  first?: RefObject<HTMLElement | null>;
+  first?: RefObject<HTMLElement | null> | undefined;
   onDismiss: () => void;
   onConfirm: () => void;
   children: ReactNode;
@@ -642,10 +709,19 @@ function DialogBox({
   const heading = useRef<HTMLHeadingElement>(null);
   const under = useTitleUnder(heading, title);
   const verbClass = ['desk-nav-verb', red && 'is-red', !on && 'is-off'].filter(Boolean).join(' ');
+  const verbButton = useRef<HTMLButtonElement>(null);
+
+  const press = (event: ReactKeyboardEvent<HTMLElement>) => {
+    if (red || !entersVerb(event)) return;
+
+    event.preventDefault();
+    verbButton.current?.click();
+  };
 
   return (
     <>
       <div className="dialog-scrim" aria-hidden="true" />
+      {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- the keys come up from the fields inside */}
       <div
         ref={box}
         className="desk-dialog"
@@ -654,6 +730,7 @@ function DialogBox({
         aria-labelledby={`${id}-title`}
         tabIndex={-1}
         inert={covered}
+        onKeyDown={press}
       >
         <ActionPair
           className={under ? 'desk-nav is-under' : 'desk-nav'}
@@ -679,6 +756,7 @@ function DialogBox({
               <span className="desk-nav-verb is-none" aria-hidden="true" />
             ) : (
               <button
+                ref={verbButton}
                 type="button"
                 className={verbClass}
                 {...offButton(!on || locked, { dim: false })}
@@ -722,6 +800,10 @@ interface AskProps {
   children?: ReactNode;
   /** The body sits at the dialog's own gap rather than its wider one, as Make live's question with Host 1 does. */
   flat?: boolean | undefined;
+  /** The verb is long: in a narrow window the two wrap onto two rows, the verb on top, as the billing demo's refused charge does. */
+  wraps?: boolean | undefined;
+  /** The two share a row only while each label fits on one line; otherwise they stack, the verb on top, at any width, as Switch to yearly's refusal does. */
+  fits?: boolean | undefined;
   /** Ids in that body that describe the dialog too, after the line, as Delete event's list and restore window do. */
   describedBy?: string | undefined;
   onKeep: () => void;
@@ -751,6 +833,8 @@ function AskBox(props: AskProps) {
     titleFirst = false,
     children,
     flat = false,
+    wraps = false,
+    fits = false,
     describedBy,
     onKeep,
     onGo,
@@ -825,8 +909,8 @@ function AskBox(props: AskProps) {
           </div>
         )}
         <ActionPair
-          className="desk-ask-pair"
-          stacks={false}
+          className={wraps ? 'desk-ask-pair is-two-rows' : 'desk-ask-pair'}
+          stacks={fits ? 'unfit' : false}
           dismiss={
             <button
               ref={keepButton}

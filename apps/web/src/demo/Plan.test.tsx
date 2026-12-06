@@ -54,10 +54,27 @@ describe('Against plan at a desk (sc-89)', () => {
     const rows = within(block('By category · planned'));
     const catering = rows.getByRole('link', { name: /^Catering/u });
     expect(catering.getAttribute('href')).toBe('/demo/events/evt-wed-4?area=budget&vendor=v4');
-    expect(catering.textContent).toContain('£8,640.00');
+    expect(catering.textContent).toContain('£8,640');
     expect(rows.getAllByRole('link')).toHaveLength(4);
     expect(rows.getAllByText('No quote')).toHaveLength(2);
   });
+
+  it(
+    'keeps a quote’s variance on its own row where its category holds a cost under no quote',
+    SLOW,
+    async () => {
+      await open('plan');
+
+      const rows = within(block('By category · planned'));
+      expect(rows.queryByRole('link', { name: /^Flowers/u })).toBeNull();
+      const flowers = rows.getByText('Flowers').closest('li');
+      expect(flowers?.textContent).toContain('1 quotePlanned£8501 cost not priced yet');
+      const quotes = within(rows.getByRole('list', { name: 'Quotes in Flowers' }));
+      const bloom = quotes.getByRole('link', { name: /^Bloom & Co/u });
+      expect(bloom.textContent).toContain('Against plan: £350 over, 41.2%');
+      expect(bloom.textContent).not.toContain('not priced');
+    },
+  );
 
   it('says Not known where a quote covers a cost not priced', SLOW, async () => {
     await open('plan_unknown');
@@ -119,7 +136,7 @@ describe('Against plan at a desk (sc-89)', () => {
       }),
     ).toBeDefined();
     const sheet = screen.getByRole('main');
-    expect(within(sheet).getByText('£13,090.00')).toBeDefined();
+    expect(within(sheet).getByText('£13,090')).toBeDefined();
     expect(within(sheet).queryAllByRole('link')).toHaveLength(0);
     expect(within(sheet).queryAllByRole('button')).toHaveLength(0);
     expect(sheet.textContent).not.toMatch(/margin|internal cost/iu);
@@ -153,13 +170,47 @@ describe('Against plan at a desk (sc-89)', () => {
     },
   );
 
+  it(
+    'lists two quotes wholly in one category under it, each opening its own quote',
+    SLOW,
+    async () => {
+      await open('plan_two_quotes');
+
+      const rows = within(block('By category · planned'));
+      expect(rows.queryByRole('link', { name: /^Flowers/u })).toBeNull();
+      const flowers = rows.getByText('Flowers').closest('li');
+      expect(flowers?.textContent).toContain('2 quotesPlanned£8501 cost not priced yet');
+      const quotes = within(rows.getByRole('list', { name: 'Quotes in Flowers' }));
+      const bloom = quotes.getByRole('link', { name: /^Bloom & Co/u });
+      expect(bloom.getAttribute('href')).toBe('/demo/events/evt-wed-4?area=budget&vendor=v3');
+      expect(bloom.textContent).toContain('Against plan: £350 over, 41.2%');
+      const stem = quotes.getByRole('link', { name: /^Stem & Petal/u });
+      expect(stem.getAttribute('href')).toBe(
+        '/demo/events/evt-wed-4?area=budget&vendor=v12&state=second_florist',
+      );
+      expect(stem.textContent).toContain('committed £700 · paid £200 · still to pay £500');
+      expect(stem.textContent).toContain('Against plan: Not known · 1 cost not priced yet');
+      expect(stem.textContent).toContain('Not priced');
+      expect(stem.textContent).not.toContain('£0');
+    },
+  );
+
+  it('reads Not priced on a category with nothing priced, never £0', SLOW, async () => {
+    await open('plan_unpriced');
+
+    const transport = within(block('By category · planned')).getByText('Transport').closest('li');
+    expect(transport?.textContent).toContain('Not priced');
+    expect(transport?.textContent).toContain('2 costs not priced yet');
+    expect(transport?.textContent).not.toContain('£0');
+  });
+
   it('gives a quote over a plan of £0 the amount alone', SLOW, async () => {
     await open('plan_zero_heads');
 
     const catering = within(block('By category · planned')).getByRole('link', {
       name: /^Catering/u,
     });
-    expect(catering.textContent).toContain('£9,000.00 over');
+    expect(catering.textContent).toContain('£9,000 over');
     expect(catering.textContent).not.toContain('%');
   });
 

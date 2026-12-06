@@ -60,13 +60,16 @@ import { ThankYouCard, ThankYouScreen } from './ThankYou.tsx';
 import { BellRow } from './BellButton.tsx';
 import { SwitchedNotice } from './SwitchedNotice.tsx';
 import { readOut } from './ReadOut.tsx';
+import type { ToastAction } from './Toast.tsx';
 import { SETTLED_MS, bringIntoView, keepInsideEnd, restOverToast, whenLanded } from './intoView.ts';
 import { ScreenScroll, type ScreenScrollView } from './Screen.tsx';
 import { useKeysUp } from './keyboardWatch.ts';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import type { TextHandle } from './Text.tsx';
 import { RowList, TextAction } from './Summary.tsx';
-import { ComingUp, useTimeline } from './Timeline.tsx';
+import { EventNeeds } from './EventNeeds.tsx';
+import { ComingUp, type Watched, useTimeline } from './Timeline.tsx';
+import { useFloorRowItem } from './FloorWayIn.tsx';
 import { useStationRowItem } from './StationWayIn.tsx';
 import { useYourNightItem } from './YourNight.tsx';
 
@@ -88,13 +91,17 @@ export function EventPage({
   onGuests,
   onPeople,
   tell,
+  onMessages,
   opensEndNow = false,
   onEndNowOpened,
   notice,
   moved = null,
+  watched,
 }: {
   kind: LayoutKind;
   event: OrganisationEvent;
+  /** The screen's reloads, the band's Try again among them, each a read of the dates beside the event's, and whether its band is up (sc-98386). */
+  watched: Watched;
   /** Guests, on the choice a count on the Guests card opens (sc-3786). */
   onGuests: (choice: Choice) => void;
   /** The event's People, from the People card (sc-68607). */
@@ -119,8 +126,10 @@ export function EventPage({
   onDuplicate?: ((opener: RefObject<ScreenReaderTarget | null>) => void) | undefined;
   /** Absent for a role without events.create (sc-3592). */
   onDeleted?: ((event: OrganisationEvent) => void) | undefined;
-  /** Says a toast at the foot of the page. */
-  tell?: ((words: string) => void) | undefined;
+  /** Says a toast at the foot of the page, with the one step it offers. */
+  tell?: ((words: string, action?: ToastAction | null) => void) | undefined;
+  /** Opens the event's Messages on one conversation: the Invitation conversation after Make live's Send them (sc-3971). */
+  onMessages?: ((messageId: string) => void) | undefined;
   /** Arrived from the night's End now: End now's confirmation opens over the page, where it is offered (sc-3895). */
   opensEndNow?: boolean;
   onEndNowOpened?: () => void;
@@ -134,9 +143,10 @@ export function EventPage({
   const now = useServerNow();
   const phase = useShownPhase(event, now);
   const said = useRef({ id: event.id, phase });
-  const timeline = useTimeline(event.id, now, event);
+  const timeline = useTimeline(event.id, now, event, watched);
   const night = useYourNightItem(event.id);
   const station = useStationRowItem(event);
+  const floor = useFloorRowItem(event);
   const milestones = timeline.load.kind === 'loaded' ? timeline.load.timeline.milestones : null;
   const shown = shownEvent(listEventOf({ ...event, milestones }), phase);
   const cardOpener = useRef<ViewInstance>(null);
@@ -151,6 +161,7 @@ export function EventPage({
     onChange,
     onEdit: onEdit == null ? undefined : (part) => onEdit(part, cardOpener),
     onLive: tell,
+    onMessages,
     opener: cardOpener,
   });
   const resume = useResume(event, onChange);
@@ -319,6 +330,7 @@ export function EventPage({
       onAllDates={() => router.push(`/events/${encodeURIComponent(event.id)}/dates`)}
     />
   );
+  const needsYou = <EventNeeds event={event} timeline={timeline} />;
   const nameCover = (
     <PartsSection
       title={t('eventPage.nameAndCover')}
@@ -344,7 +356,7 @@ export function EventPage({
       onOpen={() => setThanking(true)}
     />
   );
-  const tonight = [night, station].filter((item) => item != null);
+  const tonight = [night, station, floor].filter((item) => item != null);
   const yourNight = tonight.length === 0 ? null : <RowList items={tonight} />;
   const numbers = <EventGuestNumbers event={event} onOpen={onGuests} />;
   const people = <EventPeopleCard event={event} onOpen={onPeople} />;
@@ -409,6 +421,7 @@ export function EventPage({
             {notice}
             {thankYou}
             {details}
+            {needsYou}
             {comingUp}
             {nameCover}
           </>
@@ -430,6 +443,7 @@ export function EventPage({
             {numbers}
             {people}
             {details}
+            {needsYou}
             {comingUp}
             {nameCover}
             {forYou}

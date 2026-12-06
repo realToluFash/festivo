@@ -3,18 +3,22 @@ import {
   type EventsLook,
   type EventsSearch,
   type EventsTab,
+  type GuestTile,
   eventsHome,
+  eventsOfTile,
   eventsLookOf,
   eventsLookParams,
   eventsSearchOf,
   firstDayOfWeek,
   followedIds,
   guestLineOf,
+  guestTilesOf,
   rememberEventsTab,
   rememberedEventsTab,
   serverClock,
   shownPhase,
   takesCardStep,
+  tileNoneOf,
   wallDay,
   withFiguresFrom,
   withPastPage,
@@ -41,6 +45,9 @@ import {
   EventsTabs,
   EventsTop,
   GuestLine,
+  GuestTileNone,
+  GuestTileRow,
+  GuestTileShown,
   NewEventWords,
 } from '../../../components/EventsList.tsx';
 import {
@@ -161,6 +168,7 @@ function EventsOf({
   const [more, setMore] = useState<'idle' | 'loading' | 'failed'>('idle');
   const [shown, setShown] = useState<string | null>(null);
   const [tab, setTab] = useState<EventsTab>(() => rememberedEventsTab(organisationId));
+  const [tile, setTile] = useState<GuestTile | null>(null);
   const [copying, setCopying] = useState<ListedEvent | null>(null);
   const { layers, covered, setHost } = useDeskLayers();
   const title = useRef<HTMLHeadingElement>(null);
@@ -344,6 +352,7 @@ function EventsOf({
 
   const searchRow = (waiting: boolean) => (
     <EventsSearchRow
+      key="search"
       look={look}
       offline={false}
       waiting={waiting}
@@ -441,6 +450,11 @@ function EventsOf({
     );
   };
   const cardFigures = card == null ? null : figuresOf(card);
+  const withGuests = (events: readonly Shown[]) =>
+    events.map((event) => ({ ...event, guests: loadedEvent(event.id)?.guests ?? null }));
+  const tiles = guestTilesOf(withGuests(shownOf(loaded.unfinished)));
+  const tileEvents = tile == null ? [] : eventsOfTile(tile, withGuests(tabs.upcoming));
+  const tileNone = tile == null ? null : tileNoneOf(tile, tileEvents.length, tiles.invited);
 
   const showMore = () => {
     if (more === 'loading') return;
@@ -513,9 +527,41 @@ function EventsOf({
   return page(
     summary,
     <>
+      {counted.length > 0 && (
+        <GuestTileRow
+          tiles={tiles}
+          chosen={tile}
+          onTile={(next) => setTile((was) => (was === next ? null : next))}
+        />
+      )}
       {searchRow(false)}
       {search != null ? (
         <div className="ev-column">{results()}</div>
+      ) : tile != null ? (
+        <div className="ev-column">
+          <GuestTileShown
+            tile={tile}
+            shown={tileEvents.length}
+            total={tiles.events}
+            onClear={() => setTile(null)}
+          />
+          {tileNone != null ? (
+            <GuestTileNone why={tileNone} />
+          ) : (
+            <ul className="desk-rows ev-rows">
+              {tileEvents.map((event) => (
+                <EventRow
+                  key={event.id}
+                  event={event}
+                  now={now}
+                  locale={locale}
+                  to={eventLink(event)}
+                  figures={figuresOf(event)}
+                />
+              ))}
+            </ul>
+          )}
+        </div>
       ) : (
         <div className="ev-column" ref={home}>
           <EventsTabs

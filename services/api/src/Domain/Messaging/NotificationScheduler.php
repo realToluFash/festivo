@@ -16,6 +16,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationPriority;
 use App\Enum\ScheduledNotificationStatus;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
@@ -42,8 +43,11 @@ final readonly class NotificationScheduler
     ) {
     }
 
-    /** @param array<string, mixed> $payload what the type renders from, and checks at send time */
-    public function schedule(string $type, string $cancellationKey, string $sourceId, Trigger $trigger, Audience $audience, array $payload = [], ?Event $event = null): Uuid
+    /**
+     * @param array<string, mixed> $payload what the type renders from, and checks at send time
+     * @param ?DateTimeImmutable   $sendBy  when one held past this lapses instead, for a type whose limit only its caller knows; the type's own `tooLateAt` otherwise
+     */
+    public function schedule(string $type, string $cancellationKey, string $sourceId, Trigger $trigger, Audience $audience, array $payload = [], ?Event $event = null, ?DateTimeImmutable $sendBy = null): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
@@ -56,7 +60,7 @@ final readonly class NotificationScheduler
         $urgent = NotificationPriority::Urgent === $definition->priority() || Iter\contains($definition->channels(), NotificationChannel::InApp);
         $id = Uuid::v7();
 
-        $this->connection->transactional(function () use ($id, $type, $cancellationKey, $sourceId, $trigger, $audience, $payload, $event, $dueAt, $definition, $times, $urgent): void {
+        $this->connection->transactional(function () use ($id, $type, $cancellationKey, $sourceId, $trigger, $audience, $payload, $event, $dueAt, $definition, $times, $urgent, $sendBy): void {
             $this->remove($cancellationKey);
             $this->connection->insert('scheduled_notifications', [
                 'id' => $id->toRfc4122(),
@@ -67,7 +71,7 @@ final readonly class NotificationScheduler
                 'organisation_id' => $audience->organisationId?->toRfc4122(),
                 'trigger' => Json\encode($trigger->toArray()),
                 'due_at' => $dueAt,
-                'send_by' => $definition->tooLateAt($dueAt, $times),
+                'send_by' => $sendBy?->setTimezone(new DateTimeZone('UTC')) ?? $definition->tooLateAt($dueAt, $times),
                 'audience' => Json\encode($audience->toArray()),
                 'payload' => Json\encode([] === $payload ? new stdClass() : $payload),
                 'priority' => ($urgent ? NotificationPriority::Urgent : $definition->priority())->value,
@@ -203,13 +207,15 @@ final readonly class NotificationScheduler
      * Fanned out now, in the caller's transaction (sc-3942): each delivery is queued, or recorded Not sent with its reason, with the address fixed as it goes. The send's answer counts exactly these rows.
      *
      * @param array<string, mixed>  $payload
-     * @param list<PlannedDelivery> $deliveries
+     * @param list<PlannedDelivery> $deliveries the emails
+     * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
+     * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = []): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
-        if ($definition->audienceKind() !== $audience->kind || [NotificationChannel::Email] !== $definition->channels()) {
+        if ($definition->audienceKind() !== $audience->kind || !Iter\contains($definition->channels(), NotificationChannel::Email)) {
             throw new InvalidArgumentException(Str\format('"%s" is not emailed to a fixed list.', $type));
         }
 
@@ -236,7 +242,9 @@ final readonly class NotificationScheduler
             'finished_at' => $now,
         ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
-        foreach ($deliveries as $delivery) {
+        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery]), ...Vec\map($whatsApp, static fn (PlannedDelivery $delivery): array => [NotificationChannel::WhatsApp, $delivery])];
+
+        foreach ($rows as [$channel, $delivery]) {
             $this->connection->insert('notification_deliveries', [
                 'id' => Uuid::v7()->toRfc4122(),
                 'scheduled_notification_id' => $id->toRfc4122(),
@@ -245,13 +253,15 @@ final readonly class NotificationScheduler
                 'source_id' => $sourceId,
                 'recipient_kind' => $audience->kind->value,
                 'recipient_id' => $delivery->recipientId->toRfc4122(),
-                'channel' => NotificationChannel::Email->value,
+                'channel' => $channel->value,
                 'priority' => $definition->priority()->value,
                 'status' => ($delivery->isQueued() ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
                 'not_sent_reason' => $delivery->notSent?->value,
+                'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
-                'next_attempt_at' => $now,
+                // One held for credits is looked at now, so it stops reading Held once they cover it, night or not.
+                'next_attempt_at' => null === $delivery->held ? $delivery->notBefore ?? $now : $now,
                 'attempts' => 0,
                 'finished_at' => $delivery->isQueued() ? null : $now,
                 'created_at' => $now,

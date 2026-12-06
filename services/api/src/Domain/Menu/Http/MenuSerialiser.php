@@ -6,6 +6,7 @@ namespace App\Domain\Menu\Http;
 
 use App\Domain\Menu\ChoiceRules;
 use App\Domain\Menu\CourseItemLister;
+use App\Domain\Menu\Interfaces\CourseItemsInterface;
 use App\Domain\Menu\Interfaces\MenuPicksInterface;
 use App\Domain\Menu\Model\PicksClose;
 use App\Entity\Event;
@@ -20,6 +21,8 @@ use App\Repository\MenuCourseRepository;
 use App\Repository\MenuDishChoiceRepository;
 use App\Repository\MenuDishRepository;
 use App\Repository\MenuDishVariantRepository;
+use App\Repository\ServiceFiringRepository;
+use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Dict;
 use Psl\Iter;
@@ -37,7 +40,9 @@ final readonly class MenuSerialiser
         private MenuDishChoiceRepository $menuDishChoiceRepository,
         private MenuChoiceOptionRepository $menuChoiceOptionRepository,
         private MenuPicksInterface $menuPicks,
+        private CourseItemsInterface $courseItems,
         private ClockInterface $clock,
+        private ServiceFiringRepository $serviceFiringRepository,
     ) {
     }
 
@@ -49,14 +54,18 @@ final readonly class MenuSerialiser
         $choices = Dict\group_by($this->menuDishChoiceRepository->findOnEvent($event), static fn (MenuDishChoice $choice): string => $choice->getDish()->getId()->toRfc4122());
         $options = Dict\group_by($this->menuChoiceOptionRepository->findOnEvent($event), static fn (MenuChoiceOption $option): string => $option->getChoice()->getId()->toRfc4122());
         $currency = $event->getCurrency();
+        $linked = $this->courseItems->linkedTo($event);
+        $firedAt = Dict\map($this->serviceFiringRepository->firstFiredOn($event), static fn (DateTimeImmutable $at): string => $at->format(\DATE_RFC3339_EXTENDED));
 
         return [
             'courses' => Vec\map($this->menuCourseRepository->findOnEvent($event), fn (MenuCourse $course): array => self::withClose([
                 'id' => $course->getId()->toRfc4122(),
                 'name' => $course->getName(),
                 'servedAt' => $course->getServedAt(),
+                'scheduleItem' => $linked[$course->getId()->toRfc4122()] ?? null,
                 'answer' => $course->guestsChoose() ? 'choose' : 'same',
                 'skippable' => $course->isSkippable(),
+                'firedAt' => $firedAt[$course->getId()->toRfc4122()] ?? null,
                 'ownItems' => $course->getOwnItems(),
                 'items' => CourseItemLister::items($course, $dishes[$course->getId()->toRfc4122()] ?? [], $variants, $options),
                 'dishes' => Vec\map($dishes[$course->getId()->toRfc4122()] ?? [], fn (MenuDish $dish): array => $this->dish(

@@ -10,6 +10,7 @@ import {
   feedWithRead,
   feedWithReadsUndone,
   readSettled,
+  readerZoneOf,
   whenShown,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -23,14 +24,15 @@ import {
   useState,
 } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, useNavigate } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 
 import { api } from '../api.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { useLiveNotifications } from '../liveNotifications.ts';
 import { type Stale, keepsWhatLoaded, useStaleWatch } from '../offline.ts';
-import { markPushAsked, pushAskDue } from '../pushAsk.ts';
+import { markPushAnswered, pushAskDue } from '../pushAsk.ts';
 import { subscribeWebPush } from '../webPush.ts';
+import { stateFor } from '../routes/app/pageUnder.ts';
 import { placeUnder } from './bellPlace.ts';
 import { type BellRow, BellPanel } from './BellPanel.tsx';
 import { MuteSwitch } from './MuteSwitch.tsx';
@@ -48,13 +50,17 @@ type Feed =
 /** The bell and its feed (sc-3980), a popover at every width. `desk` is the title row's bell, as the desk demos draw it: round and grey, a red dot for unread, the panel reaching back across the page; `banner` is Today's, glass on its banner. */
 export function NotificationsBell({
   userId,
+  accountZone = null,
   look = 'band',
 }: {
   userId: string;
+  accountZone?: string | null;
   look?: 'band' | 'desk' | 'banner';
 }) {
   const { t } = useTranslation();
+  const zone = readerZoneOf(accountZone);
   const navigate = useNavigate();
+  const location = useLocation();
   const [feed, setFeed] = useState<Feed>({ status: 'loading' });
   const [open, setOpen] = useState(false);
   const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
@@ -70,6 +76,30 @@ export function NotificationsBell({
   const button = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /** What the bell started settles into nothing once it is gone: a late answer or error would update state it no longer owns, and in a torn-down test file that update throws (sc-128637). */
+  const whileMounted = useCallback(
+    <T,>(started: Promise<T>): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        started.then(
+          (answer) => {
+            if (mounted.current) resolve(answer);
+          },
+          (error: unknown) => {
+            if (mounted.current) reject(error);
+          },
+        );
+      }),
+    [],
+  );
 
   const reload = useRef(() => {});
   const { watch, stale, refreshing } = useStaleWatch({
@@ -89,10 +119,12 @@ export function NotificationsBell({
 
   /** The feed's band is its own (sc-27096): every read of page one goes through `watch`, and one Soirely never answered keeps what the feed showed. */
   const load = useCallback((): Promise<void> => {
-    return watch(
-      readSettled(
-        () => api.notifications(),
-        () => arrivals.current,
+    return whileMounted(
+      watch(
+        readSettled(
+          () => api.notifications(),
+          () => arrivals.current,
+        ),
       ),
     ).then(
       (loaded) =>
@@ -104,7 +136,7 @@ export function NotificationsBell({
         }),
       notLoaded,
     );
-  }, [watch, notLoaded]);
+  }, [watch, notLoaded, whileMounted]);
 
   useEffect(() => {
     reload.current = () => void load();
@@ -142,10 +174,12 @@ export function NotificationsBell({
 
   /** A page worked out before the latest arrival misses it, so it is read again rather than taken. */
   function reread(): void {
-    watch(
-      readSettled(
-        () => api.notifications(),
-        () => arrivals.current,
+    whileMounted(
+      watch(
+        readSettled(
+          () => api.notifications(),
+          () => arrivals.current,
+        ),
       ),
     ).then((page) => {
       setFeed((current) =>
@@ -174,9 +208,7 @@ export function NotificationsBell({
   }, [open]);
 
   function openBell(): void {
-    const due = !open && pushAskDue();
-    if (due) markPushAsked();
-    setAsking(due);
+    setAsking(!open && pushAskDue());
     bellOpen.current = !open;
     setOpen(!open);
     setNotSaved(false);
@@ -202,12 +234,12 @@ export function NotificationsBell({
   }
 
   async function answerPush(turnOn: boolean): Promise<void> {
-    if (turnOn) {
-      const answer = await Notification.requestPermission().catch(() => undefined);
-      if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
-    }
+    markPushAnswered();
     setAsking(false);
     heading.current?.focus();
+    if (!turnOn) return;
+    const answer = await Notification.requestPermission().catch(() => undefined);
+    if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
   }
 
   useEffect(() => {
@@ -282,7 +314,7 @@ export function NotificationsBell({
           : current,
       );
       const seen = arrivals.current;
-      void api.readNotification(item.id).then(
+      void whileMounted(api.readNotification(item.id)).then(
         (answer) => countedSince(seen, answer.unreadCount),
         () =>
           setFeed((current) =>
@@ -300,7 +332,7 @@ export function NotificationsBell({
 
     if (item.place != null) {
       closeBell();
-      await navigate(item.place);
+      await navigate(item.place, { state: stateFor(item.place, location) });
     }
   }
 
@@ -312,7 +344,7 @@ export function NotificationsBell({
     setSaid('');
     const seen = arrivals.current;
     try {
-      countedSince(seen, await api.readAllNotifications());
+      countedSince(seen, await whileMounted(api.readAllNotifications()));
       setSaid(t('notifications.allRead'));
     } catch {
       if (bellOpen.current) setNotSaved(true);
@@ -330,7 +362,7 @@ export function NotificationsBell({
 
   function showMore(after: string, shown: NotificationItem[]): void {
     setMore('loading');
-    api.notifications(after).then(
+    whileMounted(api.notifications(after)).then(
       (page) => {
         const { added } = feedWithPage({ items: shown, unread: 0, next: after }, page);
 
@@ -356,8 +388,11 @@ export function NotificationsBell({
       lines: item.lines,
       where:
         item.eventName == null
-          ? when(item.createdAt, t)
-          : t('notifications.whereWhen', { event: item.eventName, when: when(item.createdAt, t) }),
+          ? when(item.createdAt, zone, t)
+          : t('notifications.whereWhen', {
+              event: item.eventName,
+              when: when(item.createdAt, zone, t),
+            }),
       unread: !item.read,
       muted: item.muted,
       more:
@@ -460,8 +495,8 @@ function FeedBand({ stale }: { stale: Stale | null }) {
   );
 }
 
-function when(createdAt: string, t: TFunction): string {
-  const shown = whenShown(createdAt, new Date(), currentLocale());
+function when(createdAt: string, zone: string, t: TFunction): string {
+  const shown = whenShown(createdAt, new Date(), currentLocale(), zone);
 
   return shown.today ? t('notifications.atTime', { time: shown.time }) : shown.date;
 }

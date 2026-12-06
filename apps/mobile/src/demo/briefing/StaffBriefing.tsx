@@ -20,7 +20,7 @@ import { tokens } from '../../theme/tokens.ts';
 import { NoticeLines, UnreachableMark, noticeWords } from '../shiftNotices/ShiftNotices.tsx';
 import { afterResend, stateWordOf } from '../shiftNotices/shiftNoticesModel.ts';
 import { StatusShape } from '../staffLink/StaffLinkScreen.tsx';
-import type { OnRoster } from '../staffLink/StaffRosterModel.ts';
+import { type OnRoster, shiftWithMore } from '../staffLink/StaffRosterModel.ts';
 import {
   type Brief,
   type BriefingStart,
@@ -41,6 +41,7 @@ import {
   fitRules,
   noMobileFor,
   noteOf,
+  offersOf,
   onShift,
   QUIET_ENDS,
   resultLines,
@@ -53,7 +54,9 @@ const BRIEFS: readonly Brief[] = ['read', 'sent', 'changed', 'none'];
 
 export interface BriefingParts {
   card: ReactNode;
-  row: (one: OnRoster) => { words: string; below: ReactNode; after: ReactNode } | null;
+  row: (
+    one: OnRoster,
+  ) => { words: string; below: ReactNode; after: ReactNode; cant: boolean } | null;
   panels: ReactNode;
   demo: ReactNode;
   restart: () => void;
@@ -143,8 +146,8 @@ export function useBriefing(
 
   const people: Person[] = roster.map((one) => ({ ...one, ...(extras[one.id] ?? NO_BRIEF) }));
   const manage = first.access === 'manage';
-  const acts = manage && !first.finished;
-  const sends = acts && first.live && first.concluded !== true;
+  const offers = offersOf(first);
+  const { acts, sends } = offers;
   const all = dueAll(people);
   const changed = dueChanged(people);
   const tally = tallyOf(people);
@@ -294,111 +297,110 @@ export function useBriefing(
   }
 
   const card = (
-    <>
-      <View style={styles.card} testID={`briefing.${state}`}>
-        <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
-          {BW.card}
-        </Text>
-        <Text size={15} style={styles.secondary}>
-          {BW.cardLine}
-        </Text>
-        <View style={styles.tally} accessible accessibilityLabel={tallyWords(tally)}>
-          {BRIEFS.map((brief) => (
-            <View key={brief} style={styles.inline}>
-              <BriefMark brief={brief} />
-              <Text size={15} weight="medium" accessible={false}>
-                {BW.tally[brief]}
-              </Text>
-              <Text size={15} weight="bold" accessible={false}>
-                {String(tally[brief])}
-              </Text>
-            </View>
-          ))}
-        </View>
-        {acts && (
-          <View style={styles.acts}>
-            {sends && all.length > 0 && (
-              <PrimaryButton
-                label={BW.sendAll(all.length)}
-                onPress={() => open({ kind: 'check', target: 'all' })}
-                paired
-                testID="briefing.send"
-              />
-            )}
-            {sends && changed.length > 0 && (
-              <SecondaryButton
-                label={BW.sendChanged(changed.length)}
-                onPress={() => open({ kind: 'check', target: 'changed' })}
-                paired
-                testID="briefing.changed"
-              />
-            )}
-            <SecondaryButton
-              ref={opener}
-              label={BW.copy}
-              onPress={() => open({ kind: 'copy' })}
-              paired
-              testID="briefing.copy"
-            />
-          </View>
-        )}
-        <View style={styles.acts}>
-          <QuietButton
-            label={manage ? BW.editRules : BW.rules}
-            onPress={() => open({ kind: 'rules', editing: false })}
-            testID="briefing.rules"
-          />
-          <QuietButton
-            label={BW.previewAs}
-            onPress={() => open({ kind: 'preview', id: onShift(people)[0]?.id ?? 'chinedu' })}
-            testID="briefing.preview"
-          />
-        </View>
-        {result != null && (
-          <View style={styles.result} testID="briefing.result">
-            <View style={styles.inline}>
-              <Glyph name="tick" size={18} ink={tokens.colorAccentText} />
-              <Text size={15} weight="semibold" style={styles.shrink}>
-                {result.lines.join(' ')}
-              </Text>
-            </View>
-            {result.held.map((id) => (
-              <CopyRow
-                key={id}
-                one={shown(id)}
-                acts={acts}
-                busy={busy === id}
-                missed={missed === id}
-                handHeld={handHeld?.id === id ? handHeld.url : null}
-                onCopy={() => void copy(id)}
-                onMark={() => mark(id)}
-                brief={false}
-              />
-            ))}
-            <QuietButton
-              label={BW.dismiss}
-              onPress={() => setResult(null)}
-              testID="briefing.result.dismiss"
-            />
-          </View>
-        )}
-      </View>
+    <View style={styles.card} testID="briefing.card">
+      <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+        {BW.card}
+      </Text>
+      <Text size={15} style={styles.secondary}>
+        {BW.cardLine}
+      </Text>
       {!manage && (
-        <View style={styles.inline}>
+        <View style={styles.inline} testID="briefing.readOnly">
           <Glyph name="lock" size={16} ink={tokens.colorInkSecondary} />
           <Text size={15} weight="medium" style={[styles.secondary, styles.shrink]}>
             {BW.lock}
           </Text>
         </View>
       )}
-    </>
+      <View style={styles.tally} accessible accessibilityLabel={tallyWords(tally)}>
+        {BRIEFS.map((brief) => (
+          <View key={brief} style={styles.inline}>
+            <BriefMark brief={brief} />
+            <Text size={15} weight="medium" accessible={false}>
+              {BW.tally[brief]}
+            </Text>
+            <Text size={15} weight="bold" accessible={false}>
+              {String(tally[brief])}
+            </Text>
+          </View>
+        ))}
+      </View>
+      {acts && (
+        <View style={styles.acts}>
+          {sends && all.length > 0 && (
+            <PrimaryButton
+              label={BW.sendAll(all.length)}
+              onPress={() => open({ kind: 'check', target: 'all' })}
+              paired
+              testID="briefing.send"
+            />
+          )}
+          {sends && changed.length > 0 && (
+            <SecondaryButton
+              label={BW.sendChanged(changed.length)}
+              onPress={() => open({ kind: 'check', target: 'changed' })}
+              paired
+              testID="briefing.changed"
+            />
+          )}
+          <SecondaryButton
+            ref={opener}
+            label={BW.copy}
+            onPress={() => open({ kind: 'copy' })}
+            paired
+            testID="briefing.copy"
+          />
+        </View>
+      )}
+      <View style={styles.acts}>
+        <QuietButton
+          label={offers.rules}
+          onPress={() => open({ kind: 'rules', editing: false })}
+          testID="briefing.rules"
+        />
+        <QuietButton
+          label={offers.preview}
+          onPress={() => open({ kind: 'preview', id: onShift(people)[0]?.id ?? 'chinedu' })}
+          testID="briefing.preview"
+        />
+      </View>
+      {result != null && (
+        <View style={styles.result} testID="briefing.result">
+          <View style={styles.inline}>
+            <Glyph name="tick" size={18} ink={tokens.colorAccentText} />
+            <Text size={15} weight="semibold" style={styles.shrink}>
+              {result.lines.join(' ')}
+            </Text>
+          </View>
+          {result.held.map((id) => (
+            <CopyRow
+              key={id}
+              one={shown(id)}
+              acts={acts}
+              busy={busy === id}
+              missed={missed === id}
+              handHeld={handHeld?.id === id ? handHeld.url : null}
+              onCopy={() => void copy(id)}
+              onMark={() => mark(id)}
+              brief={false}
+            />
+          ))}
+          <QuietButton
+            label={BW.dismiss}
+            onPress={() => setResult(null)}
+            testID="briefing.result.dismiss"
+          />
+        </View>
+      )}
+    </View>
   );
 
   function row(onRoster: OnRoster) {
     const one = shown(onRoster.id);
     const unreachable = stateWordOf(one);
-    const words = [unreachable ?? BW.tally[one.brief], noteOf(one)].filter(Boolean).join(' · ');
-    const heard = [words, noticeWords(one)].filter(Boolean).join('. ');
+    const word = unreachable ?? BW.tally[one.brief];
+    const note = noteOf(one);
+    const heard = [word, note, noticeWords(one)].filter(Boolean).join('. ');
     const rowActs = acts && one.brief === 'changed' && one.mobile != null;
     const after = (
       <>
@@ -414,7 +416,7 @@ export function useBriefing(
               />
             )}
             <SecondaryButton
-              label={busy === one.id ? `${BW.copy}…` : BW.copy}
+              label={BW.copy}
               accessibilityLabel={BW.forBriefing(BW.copy, one.name)}
               off={busy === one.id}
               onPress={() => void copy(one.id)}
@@ -441,6 +443,7 @@ export function useBriefing(
 
     return {
       words: heard,
+      cant: one.cant != null,
       below: (
         <>
           <View style={styles.inline} testID={`briefing.row.${one.id}`}>
@@ -451,9 +454,20 @@ export function useBriefing(
               accessible={false}
               style={[styles.shrink, unreachable != null && styles.attention]}
             >
-              {words}
+              {word}
             </Text>
           </View>
+          {note != null && (
+            <Text
+              size={14}
+              weight="medium"
+              accessible={false}
+              style={styles.secondary}
+              testID={`briefing.row.${one.id}.note`}
+            >
+              {note}
+            </Text>
+          )}
           <NoticeLines one={one} />
           {one.briefCopy != null && one.brief === 'changed' && <CopiedLine one={one} />}
         </>
@@ -611,8 +625,8 @@ function Missed() {
   );
 }
 
-/** The issued link the clipboard refused, to copy by hand; "Link" where the row cannot hold the name. */
-function HandHeld({ one, url, short = false }: { one: Person; url: string; short?: boolean }) {
+/** The issued link the clipboard refused, to copy by hand. */
+function HandHeld({ one, url }: { one: Person; url: string }) {
   return (
     <View style={styles.held}>
       <View style={styles.inline}>
@@ -621,10 +635,10 @@ function HandHeld({ one, url, short = false }: { one: Person; url: string; short
           {BW.refused}
         </Text>
       </View>
-      <Field label={short ? BW.link : BW.linkFor(one.name)}>
+      <Field label={BW.linkFor(one.name)}>
         <TextField
           value={url}
-          accessibilityLabel={short ? BW.link : BW.linkFor(one.name)}
+          accessibilityLabel={BW.linkFor(one.name)}
           submitting
           selectTextOnFocus
           testID={`briefing.held.${one.id}`}
@@ -663,7 +677,7 @@ function CopyRow({
       {brief && (
         <View style={styles.inline}>
           <Text size={14} style={[styles.secondary, styles.shrink]}>
-            {[one.job, one.shift, one.station].filter(Boolean).join(' · ')}
+            {[one.job, shiftWithMore(one), one.station].filter(Boolean).join(' · ')}
           </Text>
           <View style={styles.pill}>
             <Text size={12} weight="semibold" style={styles.secondary}>
@@ -682,11 +696,11 @@ function CopyRow({
       )}
       <CopiedLine one={one} />
       {missed && <Missed />}
-      {handHeld != null && <HandHeld one={one} url={handHeld} short />}
+      {handHeld != null && <HandHeld one={one} url={handHeld} />}
       {acts && one.mobile != null && (
         <View style={styles.acts}>
           <SecondaryButton
-            label={busy ? `${BW.copy}…` : BW.copy}
+            label={BW.copy}
             accessibilityLabel={`${BW.copy}: ${one.name}`}
             off={busy}
             onPress={onCopy}

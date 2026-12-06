@@ -3,6 +3,7 @@ import { makeLiveHostError } from '@soirely/domain';
 import type { AskConfirm } from '../../components/AskLayer.tsx';
 import { DRAFT_COUNTS, DRAFT_GUESTS } from '../guests/GuestsSample.ts';
 import { formatCount } from '../messages/MessagesSample.ts';
+import { W as MW } from '../messages/MessagesWords.ts';
 import { LIVE, W, liveCounted, sayLive, t } from './EventsWords.ts';
 import type { SampleEvent } from './EventsSample.ts';
 
@@ -30,6 +31,7 @@ export const MAKE_LIVE_STATES = [
   'makeLiveOfferNobody',
   'makeLiveOfferRefused',
   'makeLiveOfferForbidden',
+  'makeLiveOfferNotAvailable',
   'makeLiveEndPassed',
   'makeLivePlanLimit',
   'makeLiveNoOffer',
@@ -86,6 +88,7 @@ const SEEDS: Record<MakeLiveState, LiveSeed> = {
   makeLiveOfferNobody: HOSTED_LIVE,
   makeLiveOfferRefused: HOSTED_LIVE,
   makeLiveOfferForbidden: HOSTED_LIVE,
+  makeLiveOfferNotAvailable: HOSTED_LIVE,
   makeLiveEndPassed: { event: PASSED_EVENT, hosts: null, live: false },
   makeLivePlanLimit: HOSTED,
   makeLiveNoOffer: NO_OFFER,
@@ -372,7 +375,7 @@ export type Turn =
       changed: ChangedMeanwhile | null;
     }
   | { at: 'offer'; sending: boolean; failed: boolean }
-  | { at: 'stopped'; why: 'nobody' | 'forbidden' }
+  | { at: 'stopped'; why: 'nobody' | 'forbidden' | 'notAvailable' }
   | { at: 'told'; why: 'endPassed' | 'planLimit' | 'changed' }
   | { at: 'closed' };
 
@@ -423,6 +426,7 @@ const STARTS: Record<MakeLiveState, MakeLive> = {
   makeLiveOfferNobody: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferRefused: LIVE_NOW({ at: 'stopped', why: 'nobody' }),
   makeLiveOfferForbidden: LIVE_NOW({ at: 'stopped', why: 'forbidden' }),
+  makeLiveOfferNotAvailable: LIVE_NOW({ at: 'stopped', why: 'notAvailable' }),
   makeLiveEndPassed: DRAFT({ at: 'told', why: 'endPassed' }),
   makeLivePlanLimit: DRAFT({ at: 'told', why: 'planLimit' }),
   makeLiveNoOffer: DRAFT(QUESTION),
@@ -585,8 +589,8 @@ export function liveAlertOf(
         turn: 'stopped',
         title: liveCounted('cannotTitle', reach.guests),
         line: sayLive.isLive(name),
-        reason: turn.why === 'forbidden' ? LIVE.forbidden : liveCounted('nobody', reach.guests),
-        later: turn.why === 'forbidden' ? null : liveCounted('later', reach.guests),
+        reason: stoppedReason(turn.why, reach.guests),
+        later: turn.why === 'nobody' ? liveCounted('later', reach.guests) : null,
         keep: close,
         confirm: null,
       };
@@ -613,3 +617,10 @@ export const INVITATION_HREF = '/demo/events/evt-wed-4?area=messages&state=invit
 
 export const MAKING_MS = 900;
 export const SENDING_MS = 900;
+
+function stoppedReason(why: 'nobody' | 'forbidden' | 'notAvailable', guests: number): string {
+  if (why === 'forbidden') return LIVE.forbidden;
+  if (why === 'notAvailable') return MW.sendRefusedDeleted;
+
+  return liveCounted('nobody', guests);
+}

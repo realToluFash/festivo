@@ -1,16 +1,21 @@
-import { type ReactNode, useEffect, useRef } from 'react';
+import { Fragment, type ReactNode, useEffect, useMemo, useRef } from 'react';
 import { Link } from 'react-router';
 
 import { Icon } from './SeatingGlyph.tsx';
 import {
   type Item,
+  type Party,
   type Plan,
   CHAIR_R,
   EVENT_DAY,
   MADE_AT,
   asOf,
   eventDay,
+  readerLocale,
+  countryName,
+  usualPaper,
   EVENT_NAME,
+  ORGANISATION,
   SEATING_AT,
   SW,
   VENUE,
@@ -23,12 +28,39 @@ import {
   turn,
   usable,
 } from './seating.ts';
+import {
+  type Chip,
+  type Fit,
+  CHIP_LINE,
+  CHIP_PAD,
+  EXIT_MARK,
+  hasMarks,
+  labelsOf,
+  scaleBar,
+  spacesOf,
+  wallsOf,
+} from './printFeatures.ts';
+import {
+  type Key,
+  type Ref,
+  KEY_GAP,
+  KEY_HEAD_PT,
+  KEY_LEGEND_RIGHT,
+  KEY_RIGHT,
+  LEAST_PT,
+  sheetLayout,
+} from './printKey.ts';
+import { DOT_R } from './printLines.ts';
+import { A4, LETTER } from './printParts.ts';
+import { PartsDocument } from './SeatingPrintParts.tsx';
+import { WhoDocument } from './SeatingWho.tsx';
+import { FW } from './roomFeatures.ts';
 import { useSeating } from './seatingContext.ts';
 import type { Doc, Paper } from './seatingSeed.ts';
 import { TextAction } from '../components/SettingsParts.tsx';
 
 const DOCS: readonly {
-  doc: Doc | 'who';
+  doc: Doc;
   name: string;
   line: string;
   files: readonly { key: Doc; word: string; ext: string }[];
@@ -54,21 +86,20 @@ const DOCS: readonly {
       { key: 'floorPng', word: SW.png, ext: 'png' },
     ],
   },
-  { doc: 'who', name: SW.whoSitsWhere, line: SW.whoSitsWhereLine, files: [] },
+  {
+    doc: 'who',
+    name: SW.whoSitsWhere,
+    line: SW.whoSitsWhereLine,
+    files: [{ key: 'who', word: SW.pdf, ext: 'pdf' }],
+  },
 ];
 
-const PAPER_OF: Record<Doc, string> = {
-  lists: `${SEATING_AT}?state=paperLists`,
-  cards: `${SEATING_AT}?state=paperCard`,
-  floor: `${SEATING_AT}?state=paperFloor`,
-  floorPng: `${SEATING_AT}?state=paperFloorImage`,
-};
-
-/** Print at a desk (sc-4024, sc-5032): a 400 panel under its button, Paper size, then each document with its own buttons. */
+/** Print at a desk (sc-4024, sc-5032, sc-5031): a 400 panel under its button, Paper size, then each document with its own buttons. */
 export function PrintPanel({ onClose }: { onClose: () => void }) {
   const { ui, set } = useSeating();
   const box = useRef<HTMLDivElement>(null);
-  const { docs, paper } = ui.print;
+  const { docs, paper, country } = ui.print;
+  const usual = usualPaper(country);
 
   useEffect(() => {
     box.current?.querySelector<HTMLElement>('h2')?.focus();
@@ -118,13 +149,22 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
             {size === 'A4' ? SW.a4 : SW.letter}
           </label>
         ))}
+        <p className="st-line st-paper-usual">
+          {say(SW.usualPaper, {
+            size: usual === 'A4' ? SW.a4 : SW.letter,
+            organisation: ORGANISATION,
+            country: countryName(country, readerLocale()),
+          })}
+        </p>
       </fieldset>
       <ul className="st-docs">
         {DOCS.map((one) => {
           const preparing = one.files.find((file) => docs[file.key] === 'preparing');
           const done = one.files.find((file) => docs[file.key] === 'done');
           const failed = one.files.find((file) => docs[file.key] === 'failed');
-          const name = `${EVENT_NAME} – ${one.name}.${done?.ext ?? 'pdf'}`;
+          const refused = one.files.some((file) => docs[file.key] === 'refused');
+          const ext = done?.key === 'floorPng' && ui.print.parts ? 'zip' : (done?.ext ?? 'pdf');
+          const name = `${EVENT_NAME} – ${one.name}.${ext}`;
 
           return (
             <li key={one.doc} className="st-doc">
@@ -133,9 +173,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
                   <span className="st-row-name">{one.name}</span>
                   <span className="st-row-line">{one.line}</span>
                 </span>
-                {one.files.length === 0 ? (
-                  <span className="st-ac">{SW.notBuilt}</span>
-                ) : preparing != null ? (
+                {preparing != null ? (
                   <span className="st-preparing" role="status">
                     <span className="st-turning" aria-hidden="true" />
                     {say(SW.preparing, { document: one.name })}
@@ -159,21 +197,22 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
               </div>
               {done != null && (
                 <p className="st-downloaded" role="status">
-                  {say(SW.downloaded, { file: '' })}
-                  <Link
-                    className="st-file"
-                    to={
-                      done.key === 'floor' && paper === 'Letter'
-                        ? `${SEATING_AT}?state=paperFloorLetter`
-                        : PAPER_OF[done.key]
-                    }
-                    target="_blank"
-                  >
-                    {name}
-                  </Link>
+                  {say(SW.downloaded, { file: name })}
                 </p>
               )}
-              {failed != null && (
+              {refused && preparing == null && (
+                <div className="st-doc-failed">
+                  <p className="st-alert is-red" role="alert">
+                    <Icon name="alert" size={15} weight={2.2} />
+                    <span>
+                      {say(ui.print.parts ? SW.printTooDenseParts : SW.printTooDense, {
+                        document: one.name,
+                      })}
+                    </span>
+                  </p>
+                </div>
+              )}
+              {failed != null && !refused && (
                 <div className="st-doc-failed">
                   <p className="st-alert is-red" role="alert">
                     <Icon name="alert" size={15} weight={2.2} />
@@ -190,15 +229,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
-function readerLocale(): string {
-  return navigator.language === '' ? 'en-US' : navigator.language;
-}
-
-const A4: readonly [number, number] = [595, 842];
-const LETTER: readonly [number, number] = [612, 792];
-
-function PaperHead({ doc }: { doc: string }) {
+export function PaperHead({ doc, count }: { doc: string; count?: string }) {
   return (
     <header className="sp-head">
       <div>
@@ -211,12 +242,20 @@ function PaperHead({ doc }: { doc: string }) {
           })}
         </p>
       </div>
-      <p className="sp-as-of">{say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}</p>
+      <p className="sp-as-of">
+        {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
+        {count != null && (
+          <>
+            <br />
+            <span className="sp-count">{count}</span>
+          </>
+        )}
+      </p>
     </header>
   );
 }
 
-function PaperFoot({ doc, page, ext = 'pdf' }: { doc: string; page: string; ext?: string }) {
+export function PaperFoot({ doc, page, ext = 'pdf' }: { doc: string; page: string; ext?: string }) {
   return (
     <footer className="sp-foot">
       <span className="sp-file">
@@ -227,7 +266,7 @@ function PaperFoot({ doc, page, ext = 'pdf' }: { doc: string; page: string; ext?
   );
 }
 
-function Sheet({
+export function Sheet({
   size,
   children,
   label,
@@ -248,8 +287,351 @@ function dash(item: Item): string | undefined {
   return item.sec === 'bar' ? '1.5 2.5' : undefined;
 }
 
-/** sc-5032's floor plan on one page on its side: names with taken of seats, sections by line and name, the seats' states in words, a 5 m bar. */
-function FloorSheet({
+function ExitMark({ x, y, size }: { x: number; y: number; size: number }) {
+  return (
+    <g transform={`translate(${x} ${y}) scale(${size / 16})`}>
+      <rect className="sp-ink" width="16" height="16" rx="2" />
+      <g className="sp-knock">
+        <path d="M11 3.5v9h3" />
+        <circle cx="6.5" cy="3.6" r="1.4" />
+        <path d="M6 5.6 4.6 9l2.4 1.4-.8 3.2M6 5.6l2.6 1.8 1.6-.6M4.6 9 2.4 9.6" />
+      </g>
+    </g>
+  );
+}
+
+function WheelchairMark({
+  x,
+  y,
+  size,
+  knocked,
+}: {
+  x: number;
+  y: number;
+  size: number;
+  knocked: boolean;
+}) {
+  return (
+    <g
+      className={knocked ? 'sp-knock' : 'sp-glyph'}
+      transform={`translate(${x} ${y}) scale(${size / 16})`}
+    >
+      <circle cx="7" cy="2.4" r="1.5" />
+      <path d="M7 4.6v5h4.4l1.6 4M7 7h3.6" />
+      <path d="M5 7.6a4 4 0 1 0 5.6 4.6" />
+    </g>
+  );
+}
+
+/** sc-110753: a wheelchair space is sc-4010's rounded square with the symbol, dashed when empty and ink with the symbol knocked out when taken. */
+function SpaceMark({ x, y, r, taken }: { x: number; y: number; r: number; taken: boolean }) {
+  const k = r * 1.5;
+  // The empty edge's 2 on 1.5 dashes are stretched to a whole number round the square, so no corner prints a stub.
+  const dashes = Math.max(4, Math.round((r * (8 - 8 * 0.35 + 2 * Math.PI * 0.35)) / 3.5));
+
+  return (
+    <g>
+      <rect
+        className={taken ? 'sp-ink' : 'sp-space'}
+        x={x - r}
+        y={y - r}
+        width={2 * r}
+        height={2 * r}
+        rx={r * 0.35}
+        pathLength={dashes * 3.5}
+      />
+      <WheelchairMark x={x - k / 2} y={y - k / 2} size={k} knocked={taken} />
+    </g>
+  );
+}
+
+/** sc-110753: each feature under the furniture, hatched in ink with a solid edge (an Area's dashed, an Exit's solid ink). */
+export function FeatureMarks({ plan, fit }: { plan: Plan; fit: Fit }) {
+  return (
+    <g>
+      <defs>
+        <pattern
+          id="sp-hatch"
+          width="4"
+          height="4"
+          patternUnits="userSpaceOnUse"
+          patternTransform="rotate(45)"
+        >
+          <line className="sp-hatch-line" x1="0" y1="0" x2="0" y2="4" />
+        </pattern>
+      </defs>
+      {(plan.features ?? []).map((feature) => {
+        const cx = fit.ox + feature.x * fit.s;
+        const cy = fit.oy + feature.y * fit.s;
+        const w = feature.w * fit.s;
+        const l = feature.l * fit.s;
+        const className = `sp-feature is-${feature.kind}`;
+
+        return (
+          <g key={feature.id} transform={`rotate(${feature.rot} ${cx} ${cy})`}>
+            {feature.shape === 'oval' ? (
+              <ellipse className={className} cx={cx} cy={cy} rx={w / 2} ry={l / 2} />
+            ) : (
+              <rect className={className} x={cx - w / 2} y={cy - l / 2} width={w} height={l} />
+            )}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** sc-110753: each name upright on a white chip, never over a table's name or count; an Exit's chip carries the exit sign. */
+export function ChipMarks({ chips }: { chips: readonly Chip[] }) {
+  return (
+    <g>
+      {chips.map((chip) => {
+        const exit = chip.kind === 'exit';
+        const x0 = chip.x - chip.w / 2;
+        const y0 = chip.y - chip.h / 2;
+        const tx = exit ? x0 + CHIP_PAD + EXIT_MARK + 4 : chip.x;
+
+        return (
+          <g key={chip.id} className="sp-chip" data-chip={chip.where}>
+            {chip.leader != null && (
+              <>
+                <polyline className="sp-leader" points={chip.leader.join(' ')} />
+                <circle
+                  className="sp-ink"
+                  cx={chip.leader.at(-1)![0]}
+                  cy={chip.leader.at(-1)![1]}
+                  r="1.6"
+                />
+              </>
+            )}
+            <rect x={x0} y={y0} width={chip.w} height={chip.h} rx="3" />
+            {exit && <ExitMark x={x0 + CHIP_PAD} y={chip.y - EXIT_MARK / 2} size={EXIT_MARK} />}
+            {chip.lines.map((line, index) => (
+              <text
+                key={index}
+                className="sp-label"
+                x={tx}
+                y={y0 + 1.5 + CHIP_LINE * (index + 0.5)}
+                textAnchor={exit ? 'start' : 'middle'}
+                dominantBaseline="central"
+              >
+                {line}
+              </text>
+            ))}
+          </g>
+        );
+      })}
+    </g>
+  );
+}
+
+/** sc-111738: a table's reference on its own top where the top holds it; every other off its item, on a 0.75 pt line ending in a dot on it (ISO 6433, ISO 128-22), upright, at one size of at least 7 pt. */
+export function RefMarks({ refs }: { refs: readonly Ref[] }) {
+  return (
+    <g>
+      <g aria-hidden="true">
+        {refs.map(
+          (ref) =>
+            ref.leader != null && (
+              <g key={ref.id} data-ref-line={ref.id}>
+                <polyline className="sp-leader" points={ref.leader.join(' ')} />
+                <circle
+                  className="sp-ref-dot"
+                  cx={ref.leader.at(-1)![0]}
+                  cy={ref.leader.at(-1)![1]}
+                  r={DOT_R}
+                />
+              </g>
+            ),
+        )}
+      </g>
+      {refs.map((ref) => (
+        <text
+          key={ref.id}
+          className={ref.inside ? 'sp-ref' : 'sp-ref is-off'}
+          x={ref.x}
+          y={ref.y}
+          fontSize={ref.px}
+          textAnchor="middle"
+          dominantBaseline="central"
+          data-ref={ref.id}
+        >
+          {ref.text}
+        </text>
+      ))}
+    </g>
+  );
+}
+
+/** sc-111738: the key on the same sheet (ISO 6433), in columns right of the plan: the reference, the name as typed and wrapping whole, taken of seats; grouped by section. */
+export function KeyTable({ keyed, w, h }: { keyed: Key; w: number; h: number }) {
+  const { px, lead, refW, colW } = keyed;
+  const nameX = refW + 3;
+
+  return (
+    <svg
+      className="sp-art"
+      width={w}
+      height={h - 60}
+      viewBox={`0 0 ${w} ${h - 60}`}
+      role="table"
+      aria-label={keyed.heading.text}
+    >
+      <text
+        className="sp-key-heading"
+        x={keyed.heading.x}
+        y={keyed.heading.y}
+        fontSize={KEY_HEAD_PT}
+        dominantBaseline="central"
+      >
+        {keyed.heading.text}
+      </text>
+      <g role="row">
+        <text
+          role="presentation"
+          className="sp-key-columns"
+          x={keyed.columns.x}
+          y={keyed.columns.y}
+          fontSize={LEAST_PT}
+          dominantBaseline="central"
+        >
+          {keyed.columns.text.map((column, index) => (
+            <Fragment key={column}>
+              {index > 0 && <tspan aria-hidden="true"> · </tspan>}
+              <tspan role="columnheader">{column}</tspan>
+            </Fragment>
+          ))}
+        </text>
+      </g>
+      <line
+        className="sp-key-rule"
+        x1={keyed.x0}
+        x2={w - KEY_RIGHT}
+        y1={keyed.columns.y + LEAST_PT * 0.8}
+        y2={keyed.columns.y + LEAST_PT * 0.8}
+      />
+      {keyed.groups.map((group) => (
+        <g key={`${group.text}${group.x}`} role="row">
+          <text
+            role="rowheader"
+            aria-colspan={3}
+            className="sp-key-group"
+            x={group.x}
+            y={group.y}
+            fontSize={px}
+            dominantBaseline="central"
+          >
+            {group.text}
+          </text>
+        </g>
+      ))}
+      {keyed.rows.map((row) => (
+        <g key={row.id} role="row" data-key={row.id}>
+          <text
+            role="cell"
+            className="sp-key-ref"
+            x={row.x + refW}
+            y={row.y}
+            fontSize={px}
+            textAnchor="end"
+            dominantBaseline="central"
+          >
+            {row.ref}
+          </text>
+          {row.lines.length > 0 && (
+            <text role="cell" className="sp-key-name" fontSize={px} dominantBaseline="central">
+              {row.lines.map((line, index) => (
+                <tspan key={index} x={row.x + nameX} y={row.y + index * lead}>
+                  {line}
+                </tspan>
+              ))}
+            </text>
+          )}
+          <text
+            role="cell"
+            className="sp-key-count"
+            x={row.x + colW}
+            y={row.y}
+            fontSize={px}
+            textAnchor="end"
+            dominantBaseline="central"
+          >
+            {row.count}
+          </text>
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+/** A table, row or seat as the sheet draws it: its outline and each chair in its state. */
+export function ItemShapes({ item, fit }: { item: Item; fit: Fit }) {
+  return <>{shapesOf(item, fit)}</>;
+}
+
+function shapesOf(item: Item, fit: Fit): ReactNode[] {
+  const { s, ox, oy } = fit;
+  const cx = ox + item.x * s;
+  const cy = oy + item.y * s;
+  const marks: ReactNode[] = [];
+
+  if (item.kind === 'round' || item.kind === 'cocktail')
+    marks.push(
+      <circle
+        key={`${item.id}b`}
+        className="sp-line"
+        cx={cx}
+        cy={cy}
+        r={((item.d ?? 180) / 2) * s}
+        strokeDasharray={dash(item)}
+      />,
+    );
+  else if (item.kind === 'rect' || item.kind === 'head')
+    marks.push(
+      <g key={`${item.id}b`} transform={`translate(${cx} ${cy}) rotate(${item.rot})`}>
+        <rect
+          className="sp-line"
+          x={(-(item.w ?? 180) / 2) * s}
+          y={(-(item.l ?? 76) / 2) * s}
+          width={(item.w ?? 180) * s}
+          height={(item.l ?? 76) * s}
+          strokeDasharray={dash(item)}
+        />
+      </g>,
+    );
+  chairsOf(item).forEach((point, index) => {
+    const chair = item.chairs[index];
+    const [px, py] = turn(point, item.rot);
+    const x = cx + px * s;
+    const y = cy + py * s;
+    const r = CHAIR_R * s;
+
+    if (chair?.space === true) {
+      marks.push(
+        <SpaceMark key={`${item.id}c${index}`} x={x} y={y} r={r} taken={chair.state === 'taken'} />,
+      );
+      return;
+    }
+    marks.push(
+      <g key={`${item.id}c${index}`}>
+        <circle className={chair?.state === 'taken' ? 'sp-ink' : 'sp-seat'} cx={x} cy={y} r={r} />
+        {chair?.state === 'held' && (
+          <path className="sp-ink" d={`M${x} ${y - r}A${r} ${r} 0 0 0 ${x} ${y + r}Z`} />
+        )}
+        {chair?.state === 'unusable' && (
+          <path
+            className="sp-cross"
+            d={`M${x - r * 0.6} ${y - r * 0.6}L${x + r * 0.6} ${y + r * 0.6}M${x + r * 0.6} ${y - r * 0.6}L${x - r * 0.6} ${y + r * 0.6}`}
+          />
+        )}
+      </g>,
+    );
+  });
+  return marks;
+}
+
+/** sc-5032's floor plan on one page on its side: names with taken of seats, each item's section named under it, the seats' states in words, a 5 m bar; with sc-110753's features and wheelchair spaces when the room has any; and sc-111738's references and key when the names can't all sit clear. */
+export function FloorSheet({
   plan,
   size,
   ext,
@@ -260,155 +642,146 @@ function FloorSheet({
 }) {
   const [w, h] = size;
   const room = plan.room!;
-  const oy = 92;
-  const s = Math.min((w - 72) / room.w, (h - oy - 108) / room.l);
-  const ox = (w - room.w * s) / 2;
+  const { fit, chips, refs, key } = useMemo(() => sheetLayout(plan, [w, h]), [plan, w, h]);
+  const { s, ox, oy } = fit;
+  const bar = scaleBar(fit, wallsOf(room, fit));
+  const marked = hasMarks(plan);
+  const labels = labelsOf(plan, fit);
+  const spaces = marked ? spacesOf(plan, fit, CHAIR_R) : [];
   const marks: ReactNode[] = [];
+  const named: ReactNode[] = [];
 
-  for (const item of plan.items) {
-    const cx = ox + item.x * s;
-    const cy = oy + item.y * s;
+  for (const [at, item] of plan.items.entries()) {
+    marks.push(<ItemShapes key={`shapes-${item.id}`} item={item} fit={fit} />);
+    const label = labels[at]!;
 
-    if (item.kind === 'round' || item.kind === 'cocktail')
-      marks.push(
-        <circle
-          key={`${item.id}b`}
-          className="sp-line"
-          cx={cx}
-          cy={cy}
-          r={((item.d ?? 180) / 2) * s}
-          strokeDasharray={dash(item)}
-        />,
-      );
-    else if (item.kind === 'rect' || item.kind === 'head')
-      marks.push(
-        <g key={`${item.id}b`} transform={`translate(${cx} ${cy}) rotate(${item.rot})`}>
-          <rect
-            className="sp-line"
-            x={(-(item.w ?? 180) / 2) * s}
-            y={(-(item.l ?? 76) / 2) * s}
-            width={(item.w ?? 180) * s}
-            height={(item.l ?? 76) * s}
-            strokeDasharray={dash(item)}
-          />
-        </g>,
-      );
-    chairsOf(item).forEach((point, index) => {
-      const chair = item.chairs[index];
-      const [px, py] = turn(point, item.rot);
-      const x = cx + px * s;
-      const y = cy + py * s;
-      const r = CHAIR_R * s;
-
-      marks.push(
-        <g key={`${item.id}c${index}`}>
-          <circle className={chair?.state === 'taken' ? 'sp-ink' : 'sp-seat'} cx={x} cy={y} r={r} />
-          {chair?.state === 'held' && (
-            <path className="sp-ink" d={`M${x} ${y - r}A${r} ${r} 0 0 0 ${x} ${y + r}Z`} />
-          )}
-          {chair?.state === 'unusable' && (
-            <path
-              className="sp-cross"
-              d={`M${x - r * 0.6} ${y - r * 0.6}L${x + r * 0.6} ${y + r * 0.6}M${x + r * 0.6} ${y - r * 0.6}L${x - r * 0.6} ${y + r * 0.6}`}
-            />
-          )}
-        </g>,
-      );
-    });
-    const label =
-      item.kind === 'single' ? item.name : `${item.name} ${filled(item)}/${usable(item)}`;
-    const below =
-      item.kind === 'row'
-        ? 16
-        : item.kind === 'single'
-          ? 0
-          : ((item.kind === 'round' || item.kind === 'cocktail'
-              ? (item.d ?? 180)
-              : (item.l ?? 76)) /
-              2 +
-              50) *
-              s +
-            9;
-
-    marks.push(
+    if (refs != null) continue;
+    const text = (
       <text
         key={`${item.id}t`}
-        className="sp-label"
-        x={item.kind === 'single' ? cx + 8 : cx}
-        y={cy + below}
-        textAnchor={item.kind === 'single' ? 'start' : 'middle'}
+        className={marked ? 'sp-label is-haloed' : 'sp-label'}
+        x={label.x}
+        y={label.y}
+        textAnchor={label.anchor}
         dominantBaseline="central"
       >
-        {label}
-      </text>,
+        {label.text}
+      </text>
     );
+
+    if (marked) named.push(text);
+    else marks.push(text);
+    if (label.section)
+      (marked ? named : marks).push(
+        <text
+          key={`${item.id}s`}
+          className={marked ? 'sp-label is-section is-haloed' : 'sp-label is-section'}
+          x={label.x}
+          y={label.section.y}
+          textAnchor={label.anchor}
+          dominantBaseline="central"
+        >
+          {label.section.text}
+        </text>,
+      );
   }
 
   return (
     <Sheet size={size} label={`${SW.floorPlan}, ${size[0] === 842 ? SW.a4 : SW.letter}`}>
       <PaperHead doc={SW.floorPlan} />
       <svg
-        className="sp-art"
+        className={key == null ? 'sp-art' : 'sp-art is-keyed'}
         width={w}
         height={h - 60}
         viewBox={`0 0 ${w} ${h - 60}`}
         role="img"
         aria-label={`${SW.floorPlan}, ${room.name}`}
       >
+        {(plan.features ?? []).length > 0 && <FeatureMarks plan={plan} fit={fit} />}
         <rect className="sp-walls" x={ox} y={oy} width={room.w * s} height={room.l * s} />
         {marks}
-        <rect className="sp-ink" x={ox} y={oy + room.l * s + 14} width={500 * s} height="5" />
-        <text
-          className="sp-label"
-          x={ox + 500 * s + 6}
-          y={oy + room.l * s + 16.5}
-          dominantBaseline="central"
-        >
-          {SW.scale}
+        {refs != null && <RefMarks refs={refs} />}
+        {marked && <ChipMarks chips={chips} />}
+        {named}
+        <rect className="sp-ink" x={bar.bar.x} y={bar.bar.y} width={bar.bar.w} height={bar.bar.h} />
+        <text className="sp-label" x={bar.label.x} y={bar.label.y} dominantBaseline="central">
+          {bar.label.text}
         </text>
       </svg>
-      <div className="sp-legend">
-        <span>
-          <PaperMark kind="taken" />
-          {SW.taken}
-        </span>
-        <span>
-          <PaperMark kind="held" />
-          {SW.held}
-        </span>
-        <span>
-          <PaperMark kind="empty" />
-          {SW.empty}
-        </span>
-        <span>
-          <PaperMark kind="unusable" />
-          {SW.unusable}
-        </span>
-        <span className="sp-legend-line">
-          {plan.sections.map((section) => (
-            <span key={section.id}>
-              <svg width="22" height="8" aria-hidden="true">
-                <line
-                  className="sp-line"
-                  x1="0"
-                  y1="4"
-                  x2="22"
-                  y2="4"
-                  strokeDasharray={dash({ sec: section.id } as Item)}
-                />
-              </svg>
-              {section.name}
-            </span>
-          ))}
-          <span>{SW.proposedPrint}</span>
-        </span>
-      </div>
+      {key != null && <KeyTable keyed={key} w={w} h={h} />}
+      <SheetLegend plan={plan} keyed={key} spaced={spaces.length > 0} />
       <PaperFoot doc={SW.floorPlan} page={say(SW.page, { n: 1, m: 1 })} ext={ext} />
     </Sheet>
   );
 }
 
-function PaperMark({ kind }: { kind: 'taken' | 'held' | 'empty' | 'unusable' }) {
+/** The sheet's legend: the seats' states in shape and word, the sections by line, beside the plan when a key takes the right. */
+export function SheetLegend({
+  plan,
+  keyed,
+  spaced,
+}: {
+  plan: Plan;
+  keyed: Key | null;
+  spaced: boolean;
+}) {
+  return (
+    <div
+      className={
+        keyed == null
+          ? 'sp-legend'
+          : keyed.w + KEY_RIGHT + KEY_GAP <= KEY_LEGEND_RIGHT
+            ? 'sp-legend is-keyed'
+            : 'sp-legend is-keyed is-wide'
+      }
+    >
+      <span>
+        <PaperMark kind="taken" />
+        {SW.taken}
+      </span>
+      <span>
+        <PaperMark kind="held" />
+        {SW.held}
+      </span>
+      <span>
+        <PaperMark kind="empty" />
+        {SW.empty}
+      </span>
+      <span>
+        <PaperMark kind="unusable" />
+        {SW.unusable}
+      </span>
+      {spaced && (
+        <span>
+          <svg width="12" height="12" aria-hidden="true">
+            <SpaceMark x={6} y={6} r={5.5} taken={false} />
+          </svg>
+          {FW.wheelchairSpace}
+        </span>
+      )}
+      <span className="sp-legend-line">
+        {plan.sections.map((section) => (
+          <span key={section.id}>
+            <svg width="22" height="8" aria-hidden="true">
+              <line
+                className="sp-line"
+                x1="0"
+                y1="4"
+                x2="22"
+                y2="4"
+                strokeDasharray={dash({ sec: section.id } as Item)}
+              />
+            </svg>
+            {section.name}
+          </span>
+        ))}
+        <span>{SW.proposedPrint}</span>
+      </span>
+    </div>
+  );
+}
+
+export function PaperMark({ kind }: { kind: 'taken' | 'held' | 'empty' | 'unusable' }) {
   return (
     <svg width="12" height="12" aria-hidden="true">
       <circle className={kind === 'taken' ? 'sp-ink' : 'sp-seat'} cx="6" cy="6" r="5" />
@@ -424,7 +797,8 @@ function ListBlock({ plan, item }: { plan: Plan; item: Item }) {
       <h2>
         <span className="sp-block-name">{item.name}</span>
         <span className="sp-meta">
-          {sectionName(plan, item)} · {filled(item)}/{usable(item)}
+          {item.sec ? `${sectionName(plan, item)} · ` : ''}
+          {filled(item)}/{usable(item)}
         </span>
       </h2>
       <ol>
@@ -533,7 +907,15 @@ function CardSheet({ name, page }: { name: string; page: string }) {
 }
 
 /** A document as it comes off the printer, opened from the demo's home or from Print's file name. */
-export function PaperPage({ paper, plan }: { paper: Paper; plan: Plan }) {
+export function PaperPage({
+  paper,
+  plan,
+  tray,
+}: {
+  paper: Paper;
+  plan: Plan;
+  tray: readonly Party[];
+}) {
   const tables = plan.items.filter(isTable).length;
   let sheet: ReactNode;
 
@@ -546,6 +928,15 @@ export function PaperPage({ paper, plan }: { paper: Paper; plan: Plan }) {
       break;
     case 'floorImage':
       sheet = <FloorSheet plan={plan} size={[A4[1], A4[0]]} ext="png" />;
+      break;
+    case 'parts':
+      sheet = <PartsDocument plan={plan} paper="A4" ext="pdf" />;
+      break;
+    case 'partsLetter':
+      sheet = <PartsDocument plan={plan} paper="Letter" ext="pdf" />;
+      break;
+    case 'partsImage':
+      sheet = <PartsDocument plan={plan} paper="A4" ext="png" />;
       break;
     case 'lists':
       sheet = (
@@ -573,6 +964,16 @@ export function PaperPage({ paper, plan }: { paper: Paper; plan: Plan }) {
       break;
     case 'cardTop':
       sheet = <CardSheet name="Top table" page={say(SW.page, { n: tables, m: tables })} />;
+      break;
+    case 'who':
+    case 'whoLetter':
+    case 'whoEnd':
+    case 'whoEndLetter':
+    case 'whoNobody':
+    case 'whoNobodyLetter':
+    case 'whoGuests':
+    case 'whoGuestsLetter':
+      sheet = <WhoDocument plan={plan} tray={tray} paper={paper} />;
       break;
   }
 

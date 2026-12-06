@@ -1,18 +1,24 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
+  TextInput,
+  Keyboard,
+  type TextInputInstance,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from './Glyph.tsx';
+import { focusKeysDown, inertUnderAsk, raiseKeysOn } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { ANDROID_RAISE_LOOK_MS, ANDROID_RAISE_LOOKS, holdKeysForAsk } from '../kit/keyboard.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
 import { useLayout } from '../layout/useLayout.ts';
@@ -73,6 +79,12 @@ export function AskLayer({
   const frame = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
+  const confirmed = useRef(false);
+  const kept = useRef(false);
+  const keepAsk = () => {
+    kept.current = true;
+    onKeep();
+  };
   const [widths, setWidths] = useState({ room: 0, keep: 0, confirm: 0 });
   const [inside, setInside] = useState(0);
   const actionWords = useWholeWords(
@@ -104,7 +116,7 @@ export function AskLayer({
     <View key="keep" onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
-        onPress={onKeep}
+        onPress={keepAsk}
         off={keep.off ?? false}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
@@ -116,7 +128,10 @@ export function AskLayer({
       {confirm.busy == null ? (
         <TextAction
           label={confirm.label}
-          onPress={() => onConfirm?.()}
+          onPress={() => {
+            confirmed.current = true;
+            onConfirm?.();
+          }}
           removes={confirm.removes ?? false}
           maxFontSizeMultiplier={actionScale}
           testID={confirm.testID}
@@ -147,6 +162,46 @@ export function AskLayer({
 
   useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
+
+  // The keys go down as the ask opens, so its buttons show whole, and on Android the field under it takes no focus while it is open (sc-117893). They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
+  useEffect(() => {
+    const giveKeysBack = holdKeysForAsk<TextInputInstance>({
+      focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
+      up: () => Keyboard.isVisible(),
+      putDown: () => Keyboard.dismiss(),
+      raise: (field) => raiseKeysOn(field),
+      inert: Platform.OS === 'android' ? inertUnderAsk : undefined,
+      focusKeysDown: Platform.OS === 'android' ? focusKeysDown : undefined,
+      retry:
+        Platform.OS === 'android'
+          ? {
+              everyMs: ANDROID_RAISE_LOOK_MS,
+              times: ANDROID_RAISE_LOOKS,
+              later: (run, afterMs) => {
+                const timer = setTimeout(run, afterMs);
+
+                return () => clearTimeout(timer);
+              },
+              onShown: (shown) => {
+                const listener = Keyboard.addListener('keyboardDidShow', shown);
+
+                return () => listener.remove();
+              },
+              mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
+            }
+          : undefined,
+    });
+
+    return () => {
+      const field = giveKeysBack(kept.current && !confirmed.current);
+      if (field == null) return;
+      setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (failed != null) confirmed.current = false;
+  }, [failed]);
 
   useEffect(() => {
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
@@ -219,7 +274,7 @@ export function AskLayer({
           { maxWidth: width ?? (phone ? 340 : 400) },
         ]}
         accessibilityViewIsModal
-        onAccessibilityEscape={onKeep}
+        onAccessibilityEscape={keepAsk}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         onLayout={(event) => onPlaced?.(event.nativeEvent.layout.y)}

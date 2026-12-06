@@ -13,15 +13,19 @@ use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reply\GuestAnswers;
+use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Menu\Pick\GuestMenu;
 use App\Domain\Menu\Pick\MealPicks;
 use App\Domain\Menu\Pick\ServedMeals;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\RunOfShow\GuestProgramme;
 use App\Domain\Seating\SharedSeats;
 use App\Entity\Guest;
 use App\Enum\ErrorCode;
 use App\Enum\GuestPagePhase;
 use App\Enum\GuestReply;
+use App\Enum\GuestReplySource;
+use App\Enum\WhatsAppConsentSource;
 use App\Http\Access\Policy\PublicAccess;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -60,6 +64,8 @@ final readonly class GuestPageController
         private MealPicks $mealPicks,
         private GuestMenu $guestMenu,
         private ServedMeals $servedMeals,
+        private WhatsAppConsents $whatsAppConsents,
+        private GuestAskAgain $guestAskAgain,
     ) {
     }
 
@@ -71,7 +77,7 @@ final readonly class GuestPageController
         return $this->answered($this->guest($request));
     }
 
-    /** Refused 422 for an answer the page does not offer, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
+    /** `emailLink` is true for a reply confirmed from one of the invitation email's answer links (sc-1291), which the host's list names. `whatsApp` is the ticked Send me updates on WhatsApp, with its words as shown (sc-3950), recorded only once the answer is: a refused send records no agreement. Refused 422 for an answer the page does not offer, for WhatsApp words left out, a place that is not the guest's, or one sent as unnamed that has a name (sc-48740), or a need it does not know (sc-3778), 409 `event_paused` or `event_concluded` by the event's phase, and 409 `replies_closed` from the start; answers the page as it now stands. */
     #[Route('/api/guest-links/reply', name: 'guest_links_reply', methods: ['POST'])]
     #[PublicAccess]
     public function reply(Request $request): JsonResponse
@@ -79,6 +85,7 @@ final readonly class GuestPageController
         $body = Input::body($request, Type\shape([
             'token' => Type\string(),
             'answer' => Type\string(),
+            'emailLink' => Type\optional(Type\bool()),
             'companions' => Type\optional(Type\vec(Type\shape([
                 'id' => Type\string(),
                 'fullName' => Type\string(),
@@ -91,9 +98,11 @@ final readonly class GuestPageController
                 'coming' => Type\bool(),
                 'needs' => Type\optional(Type\nullable(self::needsShape())),
             ]))),
+            'whatsApp' => Type\optional(Type\nullable(WhatsAppConsents::shown())),
         ]));
         $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
         $answer = GuestReply::tryFrom($body['answer']);
+        $whatsApp = $body['whatsApp'] ?? null;
 
         if (null === $answer || GuestReply::NoReply === $answer) {
             throw ApiException::validation([[
@@ -103,7 +112,33 @@ final readonly class GuestPageController
             ]]);
         }
 
-        $this->guestAnswers->answer($guest, $answer, $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? []));
+        if (null !== $whatsApp) {
+            $this->whatsAppConsents->assertShown($whatsApp);
+        }
+
+        $this->guestAnswers->answer(
+            $guest,
+            $answer,
+            $this->guestRules->pageReply($body['companions'] ?? [], $body['needs'] ?? null, $body['unnamed'] ?? []),
+            source: ($body['emailLink'] ?? false) ? GuestReplySource::EmailLink : GuestReplySource::GuestPage,
+        );
+
+        if (null !== $whatsApp) {
+            $this->whatsAppConsents->byGuest($guest, WhatsAppConsentSource::CheckAndSend, $whatsApp);
+        }
+
+        return $this->answered($guest);
+    }
+
+    /** When to ask a Not sure yet guest again (sc-1363): `when` is one of the options the page offers now, `never` among them, and `on` the day the page showed under it (null for `never`). Refused 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and 422 for an option not offered now or whose day is no longer `on`, with nothing saved; answers the page as it now stands. */
+    #[Route('/api/guest-links/ask-again', name: 'guest_links_ask_again', methods: ['POST'])]
+    #[PublicAccess]
+    public function askAgain(Request $request): JsonResponse
+    {
+        $body = Input::body($request, Type\shape(['token' => Type\string(), 'when' => Type\string(), 'on' => Type\nullable(Type\string())]));
+        $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
+
+        $this->guestAskAgain->choose($guest, $body['when'], $body['on']);
 
         return $this->answered($guest);
     }
@@ -218,7 +253,9 @@ final readonly class GuestPageController
             'onTheDay' => $this->guestAnswers->onTheDay($guest),
             'answersOpen' => $this->guestAnswers->open($guest),
             'answersClosedOn' => $this->guestAnswers->closedOn($guest),
+            'askAgain' => $this->guestAskAgain->page($guest),
             'calendarFeed' => $this->calendarFeed($guest),
+            'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),
             'programme' => $this->guestProgramme->of($event, $phase),
             'meals' => [

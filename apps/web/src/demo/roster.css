@@ -488,3 +488,46 @@ a.sn-tab {
   color: var(--colorAttentionText);
   font: 600 14px/1.45 var(--fontFamily);
 }
+
+/* sc-102333: docked from 1280 px, the Briefing column (sc-3917) and Link's 168 px (sc-75033) left Copy link and Mark as sent past the frame's edge. While any of the Roster's own panels is docked (details, Add a person, Edit, Remove), Station and Briefing give way; the details show both, the Briefing's actions with them, and the columns come back when the panel closes. */
+.rs .bf-fact .rs-link-acts {
+  display: none;
+}
+
+@media (width >= 80rem) {
+  .rs .mn-split:has(> .mn-panel:not(.bf-panel)) .rs-frame > .rs-table .rs-gives {
+    display: none;
+  }
+
+  .rs .bf-fact .rs-link-acts {
+    display: flex;
+  }
+
+  /* The card's own actions run long in French and Spanish: they go under the title rather than break it inside a word. */
+  .rs .mn-split:has(> .mn-panel:not(.bf-panel)) .sn-card-top {
+    flex-wrap: wrap;
+  }
+
+  .rs .mn-split:has(> .mn-panel:not(.bf-panel)) .sn-card-names {
+    flex-basis: 12rem;
+  }
+}
+
+/* sc-102774: the Briefing's own panels (House rules, Preview as, Copy link for everyone) dock at the same 360 px and cut Link the same way, at 665 px in English and 715 in French in a 528 px frame. Beside them the Briefing column is what the host checks against, so it stays: Job, Station and Shift give way, Name, Briefing and Link stay whole, and the three come back when the panel closes. Job and Shift without Station still ran 13 px past the frame in French. */
+@media (width >= 80rem) {
+  .rs .mn-split:has(> .bf-panel) .rs-frame > .rs-table .rs-beside {
+    display: none;
+  }
+}
+
+.rs-cant {
+  display: flex;
+  max-width: 28ch;
+  margin-top: var(--spaceXxs);
+  font-weight: 600;
+}
+
+.rs-cant svg {
+  flex: none;
+  margin-top: 3px;
+}

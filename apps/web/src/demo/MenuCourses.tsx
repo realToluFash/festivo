@@ -88,7 +88,8 @@ import {
 } from './menuChange.ts';
 import { MenuChangeDialog } from './MenuChangeDialog.tsx';
 import { sampleEvent } from './events.ts';
-import { MENU_EVENT } from './menuServed.ts';
+import { MENU_EVENT, MW, mw } from './menuServed.ts';
+import { LockLine } from './LockLine.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
 import { clockWords } from './tabKept.ts';
 import { EventsShell } from './EventParts.tsx';
@@ -127,6 +128,7 @@ import {
   newDish,
   servedTime,
   withDishes,
+  type FiredCourse,
 } from './menuCourses.ts';
 import {
   AddDishPanel,
@@ -698,6 +700,7 @@ function Courses({
   const [libraryRetrying, setLibraryRetrying] = useState(false);
   const retryFails = useRef(first.libraryRetryFails === true);
   const manage = first.manage;
+  const fired = first.fired ?? {};
   const lines = headerLines(courses);
   const [picks, setPicks] = useState(first.picks);
   const [picksSaid, setPicksSaid] = useState<string | null>(null);
@@ -710,6 +713,7 @@ function Courses({
       : (courses.find((one) => one.id === open.courseId) ?? null);
   const openDish =
     open?.kind === 'variants' || open?.kind === 'choice' ? dishIn(courses, open.dishId) : null;
+  const firedHere = openCourse == null ? null : (fired[openCourse.id] ?? null);
   const linkLine = menuLinkLine(courses);
 
   useEffect(() => {
@@ -976,9 +980,9 @@ function Courses({
   /** Saves Edit course's fields; moving, the people given the old default keep the new one only if it meets their diet. */
   function commitCourse(now: Extract<Open, { kind: 'addCourse' | 'editCourse' }>, moving: boolean) {
     const name = now.form.name.trim();
-    const servedAt = servedTime(now.form.servedAt);
     const course = courses.find((one) => one.id === now.courseId);
     if (course == null) return;
+    const servedAt = course.linked != null ? course.servedAt : servedTime(now.form.servedAt);
     const pick = now.pair == null ? (course.pick ?? null) : savedDefault(now.pair, course);
     const given = course.given ?? [];
     const kept = pick == null ? [] : moving ? stillGiven(given, suitableFor(course, pick)) : given;
@@ -1616,6 +1620,7 @@ function Courses({
                   index={index}
                   all={courses.length}
                   manage={manage}
+                  fired={fired[course.id] ?? null}
                   lang={lang}
                   close={courseClose(course, picks)}
                   picks={picks}
@@ -1733,6 +1738,7 @@ function Courses({
                   form={open.form}
                   adding={open.kind === 'addCourse'}
                   errors={open.pressed ? checkCourse(open.form) : null}
+                  linked={open.kind === 'editCourse' ? (openCourse?.linked ?? null) : null}
                   onPatch={(next) =>
                     setOpen({ ...open, form: { ...open.form, ...next }, full: false })
                   }
@@ -1800,6 +1806,11 @@ function Courses({
                         )
                       : null
                   }
+                  nameLock={
+                    firedHere != null && firedHere.items[open.dishId] == null
+                      ? mw(MW.fired, { time: firedHere.at })
+                      : null
+                  }
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                 />
               )}
@@ -1826,6 +1837,11 @@ function Courses({
                   }
                   after={
                     openDish.libraryId != null && <p className="lib-own-copy">{CW.copyOnly}</p>
+                  }
+                  nameLock={
+                    firedHere?.items[openDish.id]?.variants === true
+                      ? mw(MW.fired, { time: firedHere.at })
+                      : null
                   }
                   onPatch={(at, next) =>
                     setOpen({
@@ -1879,6 +1895,12 @@ function Courses({
                   }
                   onBin={(key) => pressBin(open, key)}
                   onAddOption={() => pressAddOption(open)}
+                  optionsLock={
+                    open.choiceId != null &&
+                    firedHere?.items[openDish.id]?.choices.includes(open.choiceId) === true
+                      ? mw(MW.fired, { time: firedHere.at })
+                      : null
+                  }
                 />
               )}
             </div>
@@ -2065,6 +2087,7 @@ function CourseCard({
   index,
   all,
   manage,
+  fired,
   lang,
   close,
   picks,
@@ -2095,6 +2118,7 @@ function CourseCard({
   index: number;
   all: number;
   manage: boolean;
+  fired: FiredCourse | null;
   lang: Lang;
   close: Close | null;
   picks: PicksDates;
@@ -2160,7 +2184,9 @@ function CourseCard({
           </span>
         )}
         <div className="mn-course-names">
-          <p className="mn-eyebrow">{courseLine(index, all, course.servedAt)}</p>
+          <p className="mn-eyebrow">
+            {courseLine(index, all, course.linked?.at ?? course.servedAt)}
+          </p>
           <h2 id={`mc-c-${course.id}`} tabIndex={-1}>
             {course.name}
           </h2>
@@ -2224,18 +2250,21 @@ function CourseCard({
             >
               <ActionGlyph icon="edit" />
             </HintButton>
-            <HintButton
-              id={`mc-delete-${course.id}`}
-              label={CW.deleteAria(course.name)}
-              hint={CW.deleteHint}
-              className="lib-act"
-              onClick={onAskDelete}
-            >
-              <ActionGlyph icon="bin" />
-            </HintButton>
+            {fired == null && (
+              <HintButton
+                id={`mc-delete-${course.id}`}
+                label={CW.deleteAria(course.name)}
+                hint={CW.deleteHint}
+                className="lib-act"
+                onClick={onAskDelete}
+              >
+                <ActionGlyph icon="bin" />
+              </HintButton>
+            )}
           </div>
         )}
       </div>
+      {fired != null && <LockLine words={mw(MW.fired, { time: fired.at })} />}
       {close?.closed === true && (
         <div className="mc-closed-line">
           <p>
@@ -2293,6 +2322,7 @@ function CourseCard({
               dish={dish}
               course={course}
               manage={manage}
+              fired={fired == null ? null : (fired.items[dish.id] ?? NO_ITEMS)}
               lang={lang}
               lit={litDish === dish.id}
               asking={asking?.kind === 'dish' && asking.dishId === dish.id}
@@ -2391,7 +2421,7 @@ function CourseCard({
       )}
       {(manage || picked) && (
         <div className="mn-course-foot">
-          {manage && (
+          {manage && fired == null && (
             <button
               id={`mc-add-dish-${course.id}`}
               type="button"
@@ -2409,10 +2439,15 @@ function CourseCard({
   );
 }
 
+type FiredItems = FiredCourse['items'][string];
+
+const NO_ITEMS: FiredItems = { choices: [], variants: false };
+
 function DishRow({
   dish,
   course,
   manage,
+  fired,
   lang,
   lit,
   asking,
@@ -2431,6 +2466,8 @@ function DishRow({
   dish: EvDish;
   course: EvCourse;
   manage: boolean;
+  /** sc-4009: on a fired course, which of the dish's parts are items. */
+  fired: FiredItems | null;
   lang: Lang;
   lit: boolean;
   asking: boolean;
@@ -2474,11 +2511,13 @@ function DishRow({
         </div>
         {manage && (
           <div className="lib-acts" role="group" aria-label={CW.actionsFor(dish.name)}>
-            <AddVariantButton
-              id={`mc-addv-${dish.id}`}
-              dish={dish.name}
-              onClick={() => variants.onAdd(dish)}
-            />
+            {fired?.variants !== true && (
+              <AddVariantButton
+                id={`mc-addv-${dish.id}`}
+                dish={dish.name}
+                onClick={() => variants.onAdd(dish)}
+              />
+            )}
             <AddChoiceButton
               id={`mc-addch-${dish.id}`}
               dish={dish.name}
@@ -2493,15 +2532,17 @@ function DishRow({
             >
               <ActionGlyph icon="edit" />
             </HintButton>
-            <HintButton
-              id={`mc-remove-${dish.id}`}
-              label={CW.removeAria(dish.name)}
-              hint={CW.removeHint}
-              className="lib-act"
-              onClick={onAskRemove}
-            >
-              <ActionGlyph icon="remove" />
-            </HintButton>
+            {fired == null && (
+              <HintButton
+                id={`mc-remove-${dish.id}`}
+                label={CW.removeAria(dish.name)}
+                hint={CW.removeHint}
+                className="lib-act"
+                onClick={onAskRemove}
+              >
+                <ActionGlyph icon="remove" />
+              </HintButton>
+            )}
           </div>
         )}
       </div>
@@ -2533,6 +2574,7 @@ function DishRow({
           onKeep={variants.onKeep}
           onConfirmRemove={(variant) => variants.onConfirmRemove(dish, variant)}
           onConfirmFold={(variant) => variants.onConfirmFold(dish, variant)}
+          removable={fired?.variants !== true}
         />
       )}
       {withChoices && (
@@ -2546,6 +2588,7 @@ function DishRow({
           onRemove={(choice) => choices.onRemove(dish, choice)}
           onKeep={choices.onKeep}
           onConfirmRemove={(choice) => choices.onConfirmRemove(dish, choice)}
+          removable={(choice) => fired?.choices.includes(choice.id) !== true}
         />
       )}
       {refused != null && (

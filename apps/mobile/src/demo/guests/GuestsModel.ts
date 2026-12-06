@@ -1,4 +1,8 @@
-import { emailProblem, phoneLengthProblem } from '@soirely/domain';
+import {
+  FIRST_ROWS as PRODUCT_FIRST_ROWS,
+  emailProblem,
+  phoneLengthProblem,
+} from '@soirely/domain';
 
 import { folded } from '../events/EventsModel.ts';
 import {
@@ -55,6 +59,8 @@ export const LIST_STATES = [
   'offline',
   'viewer',
   'draft',
+  'draftPast',
+  'draftPastReader',
   'paused',
   'emptyDraft',
   'emptyDraftViewer',
@@ -127,6 +133,7 @@ export const GUEST_STATES = [
   'optOutViewer',
   'askAgain',
   'askAgainWont',
+  'replyFromLink',
 ] as const;
 
 export const EDIT_STATES = [
@@ -208,6 +215,7 @@ export const REVIEW_STATES = [
   'contactsDiscard',
   'allRemoved',
   'over250',
+  'reviewLongName',
 ] as const;
 
 /** The plan-limit states (sc-7579, sc-3930), drawn on Ireti at 40 as if Ire Events were on Free. */
@@ -333,6 +341,7 @@ export type Role = 'owner' | 'viewer' | 'staff';
 export function roleOf(state: GuestsState | null): Role {
   if (
     state === 'viewer' ||
+    state === 'draftPastReader' ||
     state === 'emptyDraftViewer' ||
     state === 'guestViewer' ||
     state === 'guestNeedsViewer' ||
@@ -355,6 +364,9 @@ const OWN_SAMPLE = { draft: 'evt-draft-4', paused: 'evt-party-2' } as const;
 /** sc-55558: a guest's Invitation on a Draft and on a Paused event, each on that event's own sample. */
 const LINK_PHASE = { draftLink: 'draft', pausedLink: 'paused' } as const;
 type OwnState = keyof typeof OWN_SAMPLE;
+/** sc-111057: a Draft whose end has passed, with the draft's list, for a manager and for a Can view Member. */
+const PAST_DRAFT = 'evt-shower-2';
+const PAST_DRAFT_STATES = ['draftPast', 'draftPastReader'] as const;
 
 function ownStateOf(event: string): OwnState | null {
   return (Object.keys(OWN_SAMPLE) as OwnState[]).find((key) => OWN_SAMPLE[key] === event) ?? null;
@@ -391,6 +403,7 @@ const PHASE_LINE: Record<Phase, string> = {
 
 export function eventOf(state: GuestsState | null): string {
   if (state === 'draft' || state === 'paused') return OWN_SAMPLE[state];
+  if (isIn(PAST_DRAFT_STATES, state)) return PAST_DRAFT;
   if (state === 'draftLink' || state === 'pausedLink') return OWN_SAMPLE[LINK_PHASE[state]];
   if (isIn(EMPTY_PHASE_STATES, state)) return EMPTY_PHASE[state].event;
   if (isIn(PLAN_STATES, state)) return PLAN.ireti;
@@ -636,16 +649,18 @@ export function replyParts(
   if (g.kind === 'maybe' && g.askAgain != null)
     return { word, detail: askTail(g.askAgain, locale) };
   if (g.kind === 'maybe' && replyBy != null)
-    return { word, detail: say.askedBy(dayWords(replyBy, locale)) };
-  return { word, detail: g.when == null ? null : say.repliedOn(dayWords(g.when, locale)) };
+    return { word, detail: say.askedBy(dayWords(replyBy, locale, true)) };
+  if (g.when == null) return { word, detail: null };
+  const on = say.repliedOn(dayWords(g.when, locale));
+  return { word, detail: g.via == null ? on : joined([on, say[g.via]]) };
 }
 
 function askTail(ask: AskAgain, locale: string): string {
   switch (ask.kind) {
     case 'will':
-      return say.willBeAskedAgain(dayWords(ask.day, locale));
+      return say.willBeAskedAgain(dayWords(ask.day, locale, true));
     case 'asked':
-      return say.askedAgain(dayWords(ask.day, locale));
+      return say.askedAgain(dayWords(ask.day, locale, true));
     case 'wont':
       return say.wontBeAskedAgain;
   }
@@ -808,6 +823,18 @@ export function rowsOf(
   return out;
 }
 
+/** As the product's list (`FIRST_ROWS` in @soirely/domain): a group past two guests shows its first two until Show all. */
+export function foldedGuests(
+  guests: readonly SampleGuest[],
+  group: GroupKey,
+  open: boolean,
+): readonly SampleGuest[] {
+  const heads = guests.filter((g) => g.kind === group);
+  if (open || heads.length <= PRODUCT_FIRST_ROWS) return guests;
+  const hidden = new Set(heads.slice(PRODUCT_FIRST_ROWS).map((g) => g.key));
+  return guests.filter((g) => !hidden.has(g.key));
+}
+
 export function groupRows(
   guests: readonly SampleGuest[],
   group: GroupKey,
@@ -893,6 +920,15 @@ export function cardWords(
         count: null,
         line: PHASE_LINE.draft,
         step: 'makeLive',
+      };
+    case 'draftPast':
+    case 'draftPastReader':
+      return {
+        tags: [PHASE_TAG.draft],
+        says: say.onList(DRAFT_COUNTS.list),
+        count: null,
+        line: state === 'draftPast' ? W.endPassedLine : W.endPassedReaderLine,
+        step: null,
       };
     case 'paused':
       return {
@@ -1082,14 +1118,33 @@ export interface ReviewRow {
   number: string;
   saved: string | null;
   unreadable: boolean;
+  email: string;
   listed: boolean;
   numberAt: number;
   places: number;
 }
 
+/** A row's problems, field by field: the name (the AC's words), a number that can't be read, an email that is not one. */
+export function rowProblems(row: ReviewRow): {
+  name: string | null;
+  number: boolean;
+  email: string | null;
+} {
+  return {
+    name: row.name.trim() === '' ? W.reviewNameBlank : nameProblem(row.name),
+    number: row.unreadable && row.number.trim() !== '',
+    email: emailCheck(row.email),
+  };
+}
+
+export function rowToFix(row: ReviewRow): boolean {
+  const p = rowProblems(row);
+  return p.name != null || p.number || p.email != null;
+}
+
 export function reviewProblems(rows: readonly ReviewRow[]): { fix: number; listed: number } {
   return {
-    fix: rows.filter((row) => row.unreadable && row.number.trim() !== '').length,
+    fix: rows.filter(rowToFix).length,
     listed: rows.filter((row) => row.listed).length,
   };
 }
@@ -1238,6 +1293,8 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
     case 'first':
       return [];
     case 'draft':
+    case 'draftPast':
+    case 'draftPastReader':
     case 'draftLink':
       return [...DRAFT_GUESTS];
     case 'paused':
@@ -1282,6 +1339,8 @@ export function guestsAt(state: GuestsState | null): SampleGuest[] {
       return GUESTS.map((g) => ({ ...g, askAgain: ASKS_ON_30_OCT[g.key] ?? null }));
     case 'askAgainWont':
       return swap('lucia', (g) => ({ ...g, askAgain: { kind: 'wont' } }));
+    case 'replyFromLink':
+      return swap('sophie', (g) => ({ ...g, via: 'emailLink' }));
     case 'onTheDay':
     case 'secondDay':
       return [...GUESTS, WALK_IN].sort((a, b) => a.name.localeCompare(b.name));
@@ -1297,6 +1356,7 @@ export function countsAt(
   added: number,
 ): Counts {
   if (isIn(EMPTY_PHASE_STATES, state)) return countsFrom(guests);
+  if (isIn(PAST_DRAFT_STATES, state)) return DRAFT;
   const own = ownStateOf(event);
   if (own != null) return own === 'draft' ? DRAFT : PAUSED;
   return state === 'first' ? countsFrom(guests) : countsOf(guests, added);
@@ -1335,7 +1395,7 @@ export type Overlay =
   | 'replace'
   | null;
 
-export type GuestToastKind = 'saved' | 'copied' | 'manyAdded' | null;
+export type GuestToastKind = 'copied' | 'manyAdded' | null;
 
 export interface AreaStart {
   filter: ListFilter;
@@ -1364,6 +1424,7 @@ export interface AreaStart {
   /** Where screen reader focus starts, when the state stands for the moment after a press. */
   focus: string | null;
   recorded: boolean;
+  saved: boolean;
   /** sc-3788: Mark as not invited landed, was refused because the guest replied first (409), or failed on a server error. */
   unmarked: 'done' | 'refused' | 'notSaved' | null;
   marked: boolean;
@@ -1399,6 +1460,7 @@ const QUIET: AreaStart = {
   copyFailed: false,
   focus: null,
   recorded: false,
+  saved: false,
   unmarked: null,
   marked: false,
   added: 0,
@@ -1472,6 +1534,7 @@ export function guestOf(state: GuestsState | null): string | null {
     case 'editCompanionArrived':
       return 'ines';
     case 'languageSet':
+    case 'replyFromLink':
       return 'sophie';
     case 'whatsAppGuestAgreed':
     case 'askAgain':
@@ -1596,7 +1659,7 @@ export function areaStart(state: GuestsState | null): AreaStart {
     case 'greetAsSpaces':
     case 'whatsAppRecorded':
     case 'needsSaved':
-      return { ...base, toast: 'saved' };
+      return { ...base, saved: true };
     case 'linkCopied':
       return { ...base, toast: 'copied' };
     case 'replaceAsk':

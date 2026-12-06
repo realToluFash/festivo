@@ -1,5 +1,6 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  Platform,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -22,7 +23,6 @@ import {
   wordsIn,
   wordsRoomKey,
   wholeLineHeight,
-  wordsPending,
   wordsSlot,
 } from '../layout/textSize.ts';
 import { useWindowFrame } from '../layout/useLayout.ts';
@@ -35,8 +35,10 @@ interface WordsLook {
   style?: StyleProp<TextStyle> | undefined;
   /** The width the texts have, known from the container, so the size does not wait on seeing a text wrap. */
   room?: number | undefined;
-  /** Measures each word in pieces split after a hyphen it already has, where a line may break without breaking a word (sc-69816). */
+  /** Measures each word in pieces split after a hyphen it already has, where the platform's line may break without breaking a word (sc-69816, sc-126524). */
   breakAfterHyphens?: boolean | undefined;
+  /** The line height as a share of the size, where a text keeps one other than the kit's (sc-102956). */
+  line?: number | undefined;
 }
 
 /** Each of these words drawn hidden and unbounded, to know how wide it is before anything that shows it is laid out. */
@@ -77,23 +79,26 @@ export function MeasuredWords({
   );
 }
 
-/** Each of `words` measured hidden in SemiBold at exactly `start`, unscaled: its width, or undefined until it has been laid out. */
+/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. */
 export function useMeasuredAt(
   start: number,
   words: readonly string[],
+  kept?: Map<string, number>,
+  weight: 'regular' | 'semibold' = 'semibold',
 ): { widths: (number | undefined)[]; measure: ReactNode } {
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
 
   return {
-    widths: words.map((word) => measured[`${start}|${word}`]),
+    widths: words.map((word) => measured[`${start}|${word}`] ?? kept?.get(`${start}|${word}`)),
     measure: (
       <MeasuredWords
         words={words}
         size={start}
-        weight="semibold"
+        weight={weight}
         allowFontScaling={false}
         onWidth={(word, width) => {
           const key = `${start}|${word}`;
+          kept?.set(key, width);
           setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
         }}
       />
@@ -109,14 +114,14 @@ export function useWholeWords(
   look: WordsLook = {},
 ) {
   const { width: windowWidth } = useWindowDimensions();
-  const words = look.breakAfterHyphens ? piecesIn(texts) : wordsIn(texts);
+  const words = look.breakAfterHyphens ? piecesIn(texts, Platform.OS) : wordsIn(texts);
   const given = look.room != null && look.room > 0 ? look.room : undefined;
   const inWindow = windowAt(windowWidth, useWindowFrame().width);
   const roomKey = wordsRoomKey(start, inWindow, given);
   const seenKey = `${roomKey}|${texts.join('\n')}`;
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const [room, setRoom] = useState<{ key: string; width: number } | null>(null);
-  const [reported, setReported] = useState<{ window: string; width: number } | null>(null);
+  const [reported, setReported] = useState<number | null>(null);
   const [seen, setSeen] = useState<{ key: string; width: number } | null>(null);
   const widths = words.map((word) => measured[`${start}|${word}`]).filter((width) => width != null);
   const natural = texts.map((text) => measured[`${start}|${text}`]);
@@ -127,16 +132,14 @@ export function useWholeWords(
     {
       wrapped: wrapped ? seen.width : null,
       kept: room,
-      reported: given == null ? reported : { window: inWindow, width: given },
+      reported: given ?? reported,
     },
     start,
     inWindow,
     given,
   );
-  const drawn =
-    slot > 0 && widths.length === words.length
-      ? fitWidest(size, start, Math.max(...widths), slot)
-      : start;
+  const fitted = slot > 0 && widths.length === words.length;
+  const drawn = fitted ? fitWidest(size, start, Math.max(...widths), slot) : start;
 
   // Kept under its `wordsRoomKey`, the start, window and reported room, so it outlives a change of the texts.
   if (wrapped && (room?.key !== roomKey || room.width !== seen.width)) {
@@ -160,16 +163,12 @@ export function useWholeWords(
     measure,
     drawnAtStart: drawn === start,
     maxFontSizeMultiplier: drawn / size,
-    pending: wordsPending(look.room, slot, widths.length, words.length),
+    /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */
+    pending: look.room !== undefined && !fitted,
     // A box rounded a fraction short of its last line has iOS draw that line's words clipped on the line above (sc-69816).
-    lineHeight: wholeLineHeight(size, drawn),
-    /** The width each of the texts has, whatever the texts say, for as long as the window keeps its width and its frame. */
-    room: (width: number) =>
-      setReported((current) =>
-        current?.window === inWindow && current.width === width
-          ? current
-          : { window: inWindow, width },
-      ),
+    lineHeight: wholeLineHeight(size, drawn, look.line),
+    /** The width each of the texts has, whatever the texts say, until its container reports another. */
+    room: setReported,
     /** The width a text drawn at the start was laid out at, its room if it wrapped. */
     seen: (width: number) => setSeen({ key: seenKey, width }),
   };
@@ -184,18 +183,21 @@ export function WholeWords({
   onDrawn,
   room,
   breakAfterHyphens,
+  line,
   ...rest
 }: WholeWordsProps & {
   start: number;
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
   breakAfterHyphens?: boolean | undefined;
+  line?: number | undefined;
 }) {
   const words = useWholeWords(size, start, [children], {
     weight: rest.weight,
     style: rest.style,
     room,
     breakAfterHyphens,
+    line,
   });
   const drawnSize = words.maxFontSizeMultiplier * size;
 

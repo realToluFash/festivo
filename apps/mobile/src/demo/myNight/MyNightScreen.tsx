@@ -10,6 +10,7 @@ import { Glyph } from '../../components/Glyph.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Text } from '../../components/Text.tsx';
+import { dateLocale } from '../../i18n/index.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
@@ -25,15 +26,20 @@ import {
   guestCount,
   headingOf,
   moved,
+  movedOffSection,
+  movedOntoSection,
   movedToGrill,
+  openFloorOf,
   myNightStateOf,
   nightOf,
   openOf,
+  whosHereOf,
   rowLineOf,
   signedInUntil,
 } from './myNightModel.ts';
 import { InsideEvent } from '../doorCode/Inside.tsx';
 import { ClockCard } from '../shiftClock/ShiftClockScreen.tsx';
+import type { CantParts } from '../cantMakeIt/CantMakeIt.tsx';
 import { useClockCard } from '../shiftClock/useClockCard.ts';
 
 /** sc-234's clock card, live, above Your shift: its own states are at /demo/shift-clock. */
@@ -61,7 +67,7 @@ function FromTheEvent({ night }: { night: Night }) {
       at={at}
       role="Can view"
       who={night.name}
-      locale="en"
+      locale={dateLocale()}
       shown={{
         id: 'evt-adebayo-60',
         name: night.event,
@@ -83,7 +89,7 @@ function FromTheEvent({ night }: { night: Night }) {
 }
 
 /** A staff member's whole night on one page (sc-3915): one column on a phone, two on a tablet. */
-export function MyNightScreen({ first }: { first: Night }) {
+export function MyNightScreen({ first, cant }: { first: Night; cant?: CantParts | undefined }) {
   const insets = useSafeAreaInsets();
   const { kind } = useLayout();
   const wide = kind !== 'phone';
@@ -98,9 +104,12 @@ export function MyNightScreen({ first }: { first: Night }) {
   );
   const checkIn = checkInOf(night);
   const open = openOf(night);
+  const openFloor = openFloorOf(night);
+  const whosHere = whosHereOf(night);
 
   const left = (
     <>
+      {cant?.notice}
       <View style={styles.on}>
         <Text
           size={17}
@@ -137,6 +146,35 @@ export function MyNightScreen({ first }: { first: Night }) {
             testID="myNight.openStation"
           />
         ))}
+      {openFloor != null &&
+        (openFloor.primary ? (
+          <PrimaryButton
+            label={openFloor.label}
+            onPress={() => router.push(openFloor.href as Href)}
+            testID="myNight.openFloor"
+          />
+        ) : (
+          <SecondaryButton
+            label={openFloor.label}
+            onPress={() => router.push(openFloor.href as Href)}
+            tall={!wide}
+            testID="myNight.openFloor"
+          />
+        ))}
+      {whosHere != null &&
+        (whosHere.primary ? (
+          <PrimaryButton
+            label={whosHere.label}
+            onPress={() => router.push(whosHere.href as Href)}
+            testID="myNight.whosHere"
+          />
+        ) : (
+          <SecondaryButton
+            label={whosHere.label}
+            onPress={() => router.push(whosHere.href as Href)}
+            testID="myNight.whosHere"
+          />
+        ))}
       <Card title={MN.yourShift}>
         <Text size={20} weight="bold">
           {night.job}
@@ -147,9 +185,11 @@ export function MyNightScreen({ first }: { first: Night }) {
             {MN.endsOn(night.endsOn, night.ends)}
           </Text>
         )}
+        {cant?.shift}
         {night.later != null && (
-          <View style={styles.inset}>
+          <View style={[styles.inset, cant?.later != null && styles.insetActs]}>
             <Text size={17}>{MN.later(night.later.job, night.later.from)}</Text>
+            {cant?.later}
           </View>
         )}
       </Card>
@@ -290,10 +330,26 @@ export function MyNightScreen({ first }: { first: Night }) {
                 testID="myNight.demo.moveKitchen"
               />
             )}
+            {night.state === 'no_station' && night.kind == null && (
+              <SecondaryButton
+                label={MN.demoOntoSectionButton}
+                onPress={() => setNight(movedOntoSection(night))}
+                testID="myNight.demo.ontoSection"
+              />
+            )}
+            {night.state === 'section_app' && night.kind != null && (
+              <SecondaryButton
+                label={MN.demoOffSectionButton}
+                onPress={() => setNight(movedOffSection(night))}
+                testID="myNight.demo.offSection"
+              />
+            )}
             <SecondaryButton label={MN.backToDemo} onPress={goBack} testID="myNight.demo.back" />
           </DemoOnly>
+          {cant?.demo}
         </View>
       </ScrollView>
+      {cant?.sheet}
     </View>
   );
 }
@@ -503,6 +559,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorBorder,
   },
+  insetActs: { gap: tokens.spaceSm },
   inset: {
     gap: tokens.spaceXs,
     padding: tokens.spaceMd,

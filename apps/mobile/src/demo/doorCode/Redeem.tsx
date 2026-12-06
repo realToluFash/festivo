@@ -1,7 +1,7 @@
 import { formattingLocale } from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Provider } from '@soirely/api-client';
 import Svg, { Path } from 'react-native-svg';
 import {
@@ -18,11 +18,14 @@ import { ProviderButton } from '../../components/ProviderSignIn.tsx';
 import { focusChecked } from '../../components/Field.tsx';
 import { focusPicker } from '../../components/CountryPicker.tsx';
 import { LanguageChoice } from '../../components/LanguageChoice.tsx';
+import { Glyph } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
+import { ShapeMark } from '../../components/StatusMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLineSize, WelcomeBrand } from '../../components/Welcome.tsx';
 import { meshFor } from '../../kit/today.ts';
 import { CodeBoxes, type CodeBoxesHandle } from '../../steps/CodeBoxes.tsx';
+import { PasteCode, usePasteCode } from '../PasteCode.tsx';
 import { InsideField } from '../../steps/InsideField.tsx';
 import { Heading, Says, stepTitle, useStepTitleSize } from '../../steps/Lines.tsx';
 import { minutesSeconds, RESEND_SECONDS } from '../../steps/rules.ts';
@@ -33,6 +36,9 @@ import { Choices } from '../Choices.tsx';
 import { COUNTRIES } from '../countries.ts';
 import { DemoScreen, NavBar } from '../DemoScreen.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
+import { FieldsAboveSend } from '../../components/FieldsAboveSend.tsx';
+import { SETTLED_MS } from '../../components/intoView.ts';
+import { useKeyboardTop } from '../../components/keyboardWatch.ts';
 import { HELD_MS } from '../people/PeopleSample.ts';
 import { SAMPLE } from '../samples.ts';
 import { SelectRow } from '../SelectRow.tsx';
@@ -52,6 +58,7 @@ import {
 import {
   joinAs,
   memberTitle,
+  notOnShift,
   providerOnlyLine,
   providerOnlyTitle,
   resendIn,
@@ -75,6 +82,7 @@ import {
   redeemStateOf,
   refusalOf,
   signedOut,
+  signedOutOnCode,
 } from './RedeemModel.ts';
 
 type Go = (next: Partial<Flow>) => void;
@@ -131,7 +139,7 @@ function RedeemFlow({ start }: { start: Flow }) {
               />
               <QuietButton
                 label={W.signOut}
-                onPress={() => go({ ...freshFlow('named'), code: flow.code })}
+                onPress={() => go(signedOutOnCode(flow.code))}
                 testID="redeem.joinAs.signOut"
               />
             </>
@@ -182,6 +190,7 @@ function RedeemFlow({ start }: { start: Flow }) {
             intro={W.endsLine}
             answer={flow.step}
           />
+          {flow.notOn != null && <NotOnShift job={flow.code.job ?? ''} why={flow.notOn} />}
         </DemoScreen>
       );
     case 'inside':
@@ -232,6 +241,22 @@ function Welcome({ onJoinCode }: { onJoinCode: () => void }) {
         />
       }
     />
+  );
+}
+
+/** The code's shift was full or over, so they joined without it (pm, 26 Nov). */
+function NotOnShift({ job, why }: { job: string; why: 'full' | 'over' }) {
+  return (
+    <View style={styles.notOn} testID={`redeem.in.${why}`}>
+      {why === 'full' ? (
+        <ShapeMark kind="ended" side={18} ink={tokens.colorInkSecondary} />
+      ) : (
+        <Glyph name="clock" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+      )}
+      <Text size={15} weight="medium" style={styles.notOnWords}>
+        {notOnShift(job, why)}
+      </Text>
+    </View>
   );
 }
 
@@ -435,10 +460,22 @@ function NameStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) 
   );
 }
 
+/** sc-4235's name and number; with the keys up, both stay above Send code whenever they fit, the refusal with them (sc-97734). */
 function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string }) {
   const nameField = useRef<TextInputInstance>(null);
   const numberField = useRef<TextInputInstance>(null);
   const picker = useRef<ViewInstance>(null);
+  const refusalBlock = useRef<ViewInstance>(null);
+  const nameBlock = useRef<ViewInstance>(null);
+  const numberBlock = useRef<ViewInstance>(null);
+  const blocks = useMemo(
+    () => ({ refusal: refusalBlock, name: nameBlock, number: numberBlock }),
+    [],
+  );
+  const refusal = flow.usedUp ? W.refused : flow.failed ? W.failedBody : null;
+  const nameFirst = flow.keys != null || (flow.name === '' && !flow.usedUp);
+  const keysUp = useKeyboardTop() != null;
+  const toNumber = useRef(flow.keys === 'number');
   const name = useRef(flow.name);
   const number = useRef(flow.number);
   const held = useRef(flow.held);
@@ -447,6 +484,17 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
   const [numberSaid, setNumberSaid] = useState(flow.numberSaid);
   const [sending, setSending] = useState(flow.held);
   const over = useAccessibilitySizes();
+
+  // Mobile number is reached as the product reaches it, Next from Your name once the keys have settled: focused as the step mounts, the dock and the lift measured it half arrived (qa #98882).
+  useEffect(() => {
+    if (!keysUp || !toNumber.current) return undefined;
+    const next = setTimeout(() => {
+      toNumber.current = false;
+      numberField.current?.focus();
+    }, SETTLED_MS);
+
+    return () => clearTimeout(next);
+  }, [keysUp]);
 
   useEffect(() => {
     if (!sending) return;
@@ -459,6 +507,8 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           digits: '',
           phone: 'entering',
           texted: false,
+          failed: false,
+          keys: null,
         }),
       held.current ? HELD_MS : SEND_MS,
     );
@@ -497,11 +547,16 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
         />
       }
     >
+      {flow.signedOut && <SignedOutLine />}
       <EventTile />
       <Heading title={EVENT.name} intro={eventLine(flow.code, locale)} answer={flow.step} />
-      <View style={styles.fields}>
-        {flow.usedUp && <Refused words={W.refused} />}
-        <View>
+      <FieldsAboveSend refs={blocks} style={styles.fields}>
+        {refusal != null && (
+          <View ref={refusalBlock}>
+            <Refused words={refusal} />
+          </View>
+        )}
+        <View ref={nameBlock}>
           <InsideField
             ref={nameField}
             label={W.yourName}
@@ -519,12 +574,12 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
             returnKeyType="next"
             submitBehavior="submit"
             onSubmitEditing={() => numberField.current?.focus()}
-            autoFocus={flow.name === '' && !flow.usedUp}
+            autoFocus={nameFirst}
             testID="redeem.event.name"
           />
           {nameSaid != null && <Says words={nameSaid} />}
         </View>
-        <View>
+        <View ref={numberBlock}>
           {/* As PhoneEntry: the code over the number from the accessibility sizes on, and a fresh row on a live text-size change (sc-78438). */}
           <View key={over ? 'over' : 'beside'} style={over ? styles.phoneOver : styles.phoneRow}>
             <SelectRow
@@ -559,7 +614,7 @@ function EventStep({ flow, go, locale }: { flow: Flow; go: Go; locale: string })
           </View>
           {numberSaid != null && <Says words={numberSaid} />}
         </View>
-      </View>
+      </FieldsAboveSend>
     </DemoScreen>
   );
 }
@@ -629,6 +684,12 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
   const spent = status === 'expired' || status === 'exhausted';
   const refusal = refusalOf(status, texted);
   const shown = `${PORTUGAL?.dial ?? ''} ${flow.number}`.trim();
+  const paste = usePasteCode((found) => {
+    setDigits(found);
+    if (status === 'wrong' || status === 'failed') setStatus('entering');
+    boxes.current?.focusChecked();
+    check(found);
+  });
 
   useEffect(() => {
     if (flow.phone === 'wrong') boxes.current?.refuse();
@@ -672,6 +733,7 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
           value={digits}
           onChange={(next) => {
             setDigits(next);
+            paste.typed();
             if (next !== '' && (status === 'wrong' || status === 'failed')) setStatus('entering');
           }}
           onFull={check}
@@ -680,6 +742,7 @@ function PhoneCodeStep({ flow, go }: { flow: Flow; go: Go }) {
           testID="redeem.code"
         />
         {status === 'wrong' && digits === '' && <Says words={wrongCode(texted)} />}
+        {!done && !spent && <PasteCode nothing={paste.nothing} onText={paste.onText} />}
       </View>
       {!done && (
         <View style={styles.ways}>
@@ -770,6 +833,18 @@ const styles = StyleSheet.create({
   refusalWords: { gap: tokens.spaceXxs },
   refusedTitle: { color: tokens.colorBrokenText },
   boxes: { marginTop: tokens.space3xl },
+  notOn: {
+    marginTop: tokens.spaceLg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+  },
+  notOnWords: { flex: 1, minWidth: 0 },
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   inFoot: { gap: tokens.spaceXl },
   providers: { gap: tokens.spaceLg },

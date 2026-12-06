@@ -12,18 +12,30 @@ import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { MessageGlyph } from '../messages/MessageMarks.tsx';
 import {
+  CM,
+  PUSH_CASES,
+  PUSH_CASE_NAMES,
+  type PushCase,
+  organiserPush,
+  pushCaseOf,
+  pushLanding,
+} from '../cantMakeIt/cantMakeItModel.ts';
+import {
   CATEGORY,
   CHANNELS,
   CHANNEL_NAMES,
   type Channel,
+  EVENT,
   KIND_NAMES,
   MESSAGE_KINDS,
   type Message,
   type MessageKind,
   TIME_SENSITIVE,
+  canBeTimeSensitive,
   channelOf,
   messageKindOf,
   messageOf,
+  urgentOf,
 } from './shiftMessagesModel.ts';
 
 const hidden = {
@@ -40,17 +52,24 @@ function openShift(): void {
 }
 
 export function ShiftMessagesRoute() {
-  const params = useLocalSearchParams<{ kind?: string; channel?: string; urgent?: string }>();
+  const params = useLocalSearchParams<{
+    kind?: string;
+    channel?: string;
+    urgent?: string;
+    cant?: string;
+  }>();
   const kind = messageKindOf(params.kind);
   const channel = channelOf(params.channel);
-  const urgent = params.urgent === '1';
+  const urgent = urgentOf(kind, params.urgent);
+  const cant = kind === 'reminder' && channel === 'push' ? pushCaseOf(params.cant) : null;
 
   return (
     <ShiftMessages
-      key={`${kind}|${channel}|${urgent ? 1 : 0}`}
+      key={`${kind}|${channel}|${urgent ? 1 : 0}|${cant ?? ''}`}
       kind={kind}
       channel={channel}
       urgent={urgent}
+      cant={cant}
     />
   );
 }
@@ -60,14 +79,20 @@ function ShiftMessages({
   kind,
   channel,
   urgent,
+  cant,
 }: {
   kind: MessageKind;
   channel: Channel;
   urgent: boolean;
+  cant: PushCase | null;
 }) {
   const insets = useSafeAreaInsets();
   const { kind: layout, height } = useLayout();
-  const message = messageOf(kind, channel);
+  const organiser = cant == null ? null : organiserPush(cant, EVENT);
+  const message =
+    organiser == null
+      ? messageOf(kind, channel)
+      : { ...messageOf(kind, channel), title: organiser.title, lines: [organiser.line] };
   const push = channel === 'push';
 
   return (
@@ -103,7 +128,7 @@ function ShiftMessages({
                   {CLOCK}
                 </Text>
               </View>
-              <PushCard message={message} urgent={urgent} kind={kind} />
+              <PushCard message={message} urgent={urgent} kind={kind} cant={cant} />
             </>
           ) : channel === 'sms' ? (
             <SmsThread message={message} kind={kind} />
@@ -114,7 +139,7 @@ function ShiftMessages({
       </View>
       <View style={styles.demoPad}>
         <DemoOnly
-          title={`${KIND_NAMES[kind]} by ${CHANNEL_NAMES[channel]}. Push goes in the ${CATEGORY} category, and inside 24 hours of the start it is time-sensitive: iOS's ${TIME_SENSITIVE}, Android's high-importance ${CATEGORY} channel. A tap opens the shift page. The phone around the message is the system's, drawn as a stand-in.`}
+          title={`${KIND_NAMES[kind]} by ${CHANNEL_NAMES[channel]}. Push goes in the ${CATEGORY} category. ${canBeTimeSensitive(kind) ? `Inside 24 hours of the start it is time-sensitive: iOS's ${TIME_SENSITIVE}, Android's high-importance ${CATEGORY} channel.` : 'It is never time-sensitive, inside 24 hours of the start or not.'} A tap opens the shift page. The phone around the message is the system's, drawn as a stand-in.`}
         >
           {CHANNELS.filter((one) => one !== channel).map((one) => (
             <SecondaryButton
@@ -124,11 +149,28 @@ function ShiftMessages({
               testID={`shiftMessages.channel.${one}`}
             />
           ))}
-          {push && (
+          {push && canBeTimeSensitive(kind) && (
             <SecondaryButton
               label={urgent ? 'Inside 24 hours · on' : 'Inside 24 hours'}
               onPress={() => router.setParams({ urgent: urgent ? '0' : '1' })}
               testID="shiftMessages.urgent"
+            />
+          )}
+          {push &&
+            kind === 'reminder' &&
+            PUSH_CASES.filter((one) => one !== cant).map((one) => (
+              <SecondaryButton
+                key={one}
+                label={PUSH_CASE_NAMES[one]}
+                onPress={() => router.setParams({ cant: one })}
+                testID={`shiftMessages.cant.${one}`}
+              />
+            ))}
+          {cant != null && (
+            <SecondaryButton
+              label="The reminder as sc-4333 drew it"
+              onPress={() => router.setParams({ cant: '' })}
+              testID="shiftMessages.cant.none"
             />
           )}
           {MESSAGE_KINDS.filter((one) => one !== kind).map((one) => (
@@ -150,23 +192,38 @@ function PushCard({
   message,
   urgent,
   kind,
+  cant,
 }: {
   message: Message;
   urgent: boolean;
   kind: MessageKind;
+  cant: PushCase | null;
 }) {
+  const { kind: layout } = useLayout();
   const [open, setOpen] = useState(true);
   const spoken = [urgent ? TIME_SENSITIVE : null, message.title, ...message.lines]
     .filter(Boolean)
     .join('. ');
+  const landing = cant == null ? null : pushLanding(cant, layout !== 'phone');
+  const tap = () => {
+    if (landing == null) openShift();
+    else if (landing.tap != null) router.push(landing.tap as Href);
+  };
+  const action = landing?.action ?? null;
 
-  return (
+  const card = (
     <Pressable
-      onPress={openShift}
+      onPress={tap}
       onLongPress={() => setOpen((was) => !was)}
       accessibilityRole="button"
       accessibilityLabel={spoken}
-      accessibilityHint="Opens the shift page"
+      accessibilityHint={
+        landing != null && landing.tap == null ? undefined : 'Opens the shift page'
+      }
+      accessibilityActions={action == null ? undefined : [{ name: 'cant', label: CM.cant }]}
+      onAccessibilityAction={() => {
+        if (action != null) router.push(action as Href);
+      }}
       style={({ pressed }) => [styles.push, pressed && styles.pressed]}
       testID={`shiftMessages.push.${kind}`}
     >
@@ -205,6 +262,31 @@ function PushCard({
         ))}
       </View>
     </Pressable>
+  );
+
+  if (cant == null) return card;
+
+  return (
+    <View style={styles.held} testID="shiftMessages.cant">
+      {card}
+      {open && action != null && (
+        <Pressable
+          onPress={() => router.push(action as Href)}
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.action, pressed && styles.pressed]}
+          testID="shiftMessages.cant.action"
+        >
+          <Text size={17} style={styles.actionWords}>
+            {CM.cant}
+          </Text>
+        </Pressable>
+      )}
+      {cant === 'other' && (
+        <Text size={13} style={styles.onDarkSecondary}>
+          Demo: this push is for an account not signed in here; a tap and the action open nothing.
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -295,6 +377,15 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   pressed: { opacity: tokens.opacityPressed },
+  held: { gap: tokens.spaceSm },
+  action: {
+    minHeight: tokens.sizeHit,
+    justifyContent: 'center',
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 14,
+    backgroundColor: tokens.colorCard,
+  },
+  actionWords: { color: tokens.colorInk },
   pushMark: {
     width: 38,
     height: 38,

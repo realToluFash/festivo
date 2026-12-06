@@ -96,6 +96,104 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function assignTableSeatsWholePartiesInOrderSkippingOneThatDoesNotFit(): void
+    {
+        $table = $this->addTable(6);
+        $other = $this->addTable();
+        $ngozi = $this->guest('Ngozi Eze', reply: 'coming');
+        $this->seat($ngozi, $other);
+        $absent = $this->guest('Camille Dubois', reply: 'notComing');
+        $first = $this->guest('Ada Obi', ['Bo Obi'], reply: 'coming');
+        $big = $this->guest('Ifeanyi Okafor', ['A', 'B', 'C'], reply: 'coming');
+        $held = $this->guest('Emeka Nwosu', [null]);
+
+        $answer = $this->assign([$ngozi, $absent, $first, $big, $held], $table, 6);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([['guestId' => $big, 'size' => 4]], $answer['noRoom']);
+        self::assertSame([['guestId' => $absent, 'size' => 1]], $answer['notComing']);
+        self::assertFalse($answer['filledUp']);
+        self::assertCount(5, $this->seatedAt($table));
+        self::assertSame([], $this->seatedAt($other));
+
+        $again = $this->assign([$ngozi, $big], $table, 6);
+
+        self::assertSame([], $again['moves']);
+        self::assertSame([['guestId' => $big, 'size' => 4]], $again['noRoom']);
+        self::assertTrue($again['filledUp']);
+    }
+
+    #[Test]
+    public function assignTablesUndoPutsEveryoneBackAndKeepsWhoeversOldChairWasTaken(): void
+    {
+        $table = $this->addTable();
+        $old = $this->addTable(2);
+        $ngozi = $this->guest('Ngozi Eze', reply: 'coming');
+        $yusuf = $this->guest('Yusuf Danjuma', reply: 'coming');
+        $ada = $this->guest('Ada Obi', reply: 'coming');
+        $this->seat($ngozi, $old);
+        $this->seat($yusuf, $old);
+        $moves = $this->assign([$ngozi, $yusuf, $ada], $table)['moves'];
+        $late = $this->guest('Late Comer', reply: 'coming');
+        $this->seat($late, $old, 2);
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/undo', ['moves' => $moves, 'keepTaken' => true]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame([$yusuf], $answer['stayed']);
+        self::assertSame([[1, $ngozi], [2, $late]], $this->seatedAt($old));
+        self::assertSame([$yusuf], Vec\map($this->seatedAt($table), static fn (array $one): string => $one[1]));
+        self::assertNull($this->guestNow($ada)['seat']);
+    }
+
+    #[Test]
+    public function assignTablesUndoStillRestoresOldChairsOnceTheAssignedTableIsGone(): void
+    {
+        $table = $this->addTable();
+        $old = $this->addTable();
+        $ngozi = $this->guest('Ngozi Eze', reply: 'coming');
+        $ada = $this->guest('Ada Obi', reply: 'coming');
+        $this->seat($ngozi, $old, 2);
+        $moves = $this->assign([$ada, $ngozi], $table)['moves'];
+        $this->as($this->owner, 'DELETE', $this->plan() . '/tables/' . $table, null, '"' . $this->versionOf('tables', $table) . '"');
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/undo', ['moves' => $moves, 'keepTaken' => true]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+        self::assertSame([], $answer['stayed']);
+        self::assertSame([[2, $ngozi]], $this->seatedAt($old));
+        self::assertNull($this->guestNow($ada)['seat']);
+    }
+
+    #[Test]
+    public function assignTableRefusesATableTakenOffThePlanAndChangesNothing(): void
+    {
+        $table = $this->addTable();
+        $ada = $this->guest('Ada Obi', reply: 'coming');
+
+        $this->assign([$ada], Uuid::v7()->toRfc4122());
+
+        self::assertSame(409, $this->statusCode());
+        self::assertStringContainsString('seating_table_gone', Type\string()->coerce($this->last()['type'] ?? null));
+        self::assertSame([], $this->seatedAt($table));
+    }
+
+    #[Test]
+    public function assignTableNeedsSeatingManageAndAnotherOrganisationsEventIsNotFound(): void
+    {
+        $table = $this->addTable();
+        $ada = $this->guest('Ada Obi', reply: 'coming');
+        $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
+        $stranger = $this->account('stranger@else.where');
+
+        $this->as($viewer, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => [$ada], 'tableId' => $table]);
+        self::assertSame(403, $this->statusCode());
+
+        $this->as($stranger, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => [$ada], 'tableId' => $table]);
+        self::assertSame(404, $this->statusCode());
+    }
+
+    #[Test]
     public function aTableWithRoomButNoRunSeatsThePartyInItsFirstFreeChairsAndSaysSo(): void
     {
         $table = $this->addTable(seats: 4);
@@ -215,6 +313,29 @@ final class SeatingGuestsTest extends ApiTestCase
         $this->swap($kemi, $bola);
         self::assertSame([[3, 'Kemi Ade']], $this->namesAt($one));
         self::assertNull($this->guestNow($bola)['seat']);
+    }
+
+    #[Test]
+    public function unseatingOneSeatedGuestFreesTheirChairAloneAndUndoPutsThemBackUnlessItIsTaken(): void
+    {
+        $table = $this->addTable();
+        $ada = $this->guest('Ada Obi', ['Chidi Obi']);
+        $kemi = $this->guest('Kemi Ade');
+        $this->seat($ada, $table);
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/unseat', ['guestIds' => [$ada]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([[2, 'Chidi Obi']], $this->namesAt($table));
+
+        $moves = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($answer['moves'] ?? null);
+        $this->undo($moves);
+        self::assertSame([[1, 'Ada Obi'], [2, 'Chidi Obi']], $this->namesAt($table));
+
+        $answer = $this->as($this->owner, 'POST', $this->plan() . '/guests/unseat', ['guestIds' => [$ada]]);
+        $this->seat($kemi, $table, seat: 1);
+        $this->undo(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($answer['moves'] ?? null));
+        self::assertSame(409, $this->statusCode());
+        self::assertSame([[1, 'Kemi Ade'], [2, 'Chidi Obi']], $this->namesAt($table));
     }
 
     #[Test]
@@ -596,6 +717,30 @@ final class SeatingGuestsTest extends ApiTestCase
     }
 
     #[Test]
+    public function withoutSeatingManageNobodyCanBeSwappedUnseatedOrMoved(): void
+    {
+        $one = $this->addTable();
+        $two = $this->addTable();
+        $ada = $this->guest('Ada Obi');
+        $bola = $this->guest('Bola Ade');
+        $this->seat($ada, $one);
+        $this->seat($bola, $one);
+        $viewer = $this->member('viewer@ire.events', SeededRole::Member, EventRole::CanView);
+
+        foreach ([
+            ['/guests/swap', ['guestId' => $ada, 'withGuestId' => $bola]],
+            ['/guests/unseat', ['guestIds' => [$ada]]],
+            ['/guests/unseat', ['kind' => 'table', 'placeId' => $one]],
+            ['/guests/move-everyone', ['from' => ['kind' => 'table', 'id' => $one], 'to' => ['kind' => 'table', 'id' => $two]]],
+        ] as [$path, $body]) {
+            $this->as($viewer, 'POST', $this->plan() . $path, $body);
+            self::assertSame(403, $this->statusCode(), $path);
+        }
+
+        self::assertSame([[1, 'Ada Obi'], [2, 'Bola Ade']], $this->namesAt($one));
+    }
+
+    #[Test]
     public function withoutSeatingManageNobodyCanBePickedAndAnotherOrganisationsEventIsNotFound(): void
     {
         $table = $this->addTable();
@@ -711,6 +856,23 @@ final class SeatingGuestsTest extends ApiTestCase
         return $this->as($by ?? $this->owner, 'POST', $this->plan() . '/furniture/restore', ['items' => Vec\map($items, static fn (array $item): array => Iter\contains_key($item, 'label')
             ? ['kind' => 'row', 'name' => $item['label'], 'sectionId' => null, 'xCm' => $item['xCm'], 'yCm' => $item['yCm'], 'seats' => $item['seats'], 'spacingCm' => $item['spacingCm'], 'rotation' => $item['rotation'], 'unusableSeats' => $item['unusableSeats'], 'guests' => $back($item)]
             : ['kind' => 'table', 'name' => $item['name'], 'sectionId' => null, 'xCm' => $item['xCm'], 'yCm' => $item['yCm'], 'shape' => $item['shape'], 'seats' => $item['seats'], 'widthCm' => $item['widthCm'], 'lengthCm' => $item['lengthCm'], 'endSeats' => $item['endSeats'], 'rotation' => $item['rotation'], 'unusableSeats' => $item['unusableSeats'], 'guests' => $back($item)])]);
+    }
+
+    /**
+     * @param list<string> $guests
+     *
+     * @return array{moves: list<array<string, mixed>>, noRoom: mixed, notComing: mixed, filledUp: bool}
+     */
+    private function assign(array $guests, string $table, ?int $freeWhenChosen = null): array
+    {
+        $body = $this->as($this->owner, 'POST', $this->plan() . '/guests/assign-table', ['guestIds' => $guests, 'tableId' => $table, 'freeWhenChosen' => $freeWhenChosen]);
+
+        return [
+            'moves' => Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($body['moves'] ?? []),
+            'noRoom' => $body['noRoom'] ?? [],
+            'notComing' => $body['notComing'] ?? [],
+            'filledUp' => true === ($body['filledUp'] ?? false),
+        ];
     }
 
     private function swap(string $guest, string $with): void

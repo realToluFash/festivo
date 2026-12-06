@@ -30,6 +30,17 @@ export function shownAboveKeys(keyboardTop: number | null, scrollView: Rect): nu
     : Math.max(0, shownEnd(keyboardTop, scrollView) - scrollView.y);
 }
 
+/** The shortest on-screen keys: an iPhone's on its side are some 160pt, and the bar iOS 26 floats over a hardware keyboard, or an iPad's keys hidden to their bar, well under half that. */
+export const ON_SCREEN_KEYS_MIN = 120;
+
+/** Whether keys reported at `frame` are on-screen keys, not only a bar over a hardware keyboard: a bar runs no keys-up rule (sc-121298). */
+export function keysOnScreen(
+  frame: { screenY: number; height: number },
+  screenHeight: number,
+): boolean {
+  return Math.min(frame.height, screenHeight - frame.screenY) >= ON_SCREEN_KEYS_MIN;
+}
+
 export interface DockRoom {
   /** The height between the scroll view's top and the keyboard. */
   room: number;
@@ -41,6 +52,42 @@ export interface DockRoom {
 /** Whether a bar may dock on the keys: only when the field it saves, and its margins, still fit above it (sc-7099). */
 export function barFits({ room, field, bar, margin }: DockRoom): boolean {
   return field + 2 * margin + bar <= room;
+}
+
+export interface DockSizes {
+  shown: number;
+  foot: number;
+  field: number;
+  group: number;
+}
+
+/** Whether the bar leaves the keys for the page: with the keys up, when the focused input or its group would not fit above it. */
+export function dockInline({
+  keysUp,
+  hasFoot,
+  sizes,
+  inline,
+  margin,
+}: {
+  keysUp: boolean;
+  hasFoot: boolean;
+  sizes: DockSizes;
+  inline: boolean;
+  margin: number;
+}): boolean {
+  const field = Math.max(sizes.field, sizes.group);
+
+  return (
+    hasFoot &&
+    keysUp &&
+    field > 0 &&
+    !barFits({
+      room: sizes.shown + (inline ? 0 : sizes.foot),
+      field,
+      bar: sizes.foot,
+      margin,
+    })
+  );
 }
 
 export interface ScrollInsets {
@@ -199,15 +246,47 @@ export function offsetIntoView({
   return Math.max(0, Math.min(contentY + height + margin - shown, contentY - margin));
 }
 
-/** As offsetIntoView, except that a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
+/** As offsetIntoView, its margins narrowed to what the sight has left, so a field that fits keeps its label in sight; only a view taller than the sight shows its foot, where a field typed in grows and its error comes; null when the foot is already in sight. */
 export function offsetShowingFoot(at: InScroll): number | null {
   const { contentY, height, offset, shown, margin } = at;
-  if (height + 2 * margin <= shown) return offsetIntoView(at);
+  if (height <= shown)
+    return offsetIntoView({ ...at, margin: Math.min(margin, (shown - height) / 2) });
 
   const foot = contentY + height + margin;
   if (foot >= offset && foot <= offset + shown) return null;
 
   return Math.max(0, foot - shown);
+}
+
+export interface ListUnderField {
+  /** The field's top inside the scroll content, its label's. */
+  fieldY: number;
+  /** The top of the field's box, under its label. */
+  boxY: number;
+  /** The first suggestion's top and foot inside the scroll content. */
+  firstY: number;
+  firstFoot: number;
+  offset: number;
+  shown: number;
+  margin: number;
+}
+
+/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot. A sight too short for both gives up the margins first, then the label, keeping the box and the first suggestion whole, and only then the box. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
+export function offsetShowingList(at: ListUnderField, fresh: boolean): number | null {
+  const { fieldY, boxY, firstY, firstFoot, offset, shown, margin } = at;
+  if (!fresh && firstY >= offset && firstFoot <= offset + shown) return null;
+  const whole = firstFoot - fieldY;
+  const to =
+    whole + 2 * margin <= shown
+      ? fieldY - margin
+      : whole <= shown
+        ? fieldY - (shown - whole) / 2
+        : firstFoot - boxY <= shown
+          ? Math.min(boxY, firstFoot + margin - shown)
+          : firstFoot + margin - shown;
+  const rest = Math.max(0, to);
+
+  return Math.abs(rest - offset) < 1 ? null : rest;
 }
 
 /** Whether no part of a view is in sight. TalkBack's focus rests on a view partly in sight, and a scroll under it moves that focus on (sc-18588). */
@@ -387,4 +466,109 @@ export function settledAnswer(
   }
 
   return end;
+}
+
+// VoiceOver drops a focus asked for while a sheet is still sliding away, and the scroll has to land first.
+export const SETTLED_MS = 500;
+
+export interface AskKeys<Field> {
+  /** The field holding input focus, if any. */
+  focused: () => Field | null;
+  up: () => boolean;
+  putDown: () => void;
+  raise: (field: Field) => void;
+  /** Android only: makes the field take no focus while the ask is open, as out of touch mode a field that lets go of focus is handed it straight back (sc-117893). Returns what lets it take focus again. */
+  inert?: ((field: Field) => () => void) | undefined;
+  /** Android only: gives focus back to a field whose keys were down as the ask opened, leaving them down (sc-123319). */
+  focusKeysDown?: ((field: Field) => void) | undefined;
+  /** Android only: look again every `everyMs`, `times` times, as the field can lose focus after a raise, even after an earlier look found it held. `later` starts the wait and returns what cancels it, as `onShown` does for its listening. */
+  retry?:
+    | undefined
+    | {
+        everyMs: number;
+        times: number;
+        later: (run: () => void, afterMs: number) => () => void;
+        onShown: (shown: () => void) => () => void;
+        mounted: (field: Field) => boolean;
+      };
+}
+
+export const ANDROID_RAISE_LOOK_MS = 350;
+export const ANDROID_RAISE_LOOKS = 6;
+
+let endWatch: (() => void) | null = null;
+
+/** Ends the looks that follow the last Keep editing. Whatever puts the keys away or takes focus off a field on purpose calls it first, as a look cannot tell that from the focus Android loses. */
+export function endRaiseWatch(): void {
+  endWatch?.();
+  endWatch = null;
+}
+
+/** Raises the keys on `field`, then again while no field has focus, or `field` has it and its keys never came up. Another field taking focus ends it, as does `field` leaving the screen, or keys that came up and went down under it, which the person put away. */
+function raiseAndWatch<Field>(keys: AskKeys<Field>, field: Field): void {
+  const retry = keys.retry;
+  if (retry == null) {
+    keys.raise(field);
+
+    return;
+  }
+  let left = retry.times;
+  let cameUp = false;
+  let cancelLook = () => {};
+  const unwatchShown = retry.onShown(() => {
+    cameUp = true;
+  });
+  const end = () => {
+    cancelLook();
+    unwatchShown();
+  };
+  const raise = () => {
+    cameUp = false;
+    keys.raise(field);
+  };
+  const lookLater = () => {
+    cancelLook = retry.later(look, retry.everyMs);
+  };
+  const look = () => {
+    if (!retry.mounted(field)) return endRaiseWatch();
+    const holder = keys.focused();
+    if (holder != null && holder !== field) return endRaiseWatch();
+    const up = keys.up();
+    if (holder === field && cameUp && !up) return endRaiseWatch();
+    if (holder === field && up) cameUp = true;
+    else if (holder == null || !up) raise();
+    left -= 1;
+    if (left === 0) return endRaiseWatch();
+    lookLater();
+  };
+  endWatch = end;
+  raise();
+  lookLater();
+}
+
+/** An ask opening over a form: the focused field is made inert where `inert` is given, keys up or not, as Android leaves a field focused after Back puts its keys away (sc-117893), and keys that were up go down so the whole ask is in view. Returns what the ask calls as it closes: it lets the field take focus again and, when the ask was `kept` over keys that were up, brings them back on that field. Keys that were down stay down, and where `focusKeysDown` is given a kept ask hands the field its focus back under them (sc-123319). A watch still running from an earlier Keep editing ends as the next ask opens, so it cannot raise the keys over it. */
+export function holdKeysForAsk<Field>(keys: AskKeys<Field>): (kept: boolean) => Field | null {
+  endRaiseWatch();
+  const up = keys.up();
+  const field = keys.focused();
+  if (field == null || (!up && keys.inert == null)) return () => null;
+  const release = keys.inert?.(field) ?? (() => {});
+  if (!up) {
+    return (kept) => {
+      release();
+      if (!kept || keys.focusKeysDown == null) return null;
+      keys.focusKeysDown(field);
+
+      return field;
+    };
+  }
+  keys.putDown();
+
+  return (kept) => {
+    release();
+    if (!kept) return null;
+    raiseAndWatch(keys, field);
+
+    return field;
+  };
 }

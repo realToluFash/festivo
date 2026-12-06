@@ -26,6 +26,7 @@ import { StillSignedIn } from '../../components/StillSignedIn.tsx';
 import { refreshAccount, useSessionState } from '../../session.ts';
 import { useFocusOnceShown, useStepFocus } from '../../stepFocus.ts';
 import { FieldError } from '../../components/FieldError.tsx';
+import { PasteCode } from '../../components/PasteCode.tsx';
 import { focusWhereSent } from '../../offField.ts';
 import { useSignOut } from '../../signOut.ts';
 
@@ -285,11 +286,13 @@ export function VerifyPhone() {
                     aria-describedby={fieldError == null ? undefined : 'code-error'}
                     onChange={(event) => {
                       event.target.value = codeDigits(event.target.value);
+                      check.typed(event.target.value);
                       setCodeError(null);
                     }}
                   />
                   {fieldError != null && <FieldError id="code-error" message={fieldError} />}
                 </div>
+                <PasteCode field="code" onFound={check.pasted} />
 
                 <button
                   className="button button-primary"

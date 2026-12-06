@@ -34,6 +34,7 @@ import {
   stateFits,
 } from './events.ts';
 import { EndNowAsk, ThankYouCard } from './ThankYou.tsx';
+import { HowServiceWentRow } from './HowServiceWent.tsx';
 import { eventWhile } from './messagesScheduled.ts';
 import { TY_WORDS, cardOf, cardShown, endFieldOf, type EndField } from './thankYou.ts';
 import { type DuplicateStart, DeleteByName, DuplicateDialog, RefusedAsk } from './EventDialogs.tsx';
@@ -130,6 +131,15 @@ import {
 } from './messagesTell.ts';
 import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
+import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
+import { isHeldState } from './messagesHeld.ts';
+
+/** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
+function autoInboxState(auto: AutoStateName): string | null {
+  if (AUTO_DRAFTS.includes(auto)) return 'closedDraft';
+
+  return auto === 'viewOnly' ? 'noManage' : null;
+}
 import { DOOR_EVENT_ID } from './doorCode.ts';
 import { repliesOpen } from './replyClose.ts';
 import { noOrgStateOf } from './noOrg.ts';
@@ -151,6 +161,8 @@ import type { Tell } from '../components/SettingsParts.tsx';
 import { linkStart, switchTo, useSwitcherStart, useWhere } from './switcher.ts';
 import { Switched } from './OrgSwitcher.tsx';
 import { EventLoading, EventUnavailable } from './EventLinkStates.tsx';
+import { MessagesEventLoad } from './MessagesEventLoad.tsx';
+import { eventLoadOf } from './messagesEventLoad.ts';
 import {
   type LinkState,
   type Load,
@@ -258,13 +270,19 @@ function askingOf(state: EventStateName | null): Asking | null {
 export function EventPage({
   dates = false,
   messages = false,
+  automatic = false,
 }: {
   dates?: boolean;
   messages?: boolean;
+  /** /messages/automatic (sc-3974, #107681): Messages with the Automatic messages card in the pane, `?state=` being the card's. */
+  automatic?: boolean;
 }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const raw = params.get('state');
+  const asked = params.get('state');
+  const heldBeside = automatic && isHeldState(asked);
+  const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
+  const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
   useSwitcherStart();
   const noOrg = noOrgStateOf(raw);
@@ -286,17 +304,33 @@ export function EventPage({
 
   if (noOrg != null && id === DOOR_EVENT_ID) return <NoOrgEvent key={noOrg} state={noOrg} />;
 
-  return (
+  const page = (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
       area={dates ? 'dates' : messages ? 'messages' : areaOf(params.get('area'))}
       dates={dates}
       messages={messages}
+      auto={auto}
     />
   );
+  const eventLoad = messages ? eventLoadOf(params.get('event')) : null;
+
+  if (eventLoad != null && id != null)
+    return (
+      <MessagesEventLoad
+        key={`${id}|${eventLoad}|${automatic}`}
+        id={id}
+        state={eventLoad}
+        automatic={automatic}
+      >
+        {page}
+      </MessagesEventLoad>
+    );
+
+  return page;
 }
 
 /** /demo/events/:id?link= for an event's link opened while working in Ire Events: the account moves only once the event has loaded (sc-80863). */
@@ -353,6 +387,7 @@ function EventAt({
   area,
   dates,
   messages,
+  auto = null,
   linked = false,
 }: {
   id: string | undefined;
@@ -361,6 +396,7 @@ function EventAt({
   area: string;
   dates: boolean;
   messages: boolean;
+  auto?: AutoStateName | null;
   /** Opened from its link (sc-80863): a move is said under the crumb. */
   linked?: boolean;
 }) {
@@ -429,7 +465,12 @@ function EventAt({
   if (messages && first.event.id === SAMPLE_EVENT && !telling)
     return (
       <KeptProvider kept={kept}>
-        <MessagesPage event={eventWhile(said, first.event)} state={said} now={clockOf(null)} />
+        <MessagesPage
+          event={eventWhile(said, first.event)}
+          state={said}
+          now={clockOf(null)}
+          auto={auto}
+        />
       </KeptProvider>
     );
 
@@ -748,6 +789,7 @@ function EventView({
                     />
                   </div>
                   <div className="ev-right">
+                    {params.get('state') === 'serviceEnded' && <HowServiceWentRow />}
                     {hasGuests(event.id) && <GuestNumbers eventId={event.id} state={numbers} />}
                     <GuestsPage state={state} />
                     <JustForYou

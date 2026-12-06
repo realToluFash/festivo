@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Seating\Http;
 
 use App\Domain\Seating\GuestSeater;
+use App\Domain\Seating\Numbers\SeatingTally;
 use App\Entity\Event;
 use App\Entity\Guest;
 use App\Entity\SeatAssignment;
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -17,6 +19,7 @@ use App\Enum\GuestReply;
 use App\Enum\MeasurementSystem;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
+use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
 use App\Repository\SeatingSectionRepository;
@@ -25,10 +28,13 @@ use App\Repository\TableSharingRepository;
 use DateTimeZone;
 use Psl\Dict;
 use Psl\Iter;
-use Psl\Math;
 use Psl\Vec;
 
-/** The plan and who sits where (sc-4013): each place's `seated` by seat number, and every guest who may be seated, with their chair or none. */
+/**
+ * The plan and who sits where (sc-4013): each place's `seated` by seat number, and every guest who may be seated, with their chair or none. Its counts are the room in numbers (sc-103).
+ *
+ * @phpstan-import-type Breakdown from SeatingTally
+ */
 final readonly class SeatingSerialiser
 {
     public function __construct(
@@ -39,6 +45,7 @@ final readonly class SeatingSerialiser
         private SeatAssignmentRepository $seatAssignmentRepository,
         private GuestRepository $guestRepository,
         private TableSharingRepository $tableSharingRepository,
+        private SeatingFeatureRepository $seatingFeatureRepository,
     ) {
     }
 
@@ -63,6 +70,7 @@ final readonly class SeatingSerialiser
             Vec\filter($assignments, static fn (SeatAssignment $at): bool => $at->getPlaceId()->equals($place->getId())),
             static fn (SeatAssignment $at): array => ['seat' => $at->getSeat(), 'guestId' => $at->getGuest()->getId()->toRfc4122()],
         );
+        $tally = SeatingTally::of($sections, $tables, $rows, $singleSeats, $assignments);
         $chairs = Dict\from_entries(Vec\map($assignments, static fn (SeatAssignment $at): array => [
             $at->getGuest()->getId()->toRfc4122(),
             ['kind' => GuestSeater::kindOf($at->getPlace()), 'id' => $at->getPlaceId()->toRfc4122(), 'seat' => $at->getSeat()],
@@ -76,21 +84,22 @@ final readonly class SeatingSerialiser
             'version' => $plan->getVersion(),
             'changedBy' => $plan->getChangedBy()?->getName(),
             'sharing' => $this->sharing($event, $plan),
-            'sections' => Vec\map($sections, static fn (SeatingSection $section): array => [...self::section($section), ...self::contents($section, $tables, $rows, $singleSeats)]),
+            'sections' => Vec\map_with_key($sections, static fn (int $at, SeatingSection $section): array => [...self::section($section), ...self::contents($tally['sections'][$at]['counts'])]),
             'tables' => Vec\map($tables, static fn (SeatingTable $table): array => [...self::table($table), 'seated' => $seated($table)]),
             'rows' => Vec\map($rows, static fn (SeatingRow $row): array => [...self::row($row), 'seated' => $seated($row)]),
             'singleSeats' => Vec\map($singleSeats, static fn (SeatingSeat $seat): array => [...self::singleSeat($seat), 'seated' => $seated($seat)]),
+            'features' => Vec\map($this->seatingFeatureRepository->findInPlan($plan), self::feature(...)),
             'guests' => Vec\map(
                 Vec\filter($this->guestRepository->findOnList($event), GuestSeater::mayBeSeated(...)),
                 static fn (Guest $guest): array => self::guest($guest, $chairs[$guest->getId()->toRfc4122()] ?? null),
             ),
-            'withoutSection' => self::contents(null, $tables, $rows, $singleSeats),
+            'withoutSection' => self::contents($tally['noSection']),
             'counts' => [
                 'sections' => Iter\count($sections),
-                'tables' => Iter\count($tables),
-                'rows' => Iter\count($rows),
-                'singleSeats' => Iter\count($singleSeats),
-                'seatedGuests' => Iter\count($assignments),
+                'tables' => $tally['plan']['tables'],
+                'rows' => $tally['plan']['rows'],
+                'singleSeats' => $tally['plan']['singleSeats'],
+                'seatedGuests' => $tally['plan']['taken'] + $tally['plan']['heldForCompanion'],
             ],
         ];
     }
@@ -141,29 +150,13 @@ final readonly class SeatingSerialiser
     }
 
     /**
-     * @param list<SeatingTable> $tables      the plan's
-     * @param list<SeatingRow>   $rows        the plan's
-     * @param list<SeatingSeat>  $singleSeats the plan's
+     * @param Breakdown $counts a section's, or no section's (sc-103)
      *
-     * @return array{tables: int, rows: int, singleSeats: int, seats: int} for `$section`, or for no section when it is null
+     * @return array{tables: int, rows: int, singleSeats: int, seats: int}
      */
-    private static function contents(?SeatingSection $section, array $tables, array $rows, array $singleSeats): array
+    private static function contents(array $counts): array
     {
-        $in = static fn (?SeatingSection $of): bool => null === $section ? null === $of : true === $of?->getId()->equals($section->getId());
-        $tables = Vec\filter($tables, static fn (SeatingTable $table): bool => $in($table->getSection()));
-        $rows = Vec\filter($rows, static fn (SeatingRow $row): bool => $in($row->getSection()));
-        $singleSeats = Vec\filter($singleSeats, static fn (SeatingSeat $seat): bool => $in($seat->getSection()));
-        $chairs = Vec\concat(
-            Vec\map($tables, static fn (SeatingTable $table): int => $table->getSeats()),
-            Vec\map($rows, static fn (SeatingRow $row): int => $row->getSeats()),
-        );
-
-        return [
-            'tables' => Iter\count($tables),
-            'rows' => Iter\count($rows),
-            'singleSeats' => Iter\count($singleSeats),
-            'seats' => Math\sum($chairs) + Iter\count($singleSeats),
-        ];
+        return ['tables' => $counts['tables'], 'rows' => $counts['rows'], 'singleSeats' => $counts['singleSeats'], 'seats' => $counts['seats']];
     }
 
     /**
@@ -186,6 +179,7 @@ final readonly class SeatingSerialiser
             'xCm' => $table->getXCm(),
             'yCm' => $table->getYCm(),
             'unusableSeats' => $table->getUnusableSeats(),
+            'wheelchairSpaces' => $table->getWheelchairSpaces(),
             'version' => $table->getVersion(),
             'changedBy' => $table->getChangedBy()?->getName(),
         ];
@@ -210,6 +204,28 @@ final readonly class SeatingSerialiser
             'unusableSeats' => $row->getUnusableSeats(),
             'version' => $row->getVersion(),
             'changedBy' => $row->getChangedBy()?->getName(),
+        ];
+    }
+
+    /**
+     * A stage, bar, exit or the like, holding nobody (sc-4010); `xCm` and `yCm` are its centre, and `rotation` turns it clockwise about it.
+     *
+     * @return array<string, mixed>
+     */
+    private static function feature(SeatingFeature $feature): array
+    {
+        return [
+            'id' => $feature->getId()->toRfc4122(),
+            'kind' => $feature->getKind()->value,
+            'name' => $feature->getName(),
+            'shape' => $feature->getShape()->value,
+            'widthCm' => $feature->getWidthCm(),
+            'lengthCm' => $feature->getLengthCm(),
+            'rotation' => $feature->getRotation(),
+            'xCm' => $feature->getXCm(),
+            'yCm' => $feature->getYCm(),
+            'version' => $feature->getVersion(),
+            'changedBy' => $feature->getChangedBy()?->getName(),
         ];
     }
 

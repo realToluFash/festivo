@@ -560,6 +560,7 @@ export function KitchenCheck({
   onKitchen,
   onSend,
   preview = false,
+  box,
   children,
 }: {
   kitchen: Kitchen;
@@ -573,6 +574,8 @@ export function KitchenCheck({
   onSend: () => void;
   /** Preview as guest: the answer is not the host's to change, and Close preview takes Send's place. */
   preview?: boolean;
+  /** Send me updates on WhatsApp (sc-3950), between the rows and Send my answer. */
+  box?: ReactNode;
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -616,6 +619,7 @@ export function KitchenCheck({
         <KitchenRow kitchen={kitchen} busy={busy} pending={false} onKitchen={onKitchen} />
       </div>
       {children}
+      {box}
       {alert != null && <Notice kind="broken">{alert}</Notice>}
       <Filled busy={busy} focus="send" onClick={onSend}>
         {preview ? t('guestMeal.closePreview') : t('guest.send')}

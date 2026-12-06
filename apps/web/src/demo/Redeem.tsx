@@ -46,10 +46,13 @@ import {
   rightPhoneCode,
   sendNewIn,
   shownNumber,
+  SHIFT_JOB,
 } from './redeem.ts';
 import { codeChoice, COUNTRIES, TRIES } from './rules.ts';
 import './today.css';
 import './redeem.css';
+import { PasteCode } from './PasteCode.tsx';
+import { usePasteCode } from './usePasteCode.ts';
 
 /** The redeem page in a browser, signed out, for someone without the app: 390 first, one centred column wider (sc-72). */
 export function Redeem() {
@@ -210,6 +213,25 @@ function RedeemPage({ state }: { state: RedeemState }) {
     go({ kind: 'enter', typed: '', line: null, busy: 'no', signedOut: true }, 'title');
   }
 
+  // Sign out on Join as keeps the code: its name-and-number step, empty, as a first visit opens it (sc-108230).
+  function signOutHere(): void {
+    setName('');
+    setNumber('');
+    setCountry(COUNTRY);
+    go(
+      {
+        kind: 'event',
+        name: '',
+        number: '',
+        checked: false,
+        busy: 'no',
+        usedUp: false,
+        signedOut: true,
+      },
+      'title',
+    );
+  }
+
   function body(): ReactNode {
     switch (step.kind) {
       case 'enter':
@@ -291,7 +313,7 @@ function RedeemPage({ state }: { state: RedeemState }) {
               <Primary busy={step.busy !== 'no'} onClick={() => setStep({ ...step, busy: 'busy' })}>
                 {R.joinAs(name)}
               </Primary>
-              <button type="button" className="rd-quiet is-centre" onClick={signOut}>
+              <button type="button" className="rd-quiet is-centre" onClick={signOutHere}>
                 {R.signOut}
               </button>
             </div>
@@ -372,6 +394,18 @@ function RedeemPage({ state }: { state: RedeemState }) {
             <Tile />
             <Title titleRef={title}>{R.inTitle}</Title>
             <p className="rd-intro">{R.endsLine}</p>
+            {step.notOn != null && (
+              <p className="rd-not-on">
+                {step.notOn === 'full' ? (
+                  <span className="rd-not-on-full" aria-hidden="true">
+                    <span />
+                  </span>
+                ) : (
+                  <Glyph name="clock" size={20} weight={2.2} />
+                )}
+                <span>{R.notOn(SHIFT_JOB, step.notOn)}</span>
+              </p>
+            )}
             {step.checks ? (
               <div className="rd-pair">
                 <Link className="rd-primary" to="/demo/check-in?state=list&holder=code">
@@ -671,6 +705,12 @@ function EventStep({
 
   return (
     <form className="rd-form" noValidate onSubmit={submit}>
+      {step.signedOut === true && (
+        <p className="rd-signed-out" role="status">
+          <SignOutLine size={26} />
+          {R.signedOut}
+        </p>
+      )}
       <Tile />
       <Title titleRef={titleRef}>{DOOR_EVENT}</Title>
       <p className="rd-intro">{EVENT_LINE}</p>
@@ -784,6 +824,7 @@ export function CodeStep({
   const busy = step.busy !== 'no';
   const lines = CODE_LINES[step.via];
   const said = step.line != null ? lines[step.line] : step.problem === 'wrong' ? lines.wrong : null;
+  const paste = usePasteCode(fieldRef, onDigits);
 
   function submit(event: FormEvent<HTMLFormElement>): void {
     event.preventDefault();
@@ -817,15 +858,18 @@ export function CodeStep({
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 maxLength={PHONE_CODE_LENGTH}
-                onChange={(typed) =>
-                  onDigits(typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH))
-                }
+                onChange={(typed) => {
+                  const digits = typed.replace(/\D/gu, '').slice(0, PHONE_CODE_LENGTH);
+                  if (digits !== step.digits) onDigits(digits);
+                  paste.typed();
+                }}
               />
               {said != null && (
                 <Says id="rd-phone-code-line" alert={step.problem === 'wrong'}>
                   {said}
                 </Says>
               )}
+              <PasteCode id="rd-phone-code-paste" paste={paste} />
             </div>
             <Primary submit busy={busy}>
               {busy ? action.busy : action.idle}

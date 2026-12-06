@@ -1,9 +1,10 @@
+import { type OwnShift, asOwnShift } from './myNight.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
 
 /** An event's roster (sc-3906), with its jobs and shifts (sc-3908), as the API answers and the hub publishes it. Every time is an instant with the event's offset. */
 
-/** How far a person's own link got (sc-3912), or why none can be given. */
-export type StaffLink = 'none' | 'copied' | 'sent' | 'opened' | 'no_mobile' | 'erased';
+/** How far a person's own link got (sc-3912), or why none can be given; Copied and Shared (the app's share sheet, sc-77903) are both handed out and not yet marked as sent. */
+export type StaffLink = 'none' | 'copied' | 'shared' | 'sent' | 'opened' | 'no_mobile' | 'erased';
 
 /** Where a person's briefing stands (sc-3917): Changed since sent is a briefed person whose station, shift or lead moved since. */
 export type StaffBriefing = 'none' | 'sent' | 'read' | 'changed';
@@ -15,6 +16,55 @@ export interface StaffBriefingCopy {
   marked: boolean;
 }
 
+export type StaffChangeKind =
+  | 'start_time'
+  | 'end_time'
+  | 'shift_added'
+  | 'shift_removed'
+  | 'shift_retimed'
+  | 'more_changes'
+  | 'no_shift_left'
+  | 'job'
+  | 'date'
+  | 'venue';
+
+const CHANGE_KINDS: readonly StaffChangeKind[] = [
+  'start_time',
+  'end_time',
+  'shift_added',
+  'shift_removed',
+  'shift_retimed',
+  'more_changes',
+  'no_shift_left',
+  'job',
+  'date',
+  'venue',
+];
+
+/** One line of a change notice waiting to go (sc-4333): shift lines carry instants, a start or end time line its new time in `start` and its old in `oldStart`, the job and venue lines names, the date line days, More changes a count. */
+export interface StaffChange {
+  kind: StaffChangeKind;
+  start: string | null;
+  end: string | null;
+  oldStart: string | null;
+  oldEnd: string | null;
+  /** On a start or end time line, a time on another day than this one names its day; every time does when null. */
+  on: string | null;
+  /** The shift moved a week or more, so each weekday on the line carries its date. */
+  dated: boolean;
+  new: string | null;
+  old: string | null;
+  count: number;
+}
+
+/** Where a person's change notice stands (sc-4333), for the roster's Briefing column; null before their briefing went and whenever push has not reached them, so the row stays sc-3917's. */
+export type StaffNotice =
+  | { state: 'waiting'; goesAt: string; changes: StaffChange[] }
+  | { state: 'told'; at: string; channel: string; ending: StaffNoticeEnding | null };
+
+/** The call-off's or End now's notice, when that is what told them. */
+export type StaffNoticeEnding = 'called_off' | 'ended';
+
 export type StaffAccess = 'view' | 'check_in' | 'floor' | 'pass' | 'run';
 
 export const STAFF_ACCESS: readonly StaffAccess[] = ['view', 'check_in', 'floor', 'pass', 'run'];
@@ -23,6 +73,8 @@ export interface StaffEntryShift {
   id: string;
   startsAt: string;
   endsAt: string;
+  /** They said from their link they can't make it (sc-112434); they stay on it. */
+  cantMakeIt: boolean;
 }
 
 export type StationKind = 'place' | 'section';
@@ -60,6 +112,9 @@ export interface StaffEntry {
   briefing: StaffBriefing;
   briefingCopy: StaffBriefingCopy | null;
   contactsErased: boolean;
+  notice: StaffNotice | null;
+  /** Signed in to the app with notifications allowed, so a change notice reaches them by push (sc-4333). */
+  inApp: boolean;
 }
 
 export interface StaffJob {
@@ -75,6 +130,8 @@ export interface StaffShift {
   endsAt: string;
   needed: number;
   people: string[];
+  /** Those on it who said they can't make it (sc-112434): still in `people`, and counted out of Coverage. */
+  cantMakeIt: string[];
 }
 
 export interface StationPlace {
@@ -98,6 +155,8 @@ export interface StationSection {
 export interface StationCourse {
   id: string;
   name: string;
+  /** When the course was first fired during service (sc-4009); null before. From then its items' stations can't change. */
+  firedAt: string | null;
   items: { name: string; dishedAt: string }[];
 }
 
@@ -156,7 +215,15 @@ export const STAFF_RULES_MAXIMUM = 2000;
 /** The API's StaffShift::NEEDED_MAXIMUM. */
 export const SHIFT_NEEDED_MAXIMUM = 50;
 
-const LINKS: readonly StaffLink[] = ['none', 'copied', 'sent', 'opened', 'no_mobile', 'erased'];
+const LINKS: readonly StaffLink[] = [
+  'none',
+  'copied',
+  'shared',
+  'sent',
+  'opened',
+  'no_mobile',
+  'erased',
+];
 
 const KINDS: readonly StationKind[] = ['place', 'section'];
 
@@ -172,6 +239,63 @@ function asBriefingCopy(raw: unknown): StaffBriefingCopy | null | undefined {
     : undefined;
 }
 
+function asChange(raw: unknown): StaffChange | null {
+  if (!isRecord(raw)) return null;
+  const { kind, start, end, oldStart, oldEnd, count } = raw;
+  const on = raw.on ?? null;
+  const dated = raw.dated ?? false;
+
+  return CHANGE_KINDS.includes(kind as StaffChangeKind) &&
+    text(start) &&
+    text(end) &&
+    text(oldStart) &&
+    text(oldEnd) &&
+    text(raw.new) &&
+    text(raw.old) &&
+    text(on) &&
+    typeof count === 'number' &&
+    typeof dated === 'boolean'
+    ? {
+        kind: kind as StaffChangeKind,
+        start,
+        end,
+        oldStart,
+        oldEnd,
+        new: raw.new,
+        old: raw.old,
+        count,
+        on,
+        dated,
+      }
+    : null;
+}
+
+function asNotice(raw: unknown): StaffNotice | null | undefined {
+  if (raw === null || raw === undefined) return null;
+  if (!isRecord(raw)) return undefined;
+
+  switch (raw.state) {
+    case 'waiting': {
+      const changes = every(raw.changes, asChange);
+
+      return typeof raw.goesAt === 'string' && changes != null
+        ? { state: 'waiting', goesAt: raw.goesAt, changes }
+        : undefined;
+    }
+    case 'told': {
+      const ending = raw.ending ?? null;
+
+      return typeof raw.at === 'string' &&
+        typeof raw.channel === 'string' &&
+        (ending === null || ending === 'called_off' || ending === 'ended')
+        ? { state: 'told', at: raw.at, channel: raw.channel, ending }
+        : undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value != null && !Array.isArray(value);
 }
@@ -184,10 +308,13 @@ const strings = (value: unknown): value is string[] =>
 
 function asEntryShift(raw: unknown): StaffEntryShift | null {
   if (!isRecord(raw)) return null;
-  const { id, startsAt, endsAt } = raw;
+  const { id, startsAt, endsAt, cantMakeIt } = raw;
 
-  return typeof id === 'string' && typeof startsAt === 'string' && typeof endsAt === 'string'
-    ? { id, startsAt, endsAt }
+  return typeof id === 'string' &&
+    typeof startsAt === 'string' &&
+    typeof endsAt === 'string' &&
+    typeof cantMakeIt === 'boolean'
+    ? { id, startsAt, endsAt, cantMakeIt }
     : null;
 }
 
@@ -234,9 +361,11 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     linkAt,
     briefing,
     contactsErased,
+    inApp,
   } = raw;
   const job = asJobRef(raw.job);
   const briefingCopy = asBriefingCopy(raw.briefingCopy);
+  const notice = asNotice(raw.notice);
   const station = raw.station === null ? null : asStationRef(raw.station);
   const stations = every(raw.stations, asStationRef);
   const shifts = Array.isArray(raw.shifts) ? raw.shifts.map(asEntryShift) : null;
@@ -259,7 +388,9 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     !text(linkAt) ||
     !BRIEFINGS.includes(briefing as StaffBriefing) ||
     briefingCopy === undefined ||
-    typeof contactsErased !== 'boolean'
+    notice === undefined ||
+    typeof contactsErased !== 'boolean' ||
+    typeof inApp !== 'boolean'
   )
     return null;
 
@@ -281,6 +412,8 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     briefing: briefing as StaffBriefing,
     briefingCopy,
     contactsErased,
+    notice,
+    inApp,
   };
 }
 
@@ -297,15 +430,16 @@ function asStaffJob(raw: unknown): StaffJob | null {
 
 function asStaffShift(raw: unknown): StaffShift | null {
   if (!isRecord(raw)) return null;
-  const { id, job, startsAt, endsAt, needed, people } = raw;
+  const { id, job, startsAt, endsAt, needed, people, cantMakeIt } = raw;
 
   return typeof id === 'string' &&
     typeof job === 'string' &&
     typeof startsAt === 'string' &&
     typeof endsAt === 'string' &&
     typeof needed === 'number' &&
-    strings(people)
-    ? { id, job, startsAt, endsAt, needed, people }
+    strings(people) &&
+    strings(cantMakeIt)
+    ? { id, job, startsAt, endsAt, needed, people, cantMakeIt }
     : null;
 }
 
@@ -355,9 +489,10 @@ function asStationCourse(raw: unknown): StationCourse | null {
   if (!isRecord(raw)) return null;
   const { id, name } = raw;
   const items = every(raw.items, asCourseItem);
+  const firedAt = typeof raw.firedAt === 'string' ? raw.firedAt : null;
 
   return typeof id === 'string' && typeof name === 'string' && items != null
-    ? { id, name, items }
+    ? { id, name, firedAt, items }
     : null;
 }
 
@@ -416,7 +551,18 @@ export interface OpenStaffLink {
 
 /** Where a person's own link stands (sc-3912). Nothing about the person or the event reaches a caller before sign-in (sc-4235) beyond what an open link shows, and when one opens, in the event's offset; `from` is null while they have no shift. */
 export type StaffLinkWindow =
-  OpenStaffLink | { state: 'ended' } | { state: 'not_yet'; from: string | null };
+  OpenStaffLink | { state: 'ended' } | { state: 'not_yet'; from: null } | ClosedStaffLink;
+
+/** A link not open yet for someone with a shift (sc-112434): their shifts still to start, soonest first, and what the sign-in on the way shows, as an open link's. */
+export interface ClosedStaffLink extends Pick<OpenStaffLink, 'job' | 'mobile' | 'reader' | 'name'> {
+  state: 'not_yet';
+  from: string;
+  event: string;
+  /** Who runs the event, for the entry's own account alone. */
+  organisation: string | null;
+  shifts: OwnShift[];
+  longEvent: boolean;
+}
 
 export function asStaffLinkWindow(raw: unknown): StaffLinkWindow | null {
   if (typeof raw !== 'object' || raw == null || !('state' in raw)) return null;
@@ -424,10 +570,38 @@ export function asStaffLinkWindow(raw: unknown): StaffLinkWindow | null {
   if (raw.state === 'ended') return { state: raw.state };
   if (raw.state === 'not_yet') {
     if (!('from' in raw)) return { state: 'not_yet', from: null };
-    if (typeof raw.from === 'string') return { state: 'not_yet', from: raw.from };
+    if (typeof raw.from === 'string') return asClosedStaffLink(raw as Record<string, unknown>);
   }
 
   return null;
+}
+
+function asClosedStaffLink(raw: Record<string, unknown>): ClosedStaffLink | null {
+  const event = raw.event as Record<string, unknown> | null | undefined;
+  const shifts = Array.isArray(raw.shifts) ? raw.shifts.map(asOwnShift) : null;
+  if (
+    typeof raw.from !== 'string' ||
+    typeof event?.name !== 'string' ||
+    shifts == null ||
+    !shifts.every((one) => one != null) ||
+    typeof raw.longEvent !== 'boolean'
+  )
+    return null;
+  const reader = raw.reader === 'yours' || raw.reader === 'other' ? raw.reader : null;
+
+  return {
+    state: 'not_yet',
+    from: raw.from,
+    event: event.name,
+    organisation:
+      reader === 'yours' && typeof raw.organisation === 'string' ? raw.organisation : null,
+    shifts: shifts as OwnShift[],
+    longEvent: raw.longEvent,
+    job: typeof raw.job === 'string' ? raw.job : null,
+    mobile: asPhoneHint(raw.mobile),
+    reader,
+    name: reader === 'other' && typeof raw.name === 'string' ? raw.name : null,
+  };
 }
 
 function asOpenStaffLink(raw: Record<string, unknown>): OpenStaffLink | null {
@@ -446,4 +620,44 @@ function asOpenStaffLink(raw: Record<string, unknown>): OpenStaffLink | null {
     timeZone: reader === 'yours' && typeof raw.timeZone === 'string' ? raw.timeZone : null,
     pastAccess: raw.pastAccess === true,
   };
+}
+
+/** The staffing page's Reminder the day before card (sc-4333): days are the event's calendar days, `next.date` the day the reminder goes, and `sent` only once the last day's reminder has gone. */
+export interface StaffReminder {
+  on: boolean;
+  time: string;
+  next: { date: string; count: number } | null;
+  notBriefed: number;
+  unreachable: number;
+  sent: { date: string; count: number } | null;
+  concluded: 'called_off' | 'ended' | null;
+}
+
+function asDayCount(raw: unknown): { date: string; count: number } | null | undefined {
+  if (raw === null) return null;
+  if (!isRecord(raw)) return undefined;
+
+  return typeof raw.date === 'string' && typeof raw.count === 'number'
+    ? { date: raw.date, count: raw.count }
+    : undefined;
+}
+
+export function asStaffReminder(raw: unknown): StaffReminder | null {
+  if (!isRecord(raw)) return null;
+  const { on, time, notBriefed, unreachable, concluded } = raw;
+  const next = asDayCount(raw.next);
+  const sent = asDayCount(raw.sent);
+
+  if (
+    typeof on !== 'boolean' ||
+    typeof time !== 'string' ||
+    next === undefined ||
+    sent === undefined ||
+    typeof notBriefed !== 'number' ||
+    typeof unreachable !== 'number' ||
+    !(concluded === null || concluded === 'called_off' || concluded === 'ended')
+  )
+    return null;
+
+  return { on, time, next, notBriefed, unreachable, sent, concluded };
 }

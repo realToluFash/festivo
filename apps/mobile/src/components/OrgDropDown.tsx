@@ -43,6 +43,7 @@ import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { fadeAway, glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -64,6 +65,7 @@ import { Pill, TYPE } from './SettingsParts.tsx';
 import { SilentWindowName, useFocusBack, useWindowTurn } from './Sheet.tsx';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { MeasuredWords, WholeWords } from './Title.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const GROW_FROM = 0.92;
 const CARET = 16;
@@ -175,6 +177,7 @@ export function OrgDropDown({
   const typingAtOpen = searchable(session) && session.query !== '';
 
   useFocusBack(open, back);
+  useOpenSheet(open, onClose);
   const tileOpener = useFocusBackToOpener(afterOffer, remembered);
 
   useEffect(() => {
@@ -279,6 +282,7 @@ export function OrgDropDown({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}

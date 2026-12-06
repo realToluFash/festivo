@@ -1,3 +1,4 @@
+import { AUTO_SENT_BOTH, autoSentHead, autoSentLine } from './AutoSentBoth.ts';
 import { BELL_STATES } from './BellStates.ts';
 import { init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -38,9 +39,11 @@ import {
   overOf,
 } from './MessagesModel.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
+import { W } from './MessagesWords.ts';
 import { SMS_STATES } from './Sms.ts';
 import { sampleEvent } from '../events/EventsSample.ts';
 import {
+  AUTO_SENT,
   NOT_REACHED,
   PARKING_GROUPS,
   TO_FIGURES,
@@ -53,6 +56,7 @@ import { PREVIEW_PEOPLE } from './PreviewSample.ts';
 import { tellChange } from './TellChange.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
 import { REASON_STATES } from './TrySms.ts';
+import { HELD_STATES } from './Held.ts';
 
 const run = (m: Messages, ...actions: Action[]) => actions.reduce(reduce, m);
 
@@ -66,16 +70,18 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven and sc-84143’s one, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(197);
-    expect(MESSAGES_STATES.slice(-12)).toEqual([...BELL_STATES]);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked and sc-3932’s 15, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(223);
+    expect(MESSAGES_STATES.slice(-HELD_STATES.length)).toEqual([...HELD_STATES]);
+    expect(MESSAGES_STATES.slice(-27, -15)).toEqual([...BELL_STATES]);
+    expect(MESSAGES_STATES.slice(-30, -27)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 7)).toEqual([...REASON_STATES]);
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 17)).toEqual([
       ...NOTICE_STATES,
     ]);
-    expect(MESSAGES_STATES.slice(127, 133)).toEqual([...SMS_STATES]);
-    expect(MESSAGES_STATES.slice(79, 82)).toEqual([
+    expect(MESSAGES_STATES.slice(128, 135)).toEqual([...SMS_STATES]);
+    expect(MESSAGES_STATES.slice(80, 83)).toEqual([
       'whatsAppLine',
       'checkWhatsApp',
       'whatsAppRead',
@@ -483,6 +489,26 @@ describe('Write a follow-up', () => {
     expect(reduce(counting, { type: 'followUp', base: null })).toBe(counting);
   });
 
+  it('opens as the ten seconds end, while the message still sends', () => {
+    const sending = ticks(startOf('countdown', false), COUNTDOWN_SECONDS);
+    expect(sending.draft?.step).toBe('sending');
+
+    const next = reduce(sending, { type: 'followUp', base: null });
+    expect(next.thread?.earlier[0]?.step).toBe('sending');
+    expect(next.draft).toMatchObject({ step: 'write', to: 'coming' });
+    expect(ticks(next, 3).thread?.earlier[0]?.step).toBe('sent');
+  });
+
+  it('starts the row with Follow-up only while the follow-up counts down or sends', () => {
+    const m = startOf('followUp', false);
+    const line = (step: 'countdown' | 'sending' | 'sent') =>
+      draftLine({ ...(m.draft ?? blankDraft()), step, seconds: 4 }, m.thread);
+
+    expect(line('countdown')).toMatch(/^Follow-up · /);
+    expect(line('sending')).toMatch(/^Follow-up · /);
+    expect(line('sent')).toBe('Reached 94 of 96');
+  });
+
   it('follows up a sample message in its own conversation', () => {
     const parking = reduce(startOf('reached', false), { type: 'back' });
     const next = reduce(parking, { type: 'followUp', base: 'parking' });
@@ -669,6 +695,15 @@ describe('the check, three more ways', () => {
     const off = checkOf(startOf('checkChannels', false).draft ?? blankDraft());
     expect(off).toMatchObject({ cantTell: 4, smsOff: 2, credits: 0, seeAll: true });
     expect(off.told).toEqual([{ key: 'email', count: 92 }]);
+  });
+
+  it('with nothing ticked still sends to 96, with no counts, no can’t-be-told list and no credits', () => {
+    const none = checkOf(startOf('checkNoTicks', false).draft ?? blankDraft());
+    expect(none).toMatchObject({ count: 96, cantTell: 0, smsOff: 0, credits: 0, seeAll: false });
+    expect(none.told).toEqual([]);
+    expect(none.names).toEqual([]);
+    expect(none.smsReach).toBeUndefined();
+    expect(none.reach).toBeUndefined();
   });
 });
 
@@ -876,8 +911,16 @@ describe('sc-32077’s four states', () => {
     expect(body?.over).toEqual(['body']);
   });
 
+  it('speaks French only in the title row’s states, live, a draft and long finished (sc-107762)', () => {
+    expect(startOf('titleFr', true)).toMatchObject({ titleIn: 'fr', closed: null });
+    expect(startOf('titleFrDraft', true)).toMatchObject({ titleIn: 'fr', closed: 'draft' });
+    expect(startOf('titleFrEnded', true)).toMatchObject({ titleIn: 'fr', closed: 'ended' });
+    expect(startOf('inUse', true).titleIn).toBe('en');
+  });
+
   it('offers no send from an event that can’t send', () => {
     expect(startOf('closedDraft', false)).toMatchObject({ closed: 'draft', phase: 'first' });
+    expect(startOf('closedDraft', false).titleIn).toBe('en');
     const ended = startOf('closedEnded', false);
     expect(ended.closed).toBe('ended');
     const tried = run(
@@ -961,5 +1004,84 @@ describe('sc-32077’s four states', () => {
     const m = startOf('forbidden', false);
     const opened = reduce(m, { type: 'open', open: { kind: 'reached', of: 'parking' } });
     expect(opened.open).toBeNull();
+  });
+});
+
+describe('the list that did not load (sc-3974)', () => {
+  it('keeps nothing but Try again, which loads the list again', () => {
+    const failed = startOf('notLoaded', false);
+    expect(failed.notLoaded).toBe(true);
+    expect(failed.phase).toBe('list');
+    expect(reduce(failed, { type: 'loadAgain' }).notLoaded).toBe(false);
+  });
+});
+
+describe('an automatic send (sc-3974, #108088)', () => {
+  it('is its own row in Done, above the invitation, and never in Needs you', () => {
+    const sections = sectionsOf(startOf('automaticSent', true));
+
+    expect(sections.done.map(nameOf).slice(-2)).toEqual(['auto', 'invite']);
+    expect(sections.needs.map(nameOf)).not.toContain('auto');
+    expect(sectionsOf(startOf('inUse', true)).done.map(nameOf)).not.toContain('auto');
+  });
+
+  it('opens as its own record', () => {
+    expect(startOf('automaticSentOpen', true).open).toEqual({ kind: 'many', key: 'auto' });
+  });
+
+  it('lists every guest it reached by name, with no count folded in (pm, 29 Nov, on #108146)', () => {
+    const reached = AUTO_SENT.groups.at(-1);
+
+    expect(reached?.word).toBe(W.reachedWord);
+    expect(reached?.people).toHaveLength(AUTO_SENT.reached);
+    const names = reached?.people.map((one) => one.name) ?? [];
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b, 'en')));
+  });
+
+  it('opens by email and by SMS as its own state, each guest with a line per channel (sc-112821)', () => {
+    const both = startOf('automaticSentBoth', true);
+
+    expect(both.open).toEqual({ kind: 'many', key: 'auto' });
+    expect(both.autoBoth).toBe(true);
+    expect(startOf('automaticSentOpen', true).autoBoth).toBeUndefined();
+    expect(autoSentLine(true)).toBe('Email and SMS · Reached 59 of 64');
+    expect(autoSentHead(true)).toBe('Email and SMS · Thu, Oct 29, 10:00');
+    expect(autoSentLine()).toBe('Email · Reached 58 of 61');
+    const reached = AUTO_SENT_BOTH.groups.at(-1)?.people ?? [];
+    expect(reached).toHaveLength(AUTO_SENT_BOTH.reached);
+    const linesOf = (name: string) =>
+      AUTO_SENT_BOTH.groups
+        .flatMap((group) => group.people)
+        .find((one) => one.name === name)
+        ?.lines.map((line) => (line.reason == null ? line.word : `${line.word} · ${line.reason}`));
+    expect(linesOf('Kwame Mensah')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Delivered · 10:01',
+    ]);
+    expect(linesOf('Lucía Ortega')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Held: waiting for credits',
+    ]);
+    expect(linesOf('Pedro Santos')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: too late',
+    ]);
+    expect(linesOf('Camille Dubois')).toEqual([
+      'Email · Delivered · 10:00',
+      'SMS · Not sent: stopped after 24 hours',
+    ]);
+    expect(linesOf('Bruno Alves')?.[1]).toBe('SMS · Not sent · Stopped texts');
+    expect(linesOf('Hana Sato')?.[1]).toBe('SMS · Waiting until 09:00, their time');
+    expect(linesOf('Gabriel Mendes')).toEqual(['SMS · Delivered · 10:01']);
+    expect(linesOf('Mei Lin Chen')).toEqual(['SMS · Not sent: too late']);
+    expect(AUTO_SENT_BOTH.parts.reduce((sum, part) => sum + part.count, 0)).toBe(AUTO_SENT_BOTH.of);
+  });
+
+  it('opens while its deliveries load, as its own state', () => {
+    const loading = startOf('automaticSentLoading', true);
+
+    expect(loading.open).toEqual({ kind: 'many', key: 'auto' });
+    expect(loading.autoSentLoading).toBe(true);
+    expect(startOf('automaticSentOpen', true).autoSentLoading).toBeUndefined();
   });
 });

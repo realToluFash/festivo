@@ -35,7 +35,6 @@ import { tokens } from '../../theme/tokens.ts';
 import {
   ASK_WIDTH,
   AlertLine,
-  Choices,
   CoverPreview,
   CoverUpload,
   CurrencySearch,
@@ -49,6 +48,8 @@ import {
   useEditGap,
 } from './EventEdits.tsx';
 import { ORGANISATION, TYPE_WORDS, ZONES, currencyRows, currencyWords } from './EventsSample.ts';
+import { ZoneChoices } from '../zoneRow/ZoneLists.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 import { W, say, t } from './EventsWords.ts';
 import {
   FILLED,
@@ -65,6 +66,14 @@ import { hostErrorWords } from './hostErrors.ts';
 import { openEvent } from './openEvent.ts';
 import type { FromEnquiry } from '../enquiries/EnquiryToEventModel.ts';
 import { useFromEnquiry } from '../enquiries/FromEnquiryParts.tsx';
+import { useAssistant } from '../enquiries/AssistantDraft.tsx';
+import {
+  type AssistField,
+  type AssistState,
+  movedFields,
+  openedAt,
+  valuesOf,
+} from '../enquiries/AssistantDraftModel.ts';
 
 type Opener = RefObject<ScreenReaderTarget | null>;
 type Status = 'editing' | 'creating' | 'failed' | 'created';
@@ -90,6 +99,7 @@ export function NewEventScreen({
   opener,
   onClose,
   from,
+  assist = null,
   onNotOpen,
 }: {
   open: boolean;
@@ -98,11 +108,16 @@ export function NewEventScreen({
   opener: Opener;
   onClose: () => void;
   from?: FromEnquiry | undefined;
+  /** sc-31233's state of Draft with the assistant, from an enquiry only. */
+  assist?: AssistState | null;
   onNotOpen?: (() => void) | undefined;
 }) {
   const insets = useSafeAreaInsets();
   const gap = useEditGap();
-  const [opened] = useState<NewTyped>(() => from?.typed ?? typedFor(start));
+  const [drafted] = useState(() =>
+    assist == null || from == null ? null : openedAt(assist, from.typed, from.client),
+  );
+  const [opened] = useState<NewTyped>(() => drafted?.typed ?? from?.typed ?? typedFor(start));
   const [typed, setTyped] = useState<NewTyped>(opened);
   const [tried, setTried] = useState(start === 'newRefused');
   const [status, setStatus] = useState<Status>(() => statusOf(start));
@@ -116,7 +131,9 @@ export function NewEventScreen({
       : null,
   );
   const [picking, setPicking] = useState<Picking | null>(null);
-  const [list, setList] = useState<ListOpen | null>(null);
+  const [list, setList] = useState<ListOpen | null>(
+    start === 'newZone' || start === 'newZoneVenue' ? 'zone' : null,
+  );
   const [leaving, setLeaving] = useState(start === 'newLeave');
   const [said, setSaid] = useState<string | null>(null);
   const [summary, setSummary] = useState<string | null>(() =>
@@ -149,6 +166,33 @@ export function NewEventScreen({
   });
 
   useReadOut(said);
+
+  const focusField = (field: AssistField) => {
+    if (field === 'name') return focusChecked(nameRef);
+    if (field === 'venueName') return focusChecked(venueNameRef);
+    if (field === 'host') {
+      const first = typed.hosts[0];
+      const input = first == null ? undefined : hostRefs.current.get(first.key);
+      if (input != null) focusChecked({ current: input });
+      return;
+    }
+    const picker = { type: typeRef, start: startRef, end: endRef, timeZone: zoneRef }[field];
+    moveScreenReaderFocus(picker.current);
+  };
+  const assistant = useAssistant({
+    state: assist,
+    client: from?.client ?? '',
+    opened: drafted,
+    typed,
+    locale,
+    put: (next) => change(next),
+    focusField,
+    proceed: () => {
+      setSummary(null);
+      setStatus('creating');
+    },
+    off: busy,
+  });
 
   const change = (next: Partial<NewTyped>) => {
     setTyped((was) => ({ ...was, ...next }));
@@ -220,6 +264,7 @@ export function NewEventScreen({
       setTarget(targetOf(typed, server));
       return;
     }
+    if (assistant?.holds() === true) return;
     setSummary(null);
     setStatus('creating');
   };
@@ -238,10 +283,12 @@ export function NewEventScreen({
             endChosen,
             typed.timeZone,
           );
-          change({
-            start: next,
-            end: { date: after.endDate, time: after.endTime },
-          });
+          const moving = { start: next, end: { date: after.endDate, time: after.endTime } };
+          assistant?.touch('start');
+          movedFields(valuesOf(typed), valuesOf({ ...typed, ...moving })).forEach((field) =>
+            assistant?.touch(field),
+          );
+          change(moving);
           setMoved(endMovedLine(before, after, locale, t));
         },
       },
@@ -259,6 +306,7 @@ export function NewEventScreen({
               : typed.start
             : typed.end,
         take: (next) => {
+          assistant?.touch('end');
           change({ end: next });
           setEndChosen(true);
           setMoved(null);
@@ -307,16 +355,18 @@ export function NewEventScreen({
                     <TypeChoices
                       type={typed.type === '' ? null : typed.type}
                       onPick={(type) => {
+                        assistant?.touch('type');
                         change({ type });
                         closeList();
                       }}
                       testID="events.new.type"
                     />
                   ) : list === 'zone' ? (
-                    <Choices
-                      items={ZONES.map((one) => ({ key: one, title: one }))}
-                      on={typed.timeZone}
+                    <ZoneChoices
+                      zones={ZONES}
+                      value={typed.timeZone}
                       onPick={(timeZone) => {
+                        assistant?.touch('timeZone');
                         change({ timeZone });
                         setServer({});
                         closeList();
@@ -339,7 +389,7 @@ export function NewEventScreen({
             ),
             onClose: closeList,
           }
-        : enquiry.over;
+        : (assistant?.over ?? enquiry.over);
 
   return (
     <FocusedScreen
@@ -350,7 +400,7 @@ export function NewEventScreen({
       onCancel={cancel}
       cancelTestID="events.new.cancel"
       opener={opener}
-      ask={leave}
+      ask={leave ?? assistant?.ask ?? null}
       over={over}
       fills
       testID="events.new"
@@ -363,6 +413,7 @@ export function NewEventScreen({
         showsVerticalScrollIndicator={false}
       >
         {enquiry.notice}
+        {assistant?.panel}
         <Part head={W.aboutHeading}>
           <EventField
             label={W.eventName}
@@ -374,12 +425,16 @@ export function NewEventScreen({
               value={typed.name}
               wrong={shown.name != null}
               editable={!busy}
-              onChangeText={(name) => change({ name })}
+              onChangeText={(name) => {
+                assistant?.touch('name');
+                change({ name });
+              }}
               autoCorrect={false}
               accessibilityLabel={W.eventName}
               testID="events.new.name"
             />
           </EventField>
+          {assistant?.strip('name')}
           <EventField label={W.type} error={shown.type ?? null}>
             <SelectBox
               ref={typeRef}
@@ -391,18 +446,23 @@ export function NewEventScreen({
               testID="events.new.type"
             />
           </EventField>
+          {assistant?.strip('type')}
         </Part>
 
         <Part head={W.hostedBy}>
           <HostRows
             hosts={typed.hosts}
-            onHosts={(hosts: Host[]) => change({ hosts })}
+            onHosts={(hosts: Host[]) => {
+              if (hosts[0]?.name !== typed.hosts[0]?.name) assistant?.touch('host');
+              change({ hosts });
+            }}
             errors={hostErrors}
             refs={hostRefs}
             off={busy}
             onSaid={setSaid}
             testID="events.new.hosts"
           />
+          {assistant?.strip('host')}
         </Part>
         {enquiry.lead}
 
@@ -432,6 +492,7 @@ export function NewEventScreen({
                 {skipped}
               </Text>
             )}
+            {assistant?.strip('start')}
           </DatePair>
           <DatePair
             label={W.ends}
@@ -453,6 +514,7 @@ export function NewEventScreen({
                 {W.endsHint}
               </Text>
             )}
+            {assistant?.strip('end')}
           </DatePair>
         </Part>
 
@@ -460,10 +522,14 @@ export function NewEventScreen({
           <VenueFields
             name={typed.venueName}
             address={typed.venueAddress}
-            onName={(venueName) => change({ venueName })}
+            onName={(venueName) => {
+              assistant?.touch('venueName');
+              change({ venueName });
+            }}
             onAddress={(venueAddress) => change({ venueAddress })}
             zone={typed.timeZone}
             onZone={(timeZone) => {
+              assistant?.touch('timeZone');
               change({ timeZone });
               setServer({});
               setSaid(say.zoneSet(timeZone));
@@ -476,6 +542,7 @@ export function NewEventScreen({
             off={busy}
             testID="events.new.venue"
           />
+          {assistant?.strip('venueName')}
           <ArrivalNoteField
             note={typed.note}
             onNote={(note) => !busy && change({ note })}
@@ -495,12 +562,13 @@ export function NewEventScreen({
             <SelectBox
               ref={zoneRef}
               label={W.timeZone}
-              value={typed.timeZone}
+              value={heldZoneName(typed.timeZone, ZONE_LISTS.en)}
               wrong={shown.timeZone != null}
               onPress={() => !busy && setList('zone')}
               testID="events.new.zone"
             />
           </EventField>
+          {assistant?.strip('timeZone')}
           <EventField
             label={W.currency}
             error={shown.currency ?? null}
@@ -517,6 +585,7 @@ export function NewEventScreen({
             />
           </EventField>
         </Part>
+        {assistant?.tail}
       </ScrollView>
       <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
         {status === 'failed' && (

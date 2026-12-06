@@ -1,9 +1,16 @@
-import { type ReactNode, type RefObject, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import { type ReactNode, type RefObject, useCallback, useState } from 'react';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { atAccessibilitySizes, piecesIn } from '../layout/textSize.ts';
+import { atAccessibilitySizes, labelStart, piecesIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import {
   BELL_BESIDE_GAP,
@@ -16,12 +23,25 @@ import {
   PHONE_TITLE_LINE,
   PHONE_TITLE_TRACKING,
 } from './bellTop.ts';
+import { sidePadding } from './bodyEdges.ts';
+import { usePhoneTop } from './bellPhoneTop.tsx';
+import { BellEmptyLine, BellSettingsLink } from './BellEmpty.tsx';
 import { ConfettiSwitch } from './ConfettiSwitch.tsx';
 import { Glyph } from './Glyph.tsx';
 import { markOf } from './notificationMarks.ts';
 import { ReadOut } from './ReadOut.tsx';
 import type { ScreenReaderTarget } from './screenReaderFocus.ts';
-import { Back, Pill } from './SettingsParts.tsx';
+import {
+  MUTED_BESIDE,
+  ROW_LINE,
+  ROW_LINE_LINE,
+  ROW_MARK,
+  ROW_TITLE,
+  ROW_TITLE_LINE,
+  rowUnder,
+  UNREAD_BESIDE,
+} from './bellRowSizes.ts';
+import { BackPill, Pill } from './SettingsParts.tsx';
 import { Skeleton } from './Skeleton.tsx';
 import { type Anchor, AnchoredMenu } from './SummaryOverlays.tsx';
 import { RowList, TextAction } from './SummaryRows.tsx';
@@ -52,7 +72,7 @@ type Where =
       onClose: () => void;
     };
 
-/** The bell in the B frame (sc-83081): on a phone its own screen, Back and Mark all read on one row over the title; on a tablet a 380 popover under the bell, its right edge in line with the bell's. */
+/** The bell in the B frame (sc-83081): on a phone its own screen, Back over the title; on a tablet a 380 popover under the bell, its right edge in line with the bell's. */
 export function BellFrame({
   where,
   heading,
@@ -70,17 +90,6 @@ export function BellFrame({
   children: ReactNode;
   testID: string;
 }) {
-  const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
-  const markAll = (
-    <TextAction
-      label={t('notifications.markAllRead')}
-      off={markAllRead.off}
-      onPress={markAllRead.onPress}
-      testID={markAllRead.testID}
-    />
-  );
-
   if (where.kind === 'popover')
     return (
       <AnchoredMenu
@@ -103,20 +112,87 @@ export function BellFrame({
   if (!where.open) return null;
 
   return (
+    <BellScreen
+      where={where}
+      heading={heading}
+      refreshing={refreshing}
+      markAllRead={markAllRead}
+      band={band}
+      testID={testID}
+    >
+      {children}
+    </BellScreen>
+  );
+}
+
+/** The phone's own screen: Back and Mark all read on one row where each fits whole beside the other, else Mark all read on its own line under the title (sc-107962). */
+function BellScreen({
+  where,
+  heading,
+  refreshing,
+  markAllRead,
+  band,
+  children,
+  testID,
+}: {
+  where: Extract<Where, { kind: 'screen' }>;
+  heading: RefObject<TextHandle | null>;
+  refreshing: ReactNode;
+  markAllRead: { off: boolean; onPress: () => void; testID: string };
+  band: ReactNode;
+  children: ReactNode;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const [titleAt, setTitleAt] = useState(PHONE_TITLE * fontScale);
+  const label = t('notifications.markAllRead');
+  const top = usePhoneTop(fontScale, titleAt, where.back, label);
+  const sides = sidePadding(tokens.spaceXxl, insets);
+  const markAll = (
+    <TextAction
+      label={label}
+      off={markAllRead.off}
+      wraps={top.under}
+      drawnAt={atAccessibilitySizes(fontScale) ? top.markAt : undefined}
+      onPress={markAllRead.onPress}
+      testID={markAllRead.testID}
+    />
+  );
+
+  return (
     <View style={[styles.screen, { paddingTop: insets.top }]} testID={testID}>
-      <View style={styles.bellTop}>
-        <Back label={where.back} onPress={where.onBack} />
-        <View style={styles.grow} />
-        {markAll}
+      {top.measure}
+      <View style={[styles.bellTop, sides]}>
+        <View
+          style={[styles.topRow, top.pending && styles.waiting]}
+          onLayout={(event) => top.onRoom(Math.floor(event.nativeEvent.layout.width))}
+        >
+          <BackPill
+            place={where.back}
+            back={top.back.sizing}
+            size={top.back.size}
+            onPress={where.onBack}
+          />
+          {!top.under && (
+            <>
+              <View style={styles.grow} />
+              {markAll}
+            </>
+          )}
+        </View>
       </View>
       {band}
       <ScrollView
         contentContainerStyle={[
           styles.bellPage,
+          sides,
           { paddingBottom: insets.bottom + tokens.space6xl },
         ]}
       >
-        <PageTitle heading={heading} refreshing={refreshing} />
+        <PageTitle heading={heading} refreshing={refreshing} onDrawn={setTitleAt} />
+        {top.under && markAll}
         {children}
       </ScrollView>
       {where.over}
@@ -128,9 +204,11 @@ export function BellFrame({
 function PageTitle({
   heading,
   refreshing,
+  onDrawn,
 }: {
   heading: RefObject<TextHandle | null>;
   refreshing: ReactNode;
+  onDrawn: (size: number) => void;
 }) {
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
@@ -148,6 +226,7 @@ function PageTitle({
         room={atAccessibilitySizes(fontScale) ? room : undefined}
         weight="bold"
         accessibilityRole="header"
+        onDrawn={onDrawn}
         style={styles.pageTitle}
       >
         {t('notifications.heading')}
@@ -175,7 +254,7 @@ function PanelTop({
   const [headingAt, setHeadingAt] = useState(BELL_HEADING * fontScale);
   const [widths, setWidths] = useState<Readonly<Record<string, number>>>({});
   const markStart = BELL_MARK_ALL * fontScale;
-  const pieces = piecesIn([label]);
+  const pieces = piecesIn([label], Platform.OS);
   const measuredAt = (size: number, text: string) => widths[`${size}|${text}`];
   const pieceWidths = pieces.map((piece) => measuredAt(markStart, piece));
   const widest = pieceWidths.every((width) => width != null)
@@ -325,20 +404,7 @@ export function BellBody({
           />
         </View>
       )}
-      {feed === 'loaded' && rows.length === 0 && (
-        <View style={styles.empty}>
-          <View
-            style={styles.tile}
-            accessibilityElementsHidden
-            importantForAccessibility="no-hide-descendants"
-          >
-            <Glyph name="bell" size={20} ink={tokens.colorInkSecondary} />
-          </View>
-          <Text size={15} style={[styles.grow, styles.secondary]}>
-            {t('notifications.empty')}
-          </Text>
-        </View>
-      )}
+      {feed === 'loaded' && rows.length === 0 && <BellEmptyLine />}
       {feed === 'loaded' && rows.length > 0 && (
         <RowList
           items={rows.map((row) => ({
@@ -368,11 +434,7 @@ export function BellBody({
           {more.failed && <BellAttention words={t('notifications.moreFailed')} />}
         </View>
       )}
-      <TextAction
-        label={t('notifications.settings')}
-        onPress={onSettings}
-        testID={`${testID}.settings`}
-      />
+      <BellSettingsLink onPress={onSettings} testID={`${testID}.settings`} />
     </View>
   );
 }
@@ -390,6 +452,12 @@ function BellItem({
   onMenu: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState(0);
+  const weight = row.unread ? ('bold' as const) : ('medium' as const);
+  const [titled, setTitled] = useState<{ weight: 'bold' | 'medium'; size: number } | null>(null);
+  const under = rowUnder(titled, weight, fontScale);
+  const onTitle = useCallback((size: number) => setTitled({ weight, size }), [weight]);
 
   return (
     <View>
@@ -416,44 +484,79 @@ function BellItem({
           >
             <Glyph name={markOf(row.category)} size={20} ink={tokens.colorInkSecondary} />
           </View>
-          <View style={styles.grow}>
-            <Text
-              size={16}
-              weight={row.unread ? 'bold' : 'medium'}
+          <View
+            style={styles.grow}
+            onLayout={(event) => setRoom(Math.floor(event.nativeEvent.layout.width))}
+          >
+            <WholeWords
+              // The title's weight changes when it is read, so it is measured again.
+              key={weight}
+              size={ROW_TITLE}
+              line={ROW_TITLE_LINE}
+              start={labelStart(ROW_TITLE, fontScale, Infinity)}
+              room={room}
+              breakAfterHyphens
+              weight={weight}
               accessible={false}
-              style={styles.title}
+              onDrawn={onTitle}
             >
               {row.title}
-            </Text>
+            </WholeWords>
             {row.lines.map((line, index) => (
-              <Text key={index} size={13.5} weight="medium" accessible={false} style={styles.line}>
+              <WholeWords
+                key={index}
+                size={ROW_LINE}
+                line={ROW_LINE_LINE}
+                start={labelStart(ROW_LINE, fontScale, under)}
+                room={room}
+                weight="medium"
+                accessible={false}
+                style={styles.line}
+              >
                 {line}
-              </Text>
+              </WholeWords>
             ))}
-            <Text
-              size={13.5}
+            <WholeWords
+              size={ROW_LINE}
+              line={ROW_LINE_LINE}
+              start={labelStart(ROW_LINE, fontScale, under)}
+              room={room}
               weight="medium"
               accessible={false}
               style={[styles.secondary, styles.line]}
             >
               {row.where}
-            </Text>
+            </WholeWords>
             {(row.unread || row.muted) && (
               <View style={styles.marks}>
                 {row.unread && (
                   <View style={styles.mark}>
                     <View style={styles.dot} />
-                    <Text size={12.5} weight="semibold" accessible={false} style={styles.accent}>
+                    <WholeWords
+                      size={ROW_MARK}
+                      start={labelStart(ROW_MARK, fontScale, under)}
+                      room={Math.max(room - UNREAD_BESIDE, 0)}
+                      weight="semibold"
+                      accessible={false}
+                      style={[styles.accent, styles.shrink]}
+                    >
                       {t('notifications.unread')}
-                    </Text>
+                    </WholeWords>
                   </View>
                 )}
                 {row.muted && (
                   <View style={styles.mark}>
                     <Glyph name="bellOff" size={14} ink={tokens.colorInkSecondary} weight={2.2} />
-                    <Text size={12.5} weight="semibold" accessible={false} style={styles.secondary}>
+                    <WholeWords
+                      size={ROW_MARK}
+                      start={labelStart(ROW_MARK, fontScale, under)}
+                      room={Math.max(room - MUTED_BESIDE, 0)}
+                      weight="semibold"
+                      accessible={false}
+                      style={[styles.secondary, styles.shrink]}
+                    >
                       {t('notifications.muted')}
-                    </Text>
+                    </WholeWords>
                   </View>
                 )}
               </View>
@@ -534,6 +637,7 @@ function BellAttention({ words }: { words: string }) {
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  shrink: { flexShrink: 1 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
   pressed: { opacity: tokens.opacityPressed },
@@ -552,14 +656,14 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorInset,
   },
-  title: { lineHeight: 16 * 1.35 },
-  line: { marginTop: 3, lineHeight: 13.5 * 1.4 },
+  line: { marginTop: 3 },
   marks: { flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceLg },
   mark: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: tokens.spaceXs,
     marginTop: tokens.spaceXs,
+    maxWidth: '100%',
   },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
   moreButton: {
@@ -600,12 +704,6 @@ const styles = StyleSheet.create({
     marginTop: tokens.spaceXs,
   },
   failed: { alignItems: 'flex-start', gap: tokens.spaceXs, paddingVertical: tokens.spaceLg },
-  empty: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceLg,
-    paddingVertical: tokens.spaceLg,
-  },
   more: { alignItems: 'flex-start', gap: tokens.spaceXs, paddingBottom: tokens.spaceXs },
   attention: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   attentionInk: { color: tokens.colorAttentionText },
@@ -635,12 +733,8 @@ const styles = StyleSheet.create({
     left: 0,
     backgroundColor: tokens.colorCard,
   },
-  bellTop: {
-    minHeight: 48,
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: tokens.spaceXxl,
-  },
+  bellTop: { minHeight: 48, justifyContent: 'center' },
+  topRow: { flexDirection: 'row', alignItems: 'center' },
   bellPage: { paddingHorizontal: tokens.spaceXxl, gap: tokens.spaceSm },
   pageTitle: {
     paddingTop: 14,

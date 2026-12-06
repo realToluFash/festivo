@@ -474,3 +474,7 @@
 .mg-insert-list button:hover {
   background: var(--colorNeutralFill);
 }
+
+.mg-notice-bubble.mg-sms-bubble {
+  white-space: pre-line;
+}

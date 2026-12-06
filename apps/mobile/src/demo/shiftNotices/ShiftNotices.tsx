@@ -111,7 +111,7 @@ export function useShiftNotices(
     <View style={styles.stack}>
       {opening.overNotice && (
         <View testID="shift.over">
-          <Notice tone="quiet" mark="info" body={SW.alreadyOver} />
+          <Notice tone="quiet" mark={tokens.marks.info.glyph} body={SW.alreadyOver} />
         </View>
       )}
       <View style={styles.card} testID={`shift.card.${state}`}>
@@ -270,7 +270,7 @@ export function NoticeLines({ one }: { one: Person }) {
             style={[
               styles.shrink,
               line.mark === 'failed' && styles.broken,
-              line.mark === 'unreachable' && styles.attention,
+              (line.mark === 'unreachable' || line.mark === 'cant') && styles.attention,
               (line.mark == null || line.quiet === true) && styles.secondary,
             ]}
           >
@@ -330,6 +330,8 @@ function LineShape({ mark }: { mark: LineMark }) {
           <View style={styles.stop} />
         </View>
       );
+    case 'cant':
+      return <Glyph name="slash" size={SIDE} ink={tokens.colorAttentionText} weight={2.4} />;
   }
 }
 

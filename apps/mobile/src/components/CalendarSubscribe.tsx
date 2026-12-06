@@ -5,6 +5,7 @@ import { Linking, Pressable, StyleSheet, View, type ViewInstance } from 'react-n
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
+import { noteSheetSucceeded } from '../openSheets.ts';
 import { rereadOrganisations } from '../signedIn.ts';
 import { tokens } from '../theme/tokens.ts';
 import { CentredDialog } from './CalendarOverlays.tsx';
@@ -102,7 +103,8 @@ export function CalendarFeed({
   return (
     <CentredDialog
       open={open}
-      onClose={close}
+      onClose={onClose}
+      held={resetting}
       opener={opener}
       width={upright ? 560 : 600}
       testID="calendarFeed.sheet"
@@ -243,6 +245,7 @@ export function SubscribePanel({
       .reset()
       .then(
         (link) => {
+          noteSheetSucceeded();
           setLoad({ kind: 'loaded', link });
           setAsking(false);
           setRenewed(true);

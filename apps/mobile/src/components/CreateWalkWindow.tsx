@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -61,8 +61,9 @@ import {
   turnEnded,
   turnTo,
   typed,
+  scrollsToPick,
 } from '../kit/createWalk.ts';
-import { Bars, NavAction, Progress, WalkButton, takingFocus } from './CreateWalkParts.tsx';
+import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
 import {
   Brings,
   type CardFrame,
@@ -73,7 +74,9 @@ import {
   WideCard,
 } from './CreateWalkSteps.tsx';
 import { AskLayer } from './AskLayer.tsx';
+import { useOpenSheet } from '../openSheets.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const GROW_FROM = 0.96;
 const KEYS_AWAITED_MS = 5000;
@@ -193,6 +196,9 @@ export function CreateWalkWindow<Made>({
     () => setWalk((now) => ({ ...now, asking: true })),
     onCancel,
   );
+
+  // A push or link closes the window, or waits for the creating it is in the middle of (sc-102662).
+  useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
   useSendingWords(creating ? t('createOrganisation.creating') : undefined);
@@ -321,6 +327,9 @@ export function CreateWalkWindow<Made>({
     playing.current = null;
     move.setValue(1);
     setTurning((now) => turnEnded(now, now.turn));
+    // Only once the step it left is gone: the step it left is unmounted and the arriving one is at full opacity, and a move before then let TalkBack settle on Back (sc-100878).
+    clearTimeout(focusing.current ?? undefined);
+    focusing.current = setTimeout(() => moveScreenReaderFocus(question.current), SETTLED_MS);
   };
   const goTo = (next: Walk) => {
     if (next.step === walk.step) {
@@ -328,7 +337,7 @@ export function CreateWalkWindow<Made>({
       return;
     }
     holding.current = null;
-    Keyboard.dismiss();
+    putKeysAway();
     if (!phone && !reduced)
       LayoutAnimation.configureNext({
         duration: tokens.motionBase,
@@ -343,7 +352,6 @@ export function CreateWalkWindow<Made>({
     clearTimeout(settling.current ?? undefined);
     settling.current = setTimeout(settle, turnMs + SETTLED_MS);
     clearTimeout(focusing.current ?? undefined);
-    focusing.current = setTimeout(() => moveScreenReaderFocus(question.current), SETTLED_MS);
   };
   // A glide started before the arriving step's views exist is lost, so it starts once they are laid out (sc-23267).
   const play = (forTurn: number) => {
@@ -483,7 +491,7 @@ export function CreateWalkWindow<Made>({
         <CountryStep
           {...shared}
           field={live ? search : spare}
-          toPick={shownWalk.cameBack || opening.toPick}
+          toPick={scrollsToPick(shownWalk.toPick, opening.toPick, { phone, readerOn })}
           quiet={live && quiet && opening.focus === 'search'}
           onQuery={(query) => setWalk((now) => ({ ...now, query }))}
           onPick={(code) => setWalk((now) => picked(now, code))}
@@ -570,6 +578,7 @@ export function CreateWalkWindow<Made>({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       {phone ? (
         <KeyboardAvoidingView behavior="padding" style={[styles.fill, styles.screen]}>
           <View
@@ -627,12 +636,11 @@ export function CreateWalkWindow<Made>({
             <Pressable
               style={StyleSheet.absoluteFill}
               onPress={cancel}
-              {...takingFocus(!talkBack, creating ? undefined : cancel)}
               disabled={creating}
               accessibilityRole="button"
               accessibilityLabel={t('createOrganisation.cancel')}
               accessibilityState={{ disabled: creating }}
-              importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
+              importantForAccessibility={talkBack ? 'no-hide-descendants' : 'auto'}
               testID="createWalk.scrim"
             />
           </Animated.View>

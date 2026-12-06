@@ -193,7 +193,6 @@
   display: inline-flex;
   align-items: center;
   gap: var(--spaceLg);
-  margin-left: auto;
 }
 
 .lib-add {
@@ -668,7 +667,6 @@
 
   .lib-page.desk-page {
     padding: var(--spaceXl) var(--spaceLg) var(--space3xl);
-    overflow: visible;
   }
 
   .lib-page .desk-row,
@@ -707,16 +705,24 @@
 
   .lib-page .desk-top {
     flex-wrap: wrap;
-    row-gap: var(--spaceMd);
+    row-gap: 0;
+  }
+
+  /* The title keeps its line to itself while ending with its words. */
+  .lib-page .desk-top::before {
+    flex-basis: 100%;
+    order: 1;
+    margin-bottom: var(--spaceMd);
+    content: '';
+  }
+
+  .lib-page .desk-top > :not(.desk-title) {
+    order: 2;
   }
 
   .lib-page .desk-title {
-    flex: 1 0 100%;
+    flex: 1 1 auto;
     overflow-wrap: normal;
-  }
-
-  .lib-top-acts {
-    margin-left: 0;
   }
 }
 

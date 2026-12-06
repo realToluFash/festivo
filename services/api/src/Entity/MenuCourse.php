@@ -25,6 +25,8 @@ class MenuCourse
 
     public const int OWN_ITEMS_MAXIMUM = 3;
 
+    public const int SUGGEST_AT_DEFAULT = 80;
+
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
@@ -70,6 +72,10 @@ class MenuCourse
     #[ORM\Column(type: Types::DATE_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $chooseBy = null;
 
+    /** The share of tables served the course before it at which firing this one is suggested (sc-4009). */
+    #[ORM\Column(type: Types::SMALLINT, options: ['default' => self::SUGGEST_AT_DEFAULT])]
+    private int $suggestAt = self::SUGGEST_AT_DEFAULT;
+
     public function __construct(Event $event, string $name, ?string $servedAt, int $position)
     {
         $this->id = Uuid::v7();
@@ -97,6 +103,12 @@ class MenuCourse
     public function getServedAt(): ?string
     {
         return $this->servedAt;
+    }
+
+    /** Written only by the item it is linked to (sc-3898): the course's served time is its item's start. */
+    public function setServedAt(?string $servedAt): void
+    {
+        $this->servedAt = $servedAt;
     }
 
     public function describe(string $name, ?string $servedAt): void
@@ -183,5 +195,15 @@ class MenuCourse
         $this->defaultVariant = null;
         $this->defaultOptions = [];
         $this->chooseBy = null;
+    }
+
+    public function getSuggestAt(): int
+    {
+        return $this->suggestAt;
+    }
+
+    public function setSuggestAt(int $suggestAt): void
+    {
+        $this->suggestAt = $suggestAt;
     }
 }

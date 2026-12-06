@@ -2,6 +2,7 @@ import type { ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { moreChip } from '@soirely/domain';
 
+import { LateStatus } from './LateStatus.tsx';
 import {
   Avatar,
   Card,
@@ -40,21 +41,36 @@ export function MembersLoading({ words }: { words: string }) {
 /** Members' list did not come: why as its heading, and Try again. */
 export function MembersFailed({
   heading,
-  alert = true,
+  announce = 'alert',
   onRetry,
 }: {
   heading?: Ref<HTMLHeadingElement>;
-  alert?: boolean;
+  /** Read out as it lands; a retry's failure the person moved on from is a status (sc-119000). */
+  announce?: 'alert' | 'status' | null;
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
+  const title = (
+    <h2 ref={heading} tabIndex={heading == null ? undefined : -1}>
+      {t('membersScreen.failedTitle')}
+    </h2>
+  );
 
   return (
-    <div className="desk-failed" role={alert ? 'alert' : undefined}>
-      <h2 ref={heading} tabIndex={heading == null ? undefined : -1}>
-        {t('membersScreen.failedTitle')}
-      </h2>
-      <p className="desk-line">{t('membersScreen.failedLine')}</p>
+    <div className="desk-failed" role={announce === 'alert' ? 'alert' : undefined}>
+      {announce === 'status' ? (
+        <LateStatus
+          className="desk-failed-words"
+          lineClassName="desk-line"
+          title={title}
+          words={t('membersScreen.failedLine')}
+        />
+      ) : (
+        <>
+          {title}
+          <p className="desk-line">{t('membersScreen.failedLine')}</p>
+        </>
+      )}
       <TextAction label={t('membersScreen.retry')} onClick={onRetry} />
     </div>
   );

@@ -62,7 +62,11 @@ export interface MemberFace {
 }
 
 export function faceOf(member: OrganisationMember): MemberFace {
-  return { initials: initials(member.user.name), tone: toneOf(member.user.id) };
+  return faceFor(member.user.name, member.user.id);
+}
+
+export function faceFor(name: string, userId: string): MemberFace {
+  return { initials: initials(name), tone: toneOf(userId) };
 }
 
 export function memberRole(t: TFunction, member: OrganisationMember): string {
@@ -123,7 +127,7 @@ export function whenKey(member: OrganisationMember): string {
 export type MembersSaid =
   | { kind: 'approved'; member: string; name: string; role: string }
   | { kind: 'turnedDown'; name: string }
-  | { kind: 'removed'; name: string }
+  | { kind: 'removed'; name: string; handed?: { to: string | null; count: number } | null }
   | { kind: 'withdrew'; told: boolean }
   | { kind: 'recoveryApproved'; name: string }
   | { kind: 'recoveryTurnedDown'; name: string };
@@ -320,7 +324,12 @@ export function membersCard({
     return {
       ...quiet,
       says: t('membersScreen.card.removed', { name: said.name }),
-      line: t('membersScreen.card.removedLine', { organisation }),
+      line:
+        said.handed == null
+          ? t('membersScreen.card.removedLine', { organisation })
+          : said.handed.to == null
+            ? t('handover.removedLedByYou', { count: said.handed.count })
+            : t('handover.removedLedBy', { count: said.handed.count, name: said.handed.to }),
       step: answer ?? seeFormer,
     };
   if (said?.kind === 'withdrew')

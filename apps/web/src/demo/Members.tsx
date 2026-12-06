@@ -13,7 +13,8 @@ import {
   useState,
 } from 'react';
 
-import { HandoverAsk } from './Handover.tsx';
+import { HandoverAsk, NotLoadedAsk } from './Handover.tsx';
+import { useLeadsCheck } from './useLeadsCheck.ts';
 import {
   type Handed,
   handedOver,
@@ -23,7 +24,7 @@ import {
   ledBy,
   offeredFor,
 } from './handover.ts';
-import { focusWhenFree, useDeskSplit } from '../layers.ts';
+import { focusLost, focusWhenFree, useDeskSplit } from '../layers.ts';
 import { ClaimDialog, InviteDialog, RecoveryAsk, RequestDialog } from './MembersDialogs.tsx';
 import { PersonPage, RoleDialog } from './MembersPerson.tsx';
 import { At320 } from './WrapAction.tsx';
@@ -181,11 +182,21 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
     moved.current = false;
     if (toSays.current) focusWhenFree(cardWords);
     else if (!split || open == null) document.querySelector<HTMLElement>('.desk-main h1')?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
     toSays.current = false;
   }, [open, split]);
 
   const close = useCallback(() => setDialog(null), []);
   const person = open == null ? null : (people.find((one) => one.id === open) ?? null);
+  const removeCheck = useLeadsCheck(
+    start.removeChecking,
+    () => {
+      if (open != null) setDialog({ kind: 'remove', id: open });
+    },
+    open,
+  );
+
   const openPerson = (id: string) => {
     moved.current = true;
     setOpen(id);
@@ -269,6 +280,7 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
       say={say}
       tell={tell}
       onClose={close}
+      onRemoveAgain={removeCheck.tap}
       onPeople={(next, then) => {
         setPeople(next);
         if (then.leads != null) setLeads(then.leads);
@@ -355,7 +367,8 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
           setEvent('restored');
         }}
         onSuspend={() => setDialog({ kind: 'suspend', id: person.id })}
-        onRemove={() => setDialog({ kind: 'remove', id: person.id })}
+        onRemove={removeCheck.tap}
+        removeChecking={removeCheck.checking}
         onHandOver={() => setDialog({ kind: 'handOver', id: person.id })}
       />
     );
@@ -790,6 +803,7 @@ interface MembersDialogsProps {
   say: SettingsSay;
   tell: Tell;
   onClose: () => void;
+  onRemoveAgain: () => void;
   onPeople: (people: Person[], then: Then) => void;
   onInvited: (email: string, role: string, proved: boolean) => void;
   onClaim: (claim: 'found' | 'withdrawn') => void;
@@ -879,6 +893,23 @@ function MembersDialogs(props: MembersDialogsProps) {
     case 'handOver':
       return handing('hand', dialog.hand);
     case 'remove':
+      if (dialog.hand?.phase === 'notLoaded')
+        return (
+          person != null && (
+            <NotLoadedAsk
+              words={handoverAsk('remove', person.name, events.length, organisation)}
+              onKeep={() => {
+                onClose();
+                focusWhenFree(() => buttonNamed(`Remove from ${organisation}…`));
+              }}
+              onTryAgain={() => {
+                onClose();
+                focusWhenFree(() => buttonNamed(`Remove from ${organisation}…`));
+                props.onRemoveAgain();
+              }}
+            />
+          )
+        );
       if (events.length > 0) return handing('remove', dialog.hand);
 
       return (

@@ -29,7 +29,27 @@ export function saidInFullMs(os: string, words: string, keyboardClosing = false)
 
   const afterKeyboard = keyboardClosing ? KEYBOARD_HIDDEN_SAID_MS : 0;
 
-  return TALKBACK_SETTLE_MS + afterKeyboard + words.length * SPOKEN_MS_PER_CHARACTER;
+  return TALKBACK_SETTLE_MS + afterKeyboard + spokenMs(words);
+}
+
+/** How long TalkBack takes to say `words` once it starts. */
+export function spokenMs(words: string): number {
+  return words.length * SPOKEN_MS_PER_CHARACTER;
+}
+
+/** How much longer words wait on `os` when they are to be said last, after what a move brings on screen has had its say: TalkBack cuts off what it is saying with whatever comes next, so words said first go unheard (sc-110091). */
+export function lastSayMs(os: string): number {
+  return settleMs(os);
+}
+
+/** When words handed over a settle of `afterMs` on are due: words said `last` wait a further settle, for what the move that shows them brings on screen to have its say (sc-110091). */
+export function handOverMs(afterMs: number, last: boolean, os: string): number {
+  return afterMs + (last ? lastSayMs(os) : 0);
+}
+
+/** TalkBack has no queue: words handed to it cut off whatever it is still saying. Words due at `now` therefore wait until `saidUntil`, when those before them are said in full, and are said now otherwise (sc-110091). */
+export function talkBackWaitMs(now: number, saidUntil: number): number {
+  return Math.max(0, saidUntil - now);
 }
 
 export interface HandOver {
@@ -94,4 +114,24 @@ export function shownOnceSaid(
   { afterTyping }: Pick<Reading, 'afterTyping'>,
 ): string | null {
   return afterTyping ? handOver.words : shown;
+}
+
+/** Words handed over and not yet said, with what `before` was as they were. */
+export interface Waiting {
+  before: string | null;
+}
+
+/** howToReadOut for a message on a frame that may not be in front: behind, it says nothing, and words still waiting are taken back with `before` as it was, so they are read on return only if still showing (sc-110091). */
+export function howToReadOutOnFrame(
+  inFront: boolean,
+  before: string | null,
+  now: string | null,
+  reading: Reading,
+  waiting: Waiting | null,
+): ReadAnswer {
+  if (inFront) return howToReadOut(before, now, reading);
+
+  return waiting == null
+    ? { shown: before, handOver: null, takeBack: false }
+    : { shown: waiting.before, handOver: null, takeBack: true };
 }

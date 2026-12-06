@@ -15,6 +15,7 @@ use App\Domain\Messaging\EventMuter;
 use App\Domain\Messaging\GuestReplies\GuestRepliesSummary;
 use App\Domain\Messaging\GuestReplies\GuestRepliesUnsubscribe;
 use App\Domain\Messaging\GuestReplies\GuestReplyLog;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Model\Trigger;
@@ -290,6 +291,10 @@ final class GuestRepliesTest extends MessagingTestCase
             'Turn off guest reply emails: ' . self::service(GuestRepliesUnsubscribe::class)->url($this->ada->getId()),
             'Notification settings: https://app.soirely.test/app/account/notifications',
         ], "\n"), $email->body);
+
+        $html = self::service(MemberEmailHtml::class)->of($email, 'en');
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Your guest summary<\\/h1>/', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">What changed since 2 November 2026\\./', $html, 'the preview skips the heading line');
     }
 
     #[Test]

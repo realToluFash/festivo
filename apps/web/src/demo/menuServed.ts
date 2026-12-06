@@ -102,6 +102,7 @@ export const MW = {
   dishName: 'Enter the dish’s name.',
   courseName: 'Enter the course’s name.',
   unnamed: 'The unnamed item',
+  fired: 'Fired at {{time}}. This can’t change during service.',
 } as const;
 
 export function mw(words: string, values: Record<string, string | number>): string {
@@ -443,11 +444,14 @@ export interface MenuStart {
   asking?: Asking;
   told?: string;
   refuses?: boolean;
+  /** The courses fired for any table (sc-4009), each with the time of its first fire. */
+  fired?: Readonly<Record<string, string>>;
 }
 
 const COURSE: Panel = { kind: 'course', courseId: 'c2' };
 const DISH: Panel = { kind: 'dish', courseId: 'c2', dishId: 'e3' };
 const FISH_PANEL: Panel = { kind: 'dish', courseId: 'c2', dishId: 'e4' };
+const FIRED: Readonly<Record<string, string>> = { c1: '19:42', c2: '20:41' };
 
 function start(o: Omit<MenuStart, 'manage'> & Partial<MenuStart>): MenuStart {
   return { manage: true, ...o };
@@ -656,6 +660,38 @@ const STATES = {
       panel: null,
       told: VW.folded('Grilled fish', 'Croaker', 'event'),
     }),
+  fired: () =>
+    start({
+      name: 'A course fired, during service',
+      note: 'The Starter was fired at 19:42 and the Main at 20:41 (sc-4009): their items and Served with this course read as text, with the line. The Dessert is not fired yet and stays editable.',
+      courses: courses({ dishes: [jollof(JOLLOF_ITEMS), FISH_VARIANT] }),
+      panel: null,
+      fired: FIRED,
+    }),
+  firedDish: () =>
+    start({
+      name: 'Edit dish on a fired course',
+      note: 'Jollof rice has items, so its Name and Description still change; Items is text with the line, and no Add, Move or Remove. A choice that is one of its items has no Remove…, and the variants, when they are one, keep Edit for their Contains and lose Remove…. A dish with no items reads its Name only: see the Menu editor’s Edit dish, fired.',
+      courses: courses({ dishes: [jollof(JOLLOF_ITEMS), FISH_VARIANT] }),
+      panel: DISH,
+      fired: FIRED,
+    }),
+  firedCourse: () =>
+    start({
+      name: 'Edit course on a fired course',
+      note: 'Name and Served at still change; Served with this course is text with the line.',
+      courses: courses(),
+      panel: COURSE,
+      fired: FIRED,
+    }),
+  firedNot: () =>
+    start({
+      name: 'Edit dish on a course not fired yet',
+      note: 'The Dessert during service: its items are as editable as before, and a fire reads them as they are then.',
+      courses: courses(),
+      panel: { kind: 'dish', courseId: 'c3', dishId: 'e7' },
+      fired: FIRED,
+    }),
   readOnly: () =>
     start({
       name: 'Read only, without menu.manage',
@@ -721,5 +757,9 @@ export const MENU_PAGES: readonly { name: string; states: readonly DemoLink[] }[
         'readOnly',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'A course fired during service (sc-4009)',
+    states: (['fired', 'firedDish', 'firedCourse', 'firedNot'] as const).map(link),
   },
 ];

@@ -6,8 +6,10 @@ namespace App\Domain\Seating;
 
 use App\Audit\Auditor;
 use App\Domain\Seating\Http\SeatingSerialiser;
+use App\Domain\Seating\Numbers\SeatingNumbersPublisher;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -27,6 +29,7 @@ use App\Realtime\CheckInSignal;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
 use App\Repository\SeatAssignmentRepository;
+use App\Repository\SeatingFeatureRepository;
 use App\Repository\SeatingPlanRepository;
 use App\Repository\SeatingRowRepository;
 use App\Repository\SeatingSeatRepository;
@@ -85,6 +88,7 @@ final readonly class SeatingPlanEditor
         private SeatingRowRepository $seatingRowRepository,
         private SeatingSeatRepository $seatingSeatRepository,
         private SeatingSerialiser $seatingSerialiser,
+        private SeatingNumbersPublisher $seatingNumbersPublisher,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private RealtimePublisher $realtimePublisher,
@@ -94,6 +98,7 @@ final readonly class SeatingPlanEditor
         private GuestRepository $guestRepository,
         private GuestPageSignal $guestPageSignal,
         private CheckInSignal $checkInSignal,
+        private SeatingFeatureRepository $seatingFeatureRepository,
     ) {
     }
 
@@ -161,7 +166,7 @@ final readonly class SeatingPlanEditor
         $this->locked($plan, function () use ($plan, $by): void {
             $this->auditor->record(self::DELETED, 'SeatingPlan', $plan->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff(self::recorded($plan), []));
 
-            foreach ($this->furniture($plan) as $item) {
+            foreach ([...$this->furniture($plan), ...$this->seatingFeatureRepository->findInPlan($plan)] as $item) {
                 $this->entityManager->remove($item);
             }
 
@@ -273,7 +278,7 @@ final readonly class SeatingPlanEditor
         return $table;
     }
 
-    /** @param array{name?: string, sectionId?: ?string, shape?: TableShape, seats?: int, widthCm?: int, lengthCm?: int, endSeats?: int, rotation?: int, unusableSeats?: list<int>} $fields a field left out keeps its value; a new shape takes its default size, no ends and no turn */
+    /** @param array{name?: string, sectionId?: ?string, shape?: TableShape, seats?: int, widthCm?: int, lengthCm?: int, endSeats?: int, rotation?: int, unusableSeats?: list<int>, wheelchairSpaces?: list<int>} $fields a field left out keeps its value; a new shape takes its default size, no ends and no turn; wheelchair spaces not sent drop with their chairs, with a chair marked unusable and on a cocktail table */
     public function changeTable(Event $event, SeatingTable $table, ?string $ifMatch, User $by, array $fields): SeatingTable
     {
         $ifMatch = self::versionRequired($ifMatch);
@@ -303,9 +308,16 @@ final readonly class SeatingPlanEditor
             $endSeats = $fields['endSeats'] ?? ($reshaped ? 0 : Math\maxva(0, Math\minva($table->getEndSeats(), $seats)));
             $rotation = $fields['rotation'] ?? ($reshaped ? 0 : $table->getRotation());
             $unusable = $fields['unusableSeats'] ?? Vec\filter($table->getUnusableSeats(), static fn (int $seat): bool => $seat <= $seats);
-            $this->seatingRules->tableLayout($shape, $seats, $widthCm, $lengthCm, $endSeats, $rotation, $unusable, self::systemOf($event));
+            $spaces = $fields['wheelchairSpaces'] ?? (TableShape::Cocktail === $shape ? [] : Vec\filter($table->getWheelchairSpaces(), static fn (int $seat): bool => $seat <= $seats && !Iter\contains($unusable, $seat)));
+            $this->seatingRules->tableLayout($shape, $seats, $widthCm, $lengthCm, $endSeats, $rotation, $unusable, self::systemOf($event), $spaces);
+
+            if (Iter\contains_key($fields, 'wheelchairSpaces')) {
+                $this->keepTheSeatedInPlace($table, $spaces);
+            }
+
             $this->keepTheSeated($table, $seats, $unusable);
             $table->lay($shape, $seats, $widthCm, $lengthCm, $endSeats, $rotation, Vec\sort($unusable));
+            $table->setWheelchairSpaces(Vec\sort($spaces));
 
             $changes = Auditor::diff($before, self::tableRecorded($table));
 
@@ -462,7 +474,7 @@ final readonly class SeatingPlanEditor
         $seat = $this->locked($plan, function () use ($plan, $by): SeatingSeat {
             $named = $this->nextSeatName($this->seatingSeatRepository->findInPlan($plan));
             $seat = new SeatingSeat($plan, $named['name'], $named['nameKey'], Math\div($plan->getWidthCm(), 2), Math\div($plan->getLengthCm(), 2), $by);
-            [$x, $y] = FloorGeometry::nearestFree($seat, $this->furniture($plan), $plan, $seat->getXCm(), $seat->getYCm());
+            [$x, $y] = FloorGeometry::nearestFree($seat, $this->furniture($plan), $this->featureBoxes($plan), $plan, $seat->getXCm(), $seat->getYCm());
             $seat->moveTo($x, $y);
             $this->entityManager->persist($seat);
             $this->auditor->record(self::SEAT_ADDED, 'SeatingSeat', $seat->getId(), Actor::User, $by->getId(), $by->getName(), Auditor::diff([], self::seatRecorded($seat)));
@@ -530,21 +542,30 @@ final readonly class SeatingPlanEditor
     }
 
     /**
-     * One step of moves, turns and resizes, of one item or several, saved all or nothing (sc-5028): any item changed since its `version` refuses the whole step with 412 naming every stale item, and an item left outside the room refuses it beside that item.
+     * One step of moves, turns and resizes, of one item or several, room features among them (sc-4010), saved all or nothing (sc-5028): any item changed since its `version` refuses the whole step with 412 naming every stale item, and an item left outside the room refuses it beside that item.
      *
-     * @param list<array{kind: 'table'|'row'|'seat', id: string, version: int, xCm: int, yCm: int, rotation?: int, widthCm?: int, lengthCm?: int}> $items
+     * @param list<array{kind: 'table'|'row'|'seat'|'feature', id: string, version: int, xCm: int, yCm: int, rotation?: int, widthCm?: int, lengthCm?: int}> $items
      */
     public function arrange(Event $event, SeatingPlan $plan, User $by, array $items): void
     {
         $this->somethingChosen($items);
 
         $this->locked($plan, function () use ($event, $plan, $by, $items): void {
-            $found = $this->unchangedItems($plan, $items);
+            $this->refuseTwice($items);
+            $found = Vec\map($items, fn (array $item): SeatingTable|SeatingRow|SeatingSeat|SeatingFeature => 'feature' === $item['kind'] ? $this->featureIn($plan, $item['id']) : $this->itemIn($plan, $item['kind'], $item['id']));
+            $this->refuseStale($found, $items);
             $system = self::systemOf($event);
             $violations = [];
 
             foreach ($found as $index => $item) {
                 $fields = $items[$index];
+
+                if ($item instanceof SeatingFeature) {
+                    $violations = [...$violations, ...$this->arrangeFeature($plan, $item, $fields, $system, $by, 'items[' . $index . ']')];
+
+                    continue;
+                }
+
                 $before = $this->recordedItem($item);
 
                 try {
@@ -557,7 +578,7 @@ final readonly class SeatingPlanEditor
 
                 $item->moveTo($fields['xCm'], $fields['yCm']);
 
-                if (!FloorGeometry::inside($item, $plan->getWidthCm(), $plan->getLengthCm())) {
+                if (!FloorGeometry::inside(FloorGeometry::bounds($item), $plan->getWidthCm(), $plan->getLengthCm())) {
                     $violations[] = $item instanceof SeatingRow
                         ? $this->seatingRules->arrangeViolation('items[' . $index . ']', 'validation.seating_row_outside_room', ['{label}' => $item->getLabel()])
                         : $this->seatingRules->arrangeViolation('items[' . $index . ']', 'validation.seating_outside_room', ['{name}' => $item->getName()]);
@@ -691,7 +712,7 @@ final readonly class SeatingPlanEditor
                     $seats[] = $copy;
                 }
 
-                if (!FloorGeometry::inside($copy, $plan->getWidthCm(), $plan->getLengthCm())) {
+                if (!FloorGeometry::inside(FloorGeometry::bounds($copy), $plan->getWidthCm(), $plan->getLengthCm())) {
                     throw ApiException::validation([$this->seatingRules->arrangeViolation('items', 'validation.seating_copy_outside_room', ['{name}' => self::nameOf($original)])]);
                 }
 
@@ -747,7 +768,7 @@ final readonly class SeatingPlanEditor
         return $freed;
     }
 
-    /** @param list<array{kind: 'table'|'row'|'seat', name: string, sectionId: ?string, xCm: int, yCm: int, shape?: TableShape, seats?: int, widthCm?: int, lengthCm?: int, endSeats?: int, rotation?: int, spacingCm?: int, unusableSeats?: list<int>, unusable?: bool, guests?: list<array{guestId: string, seat: int}>}> $items */
+    /** @param list<array{kind: 'table'|'row'|'seat', name: string, sectionId: ?string, xCm: int, yCm: int, shape?: TableShape, seats?: int, widthCm?: int, lengthCm?: int, endSeats?: int, rotation?: int, spacingCm?: int, unusableSeats?: list<int>, wheelchairSpaces?: list<int>, unusable?: bool, guests?: list<array{guestId: string, seat: int}>}> $items */
     public function restoreFurniture(Event $event, SeatingPlan $plan, User $by, array $items): array
     {
         $this->somethingChosen($items);
@@ -777,7 +798,7 @@ final readonly class SeatingPlanEditor
                     $seats[] = $back;
                 }
 
-                if (!FloorGeometry::inside($back, $plan->getWidthCm(), $plan->getLengthCm())) {
+                if (!FloorGeometry::inside(FloorGeometry::bounds($back), $plan->getWidthCm(), $plan->getLengthCm())) {
                     $violations[] = $this->seatingRules->arrangeViolation('items[' . $index . ']', 'validation.seating_outside_room', ['{name}' => self::nameOf($back)]);
 
                     continue;
@@ -848,10 +869,10 @@ final readonly class SeatingPlanEditor
     }
 
     /**
-     * @param array{kind: 'table'|'row'|'seat', name: string, sectionId: ?string, xCm: int, yCm: int, shape?: TableShape, seats?: int, widthCm?: int, lengthCm?: int, endSeats?: int, rotation?: int, spacingCm?: int, unusableSeats?: list<int>, unusable?: bool, guests?: list<array{guestId: string, seat: int}>} $item
-     * @param list<SeatingTable>                                                                                                                                                                                                                                                                                     $tables
-     * @param list<SeatingRow>                                                                                                                                                                                                                                                                                       $rows
-     * @param list<SeatingSeat>                                                                                                                                                                                                                                                                                      $seats
+     * @param array{kind: 'table'|'row'|'seat', name: string, sectionId: ?string, xCm: int, yCm: int, shape?: TableShape, seats?: int, widthCm?: int, lengthCm?: int, endSeats?: int, rotation?: int, spacingCm?: int, unusableSeats?: list<int>, wheelchairSpaces?: list<int>, unusable?: bool, guests?: list<array{guestId: string, seat: int}>} $item
+     * @param list<SeatingTable>                                                                                                                                                                                                                                                                                                                   $tables
+     * @param list<SeatingRow>                                                                                                                                                                                                                                                                                                                     $rows
+     * @param list<SeatingSeat>                                                                                                                                                                                                                                                                                                                    $seats
      */
     private function restored(SeatingPlan $plan, array $item, array $tables, array $rows, array $seats, MeasurementSystem $system, User $by): SeatingTable|SeatingRow|SeatingSeat
     {
@@ -867,9 +888,11 @@ final readonly class SeatingPlanEditor
             $lengthCm = $shape->isRound() ? $widthCm : ($item['lengthCm'] ?? $defaults['lengthCm']);
             $endSeats = $item['endSeats'] ?? 0;
             $rotation = $item['rotation'] ?? 0;
-            $this->seatingRules->tableLayout($shape, $seatCount, $widthCm, $lengthCm, $endSeats, $rotation, $unusable, $system);
+            $spaces = Vec\sort($item['wheelchairSpaces'] ?? []);
+            $this->seatingRules->tableLayout($shape, $seatCount, $widthCm, $lengthCm, $endSeats, $rotation, $unusable, $system, $spaces);
             $back = new SeatingTable($plan, $named['name'], $named['nameKey'], $shape, $item['xCm'], $item['yCm'], $by);
             $back->lay($shape, $seatCount, $widthCm, $lengthCm, $endSeats, $rotation, $unusable);
+            $back->setWheelchairSpaces($spaces);
         } elseif ('row' === $item['kind']) {
             $labelled = $this->seatingRules->rowLabel($item['name'], $rows);
             $seatCount = $item['seats'] ?? SeatingRow::SEATS_DEFAULT;
@@ -904,12 +927,27 @@ final readonly class SeatingPlanEditor
      */
     private function unchangedItems(SeatingPlan $plan, array $items): array
     {
+        $this->refuseTwice($items);
+        $found = Vec\map($items, fn (array $item): SeatingTable|SeatingRow|SeatingSeat => $this->itemIn($plan, $item['kind'], $item['id']));
+        $this->refuseStale($found, $items);
+
+        return $found;
+    }
+
+    /** @param list<array{kind: string, id: string, ...}> $items */
+    private function refuseTwice(array $items): void
+    {
         if (Iter\count(Vec\unique(Vec\map($items, static fn (array $item): string => $item['kind'] . ':' . $item['id']))) !== Iter\count($items)) {
             throw ApiException::validation([$this->seatingRules->arrangeViolation('items', 'validation.seating_arrange_twice')]);
         }
+    }
 
-        $found = Vec\map($items, fn (array $item): SeatingTable|SeatingRow|SeatingSeat => $this->itemIn($plan, $item['kind'], $item['id']));
-
+    /**
+     * @param list<SeatingTable|SeatingRow|SeatingSeat|SeatingFeature> $found in the order of `$items`
+     * @param list<array{version: int, ...}>                           $items
+     */
+    private function refuseStale(array $found, array $items): void
+    {
         foreach ($found as $item) {
             $this->entityManager->refresh($item);
         }
@@ -920,12 +958,54 @@ final readonly class SeatingPlanEditor
             $changedBy = Iter\first($stale)?->getChangedBy();
 
             throw new ApiException(ErrorCode::PreconditionFailed, 'seating.changed_since', members: [
-                'stale' => Vec\map($stale, static fn (SeatingTable|SeatingRow|SeatingSeat $item): string => $item->getId()->toRfc4122()),
+                'stale' => Vec\map($stale, static fn (SeatingTable|SeatingRow|SeatingSeat|SeatingFeature $item): string => $item->getId()->toRfc4122()),
                 ...(null === $changedBy ? [] : ['changedBy' => $changedBy->getName()]),
             ]);
         }
+    }
 
-        return $found;
+    /**
+     * @param array{xCm: int, yCm: int, rotation?: int, widthCm?: int, lengthCm?: int, ...} $fields
+     *
+     * @return list<array{propertyPath: string, message: string, code: string}>
+     */
+    private function arrangeFeature(SeatingPlan $plan, SeatingFeature $feature, array $fields, MeasurementSystem $system, User $by, string $path): array
+    {
+        $widthCm = $fields['widthCm'] ?? $feature->getWidthCm();
+        $lengthCm = $fields['lengthCm'] ?? $feature->getLengthCm();
+        $rotation = $fields['rotation'] ?? $feature->getRotation();
+
+        try {
+            $this->seatingRules->featureLayout($widthCm, $lengthCm, $rotation, $plan, $system);
+        } catch (ApiException $refused) {
+            return self::under($path, $refused);
+        }
+
+        if (!FloorGeometry::inside(FeatureGeometry::box($feature->getShape(), $widthCm, $lengthCm, $rotation, $fields['xCm'], $fields['yCm']), $plan->getWidthCm(), $plan->getLengthCm())) {
+            return [$this->seatingRules->arrangeViolation($path, 'validation.seating_outside_room', ['{name}' => $this->seatingRules->featureCalled($feature)])];
+        }
+
+        $before = self::featureRecorded($feature);
+        $feature->setWidthCm($widthCm);
+        $feature->setLengthCm($lengthCm);
+        $feature->setRotation($rotation);
+        $feature->setXCm($fields['xCm']);
+        $feature->setYCm($fields['yCm']);
+        $changes = Auditor::diff($before, self::featureRecorded($feature));
+
+        if ([] !== $changes) {
+            $feature->setChangedBy($by);
+            $this->auditor->record(self::ARRANGED, 'SeatingFeature', $feature->getId(), Actor::User, $by->getId(), $by->getName(), $changes);
+        }
+
+        return [];
+    }
+
+    private function featureIn(SeatingPlan $plan, string $id): SeatingFeature
+    {
+        $feature = Uuid::isValid($id) ? $this->seatingFeatureRepository->find(Uuid::fromString($id)) : null;
+
+        return null !== $feature && $feature->getPlan()->getId()->equals($plan->getId()) ? $feature : throw ApiException::notFound('seating.no_such_item');
     }
 
     /** @return list<array{propertyPath: string, message: string, code: string}> the refusal's violations, each under `$path` */
@@ -957,7 +1037,7 @@ final readonly class SeatingPlanEditor
         };
     }
 
-    /** @param array{kind: 'table'|'row'|'seat', id: string, version: int, xCm: int, yCm: int, rotation?: int, widthCm?: int, lengthCm?: int} $fields */
+    /** @param array{xCm: int, yCm: int, rotation?: int, widthCm?: int, lengthCm?: int, ...} $fields */
     private function reshape(SeatingTable|SeatingRow|SeatingSeat $item, array $fields, MeasurementSystem $system): void
     {
         if ($item instanceof SeatingTable) {
@@ -1021,10 +1101,16 @@ final readonly class SeatingPlanEditor
         };
     }
 
-    /** @return list<SeatingTable|SeatingRow|SeatingSeat> everything standing in the room */
-    private function furniture(SeatingPlan $plan): array
+    /** @return list<SeatingTable|SeatingRow|SeatingSeat> */
+    public function furniture(SeatingPlan $plan): array
     {
         return Vec\concat($this->seatingTableRepository->findInPlan($plan), $this->seatingRowRepository->findInPlan($plan), $this->seatingSeatRepository->findInPlan($plan));
+    }
+
+    /** @return list<array{x0: float, y0: float, x1: float, y1: float}> */
+    private function featureBoxes(SeatingPlan $plan): array
+    {
+        return Vec\map($this->seatingFeatureRepository->findInPlan($plan), FeatureGeometry::boxOf(...));
     }
 
     private function newRow(SeatingPlan $plan, int $xCm, int $yCm, User $by, ?SeatingRow $copying = null): SeatingRow
@@ -1037,7 +1123,7 @@ final readonly class SeatingPlanEditor
             $row->lay($copying->getSeats(), $copying->getSpacingCm(), $copying->getRotation(), $copying->getUnusableSeats());
         }
 
-        [$x, $y] = FloorGeometry::nearestFree($row, $this->furniture($plan), $plan, $xCm, $yCm);
+        [$x, $y] = FloorGeometry::nearestFree($row, $this->furniture($plan), $this->featureBoxes($plan), $plan, $xCm, $yCm);
         $row->moveTo($x, $y);
         $this->entityManager->persist($row);
 
@@ -1098,7 +1184,7 @@ final readonly class SeatingPlanEditor
             $table = $this->tableCopy($plan, $tables, $copying, $xCm, $yCm, $by);
         }
 
-        [$x, $y] = FloorGeometry::nearestFree($table, $this->furniture($plan), $plan, $xCm, $yCm);
+        [$x, $y] = FloorGeometry::nearestFree($table, $this->furniture($plan), $this->featureBoxes($plan), $plan, $xCm, $yCm);
         $table->moveTo($x, $y);
         $this->entityManager->persist($table);
 
@@ -1112,6 +1198,7 @@ final readonly class SeatingPlanEditor
         $copy = new SeatingTable($plan, $named['name'], $named['nameKey'], $original->getShape(), $xCm, $yCm, $by);
         $copy->setSection($original->getSection());
         $copy->lay($original->getShape(), $original->getSeats(), $original->getWidthCm(), $original->getLengthCm(), $original->getEndSeats(), $original->getRotation(), $original->getUnusableSeats());
+        $copy->setWheelchairSpaces($original->getWheelchairSpaces());
 
         return $copy;
     }
@@ -1166,10 +1253,16 @@ final readonly class SeatingPlanEditor
     /** A room may not shrink past anything in it, chairs included, nor further past an item already through that wall (sc-4000, 409: the size is valid, the furniture is in the way); each table, row and single seat counts once (sc-4003). */
     private function refuseShrinkingPast(SeatingPlan $plan, int $widthCm, int $lengthCm, MeasurementSystem $system): void
     {
-        $outside = Vec\filter(
-            $this->furniture($plan),
-            static fn (SeatingTable|SeatingRow|SeatingSeat $item): bool => FloorGeometry::cutByShrinking($item, $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
-        );
+        $outside = [
+            ...Vec\filter(
+                $this->furniture($plan),
+                static fn (SeatingTable|SeatingRow|SeatingSeat $item): bool => FloorGeometry::cutByShrinking(FloorGeometry::bounds($item), $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
+            ),
+            ...Vec\filter(
+                $this->seatingFeatureRepository->findInPlan($plan),
+                static fn (SeatingFeature $feature): bool => FloorGeometry::cutByShrinking(FeatureGeometry::boxOf($feature), $plan->getWidthCm(), $plan->getLengthCm(), $widthCm, $lengthCm),
+            ),
+        ];
 
         if ([] === $outside) {
             return;
@@ -1180,7 +1273,7 @@ final readonly class SeatingPlanEditor
         throw new ApiException(
             ErrorCode::SeatingItemsOutside,
             'seating.items_outside',
-            members: ['outside' => Vec\map($outside, static fn (SeatingTable|SeatingRow|SeatingSeat $item): string => $item->getId()->toRfc4122())],
+            members: ['outside' => Vec\map($outside, static fn (SeatingTable|SeatingRow|SeatingSeat|SeatingFeature $item): string => $item->getId()->toRfc4122())],
             parameters: ['{count}' => Iter\count($outside), '{width}' => $system->written($widthCm, $locale), '{roomLength}' => $system->written($lengthCm, $locale)],
         );
     }
@@ -1243,6 +1336,21 @@ final readonly class SeatingPlanEditor
         }
     }
 
+    /**
+     * @param list<int> $spaces the table's spaces after the change
+     */
+    private function keepTheSeatedInPlace(SeatingTable $table, array $spaces): void
+    {
+        $before = $table->getWheelchairSpaces();
+        $toggled = [...Vec\filter($spaces, static fn (int $seat): bool => !Iter\contains($before, $seat)), ...Vec\filter($before, static fn (int $seat): bool => !Iter\contains($spaces, $seat))];
+
+        foreach ($this->seatAssignmentRepository->findAt($table->getId()) as $at) {
+            if (Iter\contains($toggled, $at->getSeat())) {
+                throw new ApiException(ErrorCode::SeatingGuestsSeated, 'seating.seat_in_use', members: ['field' => 'wheelchairSpaces'], parameters: ['{name}' => $this->guestSeater->nameOf($at->getGuest())]);
+            }
+        }
+    }
+
     public static function systemOf(Event $event): MeasurementSystem
     {
         return MeasurementSystem::forTerritory($event->getOrganisation()->getCountryCode());
@@ -1255,7 +1363,7 @@ final readonly class SeatingPlanEditor
      *
      * @return T
      */
-    private function locked(SeatingPlan $plan, callable $change): mixed
+    public function locked(SeatingPlan $plan, callable $change): mixed
     {
         return $this->entityManager->wrapInTransaction(function () use ($plan, $change): mixed {
             $this->entityManager->refresh($plan, LockMode::PESSIMISTIC_WRITE);
@@ -1266,7 +1374,7 @@ final readonly class SeatingPlanEditor
         });
     }
 
-    private static function versionRequired(?string $ifMatch): string
+    public static function versionRequired(?string $ifMatch): string
     {
         if (null === $ifMatch || '*' === Str\trim($ifMatch)) {
             throw new ApiException(ErrorCode::PreconditionRequired, 'seating.version_required');
@@ -1307,7 +1415,7 @@ final readonly class SeatingPlanEditor
         ]);
     }
 
-    private static function changedSince(?User $changedBy): ApiException
+    public static function changedSince(?User $changedBy): ApiException
     {
         $name = $changedBy?->getName();
 
@@ -1315,12 +1423,13 @@ final readonly class SeatingPlanEditor
     }
 
     /** $door: the step may change the words of somebody's seat, so the open doors read their list again (sc-60684); a move, a turn, a resize or new empty furniture leaves them quiet. */
-    private function published(Event $event, ?SeatingPlan $plan, bool $door = true): void
+    public function published(Event $event, ?SeatingPlan $plan, bool $door = true): void
     {
         if ($door) {
             $this->checkInSignal->send($event);
         }
 
+        $this->seatingNumbersPublisher->publish($event);
         $this->realtimePublisher->publish(RealtimeTopic::EventSeating, $event->getId()->toRfc4122(), $this->seatingSerialiser->seating($event, $plan));
         null === $plan ? $this->guestPageSignal->send($event) : $this->guestPageSignal->seatingChanged($event);
     }
@@ -1346,6 +1455,22 @@ final readonly class SeatingPlanEditor
             'xCm' => $table->getXCm(),
             'yCm' => $table->getYCm(),
             'unusableSeats' => $table->getUnusableSeats(),
+            'wheelchairSpaces' => $table->getWheelchairSpaces(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function featureRecorded(SeatingFeature $feature): array
+    {
+        return [
+            'kind' => $feature->getKind()->value,
+            'name' => $feature->getName(),
+            'shape' => $feature->getShape()->value,
+            'widthCm' => $feature->getWidthCm(),
+            'lengthCm' => $feature->getLengthCm(),
+            'rotation' => $feature->getRotation(),
+            'xCm' => $feature->getXCm(),
+            'yCm' => $feature->getYCm(),
         ];
     }
 

@@ -5,22 +5,29 @@ declare(strict_types=1);
 namespace App\Domain\User\Controller;
 
 use App\Domain\Messaging\Channel\WhatsAppPaymentRefusal;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
+use App\Domain\Messaging\Sms\SmsKeywordReader;
+use App\Domain\Messaging\Webhook\WhatsAppStatusWebhook;
 use App\Domain\User\Verification\PhoneCodeDispatch;
+use App\Enum\SmsKeywordAction;
 use App\Http\Access\Policy\PublicAccess;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/** Meta's delivery reports for phone codes (sc-750), and its payment refusals for any message (sc-45470): signed with the app secret, or ignored. */
+/** Meta's delivery reports for phone codes (sc-750) and guests' notices (sc-110578), its payment refusals for any message (sc-45470), and STOP sent to Soirely's number: signed with the app secret, or refused. */
 #[PublicAccess]
 final readonly class WhatsAppWebhookController
 {
     public function __construct(
         private PhoneCodeDispatch $phoneCodeDispatch,
         private WhatsAppPaymentRefusal $paymentRefusal,
+        private WhatsAppStatusWebhook $whatsAppStatusWebhook,
+        private WhatsAppConsents $whatsAppConsents,
         #[SensitiveParameter]
         private string $verifyToken,
         #[SensitiveParameter]
@@ -50,26 +57,41 @@ final readonly class WhatsAppWebhookController
             return new Response(null, Response::HTTP_FORBIDDEN);
         }
 
-        $statuses = Type\shape(['entry' => Type\vec(Type\shape(['changes' => Type\vec(Type\shape(['value' => Type\shape([
-            'statuses' => Type\optional(Type\vec(Type\shape([
-                'id' => Type\string(),
-                'status' => Type\string(),
-                'errors' => Type\optional(Type\vec(Type\shape([
-                    'code' => Type\optional(Type\int()),
-                    'title' => Type\optional(Type\string()),
-                    'message' => Type\optional(Type\string()),
-                ], true))),
+        $changes = Type\shape(['entry' => Type\vec(Type\shape(['changes' => Type\vec(Type\shape(['value' => Type\mixed()], true))], true))], true);
+        $statuses = Type\shape(['statuses' => Type\optional(Type\vec(Type\shape([
+            'id' => Type\string(),
+            'status' => Type\string(),
+            'pricing' => Type\optional(Type\shape(['category' => Type\optional(Type\string())], true)),
+            'errors' => Type\optional(Type\vec(Type\shape([
+                'code' => Type\optional(Type\int()),
+                'title' => Type\optional(Type\string()),
+                'message' => Type\optional(Type\string()),
             ], true))),
-        ], true)], true))], true))], true);
+        ], true)))], true);
+        $messages = Type\shape(['messages' => Type\optional(Type\vec(Type\shape([
+            'from' => Type\string(),
+            'type' => Type\string(),
+            'text' => Type\optional(Type\shape(['body' => Type\string()], true)),
+        ], true)))], true);
 
-        foreach ($statuses->coerce(Json\decode($raw))['entry'] as $entry) {
+        foreach ($changes->coerce(Json\decode($raw))['entry'] as $entry) {
             foreach ($entry['changes'] as $change) {
-                foreach ($change['value']['statuses'] ?? [] as $status) {
+                foreach ($statuses->coerce($change['value'])['statuses'] ?? [] as $status) {
                     if ('failed' === $status['status']) {
                         $this->paymentRefusal->noticeAmong($status['id'], $status['errors'] ?? []);
                     }
 
                     $this->phoneCodeDispatch->reported($status['id'], $status['status']);
+                    $code = $status['errors'][0]['code'] ?? null;
+                    $this->whatsAppStatusWebhook->receive($status['id'], $status['status'], $status['pricing']['category'] ?? null, null === $code ? null : (string) $code);
+                }
+
+                foreach ($messages->coerce($change['value'])['messages'] ?? [] as $message) {
+                    $keyword = 'text' === $message['type'] ? SmsKeywordReader::read($message['text']['body'] ?? '') : null;
+
+                    if (SmsKeywordAction::Stop === $keyword?->action) {
+                        $this->whatsAppConsents->stopEverywhere('+' . Str\trim_left($message['from'], '+'));
+                    }
                 }
             }
         }

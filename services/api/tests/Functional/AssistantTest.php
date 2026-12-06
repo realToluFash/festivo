@@ -7,9 +7,14 @@ namespace App\Tests\Functional;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
+use App\Entity\Event;
+use App\Entity\Membership;
+use App\Entity\Organisation;
 use App\Enum\ErrorCode;
+use App\Enum\EventType;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
@@ -36,6 +41,8 @@ final class AssistantTest extends ApiTestCase
 
     private EntityManagerInterface $em;
 
+    private Organisation $organisation;
+
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
@@ -47,6 +54,9 @@ final class AssistantTest extends ApiTestCase
 
         $user = self::service(UserRegistrar::class)->register('assistant@example.com', 'Asks', self::PASSWORD)->user;
         self::onboard($user);
+        $membership = $this->em->getRepository(Membership::class)->findOneBy(['user' => $user->getId()]);
+        self::assertInstanceOf(Membership::class, $membership);
+        $this->organisation = $membership->getOrganisation();
 
         $this->client->setServerParameter(
             'HTTP_AUTHORIZATION',
@@ -230,7 +240,7 @@ final class AssistantTest extends ApiTestCase
     {
         $this->client->request(
             'POST',
-            '/api/assistant/chat',
+            $this->organisationChat(),
             server: ['CONTENT_TYPE' => 'application/json'],
             content: '{"context": ',
         );
@@ -302,7 +312,7 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(['count_replies'], $recorded->getToolsOffered());
         self::assertNull($recorded->getToolCalled());
         // The prompt as sent, so a later prompt edit does not rewrite history.
-        self::assertStringContainsString('You are the assistant inside Soirely', $recorded->getSystemPrompt());
+        self::assertStringContainsString('You are the assistant inside Soirely', (string) $recorded->getSystemPrompt());
     }
 
     #[Test]
@@ -353,7 +363,7 @@ final class AssistantTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('fr', $body['data']['text']);
         self::assertSame('fr', $this->lastInteraction()->getLocale());
-        self::assertStringContainsString('French', $this->lastInteraction()->getSystemPrompt());
+        self::assertStringContainsString('French', (string) $this->lastInteraction()->getSystemPrompt());
     }
 
     /** An unsupported language narrows to the default rather than being refused. */
@@ -453,17 +463,61 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(20, $accepted);
     }
 
+    /** sc-127459: without the organisation and event on the row, nothing could find them to erase early. */
+    #[Test]
+    public function aTurnAboutNoEventRecordsItsOrganisationAndNoEvent(): void
+    {
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        self::assertEquals($this->organisation->getId(), $recorded->getOrganisationId());
+        self::assertNull($recorded->getEventId());
+    }
+
+    #[Test]
+    public function aTurnAboutAnEventRecordsTheEventAndItsOrganisation(): void
+    {
+        $event = $this->anEvent($this->organisation);
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'who has replied?']]], path: self::eventChat($event));
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        self::assertEquals($event->getId(), $recorded->getEventId());
+        self::assertEquals($this->organisation->getId(), $recorded->getOrganisationId());
+        self::assertSame('who has replied?', $recorded->getUserPrompt());
+    }
+
+    /** A turn can only be filed against an organisation or event the caller reaches, so nobody files theirs against another's. */
+    #[Test]
+    public function anotherOrganisationsOrEventIsNotFoundAndNothingIsRecorded(): void
+    {
+        $stranger = self::service(UserRegistrar::class)->register('stranger@example.com', 'Stranger', self::PASSWORD)->user;
+        self::onboard($stranger, withOrganisation: false);
+        $theirs = self::service(OrganisationFounder::class)->found($stranger, 'Other Events', 'NG', 'Africa/Lagos');
+        $this->em->flush();
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]], path: '/api/assistant/organisations/' . $theirs->getId()->toRfc4122() . '/chat');
+        self::assertResponseStatusCodeSame(404);
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]], path: self::eventChat($this->anEvent($theirs)));
+        self::assertResponseStatusCodeSame(404);
+
+        self::assertSame(0, $this->interactionCount());
+    }
+
     /**
      * @param array<string, mixed>  $payload
      * @param array<string, string> $server
      *
      * @return array<string, mixed>
      */
-    private function chat(array $payload, array $server = []): array
+    private function chat(array $payload, array $server = [], ?string $path = null): array
     {
         $this->client->request(
             'POST',
-            '/api/assistant/chat',
+            $path ?? $this->organisationChat(),
             server: ['CONTENT_TYPE' => 'application/json', ...$server],
             content: Json\encode($payload),
         );
@@ -472,6 +526,25 @@ final class AssistantTest extends ApiTestCase
             (string) $this->client->getResponse()->getContent(),
             \Psl\Type\dict(\Psl\Type\string(), \Psl\Type\mixed()),
         );
+    }
+
+    private function organisationChat(): string
+    {
+        return '/api/assistant/organisations/' . $this->organisation->getId()->toRfc4122() . '/chat';
+    }
+
+    private static function eventChat(Event $event): string
+    {
+        return '/api/assistant/events/' . $event->getId()->toRfc4122() . '/chat';
+    }
+
+    private function anEvent(Organisation $organisation): Event
+    {
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $this->em->persist($event);
+        $this->em->flush();
+
+        return $event;
     }
 
     private function interactionCount(): int

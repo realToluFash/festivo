@@ -130,6 +130,7 @@ final readonly class GuestRepliesSummary extends GuestRepliesType
             $this->subject($sections, $locale),
             Str\join($body, "\n"),
             unsubscribe: $this->guestRepliesUnsubscribe->url($recipient->id),
+            headed: true,
         );
     }
 

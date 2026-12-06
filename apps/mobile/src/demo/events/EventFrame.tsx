@@ -22,14 +22,14 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text, TitleCap } from '../../components/Text.tsx';
-import { MeasuredWords, PageTitleDrawn, useTitleCap } from '../../components/Title.tsx';
+import { MeasuredWords, PageTitleDrawn, Title, useTitleCap } from '../../components/Title.tsx';
 import { PAGE_TITLE } from '../../components/topTitle.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { PHONE_TAB_BAR, TabBarFade } from '../../components/TodayCover.tsx';
-import { tabBarSides } from '../../components/bodyEdges.ts';
-import { wordsIn } from '../../layout/textSize.ts';
+import { tabBarFit } from '../../components/bodyEdges.ts';
+import { frameTitleSize, wordsIn } from '../../layout/textSize.ts';
 import { eventBarLabelSize, eventBarStart } from './eventBarSize.ts';
 import { statusFits } from '../../layout/titleFit.ts';
 import {
@@ -54,7 +54,7 @@ import { SecondaryButton } from '../../components/Buttons.tsx';
 import { RUN_EVENT, RW as RUN_WORDS } from '../runView/runViewModel.ts';
 import { NW, nightWayIn } from '../night/nightModel.ts';
 import { useShell } from '../../components/settingsShell.ts';
-import { Back } from '../../components/SettingsParts.tsx';
+import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
 import { PageToast, Row, RowList } from '../../components/Summary.tsx';
 import { ActionToast } from './ActionToast.tsx';
 
@@ -110,6 +110,13 @@ export interface AreaBadge {
   words: string;
 }
 
+/** Overview's ‹ over the screen the event was opened over. */
+export interface Behind {
+  name: string | null;
+  short: string;
+  onPress: () => void;
+}
+
 /** An event in its frame: its own tab bar on the phone, the area pills upright, its own sidebar on its side; `fill` hands an area the room to lay out itself. */
 export function EventFrame({
   event,
@@ -149,10 +156,10 @@ export function EventFrame({
   bellRef?: Ref<ViewInstance> | undefined;
   /** A page an area pushes in its own column: ‹ and the area it goes back to. */
   back?: { label: string; onPress: () => void } | null;
-  /** On the phone, a way back other than Overview, as Seating's ‹ Guests. */
-  phoneBack?: { label: string; onPress: () => void } | undefined;
-  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008). */
-  behind?: { label: string; onPress: () => void } | undefined;
+  /** On the phone, a way back other than Overview, as Seating's ‹ Guests; `plain` when the label is already the whole Back, as the night's Back to event, heard as itself. */
+  phoneBack?: { label: string; onPress: () => void; plain?: boolean } | undefined;
+  /** On Overview, ‹ and the screen the event was opened over, in place of Events (sc-83008): its title, none for a screen with no title, and the Back it reads where the title will not sit whole (sc-108272). */
+  behind?: Behind | undefined;
   /** A status beside Back, as Guests' Refreshing… and Overview's; pass it on a phone or upright only, since landscape has no ‹ to sit beside. Told whether it had room there (sc-71821, sc-83008). */
   besideBack?: BesideBackStatus | undefined;
   /** An area this viewer has no part in, as Budget for Can edit: gone from More, the pills and the sidebar. */
@@ -247,7 +254,9 @@ export function EventFrame({
       ? phoneBack
       : phone && area !== 'overview'
         ? { label: W.overview, onPress: () => onArea('overview') }
-        : (behind ?? { label: W.backToEvents, onPress: backToEvents }));
+        : behind == null
+          ? { label: W.backToEvents, onPress: backToEvents }
+          : null);
   const at = PHONE_TABS.includes(area) ? AREA_WORDS[area] : W.more;
 
   return (
@@ -261,7 +270,21 @@ export function EventFrame({
         ]}
       >
         <BackSlot beside={besideBack} capped={capped}>
-          <Back label={back.label} onPress={back.onPress} />
+          {back == null && behind != null ? (
+            <NameOrBack
+              place={behind.name}
+              plain={behind.short}
+              onPress={behind.onPress}
+              testID="event.behind.back"
+            />
+          ) : (
+            back != null &&
+            ('plain' in back && back.plain === true ? (
+              <NameOrBack place={null} plain={back.label} onPress={back.onPress} />
+            ) : (
+              <Back label={back.label} onPress={back.onPress} />
+            ))
+          )}
         </BackSlot>
         <Bell tell={shell.tell} onPress={bellPress} ref={bellAt} />
       </View>
@@ -471,7 +494,7 @@ function EventBar({
   onTab: (area: AreaKey | null) => void;
 }) {
   const insets = useSafeAreaInsets();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
   const [slot, setSlot] = useState(0);
   const start = eventBarStart(fontScale);
@@ -481,7 +504,7 @@ function EventBar({
   const size = eventBarLabelSize(fontScale, widest, slot);
 
   return (
-    <View style={[styles.tabBar, tabBarSides(insets), { bottom }]} accessibilityRole="tablist">
+    <View style={[styles.tabBar, tabBarFit(width, insets), { bottom }]} accessibilityRole="tablist">
       <MeasuredWords
         words={words}
         size={start}
@@ -745,17 +768,25 @@ export function AreaPage({
   children?: ReactNode;
 }) {
   const { layout } = useShell();
+  const { width, height } = useWindowDimensions();
+  const phoneTitle = frameTitleSize(false, Math.min(width, height));
   return (
     <>
       <BellRow>
-        <Text
-          size={30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
-        >
-          {AREA_WORDS[area]}
-        </Text>
+        {layout === 'phone' ? (
+          <Title size={phoneTitle} accessibilityRole="header" style={AREA_TITLE.phone}>
+            {AREA_WORDS[area]}
+          </Title>
+        ) : (
+          <Text
+            size={30}
+            weight="bold"
+            accessibilityRole="header"
+            style={[styles.title, styles.areaTitle, AREA_TITLE[layout]]}
+          >
+            {AREA_WORDS[area]}
+          </Text>
+        )}
       </BellRow>
       <View style={styles.strip}>
         <EventThumb event={event} side={40} radius={12} />
@@ -835,13 +866,11 @@ const styles = StyleSheet.create({
   tabBar: {
     position: 'absolute',
     height: PHONE_TAB_BAR,
-    padding: 5,
     borderRadius: tokens.space5xl,
     backgroundColor: tokens.colorCard,
     borderWidth: 1,
     borderColor: tokens.colorBorder,
     flexDirection: 'row',
-    gap: tokens.spaceHair,
     ...tokens.elevationNative.raised.ios,
     elevation: tokens.elevationNative.raised.android.elevation,
   },

@@ -4,6 +4,7 @@ import type { LinkStatus } from '../staffLink/StaffLinkModel.ts';
 import type { Ask } from '../messages/CheckWaits.ts';
 import { W, WW, say } from '../messages/MessagesWords.ts';
 import type { RosterState } from '../staffLink/StaffRosterModel.ts';
+import { ORGANISER_LINE } from '../cantMakeIt/cantMakeItModel.ts';
 
 /** How S2 and S3 reach a person (Decided, 19 Oct): push when signed in with notifications allowed, else sc-3954's order, else nobody. */
 export type Reach = 'push' | 'sms' | 'whatsApp' | 'none';
@@ -119,7 +120,8 @@ export type LineMark =
   | 'failed'
   | 'unreachable'
   | 'calledOff'
-  | 'ended';
+  | 'ended'
+  | 'cant';
 
 export interface RowLine {
   mark: LineMark | null;
@@ -142,9 +144,10 @@ function changeWords(change: Change): string {
   }
 }
 
-export function rowLines(one: Pick<Person, 'notice' | 'ended'>): RowLine[] {
+export function rowLines(one: Pick<Person, 'notice' | 'ended' | 'cant'>): RowLine[] {
   const lines: RowLine[] = [];
   const notice = one.notice ?? null;
+  if (one.cant != null) lines.push({ mark: 'cant', words: one.cant });
   if (notice?.kind === 'waiting')
     lines.push(
       { mark: 'waiting', words: SW.goesAt(notice.at) },
@@ -294,7 +297,7 @@ export function cardOf(input: CardInput): CardView {
   };
 }
 
-/** Once Finished no briefing goes (Decided, 27 Oct): the three sends are not offered; Copy link and Preview as stay. */
+/** Once Finished no briefing goes (Decided, 27 Oct): no send and no Copy link, as sc-3917's finished event (pm #100278); Preview as stays. */
 export function sendsOffered(finished: Finished | null): boolean {
   return finished == null;
 }
@@ -435,7 +438,7 @@ export function shiftPeople(): Person[] {
   }));
 }
 
-type Edit = Partial<Pick<Person, 'brief' | 'notice' | 'ended' | 'shift'>>;
+type Edit = Partial<Pick<Person, 'brief' | 'notice' | 'ended' | 'shift' | 'more' | 'cant'>>;
 
 function edited(edits: Record<string, Edit>, base: Person[] = shiftPeople()): Person[] {
   return base.map((one) => ({ ...one, ...edits[one.id] }));
@@ -467,13 +470,15 @@ const waiting = (was: 'read' | 'sent', changes: readonly Change[]) => ({
 
 const SEVERAL: Record<string, Edit> = {
   dayo: {
-    shift: 'Saturday 15:00 to 23:00, Sunday 12:00 to 18:00',
+    shift: 'Saturday 15:00 to 23:00',
+    more: 1,
     ...waiting('read', [
       { field: 'shiftRetimed', now: 'Saturday 15:00–23:00', was: '17:00–23:00' },
     ]),
   },
   grace: {
-    shift: 'Saturday 16:00 to 23:00, Sunday 12:00 to 18:00',
+    shift: 'Saturday 16:00 to 23:00',
+    more: 1,
     ...waiting('sent', [{ field: 'shiftAdded', shift: 'Sunday 12:00–18:00' }]),
   },
   yusuf: {
@@ -557,6 +562,12 @@ const STATES = {
     start({
       title: 'The card and every roster line',
       what: 'Next on Friday, Oct 16, to 5 people; 2 using 93 of your credits; Goes at, Held, Told, Not delivered, Can’t be reached',
+    }),
+  cant_make: () =>
+    start({
+      title: 'A person marked Can’t make it (sc-112423)',
+      what: 'Grace Udo’s row: the Can’t make it chip under her name, and Can’t make their Waiter shift, Saturday 16:00 to 23:00. first under her Briefing word',
+      people: edited({ ...LIST, grace: { ...LIST.grace, cant: ORGANISER_LINE } }),
     }),
   several_shifts: () =>
     start({
@@ -728,8 +739,7 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     side: null,
     access: shift.manage ? 'manage' : 'read',
     live: true,
-    finished: false,
-    concluded: !sendsOffered(shift.finished),
+    finished: !sendsOffered(shift.finished),
     anyLayout: true,
     rules: RULES,
     draft: null,

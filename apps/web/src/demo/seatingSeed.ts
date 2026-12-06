@@ -12,6 +12,7 @@ import {
   type SeatingState,
   COLOURS,
   PRIYA,
+  ROOM,
   SADE,
   SIX,
   SW,
@@ -19,6 +20,7 @@ import {
   copyOf,
   firstFree,
   many,
+  moreTables,
   newItem,
   peopleIn,
   reshaped,
@@ -31,6 +33,10 @@ import {
   usable,
   filled,
   freedFrom,
+  freedParty,
+  usualPaper,
+  AT_100,
+  ORGANISATION_COUNTRY,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -49,6 +55,62 @@ import {
   seatedWords as autoSeatedWords,
   stampOf,
 } from './autoSeat.ts';
+import {
+  EMPTY_DRAFT,
+  NO_NOTES,
+  type NoteDraft,
+  type NoteStateKey,
+  type Notes,
+  NW,
+  isNoteState,
+  sampleNotes,
+  say as noteSay,
+} from './seatingNotes.ts';
+import {
+  FW,
+  type Feature,
+  NO_ROOM_UI,
+  type Needs,
+  type RoomUi,
+  SAMPLE_NEEDS,
+  draftOf,
+  featured,
+  fsay,
+  newFeature,
+  theOf,
+  withSpace,
+} from './roomFeatures.ts';
+import { CHIP_NAMES } from './featureChip.ts';
+import {
+  boxedPillar,
+  cornerPillar,
+  crowded,
+  densePlan,
+  edgePillar,
+  hemmedPillar,
+  longNames,
+  printedRoom,
+  spacePillar,
+  turnedOval,
+  widePlan,
+  withSpaces,
+} from './printFeatures.ts';
+import {
+  crowdedHall,
+  featuredHall,
+  longHall,
+  mixedHall,
+  numberedHall,
+  renamedHall,
+  smallHall,
+  denseHall,
+  namedGrid,
+  LONG_ROOM,
+  SMALL_ROOM,
+  addedTables,
+  gridHall,
+} from './printKeyPlans.ts';
+import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
 import {
   type Fold,
@@ -63,14 +125,35 @@ import {
   withMoved,
 } from './selection.ts';
 
+/** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
+const SIX_PITCH = 190;
+
 export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
-export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
-export type DocState = 'idle' | 'preparing' | 'done' | 'failed';
+export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng' | 'who';
+export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
-  'floor' | 'floorLetter' | 'floorImage' | 'lists' | 'listsEnd' | 'nobody' | 'card' | 'cardTop';
+  | 'floor'
+  | 'floorLetter'
+  | 'floorImage'
+  | 'parts'
+  | 'partsLetter'
+  | 'partsImage'
+  | 'lists'
+  | 'listsEnd'
+  | 'nobody'
+  | 'card'
+  | 'cardTop'
+  | 'who'
+  | 'whoLetter'
+  | 'whoEnd'
+  | 'whoEndLetter'
+  | 'whoNobody'
+  | 'whoNobodyLetter'
+  | 'whoGuests'
+  | 'whoGuestsLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -95,7 +178,7 @@ export type PanelMode =
 export type Pop =
   | { kind: 'short'; table: string; party: string }
   | { kind: 'swap'; table: string; chair: number; party: string }
-  | { kind: 'moveAll'; table: string };
+  | { kind: 'moveAll'; table: string; from?: 'list' };
 
 export type Asking =
   | { kind: 'deletePlan' }
@@ -139,7 +222,16 @@ export interface Ui {
   tip: { at: Point; words: string } | null;
   shrink: { width: number; outside: string[] } | null;
   sectionsRefused: boolean;
-  print: { open: boolean; paper: 'A4' | 'Letter'; docs: Record<Doc, DocState> };
+  print: {
+    open: boolean;
+    paper: 'A4' | 'Letter';
+    /** sc-127585: the organisation's country, which picks the paper Print opens on. */
+    country: string;
+    docs: Record<Doc, DocState>;
+    tooDense: boolean;
+    /** sc-124567: the floor plan prints on several pages, so its Image (PNG) is a .zip and its refusal says so. */
+    parts: boolean;
+  };
   picked: string | null;
   moving: { table: string; chair: number } | null;
   hoverChair: number | null;
@@ -183,6 +275,11 @@ export interface Ui {
   share: Share;
   /** sc-4019: Auto-seat by group's one proposal for the event; its chairs are marked on the plan. */
   auto: AutoSeat;
+  /** sc-1364: the host's notes on who sits together and who not at the same table. */
+  notes: Notes;
+  /** sc-4010: the guest list's access needs, checked against the room's features. */
+  needs: Needs;
+  rf: RoomUi;
 }
 
 const NO_DOCS: Record<Doc, DocState> = {
@@ -190,6 +287,7 @@ const NO_DOCS: Record<Doc, DocState> = {
   cards: 'idle',
   floor: 'idle',
   floorPng: 'idle',
+  who: 'idle',
 };
 
 export function freshUi(): Ui {
@@ -224,7 +322,14 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: 'A4', docs: { ...NO_DOCS } },
+    print: {
+      open: false,
+      paper: usualPaper(ORGANISATION_COUNTRY),
+      country: ORGANISATION_COUNTRY,
+      docs: { ...NO_DOCS },
+      tooDense: false,
+      parts: false,
+    },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -255,7 +360,22 @@ export function freshUi(): Ui {
     sectionPick: '',
     share: NOT_SHARED,
     auto: NO_PROPOSAL,
+    notes: NO_NOTES,
+    needs: {},
+    rf: NO_ROOM_UI,
   };
+}
+
+function viewOf(state: SeatingState, table = 't4'): Partial<Ui> {
+  if (state.startsWith('tables')) return { view: 'tables', chosen: [table] };
+  if (state.startsWith('list')) return { view: 'list', listTab: 'all', listOpen: table };
+  return { chosen: [table] };
+}
+
+function moveAllPop(state: SeatingState, table: string): Pop {
+  return state.startsWith('list')
+    ? { kind: 'moveAll', table, from: 'list' }
+    : { kind: 'moveAll', table };
 }
 
 function byId(plan: Plan, id: string): Item {
@@ -384,6 +504,8 @@ export function seedOf(state: SeatingState | null): Ui {
   const at = (s: number, cx: number, cy: number) => ({ s, cx, cy });
 
   if (isAutoState(state)) return autoSeedOf(ui, state);
+  if (isNoteState(state)) return notesSeedOf(ui, state);
+  if (isFeatureState(state)) return featureSeedOf(ui, state);
   if (isShareState(state)) {
     const start = SHARE_STATES[state];
 
@@ -403,6 +525,24 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'crumbWidths':
     case 'crumbFocus':
       return ui;
+    case 'planWide':
+    case 'planTall':
+    case 'planNarrow':
+    case 'planLongRoom': {
+      const room = {
+        planWide: { ...ROOM, w: 4000 },
+        planTall: { ...ROOM, w: 1800, l: 2400 },
+        planNarrow: { ...ROOM, w: 1000, l: 3000 },
+        planLongRoom: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+      }[state];
+      const items = plan.items.filter((item) => item.x + 150 <= room.w && item.y + 150 <= room.l);
+      const ids = new Set(items.map((item) => item.sec));
+
+      return {
+        ...ui,
+        plan: { ...plan, room, items, sections: plan.sections.filter((one) => ids.has(one.id)) },
+      };
+    }
     case 'presenceOne':
       return { ...ui, people: [], joining: PRIYA };
     case 'noPlan':
@@ -432,6 +572,34 @@ export function seedOf(state: SeatingState | null): Ui {
         people: [],
         bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
       };
+    case 'featuresNoTable':
+    case 'featuresNoTableWide':
+    case 'featuresNoTableTall':
+    case 'featuresNoTableNarrow':
+    case 'featuresNoTableLong':
+    case 'featuresNoTableLongWide': {
+      const room = {
+        featuresNoTable: plan.room,
+        featuresNoTableWide: { ...ROOM, w: 4000 },
+        featuresNoTableTall: { ...ROOM, w: 1800, l: 2400 },
+        featuresNoTableNarrow: { ...ROOM, w: 1000, l: 3000 },
+        featuresNoTableLong: { ...ROOM, name: 'The Grand Ballroom, North Wing' },
+        featuresNoTableLongWide: { name: 'The Grand Ballroom, North Wing', w: 4000, l: 1800 },
+      }[state];
+      const bare: Plan = { room, items: [], sections: [], features: [] };
+      const stage = newFeature('stage', '', bare).feature;
+      const features =
+        state === 'featuresNoTable'
+          ? [stage, newFeature('bar', '', { ...bare, features: [stage] }).feature]
+          : [stage];
+
+      return {
+        ...ui,
+        plan: { ...bare, features },
+        people: [],
+        bar: { kind: 'tint', words: SW.firstItem, at: 'floor' },
+      };
+    }
     case 'loading':
       return { ...ui, load: 'loading', people: [] };
     case 'failed':
@@ -1084,14 +1252,73 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'tableGuests':
       return { ...ui, tab: 'seat', chosen: ['t4'] };
     case 'moveAll':
+    case 'tablesMoveAll':
+    case 'listMoveAll':
       return {
         ...ui,
         tab: 'seat',
-        chosen: ['t4'],
+        ...viewOf(state),
         hover: 't10',
-        pop: { kind: 'moveAll', table: 't4' },
+        pop: moveAllPop(state, 't4'),
       };
-    case 'moveAllNone': {
+    case 'moveAllThree':
+    case 'tablesMoveAllThree':
+    case 'listMoveAllThree': {
+      const emptied = ['t2', 't8'].reduce(
+        (next, id) =>
+          moved(next, id, {
+            chairs: byId(next, id).chairs.map((chair) =>
+              chair.state === 'unusable' ? chair : { state: 'empty' },
+            ),
+          }),
+        plan,
+      );
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: emptied,
+        ...viewOf(state),
+        pop: moveAllPop(state, 't4'),
+      };
+    }
+    case 'moveAllMany':
+    case 'tablesMoveAllMany':
+    case 'listMoveAllMany': {
+      const emptied = ['t1', 't2', 't3', 't5', 't6', 't7', 't8', 't9'].reduce(
+        (next, id) =>
+          moved(next, id, {
+            chairs: byId(next, id).chairs.map((chair) =>
+              chair.state === 'unusable' ? chair : { state: 'empty' },
+            ),
+          }),
+        plan,
+      );
+
+      return {
+        ...ui,
+        tab: 'seat',
+        plan: {
+          ...emptied,
+          room: { ...ROOM, l: 2200 },
+          items: [...emptied.items, ...moreTables()],
+        },
+        ...viewOf(state),
+        pop: moveAllPop(state, 't4'),
+      };
+    }
+    case 'undone':
+    case 'tablesUndone':
+    case 'listUndone':
+      return {
+        ...ui,
+        tab: 'seat',
+        ...viewOf(state),
+        bar: { kind: 'undo', words: SW.undone },
+      };
+    case 'moveAllNone':
+    case 'tablesMoveAllNone':
+    case 'listMoveAllNone': {
       const t10 = byId(plan, 't10');
       const six = [
         'Ada Obi',
@@ -1110,9 +1337,9 @@ export function seedOf(state: SeatingState | null): Ui {
             index < six.length ? { state: 'taken', who: six[index]! } : chair,
           ),
         }),
-        chosen: ['t1'],
+        ...viewOf(state, 't1'),
         hover: 't1',
-        pop: { kind: 'moveAll', table: 't1' },
+        pop: moveAllPop(state, 't1'),
       };
     }
     case 'emptyTable':
@@ -1222,8 +1449,80 @@ export function seedOf(state: SeatingState | null): Ui {
         listOpen: 't8',
         bar: { kind: 'tint', words: pickWords(ui.tray[0]!), does: 'pick' },
       };
+    case 'listSeated':
+      return { ...ui, tab: 'seat', view: 'list', listTab: 'all', listOpen: 't7' };
+    case 'listMoving': {
+      const name = byId(plan, 't7').chairs[0]?.who ?? '';
+
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        picked: MOVING,
+        moving: { table: 't7', chair: 0 },
+        bar: { kind: 'tint', words: say(SW.pickOne, { name }), does: 'pick' },
+      };
+    }
+    case 'listSwap':
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        picked: 'lucia',
+        bar: { kind: 'tint', words: pickWords(ui.tray[2]!), does: 'pick' },
+      };
+    case 'listUnseated':
+    case 'listUndoRefused': {
+      const t7 = byId(plan, 't7');
+      const name = t7.chairs[1]?.who ?? '';
+      const after: Plan = {
+        ...plan,
+        items: plan.items.map((one) =>
+          one.id === 't7'
+            ? {
+                ...one,
+                chairs: one.chairs.map((chair, index) =>
+                  index === 1 ? { state: 'empty' } : chair,
+                ),
+              }
+            : one,
+        ),
+      };
+
+      return {
+        ...ui,
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+        plan: after,
+        tray: [...ui.tray, freedParty(name)],
+        undo: { plan, tray: ui.tray, stale: state === 'listUndoRefused' },
+        bar: { kind: 'undo', words: say(SW.unseatedOne, { name }), does: 'undo' },
+      };
+    }
+    case 'listReadOnly':
+      return {
+        ...ui,
+        readOnly: true,
+        people: [YOU, PRIYA],
+        tab: 'seat',
+        view: 'list',
+        listTab: 'all',
+        listOpen: 't7',
+      };
     case 'print':
       return { ...ui, print: { ...ui.print, open: true } };
+    case 'printA4':
+    case 'printLetter': {
+      const country = state === 'printA4' ? 'NG' : 'US';
+
+      return { ...ui, print: { ...ui.print, open: true, paper: usualPaper(country), country } };
+    }
     case 'printPreparing':
       return {
         ...ui,
@@ -1231,6 +1530,18 @@ export function seedOf(state: SeatingState | null): Ui {
       };
     case 'printDone':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, lists: 'done' } } };
+    case 'printFloorDone':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, floorPng: 'done' } },
+      };
+    case 'printWhoPreparing':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'preparing' } },
+      };
+    case 'printWhoDone':
+      return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'done' } } };
     case 'printFailed':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, cards: 'failed' } } };
     case 'printReadOnly':
@@ -1241,6 +1552,113 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'floorLetter' };
     case 'paperFloorImage':
       return { ...ui, paper: 'floorImage' };
+    case 'paperFeatures':
+      return { ...ui, plan: printedRoom(plan), paper: 'floor' };
+    case 'paperFeaturesLetter':
+      return { ...ui, plan: printedRoom(plan), paper: 'floorLetter' };
+    case 'paperFeaturesImage':
+      return { ...ui, plan: printedRoom(plan), paper: 'floorImage' };
+    case 'paperFeaturesTurned':
+      return { ...ui, plan: turnedOval(plan), paper: 'floor' };
+    case 'paperFeaturesSpaces':
+      return { ...ui, plan: withSpaces(plan), paper: 'floor' };
+    case 'paperFeaturesLong':
+      return { ...ui, plan: longNames(plan), paper: 'floor' };
+    case 'paperFeaturesCrowded':
+      return { ...ui, plan: crowded(plan), paper: 'floor' };
+    case 'paperFeaturesHemmed':
+      return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
+    case 'paperFeaturesEdge':
+      return { ...ui, plan: edgePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpacePillar':
+      return { ...ui, plan: spacePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpaceTaken':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floor' };
+    case 'paperFeaturesSpaceLetter':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floorLetter' };
+    case 'paperFeaturesSpaceBoxed':
+      return { ...ui, plan: boxedPillar(plan), paper: 'floor' };
+    case 'paperFeaturesCorner':
+      return { ...ui, plan: cornerPillar(plan), paper: 'floor' };
+    case 'paperFeaturesDense':
+      return { ...ui, plan: densePlan(), paper: 'floor' };
+    case 'paperFeaturesWide':
+      return { ...ui, plan: widePlan(), paper: 'floor' };
+    case 'crowdedA4':
+      return { ...ui, plan: crowdedHall(), paper: 'floor' };
+    case 'crowdedLetter':
+      return { ...ui, plan: crowdedHall(), paper: 'floorLetter' };
+    case 'crowdedImage':
+      return { ...ui, plan: crowdedHall(), paper: 'floorImage' };
+    case 'crowdedNumbers':
+      return { ...ui, plan: numberedHall(), paper: 'floor' };
+    case 'crowdedRenamed':
+      return { ...ui, plan: renamedHall(), paper: 'floor' };
+    case 'crowdedLong':
+      return { ...ui, plan: longHall(), paper: 'floor' };
+    case 'crowdedLongLetter':
+      return { ...ui, plan: longHall(), paper: 'floorLetter' };
+    case 'crowdedFeatures':
+      return { ...ui, plan: featuredHall(), paper: 'floor' };
+    case 'crowdedMixed':
+      return { ...ui, plan: mixedHall(), paper: 'floor' };
+    case 'crowdedFeaturesLetter':
+      return { ...ui, plan: featuredHall(), paper: 'floorLetter' };
+    case 'crowdedSmall':
+      return { ...ui, plan: smallHall(), paper: 'floor' };
+    case 'crowdedRefused':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
+      };
+    case 'crowdedNamesRefused':
+      return {
+        ...ui,
+        plan: namedGrid(),
+        print: {
+          ...ui.print,
+          open: true,
+          paper: 'Letter',
+          country: 'US',
+          tooDense: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
+      };
+    case 'partsA4':
+      return { ...ui, plan: denseHall(), paper: 'parts' };
+    case 'partsSmallRoom':
+      return { ...ui, plan: addedTables(SMALL_ROOM, 200), paper: 'parts' };
+    case 'partsLetter':
+      return { ...ui, plan: denseHall(), paper: 'partsLetter' };
+    case 'partsSpace':
+      return { ...ui, plan: withSpace(denseHall(), 'q8', 0), paper: 'parts' };
+    case 'partsTwo':
+      return { ...ui, plan: addedTables(LONG_ROOM, 120), paper: 'parts' };
+    case 'partsSix':
+      return { ...ui, plan: gridHall(SIX_PITCH), paper: 'parts' };
+    case 'partsNine':
+      return { ...ui, plan: gridHall(180), paper: 'parts' };
+    case 'partsImage':
+      return { ...ui, plan: denseHall(), paper: 'partsImage' };
+    case 'partsRefused':
+      return {
+        ...ui,
+        plan: gridHall(160),
+        print: {
+          ...ui.print,
+          open: true,
+          tooDense: true,
+          parts: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
+      };
+    case 'partsPreparing':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, parts: true, docs: { ...NO_DOCS, floor: 'preparing' } },
+      };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':
@@ -1251,9 +1669,81 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'card' };
     case 'paperCardTop':
       return { ...ui, paper: 'cardTop' };
+    case 'paperWho':
+      return { ...ui, paper: 'who' };
+    case 'paperWhoLetter':
+      return { ...ui, paper: 'whoLetter' };
+    case 'paperWhoEnd':
+      return { ...ui, paper: 'whoEnd' };
+    case 'paperWhoEndLetter':
+      return { ...ui, paper: 'whoEndLetter' };
+    case 'paperWhoNobody':
+    case 'paperWhoNobodyLetter':
+      return {
+        ...ui,
+        ...nobodySeated(ui),
+        paper: state === 'paperWhoNobody' ? 'whoNobody' : 'whoNobodyLetter',
+      };
+    case 'paperWhoGuests':
+    case 'paperWhoGuestsLetter':
+      return {
+        ...ui,
+        ...companionsSeated(ui),
+        paper: state === 'paperWhoGuests' ? 'whoGuests' : 'whoGuestsLetter',
+      };
     default:
       return choosingSeed(state, ui);
   }
+}
+
+/** sc-5031: every chair emptied and its guest back in the tray, so the head still counts everyone coming. */
+function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const freed = freedFrom(ui.plan.items).map((party) =>
+    party.name === 'Sofia Rossi' ? { ...party, reply: 'notSure' as const } : party,
+  );
+
+  return {
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.map((item) => ({
+        ...item,
+        chairs: item.chairs.map((chair) =>
+          chair.state === 'taken' || chair.state === 'held' ? { state: 'empty' as const } : chair,
+        ),
+      })),
+    },
+    tray: [...ui.tray, ...freed],
+  };
+}
+
+/** sc-5031: Kwame Mensah beside his unnamed companion at Table 10, and Amaka Eze's two unnamed companions seated without her, in Row A and at Table 8. */
+function companionsSeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const seat = (id: string, at: number, who: Chair) => (item: Item) =>
+    item.id !== id
+      ? item
+      : {
+          ...item,
+          chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)),
+        };
+  const guestOf = (name: string, party: string): Chair => ({
+    state: 'taken',
+    who: say(SW.guestOf, { name }),
+    party,
+    unnamed: true,
+  });
+  const items = [
+    seat('t10', 1, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }),
+    seat('t10', 2, guestOf('Kwame Mensah', 'kwame')),
+    seat('t8', 6, guestOf('Amaka Eze', 'amaka')),
+    seat('rowA', 5, guestOf('Amaka Eze', 'amaka')),
+  ].reduce((now, step) => now.map(step), ui.plan.items);
+
+  return {
+    plan: { ...ui.plan, items },
+    tray: ui.tray
+      .filter((party) => party.id !== 'kwame')
+      .map((party) => (party.id === 'amaka' ? { ...party, companions: [] } : party)),
+  };
 }
 
 const SIX_TABLES = ['t1', 't2', 't3', 't4', 't5', 't6'];
@@ -1603,4 +2093,295 @@ function autoSeedOf(start: Ui, state: AutoState): Ui {
     case 'autoReadOnly':
       return { ...proposedUi(ui, PRIYA, EARLIER_AT), readOnly: true, people: [YOU], spoken: '' };
   }
+}
+
+/** sc-1364: each state opens on the sample's four notes, two of them broken at Table 6 and one of those reaching Table 8. */
+function notesSeedOf(start: Ui, state: NoteStateKey): Ui {
+  const notes: Notes = { ...NO_NOTES, list: sampleNotes() };
+  const ui: Ui = { ...start, tab: 'seat', notes };
+  const lina = (draft: Partial<NoteDraft>): Ui => ({
+    ...ui,
+    notes: { ...notes, guest: 'Lina Haddad', draft: { ...EMPTY_DRAFT, ...draft } },
+  });
+
+  switch (state) {
+    case 'notesSeat':
+      return ui;
+    case 'notesList':
+      return { ...ui, notes: { ...notes, shown: 'notes' } };
+    case 'notesNone':
+      return {
+        ...ui,
+        notes: { ...notes, shown: 'notes', list: notes.list.filter((one) => one.id > 'n2') },
+      };
+    case 'notesEmpty':
+      return { ...ui, notes: { ...NO_NOTES, shown: 'notes' } };
+    case 'notesShown':
+      return { ...ui, chosen: ['t6'], notes: { ...notes, shown: 'notes', entry: 'n1' } };
+    case 'notesTables':
+      return { ...ui, view: 'tables', notes: { ...notes, shown: 'notes' } };
+    case 'notesGuest':
+      return { ...ui, notes: { ...notes, guest: 'Inês Duarte' } };
+    case 'notesChair':
+      return { ...ui, tab: 'arrange', chair: { id: 't6', i: 4 } };
+    case 'notesTableGuests':
+      return { ...ui, view: 'tables', chosen: ['t6'] };
+    case 'notesFromList':
+      return { ...ui, view: 'list', listTab: 'all', listOpen: 't6' };
+    case 'notesAdd':
+      return lina({ kind: 'together', search: 'Ross' });
+    case 'notesBlank':
+      return lina({ errors: { kind: NW.chooseKind, guest: NW.chooseGuest } });
+    case 'notesSame':
+      return lina({
+        kind: 'apart',
+        search: 'Imran',
+        guest: 'Imran Khan',
+        errors: { guest: noteSay(NW.same, { name: 'Lina Haddad', other: 'Imran Khan' }) },
+      });
+    case 'notesReplace': {
+      const old = notes.list[0]!;
+
+      return lina({ kind: 'together', search: 'Imran', guest: 'Imran Khan', asking: old });
+    }
+    case 'notesNoMatch':
+      return lina({ kind: 'together', search: 'Femi Adebayo' });
+    case 'notesLive':
+      return { ...ui, notes: { ...notes, shown: 'notes', live: true }, people: [PRIYA] };
+    case 'notesReadOnly':
+      return { ...ui, readOnly: true, people: [YOU, PRIYA] };
+  }
+}
+
+/** sc-4010: each state opens on the sample room with its seven features and the guest list's access needs, sc-1364's notes beside them. */
+function featureSeedOf(start: Ui, state: FeatureState): Ui {
+  const plan = featured(start.plan);
+  const ui: Ui = {
+    ...start,
+    plan,
+    needs: SAMPLE_NEEDS,
+    notes: { ...NO_NOTES, list: sampleNotes() },
+  };
+  const choose = (id: string, change: Partial<RoomUi> = {}): Ui => {
+    const feature = plan.features?.find((one) => one.id === id);
+
+    return {
+      ...ui,
+      rf: {
+        ...NO_ROOM_UI,
+        chosen: id,
+        draft: feature == null ? null : draftOf(feature),
+        ...change,
+      },
+    };
+  };
+  const bar = choose('f3').rf;
+
+  switch (state) {
+    case 'rfPlan':
+      return ui;
+    case 'rfAddMenu':
+      return { ...ui, rf: { ...NO_ROOM_UI, menu: true } };
+    case 'rfAreaName':
+      return { ...ui, rf: { ...NO_ROOM_UI, naming: { name: '' } } };
+    case 'rfAreaBlank':
+      return { ...ui, rf: { ...NO_ROOM_UI, naming: { name: '', error: FW.enterAreaName } } };
+    case 'rfAreaLong':
+      return {
+        ...ui,
+        rf: {
+          ...NO_ROOM_UI,
+          naming: {
+            name: 'Photo wall and the guest book by the garden doors',
+            error: FW.areaTooLong,
+          },
+        },
+      };
+    case 'rfAddedCentre': {
+      const empty = { ...plan, items: [], features: [] };
+      const { feature } = newFeature('stage', '', empty);
+
+      return {
+        ...ui,
+        plan: { ...empty, features: [feature] },
+        tray: [],
+        notes: NO_NOTES,
+        undo: { plan: empty, tray: [] },
+        bar: { kind: 'undo', words: fsay(FW.addedCentre, { name: FW.stage }), does: 'undo' },
+        rf: { ...NO_ROOM_UI, chosen: feature.id, draft: draftOf(feature) },
+      };
+    }
+    case 'rfAddedNearest': {
+      const { feature } = newFeature('bar', '', plan);
+      const next = { ...plan, features: [...(plan.features ?? []), feature] };
+
+      return {
+        ...ui,
+        plan: next,
+        undo: { plan, tray: ui.tray },
+        bar: { kind: 'undo', words: fsay(FW.addedNearest, { name: FW.bar }), does: 'undo' },
+        rf: { ...NO_ROOM_UI, chosen: feature.id, draft: draftOf(feature) },
+      };
+    }
+    case 'rfBar':
+      return choose('f3');
+    case 'rfArea':
+      return choose('f7');
+    case 'rfExit':
+      return choose('f5');
+    case 'rfTooWide':
+      return choose('f3', {
+        draft: bar.draft == null ? null : { ...bar.draft, w: '2600' },
+        errors: { w: fsay(FW.widthRange, { max: '2,400' }) },
+      });
+    case 'rfOutside':
+      return choose('f3', {
+        draft: bar.draft == null ? null : { ...bar.draft, w: '1200' },
+        errors: { rot: fsay(FW.outside, { the: 'The Bar' }) },
+      });
+    case 'rfTurnRefused': {
+      const exit = plan.features?.find((one) => one.id === 'f4');
+
+      return {
+        ...choose('f4'),
+        bar: {
+          kind: 'amber',
+          words: exit == null ? '' : fsay(FW.outside, { the: theOf(exit, true) }),
+        },
+      };
+    }
+    case 'rfDeleteAsk':
+      return choose('f3', { deleting: true });
+    case 'rfAreaDeleteAsk':
+      return choose('f7', { deleting: true });
+    case 'rfExitDeleteAsk':
+      return choose('f5', { deleting: true });
+    case 'rfExitDeleted':
+      return {
+        ...ui,
+        tab: 'seat',
+        notes: { ...ui.notes, shown: 'notes' },
+        plan: { ...plan, features: (plan.features ?? []).filter((one) => one.id !== 'f5') },
+        bar: { kind: 'undo', words: FW.exitDeleted },
+      };
+    case 'rfNotASeat':
+      return {
+        ...ui,
+        tab: 'seat',
+        picked: 'marta',
+        bar: { kind: 'amber', words: fsay(FW.notASeat, { name: FW.bar }) },
+      };
+    case 'rfChair':
+      return { ...ui, chair: { id: 't10', i: 0 } };
+    case 'rfSpace':
+      return { ...ui, chair: { id: 't5', i: 9 } };
+    case 'rfSpaceRefused':
+      return {
+        ...ui,
+        chair: { id: 't6', i: 0 },
+        notice: { tone: 'amber', words: fsay(FW.someoneThere, { name: 'Elena Rossi' }) },
+      };
+    case 'rfNotes':
+      return { ...ui, tab: 'seat', notes: { ...ui.notes, shown: 'notes' } };
+    case 'rfTag':
+      return { ...ui, chosen: ['t9'] };
+    case 'rfNoExits':
+      return {
+        ...ui,
+        tab: 'seat',
+        notes: { ...ui.notes, shown: 'notes' },
+        plan: { ...plan, features: (plan.features ?? []).filter((one) => one.kind !== 'exit') },
+      };
+    case 'rfGuest':
+      return { ...ui, tab: 'seat', notes: { ...ui.notes, guest: 'Elena Rossi' } };
+    case 'rfLive':
+      return { ...ui, tab: 'seat', notes: { ...ui.notes, shown: 'notes', live: true } };
+    case 'rfTables':
+      return { ...ui, view: 'tables', notes: { ...ui.notes, shown: 'notes' } };
+    case 'rfReadOnly':
+      return { ...choose('f3'), readOnly: true };
+    case 'rfChipNames':
+      return longChips(ui);
+    case 'rfChipZoomOut':
+      return { ...longChips(ui), camera: { s: 0.25 * AT_100, cx: 1200, cy: 900 } };
+    case 'rfChipNarrowRoom':
+      return smallRoom(ui, 1000, 600);
+    case 'rfChipTinyRoom':
+      return smallRoom(ui, 200, 200);
+    case 'rfChipSaved': {
+      const named = choose('f7');
+      const features = (plan.features ?? []).map((one) =>
+        one.id === 'f7' ? { ...one, name: CHIP_NAMES.saved } : one,
+      );
+      const f7 = features.find((one) => one.id === 'f7');
+
+      return {
+        ...named,
+        plan: { ...plan, features },
+        rf: { ...named.rf, draft: f7 == null ? null : draftOf(f7) },
+      };
+    }
+  }
+}
+
+/** sc-112629's five names, AC bullet 1, on the room cleared of its tables so every chip shows. */
+function longChips(ui: Ui): Ui {
+  const keep = (ui.plan.features ?? []).filter((one) => one.kind !== 'area');
+  const area = (id: string, name: string, x: number, y: number): Feature => ({
+    id,
+    kind: 'area',
+    name,
+    shape: 'rect',
+    w: 300,
+    l: 200,
+    x,
+    y,
+    rot: 0,
+  });
+
+  return {
+    ...ui,
+    tray: [],
+    plan: {
+      ...ui.plan,
+      items: [],
+      sections: [],
+      features: [
+        ...keep,
+        area('f7', 'Cake table', 2200, 260),
+        area('c1', CHIP_NAMES.wide, 1300, 330),
+        area('c2', CHIP_NAMES.marks, 450, 1300),
+        area('c3', CHIP_NAMES.spaced, 1900, 900),
+      ],
+    },
+  };
+}
+
+/** A room as wide on screen at 25% as sc-112629's narrow cases: 10 m is 125 px, 2 m is 25 px. */
+function smallRoom(ui: Ui, w: number, l: number): Ui {
+  const side = Math.min(w, l) / 2;
+
+  return {
+    ...ui,
+    tray: [],
+    camera: { s: 0.25 * AT_100, cx: w / 2, cy: l / 2 },
+    plan: {
+      room: { name: 'Garden room', w, l },
+      items: [],
+      sections: [],
+      features: [
+        {
+          id: 'c1',
+          kind: 'area',
+          name: CHIP_NAMES.wide,
+          shape: 'rect',
+          w: side,
+          l: side,
+          x: w / 2,
+          y: l / 2,
+          rot: 0,
+        },
+      ],
+    },
+  };
 }

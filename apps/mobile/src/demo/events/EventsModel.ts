@@ -39,6 +39,7 @@ import { DUPLICATE_STATES } from './Duplicate.ts';
 import {
   CLOCKS,
   DINER,
+  EVENTS,
   READER_ZONE,
   SUGGESTIONS,
   type SampleEvent,
@@ -72,6 +73,7 @@ export function shownEvent(event: SampleEvent, now: Date): Shown {
       {
         ...event,
         place: event.venue?.place ?? null,
+        city: null,
         photo: event.photo ? 'standIn' : null,
         milestones: datesOf(event, now),
       },
@@ -189,7 +191,7 @@ export function datesOf(event: Omit<SampleEvent, 'photo'>, now: Date): Milestone
 }
 
 export function cardStep(event: Shown, now: Date, locale: string): CardStep | null {
-  return productCardStep(event, now, locale, t);
+  return productCardStep(event, now, locale, t, () => true);
 }
 
 export type { ManageKey };
@@ -328,6 +330,9 @@ export const LIST_STATES = [
   'emptyDrafts',
   'emptyPast',
   'drafts',
+  'draftsReader',
+  'pausedCard',
+  'pausedReader',
   'past',
   'pastMore',
   'pastFailed',
@@ -345,6 +350,7 @@ export const LIST_STATES = [
   'noGuestsRead',
   'tileInvited',
   'tileReplied',
+  'tileRepliedNone',
   'events',
   'eventsFirst',
   'eventsZero',
@@ -368,6 +374,13 @@ export function emptyTabOf(state: ListState | null): ListTab | null {
   return state == null ? null : (EMPTY_TAB_OF[state] ?? null);
 }
 
+/** The organisation's events a list state starts from: drafts only on `eventsZero`, the diner added on `liveOneDay`. */
+export function stateEventsOf(state: ListState | null, deleted: string | null): SampleEvent[] {
+  return (state === 'liveOneDay' ? [...EVENTS, DINER] : EVENTS).filter(
+    (event) => event.id !== deleted && (state !== 'eventsZero' || event.status === 'draft'),
+  );
+}
+
 /** The organisation's events with none on one tab, so the other tabs, the counts and the summary stay true. */
 export function withoutTab(
   events: readonly SampleEvent[],
@@ -378,6 +391,22 @@ export function withoutTab(
   const gone = new Set(homeOf(events, now, locale)[tab].map((event) => event.id));
 
   return events.filter((event) => !gone.has(event.id));
+}
+
+/** sc-111057: the Paused event as Upcoming's card; the events sooner than it are left out, so the rows and counts stay true. */
+export function pausedFirst(
+  events: readonly SampleEvent[],
+  now: Date,
+  locale: string,
+): SampleEvent[] {
+  const upcoming = homeOf(events, now, locale).upcoming;
+  const at = Math.max(
+    0,
+    upcoming.findIndex((event) => event.phase === 'paused'),
+  );
+  const sooner = new Set(upcoming.slice(0, at).map((event) => event.id));
+
+  return events.filter((event) => !sooner.has(event.id));
 }
 
 /** More picks than a phone's Filter has room for, and more than the menu's Type and Hosted by rows have; the wedding this week still matches (sc-39348). */
@@ -404,6 +433,7 @@ export function listStart(state: ListState | null): {
 
   switch (state) {
     case 'drafts':
+    case 'draftsReader':
     case 'eventsZero':
     case 'emptyDrafts':
       return { ...start, tab: 'drafts' };
@@ -433,13 +463,16 @@ export const EVENT_STATES = [
   'loading',
   'draft',
   'draftPast',
+  'draftPastReader',
   'live',
   'now',
   'paused',
+  'pausedReader',
   'finished',
   'calledOff',
   'photo',
   'dates',
+  'datesZone',
   'datesChanged',
   'datesError',
   'datesReplyBy',
@@ -551,6 +584,7 @@ export type EditPart =
 export function editOf(state: EventDemoState | null): EditPart | null {
   switch (state) {
     case 'dates':
+    case 'datesZone':
     case 'datesChanged':
     case 'datesError':
     case 'datesReplyBy':

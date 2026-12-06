@@ -39,7 +39,7 @@ final readonly class ChannelSelector
             NotificationChannel::InApp => true,
             NotificationChannel::Email => NotificationCategory::AccountSecurity === $category
                 || $this->notificationPreferences->allows($recipientId, $category, $channel),
-            NotificationChannel::Push => false,
+            NotificationChannel::Push, NotificationChannel::Sms, NotificationChannel::WhatsApp => false,
         });
 
         // Push rides along and is never the only way somebody hears: a closed tab or a muted phone would be silence.

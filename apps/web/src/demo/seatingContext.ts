@@ -15,11 +15,15 @@ export interface SeatingApi {
   open: (mode: PanelMode | null) => void;
   ask: (asking: Asking) => void;
   pick: (party: string | null) => void;
+  /** Cancel on a pick: drops it as Esc does, with focus on the guest it named (sc-112706). */
+  cancelPick: () => void;
   /** Picks a guest who already has a seat, to move them and only them (sc-4013); picking them again drops it. */
   pickSeated: (table: string, chair: number) => void;
   seatAt: (table: string, chair?: number) => void;
   seatJust: (party: string, table: string) => void;
   swap: (table: string, chair: number, party: string) => void;
+  /** Frees one Taken chair and no other: their companions keep theirs (sc-108939). */
+  unseatOne: (table: string, chair: number) => void;
   unseatAll: (table: string) => void;
   moveAll: (from: string, to: string) => void;
   duplicate: (id: string) => void;

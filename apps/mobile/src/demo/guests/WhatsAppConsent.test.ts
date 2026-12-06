@@ -134,7 +134,7 @@ describe('the WhatsApp states (sc-3950)', () => {
   it('opens the change for the four change states, and Saved after the record', () => {
     for (const state of AGREE_STATES) expect(areaStart(state).overlay).toBe('whatsApp');
     expect(areaStart('whatsAppNone').overlay).toBeNull();
-    expect(areaStart('whatsAppRecorded').toast).toBe('saved');
+    expect(areaStart('whatsAppRecorded')).toMatchObject({ toast: null, saved: true });
     expect(guestsAt('whatsAppRecorded').find((g) => g.key === 'kwame')?.whatsApp).toEqual(
       hostAgreed('Folake Adeyemi', 'In person', TODAY),
     );

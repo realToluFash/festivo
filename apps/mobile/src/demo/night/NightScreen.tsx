@@ -4,6 +4,8 @@ import { Modal, Pressable, ScrollView, StyleSheet, View, type ViewInstance } fro
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { SecondaryButton } from '../../components/Buttons.tsx';
+import { NameOrBack } from '../../components/SettingsParts.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
@@ -13,6 +15,10 @@ import { useModalOpen } from '../../updateRequired.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { clockOf, shownEvent } from '../events/EventsModel.ts';
+import { type AreaKey, sampleEvent } from '../events/EventsSample.ts';
+import { EventsShell } from '../events/Route.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { RUN_EVENT } from '../runView/runViewModel.ts';
 import { RunCardView } from './LockScreenCard.tsx';
@@ -28,6 +34,7 @@ import {
 import {
   type LaterRow,
   type Night,
+  type NightItem,
   type NightStart,
   type TrackView,
   NIGHT_EVENT_NAME,
@@ -45,6 +52,7 @@ import {
   trackView,
   tryNow,
 } from './nightModel.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 const PATHS = {
   tick: ['M20 6 9 17l-5-5'],
@@ -68,14 +76,16 @@ export function NightRoute() {
   const locale = params.locale ?? 'en-US';
 
   return (
-    <NightBody
-      key={`${params.state ?? ''}|${params.tracks ?? ''}|${locale}|${params.as ?? ''}|${params.track ?? ''}`}
-      first={opened(
-        nightAt(params.state, { oneTrack: params.tracks === 'one', as: params.as }),
-        params.track,
-      )}
-      locale={locale}
-    />
+    <EventsShell>
+      <NightBody
+        key={`${params.state ?? ''}|${params.tracks ?? ''}|${locale}|${params.as ?? ''}|${params.track ?? ''}`}
+        first={opened(
+          nightAt(params.state, { oneTrack: params.tracks === 'one', as: params.as }),
+          params.track,
+        )}
+        locale={locale}
+      />
+    </EventsShell>
   );
 }
 
@@ -107,6 +117,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
   const [back, setBack] = useState<{ id: string } | null>(null);
   const [held, setHeld] = useState<HeldCards>(() => heldAtStart(first.night));
   const [pushOn, setPushOn] = useState(true);
+  const [more, setMore] = useState(false);
 
   useEffect(() => {
     if (back == null) return;
@@ -148,28 +159,37 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
     },
   };
   const phone = kind === 'phone';
+  const bottom = phone
+    ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
+    : insets.bottom + tokens.space4xl;
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <EventFrame
+      event={RUN_SHOWN}
+      now={RUN_NOW}
+      area="schedule"
+      onArea={toArea}
+      more={more}
+      onMore={setMore}
+      fill
+      phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+    >
       <View style={styles.split}>
         <ScrollView
           style={styles.grow}
           contentContainerStyle={[
             styles.body,
-            phone ? styles.bodyPhone : styles.bodyTablet,
-            { paddingBottom: insets.bottom + tokens.space4xl },
+            phone
+              ? styles.bodyPhone
+              : kind === 'tabletPortrait'
+                ? styles.bodyUpright
+                : styles.bodyTablet,
+            { paddingBottom: bottom },
           ]}
         >
-          <Pressable
-            onPress={goBack}
-            accessibilityRole="button"
-            style={styles.back}
-            testID="night.back"
-          >
-            <Text size={15} weight="semibold" style={styles.accent}>
-              Back
-            </Text>
-          </Pressable>
+          {!phone && (
+            <NameOrBack place={null} plain={NW.backToEvent} onPress={goBack} testID="night.back" />
+          )}
           <Head
             night={night}
             view={first.loading ? null : view}
@@ -323,6 +343,7 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           supportedOrientations={['landscape', 'portrait']}
           onRequestClose={close}
         >
+          <EscapeAsBack />
           <View
             style={[styles.scrim, phone ? styles.scrimPhone : styles.scrimDialog]}
             accessibilityViewIsModal
@@ -355,8 +376,23 @@ function NightBody({ first, locale }: { first: NightStart; locale: string }) {
           </View>
         </Modal>
       )}
-    </View>
+    </EventFrame>
   );
+}
+
+/** The run event as Schedule shows it while it is happening, the frame the product's night sits in (sc-3898). */
+export const RUN_NOW = clockOf('now');
+export const RUN_SHOWN = shownEvent(sampleEvent(RUN_EVENT)!, RUN_NOW);
+
+/** Schedule is the page the night was pushed from, so it goes back to it; any other area opens over it, as the product's goToArea. */
+export function toArea(area: AreaKey) {
+  if (area === 'schedule') goBack();
+  else
+    router.push(
+      area === 'overview'
+        ? `/demo/events/${RUN_EVENT}?state=now`
+        : `/demo/events/${RUN_EVENT}?state=now&area=${area}`,
+    );
 }
 
 interface Acts {
@@ -383,18 +419,19 @@ function Head({
   onMenu: () => void;
 }) {
   const words = view == null ? null : headerWords(view.header);
+  const { kind } = useLayout();
 
   return (
-    <View style={styles.head}>
+    <View style={[styles.head, kind === 'phone' && styles.headPhone]}>
+      <BellRow>
+        <Text size={28} weight="bold" accessibilityRole="header">
+          {NW.title}
+        </Text>
+      </BellRow>
       <View style={styles.headTop}>
-        <View style={styles.grow}>
-          <Text size={28} weight="bold" accessibilityRole="header">
-            {NW.title}
-          </Text>
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
-          </Text>
-        </View>
+        <Text size={15} weight="medium" style={[styles.secondary, styles.grow]}>
+          {`${NIGHT_EVENT_NAME} · ${timeIn(locale, night.clock)}`}
+        </Text>
         {words != null && view != null && (
           <View
             style={[styles.pill, view.header.kind === 'behind' ? styles.behind : styles.onTime]}
@@ -606,9 +643,12 @@ function NowCard({
       <Text size={13} weight="semibold" style={styles.onDarkSecondary}>
         {`${NW.now.toUpperCase()} · since ${timeIn(locale, now.started ?? now.planned)}`}
       </Text>
-      <Text size={24} weight="bold" style={styles.onDark}>
-        {now.title}
-      </Text>
+      <View style={styles.titleLine}>
+        <Text size={24} weight="bold" style={[styles.onDark, styles.shrink]}>
+          {now.title}
+        </Text>
+        <CourseTag item={now} />
+      </View>
       <Text size={15} style={styles.onDarkSecondary}>
         {`${now.owner ?? NW.noOwner} · ${view.label}`}
       </Text>
@@ -697,9 +737,12 @@ function NextCard({ view, manage, acts }: { view: TrackView; manage: boolean; ac
               </>
             )}
           </View>
-          <Text size={20} weight="bold">
-            {next.item.title}
-          </Text>
+          <View style={styles.titleLine}>
+            <Text size={20} weight="bold" style={styles.shrink}>
+              {next.item.title}
+            </Text>
+            <CourseTag item={next.item} />
+          </View>
           <Text size={14} style={styles.secondary}>
             {`${next.item.owner ?? NW.noOwner} · ${next.item.length == null ? NW.noLength : `Lasts ${next.item.length} min`}`}
           </Text>
@@ -804,13 +847,20 @@ function LaterLine({
         )}
       </View>
       <View style={styles.grow}>
-        <Text
-          size={16}
-          weight="semibold"
-          style={row.mark === 'skipped' ? [styles.secondary, styles.struck] : undefined}
-        >
-          {row.item.title}
-        </Text>
+        <View style={styles.titleLine}>
+          <Text
+            size={16}
+            weight="semibold"
+            style={
+              row.mark === 'skipped'
+                ? [styles.secondary, styles.struck, styles.shrink]
+                : styles.shrink
+            }
+          >
+            {row.item.title}
+          </Text>
+          <CourseTag item={row.item} />
+        </View>
         <Text size={13} style={[styles.secondary, styles.num]}>
           {[MARK_WORD[row.mark], row.time].filter(Boolean).join(' · ')}
         </Text>
@@ -996,14 +1046,41 @@ function Skeleton({ layout }: { layout: Layout }) {
   );
 }
 
+/** sc-3898: a linked item's course beside its title, cut short to one line when long. */
+function CourseTag({ item }: { item: NightItem }) {
+  if (item.course == null) return null;
+
+  return (
+    <View style={styles.course}>
+      <Text size={12} weight="semibold" numberOfLines={1}>
+        {NW.courseTag(item.course)}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: tokens.colorPage },
+  titleLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  course: {
+    maxWidth: '100%',
+    flexShrink: 1,
+    paddingHorizontal: tokens.spaceSm,
+    paddingVertical: 2,
+    borderWidth: 1,
+    borderColor: tokens.colorAccentTintBorder,
+    borderRadius: tokens.radiusPill,
+    backgroundColor: tokens.colorAccentTint,
+  },
   split: { flex: 1, flexDirection: 'row' },
   body: { gap: tokens.spaceLg },
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
   bodyTablet: { paddingHorizontal: tokens.space3xl },
-  back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  accent: { color: tokens.colorAccent },
+  bodyUpright: { paddingHorizontal: tokens.space5xl },
   accentText: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
@@ -1021,6 +1098,7 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   struck: { textDecorationLine: 'line-through' },
   head: { gap: tokens.spaceSm },
+  headPhone: { paddingHorizontal: tokens.spaceSm },
   headTop: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   headLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
   pill: {

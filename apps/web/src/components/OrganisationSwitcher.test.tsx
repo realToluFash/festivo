@@ -85,6 +85,17 @@ function creating(created: () => Response | Promise<Response>) {
     );
 }
 
+/** GET /api/join-offers answers that the account is not managed, so the walk opens on its name (sc-563); anything else the shell asks for is empty. */
+function notManaged() {
+  return vi
+    .spyOn(globalThis, 'fetch')
+    .mockImplementation(async (input) =>
+      new URL(String(input)).pathname === '/api/join-offers'
+        ? json({ domain: null, offers: [], request: null, managed: null }, 200)
+        : json({ invitations: [] }, 200),
+    );
+}
+
 /** The walk opens once the account is known not to be managed (sc-563). */
 async function openCreate(): Promise<void> {
   at('/app');
@@ -348,6 +359,7 @@ describe("a paused member's pill (sc-85513)", () => {
 
   it('with nowhere else to go, still draws the pill, and the switcher lists none and ends with Create an organisation', async () => {
     pausedIn([]);
+    notManaged();
     at('/app');
 
     fireEvent.keyDown(pill(), { key: 'ArrowDown' });
@@ -534,6 +546,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
   }
 
   it('opens the walk on the name, Step 1 of 3, the tile a dashed plus', async () => {
+    notManaged();
     inOne();
     await openCreate();
 
@@ -544,6 +557,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
 
   it('opens the country on the device’s, and on Ready says the defaults with the primary email', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue(['en-NG']);
+    notManaged();
     inOne();
     await openCreate();
 
@@ -565,6 +579,7 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
 
   it('asks for a country when this device named none', async () => {
     vi.spyOn(navigator, 'languages', 'get').mockReturnValue([]);
+    notManaged();
     inOne();
     await openCreate();
 
@@ -599,19 +614,19 @@ describe('creating an organisation from the switcher (sc-30412)', () => {
   });
 
   it('keeps Tab and Shift+Tab inside the walk', async () => {
+    notManaged();
     inOne();
     await openCreate();
 
-    const name = within(walk()).getByLabelText('Organisation name');
+    const cancel = within(walk()).getByRole('button', { name: 'Cancel' });
     const goOn = within(walk()).getByRole('button', { name: 'Continue' });
 
     goOn.focus();
     fireEvent.keyDown(goOn, { key: 'Tab' });
-    expect(walk().contains(document.activeElement)).toBe(true);
+    expect(document.activeElement).toBe(cancel);
 
-    name.focus();
-    fireEvent.keyDown(name, { key: 'Tab', shiftKey: true });
-    expect(walk().contains(document.activeElement)).toBe(true);
+    fireEvent.keyDown(cancel, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(goOn);
   });
 
   it('returns focus to the switcher button on Cancel and on Escape, with nothing created', async () => {
@@ -1064,6 +1079,42 @@ describe('an invitation in the switcher, answered in its panel (sc-30412)', () =
     ).toBeDefined();
   });
 
+  it('refuses a join when every team seat is in use, and keeps Accept on offer (sc-3930)', async () => {
+    answering((path) =>
+      path === '/api/invitations/inv_1/accept'
+        ? new Response(
+            JSON.stringify({
+              type: 'https://soirely.com/errors/plan_limit_reached',
+              title: 'Full.',
+              status: 403,
+              limit: 'team_seats',
+              plan: 'free',
+              used: 3,
+              allowed: 3,
+              organisation: 'Adunni Weddings',
+            }),
+            { status: 403, headers: { 'Content-Type': 'application/problem+json' } },
+          )
+        : null,
+    );
+    inTwo();
+    at('/app');
+
+    const panel = await openInvitation();
+    fireEvent.click(within(panel).getByRole('button', { name: 'Accept and join Adunni Weddings' }));
+
+    const refused = await screen.findByRole('dialog', {
+      name: 'Every team seat at Adunni Weddings is in use',
+    });
+    expect(within(refused).getByText('Your invitation stays open. Nothing is lost.')).toBeDefined();
+    fireEvent.click(within(refused).getByRole('button', { name: 'Not now' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(
+      within(panel).getByRole('button', { name: 'Accept and join Adunni Weddings' }),
+    ).toBeDefined();
+  });
+
   it('reads a managed refusal in the panel, and keeps it in the next menu (sc-563)', async () => {
     const message =
       'Your ire.events address is managed by Ìrè Events, so you can only be a member there.';
@@ -1089,7 +1140,7 @@ describe('an invitation in the switcher, answered in its panel (sc-30412)', () =
     fireEvent.click(within(panel).getByRole('button', { name: 'Accept and join Adunni Weddings' }));
 
     const title = await within(panel).findByRole('heading', { name: 'Managed by Ìrè Events' });
-    expect(document.activeElement).toBe(title);
+    await waitFor(() => expect(document.activeElement).toBe(title));
     expect(scrolled).toHaveBeenCalledWith(expect.objectContaining({ block: 'nearest' }));
     expect(within(panel).queryByRole('alert')).toBeNull();
     expect(within(panel).getByText(message)).toBeDefined();

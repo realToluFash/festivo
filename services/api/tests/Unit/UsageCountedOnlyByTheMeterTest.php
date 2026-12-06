@@ -27,6 +27,7 @@ final class UsageCountedOnlyByTheMeterTest extends TestCase
         '/src/Entity/UsageHoldRelease.php',
         '/src/Entity/AssistantInteraction.php',
         '/src/AI/InteractionRecorder.php',
+        '/src/AI/InteractionEraser.php',
     ];
 
     #[Test]

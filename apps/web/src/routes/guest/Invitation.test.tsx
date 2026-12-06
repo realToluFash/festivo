@@ -152,6 +152,60 @@ describe("a guest's own link", () => {
     expect(screen.queryByText(/This page is yours for this event/)).toBeNull();
   });
 
+  it('puts the way into Your messages after the account line, and opens it with the switches alone (sc-3969)', async () => {
+    const { sent } = api({
+      '/api/guest-links/page': [
+        { status: 200, body: { ...PAGE, event: { ...PAGE.event, organisation: 'The Okafors' } } },
+      ],
+      '/api/your-messages': [
+        {
+          status: 200,
+          body: {
+            organisation: 'The Okafors',
+            channels: {
+              email: { onRecord: true, on: true },
+              texts: { onRecord: false, on: false },
+              whatsApp: { onRecord: false, on: false },
+            },
+          },
+        },
+      ],
+    });
+    open();
+
+    const account = await screen.findByText('You do not need an account to answer.');
+    const wayIn = screen.getByRole('link', { name: 'Choose how The Okafors can reach you' });
+    expect(account.compareDocumentPosition(wayIn) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(wayIn);
+
+    expect(await screen.findByRole('switch', { name: 'Email' })).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back' })).toBeDefined();
+    expect(sent.at(-1)).toEqual({ path: '/api/your-messages', body: { guestToken: TOKEN } });
+  });
+
+  it('has no way into Your messages while answers are closed (sc-3969)', async () => {
+    api({
+      '/api/guest-links/page': [
+        {
+          status: 200,
+          body: {
+            ...PAGE,
+            answersOpen: false,
+            event: { ...PAGE.event, organisation: 'The Okafors' },
+          },
+        },
+      ],
+    });
+    open();
+
+    await screen.findByText(
+      'This invitation is for you and your family. Other guests cannot see your answer.',
+    );
+    expect(screen.queryByText('You do not need an account to answer.')).toBeNull();
+    expect(screen.queryByRole('link', { name: /can reach you/ })).toBeNull();
+  });
+
   it('reads cover, answers, when, where and who, then the foot', async () => {
     api({ '/api/guest-links/page': [{ status: 200, body: PAGE }] });
     open();
@@ -3475,5 +3529,134 @@ describe('a guest asked again after a menu change (sc-3913)', () => {
     expect(
       await screen.findByText('Nothing has changed, so there is nothing to send.'),
     ).toBeDefined();
+  });
+});
+
+describe('Send me updates on WhatsApp on Check and send (sc-3950)', () => {
+  const ORGANISATION = 'Ìrè Events';
+  const LINE = `Soirely sends them on behalf of ${ORGANISATION}. Reply STOP at any time to end them.`;
+  const OFFERED = {
+    ...PAGE,
+    event: { ...PAGE.event, organisation: ORGANISATION },
+    whatsApp: { offered: true },
+  };
+  const AGREED = {
+    ...answered('coming'),
+    event: OFFERED.event,
+    whatsApp: { offered: false },
+  };
+
+  async function checking(page: object, reply: object = AGREED) {
+    const calls = api({
+      '/api/guest-links/page': [{ status: 200, body: page }],
+      '/api/guest-links/reply': [{ status: 200, body: reply }],
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, I’ll be there' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+    expect(screen.getByRole('heading', { name: 'Check and send' })).toBe(document.activeElement);
+
+    return calls;
+  }
+
+  function box(): HTMLInputElement {
+    return screen.getByRole('checkbox', {
+      name: 'Send me updates on WhatsApp',
+    }) as HTMLInputElement;
+  }
+
+  it('shows the box unticked, its line naming the organisation, before Send my answer', async () => {
+    await checking(OFFERED);
+
+    expect(box().checked).toBe(false);
+    const line = screen.getByText(LINE);
+    expect(box().getAttribute('aria-describedby')).toBe(line.id);
+    expect(
+      box().compareDocumentPosition(screen.getByRole('button', { name: 'Send my answer' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
+  it('records nothing on the tick, and sends the agreement with the words shown only with Send my answer', async () => {
+    const { sent } = await checking(OFFERED);
+
+    fireEvent.click(screen.getByText('Send me updates on WhatsApp'));
+
+    expect(box().checked).toBe(true);
+    expect(sent.map(({ path }) => path)).toEqual(['/api/guest-links/page']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByRole('heading', { name: `See you there, ${ADAEZE}.` })).toBeDefined();
+    expect(sent.at(-1)?.body).toEqual({
+      token: TOKEN,
+      answer: 'coming',
+      whatsApp: { label: 'Send me updates on WhatsApp', line: LINE, language: 'en' },
+    });
+    expect(screen.queryByRole('checkbox', { name: 'Send me updates on WhatsApp' })).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it('left unticked, sends the answer alone', async () => {
+    const { sent } = await checking(OFFERED);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByRole('heading', { name: `See you there, ${ADAEZE}.` })).toBeDefined();
+    expect(sent.at(-1)?.body).toEqual({ token: TOKEN, answer: 'coming' });
+  });
+
+  it('ticked then unticked, sends the answer alone', async () => {
+    const { sent } = await checking(OFFERED);
+
+    fireEvent.click(box());
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByRole('heading', { name: `See you there, ${ADAEZE}.` })).toBeDefined();
+    expect(sent.at(-1)?.body).toEqual({ token: TOKEN, answer: 'coming' });
+  });
+
+  it('a failed send keeps the box ticked, and nothing is agreed until it goes', async () => {
+    const { sent } = api({
+      '/api/guest-links/page': [{ status: 200, body: OFFERED }],
+      '/api/guest-links/reply': [
+        { status: 500, body: BROKEN },
+        { status: 200, body: AGREED },
+      ],
+    });
+    open();
+    fireEvent.click(await screen.findByRole('button', { name: 'Yes, I’ll be there' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Nothing to add' }));
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Send my answer' })),
+    );
+    expect(box().checked).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send my answer' }));
+
+    expect(await screen.findByRole('heading', { name: `See you there, ${ADAEZE}.` })).toBeDefined();
+    expect(sent.filter(({ path }) => path === '/api/guest-links/reply')).toHaveLength(2);
+    expect((sent.at(-1)?.body as { whatsApp?: unknown }).whatsApp).toEqual({
+      label: 'Send me updates on WhatsApp',
+      line: LINE,
+      language: 'en',
+    });
+  });
+
+  it('has no box when the page does not offer it, as for a guest with no mobile number', async () => {
+    await checking({ ...OFFERED, whatsApp: { offered: false } });
+
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    expect(screen.queryByText(LINE)).toBeNull();
+  });
+
+  it('has no box from an API that says nothing of it', async () => {
+    await checking(PAGE);
+
+    expect(screen.queryByRole('checkbox')).toBeNull();
   });
 });

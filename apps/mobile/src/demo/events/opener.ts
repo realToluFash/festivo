@@ -11,6 +11,9 @@ export const OPENERS = [
   'search',
   'notifications',
   'audit',
+  'whosHere',
+  'settings',
+  'untitled',
   'eventBell',
   'eventBellGone',
   'outside',
@@ -20,7 +23,17 @@ export const OPENERS = [
 export type Opener = (typeof OPENERS)[number];
 
 export type BackScreen =
-  'events' | 'today' | 'calendar' | 'search' | 'notifications' | 'auditLog' | 'entry' | 'event';
+  | 'events'
+  | 'today'
+  | 'calendar'
+  | 'search'
+  | 'notifications'
+  | 'auditLog'
+  | 'entry'
+  | 'event'
+  | 'whosHere'
+  | 'settings'
+  | 'untitled';
 
 export const BACK_KEY: Record<BackScreen, string> = {
   events: 'eventsScreen.title',
@@ -31,6 +44,9 @@ export const BACK_KEY: Record<BackScreen, string> = {
   auditLog: 'auditLog.title',
   entry: 'auditLog.entry',
   event: 'timeline.backToEvent',
+  whosHere: 'whosHere.title',
+  settings: 'settings.title',
+  untitled: 'frame.back',
 };
 
 /** The event the bell was opened over on an iPad (sc-84453), at the area it showed with its filter set; the board's second one was deleted while the new event was open. */
@@ -46,7 +62,15 @@ export const BACK_HREF: Record<BackScreen, string> = {
   auditLog: '/demo/settings/data-and-control/audit-log',
   entry: '/demo/settings/data-and-control/audit-log',
   event: EVENT_BEHIND,
+  whosHere: '/demo/whos-here',
+  settings: '/demo/settings',
+  untitled: '/demo',
 };
+
+/** The name ‹ shows for the screen behind the event: that screen's own title, or none for a screen that has no title, which reads Back (sc-108272). */
+export function backName(screen: BackScreen, words: (key: string) => string): string | null {
+  return screen === 'untitled' ? null : words(BACK_KEY[screen]);
+}
 
 export interface Opened {
   opener: Opener | null;
@@ -62,7 +86,7 @@ export function openerOf(value: string | undefined): Opener | null {
   return OPENERS.find((opener) => opener === value) ?? null;
 }
 
-/** The screen behind the event. New event gives its place to the event it made, so ‹ names what New event was opened from. The audit log shows an entry beside itself on an iPad and as its own screen on a phone, one level below the log (sc-611). On an iPad the bell is a popover that closes as the event opens (sc-83081), so ‹ names the screen it was over, Today here. Nothing in the app behind it, the unmatched value, is Events, as today. */
+/** The screen behind the event, whichever it is, since a push or a link opens over any screen (sc-102662, sc-108272). New event gives its place to the event it made, so ‹ names what New event was opened from. The audit log shows an entry beside itself on an iPad and as its own screen on a phone, one level below the log (sc-611). On an iPad the bell is a popover that closes as the event opens (sc-83081), so ‹ names the screen it was over, Today here. Nothing in the app behind it, the unmatched value, is Events, as today. */
 export function backScreenOf(opener: Opener | null, layout: CoverLayout): BackScreen {
   switch (opener) {
     case 'today':
@@ -80,6 +104,10 @@ export function backScreenOf(opener: Opener | null, layout: CoverLayout): BackSc
     case 'eventBell':
     case 'eventBellGone':
       return layout === 'phone' ? 'notifications' : 'event';
+    case 'whosHere':
+    case 'settings':
+    case 'untitled':
+      return opener;
     default:
       return 'events';
   }
@@ -166,6 +194,12 @@ export function openerWords(opener: Opener, layout: CoverLayout): string {
       return layout === 'phone' ? 'Notifications' : 'The bell over Today';
     case 'audit':
       return layout === 'phone' ? 'An audit log entry' : 'Audit log';
+    case 'whosHere':
+      return "Who's here, then a push";
+    case 'settings':
+      return layout === 'phone' ? 'Settings, then a push' : 'The bell over Settings';
+    case 'untitled':
+      return 'A screen with no title';
     case 'eventBell':
       return "Another event's page, from the bell";
     case 'eventBellGone':
@@ -193,15 +227,22 @@ export const BEHIND_BOARDS: readonly { title: string; what: string; href: string
             ? 'iPad upright: ‹ Event, back to the event behind, its Guests filtered to Coming'
             : opener === 'eventBellGone'
               ? 'iPad upright: ‹ Event still, and that page reads This event is not available'
-              : opensOver(opener)
-                ? 'Names it and goes back to it'
-                : 'Nothing behind it: Events, as today',
+              : opener === 'untitled'
+                ? 'No title to name: ‹ Back, back to that screen'
+                : opensOver(opener)
+                  ? 'Names it and goes back to it'
+                  : 'Nothing behind it: Events, as today',
     href: fromOnly(BOARD_EVENT, opener),
   })),
   {
     title: '‹ Notificaciones · Actualizando…',
     what: 'The iPhone SE in Spanish: whole beside it, its own line at larger sizes',
     href: `${fromOnly(BOARD_EVENT, 'notifications')}&lang=es&refreshing=1`,
+  },
+  {
+    title: '‹ Quién está aquí',
+    what: "The iPhone SE in Spanish over Who's here: whole, or ‹ Volver where it will not sit whole",
+    href: `${fromOnly(BOARD_EVENT, 'whosHere')}&lang=es`,
   },
   {
     title: '‹ Today · Refreshing…',

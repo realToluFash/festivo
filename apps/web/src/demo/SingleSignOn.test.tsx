@@ -68,6 +68,13 @@ describe('single sign-on in the web demo (sc-610)', () => {
     expect(screen.getByText('Testing sign-on…')).toBeDefined();
     fireEvent.click(screen.getByRole('button', { name: 'It did not work' }));
     expect(screen.getByText('Test did not work')).toBeDefined();
+    expect(screen.getByText(/Okta said:/u)).toBeDefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Test again' }));
+    fireEvent.click(screen.getByRole('button', { name: 'It failed Soirely’s checks' }));
+    expect(screen.getByText('Test did not work')).toBeDefined();
+    expect(screen.getByText(/not at one of your proved domains/u)).toBeDefined();
+    expect(screen.queryByText(/said:/u)).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: 'Test again' }));
     fireEvent.click(screen.getByRole('button', { name: 'It worked' }));
@@ -76,6 +83,14 @@ describe('single sign-on in the web demo (sc-610)', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: 'Single sign-on' }));
     expect(screen.getByText('On')).toBeDefined();
+  });
+
+  it('puts Test again beside Change once a test worked, off the purple card', async () => {
+    await page('state=test_passed');
+
+    const again = screen.getByRole('button', { name: 'Test again' });
+    expect(again.closest('.desk-summary')).toBeNull();
+    expect(again.parentElement?.textContent).toContain('Change');
   });
 
   it('asks before requiring sign-on, naming the owners’ way in', async () => {

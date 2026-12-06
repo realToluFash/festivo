@@ -1,6 +1,5 @@
 import {
   type KeyboardEvent,
-  useContext,
   useEffect,
   useId,
   useLayoutEffect,
@@ -8,10 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
-import { createPortal } from 'react-dom';
 
-import { ActionPair } from '../components/ActionPair.tsx';
-import { LayersContext, useDeskDialog } from '../layers.ts';
 import { offButton } from '../offButton.ts';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
@@ -22,7 +18,6 @@ import {
   HELD_MS,
   LISTED,
   matching,
-  RETRY_MS,
   SEARCH_ABOVE,
   SEND_MS,
   whoWords,
@@ -30,9 +25,9 @@ import {
 import type { Person } from './members.ts';
 import { noMatchLine } from './people.ts';
 import { fold } from '../components/orgMenu.ts';
-import { Ask, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
+import { Ask, AskAlert, Head, RowWords, TextAction } from '../components/SettingsParts.tsx';
 import { useLater } from '../useLater.ts';
-import './handover.css';
+import '../components/handover.css';
 
 type Who = Pick<Person, 'id' | 'name' | 'initials' | 'tone'>;
 
@@ -89,25 +84,6 @@ export function HandoverAsk({
     return () => clearTimeout(timer);
   }, [held, start.to]);
 
-  if (phase === 'checking')
-    return <CheckingAsk title={words.title} words={words} onKeep={onKeep} />;
-  if (phase === 'notLoaded')
-    return (
-      <Ask
-        title={words.title}
-        line={words.last}
-        keep={words.keep}
-        go={H.tryAgain}
-        red={false}
-        failed={words.notLoaded}
-        onKeep={onKeep}
-        onGo={() => {
-          setPhase('checking');
-          later(RETRY_MS, () => setPhase('asking'));
-        }}
-      />
-    );
-
   return (
     <Ask
       title={words.title}
@@ -143,55 +119,23 @@ export function HandoverAsk({
   );
 }
 
-/** The confirm while the work list is on its way: the way back and no verb, since there is nothing to confirm yet. */
-function CheckingAsk(props: { title: string; words: AskWords; onKeep: () => void }) {
-  const { host } = useContext(LayersContext);
-
-  return host == null ? null : createPortal(<CheckingBox {...props} />, host);
-}
-
-function CheckingBox({
-  title,
+/** The work list did not come: nothing to confirm, so the way back alone in the row, and Try again under the failed line, which closes this and checks again from the row (sc-120407). */
+export function NotLoadedAsk({
   words,
   onKeep,
+  onTryAgain,
 }: {
-  title: string;
-  words: AskWords;
+  words: Pick<AskWords, 'title' | 'last' | 'keep' | 'notLoaded'>;
   onKeep: () => void;
+  onTryAgain: () => void;
 }) {
-  const id = useId();
-  const box = useRef<HTMLDivElement>(null);
-  const keep = useRef<HTMLButtonElement>(null);
-
-  useDeskDialog(box, keep, onKeep, false);
-
   return (
-    <>
-      <div className="dialog-scrim is-over" aria-hidden="true" />
-      <div
-        ref={box}
-        className="desk-ask"
-        role="alertdialog"
-        aria-modal="true"
-        aria-labelledby={`${id}-title`}
-        aria-describedby={`${id}-line`}
-      >
-        <h2 id={`${id}-title`}>{title}</h2>
-        <div className="desk-ask-body">
-          <p id={`${id}-line`}>{words.last}</p>
-          <Checking words={words.checking} />
-        </div>
-        <ActionPair
-          className="desk-ask-pair"
-          dismiss={
-            <button ref={keep} type="button" className="desk-text" onClick={onKeep}>
-              {words.keep}
-            </button>
-          }
-          confirm={null}
-        />
+    <Ask title={words.title} line={words.last} keep={words.keep} told={false} onKeep={onKeep}>
+      <div className="handover-not-in">
+        <AskAlert>{words.notLoaded}</AskAlert>
+        <TextAction label={H.tryAgain} onClick={onTryAgain} />
       </div>
-    </>
+    </Ask>
   );
 }
 

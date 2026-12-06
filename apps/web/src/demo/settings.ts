@@ -11,7 +11,8 @@ export type Section =
   | 'members'
   | 'signInRules'
   | 'vendors'
-  | 'data';
+  | 'data'
+  | 'billing';
 
 /** The sections the boards draw; the others each have their own design. */
 export type Drawn =
@@ -47,7 +48,12 @@ export const SECTION_NAMES: Record<Section, string> = {
   signInRules: 'Sign-in rules',
   vendors: 'Vendors',
   data: 'Data and control',
+  billing: 'Plan and billing',
 };
+
+export function billingPath(viewer: Pick<Viewer, 'key'>): string {
+  return `/demo/settings/plan-and-billing?state=a${viewer.key === 'folake' ? '' : `&as=${viewer.key}`}`;
+}
 
 export interface SectionGroup {
   name: string;
@@ -58,7 +64,7 @@ const GROUPS: readonly SectionGroup[] = [
   { name: 'Your account', sections: ['account', 'security', 'notifications', 'personalisation'] },
   {
     name: 'Organisation settings',
-    sections: ['general', 'members', 'signInRules', 'vendors', 'data'],
+    sections: ['general', 'members', 'signInRules', 'vendors', 'data', 'billing'],
   },
 ];
 
@@ -114,14 +120,14 @@ export type Hold = 'paused' | 'overdue' | 'adminTwoFactor';
 
 /** The sections each hold leaves out, as the API leaves their permissions out of `permissions`: the administrators' rule keeps `vendors.read`, which is not administrative (sc-93443). */
 const WITHHELD: Record<Hold, readonly Section[]> = {
-  paused: ['members', 'vendors', 'data'],
-  overdue: ['members', 'vendors', 'data'],
-  adminTwoFactor: ['members', 'data'],
+  paused: ['members', 'vendors', 'data', 'billing'],
+  overdue: ['members', 'vendors', 'data', 'billing'],
+  adminTwoFactor: ['members', 'data', 'billing'],
 };
 
-const MANAGED: readonly Section[] = ['members', 'vendors', 'data'];
+const MANAGED: readonly Section[] = ['members', 'vendors', 'data', 'billing'];
 
-/** Members, Vendors and Data and control only for an owner or an admin: a member sees General and Sign-in rules, read only. A hold hides what its permissions withhold, whatever the role (sc-86077, sc-93443). */
+/** Members, Vendors, Data and control and Plan and billing (billing.read) only for an owner or an admin: a member sees General and Sign-in rules, read only. A hold hides what its permissions withhold, whatever the role (sc-86077, sc-93443). */
 export function groupsFor(
   viewer: Pick<Viewer, 'manages'>,
   hold: Hold | null = null,
@@ -288,8 +294,8 @@ export const SETTINGS_PAGES: readonly { name: string; states: readonly DemoLink[
       members('handoverLong', 'Julien leads 8: the first 5, then “and 3 more”'),
       members('handoverOne', 'Priya leads 1 event: Hand it to'),
       members('handoverLongNames', 'A long name, cut; Team offsite, called off, looks the same'),
-      members('handoverLoading', 'The work list loading: no verb yet'),
-      members('handoverLoadFailed', 'The work list failed: Try again, no Remove'),
+      members('removeChecking', 'Remove, the row checking what Priya leads'),
+      members('handoverLoadFailed', 'Remove, the work list failed: Try again in the body'),
       members('handoverRefused', 'Refused: Tom began leading while it stood open'),
       members('handoverSearch', '18 members: “jo” in the search'),
       members('handoverSearchNobody', 'Nobody matches “kemi”'),

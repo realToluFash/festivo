@@ -4,9 +4,11 @@ import type { Picked } from '../../components/OrganisationPicker.tsx';
 import type { CardSaid } from '../../kit/organisationSave.ts';
 import { writtenTime } from '../clock.ts';
 import { SAMPLE } from '../samples.ts';
+import type { LeadsCheckStart } from './leadsCheck.ts';
 import { ASKING, type HandoverStart } from './MembersSample.ts';
 import { DETAILS_WORDS, DOMAIN_WORDS } from './OrganisationWords.ts';
 import { MEMBERS } from './sample.ts';
+import type { ZoneLanguage } from '../zoneRow/zoneRows.ts';
 
 /** The starting states a link can open: /demo/settings/organisation?state=delete. */
 export const ORGANISATION_STATES = [
@@ -31,13 +33,26 @@ export const ORGANISATION_STATES = [
   'leaveFailed',
   'leaveNoWork',
   'leaveOne',
-  'leaveLoading',
+  'leaveChecking',
   'leaveLoadFailed',
   'delete',
   'domainBoth',
   'transferGoogle',
   'transferApple',
   'transferGoogleCode',
+  'zone',
+  'zoneCity',
+  'zoneCountry',
+  'zoneCountryPt',
+  'zoneOffset',
+  'zoneFormer',
+  'zoneFormerPt',
+  'zoneUtc',
+  'zoneNone',
+  'zoneOffsetNone',
+  'zoneHeld',
+  'zoneFr',
+  'zonePt',
 ] as const;
 
 export type OrganisationState = (typeof ORGANISATION_STATES)[number];
@@ -46,8 +61,34 @@ export function organisationStateOf(name: string | undefined): OrganisationState
   return ORGANISATION_STATES.find((state) => state === name) ?? null;
 }
 
+/** The time zone list's states (sc-125903): what its search holds, and the reader's language. */
+export const ZONE_STATES: Partial<
+  Record<OrganisationState, { typed: string; language: ZoneLanguage }>
+> = {
+  zone: { typed: '', language: 'en' },
+  zoneCity: { typed: 'New York', language: 'en' },
+  zoneCountry: { typed: 'Iran', language: 'en' },
+  zoneCountryPt: { typed: 'Irão', language: 'pt' },
+  zoneOffset: { typed: '+5', language: 'en' },
+  zoneFormer: { typed: 'Calcutta', language: 'en' },
+  zoneFormerPt: { typed: 'Calcutta', language: 'pt' },
+  zoneUtc: { typed: 'UTC', language: 'en' },
+  zoneNone: { typed: 'Atlantis', language: 'en' },
+  zoneOffsetNone: { typed: '+13:15', language: 'en' },
+  zoneHeld: { typed: '', language: 'en' },
+  zoneFr: { typed: '+5', language: 'fr' },
+  zonePt: { typed: 'Terr', language: 'pt' },
+};
+
+/** A zone held in the spelling a venue gave it, which the list does not carry. */
+export const HELD_SPELLING = 'Asia/Calcutta';
+
 export interface OrganisationStart {
   role: string;
+  /** The time zone list open over the details, with this in its search (sc-125903). */
+  zone: { typed: string; language: ZoneLanguage } | null;
+  /** The zone the organisation holds, when not the sample's. */
+  timezone: string | null;
   said: CardSaid | null;
   screen: 'details' | 'addDomain' | 'transfer' | 'delete' | null;
   picking: Picked | null;
@@ -66,9 +107,13 @@ export interface OrganisationStart {
   leadsAny: boolean;
   /** The one leaving leads a single event: Leave's words for 1. */
   leadsOne: boolean;
+  /** Leave checking what you lead on its own row, or its failed Ask, before any Ask opens (sc-120407). */
+  leaveCheck: LeadsCheckStart;
   /** An owner with no password, who confirms Transfer ownership with Google or Apple (sc-22601). */
   transferVia: 'google' | 'apple' | null;
   transferTwoFactor: boolean;
+  /** Transfer ownership opens with Google or Apple already answered and the first candidate chosen, at the code step. */
+  transferCodeStep: boolean;
 }
 
 /** Leave's states, as Ana Souza: the Ask with her two events, or today's when she leads none. */
@@ -80,11 +125,16 @@ export const LEAVE_STATES: readonly OrganisationState[] = [
   'leaveFailed',
   'leaveNoWork',
   'leaveOne',
-  'leaveLoading',
+  'leaveChecking',
   'leaveLoadFailed',
 ];
 
 const JULIEN = 'julien@ire.events';
+
+const CHECKS: Partial<Record<OrganisationState, LeadsCheckStart>> = {
+  leaveChecking: 'checking',
+  leaveLoadFailed: 'notLoaded',
+};
 
 function leavingStart(state: OrganisationState): HandoverStart {
   switch (state) {
@@ -96,10 +146,6 @@ function leavingStart(state: OrganisationState): HandoverStart {
       return { ...ASKING, phase: 'sending' };
     case 'leaveFailed':
       return { ...ASKING, phase: 'failed' };
-    case 'leaveLoading':
-      return { ...ASKING, phase: 'checking' };
-    case 'leaveLoadFailed':
-      return { ...ASKING, phase: 'notLoaded' };
     default:
       return ASKING;
   }
@@ -108,6 +154,8 @@ function leavingStart(state: OrganisationState): HandoverStart {
 export const TRANSFERRED_TO = 'Priya Shah';
 
 const AT_REST: Omit<OrganisationStart, 'role'> = {
+  zone: null,
+  timezone: null,
   said: null,
   screen: null,
   picking: null,
@@ -122,8 +170,10 @@ const AT_REST: Omit<OrganisationStart, 'role'> = {
   leaving: null,
   leadsAny: true,
   leadsOne: false,
+  leaveCheck: null,
   transferVia: null,
   transferTwoFactor: false,
+  transferCodeStep: false,
 };
 
 /** What a state link opens on; an owner's states open on the page at rest for a member, who has no way to them. */
@@ -137,12 +187,21 @@ export function organisationStart(
       ? { ...page, ask: 'onlyOwner' }
       : {
           ...page,
-          ask: 'leave',
+          ask: CHECKS[state] == null ? 'leave' : null,
           leaving: leavingStart(state),
           leadsAny: state !== 'leaveNoWork',
           leadsOne: state === 'leaveOne',
+          leaveCheck: CHECKS[state] ?? null,
         };
   if (role !== 'Owner' || state == null) return page;
+  const zone = ZONE_STATES[state];
+  if (zone != null)
+    return {
+      ...page,
+      screen: 'details',
+      zone,
+      timezone: state === 'zoneHeld' ? HELD_SPELLING : null,
+    };
 
   switch (state) {
     case 'edit':
@@ -175,7 +234,7 @@ export function organisationStart(
     case 'leaveFailed':
     case 'leaveNoWork':
     case 'leaveOne':
-    case 'leaveLoading':
+    case 'leaveChecking':
     case 'leaveLoadFailed':
       return page;
     case 'transfer':
@@ -187,6 +246,7 @@ export function organisationStart(
         ...page,
         transferVia: state === 'transferApple' ? 'apple' : 'google',
         transferTwoFactor: state === 'transferGoogleCode',
+        transferCodeStep: state === 'transferGoogleCode',
       };
     case 'transferred':
       return { ...page, role: 'Admin', said: { kind: 'transferred', to: TRANSFERRED_TO } };
@@ -194,6 +254,8 @@ export function organisationStart(
       return { ...page, screen: 'delete', deleteMistyped: true };
     case 'domainBoth':
       return { ...page, proved: [YOUR_DOMAIN] };
+    default:
+      return page;
   }
 }
 

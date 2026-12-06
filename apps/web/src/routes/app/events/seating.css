@@ -379,6 +379,10 @@
 }
 
 .st-canvas {
+  container-type: size;
+
+  --stPrintTop: var(--spaceLg);
+
   position: relative;
   flex: 1;
   min-width: 0;
@@ -487,6 +491,14 @@
   align-items: flex-start;
   width: min(470px, calc(100% - 2 * var(--spaceLg)));
   transform: translate(-50%, -50%);
+}
+
+/* sc-114994: a feature lands at the room's centre, so once the room has one the banner sits top right on the room's top margin (FIT_PAD.top, paired by seatingCaption.test.ts), below a length-fit room's caption. */
+.st-bar.is-floor.is-top {
+  top: 84px;
+  right: var(--spaceLg);
+  left: auto;
+  transform: none;
 }
 
 /* sc-92210: on two lines or three the info icon stays at the start of the first. */
@@ -1202,6 +1214,30 @@
   border-radius: 10px;
   background: var(--stSurface);
   color: var(--colorInkSecondary);
+}
+
+.st-shape-tile.is-32 {
+  width: 32px;
+  height: 32px;
+}
+
+.st-whos {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.st-who {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-width: 30px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 11px;
+  background: var(--ring);
+  color: var(--colorInkOnDark);
+  font: 700 12px/1 var(--fontFamily);
 }
 
 .st-state-line {
@@ -1991,6 +2027,13 @@
   outline: none;
 }
 
+.st-radio input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--colorAccent);
+}
+
 .desk .st-search input:focus-visible {
   box-shadow: none;
 }
@@ -2138,9 +2181,34 @@
 }
 
 .st-pop.is-move-all {
+  width: 300px;
+}
+
+/* It stands in the zoom bar's column, so it stops 16 px above the zoom bar, and above it again once the zoom has stepped up (sc-111073). */
+.st-float.st-pop.is-move-all {
   top: 140px;
   right: 16px;
-  width: 300px;
+  max-height: calc(100% - 220px);
+}
+
+.st-canvas:has(> .st-add.is-crowded) .st-float.st-pop.is-move-all {
+  max-height: calc(100% - 288px);
+}
+
+/* Four and a half rows: the half row is what says the list scrolls. */
+.st-pop.is-move-all .st-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  max-height: 288px;
+  margin: 0 -10px;
+  padding: 0 10px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+}
+
+/* Inside the scroll box, or the list would clip the ring. */
+.st-pop.is-move-all .st-party:focus-visible {
+  outline-offset: -2px;
 }
 
 .st-pop h2 {
@@ -2192,7 +2260,7 @@
   filter: drop-shadow(0 1px 2px color-mix(in srgb, var(--colorInk) 12%, transparent));
 }
 
-/* sc-4013: the cards scroll below the view switch, and the step's message stays at the top of what is shown, so a refusal or a choice made far down the grid is never scrolled away. */
+/* sc-4013: the cards scroll below the view switch, and the step's message, with a choice it asks for (Seat just, Swap with, Move everyone to…), stays at the top of what is shown, so a refusal or a choice made far down the grid is never scrolled away (sc-110324). */
 .st-view-wrap {
   position: absolute;
   inset: 72px 0 0;
@@ -2204,16 +2272,28 @@
   overflow-y: auto;
 }
 
-.st-view-wrap > .st-bar.is-inline {
+.st-view-top {
   position: sticky;
   top: 0;
   z-index: 5;
+  display: flex;
   flex: none;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.st-view-top > .st-bar.is-inline {
+  align-self: stretch;
 }
 
 /* sc-91971: when the switch and the save line, as drawn in the page's language, would come within 12 px, the save line steps down a line at the room's right, and what stood on that line steps down with it (sc-57282). */
 .is-row-down > .st-top-right {
   top: 72px;
+}
+
+.is-row-down {
+  --stPrintTop: 72px;
 }
 
 /* sc-92210: the first-table banner keeps the frame's middle, so it is the one floating bar that does not step down. */
@@ -2368,4 +2448,308 @@
 .st-free.is-full rect {
   fill: var(--stSunk);
   stroke: var(--colorInkTertiary);
+}
+
+/* sc-4016: the summary line sits in the band after the trail: it keeps its words whole and the event name gives way first; at 40rem and under it takes the line under the trail. The List's table follows. */
+.st-summary {
+  flex: none;
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.3 var(--fontFamily);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+@media (width <= 40rem) {
+  .st-summary {
+    flex: 1 1 auto;
+    min-width: 0;
+    white-space: normal;
+  }
+}
+
+.st-seg.is-list {
+  width: 360px;
+  max-width: 100%;
+}
+
+.st-list-empty {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.st-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.st-table thead th {
+  height: 32px;
+  color: var(--colorInkSecondary);
+  font: 600 12.5px/1.3 var(--fontFamily);
+  text-align: left;
+}
+
+.st-table tbody th,
+.st-table tbody td {
+  padding: 0 10px 0 0;
+  border-top: 1px solid var(--colorBorder);
+  color: var(--colorInk);
+  font: 500 14px/1.35 var(--fontFamily);
+  text-align: left;
+  vertical-align: middle;
+}
+
+.st-table tr.is-open,
+.st-table tr.st-chair-row {
+  background: var(--colorAccentTint);
+}
+
+.st-table tr.st-chair-row td {
+  border-top: 0;
+}
+
+.st-list-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 180px;
+  min-height: 56px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-canvas.is-list {
+  background: var(--colorCard);
+}
+
+.st-list-name .st-row-name {
+  font-size: 15px;
+}
+
+.st-list-name .st-row-line {
+  font-size: 12.5px;
+}
+
+.st-num {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.st-table td.st-num {
+  font-weight: 600;
+}
+
+.st-table td.st-quiet {
+  color: var(--colorInkSecondary);
+}
+
+.st-chair-cell {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-left: 42px;
+}
+
+.st-chair-number {
+  width: 64px;
+  color: var(--colorInkSecondary);
+  font: 600 14px/1 var(--fontFamily);
+}
+
+.st-chair-pick {
+  min-height: var(--sizeHit);
+  margin-left: -10px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--colorInk);
+  font: 500 14px/1.35 var(--fontFamily);
+  text-align: left;
+  cursor: pointer;
+}
+
+.st-chair-pick:hover {
+  background: var(--colorNeutralFill);
+}
+
+.st-chair-pick.is-on {
+  outline: 2px solid var(--colorAccent);
+  outline-offset: -2px;
+  background: var(--colorAccentTint);
+}
+
+.st-chair-cell .desk-text {
+  align-self: center;
+  margin-inline: 0;
+}
+
+.st-chair-acts {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.st-table tr.st-chair-row.is-acts .st-chair-cell {
+  gap: 16px;
+  padding-left: 116px;
+}
+
+.st-seat-here {
+  height: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorAccent);
+  color: var(--colorInkOnDark);
+  font: 600 14px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+/* Print (sc-4024), as its demo draws it: the button in the save line's group, then a panel under it with Paper size and each document. */
+.st-print-button {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  height: var(--sizeHit);
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--colorCard);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--colorInk) 6%, transparent),
+    0 2px 6px color-mix(in srgb, var(--colorInk) 6%, transparent);
+  color: var(--colorInk);
+  font: 600 14px/1 var(--fontFamily);
+  cursor: pointer;
+}
+
+.st-print-button.is-on {
+  background: var(--colorAccentTint);
+  color: var(--colorAccentText);
+}
+
+.st-print {
+  top: calc(var(--sizeHit) + 8px);
+  right: 0;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  width: min(400px, calc(100cqw - 2 * var(--spaceLg)));
+  max-height: calc(100cqh - var(--stPrintTop) - var(--sizeHit) - 8px - 140px);
+  overflow-y: auto;
+  box-sizing: border-box;
+  padding: 14px 20px 12px;
+  border-radius: 22px;
+  background: var(--colorCard);
+  box-shadow:
+    0 20px 50px color-mix(in srgb, var(--colorInk) 20%, transparent),
+    0 0 0 1px color-mix(in srgb, var(--colorInk) 6%, transparent);
+}
+
+.st-print-head {
+  display: flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+}
+
+.st-print-head h2 {
+  flex: 1;
+  outline: none;
+  margin: 0;
+  font: 700 20px/1.2 var(--fontFamily);
+}
+
+.st-paper-size {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.st-paper-size legend {
+  width: 100%;
+  padding: 0 0 4px;
+}
+
+.st-radio {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--sizeHit);
+  color: var(--colorInk);
+  font: 500 15px/1.3 var(--fontFamily);
+  cursor: pointer;
+}
+
+.st-docs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.st-doc {
+  padding: var(--spaceMd) 0;
+  border-top: 1px solid var(--colorBorder);
+}
+
+.st-doc-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: var(--sizeHit);
+}
+
+.st-doc-files {
+  display: flex;
+  gap: 6px;
+}
+
+.st-pill {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--sizeHit);
+  padding: 0 14px;
+  border: 0;
+  border-radius: 22px;
+  background: var(--stSurface);
+  color: var(--colorInk);
+  font: 600 14px/1 var(--fontFamily);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.st-pill:hover {
+  background: var(--colorNeutralFill);
+}
+
+.st-preparing {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--colorInkSecondary);
+  font: 600 13.5px/1.3 var(--fontFamily);
+  white-space: nowrap;
+}
+
+.st-downloaded {
+  margin: 4px 0 0;
+  color: var(--deskGreen);
+  font: 600 13.5px/1.4 var(--fontFamily);
+}
+
+.st-file {
+  color: inherit;
 }

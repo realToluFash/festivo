@@ -62,11 +62,11 @@ const SEVENTH = 1.353;
 
 describe('the greeting’s pieces', () => {
   it('keeps the comma on the word before it', () => {
-    expect(piecesOfLine('Bonjour, QA')).toEqual(['Bonjour,', 'QA']);
+    expect(piecesOfLine('Bonjour, QA', 'ios')).toEqual(['Bonjour,', 'QA']);
   });
 
   it('splits a name only after its own hyphen', () => {
-    expect(piecesOfLine('Bonsoir, Maximiliano-Bartholomew')).toEqual([
+    expect(piecesOfLine('Bonsoir, Maximiliano-Bartholomew', 'ios')).toEqual([
       'Bonsoir,',
       'Maximiliano-',
       'Bartholomew',
@@ -285,7 +285,7 @@ describe('the live cover on its side (sc-92312)', () => {
   });
 
   it('breaks the name only between its words', () => {
-    expect(piecesOfLine('Dîner en direct')).toEqual(['Dîner', 'en', 'direct']);
+    expect(piecesOfLine('Dîner en direct', 'ios')).toEqual(['Dîner', 'en', 'direct']);
   });
 
   it('steps the name down until direct fits, never under 48', () => {
@@ -336,7 +336,11 @@ describe('the switcher’s rows from AX1 (sc-92465)', () => {
   });
 
   it('keeps the role line’s dot on the word before it', () => {
-    expect(piecesKeepingDot(dotKept('Your role · Owner'))).toEqual(['Your', `role${NB}·`, 'Owner']);
+    expect(piecesKeepingDot(dotKept('Your role · Owner'), 'ios')).toEqual([
+      'Your',
+      `role${NB}·`,
+      'Owner',
+    ]);
   });
 
   it('steps a name only as far as its widest word needs, never under its default size', () => {

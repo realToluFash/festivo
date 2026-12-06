@@ -224,4 +224,28 @@ describe('continue with Google', () => {
     await waitFor(() => expect(screen.getByText('Google sign-in did not work')).toBeDefined());
     expect(sent).toEqual([]);
   });
+
+  it('under required single sign-on, ends at the way to the provider (sc-610)', async () => {
+    returningFromGoogle('code=the-code&state=the-state');
+    answering({
+      'POST http://api.test/api/auth/oauth/google': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'ade@ire.events',
+          },
+          403,
+        ),
+    });
+    at('/oauth/google?code=the-code&state=the-state');
+
+    expect(
+      await screen.findByRole('button', { name: 'Continue to Okta' }, THE_WAY_BACK),
+    ).toBeDefined();
+    expect(screen.getByRole('alert').textContent).toBe('Ìrè Events signs you in through Okta.');
+  });
 });

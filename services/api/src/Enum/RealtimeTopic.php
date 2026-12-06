@@ -12,10 +12,12 @@ enum RealtimeTopic: string
     case UserNotifications = 'users/{id}/notifications';
     case EventSeating = 'events/{id}/seating';
     case EventSeatingChoices = 'events/{id}/seating/choices';
+    case EventSeatingNotes = 'events/{id}/seating/notes';
     case EventGuests = 'events/{id}/guests';
     case EventHeadcount = 'events/{id}/headcount';
     case EventCheckIn = 'events/{id}/check-in';
     case EventStaff = 'events/{id}/staff';
+    case EventWhosHere = 'events/{id}/whos-here';
     case EventSchedule = 'events/{id}/schedule';
     case EventMenu = 'events/{id}/menu';
     case EventService = 'events/{id}/service';

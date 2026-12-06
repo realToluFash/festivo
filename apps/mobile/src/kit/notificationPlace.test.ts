@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { appPlace, bellOpens, sameEventParams } from './notificationPlace.ts';
+import { appPlace, askingAt, bellOpens, sameEventParams } from './notificationPlace.ts';
 
 describe("a bell item's place in the app (sc-3980)", () => {
   it("opens the app's screen for the web's path", () => {
@@ -24,9 +24,33 @@ describe("a bell item's place in the app (sc-3980)", () => {
     );
   });
 
+  it("opens the person's shift page for a shift notice (sc-4333)", () => {
+    expect(appPlace('/app/events/e1/my-night')).toBe('/events/e1/my-night');
+  });
+
+  it("opens the reminder's day on Your night, and its Can't make it asks there (sc-112423)", () => {
+    expect(appPlace('/app/events/e1/my-night?day=2027-03-06')).toBe(
+      '/events/e1/my-night?day=2027-03-06',
+    );
+    expect(askingAt('/events/e1/my-night?day=2027-03-06')).toBe(
+      '/events/e1/my-night?day=2027-03-06&ask=1',
+    );
+    expect(askingAt('/events/e1/my-night')).toBe('/events/e1/my-night?ask=1');
+    expect(askingAt('/events/e1')).toBe('/events/e1');
+  });
+
+  it("opens the organiser's Can't make it push on the Staff area on a tablet, and on Overview on a phone (sc-112423)", () => {
+    expect(appPlace('/app/events/e1/staff', true)).toBe('/events/e1?area=staff');
+    expect(appPlace('/app/events/e1/staff')).toBe('/events/e1');
+  });
+
   it('stays in the bell for a place the app has no screen for, or none', () => {
     expect(appPlace('/app/events/e1/guests')).toBeNull();
     expect(appPlace(null)).toBeNull();
+  });
+
+  it('never opens Plan and billing from a usage warning: credits are bought outside the app (sc-3931)', () => {
+    expect(appPlace('/app/settings/plan-and-billing?organisation=o1#usage-this-period')).toBeNull();
   });
 });
 

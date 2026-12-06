@@ -205,8 +205,69 @@ export function hereLine(tray: Tray, st: StationId): string {
   return since == null ? plates : `${plates} · here since ${hm(since)}`;
 }
 
+function markedLater(tray: Tray): boolean {
+  return tray.plates.some((p) =>
+    itemsOf(p).some((i) => dishedAt(i) !== 'pass' && p.marks[i.name] != null),
+  );
+}
+
+/** At the Pass (sc-4012) every tray stays until it is taken, emptied, or done there: each Pass item marked, or with none, a mark at a later stop. */
+function stillAtPass(tray: Tray): boolean {
+  if (tray.taken || tray.plates.length === 0) return false;
+  const owed = tray.plates.filter((p) => needsFrom(p, 'pass').length > 0);
+  return owed.length > 0 ? owed.some((p) => !markedAt(p, 'pass')) : !markedLater(tray);
+}
+
 function stillHere(tray: Tray, st: StationId): boolean {
+  if (st === 'pass') return stillAtPass(tray);
   return !tray.taken && tray.plates.some((p) => needsFrom(p, st).length > 0 && !markedAt(p, st));
+}
+
+export function marksPlates(st: StationId | null): boolean {
+  return st === 'pass';
+}
+
+/** The Pass draws no Heading here: every tray is here as it starts (sc-4012). */
+export function showsHeading(st: StationId | null): boolean {
+  return st !== 'pass';
+}
+
+export const MARK_THIS_PLATE = 'Mark this plate';
+
+export type FlagPart = 'flags' | 'mark';
+
+/** What a plate reads under its dishes, top to bottom: its flags with Dish first · clean tools, then Mark this plate at the Pass (sc-4012). */
+export function flagParts(r: Pick<FacedPlate, 'flags'>, st: StationId | null): readonly FlagPart[] {
+  if (r.flags.length === 0) return [];
+  return marksPlates(st) ? ['flags', 'mark'] : ['flags'];
+}
+
+/** The tray in words, for a screen reader: where it is, its flagged plates in the order they read, then its plates from the disher's left. */
+export function trayReading(s: StationState, tray: Tray): string {
+  const rows = faced(s, tray);
+  const said = (r: FacedPlate) =>
+    r.items.map((it) => (r.runOut.includes(it) && r.marked[it] == null ? `${it}, run out` : it));
+  const flagWords = (r: FacedPlate) =>
+    flagParts(r, s.station)
+      .map((part) =>
+        part === 'flags'
+          ? `${r.flags.join(', ')}, dish first, clean tools`
+          : MARK_THIS_PLATE.toLowerCase(),
+      )
+      .join(', ');
+  const flagged = rows.filter((r) => r.flags.length > 0).map((r) => `${r.seat}, ${flagWords(r)}`);
+  const plates = rows.map((r) =>
+    [r.seat, r.items.length === 0 ? 'nothing from here' : said(r).join(', '), r.variant, r.course]
+      .filter((x) => x !== '')
+      .join(', '),
+  );
+  return [
+    `${tray.label}, ${hereLine(tray, s.station ?? 'pass').replaceAll(' · ', ', ')}`,
+    flagged.length > 0 ? `Flagged: ${flagged.join('; ')}` : '',
+    `From your left: ${plates.join('; ')}`,
+  ]
+    .filter((x) => x !== '')
+    .join('. ');
 }
 
 export function hereTrays(s: StationState): readonly Tray[] {
@@ -497,9 +558,59 @@ export function walkHere(s: StationState): StationState {
   return { ...next, say: arrivalLine(tray) };
 }
 
-export function arrivalLine(tray: Tray): string {
-  return `${tray.label}’s tray is here · ${plural(tray.plates.length, 'plate', 'plates')}`;
+/** Demo: a later stop marks the first plate on the tray with an item it dishes. */
+export function laterStopMarks(s: StationState, trayId: string): StationState {
+  const tray = s.trays.find((t) => t.id === trayId);
+  if (tray == null) return s;
+  for (const plate of tray.plates) {
+    const item = itemsOf(plate).find((i) => dishedAt(i) !== 'pass' && plate.marks[i.name] == null);
+    if (item != null)
+      return replacePlate(s, trayId, plate, {
+        ...plate,
+        marks: { ...plate.marks, [item.name]: { v: 'on', at: s.now } },
+      });
+  }
+  return s;
 }
+
+/** Demo: the waiter takes a plate off the tray, one with an unmarked Pass item first. */
+export function takePlateOff(s: StationState, trayId: string): StationState {
+  const tray = s.trays.find((t) => t.id === trayId);
+  if (tray == null || tray.plates.length === 0) return s;
+  const owes = tray.plates.find((p) => needsFrom(p, 'pass').length > 0 && !markedAt(p, 'pass'));
+  const off = owes ?? tray.plates[tray.plates.length - 1];
+  return {
+    ...s,
+    trays: s.trays.map((t) =>
+      t.id !== trayId ? t : { ...t, plates: t.plates.filter((p) => p !== off) },
+    ),
+  };
+}
+
+/** Demo: a waiter starts the next tray, here at the Pass at once and announced there. */
+export function startTray(s: StationState): StationState {
+  const next = STARTS.find((t) => !s.trays.some((x) => x.id === t.id));
+  if (next == null) return s;
+  const tray = { ...next, startedAt: s.now };
+  return { ...s, trays: [...s.trays, tray], say: arrivalLine(tray) };
+}
+
+export function arrivalLine(tray: Tray): string {
+  return `The tray for ${tray.label} is here · ${plural(tray.plates.length, 'plate', 'plates')}`;
+}
+
+const seatOrder = new Intl.Collator('en', { numeric: true });
+
+/** A block of single seats, named as Floor names it (sc-4021, sc-100403): its first and last seats in label order, numbers by value. */
+export function blockName(seats: readonly string[]): string {
+  const sorted = seats.slice().sort(seatOrder.compare);
+  const first = sorted[0] ?? '';
+  const last = sorted[sorted.length - 1] ?? first;
+  return sorted.length <= 1 ? `Seat ${first}` : `Seats ${first} to ${last}`;
+}
+
+const tenSeats = Array.from({ length: 10 }, (_, i) => String(i + 1));
+export const LONG_BLOCK = ['Window by the garden door', 'At the bar, far end', 'Garden steps'];
 
 export function takeToTable(s: StationState): StationState {
   const tray = hereTrays(s)[0];
@@ -735,6 +846,41 @@ function plate(
 const on = (t: number) => ({ v: 'on' as const, at: t });
 const off = (t: number) => ({ v: 'off' as const, at: t });
 
+/** The next trays a waiter starts, at the Pass: Table 5 has no Pass item and a plate for each kind of flag. */
+export const STARTS: readonly Tray[] = [
+  {
+    id: 't5',
+    label: 'Table 5',
+    waiter: 'Kunle Ajayi',
+    startedAt: 0,
+    paused: false,
+    taken: false,
+    plates: [
+      plate('Seat 1', 'Fried rice with grilled fish', {}, { flags: ['Peanut allergy', 'Sesame'] }),
+      plate('Seat 2', 'Mixed grill', {}, { flags: ['Halal'] }),
+      plate(
+        'Seat 4',
+        'Fried rice with grilled fish',
+        {},
+        { flags: ['Other · no pepper, sauce on the side'] },
+      ),
+      plate('Seat 5', 'Mixed grill'),
+    ],
+  },
+  {
+    id: 't8',
+    label: 'Table 8',
+    waiter: 'Grace Udo',
+    startedAt: 0,
+    paused: false,
+    taken: false,
+    plates: [
+      plate('Seat 1', 'Jollof rice with chicken', {}, { flags: ['Vegetarian'] }),
+      plate('Seat 2', 'Chef’s choice'),
+    ],
+  },
+];
+
 export function fresh(): StationState {
   const trays: Tray[] = [
     {
@@ -926,6 +1072,66 @@ export function runOutWorld(): StationState {
   };
 }
 
+/** sc-100403: an event with a section's single seats, made into blocks of ten in label order (sc-4005). */
+export function blocksWorld(heading: boolean): StationState {
+  const s = fresh();
+  const chicken = 'Jollof rice with chicken';
+  const fish = 'Fried rice with grilled fish';
+  const before = (t: number) =>
+    heading ? {} : { 'Moin moin': on(t - 2), 'Jollof rice': on(t), Chicken: on(t + 1) };
+  const trays: Tray[] = [
+    {
+      id: 'b1',
+      label: blockName(tenSeats),
+      waiter: 'Ada Nnaji',
+      startedAt: at(19, 32),
+      paused: false,
+      taken: false,
+      plates: [
+        plate('Seat 2', chicken, before(at(19, 34))),
+        plate(
+          'Seat 7',
+          fish,
+          heading ? {} : { 'Fried rice': on(at(19, 34)), 'Grilled fish': on(at(19, 36)) },
+          { flags: ['Peanut allergy'] },
+        ),
+        plate('Seat 10', chicken, before(at(19, 34))),
+      ],
+    },
+    {
+      id: 'b2',
+      label: blockName(['11']),
+      waiter: 'Emeka Obi',
+      startedAt: at(19, 36),
+      paused: false,
+      taken: false,
+      plates: [plate('Seat 11', chicken, { 'Moin moin': on(at(19, 36)) })],
+    },
+    {
+      id: 'b3',
+      label: blockName(LONG_BLOCK),
+      waiter: 'Grace Udo',
+      startedAt: at(19, 38),
+      paused: false,
+      taken: false,
+      plates: [
+        plate('Seat At the bar, far end', fish),
+        plate('Seat Window by the garden door', chicken, {}, { flags: ['Halal'] }),
+      ],
+    },
+    {
+      id: 't9',
+      label: 'Table 9',
+      waiter: 'Chidi Okafor',
+      startedAt: at(19, 40),
+      paused: false,
+      taken: false,
+      plates: [plate('Seat 2', chicken, { 'Moin moin': on(at(19, 40)) }), plate('Seat 5', fish)],
+    },
+  ];
+  return { ...s, trays };
+}
+
 export const STATION_STATES = [
   'here',
   'twoHere',
@@ -936,6 +1142,8 @@ export const STATION_STATES = [
   'undo',
   'marks',
   'pass',
+  'passMark',
+  'passStays',
   'passThree',
   'noCourse',
   'nothingHeading',
@@ -956,6 +1164,8 @@ export const STATION_STATES = [
   'runOutFaced',
   'runOutOffline',
   'runOutEarlier',
+  'blocks',
+  'blocksHeading',
 ] as const;
 
 export type StationStateName = (typeof STATION_STATES)[number];
@@ -972,7 +1182,18 @@ export const STATION_STATE_WHAT: Record<StationStateName, readonly [string, stri
   heldUp: ['Held up', 'Small chops past 15 minutes with no time: Held up · 22 min'],
   undo: ['Undo after a mark', 'Undo for 2 minutes, then gone'],
   marks: ['The waiter’s marks', 'On and Not on on Table 7’s plates, as Funmi marks them'],
-  pass: ['The Pass as a station', 'Moin moin and Chef’s choice; every tray here as it starts'],
+  pass: [
+    'The Pass sees every tray',
+    'Every started tray and every plate, Table 12 with nothing from here; Mark this plate on Row B’s flagged plates; no Heading here',
+  ],
+  passMark: [
+    'Mark this plate',
+    'Table 5 just started, no Pass item: an allergen, a diet and an Other flag, each with Mark this plate, wrapping on the phone',
+  ],
+  passStays: [
+    'A later stop’s mark',
+    'Row B stays after Rice · Jollof marks Seat 1, because its Moin moin is not marked yet',
+  ],
   passThree: [
     'Three left to dish',
     'The Pass owes Starter · Pepper soup beside Moin moin and Chef’s choice: two to a row on tablet portrait',
@@ -1020,6 +1241,14 @@ export const STATION_STATE_WHAT: Record<StationStateName, readonly [string, stri
     'Run out on an earlier course’s item',
     'The Fryer: Starter · Small chops, owed to one plate, marked run out beside Plantain',
   ],
+  blocks: [
+    'Single seats',
+    'Seats 1 to 10 as faced; Seat 11 and a block of named seats that wraps, heading here',
+  ],
+  blocksHeading: [
+    'Single seats, heading here',
+    'Seats 1 to 10 · Ada Nnaji heading here; the next tray to walk here is announced by its block',
+  ],
 };
 
 export function stationStateOf(raw: string | undefined): StationStateName {
@@ -1052,6 +1281,15 @@ export function seed(name: StationStateName): StationState {
       return waiterMarks(s, 'on');
     case 'pass':
       return { ...s, station: 'pass', you: 'Ronke Alade' };
+    case 'passMark':
+      return {
+        ...s,
+        station: 'pass',
+        you: 'Ronke Alade',
+        trays: STARTS.slice(0, 1).map((t) => ({ ...t, startedAt: at(19, 41) })),
+      };
+    case 'passStays':
+      return laterStopMarks({ ...s, station: 'pass', you: 'Ronke Alade' }, 'rb');
     case 'passThree':
       return {
         ...s,
@@ -1117,5 +1355,9 @@ export function seed(name: StationStateName): StationState {
       return askRunOut({ ...runOutWorld(), online: false, asOf: at(20, 5) }, RUN_OUT.item);
     case 'runOutEarlier':
       return confirmRunOut(askRunOut(fresh(), 'Small chops'));
+    case 'blocks':
+      return blocksWorld(false);
+    case 'blocksHeading':
+      return blocksWorld(true);
   }
 }

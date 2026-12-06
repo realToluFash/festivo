@@ -2,7 +2,7 @@
 
 import re
 
-DEVELOPERS = {"dev": "dev1", "dev2": "dev2", "dev3": "dev3", "dev4": "dev4"}
+DEVELOPERS = {"dev": "dev1", "dev2": "dev2", "dev3": "dev3", "dev4": "dev4", "dev5": "dev5"}
 DEVS = tuple(DEVELOPERS)
 
 TRANSLATION_QUEUE = ["To Do", "Ready For Dev", "Failed Code Review", "In Progress", "Failed QA"]
@@ -77,12 +77,17 @@ def everything(labels, state):
 
 
 ROLES = {
+    # A Backlog story reaches the product manager once, and it is as rarely quiet as the
+    # designer: it has the designer's `sweepOverdue` (sc-102264).
     "pm": {"skill": "soirely-product-manager", "queue": ["To Do", "Backlog"],
-           "filter": not_translation, "heartbeat": 120, "sweeps": True},
+           "filter": not_translation, "heartbeat": 120, "sweeps": True, "sweepOverdue": 240},
     # A demo-only story's merged demo is its whole build, so its Failed QA is ux's rework,
     # ahead of new drawing (`work.queued` keeps any other Failed QA story from ux).
+    # The designer is rarely quiet for its heartbeat, so a story left in Needs Design after
+    # its one offer would wait for good: `sweepOverdue` minutes after its last sweep it
+    # sweeps ahead of its comments, busy or not (sc-102245).
     "ux": {"skill": "soirely-designer", "queue": ["Failed QA", "Needs Design"],
-           "filter": not_translation, "heartbeat": 120, "sweeps": True},
+           "filter": not_translation, "heartbeat": 120, "sweeps": True, "sweepOverdue": 240},
     # `background`: the worker runs as `claude --bg`, which has the Artifact tool the design
     # is read with.
     **{role: {"skill": "soirely-developer", "queue": BUILD_QUEUE,
@@ -126,6 +131,10 @@ QUEUE_STATES = sorted({state for role in ROLES.values() for state in role["queue
 def invoke(role):
     config = ROLES[role]
     return config.get("invoke", f"/{config['skill']}")
+
+
+def skill_file(role):
+    return f".claude/skills/{ROLES[role]['skill']}/SKILL.md"
 
 
 def pool(role, state, labels):
@@ -187,6 +196,13 @@ def is_design_branch(branch):
     return (branch or "").startswith(DESIGN_BRANCH)
 
 
+OPS_BRANCH = "ops/"
+
+
+def is_ops_branch(branch):
+    return (branch or "").startswith(OPS_BRANCH)
+
+
 def demo_file(path):
     return path.startswith(DEMO)
 
@@ -207,11 +223,17 @@ def needs_xcode(story):
     return NEEDS_XCODE in set(story.get("labels") or [])
 
 
+XCODE_ONLY = "dev5"
+
+
 def can_take(role, story, has_ios):
     """A tester on a machine with no iOS simulator never takes a story that needs one, and a
-    developer there never picks up one whose build needs Xcode from Ready For Dev; a story
-    already claimed stays with whoever holds it. `has_ios` asks the machine, and is called
-    only for such a story."""
+    developer there never picks up one whose build needs Xcode from Ready For Dev; the
+    developer on the Mac, running a time-boxed batch, takes only stories that need Xcode. A
+    story already claimed stays with whoever holds it. `has_ios` asks the machine, and is
+    called only for such a story."""
+    if role == XCODE_ONLY and not needs_xcode(story):
+        return False
     held = (needs_ios(story) if role in TESTERS
             else role in DEVS and story.get("state") == "Ready For Dev" and needs_xcode(story))
     return not held or has_ios()
@@ -240,6 +262,7 @@ MAY = {
     "drawn": ("ux",),
     "report": TESTERS,
     "unclaim": TESTERS,
+    "unhold": ("pm",),
     "pr-create": BUILDERS,
     "review": ("lead",),
     "pr-reply": DEVS + LINGUISTS + ("lead", "ops", "ux"),

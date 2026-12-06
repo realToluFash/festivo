@@ -51,6 +51,7 @@ export default function EventCheckIn() {
       backInBody={landscape}
       ownChrome={phone}
       untitled={!phone}
+      shownTitle={t('checkIn.title')}
       inEvent={{
         area: 'guests',
         onArea: (area) =>

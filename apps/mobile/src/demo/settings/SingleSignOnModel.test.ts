@@ -36,7 +36,8 @@ import {
   testStarted,
   withSaved,
 } from './SingleSignOnModel.ts';
-import { atSsoDomain, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
+import { SAMPLE } from '../samples.ts';
+import { atSsoDomain, signInOutcome, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
 import { SSO_WORDS as W } from './SingleSignOnWords.ts';
 
 const AT = '10:42';
@@ -109,7 +110,7 @@ describe('the single sign-on transitions', () => {
     expect(standingOf(changing)).toBe('on');
     expect(ssoCard(changing)?.lines).toContain(W.changeNote('Okta'));
     expect(switched(changing, true).refusal).toBe('untested');
-    const tested = testCame(testStarted(changing), true, AT);
+    const tested = testCame(testStarted(changing), 'worked', AT);
     expect(switched(tested, true)).toMatchObject({ on: true, previous: null, refusal: null });
     expect(setupCancelled({ ...changing, setup: none.setup }).previous).toBe(OKTA);
   });
@@ -117,8 +118,12 @@ describe('the single sign-on transitions', () => {
   it('says what came back from a test', () => {
     const saved = begin('saved').model;
     expect(testStarted(saved).test).toBe('running');
-    expect(testCame(saved, true, AT)).toMatchObject({ test: 'passed', testedAt: AT });
-    expect(testCame(saved, false, AT)).toMatchObject({ test: 'failed', testedAt: null });
+    expect(testCame(saved, 'worked', AT)).toMatchObject({ test: 'passed', testedAt: AT });
+    expect(testCame(saved, 'failed', AT)).toMatchObject({ test: 'failed', testedAt: null });
+    expect(testCame(saved, 'checksFailed', AT)).toMatchObject({
+      test: 'checksFailed',
+      testedAt: null,
+    });
   });
 
   it('asks before required sign-on, and refuses switching off or removing while it is on', () => {
@@ -224,6 +229,15 @@ describe('the card and the Sign-in rules row', () => {
     expect(card(begin('required_on').model)?.word).toBe(W.required);
   });
 
+  it('says a test Soirely’s own checks refused in its own words, with no “Okta said:” lead', () => {
+    const failed = card(begin('test_failed_checks').model);
+
+    expect(failed).toMatchObject({ mark: 'alert', word: W.failed, step: { go: 'test' } });
+    expect(failed?.lines).toContain(W.checks.otherDomain);
+    expect(failed?.lines).toContain(W.checksNext('Okta'));
+    expect(failed?.lines.some((line) => line.includes('said:'))).toBe(false);
+  });
+
   it('stands as the page does', () => {
     expect(standingOf(begin('none').model)).toBe('notSetUp');
     expect(standingOf(begin('saved').model)).toBe('saved');
@@ -245,13 +259,28 @@ describe('signing in through the organisation’s provider', () => {
     expect(atSsoDomain('@ire.events')).toBe(false);
   });
 
-  it('hands over, refuses, or lets an owner past', () => {
+  it('hands over, and refuses only once an address has signed in another way', () => {
     expect(ssoWayFor(null, 'priya@ire.events', false)).toBe('password');
     expect(ssoWayFor('sso_handoff', 'ana@gmail.com', false)).toBe('password');
     expect(ssoWayFor('sso_handoff', 'priya@ire.events', false)).toBe('handoff');
     expect(ssoWayFor('sso_handoff', 'priya@ire.events', true)).toBe('password');
-    expect(ssoWayFor('sso_required', 'priya@ire.events', true)).toBe('required');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', false)).toBe('handoff');
     expect(ssoWayFor('sso_required', 'folake@ire.events', false)).toBe('handoff');
-    expect(ssoWayFor('sso_required', 'folake@ire.events', true)).toBe('breakGlass');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', true)).toBe('password');
+    expect(ssoWayFor('sso_required', 'folake@ire.events', true)).toBe('password');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', true, true)).toBe('required');
+  });
+
+  it('checks the password before it refuses, so a wrong one says the same for everyone', () => {
+    for (const email of ['priya@ire.events', 'folake@ire.events', 'nobody@ire.events'])
+      expect(signInOutcome('sso_required', email, 'wrong')).toBe('wrong');
+    expect(signInOutcome('sso_required', 'ana@gmail.com', SAMPLE.password)).toBe('wrong');
+  });
+
+  it('refuses a member at the domain under required sign-on, never an owner', () => {
+    expect(signInOutcome('sso_required', 'priya@ire.events', SAMPLE.password)).toBe('refused');
+    expect(signInOutcome('sso_required', ' Folake@IRE.events ', SAMPLE.password)).toBe('signedIn');
+    expect(signInOutcome('sso_handoff', 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
+    expect(signInOutcome(null, 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
   });
 });

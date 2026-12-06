@@ -1,6 +1,7 @@
 import { emailProblem, phoneE164, phoneFields, phoneLengthProblem } from '@soirely/domain';
 
 import type { BriefingStart } from './briefing.ts';
+import { bisiShifts, lineOf } from './cantMakeIt.ts';
 import { countryName } from './rules.ts';
 import type { DemoLink } from './settings.ts';
 import { type Trail, NOW_AT, SAMPLE_LINK, YOU } from './staffLink.ts';
@@ -32,6 +33,8 @@ export interface Entry {
   undelivered?: string | null;
   before?: { link: Entry['link']; trail: Trail | null } | undefined;
   stopped?: boolean;
+  /** sc-112434: one line per shift the person marked Can't make it. */
+  cant?: readonly string[];
 }
 
 export interface Draft {
@@ -51,9 +54,9 @@ export type Panel =
   | null;
 
 export const RW = {
+  cantLine: (job: string, line: string) => `Can’t make their ${job} shift, ${line}.`,
   title: 'Staff',
   sub: 'Who works the event, where they work, and what each station serves.',
-  tabs: ['Roster', 'Jobs and shifts', 'Stations', 'Hours worked'],
   roster: 'Roster',
   add: 'Add a person',
   empty: 'Nobody on the staff yet',
@@ -111,6 +114,8 @@ export const RW = {
   noStationNow: 'No station',
   sectionGone: (section: string) => `${section} was removed from the seating plan.`,
 };
+
+const bisiLines = () => bisiShifts().map((shift) => RW.cantLine(shift.job, lineOf(shift)));
 
 export const LINK_WORDS: Record<LinkState, string> = {
   opened: 'Link opened',
@@ -502,8 +507,41 @@ const FRENCH = { lang: 'fr', noShift: 'Aucun service pour l’instant' } as cons
 const SPANISH = { lang: 'es', noShift: 'Aún sin turno' } as const;
 const PORTUGUESE = { lang: 'pt', noShift: 'Ainda sem turno' } as const;
 
+/** Emeka Shared, so a docked state has a Shared row beside Amina's Copied (sc-102333). */
+export function emekaShared<T extends Entry>(one: T): T {
+  return one.id === 'emeka'
+    ? { ...one, link: 'shared', trail: { by: 'Kemi Adeyemi', at: '19:12' } }
+    : one;
+}
+
+/** Amina Copied and Emeka Shared beside Opened, Sent, No link yet and Ada's missing mobile; Ifeoma's and Tolu's shifts run past midnight (sc-102333). */
+function everyLink(): Entry[] {
+  return sample().map(emekaShared);
+}
+
+function docked(name: string, lang: Partial<RosterStart>): RosterStart {
+  return start({
+    name,
+    note: 'Open it at 1280 and 1440 × 800: Amina’s details docked, Station gives way, and every Link cell whole with Copy link and Mark as sent in view. Close the details and Station is back.',
+    entries: everyLink(),
+    panel: { kind: 'details', id: 'amina' },
+    ...lang,
+  });
+}
+const IN_LANG = {
+  en: { lang: 'en', noShift: RW.noShift },
+  fr: FRENCH,
+  es: SPANISH,
+  pt: PORTUGUESE,
+} as const;
+
+/** A state in the language ?locale= names, so a Staff tab opens the Roster in the language it came from (sc-99786). */
+export function rosterIn(first: RosterStart, lang: RosterStart['lang'] | null): RosterStart {
+  return lang == null ? first : { ...first, ...IN_LANG[lang] };
+}
+
 /** A name and an email of 40 characters with no space, the longest single word a cell may hold (sc-75033). */
-const LONG: Entry = entry(
+export const LONG: Entry = entry(
   'long',
   'Oluwatimilehinoluwadamilareoluwaseunfunmi',
   'Runner',
@@ -1193,12 +1231,64 @@ const STATES = {
       panel: { kind: 'details', id: 'kunle' },
       ...PORTUGUESE,
     }),
+  docked: () => docked('Docked, every Link state', {}),
+  dockedFrench: () => docked('Docked, every Link state, in French', FRENCH),
+  dockedSpanish: () => docked('Docked, every Link state, in Spanish', SPANISH),
+  dockedPortuguese: () => docked('Docked, every Link state, in Portuguese', PORTUGUESE),
+  dockedAdd: () =>
+    start({
+      name: 'Add a person docked, every Link state',
+      note: 'Open it at 1280 × 800: the form docked, Station gives way, Link whole.',
+      entries: everyLink(),
+      panel: { kind: 'add' },
+    }),
+  dockedRefused: () =>
+    start({
+      name: 'Docked, Copy link refused, the link to copy by hand',
+      note: 'Open it at 1280 × 800: Amina’s details docked, Station gives way, and Tolu’s link shown to copy by hand across the four columns in view. The frame does not scroll sideways.',
+      copy: 'refused',
+      entries: everyLink().map((one) =>
+        one.id === 'tolu'
+          ? { ...one, link: 'copied', trail: { by: 'Amara Nwosu', at: '19:12' } }
+          : one,
+      ),
+      panel: { kind: 'details', id: 'amina' },
+      held: { id: 'tolu', url: SAMPLE_LINK },
+    }),
   longWord: () =>
     start({
       name: 'A 40-character word, details docked',
       note: 'Open it at 1280 × 800: in the Roster the Name column widens and the frame scrolls; in the details the word breaks at the panel’s edge.',
       entries: [...sample(), LONG],
       panel: { kind: 'details', id: 'long' },
+    }),
+  cantMakeIt: () =>
+    start({
+      name: 'A person marked Can’t make it: one line on their row',
+      note: 'Tolu Bello can’t make their first Door shift; they stay on the roster with both shifts.',
+      entries: sample().map((one) =>
+        one.id === 'tolu'
+          ? {
+              ...one,
+              link: 'opened' as const,
+              cant: bisiLines().slice(0, 1),
+            }
+          : one,
+      ),
+    }),
+  cantMakeItTwo: () =>
+    start({
+      name: 'Both shifts marked: a line for each',
+      note: 'One line per marked shift, soonest first; the second runs past midnight, so its end carries Sunday.',
+      entries: sample().map((one) =>
+        one.id === 'tolu'
+          ? {
+              ...one,
+              link: 'opened' as const,
+              cant: bisiLines(),
+            }
+          : one,
+      ),
     }),
 } satisfies Record<string, () => RosterStart>;
 
@@ -1309,5 +1399,22 @@ export const ROSTER_PAGES: readonly { name: string; states: readonly DemoLink[] 
         'longWord',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'A person open at 1280 and 1440 px: Station and Briefing give way, Link whole (sc-102333)',
+    states: (
+      [
+        'docked',
+        'dockedFrench',
+        'dockedSpanish',
+        'dockedPortuguese',
+        'dockedAdd',
+        'dockedRefused',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Can’t make it, from the person’s link (sc-112434)',
+    states: (['cantMakeIt', 'cantMakeItTwo'] as const).map(link),
   },
 ];

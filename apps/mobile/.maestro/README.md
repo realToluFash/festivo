@@ -18,6 +18,19 @@ just qa-mobile sign-in                    # a flow, by file name
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
+## A TalkBack pass
+
+Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
+turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
+read it with the harness instead, which keeps TalkBack on:
+
+```sh
+node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
+node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
+node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
+node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
+```
+
 ## Shared flows
 
 The steps every QA pass repeats. Each finds its controls by `testID`, so it runs in any
@@ -39,7 +52,24 @@ screenshot. `shared-flows-chained-*` run them one after another, as a batch woul
 `release-sign-in` is the one for a release build (`com.soirely.app`), where there is no
 Expo Go and no `return-home`: it launches the app, signs in as `EMAIL` with `PASSWORD` only if
 it opens signed out (on Welcome or on Sign in), and leaves the app on Home. Every `*-release-*` flow that needs a signed-in
-phone starts with it.
+phone starts with it. On Android it gives Enter time to reach Home before tapping Sign in, and
+never hides the keyboard there: Android's Back, with the keyboard already down, leaves Sign in.
+
+`release-sign-in-push-unset` starts with `release-sign-in`, then relaunches with notifications unset
+(a plain launchApp grants every permission on Android) and waits for Home, so the bell's first opening
+is the app's own. The `sc110164-release-*` flows and `release-sign-in-allow-push` start with it.
+
+`sc110164-ios-settings-expo-go-notifications` opens iOS Settings › Apps › Expo Go › Notifications and
+screenshots it, to read whether the simulator allows them. It is a step of sc-110164's iOS pass, not a check.
+
+`release-sign-in-allow-push` starts with `release-sign-in`, opens the bell by link, taps Turn on
+and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
+signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
+every permission on Android, and opens the link only once Home shows, since a link sent while
+the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where the card
+was never answered: after Turn on or Not now `pushAskDue` stops offering it, so on an answered
+install the wait on Turn on fails, and so does the wait on Allow when the permission was already
+answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
@@ -128,8 +158,19 @@ A check is written like a flow, and also:
   A flow run alone with `qa-env.mjs maestro` has no batch language: every file in it, subflows
   in `checks/<story>/` included, matches `{{t:key}}` in any language and fills `|email` from
   `EMAIL=` (any address without it). So a subflow's `{{t:}}` passing alone still fails in a batch.
+- **A wait or an assertion before every screenshot**, on what that screen shows (an id or
+  `{{t:}}` text), never a screenshot alone: a renamed, missing or blank screen would still pass.
+  The rule on conditional taps above is one case of this. `qa-env.mjs batch` refuses a check whose
+  `takeScreenshot` has anything but an `extendedWaitUntil` or `assert*` before it (a
+  `waitForAnimationToEnd` or another screenshot between them is skipped over);
+  checks older than the rule are listed in `screenshot-baseline.txt`, and a new one is never added there.
 - **`takeScreenshot: <name>`, on one line.** The harness prefixes the check and language, so
   `settings` in a Spanish batch lands in `.qa/<batch>/settings.es-settings.png`.
+
+Every outside state a check needs (the API, the hub, the heartbeat, another member's action) is set
+through `batch/helper.js` and named in the check's header. A check whose state has no harness path
+waits for that path rather than landing: stopping the API alone, or a proxy answer no one backs
+with real server state, makes a check that cannot pass in a batch.
 
 A check that needs one request held, not the whole API, runs with `QA_API_URL` pointed at
 `node scripts/qa-slow-proxy.mjs --target <api url> --path <regex> [--method POST] [--delay ms]`,
@@ -165,7 +206,8 @@ a paused API before starting the stack, so a batch killed mid-hold does not bloc
 and wait out the unhealthy status a long pause leaves before `up --wait`, which would give up on
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
-unset value as a driver crash.
+unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.
@@ -173,6 +215,12 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+`ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
+turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
+`onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
+answered for and disables, which waits up to a minute for the key's next steps: the first ask starts the disable and
+answers `wait`, and `batch/helper.js` asks again until it settles. It answers `off` at once when no
+key was asked or the sign-in gives no challenge, so a check that failed early reports its own step. sc111447-setup-success is the example.
 The harness is reached only through `batch/helper.js`, never a literal port.
 
 A check that changes the account's membership from outside the phone asks
@@ -186,6 +234,11 @@ sc-95859's day sheet checks need an account no fresh `qa-account.mjs` gives: a Q
 with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
 `POST /api/orgs/{org}/events`. On a fresh account the long day's sheet has one row and never
 scrolls, so `sc95859-day-foot` and `sc95859-day-scroll` fail without saying why.
+
+sc-111057's reader checks (`sc111057-*`, except the `demo-` ones) need `${ENDED}`, `${FUTURE}` and `${PAUSED}` (the ids of a
+passed Draft, a future Draft and a Paused event) and the account signed in as a **Can view** Member of an
+organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello". Without them each times out
+waiting on its screen and says nothing more.
 
 A check that must prove what reached the server, not what the screen draws, asks
 `ASK: /schedule?event=<id>&place=<place>&done=<n>`. The harness reads the event's schedule as the
@@ -347,6 +400,10 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   no Expo Go): each fills, reveals, sends or screenshots one thing, and the pass chains them,
   passing `ID`, `NEXT`, `OUT`, `EMAIL`, `PASSWORD`, `SUBMIT`, `ANSWER`, `PWD_ID` and `EMAIL_ID`
   as each needs. None is a check on its own.
+- **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
+  `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
+  `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.
+  `sc4235/_q1-out` is the Sign out they share.
 - **On iOS, set a large text size only after the batch has signed in.** With
   `xcrun simctl ui <device> content_size` at `accessibility-extra-extra-large` or larger
   before the batch, its sign-in types the password into the email field (`--cold`) or misses

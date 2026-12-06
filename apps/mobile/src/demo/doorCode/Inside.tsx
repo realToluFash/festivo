@@ -26,7 +26,8 @@ import {
 import { LineIcon } from '../../components/AccountCard.tsx';
 import { Brand } from '../../components/Brand.tsx';
 import { Initials } from '../../components/Initials.tsx';
-import { Back } from '../../components/SettingsParts.tsx';
+import { Back, NameOrBack } from '../../components/SettingsParts.tsx';
+import { showsBehind } from '../heldBack/heldBackModel.ts';
 import { SidebarColumn, SidebarPlace, SidebarPlaces } from '../../components/TodaySidebar.tsx';
 import { EventThumb } from '../../components/EventThumb.tsx';
 import {
@@ -54,7 +55,7 @@ import {
   type Redeemable,
 } from './DoorCodeModel.ts';
 import { onEventCount, signedInAs, W } from './DoorCodeWords.ts';
-import { stationItem, type TonightRow } from '../station/TonightRows.tsx';
+import { floorItem, stationItem, type TonightRow, wentItem } from '../station/TonightRows.tsx';
 import {
   AREA_WORDS,
   areasFor,
@@ -107,6 +108,16 @@ export interface NightRow {
 /** Someone whose access opens the kitchen stations, on the event's day (sc-95382): under Your night, or first. */
 export type StationRow = TonightRow;
 
+/** Someone whose access opens the floor, on the event's day (sc-98893): under Kitchen station, else Your night, else first. */
+export type FloorRow = TonightRow;
+
+/** The screen a link or a push opened this event over (sc-113614): its title for ‹, null for a screen with no title, and `plain`, the Back it reads where the title will not sit whole (sc-108272). */
+export interface HeldBehind {
+  name: string | null;
+  plain: string;
+  onPress: () => void;
+}
+
 export interface MoreGroup {
   key: string;
   title: string;
@@ -137,6 +148,10 @@ export function InsideEvent({
   groups = [],
   night,
   station,
+  floor,
+  went,
+  band,
+  behind,
   onAt,
   onSignOut,
   onAccount,
@@ -150,6 +165,12 @@ export function InsideEvent({
   groups?: readonly MoreGroup[];
   night?: NightRow;
   station?: StationRow;
+  floor?: FloorRow;
+  went?: TonightRow;
+  /** The Offline band, held above the scrolling body as the product's frame holds it, so it stays while the page moves (sc-97945). */
+  band?: ReactNode;
+  /** Something behind the event, so ‹ above its Overview, phone and upright; none where the account landed on it (sc-71, sc-113614). */
+  behind?: HeldBehind | undefined;
   who: string;
   onAt: (at: 'overview' | 'people') => void;
   onSignOut: () => void;
@@ -182,6 +203,8 @@ export function InsideEvent({
         you={!side}
         night={night}
         station={station}
+        floor={floor}
+        went={went}
         onPeople={() => onAt('people')}
         onSignOut={onSignOut}
         tell={tell}
@@ -240,6 +263,7 @@ export function InsideEvent({
           onPerson={() => setMore(true)}
         />
         <View style={[styles.main, { marginBottom: Math.max(insets.bottom, tokens.spaceMd) }]}>
+          {band}
           <ScrollView contentContainerStyle={styles.pane} showsVerticalScrollIndicator={false}>
             {page}
           </ScrollView>
@@ -249,36 +273,61 @@ export function InsideEvent({
       </View>
     );
 
+  const backRow = behind != null && showsBehind(kind, at, true);
+  const top = backRow ? 0 : insets.top;
+
   return (
     <View style={styles.page}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.blocks,
-          phone
-            ? {
-                paddingTop: insets.top + tokens.spaceLg,
-                paddingHorizontal: tokens.spaceXxl,
-                paddingBottom: foot + TAB_BAR + tokens.space6xl,
-              }
-            : {
-                paddingTop: insets.top + 76,
-                paddingHorizontal: tokens.space5xl,
-                paddingBottom: insets.bottom + tokens.space6xl,
-              },
-        ]}
-        showsVerticalScrollIndicator={false}
-      >
-        {page}
-      </ScrollView>
-      {!phone && (
-        <Capsule
-          areas={areasFor(role)}
-          at={at}
-          top={insets.top + tokens.spaceSm}
-          onArea={go}
-          onMore={groups.length > 0 ? () => setMore(true) : null}
-        />
+      {backRow && (
+        <View
+          style={[
+            styles.backRow,
+            phone
+              ? { paddingTop: insets.top + tokens.spaceXxs, paddingHorizontal: tokens.spaceXxl }
+              : { paddingTop: insets.top + tokens.spaceMd, paddingHorizontal: tokens.space5xl },
+          ]}
+        >
+          <NameOrBack
+            place={behind.name}
+            plain={behind.plain}
+            onPress={behind.onPress}
+            testID="inside.behind.back"
+          />
+        </View>
       )}
+      <View style={styles.grow}>
+        {band != null && (
+          <View style={{ paddingTop: top + (phone ? 0 : UPRIGHT_TOP) }}>{band}</View>
+        )}
+        <ScrollView
+          contentContainerStyle={[
+            styles.blocks,
+            phone
+              ? {
+                  paddingTop: band != null ? BLOCK_GAP : top + tokens.spaceLg,
+                  paddingHorizontal: tokens.spaceXxl,
+                  paddingBottom: foot + TAB_BAR + tokens.space6xl,
+                }
+              : {
+                  paddingTop: band != null ? BLOCK_GAP : top + UPRIGHT_TOP,
+                  paddingHorizontal: tokens.space5xl,
+                  paddingBottom: insets.bottom + tokens.space6xl,
+                },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {page}
+        </ScrollView>
+        {!phone && (
+          <Capsule
+            areas={areasFor(role)}
+            at={at}
+            top={top + tokens.spaceSm}
+            onArea={go}
+            onMore={groups.length > 0 ? () => setMore(true) : null}
+          />
+        )}
+      </View>
       {phone && (
         <TabBar
           tabs={areasFor(role).includes('guests') ? TABS : SERVICE_TABS}
@@ -381,6 +430,8 @@ function Overview({
   you,
   night,
   station,
+  floor,
+  went,
   onPeople,
   onSignOut,
   tell,
@@ -393,6 +444,8 @@ function Overview({
   you: boolean;
   night: NightRow | undefined;
   station: StationRow | undefined;
+  floor: FloorRow | undefined;
+  went: TonightRow | undefined;
   onPeople: () => void;
   onSignOut: () => void;
   tell: (words: string) => void;
@@ -421,6 +474,8 @@ function Overview({
           },
         ]),
     ...(station == null ? [] : [stationItem(station, 'inside.station')]),
+    ...(floor == null ? [] : [floorItem(floor, 'inside.floor')]),
+    ...(went == null ? [] : [wentItem(went, 'inside.went')]),
     ...(reads
       ? [
           {
@@ -744,6 +799,9 @@ function Capsule({
   );
 }
 
+const UPRIGHT_TOP = 76;
+const BLOCK_GAP = 18;
+
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tokens.colorCard },
   chrome: { flex: 1, flexDirection: 'row', backgroundColor: tokens.colorNeutralFill },
@@ -756,7 +814,7 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
     overflow: 'hidden',
   },
-  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl, gap: 18 },
+  pane: { paddingTop: 26, paddingHorizontal: 30, paddingBottom: tokens.space6xl, gap: BLOCK_GAP },
   logo: { height: 30, justifyContent: 'center', paddingHorizontal: tokens.spaceMd },
   sideCard: {
     flexDirection: 'row',
@@ -785,7 +843,7 @@ const styles = StyleSheet.create({
   pressed: { opacity: tokens.opacityPressed },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
-  blocks: { gap: 18 },
+  blocks: { gap: BLOCK_GAP },
   you: { gap: tokens.spaceHair },
   title: { gap: tokens.spaceXxs, paddingTop: 14 },
   titleText: { letterSpacing: 30 * -0.02 },
@@ -808,6 +866,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: tokens.colorInset,
   },
+  backRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
   capsuleAt: {
     position: 'absolute',
     left: tokens.space5xl,

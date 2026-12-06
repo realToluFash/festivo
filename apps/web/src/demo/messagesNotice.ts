@@ -1,5 +1,6 @@
 import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
+import type { GuestLanguage } from './guests.ts';
 import { type InviteSms, THEIR_LINK, asSent } from './inviteSms.ts';
 import type { Channel, Delivery, GuestId, SampleGuest } from './messages.ts';
 import { NW } from './messagesNoticeWords.ts';
@@ -187,6 +188,11 @@ export function readerOf(state: string | null): Reader | undefined {
     case 'noticeAskOwner':
     case 'noticeAskSent':
     case 'noticeAskFailed':
+    case 'heldAsk':
+    case 'heldAskSending':
+    case 'heldAskSent':
+    case 'heldAskSentOne':
+    case 'heldAskFailed':
       return { name: 'Bisi Okafor', initials: 'BO', role: 'Admin' };
     case 'readOnly':
       return { name: 'Kofi Mensah', initials: 'KM', role: 'Read-only' };
@@ -290,6 +296,19 @@ export function quietLine(by: Channel, time: string): string | null {
 /** Soirely's text that the hosts have written (sc-3976, l10n #45754), as sent. */
 export function noticeSmsOf(hosts: string, event: string, first = false): InviteSms {
   return asSent(mw.filled(MW.noticeSms, { hosts, event, link: THEIR_LINK }), first);
+}
+
+/** The notice in the language sc-3790's rule picks for the guest: length stand-ins in brackets until l10n writes them (STATES.md, 8 Nov). */
+const NOTICE_IN: Record<Exclude<GuestLanguage, 'en'>, string> = {
+  es: '[{{hosts}}: un mensaje nuevo sobre {{event}}. Léelo aquí: {{link}}]',
+  fr: '[{{hosts}} : un nouveau message à propos de {{event}}. Lisez-le ici : {{link}}]',
+  pt: '[{{hosts}}: uma nova mensagem sobre {{event}}. Leia aqui: {{link}}]',
+};
+
+export function noticeIn(language: GuestLanguage, hosts: string, event: string): string {
+  const words = language === 'en' ? MW.noticeSms : NOTICE_IN[language];
+
+  return mw.filled(words, { hosts, event, link: THEIR_LINK });
 }
 
 /** A paid notice's credits: an SMS costs its parts × the credits a part for the number's country. */

@@ -1,27 +1,44 @@
 import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { Sheet, SheetActions } from '../../components/Sheet.tsx';
+import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { wayBackOf } from '../station/wayInRoute.ts';
 import { FlagLine, Glyph } from '../queue/QueueParts.tsx';
 import {
   Chip,
   type CountKey,
   CountShape,
   PATHS,
-  TabBar,
-  type TabId,
+  TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
+import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  type TabLanguage,
+  type UndoSize,
+  tabLanguageOf,
+  undoDocks,
+  undoScale,
+  undoSizeOf,
+} from '../undoDock/undoDockRules.ts';
 import {
   EVENT,
   type Floor,
@@ -81,18 +98,52 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439). */
 export function FloorRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{
+    state?: string;
+    from?: string;
+    size?: string;
+    lang?: string;
+  }>();
   const state = floorStateOf(params.state);
+  const size = undoSizeOf(params.size);
+  const language = tabLanguageOf(params.lang);
 
-  return <FloorDemo key={state} start={state} />;
+  return (
+    <FloorDemo
+      key={`${state}:${params.from ?? ''}:${size}:${language}`}
+      start={state}
+      back={wayBackOf(params.from)}
+      size={size}
+      language={language}
+      manage={params.size != null}
+    />
+  );
 }
 
-function FloorDemo({ start }: { start: ReturnType<typeof floorStateOf> }) {
+function FloorDemo({
+  start,
+  back,
+  size,
+  language,
+  manage,
+}: {
+  start: ReturnType<typeof floorStateOf>;
+  back: string | null;
+  size: UndoSize;
+  language: TabLanguage;
+  manage: boolean;
+}) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
+  const { fontScale } = useWindowDimensions();
   const phone = kind === 'phone';
   const wide = kind === 'tabletLandscape';
+  const scale = undoScale(size, fontScale);
+  const docked = undoDocks(scale);
+  const [room, setRoom] = useState(0);
+  const { foot, onBand } = useFoot();
   const [f, setF] = useState<Floor>(() => floorSeed(start));
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
@@ -102,66 +153,81 @@ function FloorDemo({ start }: { start: ReturnType<typeof floorStateOf> }) {
   useReadOut(f.said === 0 ? null : f.heard, { answer: f.said });
   useSystemBack(inFront, () => setF(closeTable(f)));
 
-  const tabs: TabId[] = f.manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
+  const tabs: ServiceTab[] = f.manage || manage ? ['next', 'floor', 'service'] : ['next', 'floor'];
+  const footSpace = docked && (
+    <View style={{ height: foot }} {...hidden} testID="floor.undo.foot" />
+  );
   const pad = phone ? tokens.spaceXl : 28;
+  const inPane = wide && shown != null;
+  const band = docked && f.undo != null && (
+    <DockedUndo
+      line={f.undo.line}
+      until={f.undo.until}
+      kept={f.undo.kept}
+      scale={scale}
+      room={room}
+      onUndo={() => setF(undo(f))}
+      onHeight={onBand}
+      testID="floor.undo"
+    />
+  );
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <View style={styles.row}>
-        {(wide || f.open == null) && (
-          <ScrollView
-            style={wide ? styles.listPane : shared.grow}
-            contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
-            testID="floor.list"
-          >
-            <FloorList f={f} setF={setF} wide={wide} phone={phone} start={start} />
-          </ScrollView>
-        )}
-        {(wide || f.open != null) && shown != null && (
-          <View style={shared.grow}>
+      <View
+        style={shared.grow}
+        onLayout={(e) => {
+          if (!inPane) setRoom(e.nativeEvent.layout.height);
+        }}
+      >
+        <View style={styles.row}>
+          {(wide || f.open == null) && (
             <ScrollView
-              contentContainerStyle={[styles.body, styles.tableBody, { paddingHorizontal: pad }]}
-              testID="floor.table"
+              style={wide ? styles.listPane : shared.grow}
+              contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
+              testID="floor.list"
             >
-              <TableView
+              <FloorList
                 f={f}
-                p={shown}
                 setF={setF}
                 wide={wide}
                 phone={phone}
-                headingRef={headingRef}
-                openerRef={openerRef}
+                start={start}
+                back={back}
+                docked={docked}
               />
+              {!inPane && footSpace}
             </ScrollView>
-            {f.undo != null && (
-              <View style={[styles.undo, { left: pad, right: pad }]} testID="floor.undo">
-                <View style={shared.grow}>
-                  <Text size={15} weight="semibold" style={styles.onDark}>
-                    {f.undo.line}
-                  </Text>
-                  <Text size={13} weight="medium" style={styles.onDarkSoft}>
-                    {`Undo until ${f.undo.until}`}
-                  </Text>
-                  {f.undo.kept && (
-                    <Text size={13} weight="semibold" style={styles.onDarkSoft}>
-                      Waiting to send
-                    </Text>
-                  )}
-                </View>
-                <Pressable
-                  onPress={() => setF(undo(f))}
-                  accessibilityRole="button"
-                  style={[styles.undoButton, phone && styles.phoneHit]}
-                  testID="floor.undo.press"
-                >
-                  <Text size={15} weight="bold">
-                    Undo
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        )}
+          )}
+          {(wide || f.open != null) && shown != null && (
+            <View
+              style={shared.grow}
+              onLayout={(e) => {
+                if (inPane) setRoom(e.nativeEvent.layout.height);
+              }}
+            >
+              <ScrollView
+                style={shared.grow}
+                contentContainerStyle={[styles.body, { paddingHorizontal: pad }]}
+                testID="floor.table"
+              >
+                <TableView
+                  f={f}
+                  p={shown}
+                  setF={setF}
+                  wide={wide}
+                  phone={phone}
+                  headingRef={headingRef}
+                  openerRef={openerRef}
+                  docked={docked}
+                />
+                {footSpace}
+              </ScrollView>
+              {inPane && band}
+            </View>
+          )}
+        </View>
+        {!inPane && band}
       </View>
       <Sheet
         open={f.sheet != null}
@@ -179,11 +245,13 @@ function FloorDemo({ start }: { start: ReturnType<typeof floorStateOf> }) {
           }}
         />
       </Sheet>
-      <TabBar
+      <FitTabBar
         tabs={tabs}
         current="floor"
         onPick={() => undefined}
         bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        scale={scale}
+        language={language}
       />
     </View>
   );
@@ -230,6 +298,35 @@ function NotSent({ f, setF }: { f: Floor; setF: (f: Floor) => void }) {
   );
 }
 
+/** Keeps its room with no step offered, so its coming and going moves nothing below the strip (sc-102799). */
+function UndoLine({ f, setF }: { f: Floor; setF: (f: Floor) => void }) {
+  if (f.undo == null) return <View style={styles.undo} {...hidden} testID="floor.undo.slot" />;
+  return (
+    <View style={[styles.undo, styles.undoShown]} testID="floor.undo">
+      <View style={shared.grow}>
+        <Text size={15} weight="semibold">
+          {f.undo.line}
+        </Text>
+        <Text size={13} weight="medium" style={shared.secondary}>
+          {`Undo until ${f.undo.until}`}
+        </Text>
+        {f.undo.kept && (
+          <Text size={13} weight="semibold">
+            Waiting to send
+          </Text>
+        )}
+      </View>
+      <TextAction
+        label="Undo"
+        paths={PATHS.sentBack}
+        onPress={() => setF(undo(f))}
+        accessibilityLabel={`Undo ${f.undo.line}`}
+        testID="floor.undo.press"
+      />
+    </View>
+  );
+}
+
 const SHAPE_OF: Partial<Record<string, CountKey>> = {
   'To serve': 'toServe',
   'On a tray': 'onTray',
@@ -265,23 +362,28 @@ function FloorList({
   wide,
   phone,
   start,
+  back,
+  docked,
 }: {
   f: Floor;
   setF: (f: Floor) => void;
   wide: boolean;
   phone: boolean;
   start: ReturnType<typeof floorStateOf>;
+  back: string | null;
+  docked: boolean;
 }) {
   return (
     <>
       <Pressable
         onPress={goBack}
         accessibilityRole="button"
-        style={styles.back}
+        accessibilityLabel={back ?? 'Back'}
+        style={[styles.back, phone && styles.phoneHit]}
         testID="floor.back"
       >
         <Text size={15} weight="semibold" style={shared.accent}>
-          Back
+          {back == null ? 'Back' : `‹ ${back}`}
         </Text>
       </Pressable>
       <View style={styles.header}>
@@ -302,6 +404,7 @@ function FloorList({
         </View>
       )}
       <NotSent f={f} setF={setF} />
+      {!wide && !docked && <UndoLine f={f} setF={setF} />}
       {groupsOf(f).map((g) =>
         g.kind === 'none' ? (
           <View key="none" style={styles.none} testID="floor.none">
@@ -428,6 +531,7 @@ function TableView({
   phone,
   headingRef,
   openerRef,
+  docked,
 }: {
   f: Floor;
   p: Place;
@@ -436,6 +540,7 @@ function TableView({
   phone: boolean;
   headingRef: React.RefObject<ViewInstance | null>;
   openerRef: React.RefObject<ViewInstance | null>;
+  docked: boolean;
 }) {
   const flagged = flaggedOpen(p);
   const names = namesShown(f, p);
@@ -467,6 +572,7 @@ function TableView({
         <FloorStrip f={f} />
       </View>
       <NotSent f={f} setF={setF} />
+      {!docked && <UndoLine f={f} setF={setF} />}
       {flagged.length > 0 && (
         <Part title="Flagged guests">
           {flagged.map((g) => (
@@ -571,7 +677,17 @@ function Seat({
             {g.dish}
           </Text>
         )}
-        <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
+        {g.kept ? (
+          <View style={shared.wrap}>
+            <Shape word={seatWord(g)} />
+            <Text size={14} weight="semibold">
+              {seatWord(g)}
+            </Text>
+            <Chip word="Waiting to send" paths={SEND} tone="outline" />
+          </View>
+        ) : (
+          <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
+        )}
         {h != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={shared.secondary}>
@@ -749,7 +865,6 @@ const styles = StyleSheet.create({
     borderRightColor: tokens.colorBorder,
   },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
-  tableBody: { paddingBottom: 140 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
@@ -897,27 +1012,21 @@ const styles = StyleSheet.create({
     marginLeft: -tokens.spaceSm,
   },
   undo: {
-    position: 'absolute',
-    bottom: tokens.spaceXl,
+    minHeight: 72,
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
+  },
+  undoShown: { backgroundColor: tokens.colorInset },
+  sheet: {
     gap: tokens.spaceLg,
-    padding: tokens.spaceLg,
-    borderRadius: tokens.radiusCardPhone,
-    backgroundColor: tokens.colorInk,
+    paddingTop: 27 - SHEET_GRABBER_STRIP,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
   },
-  onDark: { color: tokens.colorCard },
-  onDarkSoft: { color: tokens.colorTrack },
-  undoButton: {
-    minHeight: tokens.sizeHit,
-    paddingHorizontal: 20,
-    borderRadius: 24,
-    backgroundColor: tokens.colorCard,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  sheet: { gap: tokens.spaceLg, paddingBottom: tokens.spaceLg },
   reasons: { gap: tokens.spaceSm },
   reason: {
     flexDirection: 'row',

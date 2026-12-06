@@ -149,6 +149,7 @@ final class OnboardingGateTest extends ApiTestCase
         yield 'a phone resend' => ['POST', '/api/auth/verify/phone/resend', null];
         yield 'invitations waiting' => ['GET', '/api/invitations', null];
         yield 'accepting one' => ['POST', '/api/invitations/018f3a4c-7b2e-7c3d-9e1f-2a3b4c5d6e7f/accept', null];
+        yield 'asking an owner' => ['POST', '/api/orgs/018f3a4c-7b2e-7c3d-9e1f-2a3b4c5d6e7f/plan-asks', ['limit' => 'team_seats']];
         yield 'declining one' => ['POST', '/api/invitations/018f3a4c-7b2e-7c3d-9e1f-2a3b4c5d6e7f/decline', null];
     }
 
@@ -417,7 +418,7 @@ final class OnboardingGateTest extends ApiTestCase
         self::assertSame(200, $this->client->getResponse()->getStatusCode());
     }
 
-    /** @return list<array{to: string, body: string}> */
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
     private function texts(): array
     {
         return self::service(RecordingTextMessageSender::class)->sent;

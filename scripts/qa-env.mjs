@@ -96,7 +96,7 @@ export function stackConfig(
   const scheme = secure ? 'https' : 'http';
   const HOST = `${scheme}://${address}`;
   const BROWSER = `${scheme}://${browserHost ?? address}`;
-  const BUNDLER = `http://${address}`;
+  const PLAIN = `http://${address}`;
   const ports = Object.fromEntries(
     Object.entries(DEVELOPMENT_PORTS).map(([key, port]) => [key, port + offset]),
   );
@@ -104,7 +104,7 @@ export function stackConfig(
     api: `${HOST}:${ports.API_PORT}`,
     web: `${BROWSER}:${ports.WEB_PORT}`,
     mailpit: `${HOST}:${ports.MAILPIT_UI_PORT}`,
-    smocker: `${HOST}:${ports.SMOCKER_UI_PORT}`,
+    smocker: `${PLAIN}:${ports.SMOCKER_UI_PORT}`,
     mercure: `${HOST}:${ports.MERCURE_PORT}/.well-known/mercure`,
     metro: `exp://${address}:${ports.METRO_PORT}`,
     oidc: `${HOST}:${ports.OIDC_PORT}`,
@@ -125,18 +125,21 @@ export function stackConfig(
     COMPOSE_PROJECT_NAME: project,
     ...ports,
     MERCURE_PUBLIC_URL: browser.mercure,
-    MERCURE_CORS_ORIGINS: `${urls.web} ${BUNDLER}:${ports.METRO_PORT}`,
+    MERCURE_CORS_ORIGINS: `${urls.web} ${PLAIN}:${ports.METRO_PORT}`,
     STORAGE_PUBLIC_ENDPOINT: `${HOST}:${ports.STORAGE_PORT}`,
     OAUTH_GOOGLE_ISSUERS: issuers('google'),
     OAUTH_APPLE_ISSUERS: issuers('apple', 'https://appleid.apple.com'),
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
+    DEFAULT_URI: urls.api,
+    SSO_SERVICE_ORIGIN: urls.api,
+    SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
     SOIRELY_API_URL: browser.api,
     SOIRELY_MERCURE_URL: browser.mercure,
     CORS_WEB_ORIGIN: urls.web,
     WEBAUTHN_RP_ID: browserHost ?? address,
-    CORS_EXPO_WEB_ORIGIN: `${BUNDLER}:${ports.METRO_PORT}`,
+    CORS_EXPO_WEB_ORIGIN: `${PLAIN}:${ports.METRO_PORT}`,
     MAILPIT_URL: urls.mailpit,
   };
   // Expo reads these when the bundler starts, not from the stack's .env.
@@ -461,6 +464,35 @@ export function commitTarget(sha, { verify, remoteBranchesWith }) {
     throw new Error(`no branch on origin holds ${sha}; was it force-pushed away?`);
   }
   return { ref: sha, label: sha };
+}
+
+const EXPO_PUSH_PATH = '/expo/--/api/v2/push/send';
+
+// Smocker's history, oldest first, as the product's Expo messages, newest first.
+export function expoPushes(history) {
+  return history
+    .filter(({ request }) => request?.method === 'POST' && request.path === EXPO_PUSH_PATH)
+    .flatMap(({ request }) => {
+      const body = typeof request.body === 'string' ? JSON.parse(request.body) : request.body;
+      return Array.isArray(body) ? body : [body];
+    })
+    .reverse();
+}
+
+// Expo's message as the APNs payload Expo would hand Apple; expo-notifications reads data from `body`.
+export function apnsPayload(message) {
+  const aps = {
+    alert: { title: message.title ?? '', body: message.body ?? '' },
+    ...(message.sound ? { sound: message.sound } : {}),
+    ...(message.threadId ? { 'thread-id': message.threadId } : {}),
+    ...(message.interruptionLevel ? { 'interruption-level': message.interruptionLevel } : {}),
+  };
+  return { aps, body: message.data ?? {} };
+}
+
+export function pushPick(args) {
+  const picked = args.find((arg) => /^[1-9]\d*$/.test(arg));
+  return picked === undefined ? 1 : Number(picked);
 }
 
 // One of a tester's simulators runs at a time: the phone unless --ipad or --se asks otherwise.
@@ -1097,9 +1129,9 @@ export function staleInContainer(hostHashes, sha256sumOutput) {
   return [...hostHashes].filter(([path, hash]) => served.get(path) !== hash).map(([path]) => path);
 }
 
-export function execOutput(result, label) {
+export function execOutput(result, label, accepted = [0]) {
   if (result.error) throw new Error(`${label}: ${result.error.message}`);
-  if (result.status !== 0) {
+  if (!accepted.includes(result.status)) {
     throw new Error(`${label} exited ${result.status}: ${String(result.stderr ?? '').trim()}`);
   }
   return String(result.stdout ?? '');
@@ -1111,7 +1143,9 @@ function apiServedHashes(root, paths) {
     ['compose', 'exec', '-T', 'api', 'sh', '-c', 'cd /app && xargs -0 sha256sum'],
     { cwd: root, input: paths.join('\0'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 },
   );
-  return execOutput(result, 'docker compose exec api sha256sum');
+  // xargs exits 123 when sha256sum could not open a file the container has not got yet; those
+  // files are absent from the output and so count as stale.
+  return execOutput(result, 'docker compose exec api sha256sum', [0, 123]);
 }
 
 function proveApiMount(root) {
@@ -1134,7 +1168,17 @@ function proveApiMount(root) {
     execOutput(
       spawnSync(
         'docker',
-        ['compose', 'exec', '-T', 'api', 'sh', '-c', 'cat > "$1"', 'sh', `/app/${path}`],
+        [
+          'compose',
+          'exec',
+          '-T',
+          'api',
+          'sh',
+          '-c',
+          'mkdir -p "$(dirname "$1")" && cat > "$1"',
+          'sh',
+          `/app/${path}`,
+        ],
         { cwd: root, input: readFileSync(join(api, path)), encoding: 'utf8' },
       ),
       `docker compose exec api rewrite ${path}`,
@@ -1612,6 +1656,7 @@ function checkout(args) {
   for (const args of databaseCommands(console_, afterMigrations, keepData, 'redis' in services)) {
     run('docker', args, { cwd: root });
   }
+  sellPlansSelfServe(root, console_);
 
   status();
   console.log(
@@ -1695,15 +1740,19 @@ QA environment, tester ${CONFIG.tester} — ${root}
   }
 }
 
-function simulatorId(name) {
+function simulatorDevice(name) {
   const list = JSON.parse(
     capture('xcrun', ['simctl', 'list', 'devices', 'available', '-j']) ?? '{}',
   );
   for (const devices of Object.values(list.devices ?? {})) {
     const found = devices.find((d) => d.name === name);
-    if (found) return found.udid;
+    if (found) return found;
   }
   return null;
+}
+
+function simulatorId(name) {
+  return simulatorDevice(name)?.udid ?? null;
 }
 
 // iOS offers to save a password after every sign-in, and on an iPad Maestro cannot see the
@@ -2002,14 +2051,44 @@ export function bundlerArgs(port, args = []) {
   ];
 }
 
-async function startBundler(root, env = process.env, args = []) {
-  const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
-  const metro = spawn(command, bundler, {
+export function serveSpawnOptions(root, env, processEnv, log) {
+  return {
     cwd: join(root, 'apps/mobile'),
     detached: true,
-    stdio: ['ignore', 'inherit', 'inherit'],
-    env: bundlerEnv(env, CONFIG.app),
-  });
+    stdio: ['ignore', log, log],
+    env: { ...withoutRunMark(processEnv), ...env },
+  };
+}
+
+// sq's end_run stops every process that carries SQ_RUN_DIR; a bundler left running must not.
+export function withoutRunMark(env) {
+  const { SQ_RUN_DIR: _mark, ...rest } = env;
+  return rest;
+}
+
+export function bundlerSpawnOptions(root, env, log) {
+  return {
+    cwd: join(root, 'apps/mobile'),
+    detached: true,
+    stdio: ['ignore', log, log],
+    env,
+  };
+}
+
+// Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
+export function bundlerLog(root) {
+  mkdirSync(join(root, '.qa'), { recursive: true });
+  return openSync(join(root, '.qa/metro.log'), 'a');
+}
+
+async function startBundler(root, env = process.env, args = []) {
+  const log = bundlerLog(root);
+  const [command, bundler] = capped('4G', 'npx', bundlerArgs(CONFIG.ports.METRO_PORT, args));
+  const metro = spawn(
+    command,
+    bundler,
+    bundlerSpawnOptions(root, bundlerEnv(env, CONFIG.app), log),
+  );
   // The whole group: npx dies on a signal and leaves the bundler it started holding the port.
   const stop = (signal) => {
     try {
@@ -2019,6 +2098,8 @@ async function startBundler(root, env = process.env, args = []) {
     }
   };
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => stop(signal));
+  // A closed terminal or a finished parent shell must not take the bundler from a batch under way.
+  process.on('SIGHUP', () => {});
   process.on('exit', () => stop('SIGTERM'));
 
   await bundlerUp();
@@ -2187,13 +2268,12 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = openSync(join(root, '.qa/metro.log'), 'a');
-    const metro = spawn(npx, ['expo', 'start', '--port', port], {
-      cwd: join(root, 'apps/mobile'),
-      detached: true,
-      stdio: ['ignore', log, log],
-      env: { ...process.env, ...env },
-    });
+    const log = bundlerLog(root);
+    const metro = spawn(
+      npx,
+      ['expo', 'start', '--port', port],
+      serveSpawnOptions(root, env, process.env, log),
+    );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
@@ -2572,7 +2652,11 @@ export const SCREEN_READER_OFF = [
 ];
 
 // A large-text pass leaves the text size up, which pushes buttons a flow taps below the fold (sc-88284).
-export const TEXT_SIZE_RESET = [['shell', 'settings', 'put', 'system', 'font_scale', '1.0']];
+// A display-size override (`wm density`) scales text the same way and font_scale does not undo it (sc-121974).
+export const TEXT_SIZE_RESET = [
+  ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+  ['shell', 'wm', 'density', 'reset'],
+];
 
 // Console-sent touches open Gboard's stylus tryout over the app (sc-43614).
 export const STYLUS_HANDWRITING_OFF = [
@@ -2821,6 +2905,83 @@ function link(args) {
     throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
   }
   run(tools.adb, ['-s', emulatorSerial(), ...intent], { env: tools.env });
+}
+
+// TalkBack is driven through the emulator's console, which adb authenticates with
+// ~/.emulator_console_auth_token: `adb emu event mouse X Y 0 1|0` is a finger down or up. A tap
+// released at once does not touch-explore, so `touch` holds (sc-18590).
+export const TALKBACK_HOLD_MS = 700;
+const TALKBACK_TAP_GAP_MS = 80;
+const TALKBACK_SWIPE_STEPS = 6;
+
+const finger = (x, y, down) => ({
+  emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
+});
+
+export function talkbackSteps(command, { x, y, width = 1080, height = 2400 } = {}) {
+  const middle = [Math.round(width / 2), Math.round(height / 2)];
+  const swipe = (from, to) => {
+    const row = Math.round(height / 2);
+    const moves = Array.from({ length: TALKBACK_SWIPE_STEPS }, (_, i) =>
+      finger(Math.round(from + ((to - from) * (i + 1)) / TALKBACK_SWIPE_STEPS), row, true),
+    );
+    return [finger(from, row, true), ...moves, finger(to, row, false)];
+  };
+  switch (command) {
+    case 'touch':
+      if (!Number.isInteger(x) || !Number.isInteger(y)) {
+        throw new Error('where? `talkback touch <x> <y>`, in screen pixels');
+      }
+      return [finger(x, y, true), { wait: TALKBACK_HOLD_MS }, finger(x, y, false)];
+    case 'double-tap':
+      return [
+        finger(...middle, true),
+        finger(...middle, false),
+        { wait: TALKBACK_TAP_GAP_MS },
+        finger(...middle, true),
+        finger(...middle, false),
+      ];
+    case 'next':
+      return swipe(Math.round(width * 0.2), Math.round(width * 0.8));
+    case 'prev':
+      return swipe(Math.round(width * 0.8), Math.round(width * 0.2));
+    default:
+      throw new Error('talkback: one of touch <x> <y>, double-tap, next, prev, said');
+  }
+}
+
+// TalkBack logs what it hands the speech engine as `Speaking fragment text=… key=value …`.
+export function talkbackSaid(logcat) {
+  return [...logcat.matchAll(/Speaking fragment text=(.*?)(?= \w+=|$)/gm)]
+    .map((m) => m[1].trim())
+    .filter(Boolean);
+}
+
+function talkback(args) {
+  const [command, ...rest] = args;
+  const tools = androidTools();
+  if (!emulatorOnline(tools)) {
+    throw new Error(`no emulator on ${emulatorSerial()} — run \`android\` first`);
+  }
+  if (command === 'said') {
+    const lines = talkbackSaid(adbOut(tools, ['logcat', '-d']) ?? '');
+    console.log(lines.length ? lines.join('\n') : '(nothing spoken since the last command)');
+    return;
+  }
+  const size = physicalSize(adbOut(tools, ['shell', 'wm', 'size']));
+  const turned = surfaceOrientation(adbOut(tools, ['shell', 'dumpsys', 'input'])) % 2 === 1;
+  const steps = talkbackSteps(command, {
+    x: rest[0] === undefined ? undefined : Number(rest[0]),
+    y: rest[1] === undefined ? undefined : Number(rest[1]),
+    ...(size
+      ? { width: turned ? size.height : size.width, height: turned ? size.width : size.height }
+      : {}),
+  });
+  adbOut(tools, ['logcat', '-c']);
+  for (const step of steps) {
+    if (step.wait) spawnSync('sleep', [String(step.wait / 1000)]);
+    else run(tools.adb, ['-s', emulatorSerial(), 'emu', ...step.emu], { env: tools.env });
+  }
 }
 
 // The bundle and fonts inside, so the app runs without Metro, offline from first launch.
@@ -3398,8 +3559,11 @@ export const batchRuns = (checks, languages) =>
 export function batchFlow({ checks, languages, cold, runs = batchRuns(checks, languages) }) {
   const lines = [`appId: ${EXPO_GO}`, '---', '- launchApp:', `    appId: ${EXPO_GO}`];
   lines.push(`    stopApp: ${cold ? 'true' : 'false'}`);
-  if (cold) lines.push('- runFlow: batch/sign-out.yaml');
-  else lines.push(helperStep('/reload', 'batch/helper.js').trimEnd());
+  if (cold) {
+    // An earlier run left on its side hides Sign out in Settings, so it is put upright first.
+    lines.push('- setOrientation: PORTRAIT', helperStep('/portrait', 'batch/helper.js').trimEnd());
+    lines.push('- runFlow: batch/sign-out.yaml');
+  } else lines.push(helperStep('/reload', 'batch/helper.js').trimEnd());
   lines.push('- runFlow: batch/session.yaml');
   runs.forEach((run, index) => {
     if (index > 0 && run.language !== runs[index - 1].language)
@@ -3421,6 +3585,36 @@ export function aloneFlows(source, target, { catalogues, email, onAndroid, skipC
     const path = join(target, entry);
     writeFileSync(path, localise(readFileSync(path, 'utf8'), catalogues, 'any', { email }));
   }
+}
+
+// A screenshot is taken on a screen the check has shown to be there. The step before it, with
+// waitForAnimationToEnd and other screenshots skipped over, must be an extendedWaitUntil or an
+// assert*; a check whose screenshot follows anything else is refused (sc-108268).
+export function bareScreenshots(flow) {
+  const bare = [];
+  let guard = null;
+  flow.split('\n').forEach((line, index) => {
+    const step = /^\s*-\s*(\w+)/.exec(line)?.[1];
+    if (step === undefined || step === 'waitForAnimationToEnd') return;
+    if (step === 'takeScreenshot') {
+      if (!/^(extendedWaitUntil|assert\w*)$/.test(guard ?? '')) bare.push(index + 1);
+      return;
+    }
+    guard = step;
+  });
+  return bare;
+}
+
+// Checks written before the rule are named in screenshot-baseline.txt, one per line, and pass.
+export function refuseBareScreenshots(source, name, flow) {
+  const file = join(source, 'screenshot-baseline.txt');
+  const known = existsSync(file) ? readFileSync(file, 'utf8').split('\n') : [];
+  const bare = bareScreenshots(flow);
+  if (bare.length === 0 || known.includes(name)) return;
+  throw new Error(
+    `${name}: takeScreenshot with no extendedWaitUntil or assert before it, on line ${bare.join(', ')}. ` +
+      'Put an extendedWaitUntil or an assert on what the screen shows before it (.maestro/README.md).',
+  );
 }
 
 export function composeBatch(
@@ -3449,6 +3643,7 @@ export function composeBatch(
         const path = join(target, '_checks', file);
         if (!existsSync(path)) {
           const sub = readFileSync(join(source, 'checks', `${name}.yaml`), 'utf8');
+          refuseBareScreenshots(source, name, sub);
           mkdirSync(dirname(path), { recursive: true });
           writeFileSync(
             path,
@@ -3469,6 +3664,13 @@ export function composeBatch(
         return `${key}${posix.relative(dir, file)}`;
       },
     );
+  for (const check of new Set(checks)) {
+    refuseBareScreenshots(
+      source,
+      check,
+      readFileSync(join(source, 'checks', `${check}.yaml`), 'utf8'),
+    );
+  }
   for (const run of batchRuns(checks, languages)) {
     const { check, language, repeat } = run;
     const id = runId(run);
@@ -3527,7 +3729,7 @@ export function parseBatch(args) {
   const [name, ...checks] = positional;
   if (!name || checks.length === 0 || languages.length === 0) {
     throw new Error(
-      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [--lang en,es] [--cold]`',
+      'which batch? `batch <name> <check>… EMAIL=… PASSWORD=… [SSO=true] [--lang en,es] [--cold]`',
     );
   }
   const vars = parseVars(args);
@@ -3588,6 +3790,47 @@ async function code(args) {
   console.log(value);
 }
 
+// The local WhatsApp mock answers each send with a message id of its own and Meta's webhook is not running
+// here, so a code falls back to SMS after 30 s. This is Meta's "delivered" report, signed as Meta
+// signs it, so a tester can keep a code on WhatsApp the way production does (sc-99215).
+export function deliveredReport(messageId, status = 'delivered') {
+  return JSON.stringify({
+    object: 'whatsapp_business_account',
+    entry: [
+      {
+        id: 'development',
+        changes: [{ field: 'messages', value: { statuses: [{ id: messageId, status }] } }],
+      },
+    ],
+  });
+}
+
+export const NEWEST_WHATSAPP_MESSAGE_SQL = `SELECT whats_app_message_id FROM verification_challenges
+  WHERE whats_app_message_id IS NOT NULL ORDER BY created_at DESC LIMIT 1`;
+
+function newestWhatsAppMessageId(root) {
+  const id = stackSql(root, NEWEST_WHATSAPP_MESSAGE_SQL);
+  if (!id) throw new Error('no code has gone by WhatsApp on this stack: send one, or pass ID=…');
+  return id;
+}
+
+async function whatsappDelivered(args) {
+  const { ID: given, STATUS: status = 'delivered' } = parseVars(args);
+  const id = given ?? newestWhatsAppMessageId(qaWorktree());
+  const secret = process.env.WHATSAPP_APP_SECRET ?? 'development-app-secret';
+  const body = deliveredReport(id, status);
+  const response = await fetch(`${CONFIG.urls.api}/api/webhooks/whatsapp`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Hub-Signature-256': `sha256=${createHmac('sha256', secret).update(body).digest('hex')}`,
+    },
+    body,
+  });
+  if (!response.ok) throw new Error(`the webhook answered ${response.status}`);
+  console.log(`Reported ${id} ${status}: its code stays on WhatsApp.`);
+}
+
 async function signIn(email, password, secret) {
   const answer = await api('/api/auth/login', { body: { email, password } });
   if (typeof answer.twoFactorChallenge !== 'string') return answer;
@@ -3644,6 +3887,24 @@ export const MEMBERSHIP_CHANGES = [
   'clear',
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire'];
+
+// The service state a refusal check sets behind the open screen, one statement each.
+export function serviceStatement({ change, event, course = '', table = '' }) {
+  if (!SERVICE_CHANGES.includes(change))
+    throw new Error(`no service change ${change}: ${SERVICE_CHANGES.join(', ')}`);
+  if (!UUID.test(event)) throw new Error(`whose service? /service?event=<id> gave ${event}`);
+  if (change === 'fire' && !(UUID.test(course) && UUID.test(table)))
+    throw new Error(`fire which course at which table? gave ${course} and ${table}`);
+  return {
+    reset: `UPDATE events SET status = 'live' WHERE id = '${event}'; DELETE FROM service_firings WHERE event_id = '${event}'; DELETE FROM service_runs WHERE event_id = '${event}'; UPDATE menu_courses SET suggest_at = 80 WHERE event_id = '${event}'`,
+    draft: `UPDATE events SET status = 'draft' WHERE id = '${event}'`,
+    unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
+    end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
+    fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
+  }[change];
+}
 
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
@@ -4017,6 +4278,30 @@ function screenshotDevice(device, onAndroid, file) {
   run(tools.adb, ['-s', device, 'shell', 'rm', onDevice], { env: tools.env, optional: true });
 }
 
+/** Runs one statement in the QA postgres; returns the error text, or null when it ran. */
+function runServiceSql(statement) {
+  const result = spawnSync(
+    'docker',
+    [
+      'compose',
+      'exec',
+      '-T',
+      'postgres',
+      'psql',
+      '-U',
+      'soirely',
+      '-d',
+      'soirely',
+      '-v',
+      'ON_ERROR_STOP=1',
+      '-c',
+      statement,
+    ],
+    { encoding: 'utf8', cwd: qaWorktree() },
+  );
+  return result.status === 0 ? null : result.stderr?.trim() || `exited ${result.status}`;
+}
+
 // Under ten seconds an answer: batch/helper.js asks again while this says wait. A check that
 // failed while it held the API leaves it held, its last move perhaps still running, so whatever
 // uses the API next queues an 'up' behind it.
@@ -4032,6 +4317,9 @@ export function startHelper({
   onAndroid,
   changeMembership,
   readSchedule,
+  turnTwoFactorOff,
+  waitMs = 8000,
+  runSql = runServiceSql,
   open = openOnEmulator,
   reload = reloadOnEmulator,
   portrait = portraitOnEmulator,
@@ -4040,6 +4328,8 @@ export function startHelper({
   out,
   port = CONFIG.helperPort,
 }) {
+  // The key the last /totp was asked for: a check turns its two-factor off again from onFlowComplete.
+  const setupKey = { held: null, disabling: null };
   const server = createServer(async (request, response) => {
     heard.at = Date.now();
     const url = new URL(request.url ?? '/', 'http://helper');
@@ -4055,6 +4345,31 @@ export function startHelper({
           return reply(200, { wait: true });
         }
         return reply(200, { code: await nextCode(email, secret) });
+      }
+      if (url.pathname === '/totp') {
+        const key = url.searchParams.get('secret');
+        if (!key) throw new Error('whose code? /totp?secret=<the key the setup step shows>');
+        setupKey.held = key;
+        return reply(200, { code: totp(key, codeStep(Date.now(), undefined).step) });
+      }
+      if (url.pathname === '/two-factor-off') {
+        if (!setupKey.held) return reply(200, { twoFactor: 'off' });
+        // The disable takes 30 to 60 s, longer than one answer: the first ask starts it, later asks
+        // wait on the same one, so nothing else starts while it is still turning two-factor off.
+        setupKey.disabling ??= (async () => {
+          await apiState.move('up');
+          await turnTwoFactorOff(setupKey.held);
+        })();
+        const disabling = setupKey.disabling;
+        const settled = await within(
+          waitMs,
+          disabling.catch(() => undefined),
+        );
+        if (!settled) return reply(200, { wait: true });
+        setupKey.held = null;
+        setupKey.disabling = null;
+        await disabling;
+        return reply(200, { twoFactor: 'off' });
       }
       if (url.pathname === '/reload') {
         if (!onAndroid) {
@@ -4106,6 +4421,19 @@ export function startHelper({
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
         );
+      }
+      if (url.pathname === '/service') {
+        const statement = serviceStatement({
+          change: url.searchParams.get('change'),
+          event: url.searchParams.get('event') ?? '',
+          course: url.searchParams.get('course') ?? '',
+          table: url.searchParams.get('table') ?? '',
+        });
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        const failure = runSql(statement);
+        if (failure)
+          throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);
+        return reply(200, { service: url.searchParams.get('change') });
       }
       if (url.pathname === '/schedule') {
         const event = url.searchParams.get('event') ?? '';
@@ -4278,10 +4606,28 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  // The setup a check just finished holds a key of its own, and a sign-in and a disable each
+  // spend a step of it, so each waits for the step after the last.
+  const turnTwoFactorOff = async (key) => {
+    let last = Math.floor(Date.now() / STEP_MS);
+    const nextStep = async () => {
+      const { step, waitMs } = codeStep(Date.now(), last);
+      await pause(waitMs);
+      last = step;
+      return totp(key, step);
+    };
+    const answer = await api('/api/auth/login', { body: { email, password } });
+    if (typeof answer.twoFactorChallenge !== 'string') return;
+    const { accessToken: token } = await api('/api/auth/two-factor/verify', {
+      body: { challenge: answer.twoFactorChallenge, code: await nextStep() },
+    });
+    await api('/api/auth/two-factor/disable', { body: { code: await nextStep() }, token });
+  };
   const helper = await startHelper({
     email,
     secret,
     setLocale,
+    turnTwoFactorOff,
     apiState,
     passed,
     begun,
@@ -4674,6 +5020,307 @@ function chrome() {
   ]);
 }
 
+async function push(args) {
+  const answer = await fetch(`${CONFIG.urls.smocker}/history`);
+  if (!answer.ok) throw new Error(`Smocker answered ${answer.status} at ${CONFIG.urls.smocker}`);
+  const pushes = expoPushes(await answer.json());
+  if (pushes.length === 0)
+    throw new Error('the product has sent no push since Smocker last started');
+  if (args.includes('--list')) {
+    pushes.forEach((message, index) =>
+      console.log(`${index + 1}  ${message.title ?? ''} — ${message.body ?? ''}`),
+    );
+    return;
+  }
+  const pick = pushPick(args);
+  const message = pushes[pick - 1];
+  if (!message) throw new Error(`only ${pushes.length} pushes sent; \`push --list\` names them`);
+
+  const root = qaWorktree();
+  const id = iosBundle(readFileSync(join(root, 'apps/mobile/app.config.ts'), 'utf8'));
+  const { open } = simulatorFor(args);
+  const device = simulatorDevice(CONFIG.simulators[open].name);
+  if (!device) throw new Error(`no ${CONFIG.simulators[open].name} simulator — run setup`);
+  if (device.state !== 'Booted') {
+    throw new Error(
+      `the ${open} simulator is shut: \`xcrun simctl boot ${device.udid}\` boots it, then push again`,
+    );
+  }
+  const { udid } = device;
+  if (!capture('xcrun', ['simctl', 'get_app_container', udid, id])) {
+    throw new Error(`${id} is not on the ${open}: \`release\` installs it`);
+  }
+  const dir = mkdtempSync(join(tmpdir(), 'qa-push-'));
+  try {
+    const file = join(dir, 'payload.json');
+    writeFileSync(file, JSON.stringify(apnsPayload(message)));
+    run('xcrun', ['simctl', 'push', udid, id, file]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  console.log(
+    `Pushed #${pick} to ${id} on the ${open}: ${message.title ?? ''} — ${message.body ?? ''}`,
+  );
+}
+
+// A fresh QA stack sells its contract plans self-serve, so a tester reaches checkout without
+// publishing a catalogue by hand (sc-117564). The product's own catalogue is left as it is.
+export function selfServePlans(terms) {
+  const contract = Object.keys(terms).filter((plan) => terms[plan].sales === 'contract');
+  if (contract.length === 0) return null;
+  return Object.fromEntries(
+    Object.entries(terms).map(([plan, plan_]) => [
+      plan,
+      contract.includes(plan) ? { ...plan_, sales: 'self_serve' } : plan_,
+    ]),
+  );
+}
+
+// The plans version the API applies now, as Catalogue::latest picks it.
+export const CURRENT_PLANS_SQL = `SELECT terms FROM catalogue_versions WHERE part = 'plans'
+  ORDER BY (effective_from <= now()) DESC, CASE WHEN effective_from <= now() THEN effective_from END DESC,
+  effective_from ASC, published_at DESC LIMIT 1`;
+
+function stackSql(root, statement) {
+  const psql = ['compose', 'exec', '-T', 'postgres', 'psql', '-U', 'soirely', '-d', 'soirely'];
+  const answer = spawnSync('docker', [...psql, '-v', 'ON_ERROR_STOP=1', '-At', '-c', statement], {
+    cwd: root,
+    encoding: 'utf8',
+  });
+  if (answer.status !== 0) throw new Error(`psql: ${answer.stderr.trim()}`);
+  return answer.stdout.trim();
+}
+
+function sellPlansSelfServe(root, console_) {
+  step('Contract plans, sold self-serve on this stack');
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  const terms = current ? selfServePlans(JSON.parse(current)) : null;
+  if (!terms) {
+    console.log('  every plan is already self-serve');
+    return;
+  }
+  const name = `qa-self-serve-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+  const file = join(root, 'services/api/var', `${name}.json`);
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(file, JSON.stringify(terms));
+  try {
+    run(
+      'docker',
+      [
+        ...console_,
+        'app:catalogue:publish',
+        'plans',
+        name,
+        `var/${name}.json`,
+        '--agent=qa-env',
+        '--note=QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+      ],
+      { cwd: root },
+    );
+  } finally {
+    rmSync(file, { force: true });
+  }
+}
+
+export const PADDLE_EVENTS = [
+  'subscription.created',
+  'subscription.updated',
+  'subscription.canceled',
+  'transaction.completed',
+];
+
+export function parsePaddle(args) {
+  const [event, ...rest] = args;
+  if (!PADDLE_EVENTS.includes(event)) {
+    throw new Error(
+      `paddle <event> ORG=<name or id> [PLAN=enterprise] [INTERVAL=month|year] [DECLINED=true|false] [AMOUNT=…] [CURRENCY=…]; the event is one of ${PADDLE_EVENTS.join(', ')}`,
+    );
+  }
+  const values = Object.fromEntries(
+    rest.map((arg) => {
+      const at = arg.indexOf('=');
+      if (at < 1) throw new Error(`${arg} is not NAME=value`);
+      return [arg.slice(0, at), arg.slice(at + 1)];
+    }),
+  );
+  if (!values.ORG) throw new Error('ORG=<organisation name or id> is needed');
+  const interval = values.INTERVAL ?? 'month';
+  if (!['month', 'year'].includes(interval)) throw new Error('INTERVAL is month or year');
+  if (values.AMOUNT !== undefined && !/^\d+$/.test(values.AMOUNT)) {
+    throw new Error('AMOUNT is a whole number of minor units, such as 4900');
+  }
+  return {
+    event,
+    organisation: values.ORG,
+    plan: values.PLAN ?? 'enterprise',
+    interval,
+    declined: values.DECLINED === undefined ? null : values.DECLINED === 'true',
+    amount: values.AMOUNT ?? null,
+    currency: values.CURRENCY ?? null,
+  };
+}
+
+// One subscription per organisation, so each event moves the same one. A declined one is
+// refused by the mock when it is charged now, as a switch to yearly charges it.
+export function paddleSubscriptionId(organisationId, declined = false) {
+  return `sub_qa${declined ? '_declined' : ''}_${organisationId.replaceAll('-', '')}`;
+}
+
+export function paddleSignature(secret, body, timestamp) {
+  const h1 = createHmac('sha256', secret).update(`${timestamp}:${body}`).digest('hex');
+  return `ts=${timestamp};h1=${h1}`;
+}
+
+// In Paddle's own event shape (developer.paddle.com/webhooks), as much of it as the API reads.
+export function paddleEvent(
+  { event, organisationId, plan, interval, declined, amount, currency },
+  now = new Date(),
+  eventId = `evt_qa_${randomBytes(12).toString('hex')}`,
+) {
+  const subscriptionId = paddleSubscriptionId(organisationId, declined);
+  const ends = new Date(now);
+  if (interval === 'year') ends.setUTCFullYear(ends.getUTCFullYear() + 1);
+  else ends.setUTCMonth(ends.getUTCMonth() + 1);
+  const at = (date) => date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  const customData = { organisation_id: organisationId, plan };
+  const canceled = event === 'subscription.canceled';
+  const data = event.startsWith('subscription.')
+    ? {
+        id: subscriptionId,
+        status: canceled ? 'canceled' : 'active',
+        customer_id: 'ctm_01development00000000000',
+        currency_code: currency,
+        custom_data: customData,
+        billing_cycle: { interval, frequency: 1 },
+        current_billing_period: canceled ? null : { starts_at: at(now), ends_at: at(ends) },
+        scheduled_change: null,
+        canceled_at: canceled ? at(now) : null,
+      }
+    : {
+        id: `txn_qa_${randomBytes(8).toString('hex')}`,
+        status: 'completed',
+        origin: 'subscription_recurring',
+        subscription_id: subscriptionId,
+        customer_id: 'ctm_01development00000000000',
+        currency_code: currency,
+        custom_data: customData,
+        invoice_number: `QA-${now.getTime()}`,
+        billed_at: at(now),
+        updated_at: at(now),
+        billing_period: { starts_at: at(now), ends_at: at(ends) },
+        items: [
+          {
+            price: {
+              description: `${plan} ${interval}`,
+              billing_cycle: { interval, frequency: 1 },
+            },
+          },
+        ],
+        details: {
+          totals: { subtotal: amount, tax: '0', total: amount, grand_total: amount },
+        },
+        payments: [
+          {
+            status: 'captured',
+            method_details: {
+              type: 'card',
+              card: {
+                type: 'visa',
+                last4: '4242',
+                expiry_month: 12,
+                expiry_year: now.getUTCFullYear() + 3,
+              },
+            },
+          },
+        ],
+      };
+  return { event_id: eventId, event_type: event, occurred_at: at(now), data };
+}
+
+function organisationIdOf(root, asked) {
+  if (UUID.test(asked.toLowerCase())) return asked.toLowerCase();
+  const quoted = `'${asked.replaceAll("'", "''")}'`;
+  const ids = stackSql(root, `SELECT id FROM organisations WHERE name = ${quoted}`)
+    .split('\n')
+    .filter(Boolean);
+  if (ids.length !== 1) {
+    throw new Error(`${ids.length} organisations are named ${asked}; pass its id instead`);
+  }
+  return ids[0];
+}
+
+// The price the catalogue asks for the plan, in the organisation's billing currency.
+function paddleAmount(root, organisationId, { plan, interval, amount, currency }) {
+  const billed =
+    currency ??
+    (stackSql(
+      root,
+      `SELECT ba.currency FROM subscriptions s JOIN billing_accounts ba ON ba.id = s.billing_account_id
+       WHERE s.organisation_id = '${organisationId}' LIMIT 1`,
+    ) ||
+      null);
+  if (!billed) throw new Error('the organisation has no billing account yet: pass CURRENCY=…');
+  const terms = JSON.parse(stackSql(root, CURRENT_PLANS_SQL) || '{}');
+  if (!Object.hasOwn(terms, plan)) {
+    throw new Error(
+      `the catalogue has no ${plan} plan: PLAN is one of ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (amount) return { amount, currency: billed };
+  const price = terms[plan]?.prices?.[billed]?.[interval];
+  if (price === undefined) {
+    throw new Error(`the catalogue has no ${plan} ${interval} price in ${billed}: pass AMOUNT=…`);
+  }
+  return { amount: String(price), currency: billed };
+}
+
+// An event without DECLINED follows the organisation's current subscription, so a cancel after a
+// declined charge reaches the same subscription instead of a new one the API does not know.
+export function declinedFrom(externalRef, organisationId) {
+  return externalRef === paddleSubscriptionId(organisationId, true);
+}
+
+async function paddle(args) {
+  const parsed = parsePaddle(args);
+  const root = qaWorktree();
+  const organisationId = organisationIdOf(root, parsed.organisation);
+  const asked = {
+    ...parsed,
+    declined:
+      parsed.declined ??
+      declinedFrom(
+        stackSql(
+          root,
+          `SELECT external_ref FROM subscriptions WHERE organisation_id = '${organisationId}' LIMIT 1`,
+        ),
+        organisationId,
+      ),
+  };
+  const priced = paddleAmount(root, organisationId, asked);
+  const secret = capture(
+    'docker',
+    ['compose', 'exec', '-T', 'api', 'printenv', 'PADDLE_WEBHOOK_SECRET'],
+    {
+      cwd: root,
+    },
+  );
+  if (!secret) throw new Error('the api container has no PADDLE_WEBHOOK_SECRET');
+  const payload = paddleEvent({ ...asked, ...priced, organisationId });
+  const body = JSON.stringify(payload);
+  const response = await fetch(`${CONFIG.urls.api}/api/webhooks/paddle`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'Paddle-Signature': paddleSignature(secret, body, Math.floor(Date.now() / 1000)),
+    },
+    body,
+  });
+  if (!response.ok) throw new Error(`/api/webhooks/paddle answered ${response.status}`);
+  console.log(
+    `${payload.event_type} ${payload.event_id} taken: ${asked.plan} ${asked.interval}, ${priced.amount} ${priced.currency}, subscription ${paddleSubscriptionId(organisationId, asked.declined)}`,
+  );
+}
+
 const COMMANDS = {
   setup,
   'browser-host': browserHost,
@@ -4683,13 +5330,17 @@ const COMMANDS = {
   ios,
   android,
   release,
+  push,
   link,
+  talkback,
   maestro,
   batch,
   hierarchy,
   account,
   code,
+  'whatsapp-delivered': whatsappDelivered,
   chrome,
+  paddle,
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

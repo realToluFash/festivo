@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 namespace App\Domain\Service;
 
-use App\Domain\Service\Model\SentTap;
 use App\Entity\Event;
 use App\Entity\ServiceTap;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Repository\ServiceTapRepository;
 use Closure;
 use DateTimeImmutable;
@@ -35,7 +35,7 @@ final readonly class ServiceTaps
     ) {
     }
 
-    public function sent(Request $request, User $by): SentTap
+    public function sent(Request $request, User $by): IdempotencyKey
     {
         $limit = $this->serviceTapLimiter->create($by->getId()->toRfc4122())->consume();
 
@@ -43,17 +43,11 @@ final readonly class ServiceTaps
             throw ApiException::tooManyAttempts('limits.service_taps', $limit->getRetryAfter());
         }
 
-        $key = Str\trim($request->headers->get('Idempotency-Key') ?? '');
-
-        if ('' === $key || Str\length($key) > ServiceTap::KEY_MAXIMUM) {
-            throw new ApiException(ErrorCode::IdempotencyKeyRequired, 'service.idempotency_key_required');
-        }
-
-        return new SentTap($key, \hash('sha256', $request->getMethod() . ' ' . $request->getPathInfo() . "\n" . $request->getContent()));
+        return IdempotencyKey::sent($request, ServiceTap::KEY_MAXIMUM, 'service.idempotency_key_required');
     }
 
     /** @param Closure(): JsonResponse $write */
-    public function once(Event $event, User $by, SentTap $sent, Closure $write): JsonResponse
+    public function once(Event $event, User $by, IdempotencyKey $sent, Closure $write): JsonResponse
     {
         $hold = $by->getId()->toRfc4122() . ':' . $sent->key;
         $this->connection->executeStatement('SELECT pg_advisory_lock(hashtextextended(:hold, 0))', ['hold' => $hold]);
@@ -95,7 +89,7 @@ final readonly class ServiceTaps
     }
 
     /** The first answer to the same key, for the device that never heard it; the same key on a different request is a 422. */
-    private function earlier(User $by, SentTap $sent): ?JsonResponse
+    private function earlier(User $by, IdempotencyKey $sent): ?JsonResponse
     {
         $tap = $this->serviceTapRepository->findKept($by, $sent->key, $this->since());
 
@@ -116,12 +110,12 @@ final readonly class ServiceTaps
         return new JsonResponse($tap->getAnswer(), $tap->getStatus());
     }
 
-    private function answered(Event $event, User $by, SentTap $sent, JsonResponse $response): void
+    private function answered(Event $event, User $by, IdempotencyKey $sent, JsonResponse $response): void
     {
         $this->keep($event, $by, $sent, $response->getStatusCode(), Json\typed((string) $response->getContent(), Type\dict(Type\array_key(), Type\mixed())), null);
     }
 
-    private function refused(Event $event, User $by, SentTap $sent, ApiException $refusal): void
+    private function refused(Event $event, User $by, IdempotencyKey $sent, ApiException $refusal): void
     {
         $this->keep($event, $by, $sent, $refusal->errorCode->status(), null, [
             'code' => $refusal->errorCode->value,
@@ -136,7 +130,7 @@ final readonly class ServiceTaps
      * @param array<array-key, mixed>|null $answer
      * @param array<string, mixed>|null    $refused
      */
-    private function keep(Event $event, User $by, SentTap $sent, int $status, ?array $answer, ?array $refused): void
+    private function keep(Event $event, User $by, IdempotencyKey $sent, int $status, ?array $answer, ?array $refused): void
     {
         $this->connection->executeStatement(
             'INSERT INTO service_taps (id, event_id, by_id, idempotency_key, fingerprint, made_at, status, answer, refused) VALUES (:id, :event, :by, :key, :fingerprint, :madeAt, :status, :answer, :refused) ON CONFLICT (by_id, idempotency_key) DO NOTHING',

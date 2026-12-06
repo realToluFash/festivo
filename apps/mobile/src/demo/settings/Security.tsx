@@ -673,6 +673,7 @@ function SecurityPage({ start }: { start: SecurityStart }) {
           open={screen === 'confirm' && proof != null}
           provider={via}
           lead={confirmAsks.lead}
+          codeLead={confirmAsks.codeLead}
           note={confirmAsks.note}
           codeHelp={confirmAsks.codeHelp}
           codeWrong={confirmAsks.codeWrong}

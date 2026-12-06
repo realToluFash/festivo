@@ -37,7 +37,7 @@ describe('Greet as on the guest (sc-3960)', () => {
     expect(areaStart('greetAsEdit').overlay).toBe('edit');
     expect(areaStart('greetAsLong').overlay).toBe('edit');
     expect(areaStart('greetAs').overlay).toBeNull();
-    expect(areaStart('greetAsSpaces')).toMatchObject({ overlay: null, toast: 'saved' });
+    expect(areaStart('greetAsSpaces')).toMatchObject({ overlay: null, toast: null, saved: true });
     expect(roleOf('greetAsViewer')).toBe('viewer');
     expect(roleOf('greetAs')).toBe('owner');
   });
@@ -97,6 +97,15 @@ describe('Greet as on the guest (sc-3960)', () => {
     expect(at('greetAs')).toBeLessThan(at('email'));
     expect(edit).toContain('autoFocus={GREET_AS_STARTS.includes(start)}');
     expect(edit).toContain('if (problems.greetAs != null) return focusChecked(greetAsRef);');
+  });
+
+  it('opens Add guest with nothing focused, and Full name focused once added or refused', () => {
+    const add = source('GuestAdd.tsx');
+
+    expect(add).toContain(
+      "const NAME_FOCUS_STARTS: readonly (AddState | null)[] = ['added', 'addRefused'];",
+    );
+    expect(add).toContain('autoFocus={NAME_FOCUS_STARTS.includes(start)}');
   });
 
   it('shows the row to every role that reads the guest, and Edit only to who manages', () => {

@@ -6,7 +6,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../api.ts';
 import { type CodeStatus, codeRefusal, retryAfter } from '../kit/code.ts';
-import { providerOnlyRefusal } from '../kit/redeem.ts';
+import { type SsoRequiredStep, providerOnlyRefusal, ssoRequiredRefusal } from '../kit/redeem.ts';
 import { CodeStep, type CodeStepStatus } from '../steps/CodeStep.tsx';
 import { InsideField } from '../steps/InsideField.tsx';
 import { Says } from '../steps/Lines.tsx';
@@ -47,9 +47,9 @@ export function NumberFields({
 
   return (
     <View>
-      {/* As PhoneEntry: the code over the number from the accessibility sizes on, and a fresh row on a live text-size change (sc-78438). */}
+      {/* The code goes over the number from the accessibility sizes on, and the row is rebuilt on a live text-size change (sc-78438). */}
       <View key={over ? 'over' : 'beside'} style={over ? styles.phoneOver : styles.phoneRow}>
-        <View>
+        <View style={over ? undefined : styles.chip}>
           <CountryPicker
             label={t('redeem.phone.countryCode')}
             value={country}
@@ -88,6 +88,7 @@ export type CodeLeave =
   | { kind: 'signedIn'; signedIn: DoorCodeSignedIn }
   | { kind: 'alternative' }
   | { kind: 'providerOnly'; organisation: string; providers: string[] }
+  | SsoRequiredStep
   | { kind: 'refused'; error: ApiError };
 
 /** The six boxes for the code sent to the mobile; the sixth digit signs in. */
@@ -148,9 +149,11 @@ export function PhoneCodeScreen({
       onLeave({ kind: 'signedIn', signedIn });
     } catch (error) {
       const providerOnly = providerOnlyRefusal(error);
+      const ssoRequired = ssoRequiredRefusal(error);
       if (error instanceof ApiError && error.is('phone_alternative'))
         onLeave({ kind: 'alternative' });
       else if (providerOnly != null) onLeave(providerOnly);
+      else if (ssoRequired != null) onLeave(ssoRequired);
       else if (
         error instanceof ApiError &&
         (error.status === 429 || error.status === 404 || error.is('door_code_invalid'))
@@ -192,6 +195,7 @@ export function PhoneCodeScreen({
       status={status}
       cooldown={left}
       boxesTop={tokens.space3xl}
+      pastes
       onCode={(full) => void check(full)}
       onResend={() => void sendNew()}
       testID="redeem.code"
@@ -210,5 +214,7 @@ export function PhoneCodeScreen({
 const styles = StyleSheet.create({
   phoneRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   phoneOver: { gap: tokens.spaceSm },
+  // The chip keeps the width of its flag and dial code however the row was measured: after Sign out the remounted row drew the flag alone (sc-4235).
+  chip: { flexShrink: 0, minWidth: 112 },
   grow: { flex: 1, minWidth: 0 },
 });

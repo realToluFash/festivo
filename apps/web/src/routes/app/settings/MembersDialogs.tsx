@@ -13,6 +13,8 @@ import {
   firstName,
   formatDay,
   initials,
+  type LimitRefusal,
+  limitRefusalOf,
   roleName,
 } from '@soirely/domain';
 import { useRef, useState } from 'react';
@@ -20,6 +22,8 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { ConfirmItsYou } from '../../../components/ConfirmItsYou.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
+import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import {
   Ask,
   Avatar,
@@ -61,12 +65,14 @@ export function InviteDialog({
   const [picked, setPicked] = useState(first?.id ?? '');
   const [problem, setProblem] = useState<string | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const [busy, setBusy] = useState(false);
   const [proving, setProving] = useState<Proving | null>(() => provingOnReturn(returned));
   // Google's or Apple's sign-in is single-use: sent once, never again by a second Confirm it's you.
   const [fromTrip, setFromTrip] = useState(() => signInOnReturn(returned));
   const [asking, setAsking] = useState(false);
   const field = useRef<HTMLInputElement>(null);
+  const readOnly = useReadOnlyRefusal('invite', () => field.current?.focus());
   const role = roles.find((one) => one.id === picked);
   const toOwner = role?.seededAs === 'owner';
   const changed = email !== start.email || picked !== (first?.id ?? '');
@@ -113,6 +119,9 @@ export function InviteDialog({
         dropProof();
         return confirmFirst();
       }
+      if (readOnly.refuse(error)) return;
+      const limit = limitRefusalOf(error, 'seatInvite', t, dateLocale());
+      if (limit != null) return setLimited(limit);
       if (
         error instanceof ApiError &&
         (error.is('already_a_member') || error.is('validation_failed'))
@@ -219,6 +228,17 @@ export function InviteDialog({
           onGo={onClose}
         />
       )}
+      {limited != null && (
+        <LimitRefusalDialog
+          refusal={limited}
+          onBack={() => {
+            setLimited(null);
+            field.current?.focus();
+          }}
+          onWay={onClose}
+        />
+      )}
+      {readOnly.dialog}
     </>
   );
 }
@@ -247,6 +267,7 @@ export function RequestDialog({
   const [ask, setAsk] = useState<'turnDown' | 'discard' | null>(null);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
+  const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const role = offered.find((one) => one.id === picked);
   const name = member.user.name;
   const asked = member.since == null ? '' : formatDay(member.since, dateLocale());
@@ -271,6 +292,8 @@ export function RequestDialog({
       }
     } catch (error) {
       setBusy(false);
+      const limit = approve ? limitRefusalOf(error, 'seatApprove', t, dateLocale(), name) : null;
+      if (limit != null) return setLimited(limit);
       setFailed(
         error instanceof ApiError
           ? (error.problem.violations?.find((one) => one.propertyPath === 'roleId')?.message ??
@@ -357,6 +380,9 @@ export function RequestDialog({
           onKeep={() => setAsk(null)}
           onGo={onClose}
         />
+      )}
+      {limited != null && (
+        <LimitRefusalDialog refusal={limited} onBack={() => setLimited(null)} onWay={onClose} />
       )}
     </>
   );

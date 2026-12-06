@@ -23,10 +23,11 @@ services:
       # The database name is named explicitly: pg_isready succeeds against the
       # cluster before the database itself is created on first boot.
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-soirely} -d ${POSTGRES_DB:-soirely}']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
-      start_period: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   redis:
@@ -38,9 +39,11 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   mercure:
@@ -68,10 +71,11 @@ services:
       - mercure-config:/config
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost/healthz']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   api:
@@ -85,6 +89,7 @@ services:
       EVENT_STATES_FILE: /event-states.json
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
+      GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
       ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
       ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
@@ -105,16 +110,24 @@ services:
       SMS_ACCOUNT_SID: ${SMS_ACCOUNT_SID:-ACdevelopment00000000000000000000}
       SMS_AUTH_TOKEN: ${SMS_AUTH_TOKEN:-development-token}
       SMS_FROM: ${SMS_FROM:-+447700900999}
+      SMS_ALPHANUMERIC_SENDERS: ${SMS_ALPHANUMERIC_SENDERS-234=Soirely}
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-1}
       PHONE_CODES_SMS_ONLY_COUNTRIES: ${PHONE_CODES_SMS_ONLY_COUNTRIES:-US}
       WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-http://smocker:8080/whatsapp/v21.0}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-development}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-development-token}
       WHATSAPP_CODE_TEMPLATE: ${WHATSAPP_CODE_TEMPLATE:-soirely_code}
+      WHATSAPP_NOTICE_TEMPLATE: ${WHATSAPP_NOTICE_TEMPLATE:-soirely_host_message}
+      WHATSAPP_CUE_TEMPLATE: ${WHATSAPP_CUE_TEMPLATE:-soirely_cue_soon}
+      WHATSAPP_CUE_PLACE_TEMPLATE: ${WHATSAPP_CUE_PLACE_TEMPLATE:-soirely_cue_soon_place}
+      WHATSAPP_NOTICE_CATEGORY: ${WHATSAPP_NOTICE_CATEGORY:-utility}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-development-verify-token}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-development-app-secret}
       EXPO_PUSH_API_BASE: ${EXPO_PUSH_API_BASE:-http://smocker:8080/expo}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      PADDLE_API_BASE: ${PADDLE_API_BASE:-http://smocker:8080/paddle}
+      PADDLE_API_KEY: ${PADDLE_API_KEY:-development-key}
+      PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-test-paddle-webhook-secret}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:support@soirely.com}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-BBpYfItL5wn_y4dZQoAxhKNxQup_zKeE5dUv3zoDguW0AC4cono-vAc8oqOMJfhYH2f7FUUznnupcaK4l_yyV_g}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-sbAmiJbBNzz1IjLSMxtnbf8NDlZPnh4ew19FjP4XbZA}
@@ -134,9 +147,13 @@ services:
       OAUTH_APPLE_WEB_PRIVATE_KEY: '${OAUTH_APPLE_WEB_PRIVATE_KEY:------BEGIN PRIVATE KEY-----\nMIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgV//Z8kpJkoVvFli+\nTxeBiDJ8otbUmWCpfftEotFilymhRANCAATCeZG05l+Nq/MIdW/eBJdevaMIffGE\n7n/d8D9fZTctSiEdGxmXmjC8ZYJumSnUj8Nh31ML6Zn0k+yjQbaM7uSk\n-----END PRIVATE KEY-----\n}'
       # Must equal the return route the app sends Apple; defaults to this stack's own API port.
       OAUTH_APPLE_RETURN_URI: ${OAUTH_APPLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/apple/return}
+      DEFAULT_URI: ${DEFAULT_URI:-http://localhost:${API_PORT:-8080}}
+      SSO_SERVICE_ORIGIN: ${SSO_SERVICE_ORIGIN:-http://localhost:${API_PORT:-8080}}
+      # The stack's own `oidc` is an identity provider an Owner can connect (dev only, sc-610): the API reaches it
+      # by its service name, a browser at the published port.
+      SSO_SANDBOX_ORIGINS: ${SSO_SANDBOX_ORIGINS:-http://oidc:8080=http://localhost:${OIDC_PORT:-8089}}
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
-      TEAM_SEAT_LIMIT: ${TEAM_SEAT_LIMIT:-}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
       MINIMUM_APP_VERSION_ANDROID: ${MINIMUM_APP_VERSION_ANDROID:-}
       CORS_EXPO_WEB_ORIGIN: ${CORS_EXPO_WEB_ORIGIN:-http://localhost:8081}
@@ -147,6 +164,7 @@ services:
       MERCURE_PUBLIC_URL: ${MERCURE_PUBLIC_URL}
       MERCURE_PUBLISHER_KEY: ${MERCURE_PUBLISHER_KEY}
       MERCURE_SUBSCRIBER_KEY: ${MERCURE_SUBSCRIBER_KEY}
+      RENDER_URL: ${RENDER_URL}
       # The assistant. Defaults to the in-process stand-in, so the stack comes
       # up assisted without a provider account and nothing here is billable.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
@@ -175,6 +193,8 @@ services:
       - ./quiet-hours.json:/quiet-hours.json:ro
       # Which language a guest reads in, whose cases the clients test against too (sc-3790).
       - ./guest-language.json:/guest-language.json:ro
+      # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
+      - ./guest-import-rows.json:/guest-import-rows.json:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:
@@ -199,7 +219,7 @@ services:
       - >-
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -212,10 +232,11 @@ services:
         - CMD-SHELL
         - >-
           test $$(( $$(date +%s) - $$(stat -c %Y /app/var/notifications-worker.heartbeat) )) -lt 30
-      interval: 10s
+      interval: 60s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 120s
+      start_interval: 2s
     stop_grace_period: 10s
     restart: unless-stopped
 
@@ -229,7 +250,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:service:heartbeat --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -245,11 +266,32 @@ services:
           'CMD-SHELL',
           "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
         ]
-      interval: 10s
+      interval: 60s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 120s
+      start_interval: 2s
     stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Turns the API's HTML into tagged PDFs (sc-5635). Internal: no published port, no volume,
+  # no secret, and it fetches nothing. The API reaches it by RENDER_URL on this network.
+  render:
+    build:
+      context: ./services/render
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # S3, locally.
@@ -262,9 +304,11 @@ services:
     environment:
       SERVICES: s3
       AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
-      AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-soirely}
-      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-soirely-dev-secret}
+      AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
       PERSISTENCE: 1
+      # Checked, so a URL signed for one host and sent to another is refused here as it is on S3 (sc-1055).
+      S3_SKIP_SIGNATURE_VALIDATION: 0
     ports:
       - '${STORAGE_PORT:-4566}:4566'
     volumes:
@@ -278,10 +322,11 @@ services:
         - >-
           curl -sf http://localhost:4566/_localstack/health | grep -qE
           '"s3": ?"(available|running)"'
-      interval: 5s
+      interval: 60s
       timeout: 5s
-      retries: 20
-      start_period: 15s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # Creates the buckets and exits. Re-run after changing them:
@@ -294,8 +339,8 @@ services:
     environment:
       BUCKET_PRIVATE: ${STORAGE_BUCKET_PRIVATE:-soirely-private}
       BUCKET_PUBLIC: ${STORAGE_BUCKET_PUBLIC:-soirely-public}
-      AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-soirely}
-      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-soirely-dev-secret}
+      AWS_ACCESS_KEY_ID: ${STORAGE_KEY:-test}
+      AWS_SECRET_ACCESS_KEY: ${STORAGE_SECRET:-test}
       AWS_DEFAULT_REGION: ${STORAGE_REGION:-us-east-1}
       # The api's own default, so the bucket and the api never admit different origins.
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
@@ -370,6 +415,8 @@ services:
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       # The API's SUPPORT_EMAIL, so a page that asks the API nothing names the same address.
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
+      # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
+      SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
     ports:
       - '${WEB_PORT:-5173}:80'
     healthcheck:
@@ -381,10 +428,11 @@ services:
       # listens on IPv4 only, and the check failed forever against a container
       # serving perfectly well.
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/config.json | grep -q apiBaseUrl']
-      interval: 10s
+      interval: 60s
       timeout: 3s
-      retries: 5
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # ── Local provider sinks ────────────────────────────────────────────────────
@@ -402,9 +450,11 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8025/readyz']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   smocker:
@@ -414,9 +464,11 @@ services:
       - '${SMOCKER_UI_PORT:-8088}:8081'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8081/version']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # Loads the provider mock definitions, then exits. `docker compose up smocker-init`

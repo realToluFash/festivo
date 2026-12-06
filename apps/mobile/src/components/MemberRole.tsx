@@ -4,6 +4,7 @@ import {
   type MembersList,
   type OrganisationMember,
   type OrganisationRole,
+  refusalTitle,
 } from '@soirely/api-client';
 import { firstName, PROOF_MINUTES, roleName } from '@soirely/domain';
 import { type RefObject, useState } from 'react';
@@ -12,7 +13,6 @@ import { View } from 'react-native';
 
 import { api } from '../api.ts';
 import { membersAfterWrite, withRole } from '../kit/membersAfterWrite.ts';
-import { refusalTitle } from '../kit/refusal.ts';
 import { roleLines, roleNamed } from '../kit/roleChoices.ts';
 import { codeHelp } from '../kit/waysProof.ts';
 import { PROVIDER_NAMES } from '../providerSignIn.ts';

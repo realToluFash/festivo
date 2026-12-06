@@ -166,6 +166,7 @@ domain_budget = [
     "App\\Domain\\Budget\\Controller\\**",
     "App\\Domain\\Budget\\Model\\**",
     "App\\Domain\\Budget\\Reminder\\**",
+    "App\\Domain\\Budget\\Http\\AgainstPlanSerialiser",
     "App\\Domain\\Budget\\Http\\BudgetSerialiser",
     "App\\Domain\\Budget\\Http\\PayersSerialiser",
     "App\\Domain\\Budget\\Http\\QuoteSerialiser",
@@ -330,9 +331,14 @@ permit = [
 # nothing is paid for by any more. The meter's usage reaches an open billing page
 # through the one realtime publisher (sc-3929). Storage is measured from the
 # sizes the object store reports for an organisation's kept files (sc-90252).
+# A use past 80% or 100% of an included amount is a Money notice scheduled and sent
+# through messaging, its sizes and percent written in the reader's locale (sc-3931).
+# Changing plan says which settings a plan switches off, tells the administrators when
+# the provider's word switches one off (PlanChangeEffects), audits under the plan
+# change's own subject, and emails staff through the account mailer (sc-3935).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Billing\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
+permit = ["App\\Domain\\Organisation\\Plan\\EnterpriseSettings", "App\\Domain\\Organisation\\Plan\\PlanChanger", "App\\Domain\\Organisation\\Plan\\PlanChangeEffects", "App\\Domain\\User\\Mail\\UserMailer", "@layer:native", "@layer:external", "@layer:shared", "@layer:domain_billing", "@layer:domain_messaging", "@layer:locale", "@layer:repository", "@layer:deletion", "@layer:audit", "@layer:realtime", "@layer:storage", "App\\Domain\\Organisation\\Regions"]
 
 # Events check their zone and currency as an organisation's are checked (Regions,
 # AccountTimeZone), and each create goes to the audit trail (sc-1486). A venue's
@@ -342,9 +348,13 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_bi
 # through the guests' scope when asked (sc-3656). Search folds a member's name by the
 # shared rule (NameNormaliser) to match and rank it (sc-39534). A new event, and a
 # duplicate, starts with the suggested jobs through the staff scope (sc-3908).
+# Making one live, and a copy's guest list, are held to the plan's hard limits (sc-3930).
+# An organisation that has not paid makes no new event and no draft live (sc-3937).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Event\\"
 permit = [
+    "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
+    "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -366,7 +376,8 @@ permit = [
 # Venue & seating: an event's one plan, its room and its sections (sc-3998). Each
 # change goes to the audit trail and out on the plan's topic. A duplicated event
 # copies its plan through this scope (EventDuplicator). Share by adds its milestone to
-# the event's timeline (sc-4022).
+# the event's timeline (sc-4022). It reads the headcount's Coming for the room in
+# numbers (sc-103); Budget reads those numbers.
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Seating\\"
 permit = [
@@ -375,10 +386,12 @@ permit = [
     "@layer:shared",
     "@layer:domain_seating",
     "@layer:domain_event",
+    "@layer:domain_guest",
     "@layer:repository",
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:pdf",
 ]
 
 # Guests: an event's list and adding to it (sc-1468). A mobile number is checked by the
@@ -387,10 +400,14 @@ permit = [
 # and the items the hosts show to guests as the running order works them out (sc-3899),
 # and their table once the hosts share the tables (sc-4022), and the meal picks for
 # each person coming (sc-3907). A reply, a guest's own needs and a flagged link tell the
-# event's members through messaging's Guest replies (sc-4331).
+# event's members through messaging's Guest replies (sc-4331). A guest added, or a
+# companion place given, is held to the plan's people per event and the ceiling (sc-3930).
+# An organisation that has not paid adds no guest to an event that is not live (sc-3937).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Guest\\"
 permit = [
+    "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
+    "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -411,6 +428,7 @@ permit = [
 # mobile number is checked by the account's parser; each change is audited and published.
 # A shift's wall-clock times are read in the event's zone as the event's own are (sc-3908).
 # Stations give each course's items, as the menu lists them, the place that dishes them (sc-3910).
+# A change to a briefed person's shifts is told to them through messaging (sc-4333).
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
@@ -421,6 +439,7 @@ permit = [
     "@layer:shared",
     "@layer:domain_event",
     "@layer:domain_menu",
+    "@layer:domain_messaging",
     "@layer:domain_staff",
     "@layer:domain_user",
     "@layer:repository",
@@ -432,10 +451,12 @@ permit = [
 # Service floor: every guest's plate on its way to them (sc-4005). Orders are made from the
 # guests' picks and needs, items are dished where Stations put them, a table is reached
 # through Staff's ServiceTables (sc-4002), and every change is a patch on its topic. A late
-# arrival reaches it through Guest's port.
+# arrival reaches it through Guest's port. The floor lead's start, fires, next course, end
+# and thresholds are audited, and the run of show tells it when an item starts (sc-4009).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Service\\"
 permit = [
+    "App\\Domain\\RunOfShow\\Interfaces\\ScheduleRanInterface",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
@@ -444,6 +465,7 @@ permit = [
     "@layer:domain_service",
     "@layer:domain_staff",
     "@layer:repository",
+    "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
 ]
@@ -494,6 +516,7 @@ permit = [
     "@layer:domain_billing",
     "@layer:domain_event",
     "@layer:domain_guest",
+    "@layer:domain_seating",
     "@layer:domain_messaging",
     "@layer:domain_staff",
     "@layer:domain_user",
@@ -560,14 +583,21 @@ permit = [
 # starts are wall-clock times read with the event's zone (LocalTimeResolver), and it
 # adds each day's first item and its fixed-time items to the event's timeline. Each
 # change is audited and published, and a press sends its track's card through
-# messaging (sc-66580).
+# messaging (sc-66580). It answers Menu's port for the item a course is linked to (sc-3898).
+# A cue link's holder proves a number with an account's phone code and its route (sc-62, sc-750),
+# and the texts before each cue are set aside and charged on the usage meter (sc-14611).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\RunOfShow\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
+    "App\\Domain\\User\\Interfaces\\PhoneCodeTextGateInterface",
+    "App\\Domain\\User\\Phone\\PhoneNumberParser",
+    "App\\Domain\\User\\Verification\\**",
     "@layer:native",
     "@layer:external",
     "@layer:shared",
     "@layer:domain_run_of_show",
+    "@layer:domain_menu",
     "@layer:domain_event",
     "@layer:domain_messaging",
     "@layer:repository",
@@ -580,10 +610,14 @@ permit = [
 # organisation scope keeps them, through the access layer's grants, and a person's language as the
 # user scope chooses it (AccountLanguage). The bell publishes its items on a declared topic (sc-3980).
 # An event's changes write dates in the house order for each language (SupportedLocales, sc-13214).
-# A host's send to guests is in the audit log (sc-3942).
+# A host's send to guests is in the audit log (sc-3942). A guest text is priced and held against the
+# usage meter, and the send's check forecasts it, the meter being the one place credits are counted (sc-3946).
+# An organisation that has not paid messages no guest of an event that is not live (sc-3937).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Messaging\\"
 permit = [
+    "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
+    "App\\Domain\\Billing\\Meter\\**",
     "@layer:audit",
     "@layer:native",
     "@layer:external",
@@ -610,10 +644,10 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:ai"]
 namespace = "App\\Integrations\\Hibp\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
 
-# The SMS provider. It sees the port it implements and nothing else of ours.
+# The SMS provider. It sees the ports it implements, a phone code's and messaging's, and nothing else of ours.
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Twilio\\"
-permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user"]
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_user", "@layer:domain_messaging"]
 
 # WhatsApp, for phone codes (sc-750). It sees the port it implements, and messaging's
 # payment refusal that every WhatsApp sender raises (sc-45470), and nothing else of ours.
@@ -644,6 +678,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_bi
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Dns\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation"]
+
+# Talking to an organisation's identity provider (sc-610). It sees the ports it implements and the OpenID adapters' key reading, nothing else of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\SingleSignOn\\"
+permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Nominatim\\"

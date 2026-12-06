@@ -6,6 +6,7 @@ import {
   type EventPerson,
   type EventRole,
   type OrganisationEvent,
+  refusalSaid,
 } from '@soirely/api-client';
 import { initials, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -34,7 +35,6 @@ import {
   seesEveryEvent,
 } from '../kit/eventPeople.ts';
 import { toneOf } from '../kit/personFace.ts';
-import { refusalSaid } from '../kit/refusal.ts';
 import { glide } from '../motion.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import { useSignedIn } from '../signedIn.ts';

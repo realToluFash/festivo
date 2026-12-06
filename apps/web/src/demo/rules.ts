@@ -65,10 +65,6 @@ export function fieldLines(email: string, password: string): FieldLines {
   return lines;
 }
 
-export function samplePair(email: string, password: string): boolean {
-  return email.trim().toLowerCase() === SAMPLE.email && password === SAMPLE.password;
-}
-
 /** The refusal count after one more, and when sign-in opens again if that one locked it. */
 export function refuse(
   refusals: number,

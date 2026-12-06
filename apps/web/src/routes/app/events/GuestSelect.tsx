@@ -53,6 +53,7 @@ export function SelectBar({
   companions,
   onMark,
   onAdd,
+  onAssign,
   onRemove,
   onClear,
 }: {
@@ -60,6 +61,8 @@ export function SelectBar({
   companions: number;
   onMark: (() => void) | null;
   onAdd: () => void;
+  /** Assign table (sc-4025), or null without seating.manage or anywhere to sit. */
+  onAssign: (() => void) | null;
   onRemove: () => void;
   onClear: () => void;
 }) {
@@ -95,6 +98,16 @@ export function SelectBar({
         >
           {t('guestSelect.addToGroup')}
         </button>
+        {onAssign != null && (
+          <button
+            type="button"
+            className={onMark == null ? 'gs-pill is-primary' : 'gs-pill is-secondary'}
+            data-focus="many-assign"
+            onClick={onAssign}
+          >
+            {t('guestSeating.assignTable')}
+          </button>
+        )}
         <button
           type="button"
           className="gs-pill is-secondary"

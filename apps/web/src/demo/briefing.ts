@@ -1,4 +1,4 @@
-import { type Entry, type RosterStart, rosterWith, sample } from './roster.ts';
+import { type Entry, LONG, type RosterStart, emekaShared, rosterWith, sample } from './roster.ts';
 import { type Change, type Concluded, type Notice, NO_CREDITS, NW } from './notices.ts';
 import type { DemoLink } from './settings.ts';
 import { type Delivered, type Trail, NOW_AT, YOU, afterCopy } from './staffLink.ts';
@@ -360,15 +360,17 @@ const BRIEFS: Record<string, { brief: Brief; channel?: Person['channel'] }> = {
   emeka: { brief: 'none', channel: 'whatsApp' },
 };
 
+const briefed = (one: Entry): Person => ({
+  ...one,
+  brief: BRIEFS[one.id]?.brief ?? 'none',
+  channel: BRIEFS[one.id]?.channel ?? 'sms',
+  heldText: false,
+  waitText: false,
+  briefCopy: null,
+});
+
 export function people(): Person[] {
-  return sample().map((one) => ({
-    ...one,
-    brief: BRIEFS[one.id]?.brief ?? 'none',
-    channel: BRIEFS[one.id]?.channel ?? 'sms',
-    heldText: false,
-    waitText: false,
-    briefCopy: null,
-  }));
+  return sample().map(briefed);
 }
 
 export const RULES =
@@ -412,6 +414,10 @@ export interface BriefingStart {
   result: { lines: string[]; held: string[] } | null;
   said: string | null;
   notices: NoticesStart | null;
+  /** A person whose details open docked beside the Roster (sc-102333). */
+  open: string | null;
+  /** Contact details removed after the event: every Link cell says so (sc-75033). */
+  erased: boolean;
 }
 
 /** The reminder card and the S2 lines (sc-4333), on its own states only. */
@@ -458,6 +464,8 @@ function start(o: Partial<BriefingStart> & Pick<BriefingStart, 'name' | 'note'>)
     result: null,
     said: null,
     notices: null,
+    open: null,
+    erased: false,
     ...o,
   };
 }
@@ -579,15 +587,18 @@ const waiting = (changes: readonly Change[]) => ({
 
 const severalShifts = reshaped({
   grace: {
-    shift: 'Saturday 15:00 to 23:00, Sunday 12:00 to 18:00',
+    shift: 'Saturday 15:00 to 23:00',
+    more: ['Sunday 12:00 to 18:00'],
     ...waiting([{ field: 'shiftRetimed', now: 'Saturday 15:00–23:00', was: '17:00–23:00' }]),
   },
   tope: {
-    shift: 'Saturday 17:00 to 23:00, Sunday 12:00 to 18:00',
+    shift: 'Saturday 17:00 to 23:00',
+    more: ['Sunday 12:00 to 18:00'],
     ...waiting([{ field: 'shiftAdded', shift: 'Sunday 12:00–18:00' }]),
   },
   yusuf: {
     shift: null,
+    more: [],
     ...waiting([{ field: 'shiftOff', shift: 'Saturday 18:00–Sunday 00:00' }, { field: 'noShift' }]),
   },
 });
@@ -659,6 +670,65 @@ const STATES = {
     start({
       name: 'The Briefing card, the column and its four marks',
       note: 'Read 3 · Sent, not read 2 · Changed since sent 2 · Not sent 5. Send the briefing to 3, Send to 2 changed, Copy link.',
+    }),
+  docked: () =>
+    start({
+      name: 'Docked, the Briefing column with a Copied and a Shared row',
+      note: 'Open it at 1280 and 1440 × 800: Sade’s details docked, Station and Briefing give way, her Briefing in the details with Send again and Copy, Amina Copied and Emeka Shared whole in Link, and Reminder the day before between the card and the Roster, as the product has it. Close the details and both columns are back.',
+      people: people().map(emekaShared),
+      open: 'sade',
+      notices: notices(),
+    }),
+  sideRules: () =>
+    start({
+      name: 'House rules docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: House rules docked, Job, Station and Shift give way, Briefing and Link whole, Amina Copied, Emeka Shared and Sade Changed since sent. Close the panel and the three are back.',
+      people: people().map(emekaShared),
+      side: { kind: 'rules', editing: false },
+      notices: notices(),
+    }),
+  sideRulesEdit: () =>
+    start({
+      name: 'Edit the rules docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: the box docked, Job, Station and Shift give way, Briefing and Link whole. Cancel or Save changes and the panel reads the rules.',
+      people: people().map(emekaShared),
+      side: { kind: 'rules', editing: true },
+      draft: RULES,
+      notices: notices(),
+    }),
+  sidePreview: () =>
+    start({
+      name: 'Preview as docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: Amina’s page docked, Job, Station and Shift give way, Briefing and Link whole. Choose anyone.',
+      people: people().map(emekaShared),
+      side: { kind: 'preview', id: 'amina' },
+      notices: notices(),
+    }),
+  sideCopy: () =>
+    start({
+      name: 'Copy link for everyone docked, the Briefing column kept',
+      note: 'Open it at 1280 and 1440 × 800: the list docked, Job, Station and Shift give way, every row’s Copy link and Mark as sent in view in the Roster too.',
+      people: people().map(emekaShared),
+      side: { kind: 'copy' },
+      notices: notices(),
+    }),
+  sideErased: () =>
+    start({
+      name: 'House rules docked after the event, contact details removed',
+      note: 'Open it at 1280 and 1440 × 800: a finished event, every Link cell Contact details removed after the event, whole beside the panel.',
+      people: people().map((one) => ({ ...one, mobile: null, email: null })),
+      side: { kind: 'rules', editing: false },
+      finished: true,
+      erased: true,
+      notices: notices({ concluded: 'ended', sent: SENT_FRIDAY }),
+    }),
+  sideRulesLong: () =>
+    start({
+      name: 'House rules docked, a 40-character name',
+      note: 'Open it at 1440 × 800: House rules opened from the Briefing card, Job, Station and Shift give way, and the one 40-character word widens Name so the frame scrolls sideways; the page itself does not.',
+      people: [...people().map(emekaShared), briefed(LONG)],
+      side: { kind: 'rules', editing: false },
+      notices: notices(),
     }),
   notLive: () =>
     start({
@@ -979,7 +1049,7 @@ const STATES = {
   noticesSeveralShifts: () =>
     noticed({
       name: 'Several shifts, waiting',
-      note: 'Assign, Unassign and Edit times on Jobs and shifts: Grace has one of two shifts retimed, Tope a shift added, and Yusuf’s last is taken off. Each reads Goes at with its short line; a shift’s start carries its weekday, its end only when on another day.',
+      note: 'Assign, Unassign and Edit times on Jobs and shifts: Grace has one of two shifts retimed, Tope a shift added, and Yusuf’s last is taken off. Each reads Goes at with its short line; a shift’s start carries its weekday, its end only when on another day. Grace’s and Tope’s Shift reads their earliest with +1 more, as sc-3908’s roster does.',
       people: severalShifts(),
     }),
   noticesEve: () =>
@@ -1096,7 +1166,7 @@ const STATES = {
     noticed(
       {
         name: 'Called off',
-        note: 'Called off on Thursday, Oct 15 at 19:40, and told at once. No Send again or Send to {n} changed; Copy link stays.',
+        note: 'Called off on Thursday, Oct 15 at 19:40, and told at once. No Send again, Send to {n} changed or Copy link, as on a finished event.',
         people: calledOff(),
       },
       { concluded: 'calledOff' },
@@ -1172,9 +1242,15 @@ export function briefingRosterStart(raw: string | null): RosterStart | null {
     name: b.name,
     note: b.note,
     entries: b.people,
-    panel: b.notices?.removing == null ? null : { kind: 'remove', id: b.notices.removing },
+    panel:
+      b.notices?.removing != null
+        ? { kind: 'remove', id: b.notices.removing }
+        : b.open == null
+          ? null
+          : { kind: 'details', id: b.open },
     manage: b.access === 'manage',
     finished: b.finished,
+    erased: b.erased,
     copy: b.copy === 'slow' ? 'works' : b.copy,
     sms: b.live
       ? texting({
@@ -1202,6 +1278,7 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
     states: (
       [
         'populated',
+        'docked',
         'changedRow',
         'changedRefused',
         'stoppedRow',
@@ -1210,6 +1287,19 @@ export const BRIEFING_PAGES: readonly { name: string; states: readonly DemoLink[
         'finished',
         'readOnly',
         'refused',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'A Briefing panel open at 1280 and 1440 px: Job, Station and Shift give way, Briefing and Link whole',
+    states: (
+      [
+        'sideRules',
+        'sideRulesEdit',
+        'sidePreview',
+        'sideCopy',
+        'sideErased',
+        'sideRulesLong',
       ] as const
     ).map(link),
   },

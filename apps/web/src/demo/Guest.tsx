@@ -271,7 +271,11 @@ function Visitor({
       return;
     }
 
-    go((was) => (was.view.kind === 'link' ? { view: { ...was.view, busy: true } } : {}));
+    go((was) =>
+      was.view.kind === 'link'
+        ? { view: { kind: 'link', picked: was.view.picked, busy: true } }
+        : {},
+    );
     later(SEND_MS, () =>
       go(
         (was) => ({
@@ -554,7 +558,10 @@ function Body({
     return (
       <div className="gp-alone-wrap">
         <KeptOut />
-        <Gone title={words.linkBroken} body={words.linkBrokenBody} />
+        <Gone
+          title={words.linkBroken}
+          body={visit.yours.from === 'text' ? words.linkBrokenTextBody : words.linkBrokenBody}
+        />
       </div>
     );
   }

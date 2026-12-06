@@ -11,11 +11,13 @@ use App\Enum\PlanFeature;
 use App\Http\Access\Interfaces\EventDirectoryInterface;
 use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\Interfaces\OnboardingGateInterface;
+use App\Http\Access\Interfaces\SupportDirectoryInterface;
 use App\Http\Access\Policy\Authenticated;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Access\Policy\Policy;
 use App\Http\Access\Policy\PublicAccess;
+use App\Http\Access\Policy\SupportStaff;
 use App\Http\Exception\ApiException;
 use LogicException;
 use Psl\Str;
@@ -39,6 +41,7 @@ final readonly class AccessListener
         private MembershipDirectoryInterface $membershipDirectory,
         private EventDirectoryInterface $eventDirectory,
         private TranslatorInterface $translator,
+        private SupportDirectoryInterface $supportDirectory,
     ) {
     }
 
@@ -58,8 +61,16 @@ final readonly class AccessListener
             $policy instanceof Authenticated => $this->account($route, false),
             $policy instanceof InOrganisation => $this->inOrganisation($request, $route, $policy),
             $policy instanceof InEvent => $this->inEvent($request, $route, $policy),
+            $policy instanceof SupportStaff => $this->supportStaff($route, $policy),
             default => throw new LogicException(Str\format('Route "%s" has a policy nothing enforces.', $route)),
         };
+    }
+
+    private function supportStaff(string $route, SupportStaff $policy): void
+    {
+        if (!$this->supportDirectory->holds($this->account($route, false), $policy->permission)) {
+            throw self::notFound();
+        }
     }
 
     private function inOrganisation(Request $request, string $route, InOrganisation $policy): void
@@ -93,10 +104,17 @@ final readonly class AccessListener
         $user = $this->account($route, true);
         $organisationId = $this->eventDirectory->organisationOf($eventId) ?? throw self::notFound();
 
-        $grants = $this->membershipDirectory->grantsOnEvent($user, $organisationId, $eventId) ?? throw self::notFound();
+        $grants = $this->membershipDirectory->grantsOnEvent($user, $organisationId, $eventId) ?? throw $this->noGrantOn($user, $eventId, $policy);
         $this->check($request, $grants, $policy->permission, $policy->feature, $policy->featureLocksReading);
 
         $request->attributes->set(self::EVENT, $eventId);
+    }
+
+    private function noGrantOn(User $user, Uuid $eventId, InEvent $policy): ApiException
+    {
+        return null !== $policy->endedLink && $this->membershipDirectory->linkEndedWithTheEvent($user, $eventId)
+            ? new ApiException(ErrorCode::EventConcluded, $this->translator->trans($policy->endedLink))
+            : self::notFound();
     }
 
     /** Not a member reads as not found: a 403 would confirm the organisation exists. */

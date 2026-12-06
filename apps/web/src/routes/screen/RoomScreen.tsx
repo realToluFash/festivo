@@ -1,5 +1,5 @@
-import { ApiError, type RoomScreen as Screen, realtimeTopic } from '@soirely/api-client';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type RoomScreen as Screen, realtimeTopic } from '@soirely/api-client';
+import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useParams, useSearchParams } from 'react-router';
 
@@ -7,18 +7,9 @@ import { api } from '../../api.ts';
 import { dateLocale, showLanguage } from '../../i18n/index.ts';
 import { NotFound } from '../public/NotFound.tsx';
 import { useHubTopics } from '../app/events/useHubTopics.ts';
-import {
-  ASK_AGAIN_FAILING_MS,
-  ASK_EVERY_MS,
-  ASK_TIMEOUT_MS,
-  OUT_OF_TOUCH_MS,
-  screenLanguage,
-  screenTime,
-} from './roomScreen.ts';
+import { screenLanguage, screenTime } from './roomScreen.ts';
+import { useLinkAnswer } from './useLinkAnswer.ts';
 import './roomScreen.css';
-
-type Load =
-  { kind: 'asking' } | { kind: 'gone' } | { kind: 'shown'; screen: Screen; offline: boolean };
 
 /** /s/:token (sc-3897): a place's room screen on any browser, with no sign-in. */
 export function RoomScreenPage() {
@@ -29,102 +20,17 @@ export function RoomScreenPage() {
 }
 
 function RoomScreen({ token, asked }: { token: string; asked: string | null }) {
-  const [load, setLoad] = useState<Load>({ kind: 'asking' });
-  const asks = useRef({
-    sent: 0,
-    applied: 0,
-    lastSentAt: 0,
-    failingSince: null as number | null,
-    gone: false,
-    open: new Set<AbortController>(),
-  });
-  const outOfTouch = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-  const shown = load.kind === 'shown' ? load.screen : null;
-  const replaced = shown?.kind === 'replaced';
-
-  const lost = useCallback(
-    () => setLoad((was) => (was.kind === 'shown' ? { ...was, offline: true } : was)),
-    [],
+  const fetchScreen = useCallback(
+    (signal: AbortSignal) => api.roomScreen(token, { signal }),
+    [token],
   );
-
-  const ask = useCallback(() => {
-    const state = asks.current;
-    const mine = ++state.sent;
-    const sentAt = Date.now();
-    const abort = new AbortController();
-    let settled = false;
-
-    state.lastSentAt = sentAt;
-    state.open.add(abort);
-
-    const settle = (): boolean => {
-      if (settled) return false;
-      settled = true;
-      state.open.delete(abort);
-      clearTimeout(timeout);
-
-      return !state.gone && mine > state.applied;
-    };
-    const failed = () => {
-      if (!settle() || state.failingSince != null) return;
-      state.failingSince = sentAt;
-      outOfTouch.current = setTimeout(lost, sentAt + OUT_OF_TOUCH_MS - Date.now());
-    };
-    const timeout = setTimeout(() => {
-      failed();
-      abort.abort();
-    }, ASK_TIMEOUT_MS);
-
-    api.roomScreen(token, { signal: abort.signal }).then(
-      async (screen) => {
-        if (!settle()) return;
-        state.applied = mine;
-        state.failingSince = null;
-        clearTimeout(outOfTouch.current);
-        await showLanguage(screenLanguage(asked, screen));
-        if (!state.gone && state.applied === mine)
-          setLoad({ kind: 'shown', screen, offline: false });
-      },
-      (error: unknown) => {
-        if (!(error instanceof ApiError && error.status === 404)) failed();
-        else if (settle()) {
-          state.applied = mine;
-          setLoad({ kind: 'gone' });
-        }
-      },
-    );
-  }, [token, asked, lost]);
-
-  useEffect(() => {
-    const state = asks.current;
-    state.gone = false;
-
-    return () => {
-      state.gone = true;
-      state.open.forEach((open) => open.abort());
-      clearTimeout(outOfTouch.current);
-    };
-  }, []);
-
-  useEffect(ask, [ask]);
-
-  useEffect(() => {
-    if (replaced) return undefined;
-    const state = asks.current;
-    const timer = setInterval(() => {
-      const every = state.failingSince == null ? ASK_EVERY_MS : ASK_AGAIN_FAILING_MS;
-      if (Date.now() - state.lastSentAt >= every) ask();
-    }, ASK_AGAIN_FAILING_MS / 4);
-
-    window.addEventListener('online', ask);
-    window.addEventListener('offline', lost);
-
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('online', ask);
-      window.removeEventListener('offline', lost);
-    };
-  }, [ask, lost, replaced]);
+  const prepare = useCallback(
+    (screen: Screen) => showLanguage(screenLanguage(asked, screen)),
+    [asked],
+  );
+  const { load, ask } = useLinkAnswer(fetchScreen, prepare, isReplaced);
+  const shown = load.kind === 'shown' ? load.answer : null;
+  const replaced = shown?.kind === 'replaced';
 
   useEffect(() => () => void showLanguage(null), []);
 
@@ -143,12 +49,16 @@ function RoomScreen({ token, asked }: { token: string; asked: string | null }) {
     <main className="room-room">
       <div className="room-stage">
         <div className="room-fill" data-testid="room-screen">
-          {load.kind === 'shown' && <Shown screen={load.screen} offline={load.offline} />}
+          {load.kind === 'shown' && <Shown screen={load.answer} offline={load.offline} />}
           {!replaced && <FullScreen />}
         </div>
       </div>
     </main>
   );
+}
+
+function isReplaced(screen: Screen): boolean {
+  return screen.kind === 'replaced';
 }
 
 function Shown({ screen, offline }: { screen: Screen; offline: boolean }) {

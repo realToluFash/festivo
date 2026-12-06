@@ -8,6 +8,7 @@ import pt from '../i18n/locales/pt.json';
 import {
   AUDIT_STATES,
   TYPES,
+  ALL_TYPES,
   TYPE_WORDS,
   ENTRIES,
   NO_FILTERS,
@@ -39,7 +40,7 @@ describe('Audit log (sc-611)', () => {
   it('lists the entries by day, newest first, today’s day saying so', () => {
     expect(byDay(ENTRIES, LOCALE, LAGOS).map((day) => [day.heading, day.entries.length])).toEqual([
       ['Today · Monday, Oct 19', 4],
-      ['Sunday, Oct 18', 7],
+      ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
       ['Friday, Oct 16', 5],
       ['Tuesday, Oct 6', 2],
@@ -97,8 +98,8 @@ describe('Audit log (sc-611)', () => {
     expect(factsOf(entry('deleted'), LOCALE, LAGOS).find((fact) => fact.label === 'On')?.link).toBe(
       undefined,
     );
+    expect(facts('signIn').On).toBeUndefined();
     expect(facts('signIn')).toMatchObject({
-      On: 'Ire Events’s sign-in rules',
       Changes: 'Everyone needs two-factor: Off → On',
       'Type and action': 'Sign-in and security · sign_in_rules.changed',
       'Network address': '203.0.113.17',
@@ -116,7 +117,6 @@ describe('Audit log (sc-611)', () => {
       'When',
       'Who',
       'What',
-      'On',
       'Format',
       'Filters',
       'Entries',
@@ -124,7 +124,6 @@ describe('Audit log (sc-611)', () => {
       'Reference',
     ]);
     expect(facts('exported')).toMatchObject({
-      On: 'Ire Events',
       Format: 'CSV',
       Filters: 'Person: Priya Shah · Type: Event access',
       Entries: '3',
@@ -138,7 +137,6 @@ describe('Audit log (sc-611)', () => {
       'When',
       'Who',
       'What',
-      'On',
       'Changes',
       'Reason',
       'Type and action',
@@ -154,6 +152,25 @@ describe('Audit log (sc-611)', () => {
     expect(Object.values(facts('planChanged')).join('\n')).not.toContain('None →');
   });
 
+  it('names no On for an entry about the organisation itself, as the API gives none', () => {
+    const onOf = (id: string) =>
+      factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On');
+
+    for (const id of [
+      'exported',
+      'download',
+      'asked',
+      'retention',
+      'invited',
+      'signIn',
+      'domainAdded',
+      'planChanged',
+      'proved',
+    ])
+      expect(onOf(id)).toBeUndefined();
+    expect(onOf('held')?.value).toBe('Tola & Seun’s wedding');
+  });
+
   it('opens each state as the boards draw it', () => {
     expect(auditStart('filtered').filters.type).toBe('Sign-in and security');
     expect(auditStart('date_invalid').dates).toEqual({ from: '2026-10-19', to: '2026-10-01' });
@@ -163,13 +180,15 @@ describe('Audit log (sc-611)', () => {
     expect(auditStart('nope')).toMatchObject({ detail: null, menu: null, locked: false });
   });
 
-  it('offers the twelve types in the AC’s order (sc-71986)', () => {
+  it('offers the fourteen types in the AC’s order (sc-114856)', () => {
     expect(TYPES).toEqual([
       'Events',
       'Event access',
       'Guests',
       'Menu',
       'Seating',
+      'Messages',
+      'Service',
       'Schedule',
       'Staff',
       'Budget',
@@ -182,12 +201,45 @@ describe('Audit log (sc-611)', () => {
       ([lang, catalogue]) => [lang as keyof typeof TYPE_WORDS, catalogue.eventNav] as const,
     )) {
       expect(
-        (['Guests', 'Menu', 'Seating', 'Schedule', 'Staff', 'Budget'] as const).map(
-          (type) => TYPE_WORDS[lang][type],
-        ),
-      ).toEqual([nav.guests, nav.menu, nav.seating, nav.schedule, nav.staff, nav.budget]);
+        (
+          [
+            'Guests',
+            'Menu',
+            'Seating',
+            'Messages',
+            'Service',
+            'Schedule',
+            'Staff',
+            'Budget',
+          ] as const
+        ).map((type) => TYPE_WORDS[lang][type]),
+      ).toEqual([
+        nav.guests,
+        nav.menu,
+        nav.seating,
+        nav.messages,
+        nav.service,
+        nav.schedule,
+        nav.staff,
+        nav.budget,
+      ]);
     }
+    expect((['es', 'fr', 'pt'] as const).map((lang) => TYPE_WORDS[lang].Messages)).toEqual([
+      'Mensajes',
+      'Messages',
+      'Mensagens',
+    ]);
+    expect((['es', 'fr', 'pt'] as const).map((lang) => TYPE_WORDS[lang].Service)).toEqual([
+      'Servicio',
+      'Service',
+      'Serviço',
+    ]);
     expect(auditStart('filter_type_fr')).toMatchObject({ menu: 'type', lang: 'fr' });
+    expect((['es', 'fr', 'pt'] as const).map((lang) => ALL_TYPES[lang])).toEqual([
+      'Todos los tipos',
+      'Tous les types',
+      'Todos os tipos',
+    ]);
   });
 
   it('files each new entry under its type, by its code (sc-71986)', () => {
@@ -201,7 +253,36 @@ describe('Audit log (sc-611)', () => {
     expect(ids('Menu')).toEqual(['dish']);
     expect(ids('Budget')).toEqual(['budgetLine']);
     expect(ids('Events')).toEqual(['live', 'deleted']);
+    expect(ids('Messages')).toEqual(['messageSent']);
+    expect(ids('Service')).toEqual(['courseFired']);
     for (const entry of ENTRIES) expect(TYPES).toContain(entry.type);
+  });
+
+  it('opens a message and a fired course on their own section (sc-114856)', () => {
+    const on = (state: string) => {
+      const id = auditStart(state).detail;
+      if (id == null) throw new Error(state);
+
+      return factsOf(entry(id), LOCALE, LAGOS).find((fact) => fact.label === 'On');
+    };
+
+    expect(auditStart('detail_message').detail).toBe('messageSent');
+    expect(on('detail_message')).toEqual({
+      label: 'On',
+      value: 'Adaeze & Tunde’s wedding · Messages',
+      link: '/demo/events/evt-wed-4/messages',
+    });
+    expect(facts('messageSent')['Type and action']).toBe('Messages · guest_message.sent');
+    expect(auditStart('detail_service').detail).toBe('courseFired');
+    expect(on('detail_service')).toEqual({
+      label: 'On',
+      value: 'Adaeze & Tunde’s wedding · Service',
+      link: '/demo/service-fire?state=started',
+    });
+    expect(facts('courseFired')['Type and action']).toBe('Service · service.fired');
+    expect(matching(ENTRIES, auditStart('filtered_service').filters).map((one) => one.id)).toEqual([
+      'courseFired',
+    ]);
   });
 
   it('shows no organisation’s dish with an event picked', () => {

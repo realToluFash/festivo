@@ -27,14 +27,19 @@ enum AccountMail: string
     case OrganisationDeleted = 'organisation_deleted';
     case JoinRequest = 'join_request';
     case MemberAccess = 'member_access';
+    case Handover = 'handover';
     case DomainSuspended = 'domain_suspended';
     case OwnerClaim = 'owner_claim';
     case OrganisationExport = 'organisation_export';
     case AuditExportReady = 'audit_export_ready';
     case PlanDowngraded = 'plan_downgraded';
+    case PlanEnquiry = 'plan_enquiry';
+    case PlanAsk = 'plan_ask';
     case DomainListingStopped = 'domain_listing_stopped';
     case DomainRecordGone = 'domain_record_gone';
     case ManagedNotice = 'managed_notice';
+    case ContractInvoice = 'contract_invoice';
+    case ContractRenewal = 'contract_renewal';
 
     public function typeName(): string
     {

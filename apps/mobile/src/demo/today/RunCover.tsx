@@ -10,6 +10,7 @@ import {
   type CoverLayout,
   coverBody,
   OrgButton,
+  SearchAndBell,
   SHEET_RISE,
   type Tab,
   TabCapsule,
@@ -74,7 +75,7 @@ export function RunCover({
         <View style={[phone ? styles.topPhone : styles.topTablet, { marginTop: top }]}>
           <OrgButton />
           <View style={styles.grow} />
-          <BellButton />
+          <SearchAndBell />
           {!phone && (
             <View style={styles.capsuleAt} pointerEvents="box-none">
               <TabCapsule onTab={onTab} />
@@ -110,7 +111,7 @@ export function RunBand({
       <View style={[phone ? styles.topPhone : styles.topTablet, { marginTop: top }]}>
         <OrgButton compact />
         <View style={styles.grow} />
-        <BellButton />
+        <SearchAndBell />
         <View style={phone ? styles.bandTitle : styles.capsuleAt} pointerEvents="box-none">
           {phone ? (
             <Text size={17} weight="semibold" accessibilityRole="header" style={styles.white}>

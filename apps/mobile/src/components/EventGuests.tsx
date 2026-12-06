@@ -34,6 +34,8 @@ import {
   peopleInView,
   zonedAt,
   changedRows,
+  readerZoneOf,
+  type PickedPerson,
 } from '@soirely/domain';
 import { router } from 'expo-router';
 import {
@@ -71,7 +73,7 @@ import {
   phaseCardOf,
 } from '../kit/guestRows.ts';
 import { checksIn, onEventDay } from '../kit/checkIn.ts';
-import { CHANGED, changeLine, filterMenuWidth, readerZoneOf } from '../kit/guestChanges.ts';
+import { CHANGED, changeLine, filterMenuWidth } from '../kit/guestChanges.ts';
 import { pasteBeside, pasteShown, waiting, whoseRows } from '../kit/pasteReply.ts';
 import { type GuestReplies, guestRepliesOf, guestReplyBy } from '../kit/replyBy.ts';
 import { type ScreenOffline, useHandOffline, useOffline, usePullToRefresh } from '../offline.ts';
@@ -81,7 +83,14 @@ import { SearchField } from './EventsSearch.tsx';
 import { Glyph } from './Glyph.tsx';
 import { GuestDetails, type GuestNotice, type GuestPane } from './GuestDetails.tsx';
 import { GuestRecord } from './GuestRecord.tsx';
+import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import { GuestForm, type GuestFormMode } from './GuestForm.tsx';
+import {
+  ChoosePeople,
+  ContactsReview,
+  contactsPickable,
+  pickContacts,
+} from './GuestsFromContacts.tsx';
 import { AllergyMark } from './GuestNeeds.tsx';
 import { GuestsCard } from './GuestsCard.tsx';
 import { type MarkRefusal, MarkInvited } from './GuestInvitation.tsx';
@@ -111,6 +120,8 @@ import {
 } from './SummaryOverlays.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { Text, type TextHandle } from './Text.tsx';
+import type { SeatingOpens } from './seating/EventSeating.tsx';
+import { GuestSeat } from './seating/GuestSeat.tsx';
 import type { ToastAction } from './Toast.tsx';
 
 /** How often the list is read again while open with no live line to the hub: changes from others show within 10 seconds. */
@@ -170,7 +181,9 @@ export function EventGuests({
   onEventChange,
   onEventStale,
   tell,
+  onMessages,
   withdrawAction,
+  onSeating,
 }: {
   event: OrganisationEvent;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
@@ -195,11 +208,15 @@ export function EventGuests({
   onEventStale: () => void;
   /** The event's toast: Link copied, with Mark as invited for a guest not yet invited (sc-55558). */
   tell: (words: string, action?: ToastAction | null) => void;
+  /** Opens the event's Messages on one conversation: the toast's Messages after Make live's Send them (sc-3971). */
+  onMessages?: ((messageId: string) => void) | undefined;
   /** Takes the toast's step away and leaves its words, once the guest it was for is no longer open. */
   withdrawAction: () => void;
+  /** Opens Seating from a guest's Seat card; without it there is no Seat card. */
+  onSeating?: ((opens: SeatingOpens) => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
-  const { account } = useSignedIn();
+  const { account, organisation } = useSignedIn();
   const eventId = event.id;
   const manages = roleHolds(event, 'guests.manage');
   const invites = phase != null && eventAllows(phase, 'invite');
@@ -240,12 +257,15 @@ export function EventGuests({
   const [form, setForm] = useState<GuestFormMode | null>(null);
   const [round, setRound] = useState(0);
   const [done, setDone] = useState<Done>(null);
+  const [contacts, setContacts] = useState<Contacts>(null);
+  const [contactsRefused, setContactsRefused] = useState(false);
   const [notice, setNotice] = useState<GuestNotice>(null);
   const [marking, setMarking] = useState<{ round: number; sending: boolean; refusal: MarkRefusal }>(
     { round: 0, sending: false, refusal: null },
   );
   const [markOpen, setMarkOpen] = useState(false);
   const [recording, setRecording] = useState<TaggedGuest | null>(null);
+  const [agreeing, setAgreeing] = useState<TaggedGuest | null>(null);
   const [pasted, setPasted] = useState<Pasted | null>(null);
   const [fromMessage, setFromMessage] = useState<Guest | null>(null);
   const [flagged, setFlagged] = useState<ReadonlySet<string>>(new Set());
@@ -267,6 +287,8 @@ export function EventGuests({
   const whoseTitle = useRef<TextHandle>(null);
   const recordButton = useRef<ViewInstance>(null);
   const recordNotYet = useRef<ViewInstance>(null);
+  const whatsAppRow = useRef<ViewInstance>(null);
+  const agreeButton = useRef<ViewInstance>(null);
   const title = useRef<TextHandle>(null);
   const guestName = useRef<TextHandle>(null);
   const emptyAdd = useRef<ViewInstance>(null);
@@ -277,7 +299,13 @@ export function EventGuests({
   const reopenButton = useRef<ViewInstance>(null);
   const [reopening, setReopening] = useState({ busy: false, failed: false });
   const liveOpener = useRef<ViewInstance>(null);
-  const makeLive = useMakeLive({ event, onChange: onEventChange, opener: liveOpener });
+  const makeLive = useMakeLive({
+    event,
+    onChange: onEventChange,
+    onLive: tell,
+    onMessages,
+    opener: liveOpener,
+  });
   const unmarking = useRef(false);
   const markOpener = useRef<ScreenReaderTarget | null>(null);
   const searchField = useRef<TextInputInstance>(null);
@@ -360,8 +388,9 @@ export function EventGuests({
   );
   const reload = useCallback(() => {
     readList(watch);
-    if (open != null && form == null && recording == null) readGuest(open, true);
-  }, [readList, watch, open, form, recording, readGuest]);
+    if (open != null && form == null && recording == null && agreeing == null)
+      readGuest(open, true);
+  }, [readList, watch, open, form, recording, agreeing, readGuest]);
 
   useEffect(() => {
     reloadRef.current = reload;
@@ -845,8 +874,29 @@ export function EventGuests({
           setRound((was) => was + 1);
           setRecording(tagged);
         }}
+        whatsAppRowRef={whatsAppRow}
+        agreeRef={agreeButton}
+        onAgree={() => {
+          const tagged = tags.current.get(open);
+          if (tagged == null) return;
+          setNotice(null);
+          setSaved(false);
+          opener.current = agreeButton.current;
+          setRound((was) => was + 1);
+          setAgreeing(tagged);
+        }}
         onBack={guestBack}
         onRetry={() => readGuest(open, false)}
+        seat={
+          onSeating == null ? null : (
+            <GuestSeat
+              eventId={eventId}
+              guestId={open}
+              manages={event.permissions.includes('seating.manage')}
+              onSeating={onSeating}
+            />
+          )
+        }
       />
     );
 
@@ -962,10 +1012,31 @@ export function EventGuests({
           }}
         />
       )}
+      {agreeing != null && (
+        <AgreeWhatsApp
+          key={`whatsApp.${round}`}
+          open
+          guest={agreeing.guest}
+          eventId={eventId}
+          opener={opener}
+          onClose={() => setAgreeing(null)}
+          onGone={() => {
+            setAgreeing(null);
+            readGuest(agreeing.guest.id, false);
+            readList(watch);
+          }}
+          onSaved={(tagged) => {
+            opener.current = whatsAppRow.current;
+            setAgreeing(null);
+            setSaved(true);
+            showGuest(tagged);
+          }}
+        />
+      )}
       {form != null && (
         <GuestForm
           key={`form.${round}`}
-          open
+          open={contacts == null}
           mode={form}
           eventId={eventId}
           startCountry={account?.organisationCountry ?? ''}
@@ -980,6 +1051,20 @@ export function EventGuests({
           }
           onGroupsStale={() => readList(watch)}
           opener={opener}
+          fromContacts={
+            contactsPickable
+              ? {
+                  refused: contactsRefused,
+                  onPress: () =>
+                    void pickContacts().then((outcome) => {
+                      if (outcome.kind !== 'choose') setContactsRefused(outcome.refused);
+                      if (outcome.kind === 'choose') setContacts({ step: 'choose' });
+                      if (outcome.kind === 'picked')
+                        setContacts({ step: 'review', people: outcome.people });
+                    }),
+                }
+              : null
+          }
           onClose={() => setForm(null)}
           onSaved={({ guest, tagged }) => {
             setForm(null);
@@ -993,6 +1078,39 @@ export function EventGuests({
             }
             readList(watch);
           }}
+        />
+      )}
+      {form != null && contacts?.step === 'choose' && (
+        <ChoosePeople
+          open
+          opener={opener}
+          onClose={() => setContacts(null)}
+          onReview={(people) => setContacts({ step: 'review', people })}
+        />
+      )}
+      {form != null && contacts?.step === 'review' && load.kind === 'loaded' && (
+        <ContactsReview
+          open
+          people={contacts.people}
+          eventId={eventId}
+          eventName={event.name}
+          organisationCountry={account?.organisationCountry ?? ''}
+          listedNames={load.list.guests.flatMap((guest) => [
+            guest.fullName,
+            ...guest.companions.flatMap((one) => (one.fullName == null ? [] : [one.fullName])),
+          ])}
+          billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+          opener={opener}
+          onClose={() => setContacts(null)}
+          onAdded={(count) => {
+            setContacts(null);
+            setForm(null);
+            setDone(null);
+            tell(t('fromContacts.added', { count }));
+            setChoice('all');
+            readList(watch);
+          }}
+          onPickAgain={() => setContacts(null)}
         />
       )}
     </>
@@ -1465,6 +1583,9 @@ function PhaseLine({
 
 /** The one done line over the list: a guest just added, or sc-54450's reply just recorded from a copied message. */
 type Done = { kind: 'added'; name: string } | { kind: 'recorded' } | null;
+
+/** sc-7579: the people picked from contacts, Android's Choose people first when it lists them. */
+type Contacts = { step: 'choose' } | { step: 'review'; people: PickedPerson[] } | null;
 
 function DoneLine({ words, testID = 'guests.added' }: { words: string; testID?: string }) {
   useReadOut(words);

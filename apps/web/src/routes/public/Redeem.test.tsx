@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -68,7 +68,11 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   });
 }
 
-function signedIn(outsideEvents: unknown[] = [], signedOutAt: string | null = null): void {
+function signedIn(
+  outsideEvents: unknown[] = [],
+  signedOutAt: string | null = null,
+  hasPassword = true,
+): void {
   tokens.save({ accessToken: 'live', refreshExpiresAt: '', sessionId: 's' });
   const ire = membership({ id: 'org_2', name: 'Ìrè Events' });
   __setSessionState({
@@ -82,7 +86,7 @@ function signedIn(outsideEvents: unknown[] = [], signedOutAt: string | null = nu
       providers: [],
       userId: 'u_kemi',
       needsOrganisation: false,
-      hasPassword: true,
+      hasPassword,
       organisation: ire,
       organisations: [ire],
       organisationCountry: null,
@@ -136,6 +140,7 @@ function at(path: string, answers: Record<string, (sent: Sent) => Response>): Se
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 const OPENING = { cooldownSeconds: 60, codeState: 'live', route: 'whatsapp' };
@@ -382,6 +387,62 @@ describe('the browser’s redeem pages (sc-72)', () => {
     expect(screen.queryByText('That is not a mobile number for Portugal.')).toBeNull();
   });
 
+  it('lets the wrong-code line go once the code changes, a found paste included (sc-110350)', async () => {
+    signedOut();
+    const sent = at('/d/K7P2QX9M', {
+      'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+      'POST /api/door-codes/K7P2QX9M/sign-in/send': () =>
+        json({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () => json(OPENING),
+      'POST /api/door-codes/K7P2QX9M/sign-in': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/verification_code_invalid',
+            title: 'No',
+            status: 422,
+          },
+          422,
+        ),
+    });
+    const line =
+      'That code does not match. Check the newest WhatsApp message from Soirely and try again.';
+    const tries = () =>
+      sent.filter((one) => one.line === 'POST /api/door-codes/K7P2QX9M/sign-in').length;
+    const paste = async (copied: string) => {
+      vi.stubGlobal('navigator', {
+        ...navigator,
+        clipboard: { readText: () => Promise.resolve(copied) },
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: 'Paste code' }));
+        await Promise.resolve();
+      });
+    };
+
+    await sendTo('Hugo Brandão');
+    await typeCode('713908');
+    expect((await screen.findByRole('alert')).textContent).toBe(line);
+    const field = screen.getByLabelText<HTMLInputElement>('Code from WhatsApp');
+
+    fireEvent.change(field, { target: { value: '713908x' } });
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    await paste('no code here');
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    await paste('713908');
+    expect(field.value).toBe('713908');
+    expect(screen.queryByText(line)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Verify' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(line);
+    fireEvent.change(field, { target: { value: '71390' } });
+    expect(screen.queryByText(line)).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(tries()).toBe(2);
+  });
+
   it('says an alternative number cannot sign in, back on the number', async () => {
     signedOut();
     at('/d/K7P2QX9M', {
@@ -448,6 +509,35 @@ describe('the browser’s redeem pages (sc-72)', () => {
       'Continue with Apple',
     ]);
     expect(screen.queryByLabelText('Mobile number')).toBeNull();
+    expect(screen.queryByDisplayValue('Bisi')).toBeNull();
+  });
+
+  it('refuses a member under required single sign-on after the right code, with the way to the provider (sc-610)', async () => {
+    signedOut();
+    at('/d/K7P2QX9M', {
+      'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+      'POST /api/door-codes/K7P2QX9M/sign-in/send': () =>
+        json({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () => json(OPENING),
+      'POST /api/door-codes/K7P2QX9M/sign-in': () =>
+        json(
+          {
+            type: 'https://soirely.com/errors/sso_sign_in_required',
+            title: 'No',
+            status: 403,
+            organisation: 'Ìrè Events',
+            provider: 'Okta',
+            email: 'ade@ire.events',
+          },
+          403,
+        ),
+    });
+
+    await sendTo('Bisi');
+    await typeCode();
+
+    expect(await screen.findByRole('button', { name: 'Continue to Okta' })).toBeDefined();
+    expect(screen.queryByRole('button', { name: /^Continue with/u })).toBeNull();
     expect(screen.queryByDisplayValue('Bisi')).toBeNull();
   });
 
@@ -644,6 +734,64 @@ describe('the browser’s redeem pages (sc-72)', () => {
     );
     expect(screen.queryByText(/That code does not work/u)).toBeNull();
     expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('Hugo Brandão');
+  });
+});
+
+describe('Sign out on Join as {name} stays on that code (sc-108230)', () => {
+  it.each([
+    ['an account with a password', true],
+    ['an account only a phone code signs in', false],
+  ])(
+    'signs %s out onto the code’s name-and-number step, empty, under "Signed out."',
+    async (_, hasPassword) => {
+      signedIn([], null, hasPassword);
+      const sent = at('/d/K7P2QX9M', {
+        'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+        'POST /api/auth/logout': () => new Response(null, { status: 204 }),
+      });
+
+      fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+
+      expect((await screen.findByRole('status')).textContent).toBe('Signed out.');
+      const title = screen.getByRole('heading', { level: 1, name: 'Joana & Rui’s wedding' });
+      expect(
+        screen.getByRole('status').compareDocumentPosition(title) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      await waitFor(() => expect(document.activeElement).toBe(title));
+      expect((screen.getByLabelText('Your name') as HTMLInputElement).value).toBe('');
+      expect((screen.getByLabelText('Mobile number') as HTMLInputElement).value).toBe('');
+      expect(screen.getByRole('button', { name: 'Send code' })).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Join as/u })).toBeNull();
+      expect(screen.queryByText(/Kemi Okafor/u)).toBeNull();
+      expect(screen.queryByRole('heading', { name: 'Enter a door code' })).toBeNull();
+      expect(router.state.location.pathname).toBe('/d/K7P2QX9M');
+      expect(sent.some((one) => one.line === 'POST /api/auth/logout')).toBe(true);
+    },
+  );
+
+  it('keeps "Signed out." while they type, and sends the code to the number typed', async () => {
+    signedIn();
+    const sent = at('/d/K7P2QX9M', {
+      'GET /api/door-codes/K7P2QX9M': () => json(OPENED),
+      'POST /api/auth/logout': () => new Response(null, { status: 204 }),
+      'POST /api/door-codes/K7P2QX9M/sign-in/send': () =>
+        json({ handle: 'h1', cooldownSeconds: 60 }),
+      'POST /api/auth/phone-sign-in/state': () => json(OPENING),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign out' }));
+    fireEvent.change(await screen.findByLabelText('Your name'), {
+      target: { value: 'Hugo Brandão' },
+    });
+    expect(screen.getByRole('status').textContent).toBe('Signed out.');
+    await sendTo('Hugo Brandão');
+
+    expect(await screen.findByLabelText('Code from WhatsApp')).toBeDefined();
+    expect(screen.queryByText('Signed out.')).toBeNull();
+    expect(
+      sent.find((one) => one.line === 'POST /api/door-codes/K7P2QX9M/sign-in/send')?.body,
+    ).toMatchObject({ name: 'Hugo Brandão' });
   });
 });
 

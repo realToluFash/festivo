@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
   type Catalogue,
   bareNumbers,
+  cityContextFamilies,
   emptyMessages,
   keyParity,
+  load,
   pluralFamilies,
   slotParity,
   wordDrift,
@@ -53,6 +55,23 @@ describe.each(SURFACES.map((s) => [s.name, s] as const))('%s', (_name, surface) 
     ).toEqual([]);
   });
 
+  it('writes each key once', () => {
+    const lines = (text: string) =>
+      text
+        .trim()
+        .split('\n')
+        .map((line) => line.trim());
+
+    for (const locale of LOCALES) {
+      const written = readFileSync(join(ROOT, surface.catalogues, surface.file(locale)), 'utf8');
+
+      // JSON.parse keeps a repeated key's last value, so the file then differs from what it parses to.
+      expect(lines(written), `${locale}: a key written twice`).toEqual(
+        lines(JSON.stringify(load(surface, locale), null, 2)),
+      );
+    }
+  });
+
   it('has no empty messages', () => {
     expect(
       emptyMessages(surface).map((m) => `${m.locale}: ${m.key}`),
@@ -71,6 +90,12 @@ describe.each(SURFACES.map((s) => [s.name, s] as const))('%s', (_name, surface) 
   it('has complete plural families', () => {
     expect(
       pluralFamilies(surface).map((p) => `${p.locale}: ${p.present} has no ${p.missing}`),
+    ).toEqual([]);
+  });
+
+  it('has every article context for a city line', () => {
+    expect(
+      cityContextFamilies(surface).map((p) => `${p.locale}: ${p.present} has no ${p.missing}`),
     ).toEqual([]);
   });
 });
@@ -152,6 +177,16 @@ describe('the checks catch what they are for', () => {
     expect(incomplete).toEqual([
       { locale: 'fr', present: 'guests_one', missing: 'guests_other' },
       { locale: 'pt', present: 'hosts_other', missing: 'hosts_one' },
+    ]);
+  });
+
+  it('notices a city line missing one article context, and names it', () => {
+    const incomplete = cityContextFamilies(
+      surfaceFor('packages/i18n-lint/src/__fixtures__/half-city-line'),
+    );
+
+    expect(incomplete).toEqual([
+      { locale: 'fr', present: 'closedAt_elided', missing: 'closedAt_l' },
     ]);
   });
 

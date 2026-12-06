@@ -69,23 +69,26 @@
       }
 
 # Stands in for Meta's WhatsApp Cloud API (sc-750): accepts the code template and answers with a
-# message id as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
-# so a code here falls back to SMS after 30 seconds unless the screen is closed first.
+# message id of its own as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
+# so a code here falls back to SMS after 30 seconds unless the screen is closed first, or
+# `qa-env whatsapp-delivered` sends the report (sc-99215).
 - request:
     method: POST
     path:
       matcher: ShouldMatch
       value: '/whatsapp/v21\.0/.*/messages'
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      {
-        "messaging_product": "whatsapp",
-        "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
-        "messages": [{ "id": "wamid.development", "message_status": "accepted" }]
-      }
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "messaging_product": "whatsapp",
+          "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
+          "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
+        }
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
 # +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
@@ -354,3 +357,314 @@
          "display_name": "Hoxton Market, Hoxton, London Borough of Hackney, London, N1 6HG, United Kingdom",
          "address": {"road": "Hoxton Market", "suburb": "Hoxton", "city": "London", "state": "England", "postcode": "N1 6HG", "country": "United Kingdom", "country_code": "gb"}}
       ]
+
+# Stands in for Paddle Billing (sc-118552), at PADDLE_API_BASE=http://smocker:8080/paddle, answering each call
+# the API makes in Paddle's own shape: the entity under `data`. No customer is found by email, so each billing
+# account gets one created; addresses likewise. An invoice's grand total is the amount sent, untaxed. Nothing
+# sends webhooks here: post one to /api/webhooks/paddle with a Paddle-Signature made with PADDLE_WEBHOOK_SECRET,
+# which compose sets to test-paddle-webhook-secret, to move a payment on. A subscription named in a webhook is
+# then answered here as an active monthly Enterprise one, whatever its id.
+- request:
+    method: GET
+    path: /paddle/customers
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
+- request:
+    method: POST
+    path: /paddle/customers
+  response:
+    status: 201
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"id": "ctm_01development00000000000", "status": "active", "email": "billing@example.com"}, "meta": {"request_id": "development"}}
+
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/customers/[^/]+/addresses'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 50, "next": null, "has_more": false, "estimated_total": 0}}}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/customers/[^/]+/addresses'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
+
+# A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
+# A contract's invoice gets an id of its own, since contract_invoices.provider_ref is unique, and once billed
+# carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
+- request:
+    method: POST
+    path: /paddle/transactions
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      {{ $id := "txn_01development00000000000" }}{{ with .Request.Body.custom_data }}{{ with .contract_id }}{{ $id = printf "txn_%s" (randAlphaNum 26 | lower) }}{{ end }}{{ end }}
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}{{ $billed := eq (toString .Request.Body.status) "billed" }}
+      status: 201
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ $id }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}ready{{ end }}",
+         "collection_mode": "{{ if .Request.Body.collection_mode }}{{ .Request.Body.collection_mode }}{{ else }}automatic{{ end }}",
+         "currency_code": "{{ .Request.Body.currency_code }}", "custom_data": {{ toJson .Request.Body.custom_data }}, "updated_at": "{{ $now }}",
+         "billed_at": {{ if $billed }}"{{ $now }}"{{ else }}null{{ end }}, "invoice_number": {{ if $billed }}"{{ randNumeric 3 }}-{{ randNumeric 5 }}"{{ else }}null{{ end }},
+         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
+         "meta": {"request_id": "development"}}
+
+- request:
+    method: POST
+    path: /paddle/transactions/preview
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"currency_code": "{{ .Request.Body.currency_code }}",
+         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
+         "meta": {"request_id": "development"}}
+
+# The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '/paddle/transactions/[^/]+/invoice'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"url": "http://smocker:8080/paddle/invoices/development.pdf"}, "meta": {"request_id": "development"}}
+
+- request:
+    method: GET
+    path: /paddle/invoices/development.pdf
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/pdf]
+    body: "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[]/Count 0>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n"
+
+# Listing a customer's transactions: the hourly contracts run looks for the invoices of contract saves that did
+# not finish (sc-121152). None by default, so the run on every stack has an answer; QA serves its own to test it.
+- request:
+    method: GET
+    path: /paddle/transactions
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
+
+# Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
+# again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
+# older than any invoice a stack issues, so `PaddleInvoices::record()` leaves an invoice already listed as it is
+# ("Paddle changed nothing since we issued it") and the standing settles on it. An invoice not listed yet is
+# recorded billed, named a contract invoice by `custom_data`. QA loads its own mock to test another status.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "billed", "collection_mode": "manual",
+         "currency_code": "GBP", "custom_data": {"contract_id": "development"}, "updated_at": "2000-01-01T00:00:00Z", "billed_at": "{{ $now }}", "invoice_number": "000-00001",
+         "details": {"totals": {"subtotal": "100000", "tax": "0", "total": "100000", "grand_total": "100000", "currency_code": "GBP"}}},
+         "meta": {"request_id": "development"}}
+
+# Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
+# `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "{{ if .Request.Body.status }}{{ .Request.Body.status }}{{ else }}billed{{ end }}",
+         "collection_mode": "manual", "updated_at": "{{ $now }}"},
+         "meta": {"request_id": "development"}}
+
+# A subscription, once a webhook has given it an id: active, Enterprise, monthly, its period running from now.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+         "meta": {"request_id": "development"}}
+
+# Switching to yearly, or keeping a subscription its cancellation would have ended: the subscription as changed.
+# A subscription whose id has `_declined` in it, as `qa-env paddle … DECLINED=true` names one, has its charge for
+# the switch refused, as Paddle refuses one with `on_payment_failure: prevent_change` (sc-117564).
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ if and (contains "_declined" .Request.Path) .Request.Body.items }}
+      status: 400
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"error": {"type": "request_error", "code": "subscription_payment_declined",
+         "detail": "Payment for this subscription was declined.", "documentation_url": "https://developer.paddle.com/v1/errors/subscriptions/subscription_payment_declined"},
+         "meta": {"request_id": "development"}}
+      {{ else }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "{{ if .Request.Body.items }}year{{ else }}month{{ end }}", "frequency": 1}, "scheduled_change": null,
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}"}},
+         "meta": {"request_id": "development"}}
+      {{ end }}
+
+# The charge a switch to yearly would make now: the yearly amount sent, untaxed.
+- request:
+    method: PATCH
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/preview$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $item := index .Request.Body.items 0 }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active",
+         "immediate_transaction": {"details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ $item.price.unit_price.currency_code }}"}}}},
+         "meta": {"request_id": "development"}}
+
+# A cancellation: at the period's end it is scheduled and the subscription stays active; at once it is canceled.
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/cancel$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $ends := dateInZone "2006-01-02T15:04:05Z" (now | dateModify "+720h") "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1},
+         {{ if eq .Request.Body.effective_from "immediately" }}"status": "canceled", "scheduled_change": null, "current_billing_period": null{{ else }}"status": "active",
+         "scheduled_change": {"action": "cancel", "effective_at": "{{ $ends }}", "resume_at": null},
+         "current_billing_period": {"starts_at": "{{ dateInZone "2006-01-02T15:04:05Z" now "UTC" }}", "ends_at": "{{ $ends }}"}{{ end }}},
+         "meta": {"request_id": "development"}}
+
+- request:
+    method: POST
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/resume$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "active", "custom_data": {"plan": "enterprise"},
+         "billing_cycle": {"interval": "month", "frequency": 1}, "scheduled_change": null},
+         "meta": {"request_id": "development"}}
+
+# A new card: Paddle answers with a zero-amount transaction for the checkout to collect it on.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/subscriptions/[^/]+/update-payment-method-transaction$'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}
+
+# sc-80918: "Signature" answers with one result and "12 Rua" with a 503, for the tablet-side checks.
+- request:
+    method: GET
+    path: /nominatim/search
+    query_params:
+      q:
+        matcher: ShouldMatch
+        value: '(?i)signat'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      [{"osm_type": "node", "osm_id": 9900000001, "lat": "6.4281", "lon": "3.4219",
+        "display_name": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos, 101241, Nigeria"}]
+
+- request:
+    method: GET
+    path: /nominatim/search
+    query_params:
+      q:
+        matcher: ShouldMatch
+        value: '(?i)^12 rua'
+  response:
+    status: 503
+    headers:
+      Content-Type: [text/plain]
+    body: 'unavailable'

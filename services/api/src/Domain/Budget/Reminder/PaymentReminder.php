@@ -23,7 +23,6 @@ use DateTimeImmutable;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
 use LogicException;
-use NumberFormatter;
 use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
@@ -42,6 +41,7 @@ final readonly class PaymentReminder implements NotificationTypeInterface
 
     public function __construct(
         private ScheduledPaymentRepository $scheduledPaymentRepository,
+        private PaymentReminderSends $paymentReminderSends,
         private PlanFeaturesInterface $planFeatures,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -102,6 +102,11 @@ final readonly class PaymentReminder implements NotificationTypeInterface
     }
 
     public function reachesSuppressed(): bool
+    {
+        return false;
+    }
+
+    public function isGuestMessage(): bool
     {
         return false;
     }
@@ -177,7 +182,7 @@ final readonly class PaymentReminder implements NotificationTypeInterface
             $row = $this->trans($short ? 'payment_reminder.row' : 'payment_reminder.row_on', [
                 'vendor' => $payment->getEngagement()->getVendor()->getName(),
                 'event' => $event->getName(),
-                'amount' => self::money($payment->getAmountMinor(), $event->getCurrency(), $locale),
+                'amount' => Money::inLocale($payment->getAmountMinor(), $event->getCurrency(), $locale),
                 'when' => $this->trans($late ? 'payment_reminder.was_due' : 'payment_reminder.due', ['date' => $date], $locale),
             ], $locale);
 
@@ -191,51 +196,34 @@ final readonly class PaymentReminder implements NotificationTypeInterface
             ], $locale);
         }
 
+        $place = '/app/due/' . $this->paymentReminderSends->record($recipient->id, $payments)->toRfc4122();
+
         if (NotificationChannel::Email === $channel) {
-            return new RenderedNotification($title, $this->email($title, $lines, $payments, $locale));
+            return new RenderedNotification($title, $this->email($title, $lines, $payments, $place, $locale));
         }
 
-        return new RenderedNotification($title, Str\join($lines, "\n"), $lines, self::place($payments));
+        return new RenderedNotification($title, Str\join($lines, "\n"), $lines, $place);
     }
 
     /**
      * @param list<string>                     $lines
      * @param non-empty-list<ScheduledPayment> $payments
      */
-    private function email(string $title, array $lines, array $payments, string $locale): string
+    private function email(string $title, array $lines, array $payments, string $place, string $locale): string
     {
         $origin = Str\trim_right($this->webOrigin, '/');
-        $open = self::oneVendor($payments)
-            ? $this->trans('payment_reminder.email.open_payments', ['count' => Iter\count($payments)], $locale)
-            : $this->trans('payment_reminder.email.open_budget', [], $locale);
+        $open = $this->trans('payment_reminder.email.open_payments', ['count' => Iter\count($payments)], $locale);
 
         return Str\join([
             $title,
             '',
             ...$lines,
             '',
-            $this->trans('payment_reminder.email.link', ['label' => $open, 'url' => $origin . self::place($payments)], $locale),
+            $this->trans('payment_reminder.email.link', ['label' => $open, 'url' => $origin . $place], $locale),
             '',
             $this->trans('payment_reminder.email.footer', ['organisation' => $payments[0]->getEngagement()->getEvent()->getOrganisation()->getName()], $locale),
             $this->trans('payment_reminder.email.link', ['label' => $this->trans('payment_reminder.email.settings', [], $locale), 'url' => $origin . '/app/account/notifications'], $locale),
         ], "\n");
-    }
-
-    /** @param non-empty-list<ScheduledPayment> $payments one vendor's open its page, otherwise the first event's budget */
-    private static function place(array $payments): string
-    {
-        $first = $payments[0]->getEngagement();
-        $eventId = $first->getEvent()->getId()->toRfc4122();
-
-        return self::oneVendor($payments)
-            ? Str\format('/app/events/%s/budget/vendors/%s', $eventId, $first->getVendor()->getId()->toRfc4122())
-            : Str\format('/app/events/%s/budget', $eventId);
-    }
-
-    /** @param non-empty-list<ScheduledPayment> $payments */
-    private static function oneVendor(array $payments): bool
-    {
-        return 1 === Iter\count(Vec\unique(Vec\map($payments, static fn (ScheduledPayment $payment): string => $payment->getEngagement()->getId()->toRfc4122())));
     }
 
     private static function date(DateTimeImmutable $day, string $locale): string
@@ -245,16 +233,6 @@ final readonly class PaymentReminder implements NotificationTypeInterface
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'UTC', null, false === $pattern ? 'EEE d MMM' : $pattern);
 
         return $formatter?->format(new DateTimeImmutable($day->format('Y-m-d') . 'T12:00:00Z')) ?: $day->format('Y-m-d');
-    }
-
-    private static function money(int $minor, string $currency, string $locale): string
-    {
-        $digits = Money::minorDigits($currency);
-        $formatter = new NumberFormatter(SupportedLocales::dates($locale), NumberFormatter::CURRENCY);
-        $formatter->setAttribute(NumberFormatter::MIN_FRACTION_DIGITS, $digits);
-        $formatter->setAttribute(NumberFormatter::MAX_FRACTION_DIGITS, $digits);
-
-        return $formatter->formatCurrency($minor / 10 ** $digits, $currency) ?: Money::written($minor, $currency) . ' ' . $currency;
     }
 
     /** @param array<string, mixed> $parameters */

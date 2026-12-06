@@ -1,25 +1,42 @@
-import { ApiError, type OrganisationEvent, type TaggedEvent } from '@soirely/api-client';
+import {
+  ApiError,
+  type GuestMessageCheck,
+  type OrganisationEvent,
+  type TaggedEvent,
+} from '@soirely/api-client';
 import {
   type EventPhase,
   PHASE_LOOK,
   changedWords,
   makeLiveHostError,
   makeLiveRow,
+  invitationOfferOf,
+  limitRefusalOf,
   makeLiveWithHost,
   needsHost,
+  type LimitRefusal,
   rereadOf,
+  sendInvitationOffer,
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { Glyph } from '../../../components/Glyph.tsx';
+import { Toast } from '../../../components/Toast.tsx';
+import { dateLocale } from '../../../i18n/index.ts';
+import { canOn } from '../../../session.ts';
 import { HostOneField } from '../../../components/HostOneField.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
+import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { Ask, AskAlert } from '../../../components/SettingsParts.tsx';
 import { focusWhenFree } from '../../../layers.ts';
 import { StatusChip } from '../../../components/StatusChip.tsx';
 import { PHASE_WORD } from './eventWords.ts';
+import { messagesOpenOn, offerCostOf } from './makeLiveOffer.ts';
 import { inPlace } from './openInPlace.ts';
+import './makeLiveOffer.css';
 
 /** A word and a shape of its own, never colour alone (WCAG 2.2 §1.4.1). */
 export function StatusPill({ phase }: { phase: EventPhase }) {
@@ -47,7 +64,33 @@ interface Told {
   changeDates: boolean;
 }
 
-/** Make live's question and its refusals, asked from whichever button `opener` holds (sc-3584, sc-22143). */
+/** Once the event is live, the same dialog turned into the offer to send the invitations (sc-3971); `key` is the send's, kept for a retry. */
+interface Offering {
+  kind: 'offer';
+  check: GuestMessageCheck;
+  count: number;
+  reached: number;
+  key: string;
+  sending: boolean;
+  failed: boolean;
+}
+
+/** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
+interface Stopped {
+  kind: 'stopped';
+  why: 'nobody' | 'forbidden' | 'notAvailable';
+  count: number;
+}
+
+type Asking = Confirming | Told | Offering | Stopped;
+
+/** After Send them: the toast, and the conversation its Messages opens. */
+interface Queued {
+  reached: number;
+  messageId: string;
+}
+
+/** Make live's question and its refusals, asked from whichever button `opener` holds (sc-3584, sc-22143), then the offer to send the invitations (sc-3971). */
 export function useMakeLive({
   event,
   tag,
@@ -65,7 +108,11 @@ export function useMakeLive({
 }): { start: () => void; dialogs: ReactNode } {
   const { t } = useTranslation();
   const [opened, setOpened] = useState<TaggedEvent>({ event, tag });
-  const [asking, setAsking] = useState<Confirming | Told | null>(null);
+  const navigate = useNavigate();
+  const [asking, setAsking] = useState<Asking | null>(null);
+  const [queued, setQueued] = useState<Queued | null>(null);
+  const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const readOnly = useReadOnlyRefusal('makeLive', () => close());
 
   function close(): void {
     setAsking(null);
@@ -106,10 +153,28 @@ export function useMakeLive({
     const settled = { ...current, error: null, pending: false };
 
     if (step.kind === 'live') {
-      setAsking(null);
       changed(step.tagged);
-      onMadeLive();
-      focusWhenFree(() => heading.current);
+      const offer = canOn(step.tagged.event, 'messages.manage')
+        ? await invitationOfferOf(api, event.id)
+        : ({ kind: 'none' } as const);
+
+      if (offer.kind === 'none') {
+        setAsking(null);
+        onMadeLive();
+        focusWhenFree(() => heading.current);
+      } else if (offer.kind === 'nobody') {
+        setAsking({ kind: 'stopped', why: 'nobody', count: offer.count });
+      } else {
+        setAsking({
+          kind: 'offer',
+          check: offer.check,
+          count: offer.count,
+          reached: offer.reached,
+          key: crypto.randomUUID(),
+          sending: false,
+          failed: false,
+        });
+      }
       return;
     }
 
@@ -138,16 +203,13 @@ export function useMakeLive({
     if (step.saved != null) changed(step.saved);
 
     const problem = step.error instanceof ApiError ? step.error : null;
+    const limit = limitRefusalOf(step.error, 'makeLive', t, dateLocale());
 
-    if (problem?.is('plan_limit') === true) {
-      refused(
-        t('eventLive.planLimit', {
-          plan: problem.problem.plan ?? '',
-          limit: problem.problem.limit ?? 0,
-          count: problem.problem.limit ?? 0,
-        }),
-        t('eventLive.planLimitStays'),
-      );
+    if (readOnly.refuse(step.error)) {
+      setAsking(null);
+    } else if (limit != null) {
+      setAsking(null);
+      setLimited(limit);
     } else if (problem?.is('event_concluded') === true) {
       await reread();
       refused(t('eventLive.notMadeLive'), t('eventLive.endPassed'), true);
@@ -160,7 +222,28 @@ export function useMakeLive({
     }
   }
 
+  async function send(offer: Offering): Promise<void> {
+    if (offer.sending) return;
+    setAsking({ ...offer, sending: true, failed: false });
+    const sent = await sendInvitationOffer(api, event.id, offer.key);
+
+    if (sent.kind === 'sent') {
+      setAsking(null);
+      setQueued({ reached: offer.reached, messageId: sent.id });
+      focusWhenFree(() => heading.current);
+    } else if (sent.kind === 'failed') {
+      setAsking({ ...offer, sending: false, failed: true });
+    } else {
+      setAsking({
+        kind: 'stopped',
+        why: sent.kind,
+        count: sent.kind === 'nobody' ? sent.count : offer.count,
+      });
+    }
+  }
+
   function start(): void {
+    setQueued(null);
     setOpened({ event, tag });
     setAsking({
       kind: 'confirm',
@@ -173,15 +256,55 @@ export function useMakeLive({
     });
   }
 
-  const dialogs = asking != null && (
-    <MakeLiveAsking
-      asking={asking}
-      event={opened.event}
-      onType={(typed) => asking.kind === 'confirm' && setAsking({ ...asking, typed, error: null })}
-      onGo={() => asking.kind === 'confirm' && void go(asking)}
-      onClose={close}
-      onChangeDates={() => setAsking(null)}
-    />
+  const dialogs = (
+    <>
+      {(asking?.kind === 'confirm' || asking?.kind === 'told') && (
+        <MakeLiveAsking
+          asking={asking}
+          event={opened.event}
+          onType={(typed) =>
+            asking.kind === 'confirm' && setAsking({ ...asking, typed, error: null })
+          }
+          onGo={() => asking.kind === 'confirm' && void go(asking)}
+          onClose={close}
+          onChangeDates={() => setAsking(null)}
+        />
+      )}
+      {(asking?.kind === 'offer' || asking?.kind === 'stopped') && (
+        <InvitationOffer
+          asking={asking}
+          name={opened.event.name}
+          onSend={() => asking.kind === 'offer' && void send(asking)}
+          onClose={() => {
+            if (asking.kind === 'offer' && asking.sending) return;
+            close();
+          }}
+        />
+      )}
+      {queued != null && (
+        <Toast
+          words={t('eventLive.queued', { count: queued.reached })}
+          action={{
+            label: t('eventNav.messages'),
+            onPress: () => {
+              const { to, state } = messagesOpenOn(event.id, queued.messageId);
+              void navigate(to, { state });
+            },
+          }}
+          onClose={() => setQueued(null)}
+        />
+      )}
+      {limited != null && (
+        <LimitRefusalDialog
+          refusal={limited}
+          onBack={() => {
+            setLimited(null);
+            close();
+          }}
+        />
+      )}
+      {readOnly.dialog}
+    </>
   );
 
   return { start, dialogs };
@@ -235,6 +358,86 @@ export function DraftRow({
       )}
       {makeLive.dialogs}
     </>
+  );
+}
+
+/** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. */
+function InvitationOffer({
+  asking,
+  name,
+  onSend,
+  onClose,
+}: {
+  asking: Offering | Stopped;
+  name: string;
+  onSend: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { count } = asking;
+
+  if (asking.kind === 'stopped')
+    return (
+      <Ask
+        title={t('eventLive.cannotTitle', { count })}
+        line={t('eventLive.isLive', { name })}
+        told={false}
+        red={false}
+        titleFirst
+        keep={t('eventLive.close')}
+        onKeep={onClose}
+        onGo={onClose}
+      >
+        <AskAlert>
+          {asking.why === 'forbidden'
+            ? t('eventLive.forbidden')
+            : asking.why === 'notAvailable'
+              ? t('eventMessages.failDeleted')
+              : t('eventLive.nobody', { count })}
+        </AskAlert>
+      </Ask>
+    );
+
+  const cost = offerCostOf(asking.check);
+
+  return (
+    <Ask
+      title={t('eventLive.offerTitle', { count })}
+      line={t('eventLive.isLive', { name })}
+      red={false}
+      titleFirst
+      failed={asking.failed ? t('eventLive.notSent') : undefined}
+      keep={t('eventLive.notYet')}
+      go={t('eventLive.sendThem', { count })}
+      busy={asking.sending ? t('eventLive.sending') : undefined}
+      onKeep={onClose}
+      onGo={onSend}
+    >
+      {cost.kind !== 'none' && (
+        <div className="ml-cost" data-testid="make-live-cost">
+          {cost.kind === 'covered' && (
+            <p className="ml-credits">
+              {`${t('eventMessages.textsUse', { count: cost.used })} ${t('eventMessages.creditsAfter', { count: cost.after })}`}
+            </p>
+          )}
+          {cost.kind === 'waits' && cost.used > 0 && (
+            <p className="ml-credits">{t('eventMessages.textsUse', { count: cost.used })}</p>
+          )}
+          {cost.kind === 'waits' && cost.either && (
+            <p className="ml-either">
+              <Glyph name="mail" size={15} weight={2} />
+              {t('eventMessages.emailEitherWay')}
+            </p>
+          )}
+          {cost.kind === 'waits' && (
+            <p className="ml-waits">
+              <Glyph name="clock" size={15} weight={2.2} />
+              {t('eventMessages.smsHeld', { count: cost.held })}
+            </p>
+          )}
+        </div>
+      )}
+    </Ask>
   );
 }
 

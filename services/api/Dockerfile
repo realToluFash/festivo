@@ -31,7 +31,7 @@ RUN echo 'expose_php = Off' > "$PHP_INI_DIR/conf.d/zz-soirely.ini"
 COPY docker/weasyprint/requirements.txt /tmp/weasyprint-requirements.txt
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-      python3 python3-venv fontconfig \
+      python3 python3-venv fontconfig poppler-utils \
       libpango-1.0-0 libpangoft2-1.0-0 libharfbuzz-subset0 \
     && rm -rf /var/lib/apt/lists/* \
     && python3 -m venv /opt/weasyprint \

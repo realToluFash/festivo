@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 
 import { CountryPicker } from '../../components/CountryPicker.tsx';
-import { Field, focusChecked } from '../../components/Field.tsx';
+import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
@@ -16,8 +16,9 @@ import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Sheet } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { useAccessibilitySizes } from '../../layout/useLayout.ts';
+import { PhoneCountryRow } from '../../components/PhoneCountryRow.tsx';
 import { ASK_WIDTH, AlertLine } from '../events/EventEdits.tsx';
-import { BoxField } from '../../components/MomentPick.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { type AskProps, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import {
@@ -84,13 +85,14 @@ export function joinPhone(country: string, number: string): string | null {
   return number.trim() === '' ? null : `${CALLING[country] ?? ''} ${number.trim()}`.trim();
 }
 
-/** A typed field as Events A's: the label and Optional, the 52 box, then its error or its help. */
+/** A typed field as the product's: the label and Optional, its TextField, then its error or its help. With `grows` it wraps to every line its text needs, as the product's contacts review does. */
 export function GuestField({
   label,
   value,
   onChange,
   error,
   help,
+  grows = false,
   optional = false,
   autoFocus = false,
   keyboard = 'default',
@@ -102,6 +104,7 @@ export function GuestField({
   onChange: (value: string) => void;
   error: string | null;
   help?: string;
+  grows?: boolean;
   optional?: boolean;
   autoFocus?: boolean;
   keyboard?: 'default' | 'email-address';
@@ -110,7 +113,8 @@ export function GuestField({
 }) {
   return (
     <Field label={label} pill={optional ? W.optional : undefined} error={error} help={help}>
-      <BoxField
+      <TextField
+        grows={grows || undefined}
         ref={fieldRef}
         value={value}
         wrong={error != null}
@@ -126,7 +130,7 @@ export function GuestField({
   );
 }
 
-/** The mobile number as the account's field: the country button, then the number. */
+/** The mobile number as the account's field: the country button, then the number, beside it while the country's name fits there on one line and over it otherwise (sc-7579, #104845). */
 export function PhoneField({
   country,
   number,
@@ -148,10 +152,14 @@ export function PhoneField({
   fieldRef?: RefObject<TextInputInstance | null>;
   testID: string;
 }) {
+  const atAccessibilitySizes = useAccessibilitySizes();
+
   return (
     <Field label={W.mobileNumber} pill={W.optional} error={error} help={help}>
-      <View style={styles.phone}>
-        <View style={styles.country}>
+      <PhoneCountryRow
+        country={country}
+        atAccessibilitySizes={atAccessibilitySizes}
+        picker={
           <CountryPicker
             label={`${W.mobileNumber}, country`}
             value={country}
@@ -159,9 +167,9 @@ export function PhoneField({
             withCallingCode
             testID={`${testID}.country`}
           />
-        </View>
-        <View style={styles.number}>
-          <BoxField
+        }
+        field={
+          <TextField
             ref={fieldRef}
             value={number}
             wrong={error != null}
@@ -172,8 +180,8 @@ export function PhoneField({
             accessibilityLabel={W.mobileNumber}
             testID={`${testID}.number`}
           />
-        </View>
-      </View>
+        }
+      />
     </Field>
   );
 }
@@ -552,7 +560,7 @@ export function EditGuest({
             <View key={`${index}`} style={styles.companionBlock}>
               <View style={styles.companion}>
                 <View style={styles.grow}>
-                  <BoxField
+                  <TextField
                     value={c}
                     onChangeText={(text) =>
                       setCompanions(companions.map((one, i) => (i === index ? text : one)))
@@ -1033,9 +1041,6 @@ const styles = StyleSheet.create({
   lines: { lineHeight: 15 * 1.45 },
   small: { lineHeight: 13.5 * 1.45 },
   tight: { gap: 6 },
-  phone: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
-  country: { flexGrow: 1, flexBasis: 140 },
-  number: { flexGrow: 2, flexBasis: 180 },
   companions: { gap: 8 },
   companion: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   companionBlock: { gap: 4 },

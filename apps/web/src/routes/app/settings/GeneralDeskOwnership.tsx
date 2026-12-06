@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { useLeadsCheck } from '../../../components/Handover.tsx';
 import { AppleMark, GoogleMark } from '../../../components/ProviderSignIn.tsx';
 import {
   Ask,
@@ -22,6 +23,7 @@ import {
   Head,
   Mark,
   Note,
+  RedLine,
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -35,12 +37,12 @@ import {
 } from '../../../providerSignIn.ts';
 import { refreshAccount, useSession } from '../../../session.ts';
 import { DialogAlert } from './GeneralDeskDialogs.tsx';
+import { LeaveHandover } from './LeaveHandover.tsx';
 import { ownsAndManages } from './organisationDetails.ts';
 
 type Opened =
   | { kind: 'transfer'; returned: ProviderReturn | null }
   | { kind: 'delete' }
-  | { kind: 'leave' }
   | { kind: 'onlyOwner' }
   | null;
 
@@ -53,7 +55,6 @@ export function Ownership({
   onTransferred: (name: string) => void;
 }) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const owner = ownsAndManages(organisation);
   const { hasPassword, providers } = useSession();
   const via = confirmWith(hasPassword, providers);
@@ -69,8 +70,8 @@ export function Ownership({
     returned == null ? null : { kind: 'transfer', returned },
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
-  const [leaving, setLeaving] = useState(false);
-  const [leaveFailed, setLeaveFailed] = useState<string | null>(null);
+  const [counted, setCounted] = useState(false);
+  const leave = useLeadsCheck(organisation.id, 'self');
 
   // Removed only once committed: React may abandon a render and run the initializer again.
   useEffect(() => {
@@ -82,8 +83,16 @@ export function Ownership({
     let current = true;
 
     api.everyMember(organisation.id, 'active').then(
-      (active) => current && setMembers(active),
-      () => current && setMembers(null),
+      (active) => {
+        if (!current) return;
+        setMembers(active);
+        setCounted(true);
+      },
+      () => {
+        if (!current) return;
+        setMembers(null);
+        setCounted(true);
+      },
     );
 
     return () => {
@@ -97,23 +106,12 @@ export function Ownership({
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
 
-  async function leave(): Promise<void> {
-    setLeaving(true);
-    setLeaveFailed(null);
-
-    try {
-      await api.leaveOrganisation(organisation.id);
-      await refreshAccount();
-      void navigate('/app');
-    } catch (error) {
-      setLeaving(false);
-      if (error instanceof ApiError && error.is('last_owner')) setOpened({ kind: 'onlyOwner' });
-      else
-        setLeaveFailed(
-          error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'),
-        );
-    }
+  // Leave pressed before the owners were counted: an only owner is sent on once they are, and the row checks until then.
+  if (leave.work != null && onlyOwner) {
+    leave.close();
+    setOpened({ kind: 'onlyOwner' });
   }
+  const leaveWaits = leave.checking || (leave.work != null && owner && !counted);
 
   const steps = [
     ...(owner
@@ -129,6 +127,7 @@ export function Ownership({
                     provider: PROVIDER_NAMES[via],
                   }),
             red: false,
+            checking: null,
             open: () => setOpened({ kind: 'transfer', returned: null }),
           },
         ]
@@ -138,10 +137,8 @@ export function Ownership({
       label: t('ownership.leaveOpener', { organisation: organisation.name }),
       note: t('ownership.leaveNote', { organisation: organisation.name }),
       red: true,
-      open: () => {
-        setLeaveFailed(null);
-        setOpened({ kind: onlyOwner ? 'onlyOwner' : 'leave' });
-      },
+      checking: leaveWaits ? t('handover.checkingYou') : null,
+      open: () => (onlyOwner ? setOpened({ kind: 'onlyOwner' }) : leave.tap()),
     },
     ...(owner
       ? [
@@ -150,6 +147,7 @@ export function Ownership({
             label: t('ownership.deleteOpener'),
             note: t('ownership.deleteNote'),
             red: true,
+            checking: null,
             open: () => setOpened({ kind: 'delete' }),
           },
         ]
@@ -162,8 +160,13 @@ export function Ownership({
       <ul className="general-steps">
         {steps.map((step) => (
           <li key={step.key} className="desk-red">
-            <TextAction label={step.label} red={step.red} onClick={step.open} />
-            <p className="desk-note">{step.note}</p>
+            <TextAction
+              label={step.label}
+              red={step.red}
+              checking={step.checking != null}
+              onClick={step.open}
+            />
+            <RedLine line={step.note} checking={step.checking} />
           </li>
         ))}
       </ul>
@@ -182,16 +185,17 @@ export function Ownership({
           onKeep={() => setOpened(null)}
         />
       )}
-      {opened?.kind === 'leave' && (
-        <Ask
-          title={t('ownership.leaveTitle', { organisation: organisation.name })}
-          line={t('ownership.leaveBody', { organisation: organisation.name })}
-          keep={t('ownership.stay')}
-          go={t('ownership.leave', { organisation: organisation.name })}
-          busy={leaving ? t('generalDesk.leaving') : undefined}
-          failed={leaveFailed ?? undefined}
-          onKeep={() => setOpened(null)}
-          onGo={() => void leave()}
+      {leave.work != null && !leaveWaits && (
+        <LeaveHandover
+          organisation={organisation}
+          work={leave.work}
+          onKeep={leave.close}
+          onTryAgain={leave.tryAgain}
+          onReread={leave.reread}
+          onLastOwner={() => {
+            leave.close();
+            setOpened({ kind: 'onlyOwner' });
+          }}
         />
       )}
       {opened?.kind === 'transfer' && owner && (

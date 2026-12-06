@@ -52,7 +52,10 @@ import { StateMark } from './SeatingRoom.tsx';
 import { SelectionPanel } from './SeatingSelection.tsx';
 import { ShareTables } from './ShareTables.tsx';
 import { AutoSeatBlock, AutoSeatTray } from './AutoSeat.tsx';
+import { GuestNotes, NotesButton, NotesList, TraySwitch } from './SeatingNotes.tsx';
 import { TRAY_SAID } from './autoSeat.ts';
+import { FeaturePanel } from './RoomFeatures.tsx';
+import { FW, brokenNeeds, chosenOf, toggledSpace } from './roomFeatures.ts';
 import { outsideProposal } from './autoSeatUi.ts';
 import { Mark, TextAction } from '../components/SettingsParts.tsx';
 
@@ -93,7 +96,15 @@ function TitleBlock({ title, line }: { title: string; line?: string | undefined 
   );
 }
 
-function BackHead({ title, line, onClose }: { title: string; line?: string; onClose: () => void }) {
+export function BackHead({
+  title,
+  line,
+  onClose,
+}: {
+  title: string;
+  line?: string;
+  onClose: () => void;
+}) {
   return (
     <div className="st-back-head">
       <div className="st-back-row">
@@ -1260,7 +1271,7 @@ function SingleFields({ item }: { item: Item }) {
 }
 
 function ChairFields({ item, index }: { item: Item; index: number }) {
-  const { ui, markChair } = useSeating();
+  const { ui, markChair, set } = useSeating();
   const chair = item.chairs[index] ?? { state: 'empty' };
 
   return (
@@ -1271,14 +1282,38 @@ function ChairFields({ item, index }: { item: Item; index: number }) {
       />
       <p className="st-state-line is-big">
         <StateMark chair={chair} size={22} />
-        {chairWord(chair)}
+        {chair.space === true ? `${FW.wheelchairSpace} · ${chairWord(chair)}` : chairWord(chair)}
       </p>
+      {chair.state === 'taken' && chair.who != null && (
+        <div className="st-acts">
+          <NotesButton name={chair.who} />
+        </div>
+      )}
       {!ui.readOnly && (
         <Acts>
           <TextAction
             label={chair.state === 'unusable' ? SW.markUsable : SW.markUnusable}
             onClick={() => markChair(item.id, index)}
           />
+          {item.kind !== 'cocktail' && (
+            <TextAction
+              label={chair.space === true ? FW.chairBack : FW.makeSpace}
+              onClick={() =>
+                set((now) => {
+                  const done = toggledSpace(now.plan, item.id, index);
+
+                  return done.refused
+                    ? { ...now, notice: { tone: 'amber', words: done.words } }
+                    : {
+                        ...now,
+                        plan: done.plan,
+                        save: 'saving',
+                        notice: { tone: 'green', words: done.words },
+                      };
+                })
+              }
+            />
+          )}
         </Acts>
       )}
       <Notice />
@@ -1405,6 +1440,7 @@ function Tray({ chips = true }: { chips?: boolean }) {
 
   return (
     <div className="st-stack is-tray">
+      {chips && !ui.readOnly && <TraySwitch />}
       <div className="st-switch-row">
         <span id="st-unsure">{SW.showUnsure}</span>
         <button
@@ -1420,10 +1456,12 @@ function Tray({ chips = true }: { chips?: boolean }) {
           </span>
         </button>
       </div>
-      <div className="st-tray-head">
-        <h2 id="st-without">{SW.withoutSeat}</h2>
-        <span className="st-tray-count">{count}</span>
-      </div>
+      {!(chips && !ui.readOnly) && (
+        <div className="st-tray-head">
+          <h2 id="st-without">{SW.withoutSeat}</h2>
+          <span className="st-tray-count">{count}</span>
+        </div>
+      )}
       {ui.unsure && unsure > 0 && (
         <p className="st-line is-strong">{say(SW.moreUnsure, { n: unsure })}</p>
       )}
@@ -1480,11 +1518,12 @@ function Tray({ chips = true }: { chips?: boolean }) {
           ) : (
             <ul className="st-rows" aria-labelledby="st-without">
               {shown.map((party) => (
-                <li key={party.id} className="st-party-line">
+                <li key={party.id} className="st-party-line snote-with">
                   <button
                     type="button"
                     className={ui.picked === party.id ? 'st-party is-on' : 'st-party'}
                     aria-pressed={ui.picked === party.id}
+                    data-party={party.id}
                     disabled={ui.readOnly}
                     onClick={() => pick(ui.picked === party.id ? null : party.id)}
                   >
@@ -1507,6 +1546,7 @@ function Tray({ chips = true }: { chips?: boolean }) {
                       </span>
                     </span>
                   </button>
+                  {chips && party.behind !== true && <NotesButton name={party.name} />}
                 </li>
               ))}
             </ul>
@@ -1520,6 +1560,9 @@ function Tray({ chips = true }: { chips?: boolean }) {
 function TableGuests({ item }: { item: Item }) {
   const { ui, unseatAll, set, focusField, pickSeated } = useSeating();
   const empty = filled(item) === 0;
+  const needing = new Set(
+    ui.readOnly ? [] : brokenNeeds(ui.plan, ui.needs, ui.units).map((one) => one.guest),
+  );
 
   return (
     <div className="st-stack">
@@ -1538,14 +1581,18 @@ function TableGuests({ item }: { item: Item }) {
                   <StateMark chair={chair} size={22} />
                   <span className="st-row-words">
                     <span className="st-row-name">{say(SW.seatN, { n: index + 1 })}</span>
-                    <span className="st-row-line">{chairWord(chair)}</span>
+                    <span className="st-row-line">
+                      {chair.space === true && `${FW.wheelchairSpace} · `}
+                      {chairWord(chair)}
+                      {chair.who != null && needing.has(chair.who) && ` · ${FW.noteBroken}`}
+                    </span>
                   </span>
                 </>
               );
               const on = ui.moving?.table === item.id && ui.moving.chair === index;
 
               return (
-                <li key={index} className="st-row is-dense">
+                <li key={index} className="st-row is-dense snote-with">
                   {chair.state === 'taken' && !ui.readOnly ? (
                     <button
                       type="button"
@@ -1558,6 +1605,7 @@ function TableGuests({ item }: { item: Item }) {
                   ) : (
                     words
                   )}
+                  {chair.state === 'taken' && chair.who != null && <NotesButton name={chair.who} />}
                 </li>
               );
             })}
@@ -1597,11 +1645,16 @@ export function SeatingPanel() {
   ];
   let body: ReactNode;
 
-  if (ui.tab === 'seat') {
+  const notes = ui.readOnly ? null : ui.notes;
+  const feature = chosenOf(plan, ui.rf);
+
+  if (notes?.guest != null) body = <GuestNotes key={notes.guest} name={notes.guest} />;
+  else if (ui.tab === 'seat') {
+    const listing = notes?.shown === 'notes' && ui.moving == null;
     const table =
       ui.moving != null
         ? plan.items.find((item) => item.id === ui.moving?.table)
-        : chosen.length === 1 && ui.picked == null
+        : chosen.length === 1 && ui.picked == null && !listing
           ? chosen[0]
           : undefined;
 
@@ -1611,10 +1664,19 @@ export function SeatingPanel() {
       ) : (
         <>
           <AutoSeatBlock />
-          <Tray />
+          {listing ? (
+            <div className="st-stack is-tray">
+              <TraySwitch />
+              <NotesList />
+            </div>
+          ) : (
+            <Tray />
+          )}
         </>
       );
-  } else if (ui.panel?.kind === 'start') body = <StartForm />;
+  } else if (feature != null && chosen.length === 0 && ui.chair == null && ui.panel == null)
+    body = <FeaturePanel key={feature.id} />;
+  else if (ui.panel?.kind === 'start') body = <StartForm />;
   else if (ui.panel?.kind === 'room') body = <RoomSettings />;
   else if (ui.panel?.kind === 'sectionAdd')
     body = (

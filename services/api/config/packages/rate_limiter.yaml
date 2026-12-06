@@ -7,6 +7,19 @@ framework:
             limit: 1
             rate: { interval: '1 second', amount: 1 }
 
+        sso_lookup:
+            # Per IP: sign-in asks whose domain an address is at as it is typed, writing nothing, so
+            # an office behind one address on a Monday morning stays well inside this.
+            policy: fixed_window
+            limit: 300
+            interval: '15 minutes'
+
+        sso_sign_in:
+            # Per IP: each start of a sign-in through an identity provider is a row until it is answered.
+            policy: fixed_window
+            limit: 30
+            interval: '15 minutes'
+
         address_lookup:
             # Per IP. An autocomplete field fires on keystrokes, so the budget is
             # generous — but a budget that cannot be exhausted is a provider bill
@@ -148,6 +161,14 @@ framework:
             # devices and refreshing by hand stays well inside this, and a script does not.
             policy: fixed_window
             limit: 60
+            interval: '1 hour'
+
+        plan_ask:
+            # Per person and organisation, spent by each Ask an owner that is sent (sc-100169). A
+            # refusal sends once, so no person meets it; the endpoint emails people and a script
+            # is not a person (OWASP ASVS 4.0.3 V11.1.4). Sliding, so the hour has no seam.
+            policy: sliding_window
+            limit: 10
             interval: '1 hour'
 
         staff_link:

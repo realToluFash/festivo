@@ -40,6 +40,14 @@ export interface Item {
   note: string | null;
   fixed: boolean;
   guests: boolean;
+  course: string | null;
+}
+
+/** A course on the event's menu (epic 32), in menu order. Its own served time shows only while no item links it (sc-3898, Decided 28 Nov). */
+export interface Course {
+  id: string;
+  name: string;
+  servedAt: string | null;
 }
 
 export interface Form {
@@ -53,6 +61,7 @@ export interface Form {
   note: string;
   fixed: boolean;
   guests: boolean;
+  course: string | null;
 }
 
 export type Field = 'title' | 'date' | 'time' | 'lasts' | 'owner' | 'role' | 'note';
@@ -143,6 +152,28 @@ export const RW = {
   addAgain: 'Add it again',
   move: 'Move',
   more: 'More',
+  course: 'Course',
+  noCourse: 'No course',
+  courseHelp: 'While it is linked, the menu shows this item’s start as the course’s served time.',
+  courseList: 'Courses on the menu',
+  courseTag: (name: string) => `Course · ${name}`,
+  served: (time: string) => `served ${time}`,
+  linkedTo: (title: string) => `linked to ${title}`,
+  moveAsk: (course: string, other: string) => `${course} is linked to ${other}.`,
+  moveLine: (other: string) => `Link it to this item instead? ${other} loses it.`,
+  moveIt: 'Move the link',
+  keepOn: (other: string) => `Keep it on ${other}`,
+  moving: (other: string) => `${other} loses this course when you save.`,
+  noCourses: 'No courses on the menu yet',
+  noCoursesLine: 'Add the courses on the Menu page, then link one here.',
+  openMenu: 'Open the menu',
+  unlinked: (title: string) => `${title} is no longer linked to a course.`,
+  unlinkedWhy: 'Its course was removed from the menu. The item keeps its title and time.',
+  dismiss: 'Dismiss',
+  notDismissed: {
+    offline: 'Not dismissed. Check your connection and try again.',
+    refused: 'Not dismissed. Try again in a moment.',
+  },
 } as const;
 
 const item = (
@@ -165,6 +196,7 @@ const item = (
   note: null,
   fixed: false,
   guests: false,
+  course: null,
   ...extra,
 });
 
@@ -426,6 +458,7 @@ export function blankForm(day: string): Form {
     note: '',
     fixed: false,
     guests: false,
+    course: null,
   };
 }
 
@@ -441,6 +474,7 @@ export function formOf(one: Item): Form {
     note: one.note ?? '',
     fixed: one.fixed,
     guests: one.guests,
+    course: one.course,
   };
 }
 
@@ -458,7 +492,89 @@ export function itemOf(id: string, form: Form, known: readonly string[] = []): I
     note: blankToNull(form.note),
     fixed: form.fixed,
     guests: form.guests,
+    course: form.course,
   };
+}
+
+/** The event's menu, in the Menu demo's order and with its own times (menuCourses.ts sampleCourses). */
+export function sampleCourses(): Course[] {
+  return [
+    { id: 'k1', name: 'Starter', servedAt: '18:30' },
+    { id: 'k2', name: 'Main', servedAt: '20:00' },
+    { id: 'k3', name: 'Dessert', servedAt: '21:30' },
+    { id: 'k4', name: 'Late-night bites', servedAt: null },
+  ];
+}
+
+/** Dinner is the Starter and Mains go out the Main; Late food has no course yet. */
+export function linkedItems(): Item[] {
+  return [
+    ...sampleItems().map((one) => (one.id === 'dinner' ? { ...one, course: 'k1' } : one)),
+    item('mains', 'Mains go out', '2026-11-06T19:50', 20, 'Ballroom', 'Amara Eze', 'Kitchen', {
+      course: 'k2',
+    }),
+  ];
+}
+
+export function courseOf(id: string | null, courses: readonly Course[]): Course | null {
+  return id == null ? null : (courses.find((one) => one.id === id) ?? null);
+}
+
+/** The other item holding a course, so choosing it asks before the link moves. */
+export function holderOf(
+  courseId: string,
+  items: readonly Item[],
+  editingId: string | null,
+): Item | null {
+  return items.find((one) => one.course === courseId && one.id !== editingId) ?? null;
+}
+
+/** A linked course is served at its item's planned start; an unlinked one at its own time, if it has one (Decided 28 Nov). */
+export function servedTime(course: Course, items: readonly Item[], reader: Reader): string | null {
+  const holder = items.find((one) => one.course === course.id);
+  if (holder != null) return timeOf(holder.starts, reader);
+
+  return course.servedAt;
+}
+
+/** The item being edited at the time typed on its form, so the picker shows the time its course will be served at on Save. */
+export function withTypedStart(
+  items: readonly Item[],
+  editingId: string | null,
+  form: Pick<Form, 'date' | 'time'>,
+): readonly Item[] {
+  if (editingId == null || form.date === '' || form.time === '') return items;
+  const starts = `${form.date}T${form.time}`;
+
+  return items.map((one) => (one.id === editingId ? { ...one, starts } : one));
+}
+
+export function courseLine(
+  course: Course,
+  items: readonly Item[],
+  editingId: string | null,
+  reader: Reader,
+): string | null {
+  const time = servedTime(course, items, reader);
+  const holder = holderOf(course.id, items, editingId);
+
+  return (
+    [time == null ? null : RW.served(time), holder == null ? null : RW.linkedTo(holder.title)]
+      .filter((part): part is string => part != null)
+      .join(' · ') || null
+  );
+}
+
+/** Saving an item with a course takes that course from whichever item held it. */
+export function withCourseKept(items: readonly Item[], saved: Item): Item[] {
+  return [
+    ...items
+      .filter((one) => one.id !== saved.id)
+      .map((one) =>
+        saved.course != null && one.course === saved.course ? { ...one, course: null } : one,
+      ),
+    saved,
+  ];
 }
 
 export function windowLine(reader: Reader): string {
@@ -567,9 +683,30 @@ export interface ScheduleStart {
   unrestored: string | null;
   picking: boolean;
   failed: Failure | null;
-  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | null;
+  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | 'dismiss' | null;
   screens: ScreensStart | null;
+  cues: CuesStart | null;
+  courses: Course[];
+  menuRead: boolean;
+  courseOpen: boolean;
+  moveTo: string | null;
+  unlinked: string[];
+  notDismissed: NotDismissed | null;
+  failsNext: DismissFailure | null;
 }
+
+/** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
+export type DismissFailure = 'offline' | 'refused';
+
+/** The notice whose Dismiss failed, and why: its line shows under that notice only. */
+export interface NotDismissed {
+  title: string;
+  why: DismissFailure;
+}
+
+/** Where Cue links opens (sc-3896). */
+export type CuesStart =
+  'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed' | 'replaceFailed';
 
 /** Where Show on a screen opens (sc-3897). */
 export type ScreensStart =
@@ -595,11 +732,31 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     failed: null,
     focus: null,
     screens: null,
+    cues: null,
+    courses: sampleCourses(),
+    menuRead: true,
+    courseOpen: false,
+    moveTo: null,
+    unlinked: [],
+    notDismissed: null,
+    failsNext: null,
     ...over,
   };
 }
 
 const speeches = (): Item => sampleItems().find((one) => one.id === 'speeches') as Item;
+
+/** sc-3898's notice for Mains go out, its Dismiss just failed (sc-128276). */
+function unlinkedFailed(name: string, why: DismissFailure): ScheduleStart {
+  return start({
+    name,
+    items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
+    courses: sampleCourses().filter((one) => one.id !== 'k2'),
+    unlinked: ['Mains go out'],
+    notDismissed: { title: 'Mains go out', why },
+    focus: 'dismiss',
+  });
+}
 
 /** One word wider than the page can give it: the Owner field takes 120 characters (sc-63743). */
 function ownedBy(owner: string, name: string): ScheduleStart {
@@ -608,6 +765,32 @@ function ownedBy(owner: string, name: string): ScheduleStart {
 
   return start({ name, items, panel: { kind: 'edit', id: 'seated' }, form: formOf(seated) });
 }
+
+const lateFood = (items: readonly Item[]): Item => items.find((one) => one.id === 'late') as Item;
+
+function editingLate(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
+  const items = over.items ?? linkedItems();
+
+  return start({
+    items,
+    panel: { kind: 'edit', id: 'late' },
+    form: formOf(lateFood(items)),
+    ...over,
+  });
+}
+
+const LONG_FR = 'Plat principal : filet de bœuf et purée de patates douces';
+const LONG_PT = 'Prato principal: filé ao molho de pimenta com purê e farofa';
+
+function longCourse(name: string, label: string): ScheduleStart {
+  return start({
+    name: label,
+    items: linkedItems(),
+    courses: sampleCourses().map((one) => (one.id === 'k2' ? { ...one, name } : one)),
+  });
+}
+
+export const LONG_COURSE_NAMES = [LONG_FR, LONG_PT];
 
 const STATES = {
   populated: () => start({ name: 'Friday, three places' }),
@@ -746,6 +929,85 @@ const STATES = {
       focus: 'limit',
     }),
   readOnly: () => start({ name: 'Read only, without run_of_show.manage', manage: false }),
+  courseEmpty: () => editingLate({ name: 'Editing Late food, Course empty: No course' }),
+  coursePicker: () =>
+    editingLate({
+      name: 'The course list open, in menu order, two linked elsewhere',
+      courseOpen: true,
+      focus: 'course',
+    }),
+  courseMove: () =>
+    editingLate({
+      name: 'Main chosen, linked to Mains go out: asking before the link moves',
+      moveTo: 'k2',
+      focus: 'move',
+    }),
+  courseMoving: () => {
+    const items = linkedItems();
+    return editingLate({
+      name: 'Move the link pressed: Main waits for Save',
+      items,
+      form: { ...formOf(lateFood(items)), course: 'k2' },
+    });
+  },
+  courseLinked: () =>
+    start({ name: 'Linked items: the course beside the title', items: linkedItems() }),
+  courseNone: () =>
+    editingLate({
+      name: 'No courses on the menu: the list points to the Menu page',
+      items: sampleItems(),
+      courses: [],
+      courseOpen: true,
+      focus: 'course',
+    }),
+  courseRefused: () =>
+    editingLate({
+      name: 'Without menu.read: no Course field, the rest as before',
+      menuRead: false,
+    }),
+  courseUnlinked: () =>
+    start({
+      name: 'Main removed from the menu: Mains go out no longer linked',
+      items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
+      courses: sampleCourses().filter((one) => one.id !== 'k2'),
+      unlinked: ['Mains go out'],
+    }),
+  dismissOffline: () =>
+    unlinkedFailed('Dismiss with no connection: the notice stays and says so', 'offline'),
+  dismissRefused: () =>
+    unlinkedFailed('Dismiss refused by the server: the notice stays and says so', 'refused'),
+  dismissFails: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss: it fails once with no connection, then goes through',
+        'offline',
+      ),
+      notDismissed: null,
+      failsNext: 'offline',
+      focus: null,
+    }),
+  dismissTwo: () =>
+    start({
+      name: 'Two notices: the line only under the one whose Dismiss failed',
+      items: linkedItems().map((one) =>
+        one.id === 'mains' || one.id === 'dinner' ? { ...one, course: null } : one,
+      ),
+      courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
+      unlinked: ['Dinner', 'Mains go out'],
+      notDismissed: { title: 'Dinner', why: 'offline' },
+      focus: 'dismiss',
+    }),
+  dismissFormOpen: () =>
+    start({
+      ...unlinkedFailed(
+        'Dismiss failed with an item’s form open, at desktop width: the form says nothing',
+        'offline',
+      ),
+      panel: { kind: 'edit', id: 'speeches' },
+      form: formOf(speeches()),
+    }),
+  courseLongFr: () => longCourse(LONG_FR, 'A long course name, cut short on the row, in fr-FR'),
+  courseLongPt: () => longCourse(LONG_PT, 'A long course name, cut short on the row, in pt-BR'),
   sevenDays: () =>
     start({
       name: 'Seven days, the tabs wrap to a second row',
@@ -770,6 +1032,21 @@ const STATES = {
   screensFailed: () => start({ name: 'The links did not load, with Try again', screens: 'failed' }),
   screensReplaceFailed: () =>
     start({ name: 'Replace link failed: the old link kept', screens: 'replaceFailed' }),
+  cues: () => start({ name: 'Cue links: a link for each owner', cues: 'list' }),
+  cuesReplace: () =>
+    start({ name: 'Replace link for Kemi Adebayo, asking first in the row', cues: 'replace' }),
+  cuesReplaced: () => start({ name: 'Kemi Adebayo’s cue link replaced', cues: 'replaced' }),
+  cuesRefused: () =>
+    start({ name: 'Copy refused by the browser: the link selected', cues: 'refused' }),
+  cuesLoading: () => start({ name: 'The cue links loading', cues: 'loading' }),
+  cuesFailed: () => start({ name: 'The cue links did not load, with Try again', cues: 'failed' }),
+  cuesReplaceFailed: () =>
+    start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
+  noOwners: () =>
+    start({
+      name: 'No item has an owner: no Cue links offered',
+      items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
+    }),
 } satisfies Record<string, () => ScheduleStart>;
 
 export type ScheduleStateName = keyof typeof STATES;
@@ -826,6 +1103,42 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
     ).map(link),
   },
   {
+    name: 'Course, a menu course linked to an item (sc-3898)',
+    states: [
+      ...(
+        [
+          'courseEmpty',
+          'coursePicker',
+          'courseMove',
+          'courseMoving',
+          'courseLinked',
+          'courseNone',
+          'courseRefused',
+          'courseUnlinked',
+        ] as const
+      ).map(link),
+      ...(
+        [
+          'dismissOffline',
+          'dismissRefused',
+          'dismissFails',
+          'dismissTwo',
+          'dismissFormOpen',
+        ] as const
+      ).map(link),
+      {
+        to: scheduleAt('dismissOffline'),
+        name: 'Dismiss failed at 320 CSS px: the line wraps under the notice (narrow the window)',
+      },
+      { to: scheduleAt('courseLongFr', 'locale=fr-FR'), name: STATES.courseLongFr().name },
+      { to: scheduleAt('courseLongPt', 'locale=pt-BR'), name: STATES.courseLongPt().name },
+      {
+        to: scheduleAt('coursePicker'),
+        name: 'The course list as a sheet at 40rem and under (narrow the window)',
+      },
+    ],
+  },
+  {
     name: 'Someone else’s change, delete and Undo',
     states: (['conflict', 'deleteConfirm', 'undo'] as const).map(link),
   },
@@ -846,6 +1159,24 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         'screensReplaceFailed',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'Cue links: each owner’s own cues on their phone (sc-3896)',
+    states: [
+      ...(
+        [
+          'cues',
+          'cuesReplace',
+          'cuesReplaced',
+          'cuesRefused',
+          'cuesLoading',
+          'cuesFailed',
+          'cuesReplaceFailed',
+          'noOwners',
+        ] as const
+      ).map(link),
+      { to: scheduleAt('readOnly'), name: 'Read only: no Cue links, as no Show on a screen' },
+    ],
   },
   {
     name: 'At 40rem and under (narrow the window)',

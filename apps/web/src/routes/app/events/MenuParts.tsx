@@ -25,13 +25,17 @@ import {
   guestsPickTheWay,
   isItem,
   shownDishes,
+  cityWords,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 
 import { Switch } from '../../../components/GeneralParts.tsx';
+import { FiredLine } from '../../../components/FiredLine.tsx';
+import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { HintButton } from '../../../components/HintButton.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
+import { type ZoneLine, useZoneCity } from '../../../zoneCities.ts';
 import { ActionGlyph, ContainsMark, DishFields } from '../menu/DishParts.tsx';
 import { Wrong } from '../menu/MenuFields.tsx';
 import {
@@ -47,7 +51,14 @@ import { AddChoiceButton, type ChoiceAsk, ChoiceInsets, NotOffered } from './Cho
 import { dayWords, pickWords } from './courseDefault.ts';
 import { describedBy } from './eventFieldOrder.ts';
 import { DishPicks, SeePicksLink, WhoHasntLink, useCanChoose, useMenuPicks } from './menuPicks.tsx';
-import { DishItemsField, ItemsLine, OwnItemsField, OwnItemsFacts } from './ItemParts.tsx';
+import {
+  DishItemsField,
+  FiredDishItems,
+  FiredOwnItems,
+  ItemsLine,
+  OwnItemsField,
+  OwnItemsFacts,
+} from './ItemParts.tsx';
 import {
   type CourseForm,
   type CourseProblems,
@@ -57,7 +68,6 @@ import {
   courseLength,
   isReady,
   onCourse,
-  zoneCity,
 } from './menuArea.ts';
 
 export interface VariantHandlers {
@@ -223,10 +233,12 @@ function CloseLine({
   course: string;
   timeZone: string;
 }) {
-  const { t } = useTranslation();
-  const locale = dateLocale();
+  const line = useZoneCity(timeZone);
+  const { t } = line;
+  const locale = line.dateLocale;
   const date = closeDay(close.at, timeZone, locale);
-  const by = { time: closeTime(close.at, timeZone, locale), zone: zoneCity(timeZone) };
+  const { city: zone, ...context } = cityWords(line.city, line.language, timeZone);
+  const by = { time: closeTime(close.at, timeZone, locale), zone, ...context };
   const source =
     close.source === 'chooseBy'
       ? close.closed
@@ -241,7 +253,7 @@ function CloseLine({
           : t('eventMenu.picksByStart', by);
 
   return (
-    <p className="mc-close">
+    <p className="mc-close" lang={line.lang}>
       <span className={close.closed ? 'mc-close-pill is-closed' : 'mc-close-pill'}>
         <Glyph name={close.closed ? 'lock' : 'clock'} size={14} weight={2.4} />
         {close.closed ? t('eventMenu.picksClosed', { date }) : t('eventMenu.picksClose', { date })}
@@ -324,6 +336,8 @@ export function CourseCard({
           : null;
   const sameOk = canSame(course);
   const name = course.name;
+  const firedWords = useFiredWords(timeZone)(course.firedAt);
+  const fired = firedWords != null;
   const close = course.picksClose;
   const shown = useMenuPicks();
   const picked = shown != null;
@@ -427,18 +441,21 @@ export function CourseCard({
             >
               <ActionGlyph icon="edit" />
             </HintButton>
-            <HintButton
-              id={`mc-delete-${course.id}`}
-              label={t('eventMenu.deleteAria', { name })}
-              hint={t('eventMenu.deleteHint')}
-              className="lib-act"
-              onClick={onAskDelete}
-            >
-              <ActionGlyph icon="bin" />
-            </HintButton>
+            {!fired && (
+              <HintButton
+                id={`mc-delete-${course.id}`}
+                label={t('eventMenu.deleteAria', { name })}
+                hint={t('eventMenu.deleteHint')}
+                className="lib-act"
+                onClick={onAskDelete}
+              >
+                <ActionGlyph icon="bin" />
+              </HintButton>
+            )}
           </div>
         )}
       </div>
+      {firedWords != null && <FiredLine words={firedWords} />}
       {close?.closed === true && (
         <div className="mc-closed-line">
           <p>
@@ -487,6 +504,7 @@ export function CourseCard({
               dish={dish}
               course={course}
               manage={manage}
+              fired={fired}
               lit={litDish === dish.id}
               asking={asking === dish.id}
               askFailed={askFailed}
@@ -575,7 +593,7 @@ export function CourseCard({
       )}
       {(manage || picked) && (
         <div className="mn-course-foot">
-          {manage && (
+          {manage && !fired && (
             <button
               id={`mc-add-dish-${course.id}`}
               type="button"
@@ -597,6 +615,7 @@ function DishRow({
   dish,
   course,
   manage,
+  fired,
   lit,
   asking,
   askFailed,
@@ -611,6 +630,8 @@ function DishRow({
   dish: MenuDish;
   course: MenuCourse;
   manage: boolean;
+  /** sc-4009: the course is fired, so nothing that changes its items is drawn. */
+  fired: boolean;
   lit: boolean;
   asking: boolean;
   askFailed: string | null;
@@ -628,6 +649,7 @@ function DishRow({
   const asks = dish.choices.length > 0;
   const addRefused = variants.addRefused?.dishId === dish.id ? variants.addRefused.outcome : null;
   const choiceRefused = choices.addRefused?.dishId === dish.id ? choices.addRefused.outcome : null;
+  const variantsLocked = fired && isItem(dish, null);
 
   return (
     <li className={lit ? 'mn-dish mc-dish is-lit' : 'mn-dish mc-dish'}>
@@ -649,11 +671,13 @@ function DishRow({
         </div>
         {manage && (
           <div className="lib-acts" role="group" aria-label={t('eventMenu.actionsFor', { name })}>
-            <AddVariantButton
-              id={`mc-addv-${dish.id}`}
-              dish={name}
-              onClick={() => variants.onAdd(dish)}
-            />
+            {!variantsLocked && (
+              <AddVariantButton
+                id={`mc-addv-${dish.id}`}
+                dish={name}
+                onClick={() => variants.onAdd(dish)}
+              />
+            )}
             <AddChoiceButton
               id={`mc-addch-${dish.id}`}
               dish={name}
@@ -668,15 +692,17 @@ function DishRow({
             >
               <ActionGlyph icon="edit" />
             </HintButton>
-            <HintButton
-              id={`mc-remove-${dish.id}`}
-              label={t('eventMenu.removeAria', { name })}
-              hint={t('eventMenu.removeHint')}
-              className="lib-act"
-              onClick={onAskRemove}
-            >
-              <ActionGlyph icon="remove" />
-            </HintButton>
+            {!fired && (
+              <HintButton
+                id={`mc-remove-${dish.id}`}
+                label={t('eventMenu.removeAria', { name })}
+                hint={t('eventMenu.removeHint')}
+                className="lib-act"
+                onClick={onAskRemove}
+              >
+                <ActionGlyph icon="remove" />
+              </HintButton>
+            )}
           </div>
         )}
       </div>
@@ -719,6 +745,7 @@ function DishRow({
           onKeep={variants.onKeep}
           onConfirm={(variant) => variants.onConfirm(dish, variant)}
           foldItem={isItem(dish, null) ? t('dishItems.variantsAreItem', { dish: name }) : null}
+          removable={!variantsLocked}
         />
       )}
       <ItemsLine dish={dish} />
@@ -730,6 +757,7 @@ function DishRow({
           lit={choices.lit}
           onEdit={(choice) => choices.onEdit(dish, choice)}
           onRemove={(choice) => choices.onRemove(dish, choice)}
+          removable={(choice) => !(fired && isItem(dish, choice.id))}
           onKeep={choices.onKeep}
           onConfirm={(choice) => choices.onConfirm(dish, choice)}
         />
@@ -766,17 +794,23 @@ export function CourseFields({
   adding,
   problems,
   zone,
+  linked,
   own,
   ownProblems,
+  firedLock = null,
   onOwn,
   onPatch,
 }: {
   form: CourseForm;
   adding: boolean;
   problems: CourseProblems | null;
-  zone: string;
+  zone: ZoneLine;
+  /** The schedule item this course is served from (sc-3898): while it is linked, its time is the item's start and is not a field. */
+  linked: { time: string; title: string } | null;
   own: FixedRow[];
   ownProblems: ItemProblems | null;
+  /** sc-4009: the fired line, once the course is fired and Served with this course reads only. */
+  firedLock?: string | null;
   onOwn: (rows: FixedRow[]) => void;
   onPatch: (next: Partial<CourseForm>) => void;
 }) {
@@ -829,36 +863,55 @@ export function CourseFields({
           ))}
         </div>
       </div>
-      <div className="desk-field">
-        <label htmlFor="mc-served" className="desk-label gs-label">
-          {t('eventMenu.servedAt')}
-          <span className="gs-optional">{t('menuLibrary.optional')}</span>
-        </label>
-        <div
-          className={problems?.servedAt == null ? 'desk-box mc-time' : 'desk-box mc-time is-wrong'}
-        >
-          <input
-            id="mc-served"
-            type="text"
-            inputMode="numeric"
-            value={form.servedAt}
-            autoComplete="off"
-            aria-invalid={problems?.servedAt != null}
-            aria-describedby={describedBy(
-              'mc-served-help',
-              problems?.servedAt == null ? null : 'mc-served-error',
-            )}
-            onChange={(event) => onPatch({ servedAt: event.target.value })}
-          />
+      {linked != null ? (
+        <div className="desk-field">
+          <p id="mc-served-label" className="desk-label gs-label">
+            {t('eventMenu.servedAt')}
+          </p>
+          <p id="mc-served" className="mc-linked-time">
+            {t('eventMenu.fromSchedule', { time: linked.time, title: linked.title })}
+          </p>
+          <p className="desk-help">{t('eventMenu.fromScheduleHelp')}</p>
         </div>
-        <p id="mc-served-help" className="desk-help">
-          {t('eventMenu.servedHelp', { zone })}
-        </p>
-        {problems?.servedAt != null && (
-          <Wrong id="mc-served-error">{t('eventMenu.timeWrong')}</Wrong>
-        )}
-      </div>
-      {!adding && <OwnItemsField rows={own} problems={ownProblems} onRows={onOwn} />}
+      ) : (
+        <div className="desk-field">
+          <label htmlFor="mc-served" className="desk-label gs-label">
+            {t('eventMenu.servedAt')}
+            <span className="gs-optional">{t('menuLibrary.optional')}</span>
+          </label>
+          <div
+            className={
+              problems?.servedAt == null ? 'desk-box mc-time' : 'desk-box mc-time is-wrong'
+            }
+          >
+            <input
+              id="mc-served"
+              type="text"
+              inputMode="numeric"
+              value={form.servedAt}
+              autoComplete="off"
+              aria-invalid={problems?.servedAt != null}
+              aria-describedby={describedBy(
+                'mc-served-help',
+                problems?.servedAt == null ? null : 'mc-served-error',
+              )}
+              onChange={(event) => onPatch({ servedAt: event.target.value })}
+            />
+          </div>
+          <p id="mc-served-help" className="desk-help" lang={zone.lang}>
+            {zone.t('eventMenu.servedHelp', { zone: zone.city })}
+          </p>
+          {problems?.servedAt != null && (
+            <Wrong id="mc-served-error">{t('eventMenu.timeWrong')}</Wrong>
+          )}
+        </div>
+      )}
+      {!adding &&
+        (firedLock == null ? (
+          <OwnItemsField rows={own} problems={ownProblems} onRows={onOwn} />
+        ) : (
+          <FiredOwnItems rows={own} lock={firedLock} />
+        ))}
       {adding && <p className="desk-help">{t('eventMenu.goesLast')}</p>}
     </>
   );
@@ -1096,6 +1149,7 @@ export function EditDishFields({
   language,
   items,
   itemProblems,
+  firedLock = null,
   onItems,
   onPatch,
 }: {
@@ -1105,15 +1159,18 @@ export function EditDishFields({
   language: MoneyLanguage;
   items: ItemRow[];
   itemProblems: ItemProblems | null;
+  /** sc-4009: the fired line, once the dish's course is fired and its items read only. */
+  firedLock?: string | null;
   onItems: (rows: ItemRow[]) => void;
   onPatch: (next: Partial<DishForm>) => void;
 }) {
   const { t } = useTranslation();
+  const nameLock = dish != null && dish.items.length === 0 ? firedLock : null;
 
   return (
     <>
       {dish != null && dish.variants.length > 0 ? (
-        <NameDescFields form={form} problems={problems} onPatch={onPatch} />
+        <NameDescFields form={form} problems={problems} nameLock={nameLock} onPatch={onPatch} />
       ) : (
         <DishFields
           form={form}
@@ -1123,12 +1180,16 @@ export function EditDishFields({
           prices={false}
           language={language}
           containsHelp={`${t('menuLibrary.containsHelp')} ${t('dishItems.containsStays')}`}
+          nameLock={nameLock}
           onPatch={onPatch}
         />
       )}
-      {dish != null && (
-        <DishItemsField dish={dish} rows={items} problems={itemProblems} onRows={onItems} />
-      )}
+      {dish != null &&
+        (firedLock == null ? (
+          <DishItemsField dish={dish} rows={items} problems={itemProblems} onRows={onItems} />
+        ) : (
+          <FiredDishItems dish={dish} lock={firedLock} />
+        ))}
       <p className="lib-own-copy">
         {dish?.libraryDishId == null ? t('eventMenu.eventOnly') : t('eventMenu.copyOnly')}
       </p>

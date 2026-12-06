@@ -183,12 +183,74 @@ describe('the briefing on the web (sc-3917)', () => {
     expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
   });
 
+  it('offers no Copy link and no Edit the rules once the event is Finished, as a finished event (sc-4333)', async () => {
+    for (const state of [
+      'noticesCalledOff',
+      'noticesEventEnded',
+      'noticesFinishedSent',
+      'noticesFinishedSwitchOff',
+      'noticesFinishedRefused',
+    ] as const) {
+      await open(state);
+      expect(screen.queryByRole('button', { name: /Copy link/ })).toBeNull();
+      expect(button('Edit the rules')).toBeNull();
+      expect(button('House rules')).toBeTruthy();
+      expect(button('Preview as')).toBeTruthy();
+      cleanup();
+    }
+    await open('noticesFinishedRefusedBefore');
+    expect(screen.queryAllByRole('button', { name: /Copy link/ }).length).toBeGreaterThan(0);
+    fireEvent.click(screen.getAllByRole('button', { name: /^Send/ })[0] as HTMLElement);
+    expect(screen.queryByRole('button', { name: /Copy link/ })).toBeNull();
+    expect(button('Edit the rules')).toBeNull();
+  });
+
   it('says under the roster that changes reach the briefed, until the event is Finished (sc-4333)', async () => {
     await open('noticesList');
     expect(screen.getByText(NW.footnote)).toBeTruthy();
     cleanup();
     await open('noticesCalledOff');
     expect(screen.queryByText(NW.footnote)).toBeNull();
+  });
+
+  it('keeps Reminder the day before between the card and the Roster with details docked (sc-102333)', async () => {
+    await open('docked');
+    const briefing = screen.getByRole('region', { name: BW.card });
+    const card = screen.getByRole('region', { name: NW.card });
+    const roster = screen.getByRole('table', { name: 'Roster' });
+    expect(briefing.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(card.compareDocumentPosition(roster) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    'sideRules',
+    'sideRulesEdit',
+    'sidePreview',
+    'sideCopy',
+    'sideErased',
+    'sideRulesLong',
+  ] as const)(
+    'keeps Reminder the day before between the card and the Roster with a Briefing panel docked in %s (sc-102774)',
+    async (state) => {
+      await open(state);
+      const briefing = screen.getByRole('region', { name: BW.card });
+      const card = screen.getByRole('region', { name: NW.card });
+      const roster = screen.getByRole('table', { name: 'Roster' });
+      expect(
+        briefing.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(card.compareDocumentPosition(roster) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
+
+  it('opens House rules from the Briefing card beside a 40-character name (sc-102774)', async () => {
+    await open('sideRulesLong');
+    expect(screen.getByRole('region', { name: BW.card })).toBeTruthy();
+    expect(
+      within(screen.getByRole('table', { name: 'Roster' })).getByText(
+        'Oluwatimilehinoluwadamilareoluwaseunfunmi',
+      ),
+    ).toBeTruthy();
   });
 
   it('offers Add credits to billing.manage when the reminder’s credits fall short, opening Plan and billing (sc-4333)', async () => {

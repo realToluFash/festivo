@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { asStaffLinkWindow, asStaffPlan } from './staff.ts';
+import { asStaffLinkWindow, asStaffPlan, asStaffReminder } from './staff.ts';
 
 const tablesOf = (count: number) =>
   Array.from({ length: count }, (_, n) => ({ id: `t${n + 1}`, name: `T${n + 1}` }));
@@ -17,7 +17,12 @@ const entry = {
   leads: false,
   floorLead: false,
   shifts: [
-    { id: 'h1', startsAt: '2026-11-07T16:00:00+01:00', endsAt: '2026-11-08T01:00:00+01:00' },
+    {
+      id: 'h1',
+      startsAt: '2026-11-07T16:00:00+01:00',
+      endsAt: '2026-11-08T01:00:00+01:00',
+      cantMakeIt: false,
+    },
   ],
   link: 'no_mobile',
   linkBy: null,
@@ -25,6 +30,8 @@ const entry = {
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
+  notice: null,
+  inApp: false,
 };
 
 const plan = {
@@ -38,6 +45,7 @@ const plan = {
       endsAt: '2026-11-08T01:00:00+01:00',
       needed: 1,
       people: ['s1'],
+      cantMakeIt: [],
     },
   ],
   stations: {
@@ -64,6 +72,100 @@ describe('asStaffPlan', () => {
     const read = { ...plan, staff: [briefed], rules: 'Black shirts.' };
 
     expect(asStaffPlan(read)).toEqual(read);
+  });
+
+  it('reads a change notice waiting to go, told, and nobody to reach (sc-4333)', () => {
+    const waiting = {
+      ...entry,
+      briefing: 'sent',
+      notice: {
+        state: 'waiting',
+        goesAt: '2026-11-01T11:15:00+01:00',
+        changes: [
+          {
+            kind: 'start_time',
+            start: '2026-11-07T15:00:00+01:00',
+            end: null,
+            oldStart: '2026-11-07T16:00:00+01:00',
+            oldEnd: null,
+            new: null,
+            old: null,
+            count: 0,
+            on: '2026-11-07T15:00:00+01:00',
+            dated: false,
+          },
+        ],
+      },
+    };
+    const told = {
+      ...entry,
+      notice: { state: 'told', at: '2026-11-01T11:15:00+01:00', channel: 'push', ending: null },
+    };
+    const calledOff = {
+      ...entry,
+      id: 'c',
+      notice: {
+        state: 'told',
+        at: '2026-11-01T11:15:00+01:00',
+        channel: 'push',
+        ending: 'called_off',
+      },
+    };
+    const read = { ...plan, staff: [waiting, told, calledOff] };
+
+    expect(asStaffPlan(read)).toEqual(read);
+  });
+
+  it('reads a change without the day its times need not name as none, undated', () => {
+    const change = {
+      kind: 'job',
+      start: null,
+      end: null,
+      oldStart: null,
+      oldEnd: null,
+      new: 'Bar',
+      old: 'Floor',
+      count: 0,
+    };
+    const notice = { state: 'waiting', goesAt: '2026-11-01T11:15:00+01:00', changes: [change] };
+
+    expect(asStaffPlan({ ...plan, staff: [{ ...entry, notice }] })?.staff[0]?.notice).toEqual({
+      ...notice,
+      changes: [{ ...change, on: null, dated: false }],
+    });
+  });
+
+  it('reads a told notice without its ending as none, and refuses an ending it does not know', () => {
+    const told = { state: 'told', at: '2026-11-01T11:15:00+01:00', channel: 'push' };
+
+    expect(asStaffPlan({ ...plan, staff: [{ ...entry, notice: told }] })?.staff[0]?.notice).toEqual(
+      { ...told, ending: null },
+    );
+    expect(
+      asStaffPlan({ ...plan, staff: [{ ...entry, notice: { ...told, ending: 'paused' } }] }),
+    ).toBeNull();
+  });
+
+  it('refuses a change notice of a state or kind it does not know', () => {
+    expect(asStaffPlan({ ...plan, staff: [{ ...entry, notice: { state: 'held' } }] })).toBeNull();
+    expect(
+      asStaffPlan({ ...plan, staff: [{ ...entry, notice: { state: 'unreachable' } }] }),
+    ).toBeNull();
+    expect(
+      asStaffPlan({
+        ...plan,
+        staff: [
+          {
+            ...entry,
+            notice: {
+              state: 'waiting',
+              goesAt: '2026-11-01T11:15:00+01:00',
+              changes: [{ kind: 'pay' }],
+            },
+          },
+        ],
+      }),
+    ).toBeNull();
   });
 
   it('refuses a briefing state it does not know, and a plan without its rules', () => {
@@ -100,6 +202,7 @@ describe('asStaffPlan', () => {
         {
           id: 'c1',
           name: 'Main',
+          firedAt: '2030-11-14T20:41:00.000+00:00',
           items: [
             { name: 'Rice', dishedAt: 'pass' },
             { name: 'Chicken', dishedAt: 'grill' },
@@ -114,6 +217,26 @@ describe('asStaffPlan', () => {
       staff: [onIt],
       stations,
     });
+  });
+
+  it('reads a place its person can’t make on the shift and on their own shifts, and refuses one without the mark (sc-112434)', () => {
+    const marked = { ...entry, shifts: [{ ...entry.shifts[0], cantMakeIt: true }] };
+    const read = {
+      ...plan,
+      staff: [marked],
+      shifts: [{ ...plan.shifts[0], cantMakeIt: ['s1'] }],
+    };
+
+    expect(asStaffPlan(read)).toEqual(read);
+    expect(
+      asStaffPlan({ ...plan, shifts: [{ ...plan.shifts[0], cantMakeIt: undefined }] }),
+    ).toBeNull();
+    expect(
+      asStaffPlan({
+        ...plan,
+        staff: [{ ...entry, shifts: [{ ...entry.shifts[0], cantMakeIt: undefined }] }],
+      }),
+    ).toBeNull();
   });
 
   it('refuses a plan without stations, and a station of a kind it does not know', () => {
@@ -174,10 +297,78 @@ describe('asStaffLinkWindow', () => {
 
   it('reads a link not open yet with no time as one for someone with no shift', () => {
     expect(asStaffLinkWindow({ state: 'not_yet' })).toEqual({ state: 'not_yet', from: null });
-    expect(asStaffLinkWindow({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' })).toEqual({
-      state: 'not_yet',
-      from: '2026-10-24T05:00:00+01:00',
-    });
     expect(asStaffLinkWindow({ state: 'not_yet', from: 5 })).toBeNull();
+  });
+
+  it('reads a link not open yet with the shifts still to start, and refuses one without them (sc-112434)', () => {
+    const shift = {
+      id: 's1',
+      job: 'Door',
+      startsAt: '2026-10-24T16:30:00+01:00',
+      endsAt: '2026-10-24T21:00:00+01:00',
+      cantMakeIt: true,
+      changeable: true,
+    };
+    const closed = {
+      state: 'not_yet',
+      from: '2026-10-24T04:30:00+01:00',
+      shifts: [shift],
+      longEvent: false,
+      event: { name: 'Owambe' },
+      organisation: null,
+      job: 'Door',
+      mobile: { countryCode: 'NG', lastDigits: '4512' },
+      reader: 'other',
+      name: 'Ada Obi',
+    };
+
+    expect(asStaffLinkWindow(closed)).toEqual({
+      ...closed,
+      event: 'Owambe',
+    });
+    expect(asStaffLinkWindow({ ...closed, reader: null })).toMatchObject({
+      reader: null,
+      name: null,
+    });
+    expect(
+      asStaffLinkWindow({ ...closed, reader: 'yours', name: null, organisation: 'Lumen Feiras' }),
+    ).toMatchObject({ reader: 'yours', organisation: 'Lumen Feiras' });
+    expect(asStaffLinkWindow({ ...closed, shifts: [{ ...shift, cantMakeIt: 'yes' }] })).toBeNull();
+    expect(asStaffLinkWindow({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' })).toBeNull();
+  });
+});
+
+describe('asStaffReminder', () => {
+  const card = {
+    on: true,
+    time: '10:00',
+    next: { date: '2026-10-16', count: 3 },
+    notBriefed: 1,
+    unreachable: 2,
+    sent: null,
+    concluded: null,
+  };
+
+  it('reads the card (sc-4333)', () => {
+    expect(asStaffReminder(card)).toEqual(card);
+    expect(
+      asStaffReminder({
+        ...card,
+        next: null,
+        sent: { date: '2026-10-16', count: 5 },
+        concluded: 'called_off',
+      }),
+    ).toEqual({
+      ...card,
+      next: null,
+      sent: { date: '2026-10-16', count: 5 },
+      concluded: 'called_off',
+    });
+  });
+
+  it('refuses a shape it does not know', () => {
+    expect(asStaffReminder({ ...card, concluded: 'paused' })).toBeNull();
+    expect(asStaffReminder({ ...card, next: { date: '2026-10-16' } })).toBeNull();
+    expect(asStaffReminder({ ...card, unreachable: undefined })).toBeNull();
   });
 });

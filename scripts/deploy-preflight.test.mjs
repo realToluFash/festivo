@@ -101,4 +101,73 @@ describe('the pre-flight', () => {
   ])('accepts %j', (ranges) => {
     expect(rangesLines(ranges)).toEqual([expect.stringMatching(/^ok/)]);
   });
+
+  describe('the QA mark (sc-127942)', () => {
+    const channelKeys = [
+      'SMS_AUTH_TOKEN',
+      'WHATSAPP_ACCESS_TOKEN',
+      'STORAGE_KEY',
+      'ASSISTANT_API_KEY',
+      'MAIL_WEBHOOK_SECRET',
+      'OAUTH_GOOGLE_WEB_CLIENT_ID',
+      'OAUTH_APPLE_WEB_PRIVATE_KEY',
+    ];
+    const qa = (extra = '') =>
+      preflight(`DEPLOY_KIND=qa\nINBOX_HOST=inbox.example.com\nINBOX_PASSWORD=pw\n${extra}`);
+    const empty = channelKeys.map((key) => `${key}=\n`).join('');
+
+    it('refuses a kind that is neither qa nor empty, naming the key and the value', () => {
+      expect(preflight('DEPLOY_KIND=prod\n')).toContain(
+        "FAIL  DEPLOY_KIND is 'prod': it accepts only 'qa', or empty for production",
+      );
+    });
+
+    it('takes an empty kind as production', () => {
+      expect(preflight('DEPLOY_KIND=\n')).toContain(
+        'ok    DEPLOY_KIND is empty: a production deploy',
+      );
+    });
+
+    it.each(channelKeys)('passes %s empty under qa', (key) => {
+      expect(qa(`${key}=\n`)).not.toContain(`FAIL  ${key} is not empty`);
+    });
+
+    it.each(channelKeys)('refuses %s empty without the mark', (key) => {
+      expect(preflight(`${key}=\n`)).toContain(`FAIL  ${key} is not empty`);
+    });
+
+    it('says each channel is off when its keys are empty', () => {
+      const lines = qa(empty);
+      expect(lines).toContain('ok    SMS is off (QA)');
+      expect(lines).toContain('ok    WhatsApp is off (QA)');
+      expect(lines).toContain('ok    storage is off (QA)');
+      expect(lines).toContain('ok    Google sign-in is off (QA)');
+      expect(lines).toContain('ok    Apple sign-in is off (QA)');
+      expect(lines).toContain('ok    assistant is off (QA)');
+      expect(lines).toContain('ok    mail webhook is off (QA)');
+    });
+
+    it('does not say a channel is off while one of its keys is set', () => {
+      expect(qa('SMS_AUTH_TOKEN=\nSMS_FROM=+15550001111\n')).not.toContain('ok    SMS is off (QA)');
+    });
+
+    it.each(['APP_HOST', 'MAILER_DSN'])('still refuses %s empty under qa', (key) => {
+      expect(qa(`${key}=\n`)).toContain(`FAIL  ${key} is not empty`);
+    });
+
+    it('refuses an empty INBOX_PASSWORD under qa, and not in production', () => {
+      expect(
+        preflight('DEPLOY_KIND=qa\nINBOX_HOST=inbox.example.com\nINBOX_PASSWORD=\n'),
+      ).toContain('FAIL  INBOX_PASSWORD is empty: a QA deploy catches its mail in the inbox');
+      expect(
+        preflight('INBOX_PASSWORD=\n').filter((line) => line.includes('INBOX_PASSWORD')),
+      ).toEqual([]);
+    });
+
+    it.each(['"qa"', "'qa'", 'qa # the kind'])('reads the kind %s as qa', (value) => {
+      expect(preflight(`DEPLOY_KIND=${value}\n`)).toContain(
+        'ok    DEPLOY_KIND is qa: the paid channels may be off, and mail is caught in the inbox',
+      );
+    });
+  });
 });

@@ -92,6 +92,11 @@ final readonly class ScriptedNotificationType implements NotificationTypeInterfa
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return $this->collapseKey;

@@ -12,6 +12,7 @@ import {
   type FormEvent,
   type ReactNode,
   type RefObject,
+  useCallback,
   useEffect,
   useId,
   useRef,
@@ -55,6 +56,15 @@ import { useCoverPick } from './useCoverPick.tsx';
 import { type Filling, currencyHelp } from './enquiryToEvent.ts';
 import { FilledNotice, LeadBlock } from './NewEventFromEnquiry.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { Proposable } from './AssistantDraft.tsx';
+import {
+  type AssistField,
+  type AssistState,
+  movedFields,
+  openedAt,
+  valuesOf,
+} from './assistantDraft.ts';
+import { useAssistant } from './useAssistant.tsx';
 
 const LOCALE = 'en-US';
 const ORGANISATION = 'Ire Events';
@@ -94,12 +104,18 @@ const WORDED = (key: string, values?: Record<string, string | number>): string =
 export function NewEventForm({
   state,
   from = null,
+  assist = null,
 }: {
   state: NewEventState | null;
   from?: Filling | null;
+  /** sc-31233's state of Draft with the assistant, from an enquiry only. */
+  assist?: AssistState | null;
 }) {
   const navigate = useNavigate();
-  const first = from?.typed ?? typedFor(state);
+  const [opened] = useState(() =>
+    assist == null || from == null ? null : openedAt(assist, from.typed, from.client),
+  );
+  const first = opened?.typed ?? from?.typed ?? typedFor(state);
   const opens = from?.opens ?? `/demo/events/${CREATED_ID}`;
   const [typed, setTyped] = useState<NewTyped>(first);
   const [tried, setTried] = useState(state === 'refused');
@@ -145,6 +161,33 @@ export function NewEventForm({
   const hostErrors = hostWords(typed.hosts, tried);
   const skipped = skippedLine(typed.start.date, typed.start.time, typed.timeZone, LOCALE, WORDED);
   const nameLength = eventNameLength(typed.name);
+  const assistant = useAssistant({
+    state: assist,
+    client: from?.client ?? '',
+    opened,
+    typed,
+    put: change,
+    focusField: (field) => controlOf(field)?.focus(),
+    proceed: go,
+    off: busy,
+  });
+
+  const firstHostField = useCallback(() => [hostFields.current[0]], []);
+  const venueNameField = useCallback(() => [venueNameRef.current], []);
+
+  function controlOf(field: AssistField): HTMLElement | null | undefined {
+    const control: Record<AssistField, () => HTMLElement | null | undefined> = {
+      name: () => nameRef.current,
+      type: () => typeRef.current?.querySelector('select'),
+      host: () => hostFields.current[0],
+      start: () => startRef.current?.querySelector('input'),
+      end: () => endRef.current?.querySelector('input'),
+      venueName: () => venueNameRef.current,
+      timeZone: () => zoneRef.current?.querySelector('button'),
+    };
+
+    return control[field]();
+  }
 
   useEffect(() => {
     if (target == null) return;
@@ -244,7 +287,11 @@ export function NewEventForm({
       typed.timeZone,
     );
 
-    change({ start: next, end: { date: after.endDate, time: after.endTime } });
+    const moving = { start: next, end: { date: after.endDate, time: after.endTime } };
+    movedFields(valuesOf(typed), valuesOf({ ...typed, ...moving })).forEach((field) =>
+      assistant?.touch(field),
+    );
+    change(moving);
     setMoved(endMovedLine(before, after, LOCALE, WORDED));
   }
 
@@ -259,6 +306,11 @@ export function NewEventForm({
       return;
     }
     setSummary(null);
+    if (assistant?.holds() === true) return;
+    go();
+  }
+
+  function go(): void {
     if (from?.leaves != null) {
       away.release();
       return void navigate(from.leaves, { replace: true });
@@ -282,6 +334,9 @@ export function NewEventForm({
     else void navigate('/demo/events');
   }
 
+  const told = (field: AssistField, own: string | undefined): string | undefined =>
+    [own, assistant?.describedBy(field)].filter(Boolean).join(' ') || undefined;
+
   const error = (field: EventFormField, words: string | undefined): ReactNode =>
     words != null && (
       <p id={`${id}-${field}-error`} className="desk-error">
@@ -293,36 +348,52 @@ export function NewEventForm({
   return (
     <form className="ev-new-form" noValidate aria-busy={busy} onSubmit={create}>
       {from != null && <FilledNotice client={from.client} />}
+      {assistant?.panel}
       <Block title={N.aboutHeading}>
-        <Text
-          label={W.eventName}
-          value={typed.name}
-          inputRef={nameRef}
-          error={shown.name ?? null}
-          help={W.nameCount(nameLength, EVENT_NAME_MAXIMUM)}
-          input={{ readOnly: busy }}
-          onChange={(name) => change({ name })}
-        />
-        <Select
-          refTo={typeRef}
-          label={W.type}
-          value={typed.type}
-          placeholder={N.typePlaceholder}
-          choices={EVENT_TYPES.map((one) => [one, TYPE_WORDS[one]])}
-          error={shown.type}
-          off={busy}
-          onChange={(type) => change({ type: type as EventType })}
-        />
+        <Proposable assistant={assistant} field="name">
+          <Text
+            label={W.eventName}
+            value={typed.name}
+            inputRef={nameRef}
+            error={shown.name ?? null}
+            help={W.nameCount(nameLength, EVENT_NAME_MAXIMUM)}
+            input={{ readOnly: busy }}
+            onChange={(name) => {
+              assistant?.touch('name');
+              change({ name });
+            }}
+          />
+        </Proposable>
+        <Proposable assistant={assistant} field="type">
+          <Select
+            refTo={typeRef}
+            label={W.type}
+            value={typed.type}
+            placeholder={N.typePlaceholder}
+            choices={EVENT_TYPES.map((one) => [one, TYPE_WORDS[one]])}
+            error={shown.type}
+            off={busy}
+            onChange={(type) => {
+              assistant?.touch('type');
+              change({ type: type as EventType });
+            }}
+          />
+        </Proposable>
       </Block>
 
       <Block title={W.hostedBy}>
-        <HostFields
-          typed={typed.hosts}
-          onTyped={(hosts) => change({ hosts })}
-          errors={hostErrors}
-          off={busy}
-          fieldsRef={hostFields}
-        />
+        <Proposable assistant={assistant} field="host" controls={firstHostField}>
+          <HostFields
+            typed={typed.hosts}
+            onTyped={(hosts) => {
+              if (hosts[0] !== typed.hosts[0]) assistant?.touch('host');
+              change({ hosts });
+            }}
+            errors={hostErrors}
+            off={busy}
+            fieldsRef={hostFields}
+          />
+        </Proposable>
       </Block>
 
       {from?.lead != null && <LeadBlock lead={from.lead} removed={from.leadRemoved} off={busy} />}
@@ -374,83 +445,100 @@ export function NewEventForm({
       </Block>
 
       <Block title={N.whenHeading}>
-        <fieldset ref={startRef} className="ev-new-when" disabled={busy}>
-          <DateTime
-            legend={W.starts}
-            wall={typed.start}
-            wrong={shown.startsAt != null}
-            told={shown.startsAt == null ? undefined : `${id}-startsAt-error`}
-            onChange={moveStart}
-          />
-          {error('startsAt', shown.startsAt)}
-          {skipped != null && (
-            <p className="ev-said" role="status">
-              {skipped}
-            </p>
-          )}
-        </fieldset>
-        <fieldset ref={endRef} className="ev-new-when" disabled={busy}>
-          <DateTime
-            legend={W.ends}
-            wall={typed.end}
-            wrong={shown.endsAt != null}
-            told={shown.endsAt == null ? `${id}-endsAt-help` : `${id}-endsAt-error`}
-            onChange={(end) => {
-              change({ end });
-              setEndChosen(true);
-              setMoved(null);
-            }}
-          />
-          {shown.endsAt != null ? (
-            error('endsAt', shown.endsAt)
-          ) : moved != null ? (
-            <p id={`${id}-endsAt-help`} className="ev-said" role="status">
-              {moved}
-            </p>
-          ) : (
-            <p id={`${id}-endsAt-help`} className="desk-help">
-              {W.endsHint}
-            </p>
-          )}
-        </fieldset>
+        <Proposable assistant={assistant} field="start" told>
+          <fieldset ref={startRef} className="ev-new-when" disabled={busy}>
+            <DateTime
+              legend={W.starts}
+              wall={typed.start}
+              wrong={shown.startsAt != null}
+              told={told('start', shown.startsAt == null ? undefined : `${id}-startsAt-error`)}
+              onChange={(next) => {
+                assistant?.touch('start');
+                moveStart(next);
+              }}
+            />
+            {error('startsAt', shown.startsAt)}
+            {skipped != null && (
+              <p className="ev-said" role="status">
+                {skipped}
+              </p>
+            )}
+          </fieldset>
+        </Proposable>
+        <Proposable assistant={assistant} field="end" told>
+          <fieldset ref={endRef} className="ev-new-when" disabled={busy}>
+            <DateTime
+              legend={W.ends}
+              wall={typed.end}
+              wrong={shown.endsAt != null}
+              told={told('end', shown.endsAt == null ? `${id}-endsAt-help` : `${id}-endsAt-error`)}
+              onChange={(end) => {
+                assistant?.touch('end');
+                change({ end });
+                setEndChosen(true);
+                setMoved(null);
+              }}
+            />
+            {shown.endsAt != null ? (
+              error('endsAt', shown.endsAt)
+            ) : moved != null ? (
+              <p id={`${id}-endsAt-help`} className="ev-said" role="status">
+                {moved}
+              </p>
+            ) : (
+              <p id={`${id}-endsAt-help`} className="desk-help">
+                {W.endsHint}
+              </p>
+            )}
+          </fieldset>
+        </Proposable>
       </Block>
 
       <Block title={N.venueHeading}>
-        <VenueFields
-          name={typed.venueName}
-          onName={(venueName) => change({ venueName })}
-          address={typed.venueAddress}
-          onAddress={(venueAddress) => change({ venueAddress })}
-          zone={typed.timeZone}
-          onZone={(timeZone) => {
-            change({ timeZone });
-            setServer({});
-          }}
-          down={false}
-          nameError={shown.venueName ?? null}
-          addressError={shown.venueAddress ?? null}
-          nameRef={venueNameRef}
-          addressRef={addressRef}
-          note={typed.note}
-          onNote={(note) => change({ note })}
-          noteError={shown.arrivalNote ?? null}
-          noteId={noteId}
-          off={busy}
-        />
+        <Proposable assistant={assistant} field="venueName" controls={venueNameField}>
+          <VenueFields
+            name={typed.venueName}
+            onName={(venueName) => {
+              assistant?.touch('venueName');
+              change({ venueName });
+            }}
+            address={typed.venueAddress}
+            onAddress={(venueAddress) => change({ venueAddress })}
+            zone={typed.timeZone}
+            onZone={(timeZone) => {
+              assistant?.touch('timeZone');
+              change({ timeZone });
+              setServer({});
+            }}
+            down={false}
+            nameError={shown.venueName ?? null}
+            addressError={shown.venueAddress ?? null}
+            nameRef={venueNameRef}
+            addressRef={addressRef}
+            note={typed.note}
+            onNote={(note) => change({ note })}
+            noteError={shown.arrivalNote ?? null}
+            noteId={noteId}
+            off={busy}
+          />
+        </Proposable>
       </Block>
 
       <Block title={N.zoneHeading}>
         <div className="ev-new-pair">
-          <ZoneSelect
-            refTo={zoneRef}
-            value={typed.timeZone}
-            error={shown.timeZone}
-            off={busy}
-            onChange={(timeZone) => {
-              change({ timeZone });
-              setServer({});
-            }}
-          />
+          <Proposable assistant={assistant} field="timeZone">
+            <ZoneSelect
+              refTo={zoneRef}
+              value={typed.timeZone}
+              error={shown.timeZone}
+              off={busy}
+              onChange={(timeZone) => {
+                assistant?.touch('timeZone');
+                change({ timeZone });
+                setServer({});
+              }}
+            />
+          </Proposable>
           <Select
             refTo={currencyRef}
             label={W.currency}
@@ -465,6 +553,7 @@ export function NewEventForm({
         </div>
       </Block>
 
+      {assistant?.tail}
       <div className="ev-new-foot">
         {status === 'failed' && <Broken>{from?.refusal ?? N.notCreated}</Broken>}
         {summary != null && (
@@ -498,6 +587,7 @@ export function NewEventForm({
           onGo={leave}
         />
       )}
+      {assistant?.ask}
     </form>
   );
 }

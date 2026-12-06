@@ -2,9 +2,18 @@ import type { OutsideEvent } from '@soirely/api-client';
 import { initials, roleName } from '@soirely/domain';
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, NavLink, Navigate, Outlet, useLocation, useNavigate } from 'react-router';
+import {
+  Link,
+  NavLink,
+  Navigate,
+  Outlet,
+  type RouteObject,
+  useLocation,
+  useNavigate,
+} from 'react-router';
 
 import { followSavedLanguage } from '../../accountLanguage.ts';
+import { BillingBanner } from '../../components/BillingStatus.tsx';
 import { Brand } from '../../components/Brand.tsx';
 import { CreateOrganisation } from '../../components/CreateOrganisation.tsx';
 import { DeskEvents } from '../../components/DeskEvents.tsx';
@@ -43,6 +52,8 @@ import { useDomainOffer } from '../../joinOffers.ts';
 import { NoOrganisation } from './NoOrganisation.tsx';
 import { AloneHeader } from '../../components/NoOrganisationParts.tsx';
 import { OutsideShell } from './OutsideShell.tsx';
+import { pathShown } from './pageUnder.ts';
+import { PageUnder } from './UnderTheSheet.tsx';
 import { useRoutedEventId } from './outsideRoute.ts';
 import { heldRegistration } from '../../pendingRegistration.ts';
 import { holdReturn } from '../../heldReturn.ts';
@@ -72,9 +83,10 @@ import './wideDesk.css';
  * the way out of a broken screen is the navigation.
  *
  * Bare, it is the same gate around a page that is not the desk: Preview as
- * guest shows the guest's page as a guest sees it.
+ * guest shows the guest's page as a guest sees it, and Preview as {owner} the
+ * cue page full width, as the owner's phone shows it.
  */
-export function AppLayout({ bare = false }: { bare?: boolean }) {
+export function AppLayout({ bare = false, pages = [] }: { bare?: boolean; pages?: RouteObject[] }) {
   const state = useSessionState();
   const { pathname, search } = useLocation();
 
@@ -93,9 +105,13 @@ export function AppLayout({ bare = false }: { bare?: boolean }) {
         to={state.ended ? '/sign-in?signed-out' : '/sign-in'}
         state={{
           ...(state.ended ? UNASKED : {}),
-          ...(state.timedOut == null && state.providerOnly == null
+          ...(state.timedOut == null && state.providerOnly == null && state.ssoRequired == null
             ? {}
-            : { timedOut: state.timedOut, providerOnly: state.providerOnly }),
+            : {
+                timedOut: state.timedOut,
+                providerOnly: state.providerOnly,
+                ssoRequired: state.ssoRequired,
+              }),
         }}
         replace
       />
@@ -116,12 +132,12 @@ export function AppLayout({ bare = false }: { bare?: boolean }) {
 
   return (
     <ShellSearch organisationId={pausedIn == null ? (organisation?.id ?? null) : null}>
-      <Shell />
+      <Shell pages={pages} />
     </ShellSearch>
   );
 }
 
-function Shell() {
+function Shell({ pages }: { pages: RouteObject[] }) {
   const { t } = useTranslation();
   const session = useSession();
   const location = useLocation();
@@ -162,12 +178,13 @@ function Shell() {
   const overdue = useTwoFactorStanding(organisation) === 'overdue';
   const switchTo = switchOf(location.state);
   const atPhone = usePhoneWidth();
-  const fits = fitsPhone(pathname);
+  const shown = pathShown(location);
+  const fits = fitsPhone(shown);
   // Wider than a phone no page has the band (sc-39509, sc-60699): each page's own top carries the bell, as Today, Events and Calendar do in a phone's window (sc-57468).
   const bandless = !atPhone || fits;
-  const ownNotices = placesItsNotices(pathname);
+  const ownNotices = placesItsNotices(shown);
   // An event's areas at a desk say they are offline in Events' amber box, above their crumb row (sc-65646).
-  const boxed = bandless && !ownNotices && pathname.startsWith('/app/events/');
+  const boxed = bandless && !ownNotices && shown.startsWith('/app/events/');
 
   // Before the first paint, so the first signed-in screen is already in the account's language.
   useLayoutEffect(() => {
@@ -269,6 +286,11 @@ function Shell() {
       later={gateLaterFor === organisation.id}
       onLater={() => setGateLaterFor(organisation.id)}
     />
+  );
+
+  // sc-3937: past due and read-only, for billing.read, after the offline box.
+  const billing = organisation != null && session.pausedIn == null && (
+    <BillingBanner key={`billing:${organisation.id}`} />
   );
 
   const [landing, ...others] = session.outsideEvents ?? [];
@@ -416,7 +438,7 @@ function Shell() {
 
         {!bandless && (
           <header className="shell-band" inert={menuOpen}>
-            <NotificationsBell userId={session.userId} />
+            <NotificationsBell userId={session.userId} accountZone={session.timezone} />
           </header>
         )}
 
@@ -426,6 +448,7 @@ function Shell() {
           inert={menuOpen}
         >
           {boxed ? <OfflineBox /> : !(bandless && ownNotices) && <OfflineBand />}
+          {!(bandless && ownNotices) && billing}
           {!(bandless && ownNotices) && linked}
           {!(bandless && ownNotices) && rules}
           {!(bandless && ownNotices) && said}
@@ -434,11 +457,18 @@ function Shell() {
             value={
               bandless
                 ? {
-                    bell: <NotificationsBell userId={session.userId} look="desk" />,
+                    bell: (
+                      <NotificationsBell
+                        userId={session.userId}
+                        accountZone={session.timezone}
+                        look="desk"
+                      />
+                    ),
                     said: ownNotices ? said : null,
                     above: ownNotices ? (
                       <>
                         <OfflineBox />
+                        {billing}
                         {linked}
                         {rules}
                       </>
@@ -457,6 +487,7 @@ function Shell() {
                   {bandless && ownNotices && (
                     <>
                       <OfflineBox />
+                      {billing}
                       {linked}
                       {rules}
                       {said}
@@ -465,7 +496,9 @@ function Shell() {
                   {standIn}
                 </>
               ) : (
-                <Outlet context={standIn} />
+                <PageUnder pages={pages}>
+                  <Outlet context={standIn} />
+                </PageUnder>
               )}
             </ErrorBoundary>
           </DeskTopContext>

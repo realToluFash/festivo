@@ -91,8 +91,12 @@ export interface MenuCourse {
   name: string;
   /** "20:30" in the event's zone, or null. */
   servedAt: string | null;
+  /** The schedule item this course is served from while it is linked (sc-3898): its served time is that item's start. Null when no item is linked. */
+  scheduleItem: { id: string; title: string } | null;
   answer: MenuAnswer;
   skippable: boolean;
+  /** When the course was first fired for any table during service (sc-4009); null before. From then its items can't change. */
+  firedAt: string | null;
   dishes: MenuDish[];
   /** Served with this course (sc-34230): on every plate of it, after the dish's items. */
   ownItems: string[];
@@ -336,7 +340,13 @@ function asMenuCourse(raw: unknown): MenuCourse | null {
   const ownItems = names(raw.ownItems);
   const items = names(raw.items);
   const picksClose = asPicksClose(raw.picksClose);
+  const linked = raw.scheduleItem;
+  const scheduleItem =
+    isRecord(linked) && typeof linked.id === 'string' && typeof linked.title === 'string'
+      ? { id: linked.id, title: linked.title }
+      : null;
   const given = asCourseDefault(raw.default);
+  const firedAt = typeof raw.firedAt === 'string' ? raw.firedAt : null;
 
   return read.every((dish) => dish != null) &&
     ownItems != null &&
@@ -347,8 +357,10 @@ function asMenuCourse(raw: unknown): MenuCourse | null {
         id,
         name,
         servedAt,
+        scheduleItem,
         answer,
         skippable,
+        firedAt,
         dishes: read as MenuDish[],
         ownItems,
         items,

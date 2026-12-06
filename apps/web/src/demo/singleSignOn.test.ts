@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { SAMPLE } from './rules.ts';
 import {
   FAULT_WORDS,
   GOOGLE,
@@ -9,6 +10,7 @@ import {
   askWords,
   emptyDraft,
   faultsOf,
+  passwordOutcome,
   refusalOf,
   refusedUnderRequired,
   removed,
@@ -147,5 +149,13 @@ describe('single sign-on’s rules (sc-610)', () => {
     expect(ssoDomainOf('ade@gmail.com')).toBe(false);
     expect(refusedUnderRequired('ade@ire.events')).toBe(true);
     expect(refusedUnderRequired('folake@ire.events')).toBe(false);
+  });
+
+  it('checks the password before it refuses, so a wrong one says the same for everyone', () => {
+    for (const email of ['ade@ire.events', 'folake@ire.events', 'nobody@ire.events'])
+      expect(passwordOutcome(true, email, 'wrong')).toBe('wrong');
+    expect(passwordOutcome(true, 'ade@ire.events', SAMPLE.password)).toBe('refused');
+    expect(passwordOutcome(true, ' Folake@IRE.events ', SAMPLE.password)).toBe('signedIn');
+    expect(passwordOutcome(false, 'ade@ire.events', SAMPLE.password)).toBe('signedIn');
   });
 });

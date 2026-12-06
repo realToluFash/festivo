@@ -15,6 +15,7 @@ import {
   type TextInputInstance,
   View,
   type ViewInstance,
+  useWindowDimensions,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -24,6 +25,7 @@ import { RadioMark } from '../../components/RadioMark.tsx';
 import { readOut, useReadOut } from '../../components/ReadOut.tsx';
 import type { ScreenReaderTarget } from '../../components/screenReaderFocus.ts';
 import { Text } from '../../components/Text.tsx';
+import { WholeWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { ASK_WIDTH, AlertLine } from '../events/EventEdits.tsx';
@@ -54,6 +56,8 @@ import {
   phoneCheck,
   planRoom,
   reviewProblems,
+  rowProblems,
+  rowToFix,
   sameNameAs,
 } from './GuestsModel.ts';
 import { Amber, AmberChoices, AmberLine } from '../../components/Amber.tsx';
@@ -63,6 +67,7 @@ import { LanguageField } from './GuestLanguage.tsx';
 import {
   CONTACTS,
   type GuestLanguage,
+  LONG_CONTACT_NAME,
   PICKED,
   PICKED_COUNT,
   PLAN_SAMPLES,
@@ -132,9 +137,11 @@ function PinnedScreen({
       >
         {children}
       </ScrollView>
-      <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
-        {foot}
-      </View>
+      {foot != null && (
+        <View style={[styles.foot, { paddingBottom: Math.max(12, insets.bottom > 0 ? 12 : 34) }]}>
+          {foot}
+        </View>
+      )}
     </FocusedScreen>
   );
 }
@@ -174,8 +181,9 @@ function OrType() {
 
 const BIMPE = { name: 'Bimpe Adeyemi', email: 'bimpe.adeyemi@gmail.com', number: '7700 900877' };
 const LUCAS = { name: 'Lucas Moreau', email: 'lucas.moreau@orange.fr', language: 'fr' } as const;
+const NAME_FOCUS_STARTS: readonly (AddState | null)[] = ['added', 'addRefused'];
 
-/** Add guest (sc-1468): From contacts first, then the four fields, Add guest pinned at the foot. */
+/** Add guest (sc-1468, sc-3785): From contacts first, then the fields, Add guest at the top right as the app has it. */
 export function AddGuest({
   open,
   start,
@@ -352,11 +360,13 @@ export function AddGuest({
     : null;
 
   return (
-    <PinnedScreen
+    <FocusedScreen
       open={open}
       title={W.addGuest}
-      opener={opener}
+      verb={{ label: W.addGuest, on: true, onPress: () => add(), testID: 'guests.add.do' }}
       onCancel={() => (changed ? setDiscarding(true) : onClose())}
+      cancelTestID="guests.add.cancel"
+      opener={opener}
       ask={discard}
       over={
         picking
@@ -372,7 +382,6 @@ export function AddGuest({
               )
             : group.over
       }
-      foot={<Pill label={W.addGuest} onPress={() => add()} testID="guests.add.do" />}
       testID="guests.add"
     >
       {added != null && <DoneLine text={say.added(added)} />}
@@ -400,7 +409,7 @@ export function AddGuest({
         value={name}
         onChange={setName}
         error={errors.name}
-        autoFocus={start === 'add' || start === 'added' || start === 'addRefused'}
+        autoFocus={NAME_FOCUS_STARTS.includes(start)}
         fieldRef={nameRef}
         testID="guests.add.name"
       />
@@ -448,7 +457,10 @@ export function AddGuest({
         testID="guests.add.needs"
       />
       <View style={styles.tight}>
-        <Legend text={W.companions} />
+        <Legend
+          text={W.companions}
+          line={companions.length === 0 ? say.noneYet(0) : say.ofTen(companions.length)}
+        />
         {companions.map((c, index) => (
           <View key={`${index}`} style={styles.companion}>
             <View style={styles.grow}>
@@ -508,7 +520,7 @@ export function AddGuest({
           />
         </Amber>
       )}
-    </PinnedScreen>
+    </FocusedScreen>
   );
 }
 
@@ -611,14 +623,15 @@ export function ChoosePeople({
   );
 }
 
-function startRows(): ReviewRow[] {
+function startRows(start: ReviewState | null): ReviewRow[] {
   return PICKED.map((p) => ({
     key: p.key,
-    name: p.name,
+    name: start === 'reviewLongName' && p.name === '' ? LONG_CONTACT_NAME : p.name,
     country: p.country,
     number: p.number,
     saved: p.e164,
     unreadable: p.unreadable,
+    email: p.email ?? '',
     listed: p.listed,
     numberAt: 0,
     places: 0,
@@ -627,15 +640,14 @@ function startRows(): ReviewRow[] {
 
 /** Past the limit: the person's way past the plan, by whether they can change it (sc-3930). */
 function PlanWay({ asks, asked, onAsk }: { asks: boolean; asked: boolean; onAsk: () => void }) {
-  if (!asks) return <AmberLine text={W.planInApp} />;
+  if (!asks) return <AmberLine ink text={W.planInApp} />;
   if (asked) return <DoneLine text={W.ownerAsked} size={14.5} />;
 
   return (
     <Pill
       label={W.askOwner}
       kind="secondary"
-      height={tokens.sizeHit}
-      full={false}
+      height={tokens.sizeHitPhonePrimary}
       onPress={onAsk}
       testID="guests.review.askOwner"
     />
@@ -658,11 +670,16 @@ function Stepper({
   onChange: (count: number) => void;
   name: string;
 }) {
+  const { fontScale } = useWindowDimensions();
+  const [room, setRoom] = useState<number | undefined>(undefined);
+
   return (
     <View style={styles.stepper}>
-      <Text size={15} weight="medium" style={styles.grow}>
-        {W.places}
-      </Text>
+      <View style={styles.grow} onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+        <WholeWords size={15} start={15 * fontScale} room={room} weight="medium">
+          {W.places}
+        </WholeWords>
+      </View>
       <Pressable
         onPress={count > 0 ? () => onChange(count - 1) : undefined}
         disabled={count === 0}
@@ -737,7 +754,9 @@ export function ReviewList({
   onAdded: (count: number) => void;
   onPickAgain: () => void;
 }) {
-  const [rows, setRows] = useState<ReviewRow[]>(() => (start === 'allRemoved' ? [] : startRows()));
+  const [rows, setRows] = useState<ReviewRow[]>(() =>
+    start === 'allRemoved' ? [] : startRows(start),
+  );
   const [count, setCount] = useState(() => (start === 'allRemoved' ? 0 : pickedCount(start)));
   const [pressed, setPressed] = useState(start === 'reviewPressed');
   const [adding, setAdding] = useState(start === 'adding');
@@ -763,23 +782,31 @@ export function ReviewList({
   const plan = sample == null ? null : planRoom(sample.listed, count + places);
 
   useEffect(() => {
-    if (!adding) return;
+    if (!adding || start === 'adding') return;
     const wait = setTimeout(() => onAdded(count), ADDING_MS);
     return () => clearTimeout(wait);
-  }, [adding, count, onAdded]);
+  }, [adding, start, count, onAdded]);
 
   const firstProblem = () => {
-    const row =
-      rows.find((one) => one.unreadable && one.number.trim() !== '') ??
-      rows.find((one) => one.listed);
+    const row = rows.find(rowToFix) ?? rows.find((one) => one.listed);
     if (row == null) return;
     const card = cards.current[row.key];
     card?.measureLayout(scroll.current as never, (_x, y) =>
       scroll.current?.scrollTo({ y: Math.max(0, y - 12) }),
     );
-    const field = fields.current[row.key];
+    const p = rowProblems(row);
+    const which = p.name != null ? 'name' : p.number ? 'phone' : p.email != null ? 'email' : 'name';
+    const field = fields.current[`${row.key}.${which}`];
     if (field != null) focusChecked({ current: field });
   };
+  const fieldRef = (key: string): RefObject<TextInputInstance | null> => ({
+    get current() {
+      return fields.current[key] ?? null;
+    },
+    set current(node) {
+      fields.current[key] = node;
+    },
+  });
   const add = () => {
     if (problems.fix > 0) {
       setPressed(true);
@@ -1005,7 +1032,9 @@ export function ReviewList({
           )}
           {rows.map((row, index) => {
             const p = PICKED.find((one) => one.key === row.key);
-            const fix = row.unreadable && row.number.trim() !== '';
+            const problem = rowProblems(row);
+            const fix = rowToFix(row);
+            const named = row.name.trim() === '' ? W.fullName : row.name;
             const numbers = p?.numbers ?? [];
             return (
               <View
@@ -1026,7 +1055,7 @@ export function ReviewList({
                     label={W.remove}
                     plain
                     onPress={() => remove(row.key)}
-                    accessibilityLabel={`${W.remove} ${row.name}`}
+                    accessibilityLabel={`${W.remove} ${named}`}
                     testID={`guests.review.${row.key}.remove`}
                   />
                 </View>
@@ -1034,7 +1063,9 @@ export function ReviewList({
                   label={W.fullName}
                   value={row.name}
                   onChange={(name) => change(row.key, { name })}
-                  error={null}
+                  error={problem.name}
+                  grows
+                  fieldRef={fieldRef(`${row.key}.name`)}
                   testID={`guests.review.${row.key}.name`}
                 />
                 <PhoneField
@@ -1047,16 +1078,11 @@ export function ReviewList({
                       unreadable: row.unreadable && phoneCheck(number, row.country) != null,
                     })
                   }
-                  error={fix ? say.unreadable(countryName(row.country)) : null}
-                  {...(row.saved != null && !fix ? { help: say.savedAs(row.saved) } : {})}
-                  fieldRef={{
-                    get current() {
-                      return fields.current[row.key] ?? null;
-                    },
-                    set current(node) {
-                      fields.current[row.key] = node;
-                    },
-                  }}
+                  error={problem.number ? say.unreadable(countryName(row.country)) : null}
+                  {...(row.saved != null && !problem.number
+                    ? { help: say.savedAs(row.saved) }
+                    : {})}
+                  fieldRef={fieldRef(`${row.key}.phone`)}
                   testID={`guests.review.${row.key}.phone`}
                 />
                 {numbers.length > 1 && (
@@ -1075,22 +1101,39 @@ export function ReviewList({
                     />
                   </View>
                 )}
-                {fix && (
+                {problem.number && (
                   <TextAction
                     label={W.clearNumber}
                     onPress={() => change(row.key, { number: '', saved: null })}
                     testID={`guests.review.${row.key}.clear`}
                   />
                 )}
+                <GuestField
+                  label={W.emailAddress}
+                  value={row.email}
+                  onChange={(email) => change(row.key, { email })}
+                  error={problem.email}
+                  optional
+                  keyboard="email-address"
+                  fieldRef={fieldRef(`${row.key}.email`)}
+                  testID={`guests.review.${row.key}.email`}
+                />
+                {problem.email != null && (
+                  <TextAction
+                    label={W.clearEmail}
+                    onPress={() => change(row.key, { email: '' })}
+                    testID={`guests.review.${row.key}.clearEmail`}
+                  />
+                )}
                 {row.listed && (
                   <Text size={13.5} weight="medium" style={[styles.attention, styles.small]}>
-                    {say.stillAdded(row.name)}
+                    {say.stillAdded(named)}
                   </Text>
                 )}
                 <Stepper
                   count={row.places}
                   onChange={(places) => change(row.key, { places })}
-                  name={row.name}
+                  name={named}
                 />
               </View>
             );
