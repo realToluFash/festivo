@@ -24,6 +24,7 @@
 * * * * * php /app/bin/console app:notifications:check --no-interaction
 * * * * * php /app/bin/console app:cue-texts:run --no-interaction
 * * * * * php /app/bin/console app:credits:renew-included --no-interaction
+* * * * * php /app/bin/console app:billing:carry-out-moves --no-interaction
 15 * * * * php /app/bin/console app:mail:check-rates --no-interaction
 35 * * * * php /app/bin/console app:service-taps:expire --no-interaction
 40 * * * * php /app/bin/console app:guest-imports:expire --no-interaction

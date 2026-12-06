@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Account\BillingAccountMoves;
 use App\Domain\Billing\Contract\ContractPayments;
 use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
+use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
 use App\Repository\SubscriptionRepository;
 use Closure;
@@ -58,6 +60,7 @@ final readonly class PaddleEvents
         private Closure $paddleApi,
         private ClockInterface $clock,
         private PackPayments $packPayments,
+        private BillingAccountMoves $billingAccountMoves,
     ) {
     }
 
@@ -160,9 +163,9 @@ final readonly class PaddleEvents
     private function invoice(mixed $data): bool
     {
         $subscriptionRef = Type\shape(['subscription_id' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['subscription_id'] ?? null;
-        $account = $this->accountOf($subscriptionRef, $data);
+        $subscription = $this->subscriptionOf($subscriptionRef, $data);
 
-        if (null === $account || !$this->paddleInvoices->record($account, $data)) {
+        if (null === $subscription || !$this->paddleInvoices->record($this->billingAccountMoves->payerOf($subscription), $data, $subscription->getOrganisation())) {
             return false;
         }
 
@@ -230,11 +233,17 @@ final readonly class PaddleEvents
     /** By the transaction's own subscription or organisation, never its customer: one founder's email is the customer of each organisation they found. */
     private function accountOf(?string $subscriptionRef, mixed $data): ?BillingAccount
     {
+        $subscription = $this->subscriptionOf($subscriptionRef, $data);
+
+        return null === $subscription ? null : $this->billingAccountMoves->payerOf($subscription);
+    }
+
+    private function subscriptionOf(?string $subscriptionRef, mixed $data): ?Subscription
+    {
         $organisationId = self::organisationOf($data);
         $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
-        $subscription ??= null === $organisationId ? null : $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]);
 
-        return $subscription?->getBillingAccount();
+        return $subscription ?? (null === $organisationId ? null : $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]));
     }
 
     /** Paddle gives a card's details only for a card, and a wallet's name alone (Transactions, `payments[].method_details`). */

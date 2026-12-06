@@ -11,6 +11,7 @@ use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
+use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -24,6 +25,9 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
 {
     /** @var list<string> the changes and previews asked of it, in order */
     public array $asked = [];
+
+    /** @var list<array{string, string, ?int}> each subscription moved: its organisation, the currency and the monthly price it moved to */
+    public array $moved = [];
 
     /** @param list<string> $undelivered */
     public function __construct(
@@ -91,6 +95,12 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
     public function keepSubscription(Subscription $subscription): void
     {
         $this->answer('keepSubscription', null);
+    }
+
+    public function moveSubscription(Subscription $subscription, BillingAccount $to, ?Price $price): void
+    {
+        $this->answer('moveSubscription', null);
+        $this->moved[] = [$subscription->getOrganisation()->getName(), $to->getCurrency(), null === $price ? null : $price->monthly];
     }
 
     public function subscriptionState(Subscription $subscription): ?SubscriptionState
