@@ -1,7 +1,10 @@
-// Shared helpers for the sc-105404 retest, on the stack QA_TESTER names (default 1).
+// Shared helpers for the sc-105404 retest, on the stack QA_TESTER names, else this checkout's tester, else 1.
 import { readFileSync, existsSync } from 'node:fs';
-import { qaConfig } from '../../../../../scripts/qa-env.mjs';
-const { urls } = qaConfig(Number(process.env.QA_TESTER ?? 1));
+import { qaConfig, testerOf, testerOffset } from '../../../../../scripts/qa-env.mjs';
+const CHECKOUT = new URL('../../../../../', import.meta.url).pathname.replace(/\/$/, '');
+export const TESTER = Number(process.env.QA_TESTER) || testerOf(CHECKOUT) || 1;
+const { urls } = qaConfig(TESTER);
+export const TRIGGER_PORT = 28099 + (Number.isInteger(TESTER) ? testerOffset(TESTER) : 0);
 export const API = urls.api;
 const ORIGIN = urls.web;
 export const DIR = new URL('.', import.meta.url).pathname;

@@ -1,8 +1,8 @@
-// The sc105404-done-refused / done-stage checks' trigger on the stack QA_TESTER names: GET /flag?name=&a=, /tray?course=&table=, /mercure?to=stop|start.
+// The sc105404-done-refused / done-stage checks' trigger on the stack QA_TESTER names (else the checkout's), on port 28099 plus the stack's offset: GET /flag?name=&a=, /tray?course=&table=, /mercure?to=stop|start.
 import http from 'node:http';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { state, login, call } from './lib.mjs';
+import { state, login, call, TRIGGER_PORT } from './lib.mjs';
 const s = state();
 const root = new URL('../../../../../', import.meta.url).pathname;
 const sh = (args, input) =>
@@ -45,4 +45,4 @@ http
     console.log(new Date().toISOString(), u.pathname + u.search, out);
     res.end(out);
   })
-  .listen(28099, '127.0.0.1', () => console.log('trigger on 28099'));
+  .listen(TRIGGER_PORT, '127.0.0.1', () => console.log('trigger on ' + TRIGGER_PORT));
