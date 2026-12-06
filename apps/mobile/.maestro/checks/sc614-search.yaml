@@ -7,4 +7,6 @@ appId: host.exp.Exponent
 - inputText: ${Q}
 - waitForAnimationToEnd:
     timeout: 2000
+- assertVisible:
+    id: 'members.remove.ask.search'
 - takeScreenshot: ${N}
