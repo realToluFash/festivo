@@ -863,6 +863,8 @@
     "answer_reminder.many.names": "The names of the people coming with you",
     "answer_reminder.many.meals": "Your meal choices, by {picksClose}",
     "answer_reminder.open": "Open your invitation",
+    "answer_reminder.meals.button": "Choose your meals",
+    "answer_reminder.names.button": "Add their names",
     "answer_reminder.sms.reply": "{hosts}: {greeting}, can you come to {event} on {date}? Please reply by {replyBy} at {link}",
     "answer_reminder.sms.not_sure": "{hosts}: {greeting}, you were not sure yet about {event} on {date}. If you know now, please reply by {replyBy} at {link}",
     "answer_reminder.sms.not_sure_no_date": "{hosts}: {greeting}, you were not sure yet about {event} on {date}. If you know now, please reply at {link}",
