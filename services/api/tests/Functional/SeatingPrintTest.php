@@ -1337,6 +1337,7 @@ final class SeatingPrintTest extends ApiTestCase
             $this->assertNamedAboveThePlan($html, 'Cake table', 1900, 230, 400, 200, $paper);
             $this->assertNamedAboveThePlan($html, 'Photo booth', 4100, 230, 400, 200, $paper);
             $this->assertNoChipOverFurniture($html, $paper);
+            self::assertSame(['bottom', 'bottom'], $this->exitsInTheMargin($html), $paper . ': only the two Exits on the bottom wall go to the margin');
             $this->assertPdfUa($bytes, $paper);
         }
     }
@@ -1581,6 +1582,30 @@ final class SeatingPrintTest extends ApiTestCase
                 self::em()->flush();
             }
         }
+    }
+
+    /** @return list<string> the wall each Exit's name sits beyond, for every Exit named in the margin */
+    private function exitsInTheMargin(string $html): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        [$w, $h] = [$f($room[1]), $f($room[2])];
+        $walls = [];
+        foreach (Regex\every_match($html, '~<div class="chip exit" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $chip) {
+            [$x0, $y0, $x1, $y1] = [$f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4])];
+            $wall = match (true) {
+                $y0 >= $h => 'bottom',
+                $y1 <= 0 => 'top',
+                $x1 <= 0 => 'left',
+                $x0 >= $w => 'right',
+                default => null,
+            };
+            if (null !== $wall) {
+                $walls[] = $wall;
+            }
+        }
+
+        return $walls;
     }
 
     /** QA's room on sc-5032 (#111625): 60 m by 40 m, and Table 1 to Table 120 of 10 seats each added with Add table. */
