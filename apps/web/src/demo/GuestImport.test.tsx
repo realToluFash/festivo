@@ -338,6 +338,13 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
       expect(document.activeElement?.textContent).toBe('Adaeze Okafor');
     });
 
+    it('offers the two-deleted outcome only when two rows are decided as Update', async () => {
+      await opened('createGoneMixed');
+
+      expect(screen.getByRole('button', { name: /A guest to update was deleted/u })).toBeDefined();
+      expect(screen.queryByRole('button', { name: /Two deleted/u })).toBeNull();
+    });
+
     it('reopens only the refused row of a file that also creates', async () => {
       await opened('createGoneMixed');
       vi.useFakeTimers();

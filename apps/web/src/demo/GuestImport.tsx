@@ -173,7 +173,7 @@ function ImportPage({
       setBusy(false);
       const refused =
         outcome === 'several'
-          ? refuseGoneTwo(on, decisions)
+          ? (refuseGoneTwo(on, decisions) ?? refuseGone(on, decisions, 'nobody'))
           : outcome === 'nobody' || outcome === 'other'
             ? refuseGone(on, decisions, outcome)
             : null;
@@ -893,7 +893,7 @@ function CreateStep({
         <CreateDemo
           outcome={outcome}
           role={role}
-          updates={s.updated > 0}
+          updates={s.updated}
           onOutcome={onOutcome}
           onRole={onRole}
         />
@@ -958,7 +958,7 @@ function CreateDemo({
 }: {
   outcome: CreateOutcome;
   role: Role;
-  updates: boolean;
+  updates: number;
   onOutcome: (outcome: CreateOutcome) => void;
   onRole: (role: Role) => void;
 }) {
@@ -972,12 +972,14 @@ function CreateDemo({
             ['fails', 'Fails'],
             ['plan', 'Over people per event (sc-3930)'],
             ['ceiling', 'Over the 10,000 ceiling'],
-            ...(updates
+            ...(updates > 0
               ? ([
                   ['nobody', 'A guest to update was deleted (sc-129650)'],
                   ['other', 'Deleted, and another guest has their email or mobile'],
-                  ['several', 'Two deleted: one matches nobody, one another guest'],
                 ] as const)
+              : []),
+            ...(updates >= 2
+              ? ([['several', 'Two deleted: one matches nobody, one another guest']] as const)
               : []),
           ] as const
         ).map(([key, words]) => (
