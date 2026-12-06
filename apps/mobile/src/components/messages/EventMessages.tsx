@@ -141,6 +141,7 @@ import {
 } from './Composer.tsx';
 import { AutomaticCard, AutomaticTile } from './AutomaticCard.tsx';
 import { PhoneBar } from './PhoneBar.tsx';
+import { OverFrame } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
 import {
@@ -464,7 +465,7 @@ export function EventMessages({
   const backKey = open == null ? '' : `${open.kind}.${openId ?? sentDay ?? ''}`;
   const latestBack = useRef(back);
   const onReached = open?.kind === 'reached';
-  const ownBar = phone && (open?.kind === 'new' || open?.kind === 'message');
+  const ownBar = phone && open?.kind === 'new';
 
   useEffect(() => {
     latestBack.current = back;
@@ -1715,22 +1716,37 @@ export function EventMessages({
     />
   );
 
-  // An opened message is pushed over the list, which stays where it was left under it (sc-125896).
-  const conversationOpen =
+  // An opened message is pushed over the list, which stays where it was left under it (sc-125896): over the whole frame, its header and tab bar as they were, as the demo's EventFrame overlay.
+  const pushedOpen =
     phone && page != null && (open?.kind === 'message' || open?.kind === 'reached');
+  const overFrame = pushedOpen && open?.kind === 'message';
+  const toast =
+    told != null ? (
+      <View
+        style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
+        pointerEvents="box-none"
+      >
+        <Toast key={told} words={told} onClose={() => setTold(null)} />
+      </View>
+    ) : null;
+  const pushed = pushedOpen ? (
+    <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
+      {page}
+    </Pushed>
+  ) : null;
 
   if (phone)
     return (
       <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
         {insertMenu}
         {whenItGoes}
-        {page != null && !conversationOpen ? (
+        {page != null && !pushedOpen ? (
           page
         ) : (
           <View
             style={styles.fill}
-            accessibilityElementsHidden={conversationOpen}
-            importantForAccessibility={conversationOpen ? 'no-hide-descendants' : 'auto'}
+            accessibilityElementsHidden={pushedOpen}
+            importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}
           >
             <ScrollView style={styles.fill} contentContainerStyle={styles.phoneList}>
               {listColumn}
@@ -1738,18 +1754,16 @@ export function EventMessages({
             <View style={styles.phoneFoot}>{mini}</View>
           </View>
         )}
-        {conversationOpen && (
-          <Pushed key={openId} drag={swipe.taking ? swipe.shift : undefined}>
-            {page}
-          </Pushed>
-        )}
-        {told != null && (
-          <View
-            style={[styles.topToast, { top: insets.top + tokens.spaceXxs }]}
-            pointerEvents="box-none"
-          >
-            <Toast key={told} words={told} onClose={() => setTold(null)} />
-          </View>
+        {overFrame ? (
+          <OverFrame>
+            {pushed}
+            {toast}
+          </OverFrame>
+        ) : (
+          <>
+            {pushed}
+            {toast}
+          </>
         )}
       </Screen>
     );
