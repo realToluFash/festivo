@@ -11,14 +11,16 @@ use Symfony\Component\Uid\Uuid;
 final readonly class GuestMessageSent
 {
     /**
-     * @param array<string, int> $queued
-     * @param array<string, int> $notSent
+     * @param array<string, int>                          $queued
+     * @param array<string, int>                          $notSent
+     * @param array{sms: int, whatsapp: int, guests: int} $held    what waits for credits, and the guests it waits for, each counted once (sc-3932)
      */
     public function __construct(
         public Uuid $id,
         public array $queued,
         public array $notSent,
         public ?DateTimeImmutable $goesAt = null,
+        public array $held = ['sms' => 0, 'whatsapp' => 0, 'guests' => 0],
     ) {
     }
 }

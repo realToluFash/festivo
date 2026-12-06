@@ -64,9 +64,20 @@ export interface CreditRise {
   to: number;
 }
 
-/** Credits' card (sc-3934): the balance, what each period includes, and a rise announced and not yet in force. */
+/** A credit pack as sold to the account, its price in the account's currency's minor unit (sc-3932). */
+export interface CreditPack {
+  credits: number;
+  price: number;
+}
+
+/** Where the buyer's tab stands with a pack: waiting until the provider's word (sc-3932). */
+export type CreditPackStatus = 'waiting' | 'bought' | 'failed';
+
+/** Credits' card (sc-3934): the balance, what each period includes, and a rise announced and not yet in force. The packs are none where they are not sold (sc-3932). */
 export interface BillingCredits {
   balance: number;
+  currency: string;
+  packs: CreditPack[];
   includedEachPeriod: number;
   rise: { effectiveFrom: string; units: CreditRise[] } | null;
 }
@@ -195,8 +206,16 @@ export function asBillingCredits(raw: unknown): BillingCredits {
   const rise = record(body.rise);
   const units = Array.isArray(rise.units) ? rise.units.map(record) : [];
 
+  const packs = Array.isArray(body.packs) ? body.packs.map(record) : [];
+
   return {
     balance: body.balance,
+    currency: typeof body.currency === 'string' ? body.currency : 'USD',
+    packs: packs.flatMap((pack) =>
+      typeof pack.credits === 'number' && typeof pack.price === 'number'
+        ? [{ credits: pack.credits, price: pack.price }]
+        : [],
+    ),
     includedEachPeriod: whole(body.includedEachPeriod),
     rise:
       typeof rise.effectiveFrom === 'string'

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
 use App\Domain\Billing\Contract\Exception\InvoiceUnread;
@@ -76,6 +77,31 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             'currency_code' => $account->getCurrency(),
             'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'plan' => $plan->value],
             'items' => self::items($plan, $price, $interval, $account->getCurrency()),
+        ]);
+
+        return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
+    }
+
+    public function packCheckout(Subscription $subscription, CreditPack $pack, int $price): string
+    {
+        $account = $subscription->getBillingAccount();
+        $customer = $this->customer($account);
+
+        $transaction = $this->call('POST', '/transactions', [
+            'customer_id' => $customer,
+            'address_id' => $this->address($customer, $account->getCountryCode()),
+            ...(null === $account->getProviderTaxRef() ? [] : ['business_id' => $account->getProviderTaxRef()]),
+            'currency_code' => $account->getCurrency(),
+            'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'credits' => $pack->credits],
+            'items' => [[
+                'quantity' => 1,
+                'price' => [
+                    'description' => 'credits ' . $pack->credits,
+                    'unit_price' => ['amount' => (string) $price, 'currency_code' => $account->getCurrency()],
+                    'custom_data' => ['credits' => $pack->credits],
+                    'product' => ['name' => 'Soirely credits', 'tax_category' => 'standard'],
+                ],
+            ]],
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];

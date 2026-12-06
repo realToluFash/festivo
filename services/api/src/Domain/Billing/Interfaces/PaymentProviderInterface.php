@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Interfaces;
 
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
@@ -18,6 +19,13 @@ interface PaymentProviderInterface
 {
     /** @return string the reference the web opens the provider's hosted checkout with */
     public function checkout(Subscription $subscription, Plan $plan, Price $price, BillingInterval $interval): string;
+
+    /**
+     * A one-off transaction for a pack of credits, the pack's count on its price so the invoice list reads it (sc-3932, sc-3940).
+     *
+     * @return string the reference the web opens the provider's hosted checkout with
+     */
+    public function packCheckout(Subscription $subscription, CreditPack $pack, int $price): string;
 
     /** @return string the reference the web opens the provider's hosted page for a new payment method with */
     public function paymentMethodUpdate(Subscription $subscription): string;

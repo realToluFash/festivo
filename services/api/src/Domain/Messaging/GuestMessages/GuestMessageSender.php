@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\GuestMessages;
 
 use App\Audit\Auditor;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
+use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\EventGate;
@@ -28,6 +29,7 @@ use App\Enum\GuestMessageKind;
 use App\Enum\GuestReply;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
+use App\Enum\NotificationHold;
 use App\Http\Exception\ApiException;
 use App\Locale\GuestLanguage;
 use App\Locale\VisibleText;
@@ -298,6 +300,7 @@ final readonly class GuestMessageSender
                 $id,
                 self::perChannel($plan, $plan->toldByEmail(), $plan->toldByTexts(), $plan->toldByWhatsApp()),
                 self::perChannel($plan, Iter\count($plan->cantBeTold()), Iter\count($plan->cantBeToldByTexts()), Iter\count($plan->cantBeToldByWhatsApp())),
+                held: ['sms' => $plan->textsHeld(), 'whatsapp' => $plan->whatsAppHeld(), 'guests' => $plan->guestsHeld()],
             );
         });
     }
@@ -468,23 +471,34 @@ final readonly class GuestMessageSender
             <<<'SQL'
                 SELECT channel,
                        COUNT(*) FILTER (WHERE not_sent_reason IS NULL) AS queued,
-                       COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent
+                       COUNT(*) FILTER (WHERE not_sent_reason IS NOT NULL) AS not_sent,
+                       COUNT(*) FILTER (WHERE held = :credits AND status = 'pending') AS held
                 FROM notification_deliveries
                 WHERE type = :type AND source_id = :message AND channel IN (:email, :sms, :whatsapp)
                 GROUP BY channel
                 SQL,
-            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value, 'whatsapp' => NotificationChannel::WhatsApp->value],
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'email' => NotificationChannel::Email->value, 'sms' => NotificationChannel::Sms->value, 'whatsapp' => NotificationChannel::WhatsApp->value, 'credits' => NotificationHold::Credits->value],
         );
         $queued = [];
         $notSent = [];
+        $held = ['sms' => 0, 'whatsapp' => 0];
 
         foreach ($rows as $row) {
             $channel = Type\string()->coerce($row['channel']);
             $queued[$channel] = Type\int()->coerce($row['queued']);
             $notSent[$channel] = Type\int()->coerce($row['not_sent']);
+
+            if (Iter\contains_key($held, $channel)) {
+                $held[$channel] = Type\int()->coerce($row['held']);
+            }
         }
 
-        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent);
+        $guestsHeld = Type\int()->coerce($this->connection->fetchOne(
+            'SELECT COUNT(DISTINCT recipient_id) FROM notification_deliveries WHERE type = :type AND source_id = :message AND held = :credits AND status = \'pending\'',
+            ['type' => GuestMessageNotice::NAME, 'message' => Type\string()->coerce($id), 'credits' => NotificationHold::Credits->value],
+        ));
+
+        return new GuestMessageSent(Uuid::fromString(Type\string()->coerce($id)), $queued, $notSent, held: [...$held, 'guests' => $guestsHeld]);
     }
 
     /** @return array<string, int> the figure for each channel that was ticked */
@@ -601,7 +615,7 @@ final readonly class GuestMessageSender
     }
 
     /**
-     * Each queued text and WhatsApp message is priced as its guest will get it, texts first, each in the guests' order, against what the credits cover (sc-3946, sc-110578): the ones they cannot cover are held, never dropped, and the send is not refused.
+     * Each queued text and WhatsApp message is priced as its guest will get it, in one pass in the order the guests were added to the event, a guest's text before their WhatsApp message, against what the credits cover (sc-3946, sc-110578, sc-3932): the ones they cannot cover are held, never dropped, and the send is not refused.
      *
      * @param list<PlannedDelivery> $texts
      * @param list<PlannedDelivery> $whatsApp
@@ -614,8 +628,7 @@ final readonly class GuestMessageSender
             Type\vec(Type\instance_of(Guest::class))->coerce($this->guestRepository->findBy(['id' => Vec\map($texts, static fn (PlannedDelivery $text): Uuid => $text->recipientId)])),
             static fn (Guest $guest): array => [$guest->getId()->toRfc4122(), $guest],
         ));
-        $uses = [];
-        $at = [];
+        $priced = [];
 
         foreach ($texts as $index => $text) {
             $guest = $guests[$text->recipientId->toRfc4122()] ?? null;
@@ -623,8 +636,7 @@ final readonly class GuestMessageSender
             $use = null === $preview ? null : SmsMeteredUse::of($text->address, $preview->count->parts);
 
             if (null !== $use) {
-                $uses[] = $use;
-                $at[] = ['sms', $index];
+                $priced[] = ['order' => $text->recipientId->toRfc4122() . '/0', 'use' => $use, 'at' => ['sms', $index]];
             }
         }
 
@@ -632,10 +644,14 @@ final readonly class GuestMessageSender
             $use = $message->isQueued() ? WhatsAppMeteredUse::of($message->address, $this->whatsAppNoticeTemplate->category) : null;
 
             if (null !== $use) {
-                $uses[] = $use;
-                $at[] = ['whatsapp', $index];
+                $priced[] = ['order' => $message->recipientId->toRfc4122() . '/1', 'use' => $use, 'at' => ['whatsapp', $index]];
             }
         }
+
+        // A guest's id is time-ordered (v7), so it sorts guests in the order they were added, as the audience lists them.
+        $priced = Vec\sort_by($priced, static fn (array $one): string => $one['order']);
+        $uses = Vec\map($priced, static fn (array $one): MeteredUse => $one['use']);
+        $at = Vec\map($priced, static fn (array $one): array => $one['at']);
 
         $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
 

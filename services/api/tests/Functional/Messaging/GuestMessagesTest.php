@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Deletion\Pruner;
+use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
 use App\Domain\Messaging\GuestMessages\GuestSuppressions;
@@ -16,10 +17,12 @@ use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\CreditPackPurchase;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\GuestChannel;
@@ -359,6 +362,65 @@ final class GuestMessagesTest extends ApiTestCase
 
         self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
         self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'sent', null]], $this->states($id));
+    }
+
+    #[Test]
+    public function aSendTheCreditsPartCoverSendsEachTextTheyStillCoverInTheOrderItsGuestWasAddedAndHoldsTheOneTheyDoNot(): void
+    {
+        [$nigerian, $british, $portuguese] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123', 'Rita Sousa' => '+351912345678']);
+        [$naira, $pound, $euro] = [$this->textCost($nigerian, 62), $this->textCost($british, 9), $this->textCost($portuguese, 8)];
+        $this->setCredits($pound + $euro + 10);
+        self::assertGreaterThan($pound + $euro + 10, $naira);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(['sms' => 1, 'whatsapp' => 0, 'guests' => 1], $sent['held'], Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        self::assertSame(['+447700900123', '+351912345678'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null], ['Rita Sousa', 'sent', null]], $this->states($id));
+        self::assertSame(10, $this->creditsFree());
+        self::assertSame([['Emeka Nwosu', 'sms', $id]], $this->waiting());
+    }
+
+    #[Test]
+    public function theOrderNotThePriceDecidesWhichTextsGo(): void
+    {
+        [$british, $first, $second] = $this->textedGuests(['Oliver Grant' => '+447700900123', 'Rita Sousa' => '+351912345678', 'Joao Silva' => '+351912345679']);
+        [$pound, $euro] = [$this->textCost($british, 9), $this->textCost($first, 8)];
+        self::assertSame($euro, $this->textCost($second, 8));
+        $this->setCredits($pound + $euro - 1);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(['sms' => 2, 'whatsapp' => 0, 'guests' => 2], $sent['held'], Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        self::assertSame(['+447700900123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Rita Sousa', 'sms', $id], ['Joao Silva', 'sms', $id]], $this->waiting());
+    }
+
+    #[Test]
+    public function creditsThatArriveSendWhatTheyCoverInTheOrderHeldAndLeaveAnEarlierDearerTextFirstInLine(): void
+    {
+        [$nigerian, $british] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123']);
+        $pound = $this->textCost($british, 9);
+        self::assertGreaterThan($pound + 32, $this->textCost($nigerian, 62));
+        $this->setCredits(0);
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'sms', $id], ['Oliver Grant', 'sms', $id]], $this->waiting());
+
+        $subscription = self::em()->getRepository(Subscription::class)->findOneBy(['organisation' => $this->organisation]) ?? self::fail('no subscription');
+        self::em()->persist(new CreditPackPurchase('txn_pack', $subscription->getBillingAccount(), $subscription->getOrganisation(), null, $pound + 32, new DateTimeImmutable('2026-11-21T13:20:00+00:00')));
+        self::em()->flush();
+        self::service(PackPayments::class)->paid('txn_pack', new DateTimeImmutable('2026-11-21T13:20:10+00:00'));
+        $this->work();
+
+        self::assertSame(['+447700900123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Emeka Nwosu', 'sms', $id]], $this->waiting());
+        self::assertSame(32, $this->creditsFree());
     }
 
     #[Test]
@@ -1311,6 +1373,37 @@ final class GuestMessagesTest extends ApiTestCase
         $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
         $guest->setMobile($mobile);
         self::em()->flush();
+    }
+
+    /**
+     * @param array<string, string> $numbers each guest's mobile, by name, added in this order
+     *
+     * @return list<string>
+     */
+    private function textedGuests(array $numbers): array
+    {
+        $ids = [];
+
+        foreach ($numbers as $name => $number) {
+            $id = $this->add($name, null);
+            $this->changeMobile($id, $number);
+            $ids[] = $id;
+        }
+
+        return $ids;
+    }
+
+    private function textCost(string $guestId, int $perPart): int
+    {
+        return Type\int()->coerce($this->smsPreview($guestId)['parts']) * $perPart;
+    }
+
+    /** @return list<array{0: ?string, 1: string, 2: ?string}> Waiting for credits, as its rows read: who, the channel and the message */
+    private function waiting(): array
+    {
+        $held = Type\vec(Type\shape(['guestName' => Type\nullable(Type\string()), 'channel' => Type\string(), 'messageId' => Type\nullable(Type\string())], true))->coerce($this->as($this->owner, 'GET', $this->messages() . '/waiting')['held'] ?? null);
+
+        return Vec\map($held, static fn (array $row): array => [$row['guestName'], $row['channel'], $row['messageId']]);
     }
 
     private function setCredits(int $credits): void
