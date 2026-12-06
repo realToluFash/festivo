@@ -62,7 +62,7 @@ import {
 } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { chosenBy, useRings } from './seatingPresence.ts';
+import { chosenBy, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
 import { hasProposed, proposedAt } from './autoSeat.ts';
 import { textWidth } from './seatingCaption.ts';

@@ -1,4 +1,4 @@
-import type { SeatingGuest, SeatingNumbers, SeatingPlan } from '@soirely/api-client';
+import type { ColleagueRing, SeatingGuest, SeatingNumbers, SeatingPlan } from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +8,7 @@ import { sectionOf } from './seatingDraw.ts';
 import { proposedAt } from './autoSeat.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
-import { type ColleagueRing, chosenBy, useRings } from './seatingPresence.ts';
+import { chosenBy, useRings } from './seatingRings.ts';
 import { type ShapeGlyph, ShapeTile } from './SeatingParts.tsx';
 import { inReadingOrder } from './seatingSelection.ts';
 import { NotesButton } from './SeatingNotes.tsx';

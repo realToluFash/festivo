@@ -1,4 +1,3 @@
-import { type PlanSubscriber } from '@soirely/api-client';
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -7,12 +6,15 @@ import {
   QUIET_MS,
   beat,
   changed,
+  chose,
   colleaguesOf,
+  departed,
   listed,
   quieted,
   ringsOf,
   woke,
-} from './seatingPresence.ts';
+} from './planPresence.ts';
+import { type PlanSubscriber } from './seatingPresence.ts';
 
 const ME = 'u_me';
 const say = (key: 'joinedPlan' | 'leftPlan', name: string) => `${key} ${name}`;
@@ -116,5 +118,68 @@ describe('a connection that dies without a word (sc-4719, #62200)', () => {
     const state = listed(NOBODY_ELSE, [SELF], 0);
 
     expect(quieted(state, 60_000, ME, say)).toBe(state);
+  });
+});
+
+describe('one person on a desk and a tablet (sc-60716)', () => {
+  const KEMI_TABLET = tab('k2', 'u_kemi', 'Kemi Adeyemi');
+
+  it('shows them once, and says nothing when their second device arrives', () => {
+    const desk = changed(listed(NOBODY_ELSE, [SELF], 0), KEMI, ME, say, 1);
+    const both = changed({ ...desk, spoken: '' }, KEMI_TABLET, ME, say, 2);
+
+    expect(colleaguesOf(both, ME).map((one) => one.name)).toEqual(['Kemi Adeyemi']);
+    expect(both.spoken).toBe('');
+  });
+
+  it('outlines only the item they chose last, on either device, and clearing it on either removes it', () => {
+    const both = listed(NOBODY_ELSE, [SELF, KEMI, KEMI_TABLET], 0);
+    const atDesk = chose(both, {
+      userId: 'u_kemi',
+      chosen: { kind: 'table', id: 't1', chair: null },
+    });
+    const onTablet = chose(atDesk, {
+      userId: 'u_kemi',
+      chosen: { kind: 'row', id: 'r1', chair: null },
+    });
+
+    expect(Object.keys(ringsOf(onTablet, ME))).toEqual(['r1']);
+    expect(ringsOf(chose(onTablet, { userId: 'u_kemi', chosen: null }), ME)).toEqual({});
+  });
+
+  it('keeps their chip and outline, unannounced, when one device leaves, and lets them go when the last does', () => {
+    const both = chose(listed(NOBODY_ELSE, [SELF, KEMI, KEMI_TABLET], 0), {
+      userId: 'u_kemi',
+      chosen: { kind: 'table', id: 't1', chair: null },
+    });
+    const tabletGone = changed(both, { ...KEMI_TABLET, active: false }, ME, say, 1);
+
+    expect(colleaguesOf(tabletGone, ME)).toHaveLength(1);
+    expect(Object.keys(ringsOf(tabletGone, ME))).toEqual(['t1']);
+    expect(tabletGone.spoken).toBe('');
+
+    const closing = changed(tabletGone, { ...KEMI, active: false }, ME, say, 2);
+    const gone = departed(closing, KEMI.subscriber, ME, say);
+
+    expect(colleaguesOf(gone, ME)).toEqual([]);
+    expect(ringsOf(gone, ME)).toEqual({});
+    expect(gone.spoken).toBe('leftPlan Kemi Adeyemi');
+  });
+
+  it('never lists you among your colleagues, though you are on two devices', () => {
+    const state = listed(NOBODY_ELSE, [SELF, tab('m2', ME, 'Ngozi Eze'), KEMI], 0);
+
+    expect(colleaguesOf(state, ME).map((one) => one.userId)).toEqual(['u_kemi']);
+  });
+
+  it('never outlines a viewer’s choice', () => {
+    const viewer = { ...PRIYA, editor: false };
+    const state = chose(listed(NOBODY_ELSE, [SELF, viewer], 0), {
+      userId: 'u_priya',
+      chosen: { kind: 'table', id: 't1', chair: null },
+    });
+
+    expect(colleaguesOf(state, ME).map((one) => one.editor)).toEqual([false]);
+    expect(ringsOf(state, ME)).toEqual({});
   });
 });
