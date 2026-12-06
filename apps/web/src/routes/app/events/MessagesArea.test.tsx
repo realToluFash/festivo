@@ -6,6 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+import { ONE_PANE } from './MessagesBellRow.tsx';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -3286,5 +3287,114 @@ describe('Messages while its list loads (sc-130896)', () => {
     expect(document.querySelector('.mg-in.is-idle')).not.toBeNull();
     expect(listRows()).toEqual([]);
     expect(paneBubbles()).toEqual([]);
+  });
+});
+
+/** The window answers as one 641 to 1023 px wide does until widened past 1024; restored with the suite's mocks. */
+function atOnePane(): { widen: () => void } {
+  let one = true;
+  const changed = new Set<() => void>();
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: query === ONE_PANE && one,
+        media: query,
+        addEventListener: (_: string, listener: () => void) => changed.add(listener),
+        removeEventListener: (_: string, listener: () => void) => changed.delete(listener),
+      }) as never,
+  );
+
+  return {
+    widen: () => {
+      one = false;
+      act(() => changed.forEach((listener) => listener()));
+    },
+  };
+}
+
+function onePaneOpen(): boolean {
+  return document.querySelector('.mg.is-one')?.classList.contains('is-open') ?? false;
+}
+
+describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
+  function withSent(): void {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+    });
+  }
+
+  it('is the list with nothing open, and no ‹ Messages', async () => {
+    atOnePane();
+    withSent();
+
+    await screen.findByRole('button', { name: /^Dinner starts at seven/ });
+
+    expect(onePaneOpen()).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+  });
+
+  it('opens a message in the list’s place, and ‹ Messages puts focus back on its row', async () => {
+    atOnePane();
+    withSent();
+
+    const row = await screen.findByRole('button', { name: /^Dinner starts at seven/ });
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('log', { name: /Dinner starts at seven/ })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+    expect(document.querySelector('.mg-one-top .notifications')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(row));
+    expect(onePaneOpen()).toBe(false);
+  });
+
+  it('opens New message in the pane, and ‹ Messages puts focus back on New', async () => {
+    atOnePane();
+    onMessages();
+
+    const startNew = await screen.findByRole('button', { name: 'New' });
+    fireEvent.click(startNew);
+
+    expect(await screen.findByRole('textbox', { name: 'Subject' })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(startNew));
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+  });
+
+  it('opens what Guests asked for straight in the pane, and ‹ Messages puts focus on the title', async () => {
+    atOnePane();
+    onMessages({}, {}, { write: 'notReplied' });
+
+    expect(await screen.findByRole('button', { name: /^Hasn’t replied · 1/ })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' })),
+    );
+  });
+
+  it('keeps the words typed in New message across 1024 px', async () => {
+    const width = atOnePane();
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Parking' },
+    });
+    width.widen();
+
+    expect(document.querySelector('.mg.is-one')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveProperty('value', 'Parking');
   });
 });

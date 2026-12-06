@@ -28,6 +28,7 @@ import {
   useCallback,
   useEffect,
   useId,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -80,10 +81,11 @@ import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
+import { useMatches } from '../../../phoneWidth.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
-import { BellRow, PaneBell } from './MessagesBellRow.tsx';
+import { BellRow, ONE_PANE, PaneBell } from './MessagesBellRow.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
@@ -251,6 +253,11 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
   const { layers, covered, setHost } = useDeskLayers();
+  const onePane = useMatches(ONE_PANE);
+  const open = automatic || pane.kind !== 'idle';
+  const opened = useRef('title');
+  const listBody = useRef<HTMLDivElement>(null);
+  const listAt = useRef(0);
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -331,6 +338,24 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     if (automatic) navigate(messagesAt);
   }
 
+  /** What ‹ Messages comes back to: the list where it was, focus on what was opened (WCAG 2.2 SC 2.4.3). */
+  function remember(key: string): void {
+    opened.current = key;
+    if (!(onePane && open)) listAt.current = listBody.current?.scrollTop ?? 0;
+  }
+
+  function backToList(): void {
+    const key = opened.current;
+    leaveCard();
+    setAsking(false);
+    setPane({ kind: 'idle' });
+    focus(root.current?.querySelector(`[data-focus="${key}"]`) == null ? 'title' : key);
+  }
+
+  useLayoutEffect(() => {
+    if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;
+  }, [onePane, open]);
+
   function switchReminders(on: boolean): void {
     switching.current = true;
     api
@@ -363,6 +388,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
 
   function startNew(): void {
     if (closed != null || !manage) return;
+    remember('new');
     leaveCard();
     if (pane.kind !== 'compose')
       setPane({ kind: 'compose', who: { kind: 'all' }, openTo: false, body: '', follows: null });
@@ -399,7 +425,10 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   return (
     <LayersContext value={layers}>
       <div ref={root} className="desk ev desk-page ev-msgs">
-        <div className="mg" inert={covered}>
+        <div
+          className={onePane ? (open ? 'mg is-one is-open' : 'mg is-one') : 'mg'}
+          inert={covered}
+        >
           <section className="mg-list" aria-labelledby={titleId}>
             <div className="mg-list-top">
               <h1 id={titleId} className="mg-title" tabIndex={-1} data-focus="title">
@@ -411,20 +440,23 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                   className="mg-new"
                   aria-describedby={desk.whyOff}
                   onClick={startNew}
+                  data-focus="new"
                   {...offButton(closed != null)}
                 >
                   <Glyph name="plus" size={18} weight={2.4} />
                   {t('eventMessages.new')}
                 </button>
               )}
+              {onePane && !open && <PaneBell top />}
             </div>
             {closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
-            <div className="mg-list-body">
+            <div ref={listBody} className="mg-list-body">
               <AutomaticRow
                 eventId={event.id}
                 line={automaticLine(card, t)}
                 on={automatic}
                 onOpen={() => {
+                  remember('row:automatic');
                   setAsking(false);
                   focus('automatic');
                 }}
@@ -453,11 +485,13 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                   onDraft={() => focus('body')}
                   lit={lit}
                   onOpen={(id) => {
+                    remember(`row:${id}`);
                     leaveCard();
                     setPane({ kind: 'message', id });
                     focus('heading');
                   }}
                   onSent={(row) => {
+                    remember(`row:${sentKey(row)}`);
                     leaveCard();
                     setPane({ kind: 'sent', row });
                     focus('heading');
@@ -466,6 +500,15 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
               )}
             </div>
           </section>
+          {onePane && open && (automatic || pane.kind !== 'reached') && (
+            <div className="mg-one-top">
+              <button type="button" className="desk-back" onClick={backToList}>
+                <Glyph name="back" size={17} weight={2.4} />
+                {t('eventNav.messages')}
+              </button>
+              <PaneBell top />
+            </div>
+          )}
           <section className="mg-pane">
             {automatic ? (
               <AutomaticCard
@@ -3569,7 +3612,7 @@ function ReachedPane({
           <Glyph name="back" size={17} weight={2.4} />
           {titleOf(message, t)}
         </button>
-        <PaneBell />
+        <PaneBell top />
       </div>
       <div className="mg-reached-body">
         <h2 className="mg-reached-sum" tabIndex={-1} data-focus="heading">
