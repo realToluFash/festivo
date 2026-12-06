@@ -30,8 +30,7 @@ $kernel->boot();
 $container = Type\instance_of(Symfony\Component\DependencyInjection\ContainerInterface::class)->coerce($kernel->getContainer()->get('test.service_container'));
 $entityManager = Type\instance_of(EntityManagerInterface::class)->coerce($container->get(EntityManagerInterface::class));
 
-$address = 'import-' . SecureRandom\string(8) . '@ire.events';
-$user = Type\instance_of(UserRegistrar::class)->coerce($container->get(UserRegistrar::class))->register($address, 'Funmi Adeyemi', 'a decent passphrase')->user;
+$user = Type\instance_of(UserRegistrar::class)->coerce($container->get(UserRegistrar::class))->register('import-' . SecureRandom\string(8) . '@ire.events', 'Funmi Adeyemi', 'a decent passphrase')->user;
 $user->getPrimaryEmailAddress()?->setVerifiedAt(new DateTimeImmutable());
 $user->markDetailsSaved();
 $organisation = Type\instance_of(OrganisationFounder::class)->coerce($container->get(OrganisationFounder::class))->found($user, 'Ìrè Events', 'NG', 'Africa/Lagos');
@@ -53,4 +52,4 @@ $response = $kernel->handle(Request::create('/api/orgs/' . $organisation->getId(
 ])));
 $event = Type\shape(['event' => Type\shape(['id' => Type\string()], true)], true)->coerce(Json\decode((string) $response->getContent()))['event']['id'];
 
-IO\write(Json\encode(['token' => $token, 'address' => $address, 'userId' => $user->getId()->toRfc4122(), 'organisationId' => $organisation->getId()->toRfc4122(), 'eventId' => $event]));
+IO\write(Json\encode(['token' => $token, 'userId' => $user->getId()->toRfc4122(), 'organisationId' => $organisation->getId()->toRfc4122(), 'eventId' => $event]));
