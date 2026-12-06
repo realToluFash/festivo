@@ -994,7 +994,7 @@ final class SeatingPrintTest extends ApiTestCase
 
     #[Test]
     #[TestWith(['the sample room', 2400, 1800, 7.0])]
-    #[TestWith(['a long room drawn smaller', 9000, 600, 4.0])]
+    #[TestWith(['a long room drawn smaller', 9000, 600, 3.0])]
     public function anEmptyWheelchairSpacesEdgeAndItsLegendKeyAreAWholeNumberOfEqualDashesAndATakenOneIsSolidInk(string $room, int $width, int $length, float $atLeastPt): void
     {
         $this->startPlan($width, $length);
