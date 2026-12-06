@@ -5,7 +5,12 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: { id: 'guests.row.${LONG_ID}' }, timeout: 30000 }
 - waitForAnimationToEnd
 - takeScreenshot: list-top
-- scrollUntilVisible: { element: { text: '(Show all|Mostrar|Afficher|Voir|Ver).* 6' }, direction: DOWN, timeout: 15000 }
+- scrollUntilVisible:
+    {
+      element: { text: '(Show all|Mostrar|Afficher|Voir|Ver).* 6' },
+      direction: DOWN,
+      timeout: 15000,
+    }
 - tapOn: { text: '(Show all|Mostrar|Afficher|Voir|Ver).* 6' }
 - scrollUntilVisible: { element: { id: 'guests.row.${ASKED_ID}' }, direction: DOWN, timeout: 15000 }
 - waitForAnimationToEnd
