@@ -49,12 +49,13 @@ export function actionOf(clock: ShiftClockCard): ClockAction | null {
 
 export type ClockAnswer =
   | { kind: 'shown'; clock: ShiftClockCard; line: ClockLine }
-  | { kind: 'offline'; line: ClockLine }
+  | { kind: 'offline'; clock: ShiftClockCard; line: ClockLine }
   | { kind: 'reread' };
 
-/** The server's answer to a tap: the card as recorded, with a line when nothing changed; no connection keeps the button as the retry; anything else, a 409 among them, reads the night again. */
+/** The server's answer to a tap on `tapped`: the card as recorded, with a line when nothing changed; no connection keeps the tapped card, its button the retry, since the night last read may predate an earlier tap; anything else, a 409 among them, reads the night again. */
 export function answerOf(
   action: ClockAction,
+  tapped: ShiftClockCard,
   result: { outcome: ClockOutcome } | { error: unknown },
 ): ClockAnswer {
   if ('outcome' in result) {
@@ -67,7 +68,7 @@ export function answerOf(
     };
   }
   if (result.error instanceof ApiUnreachableError)
-    return { kind: 'offline', line: action === 'in' ? 'offIn' : 'offOut' };
+    return { kind: 'offline', clock: tapped, line: action === 'in' ? 'offIn' : 'offOut' };
 
   return { kind: 'reread' };
 }

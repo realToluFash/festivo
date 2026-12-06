@@ -478,8 +478,8 @@ function Night({
 }
 
 type Tapped = {
-  /** The card as the tap's answer had it, until a later read of the night. */
-  clock: ClockCard | null;
+  /** The card as the tap's answer had it, or as it was tapped with no connection, until a later read of the night. */
+  clock: ClockCard;
   line: ClockLine;
   /** The phase the line was said in: it goes once the card has moved on. */
   phase: ClockPhase;
@@ -502,35 +502,41 @@ function Clock({
   const [busy, setBusy] = useState(false);
   const [said, setSaid] = useState(0);
   const [tapped, setTapped] = useState<Tapped | null>(null);
-  const clock = tapped?.clock != null && tapped.at > now ? tapped.clock : night.clock;
+  const clock = tapped != null && tapped.at > now ? tapped.clock : night.clock;
   if (clock == null) return null;
   const line = tapped != null && tapped.phase === clock.phase ? tapped.line : null;
   const { timeZone } = night.event;
 
-  function answered(action: ClockAction, result: { outcome: ClockOutcome } | { error: unknown }) {
-    const answer = answerOf(action, result);
+  function answered(
+    action: ClockAction,
+    shown: ClockCard,
+    result: { outcome: ClockOutcome } | { error: unknown },
+  ) {
+    const answer = answerOf(action, shown, result);
     const at = Date.now();
     setBusy(false);
     setSaid((n) => n + 1);
     if (answer.kind === 'reread') {
       setTapped(null);
       reread();
-    } else if (answer.kind === 'offline') {
-      setTapped({ clock: null, line: answer.line, phase: clock?.phase ?? 'ready', at });
-    } else {
-      setTapped({ clock: answer.clock, line: answer.line, phase: answer.clock.phase, at });
+      return;
+    }
+    setTapped({ clock: answer.clock, line: answer.line, phase: answer.clock.phase, at });
+    if (answer.kind === 'shown') {
+      reread();
       const words = recordedWords(t, answer.clock, new Date(at), timeZone, dateLocale());
       if (answer.line == null && words != null) readOut(words);
     }
   }
 
   function press() {
-    const action = clock == null ? null : actionOf(clock);
-    if (action == null || busy) return;
+    const shown = clock;
+    const action = shown == null ? null : actionOf(shown);
+    if (shown == null || action == null || busy) return;
     setBusy(true);
     api.myNightClock(eventId, action).then(
-      (outcome) => answered(action, { outcome }),
-      (error: unknown) => answered(action, { error }),
+      (outcome) => answered(action, shown, { outcome }),
+      (error: unknown) => answered(action, shown, { error }),
     );
   }
 

@@ -61,23 +61,30 @@ describe('a tap on the card', () => {
 
   it('shows the card as recorded, and says so when nothing changed', () => {
     expect(
-      answerOf('in', { outcome: { outcome: 'recorded', clock: CARD, signedOut: false } }),
+      answerOf('in', CARD, { outcome: { outcome: 'recorded', clock: CARD, signedOut: false } }),
     ).toEqual({ kind: 'shown', clock: CARD, line: null });
     expect(
-      answerOf('in', { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
+      answerOf('in', CARD, { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
     ).toEqual({ kind: 'shown', clock: CARD, line: 'alreadyIn' });
     expect(
-      answerOf('out', { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
+      answerOf('out', CARD, { outcome: { outcome: 'already', clock: CARD, signedOut: false } }),
     ).toEqual({ kind: 'shown', clock: CARD, line: 'alreadyOut' });
   });
 
-  it('keeps the button as the retry with no connection, and reads the night again on a refusal', () => {
-    expect(answerOf('out', { error: new ApiUnreachableError() })).toEqual({
+  it('keeps the tapped card, its button the retry, with no connection, and reads the night again on a refusal', () => {
+    expect(answerOf('out', CARD, { error: new ApiUnreachableError() })).toEqual({
       kind: 'offline',
+      clock: CARD,
       line: 'offOut',
     });
+    const ready = { ...CARD, phase: 'ready' as const, clockedInAt: null };
+    expect(answerOf('in', ready, { error: new ApiUnreachableError() })).toEqual({
+      kind: 'offline',
+      clock: ready,
+      line: 'offIn',
+    });
     const conflict = new ApiError({ type: 'conflict', title: 'Conflict', status: 409 });
-    expect(answerOf('in', { error: conflict })).toEqual({ kind: 'reread' });
+    expect(answerOf('in', CARD, { error: conflict })).toEqual({ kind: 'reread' });
   });
 
   it('words its lines, each time by the weekday rule', () => {
