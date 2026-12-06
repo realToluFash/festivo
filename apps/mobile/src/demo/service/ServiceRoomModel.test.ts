@@ -97,6 +97,14 @@ describe('the room (sc-4026)', () => {
     expect(sectionBehind(room(), 'A')).toBe(false);
   });
 
+  it('has no tables without a floor plan, as tables only exist on one (epic 31)', () => {
+    const r = roomSeed('noPlan');
+    expect(r.hasPlan).toBe(false);
+    expect(r.view).toBe('list');
+    expect(r.tables).toEqual([]);
+    expect(alertsOf(r.tables)).toEqual([]);
+  });
+
   it('raises the three alerts, newest first, with no time', () => {
     const alerts = alertsOf(room());
     expect(alerts.map((a) => a.title)).toEqual([
