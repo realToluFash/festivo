@@ -9296,6 +9296,7 @@
       "group": "Grupo",
       "twice": "Repetida en el archivo",
       "onList": "Ya está en la lista",
+      "gone": "Not accepted",
       "refused": "No aceptada"
     },
     "sentence": {
@@ -9317,6 +9318,7 @@
       "twiceMobile": "La fila {{row, number}} es la misma persona que la fila {{first, number}}: tienen el mismo número de móvil.",
       "onListEmail": "{{name}} ya está en la lista, con el mismo correo.",
       "onListMobile": "{{name}} ya está en la lista, con el mismo número de móvil.",
+      "gone": "{{name}} is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.",
       "refused": "No se aceptó esta fila al crear los invitados. Cámbiela aquí o descártela."
     },
     "fix": {
@@ -9340,6 +9342,7 @@
       "keepOne": "Dejar solo una",
       "skip": "Omitir esta fila",
       "update": "Actualizar sus datos",
+      "addNew": "Add as a new guest",
       "needsEmpty": "Dejar vacío",
       "groupEmpty": "Dejar vacío",
       "drop": "Descartar esta fila"
@@ -9365,6 +9368,7 @@
       "keepOne": "Queda un solo invitado, el de la fila {{value, number}}, con los datos de ambas filas",
       "skip": "Omitida · ya está en la lista",
       "update": "Sus datos se actualizan con los del archivo",
+      "addNew": "Added as a new guest, with the file’s details",
       "needsEmpty": "Necesidades alimentarias vacías",
       "groupEmpty": "Grupo vacío",
       "drop": "Descartada · no se crea"

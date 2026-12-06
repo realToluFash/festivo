@@ -23,6 +23,7 @@ import {
   shownProblems,
   stillRefused,
   undecide,
+  goneGuests,
   undecideRefused,
   withRefusals,
 } from './guestImport.ts';
@@ -398,6 +399,53 @@ describe('withRefusals', () => {
 
     expect(decisions).toEqual({});
     expect(planOf(withRefusals(analysis, refused), decisions).openRows).toEqual([2]);
+  });
+});
+
+describe('a row whose guest was deleted before Update (sc-129650)', () => {
+  const EMEKA_ROW = ['Emeka Obi', '', '+44 7700 900789', '', '', '', ''];
+  const refused = new Map([[2, new Set(['update'])]]);
+
+  it('names the guest each refused update was updating', () => {
+    const analysis = analysed(EMEKA_ROW);
+
+    expect(goneGuests(analysis, { '2:onList': 'update' }, refused)).toEqual(
+      new Map([[2, 'g_emeka']]),
+    );
+    expect(goneGuests(analysis, { '2:onList': 'skip' }, refused)).toEqual(new Map());
+  });
+
+  it('reopens a row matching nobody as gone, undecided, even while the list still holds them', () => {
+    const sheet = sheetOf(EMEKA_ROW);
+    const analysis = analyse(sheet.rows, columnsOf(sheet), {
+      ...CONTEXT,
+      gone: new Map([[2, 'g_emeka']]),
+    });
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:gone', kind: 'gone', inFile: '+44 7700 900789', fixes: [{ key: 'addNew' }] },
+    ]);
+    expect(planOf(analysis, {}).openRows).toEqual([2]);
+    expect(planOf(analysis, { '2:gone': 'addNew' })).toMatchObject({ created: 1, updated: 0 });
+    expect(planOf(analysis, { '2:gone': 'addNew' }).rows[0]).not.toHaveProperty('update');
+    expect(planOf(analysis, { '2:gone': 'drop' })).toMatchObject({ rows: [], dropped: 1 });
+  });
+
+  it('matches another guest with the same number, and undoes the Update decided for the first', () => {
+    const sheet = sheetOf(EMEKA_ROW);
+    const analysis = analyse(sheet.rows, columnsOf(sheet), {
+      ...CONTEXT,
+      guests: [
+        ...CONTEXT.guests,
+        { id: 'g_ada', fullName: 'Ada Okafor', email: null, mobile: '+447700900789' },
+      ],
+      gone: new Map([[2, 'g_emeka']]),
+    });
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:onList', kind: 'onList', detail: { listed: 'Ada Okafor' } },
+    ]);
+    expect(undecideRefused(analysis, { '2:onList': 'update' }, refused)).toEqual({});
   });
 });
 
