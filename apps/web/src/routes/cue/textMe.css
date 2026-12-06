@@ -121,6 +121,8 @@
 .tm-card .tm-code {
   width: 200px;
   font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: var(--typeCodeFieldTracking);
 }
 
 .tm-refusal {
