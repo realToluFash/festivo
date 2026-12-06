@@ -50,7 +50,6 @@ final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
 
-    /** A legend key's size, as `.key` sets it. */
     private const float KEY_MM = 3.2;
 
     private const int BESIDE_GAP_CM = 6;
@@ -97,7 +96,7 @@ final readonly class FloorPlanPaper
     private const string CROSS = '<svg class="cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>%s</title><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="#000" stroke-width="1.4" fill="none"/></svg>';
 
     private const string STYLE = <<<'CSS'
-        @page { size: %s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
+        @page { size: %1$s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
         html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; font-size: 9pt; color: #000; background: #fff; }
         .noto { font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
         body { margin: 0; }
@@ -125,7 +124,7 @@ final readonly class FloorPlanPaper
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
         .legend li { display: inline-block; margin-right: 6mm; }
-        .key { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; vertical-align: middle; margin-right: 1.5mm; box-sizing: border-box; }
+        .key { display: inline-block; width: %2$smm; height: %2$smm; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; vertical-align: middle; margin-right: 1.5mm; box-sizing: border-box; }
         CSS;
 
     private const string MARKS_STYLE = <<<'CSS'
@@ -344,7 +343,7 @@ final readonly class FloorPlanPaper
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s<div class="%s" style="%s">%s</div>%s%s</body></html>',
             self::e($locale),
             self::e($title . ' · ' . $event->getName()),
-            Str\format(self::STYLE, $paper->pageSize() . ($landscape ? ' landscape' : '')) . ($marked || null !== $keyed ? self::MARKS_STYLE : '') . (null === $keyed ? '' : self::KEY_STYLE),
+            Str\format(self::STYLE, $paper->pageSize() . ($landscape ? ' landscape' : ''), (string) self::KEY_MM) . ($marked || null !== $keyed ? self::MARKS_STYLE : '') . (null === $keyed ? '' : self::KEY_STYLE),
             $head,
             $marked ? 'room marked' : 'room',
             $room,
