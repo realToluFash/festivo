@@ -7771,7 +7771,7 @@
     "couldNotSendEmail": "Nous n’avons pas pu envoyer cet e-mail",
     "heldForCredits": "Retenu : en attente de crédits",
     "notSentTooLate": "Non envoyé : trop tard",
-    "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
+    "notSentStoppedAfterADay": "Non envoyé : arrêté après 24 heures",
     "waitingUntil": "En attente jusqu’à {{time}}, heure locale de la personne",
     "stateSent": "Envoyé",
     "stateDelivered": "Remis",

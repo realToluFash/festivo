@@ -5237,7 +5237,7 @@
     "smsIsOff": "SMS desativados",
     "heldForCredits": "Retido: à espera de créditos",
     "notSentTooLate": "Não enviado: tarde demais",
-    "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
+    "notSentStoppedAfterADay": "Não enviado: interrompido após 24 horas",
     "waitingUntil": "À espera até às {{time}}, hora local dessa pessoa",
     "stoppedTexts": "Deixou de receber SMS",
     "smsNumberNotInUse": "Número não atribuído ({{code}})",
