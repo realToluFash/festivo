@@ -1,4 +1,12 @@
-import type { DoorCodeCard, DoorCodeRole, DoorCodeStatus, NewDoorCode } from '@soirely/api-client';
+import {
+  DOOR_CODE_ROLES,
+  type DoorCodeCard,
+  type DoorCodeRole,
+  type DoorCodeStatus,
+  type DoorShift,
+  type JobLevel,
+  type NewDoorCode,
+} from '@soirely/api-client';
 import { formatEventClock, formatWallClock, formatWallDay, resolvedInstant } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -22,6 +30,9 @@ export interface MakeForm {
   label: string;
   cap: string;
   ends: Ends;
+  shift: DoorShift | null;
+  /** The level No shift gives back: the one chosen before a shift was picked. */
+  before: DoorCodeRole;
 }
 
 export interface MakeLines {
@@ -43,6 +54,8 @@ export const BLANK_FORM: MakeForm = {
   label: '',
   cap: '',
   ends: { kind: 'event' },
+  shift: null,
+  before: 'can_view',
 };
 
 export function shownCode(code: string): string {
@@ -123,6 +136,7 @@ export function newCode(form: MakeForm, clock: CodeClock, replaces: string | nul
     jobLabel: label === '' ? null : label,
     useCap: Number(form.cap.trim()),
     expiresAt: new Date(endsInstant(form.ends, clock)).toISOString(),
+    shiftId: form.shift?.id ?? null,
     ...(replaces == null ? {} : { replaces }),
   };
 }
@@ -145,14 +159,73 @@ export function earlierStart(clock: CodeClock): { kind: 'earlier'; date: string;
   };
 }
 
-/** A stopped or expired code is made again with its role, label and number kept, its end the event's (pm, 7 Nov). */
+/** A code is made again with its role, label and number kept, its end the event's (pm, 7 Nov), and its shift while a code can still name it, at its job's level now (sc-234). */
 export function formFrom(code: DoorCodeCard): MakeForm {
-  return {
+  const form: MakeForm = {
     role: code.role,
     label: code.jobLabel ?? '',
     cap: String(code.useCap),
     ends: { kind: 'event' },
+    shift: null,
+    before: code.role,
   };
+
+  return code.shift != null && nameable(code.shift) ? withShift(form, code.shift) : form;
+}
+
+export const codeMayGive = (level: JobLevel): level is DoorCodeRole =>
+  (DOOR_CODE_ROLES as readonly string[]).includes(level);
+
+const nameable = (shift: DoorShift) => shift.status === 'open' && codeMayGive(shift.level);
+
+/** Picking a shift sets the level to its job's; No shift gives back the level chosen before it. */
+export function withShift(form: MakeForm, shift: DoorShift | null): MakeForm {
+  if (shift == null) return form.shift == null ? form : { ...form, shift: null, role: form.before };
+  if (!codeMayGive(shift.level)) return form;
+
+  return {
+    ...form,
+    shift,
+    role: shift.level,
+    before: form.shift == null ? form.role : form.before,
+  };
+}
+
+/** On a Working or Full card, the Ask's Make a new code opens the form when the code names a shift, and makes the code at once when it does not (sc-234). */
+export const newOpensForm = (code: DoorCodeCard) => code.shift != null;
+
+/** "Waiter · Saturday 18:00 to 01:00": the start's weekday, never a date. */
+export function shiftLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
+  return t('doorCodes.shiftNamed', {
+    job: shift.job,
+    day: new Intl.DateTimeFormat(clock.locale, {
+      weekday: 'long',
+      timeZone: clock.timeZone,
+    }).format(new Date(shift.startsAt)),
+    start: clockWords(shift.startsAt, clock),
+    end: clockWords(shift.endsAt, clock),
+  });
+}
+
+export function placesLine(shift: DoorShift, t: TFunction): string {
+  return t('doorCodes.placesFree', {
+    count: shift.places,
+    free: Math.max(0, shift.places - shift.taken),
+  });
+}
+
+export function pickedLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
+  return t('doorCodes.shiftPicked', {
+    shift: shiftLine(shift, clock, t),
+    free: placesLine(shift, t),
+  });
+}
+
+/** The card's tag while the code is live: a full or ended shift puts nobody new on it. */
+export function shiftTag(code: DoorCodeCard): 'full' | 'ended' | null {
+  if (code.shift == null || (code.status !== 'working' && code.status !== 'full')) return null;
+
+  return code.shift.status === 'open' ? null : code.shift.status;
 }
 
 /** The same role, label, cap and end as the code it replaces; an end that has passed goes to the event's. */
