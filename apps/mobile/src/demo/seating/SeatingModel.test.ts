@@ -65,6 +65,9 @@ import {
   whatGoes,
   withSpace,
   ofWords,
+  partyOf,
+  seatedId,
+  swapLine,
 } from './SeatingModel.ts';
 import { COMING, ROOM } from './SeatingSample.ts';
 import { blank, startOf } from './SeatingStart.ts';
@@ -1380,5 +1383,81 @@ describe('the List (sc-4016)', () => {
 
     for (const tab of ['With space', 'Full'] as const)
       expect(inOrder(tab)).toEqual([...inOrder(tab)].sort((a, b) => a - b));
+  });
+});
+
+describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', () => {
+  it('Change picks the seated guest, with no sheet open and the tray folded', () => {
+    const m = run(startOf('guestSeat', 'phone'), {
+      type: 'fromGuest',
+      pick: seatedId('t8', 5),
+      seated: true,
+    });
+    expect(m).toMatchObject({ guest: null, sheet: null, chair: null, trayOpen: false });
+    expect(partyOf(m, m.picked)?.lead).toBe('Kwame Mensah');
+    expect(m.bar?.words).toBe('Now pick a table for Kwame Mensah.');
+  });
+
+  it('Seat here moves only them, freeing their chair, with Undo', () => {
+    const picked = run(startOf('guestSeat', 'phone'), {
+      type: 'fromGuest',
+      pick: seatedId('t8', 5),
+      seated: true,
+    });
+    const free9 = item(picked, 't9').chairs.findIndex((c) => c.state === 'empty');
+    const m = run(picked, { type: 'seatAt', id: 't9' });
+    expect(item(m, 't8').chairs[5]).toEqual({ state: 'empty', who: null });
+    expect(item(m, 't8').chairs[6]?.who).toBe('Efua Mensah');
+    expect(item(m, 't9').chairs[free9]?.who).toBe('Kwame Mensah');
+    expect(m.picked).toBeNull();
+    const back = run(m, { type: 'undo' });
+    expect(item(back, 't8').chairs[5]?.who).toBe('Kwame Mensah');
+  });
+
+  it('Swap trades their chairs', () => {
+    const picked = run(startOf('guestSeat', 'phone'), {
+      type: 'fromGuest',
+      pick: seatedId('t8', 5),
+      seated: true,
+    });
+    const other = item(picked, 't9').chairs.findIndex((c) => c.state === 'taken');
+    const name = item(picked, 't9').chairs[other]?.who;
+    const m = run(picked, { type: 'swapDo', id: 't9', chair: other });
+    expect(item(m, 't9').chairs[other]?.who).toBe('Kwame Mensah');
+    expect(item(m, 't8').chairs[5]?.who).toBe(name);
+    expect(m.tray).toEqual(picked.tray);
+  });
+
+  it('the Swap confirm says where the other guest goes', () => {
+    const picked = run(startOf('guestSeat', 'phone'), {
+      type: 'fromGuest',
+      pick: seatedId('t8', 5),
+      seated: true,
+    });
+    const other = item(picked, 't9').chairs.findIndex((c) => c.state === 'taken');
+    const name = item(picked, 't9').chairs[other]?.who ?? '';
+    expect(swapLine(picked, 't9', other)).toBe(`${name} takes Table 8, seat 6.`);
+    expect(swapLine(run(pad, { type: 'pick', id: 'lucia' }), 't4', 2)).toBe(
+      'Funmi Adeyemi goes back to Without a seat.',
+    );
+  });
+
+  it('their own chair offers no Swap and a tap on it changes nothing', () => {
+    const picked = run(startOf('guestSeat', 'phone'), {
+      type: 'fromGuest',
+      pick: seatedId('t8', 5),
+      seated: true,
+    });
+    expect(run(picked, { type: 'tapChair', id: 't8', chair: 5 })).toEqual(picked);
+    expect(run(picked, { type: 'swapDo', id: 't8', chair: 5 })).toEqual(picked);
+  });
+
+  it('Seat picks the unseated guest in the open tray', () => {
+    const m = run(startOf('guestNoSeat', 'phone'), {
+      type: 'fromGuest',
+      pick: 'marta',
+      seated: false,
+    });
+    expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
   });
 });

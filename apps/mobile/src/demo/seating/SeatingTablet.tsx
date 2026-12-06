@@ -42,6 +42,7 @@ import {
   placedCount,
   roomLine,
   sectionDeleteLine,
+  swapLine,
   whatGoes,
   SHAPE_CHOICES,
 } from './SeatingModel.ts';
@@ -777,7 +778,7 @@ export function Overlays({ m, go }: { m: Seating; go: Go }) {
               }
             : {
                 title: say.swapAsk(it?.chairs[ask.chair]?.who ?? ''),
-                line: say.swapLine(it?.chairs[ask.chair]?.who ?? ''),
+                line: swapLine(m, ask.id, ask.chair),
                 keep: W.cancel,
                 confirm: W.swap,
                 removes: false,

@@ -40,6 +40,8 @@ import {
   nextSeatName,
   nextTableName,
   partyOf,
+  seatOfPick,
+  isPickedChair,
   partySize,
   sameName,
   sectionOf,
@@ -116,7 +118,7 @@ export type Action =
   | { type: 'refreshed' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
-  | { type: 'fromGuest'; sheet: string | null; chair: number | null; pick: string | null };
+  | { type: 'fromGuest'; pick: string; seated: boolean };
 
 const TIMERS = new Set<Action['type']>(['saved', 'printed', 'loaded', 'refreshed', 'laid']);
 const LOOKS = new Set<Action['type']>([
@@ -262,6 +264,15 @@ function seatedBar(party: Party, table: string, count: number, apart: boolean): 
   return { kind: 'white', words: say.seatedParty(party.lead, count - 1, table, apart), undo: true };
 }
 
+function vacate(m: Seating, to: Chair = { state: 'empty', who: null }): Seating {
+  const seat = seatOfPick(m.picked);
+  if (seat == null) return m;
+  return patch(m, seat.item, (one) => ({
+    ...one,
+    chairs: one.chairs.map((c, i) => (i === seat.chair ? to : c)),
+  }));
+}
+
 function seatAt(m: Seating, id: string, at?: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
@@ -280,7 +291,12 @@ function seatAt(m: Seating, id: string, at?: number): Seating {
     const order = it.chairs.map((_, k) => (at + k) % it.chairs.length);
     chairs = order.filter((i) => it.chairs[i]?.state === 'empty').slice(0, size);
   }
-  const placed = placeParty({ ...m, undo: snapshot(m) }, party, id, chairs ?? firstEmpty(it, size));
+  const placed = placeParty(
+    vacate({ ...m, undo: snapshot(m) }),
+    party,
+    id,
+    chairs ?? firstEmpty(it, size),
+  );
   return {
     ...placed,
     lit: [id],
@@ -294,7 +310,7 @@ function seatJust(m: Seating, id: string): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
   if (party == null || it == null) return m;
-  const placed = placeParty({ ...m, undo: snapshot(m) }, party, id, firstEmpty(it, 1));
+  const placed = placeParty(vacate({ ...m, undo: snapshot(m) }), party, id, firstEmpty(it, 1));
   return { ...placed, lit: [id], pop: null, sheet: null, bar: seatedBar(party, it.name, 1, false) };
 }
 
@@ -302,18 +318,17 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
   const who = it?.chairs[chair]?.who;
-  if (party == null || it == null || who == null) return m;
+  if (party == null || it == null || who == null || isPickedChair(m, id, chair)) return m;
   const cleared = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
     chairs: one.chairs.map((c, i) => (i === chair ? { state: 'empty', who: null } : c)),
   }));
   const [backId, counted] = serial(cleared, 'back');
-  const placed = placeParty(
-    { ...counted, tray: [...counted.tray, personBack(who, backId)] },
-    party,
-    id,
-    [chair],
-  );
+  const swapped =
+    seatOfPick(m.picked) == null
+      ? { ...counted, tray: [...counted.tray, personBack(who, backId)] }
+      : vacate(counted, { state: 'taken', who });
+  const placed = placeParty(swapped, party, id, [chair]);
   return { ...placed, lit: [id], pop: null, ask: null, bar: seatedBar(party, it.name, 1, false) };
 }
 
@@ -827,6 +842,7 @@ function tapChair(m: Seating, id: string, chair: number): Seating {
   const c = it?.chairs[chair];
   if (it == null || c == null) return m;
   if (m.picked != null) {
+    if (isPickedChair(m, id, chair)) return m;
     if (c.state === 'taken') return { ...m, pop: { kind: 'swap', id, chair }, lit: [id] };
     if (c.state === 'empty') return seatAt(m, id, chair);
     return m;
@@ -1122,13 +1138,8 @@ function act(m: Seating, a: Action): Seating {
     case 'dismissBar':
       return { ...m, bar: null };
     case 'fromGuest': {
-      const base = {
-        ...m,
-        guest: null,
-        sheet: a.sheet == null ? null : ({ kind: 'table', id: a.sheet } as const),
-        chair: a.chair,
-      };
-      return a.pick == null ? base : act({ ...base, trayOpen: true }, { type: 'pick', id: a.pick });
+      const base = { ...m, guest: null, sheet: null, chair: null, trayOpen: !a.seated };
+      return act(base, { type: 'pick', id: a.pick });
     }
   }
 }
