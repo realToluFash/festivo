@@ -4,6 +4,7 @@ appId: host.exp.Exponent
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=countdown
 - extendedWaitUntil:
-    visible: 'Sending in.*'
+    visible:
+      id: 'messages.countdown.cancel'
     timeout: 20000
-- takeScreenshot: .qa/sc3963/countdown-${LAYOUT}-demo
+- takeScreenshot: countdown-${LAYOUT}-demo
