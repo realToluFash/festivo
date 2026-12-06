@@ -9507,7 +9507,7 @@
     "underAlone": "{{amount}} en dessous",
     "matches": "conforme",
     "notKnown": "Non connu",
-    "perHeadSaidYes_one": "Par personne, pour {{count, number}} ayant dit oui",
+    "perHeadSaidYes_one": "Par personne, sur {{count, number}} ayant dit oui",
     "perHeadSaidYes_other": "Par personne, sur les {{count, number}} ayant dit oui",
     "perHeadSaidYes_many": "Par personne, sur {{count, number}} de personnes ayant dit oui",
     "paidToVendorsLower": "réglé aux prestataires",
