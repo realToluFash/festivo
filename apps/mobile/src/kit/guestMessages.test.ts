@@ -547,6 +547,20 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
     ]);
   });
 
+  it.each([
+    ['no_whatsapp_consent', 'eventMessages.stateNotSent'],
+    [null, 'eventMessages.stateNotSent'],
+    ['too_late', 'eventMessages.notSentTooLate'],
+  ] as const)(
+    'a WhatsApp message not sent (%s) has no time after it, as on the web',
+    (reason, word) => {
+      const [line] = linesOf([{ ...whatsApp, state: 'not_sent', reason, at: '18:25' }]);
+
+      expect(line?.slice(0, 2)).toEqual(['notsent', `eventMessages.whatsApp · ${word}`]);
+      expect(line).not.toContain('18:25');
+    },
+  );
+
   it('an email that bounced beside it still reads Bounced, its reason and its time', () => {
     const email = {
       guestId: 'g1',
