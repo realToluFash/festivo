@@ -84,6 +84,7 @@ import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
 import { BellRow, PaneBell } from './MessagesBellRow.tsx';
+import { Bones, ListBones } from './MessagesBones.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
@@ -3388,40 +3389,6 @@ function Said({
         </div>
       )}
     </li>
-  );
-}
-
-function Bones({ bubbles = 2 }: { bubbles?: 2 | 4 }) {
-  return (
-    <div className="mg-pane is-loading">
-      <BellRow />
-      {Array.from({ length: bubbles }, (_, at) => (
-        <span
-          key={at}
-          className={`mg-bone-bubble b${at + 1}${at % 2 === 0 ? ' is-right' : ''}`}
-          aria-hidden="true"
-        />
-      ))}
-    </div>
-  );
-}
-
-function ListBones({ words }: { words: string }) {
-  return (
-    <div className="mg-loading" role="status">
-      <p>{words}</p>
-      <ul aria-hidden="true">
-        {[1, 2, 3, 4, 5, 6].map((one) => (
-          <li key={one} className={`mg-bones b${one}`}>
-            <span className="mg-bone-face" />
-            <span className="mg-bone-words">
-              <span className="mg-bone-title" />
-              <span className="mg-bone-line" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

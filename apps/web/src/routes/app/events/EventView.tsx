@@ -46,6 +46,7 @@ import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
 import { PAGE_NEEDS } from './handoff.ts';
 import { MessagesArea } from './MessagesArea.tsx';
+import { MessagesWaiting } from './MessagesWaiting.tsx';
 import { ServiceArea } from './ServiceArea.tsx';
 import { Forbidden } from '../Forbidden.tsx';
 import { typeLabel } from './eventTypes.ts';
@@ -342,6 +343,8 @@ function EventOf({
         <EventCrumb name={null} />
       </GuestsGone>
     );
+
+  if (page === 'messages' && load.kind === 'loading') return <MessagesWaiting />;
 
   if (page === 'messages' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.messages) ? (

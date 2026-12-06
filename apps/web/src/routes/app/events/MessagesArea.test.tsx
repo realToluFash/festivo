@@ -251,6 +251,7 @@ function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
+  pathname = '/app/events/ev_1/messages',
 ): { line: string; body: unknown; ifMatch: string | null }[] {
   const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
   signedIn();
@@ -272,7 +273,7 @@ function onMessages(
   render(
     <RouterProvider
       router={createMemoryRouter(routes, {
-        initialEntries: [{ pathname: '/app/events/ev_1/messages', state: arriving }],
+        initialEntries: [{ pathname, state: arriving }],
       })}
     />,
   );
@@ -3286,5 +3287,94 @@ describe('Messages while its list loads (sc-130896)', () => {
     expect(document.querySelector('.mg-in.is-idle')).not.toBeNull();
     expect(listRows()).toEqual([]);
     expect(paneBubbles()).toEqual([]);
+  });
+});
+
+describe('Messages while the event loads (sc-130910)', () => {
+  const EVENT_AT = 'GET /api/events/ev_1';
+
+  function held(): { answers: Record<string, Answer>; arrive: () => void } {
+    let arrive = (): void => {};
+    const waiting = new Promise<Response>((done) => {
+      arrive = () => done(json({ event: EVENT }));
+    });
+
+    return { answers: { [EVENT_AT]: () => waiting }, arrive };
+  }
+
+  function theBell(): HTMLElement {
+    const bells = screen.getAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  it('draws both panes with the bell atop the right one, and no crumb', async () => {
+    onMessages(held().answers);
+
+    const words = await screen.findByText('Loading the event…');
+    expect(words.closest('.mg-list .mg-loading')?.getAttribute('role')).toBe('status');
+    expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-list .mg-bones')).toHaveLength(7);
+    expect(
+      document.querySelector('.mg-list [data-bone="automatic"]')?.closest('[aria-hidden]'),
+    ).not.toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
+    expect(document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')).toHaveLength(4);
+    expect(theBell().closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+    expect(document.querySelector('.ev-crumb')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+  });
+
+  it('keeps the bell where it stood once the event and Messages arrive', async () => {
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    const row = theBell().closest('.mg-bell-row');
+    expect(row?.closest('.ev-msgs > .mg > .mg-pane')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.ev-msgs > .mg > .mg-pane .mg-bell-row')).not.toBeNull();
+    expect(screen.queryByText('Loading the event…')).toBeNull();
+  });
+
+  it("draws Automatic messages' heading beside the bell at its own address", async () => {
+    onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
+
+    await screen.findByText('Loading the event…');
+    const heading = screen.getByRole('heading', { level: 2, name: 'Automatic messages' });
+    expect(heading.closest('.mg-bell-row')?.contains(theBell())).toBe(true);
+    expect(document.querySelectorAll('.mg-pane .am-bones')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-pane.is-loading')).toHaveLength(0);
+    expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
+  });
+
+  it("shows today's failure, then the panes again while Try again reloads", async () => {
+    let asked = 0;
+    onMessages({
+      [EVENT_AT]: () => {
+        asked += 1;
+        return asked === 1 ? new Response('{}', { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+
+    await screen.findByText('The event did not load. Try again in a moment.');
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+  });
+
+  it('shows This event is not available for an event it cannot have', async () => {
+    onMessages({ [EVENT_AT]: () => new Response('{}', { status: 404 }) });
+
+    expect(await screen.findByText('This event is not available')).toBeTruthy();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
   });
 });
