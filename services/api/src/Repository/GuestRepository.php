@@ -128,13 +128,6 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
         return $this->after($this->onList($event)->andWhere('g.host IS NULL'), $after)->setMaxResults($limit)->getQuery()->getResult();
     }
 
-    /** @return list<Guest> {@see findOnList} after `$after`, at most `$limit` of it */
-    public function findOnListAfter(Event $event, ?Guest $after, int $limit): array
-    {
-        /** @var list<Guest> */
-        return $this->after($this->onList($event), $after)->setMaxResults($limit)->getQuery()->getResult();
-    }
-
     /**
      * @param list<Guest> $hosts
      *
@@ -155,13 +148,6 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->addOrderBy('g.id', 'ASC')
             ->getQuery()
             ->getResult();
-    }
-
-    /** @return list<Guest> {@see findOnList} from `$offset`, at most `$limit` of it */
-    public function findOnListPage(Event $event, int $offset, int $limit): array
-    {
-        /** @var list<Guest> */
-        return $this->onList($event)->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getResult();
     }
 
     /**

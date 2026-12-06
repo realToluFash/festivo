@@ -8,9 +8,12 @@ use App\Deletion\Pruner;
 use App\Domain\Event\Cover\CoverPhotoProcessor;
 use App\Domain\Event\Cover\EventCoverEditor;
 use App\Domain\Event\EventCreator;
+use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
+use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -33,6 +36,7 @@ use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
@@ -326,6 +330,28 @@ final class EventDuplicateTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertSame('draft', $copy['status']);
+    }
+
+    #[Test]
+    public function aListOverOnePageIsCopiedWholeWithEachCompanionUnderTheirOwnGuest(): void
+    {
+        $id = $this->original();
+        $event = self::em()->find(Event::class, $id) ?? self::fail('no event');
+        foreach (Vec\range(1, 600) as $n) {
+            $host = Guest::listed($event, 'Guest ' . $n, 'guest ' . $n, null, null, null, InvitationLinks::token(), InvitationLinks::token());
+            self::em()->persist($host);
+            self::em()->persist(Guest::companionOf($host, 'Companion of ' . $n, 'companion of ' . $n, 1, null));
+        }
+        self::em()->flush();
+        self::em()->clear();
+
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $id . '/duplicate', ['startsAt' => '2027-05-15T16:00', 'copyGuests' => true]);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        self::assertSame(600, $body['guestsCopied'] ?? null);
+        $copy = Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+        self::assertSame([], Vec\filter($this->onList($copy), static fn (array $guest): bool => [Str\replace($guest[0] ?? '', 'Guest ', 'Companion of ')] !== $guest[4]));
+        self::assertCount(600, $this->onList($copy));
     }
 
     #[Test]
