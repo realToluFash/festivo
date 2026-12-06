@@ -11,11 +11,14 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BLANK,
+  answerFor,
   cantBeTold,
+  countedFor,
   deliveryLines,
   firstOver,
   headLine,
   inputOf,
+  latestAsks,
   messageTitle,
   missedBy,
   reachPeople,
@@ -24,6 +27,7 @@ import {
   sendKey,
   sendProblem,
   toWords,
+  toggled,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -47,7 +51,12 @@ describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
     const written = { ...BLANK, message: 'Hello' };
 
-    expect(inputOf(written)).toEqual({ audience: 'all', subject: null, message: 'Hello' });
+    expect(inputOf(written)).toEqual({
+      audience: 'all',
+      subject: null,
+      message: 'Hello',
+      channels: ['email'],
+    });
     expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
@@ -172,8 +181,43 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(head({ channels: [...channels] })).toBe(line);
   });
 
-  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
-    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
+  it('opens with Email ticked and sends what is ticked, nothing ticked included', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' }).channels).toEqual(['email']);
+    expect(inputOf({ ...BLANK, message: 'Hello', channels: [] }).channels).toEqual([]);
+  });
+
+  it('keeps the chips in their order whatever order they are ticked in', () => {
+    expect(toggled(toggled(['email'], 'whatsapp'), 'sms')).toEqual(['email', 'sms', 'whatsapp']);
+    expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
+  });
+
+  it('holds Send in the check until its figures are for the channels ticked now', () => {
+    expect(countedFor(['email'], ['email'])).toBe(true);
+    expect(countedFor(['email'], ['email', 'sms'])).toBe(false);
+    expect(countedFor(['email', 'sms'], ['email'])).toBe(false);
+    expect(countedFor([], [])).toBe(true);
+  });
+
+  it('keeps only the last ask’s answer when ticks come faster than the answers', () => {
+    const asks = latestAsks();
+    const first = asks.ask();
+    const second = asks.ask();
+
+    expect(asks.keeps(first)).toBe(false);
+    expect(asks.keeps(second)).toBe(true);
+
+    asks.passOver();
+
+    expect(asks.keeps(second)).toBe(false);
+  });
+
+  it('shows the figures under the chips only while they answer the ticks now', () => {
+    const got = { key: 'email,sms', answer: 39 };
+
+    expect(answerFor(got, 'email,sms')).toBe(39);
+    expect(answerFor(got, 'email,sms,whatsapp')).toBeNull();
+    expect(answerFor(got, null)).toBeNull();
+    expect(answerFor(null, 'email,sms')).toBeNull();
   });
 
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {

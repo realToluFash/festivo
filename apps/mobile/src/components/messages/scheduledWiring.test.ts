@@ -10,8 +10,10 @@ const scheduled = unsent.slice(unsent.indexOf("if (message.state === 'scheduled'
 const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === 'nobody_matched')"));
 
 describe('Send and Later in the app (sc-3963)', () => {
-  it('sends through the ten seconds, never at once', () => {
-    expect(page).toContain("{ ...inputOf(written), goes: 'countdown' }");
+  it('sends through the ten seconds, never at once, a Send without leaving its channels out', () => {
+    expect(page).toContain(
+      "{ ...inputOf(written), ...(without.length > 0 ? { without } : {}), goes: 'countdown' }",
+    );
     expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
   });
 
