@@ -3780,7 +3780,7 @@
     "atTables_other": "en {{count, number}} mesas",
     "atTables_many": "en {{count, number}} de mesas",
     "ready": "Propuesta lista: {{guests}} {{tables}}.",
-    "nobodyPlaced": "Nobody could be placed.",
+    "nobodyPlaced": "No se ha podido sentar a nadie.",
     "readyLeft_one": "Queda {{count, number}} invitado sin sentar.",
     "readyLeft_other": "Quedan {{count, number}} invitados sin sentar.",
     "readyLeft_many": "Quedan {{count, number}} de invitados sin sentar.",
