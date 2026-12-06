@@ -31,6 +31,7 @@ export * from './datetime.ts';
 export * from './devices.ts';
 export * from './password.ts';
 export * from './regions.ts';
+export * from './paper.ts';
 export * from './firstName.ts';
 export * from './initials.ts';
 export * from './outsideEvents.ts';
