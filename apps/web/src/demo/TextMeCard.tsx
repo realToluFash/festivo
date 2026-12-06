@@ -4,8 +4,8 @@ import { type FormEvent, type ReactNode, type RefObject, useEffect, useRef, useS
 import { Glyph } from '../components/Glyph.tsx';
 import { offButton } from '../offButton.ts';
 import { offField } from '../offField.ts';
-import { AfterResendWait, Resend, useBusy } from './parts.tsx';
-import { CODE_LENGTH, COUNTRIES, SAMPLE, codeDigits } from './rules.ts';
+import { AfterResendWait, CodeField, Resend, useBusy } from './parts.tsx';
+import { COUNTRIES, SAMPLE } from './rules.ts';
 import { DEAD_TITLE, EXHAUSTED, useCodeCheck } from './useCodeCheck.ts';
 import {
   ANSWERS,
@@ -542,36 +542,19 @@ function CodeStep({
         </div>
       ) : (
         <form className="tm-form" noValidate onSubmit={verify}>
-          <div className="demo-field">
-            <label htmlFor="tm-code">{W.codeLabel(pending.channel)}</label>
-            <input
-              ref={field}
-              className="demo-input demo-code"
-              id="tm-code"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              autoCapitalize="none"
-              autoCorrect="off"
-              spellCheck={false}
-              maxLength={CODE_LENGTH}
-              value={code}
-              {...offField(busy)}
-              aria-invalid={line != null}
-              aria-describedby={line == null ? undefined : 'tm-code-line'}
-              onChange={(event) => {
-                check.type(codeDigits(event.target.value));
-                onPress(null);
-              }}
-            />
-            {line != null && (
-              <div className="field-error tm-refusal" id="tm-code-line" role="alert">
-                <span className="mark mark-broken" aria-hidden="true">
-                  ✕
-                </span>
-                <p>{line}</p>
-              </div>
-            )}
-          </div>
+          <CodeField
+            id="tm-code"
+            label={W.codeLabel(pending.channel)}
+            line={line}
+            field={field}
+            value={code}
+            busy={busy}
+            boxed
+            onChange={(typed) => {
+              check.type(typed);
+              onPress(null);
+            }}
+          />
           <div className="tm-acts">
             <button
               className="button button-primary tm-button tm-primary"

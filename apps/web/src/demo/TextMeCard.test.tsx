@@ -80,6 +80,10 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     expect(
       within(card()).getByText('That number looks too short for Nigeria. Check it and try again.'),
     ).toBeDefined();
+    expect(card().querySelector('.demo-field-wrong')).toBeNull();
+    expect(within(card()).getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe(
+      'true',
+    );
     expect(within(card()).queryByLabelText('Code from WhatsApp')).toBeNull();
   });
 
@@ -88,6 +92,10 @@ describe('The cue page’s Text me card (sc-14611)', () => {
 
     fireEvent.click(button('Send code'));
     await within(card()).findByText('Too many codes for this link today.', {}, ANSWERED);
+    expect(card().querySelector('.demo-field-wrong')).toBeNull();
+    expect(within(card()).getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe(
+      'true',
+    );
     expect(within(card()).queryByLabelText('Code from WhatsApp')).toBeNull();
     await focused(() => within(card()).getByLabelText('Mobile number'));
   });
