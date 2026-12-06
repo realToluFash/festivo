@@ -669,13 +669,11 @@ export function EventSeating({
         )}
         {sheetRow != null && open?.kind === 'short' && party != null && (
           <ChoiceSheet
-            title={t('seating.tableShort', {
-              table: placeName(t, sheetRow),
-              count: open.free,
+            title={t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free })}
+            line={t('seating.tableShortParty', {
               name: party.lead.fullName ?? '',
               party: open.party,
             })}
-            line={null}
             go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
             onGo={() => {
               close();
