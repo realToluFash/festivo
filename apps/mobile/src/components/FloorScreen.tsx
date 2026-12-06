@@ -1,4 +1,4 @@
-import type { FloorTapStep } from '@soirely/api-client';
+import { type FloorTapStep, undoStanding } from '@soirely/api-client';
 import {
   type FloorGroup,
   type FloorGuest,
@@ -104,6 +104,8 @@ type SendBackPress = (plate: ServicePlateRead, guest: string, opener: ViewInstan
 
 interface Undoable {
   subject: string;
+  /** The step's kept tap: refused or dropped, it takes the Undo with it (sc-126043). */
+  tapKey: string;
   stage: PlateStage;
   line: string;
   until: Date;
@@ -196,7 +198,7 @@ export function FloorScreen({
   const floor = useFloor(eventId);
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [offered, setUndo] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -236,6 +238,7 @@ export function FloorScreen({
     closedByPick.current = false;
   }, [docked, adding]);
 
+  const undo = undoStanding(offered, floor.gone);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const manage = read?.manage;
   const eventName = read?.event;
@@ -403,10 +406,11 @@ export function FloorScreen({
     reverses: FloorReversed,
   ) => {
     const expected = { plates: { [plate.id]: plate.stage } };
-    void floor.tap(step, expected).then((ok) => {
-      if (!ok) return;
+    void floor.tap(step, expected).then((tapKey) => {
+      if (tapKey == null) return;
       setUndo({
         subject: plate.id,
+        tapKey,
         reverses,
         stage: stageLeftBy(plate, reverses),
         line,

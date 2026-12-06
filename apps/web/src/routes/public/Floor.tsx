@@ -1,4 +1,4 @@
-import type { FloorTapStep } from '@soirely/api-client';
+import { type FloorTapStep, undoStanding } from '@soirely/api-client';
 import {
   type FloorGroup,
   type FloorGuest,
@@ -80,6 +80,8 @@ interface SendingBack {
 
 interface Undoable {
   subject: string;
+  /** The step's kept tap: refused or dropped, it takes the Undo with it (sc-126043). */
+  tapKey: string;
   /** The stage the step left its plate at, which the Undo says it saw (sc-4028). */
   stage: PlateStage;
   line: string;
@@ -196,12 +198,13 @@ function Floor({ eventId }: { eventId: string }) {
   const wide = useWide();
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [offered, setUndo] = useState<Undoable | null>(null);
   const [heard, setHeard] = useState('');
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const undo = undoStanding(offered, floor.gone);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
 
   if (read != null) {
@@ -266,10 +269,11 @@ function Floor({ eventId }: { eventId: string }) {
     line: string,
     reverses: FloorReversed,
   ) => {
-    void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((ok) => {
-      if (!ok) return;
+    void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((tapKey) => {
+      if (tapKey == null) return;
       setUndo({
         subject: plate.id,
+        tapKey,
         stage: stageLeftBy(plate, reverses),
         reverses,
         line,
