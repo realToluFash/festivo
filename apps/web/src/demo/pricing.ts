@@ -2,6 +2,7 @@ import { COUNTRY_CODES, countryChoices, formattingLocale, pluralLocale } from '@
 
 import { type Currency, money } from './billing.ts';
 import {
+  type Buyer,
   CATALOGUE,
   FEATURE_ORDER,
   LIMIT_ORDER,
@@ -9,6 +10,7 @@ import {
   type LimitKey,
   type PlanKey,
   type TaxName,
+  taxed,
 } from './comparePlans.ts';
 import { count } from './credits.ts';
 import { size } from './planBillingA.ts';
@@ -247,11 +249,17 @@ export interface PlanPrice {
   year: Shown;
 }
 
-function withTax(list: number, row: CountryRow, rate: number | null): Shown {
-  if (list === 0) return { value: 0, plus: null };
-  if (!row.withTax || rate == null) return { value: list, plus: row.tax };
+/** Compare plans' buyer for a visitor with no tax ID in this country: the row's tax, at the provider's rate; with no rate, the price stays before tax. */
+export function buyerIn(row: CountryRow, rate: number | null): Buyer {
+  return { tax: row.tax, rate: (rate ?? 0) / 10000, withTax: row.withTax && rate != null };
+}
 
-  return { value: Math.round((list * 100 * (10000 + rate)) / 10000) / 100, plus: null };
+function shown(list: number, buyer: Buyer): Shown {
+  if (list === 0) return { value: 0, plus: null };
+
+  return buyer.withTax
+    ? { value: taxed(list, buyer), plus: null }
+    : { value: list, plus: buyer.tax };
 }
 
 export function planPrice(
@@ -262,8 +270,9 @@ export function planPrice(
 ): PlanPrice | null {
   if (plan === 'enterprise' && !published) return null;
   const price = CATALOGUE[plan].prices[row.currency];
+  const buyer = buyerIn(row, rate);
 
-  return { month: withTax(price.month, row, rate), year: withTax(price.year, row, rate) };
+  return { month: shown(price.month, buyer), year: shown(price.year, buyer) };
 }
 
 /** The founding price: 60% of the price shown above it, to the cent, in the same form. */
