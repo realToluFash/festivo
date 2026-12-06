@@ -9436,7 +9436,7 @@
     "updateOpen_many": "Actualizar {{count, number}} de invitados · {{open}}",
     "creating": "Creando…",
     "updating": "Actualizando…",
-    "failed": "No se ha creado nada. Vuelva a intentarlo.",
+    "failed": "We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.",
     "failedUpdate": "No se ha actualizado nada. Vuelva a intentarlo.",
     "reopened_one": "No se aceptó la fila {{rows}}, así que no se ha creado nada. Está abierta en Corregir filas.",
     "reopened_other": "No se aceptaron las filas {{rows}}, así que no se ha creado nada. Están abiertas en Corregir filas.",
