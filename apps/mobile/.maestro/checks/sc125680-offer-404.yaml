@@ -1,0 +1,35 @@
+# sc-125680: Make live's offer answered 404 in the app, at ${ORIENT}. The member makes ${DRAFT} live; the side server at ${SIDE_URL} (.qa/sc125680/side.py, not in the repository) moves them to Member with no role on the event; Send them (Send it) then gets the 404. The refusal alert takes the offer's place: its reason, Close alone, no later line, no retry line. Close leaves the event's page.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${DRAFT}
+- extendedWaitUntil: { visible: { id: 'events.card' }, timeout: 30000 }
+- tapOn: { id: 'events.card.step' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: '({{t:eventLive.sendThem_one}}|{{t:eventLive.sendThem_other}})', timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: offer-${LAYOUT}
+- runScript:
+    file: ../batch/side.js
+    env:
+      SIDE: ${SIDE_URL}/do?a=demote
+- tapOn: { id: 'events.makeLive.confirm' }
+- extendedWaitUntil: { visible: { id: 'events.makeLive.reason' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: refused-${LAYOUT}
+- assertVisible: '{{t:eventMessages.failDeleted}}'
+- assertNotVisible: { id: 'events.makeLive.confirm' }
+- assertNotVisible: { id: 'events.makeLive.later' }
+- assertNotVisible: { id: 'events.makeLive.failed' }
+- assertNotVisible: '{{t:eventLive.notSent}}'
+- assertVisible: { id: 'events.makeLive.keep', text: '{{t:eventLive.close}}' }
+- tapOn: { id: 'events.makeLive.keep' }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'events.makeLive.reason' }
+- takeScreenshot: closed-${LAYOUT}
+- runScript:
+    file: ../batch/side.js
+    env:
+      SIDE: ${SIDE_URL}/do?a=admin
