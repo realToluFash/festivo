@@ -51,8 +51,12 @@ final class GroupSeatPlanner
                 }
 
                 $rest = Iter\reduce(Vec\slice($group, $index), static fn (int $sum, array $one): int => $sum + Iter\count($one['members']), 0);
-                $pick = Iter\first(Vec\filter($open, static fn (string $id): bool => [] !== Vec\filter($byId[$id]['seated'], static fn (string $one): bool => Iter\contains($party['together'], $one))))
-                    ?? Iter\first(Vec\filter($open, static fn (string $id): bool => Iter\contains($used, $id)))
+                $withPartner = Vec\filter($open, static fn (string $id): bool => [] !== Vec\filter($byId[$id]['seated'], static fn (string $one): bool => Iter\contains($party['together'], $one)));
+                $inUse = Vec\filter($open, static fn (string $id): bool => Iter\contains($used, $id));
+                $preferred = null === $party['group']
+                    ? [...$withPartner, ...$inUse]
+                    : [...Vec\filter($withPartner, static fn (string $id): bool => Iter\contains($used, $id)), ...$inUse, ...$withPartner];
+                $pick = Iter\first($preferred)
                     ?? Iter\first(Vec\filter($open, static fn (string $id): bool => Iter\count($byId[$id]['free']) >= $rest))
                     ?? $open[0];
                 $table = $byId[$pick];

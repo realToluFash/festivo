@@ -146,14 +146,25 @@ final class GroupSeatPlannerTest extends TestCase
     }
 
     #[Test]
-    public function aTogetherNoteIsHonouredForPartiesInNoGroup(): void
+    public function aTogetherNoteDoesNotCostTheGroupAnExtraTable(): void
     {
-        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4)];
-        $loose = [AutoSeatFloor::party('obi', 3), AutoSeatFloor::party('bisi', 2), AutoSeatFloor::party('tola', 1, together: ['bisi'])];
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family'), AutoSeatFloor::party('tola', 1, group: 'family', together: ['zed'])];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't1'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
+    public function aTogetherNoteBeatsAnotherLoosePartysTableThatHasRoom(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
+        $loose = [AutoSeatFloor::party('obi', 3), AutoSeatFloor::party('tola', 1, together: ['zed'])];
 
         $where = self::tableOf(GroupSeatPlanner::propose($tables, $loose)['placed']);
 
-        self::assertSame('t2', $where['tola']);
+        self::assertSame(['t1', 't2'], [$where['obi'], $where['tola']]);
     }
 
     #[Test]
