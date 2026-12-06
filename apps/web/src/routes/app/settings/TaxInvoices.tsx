@@ -4,6 +4,7 @@ import {
   type InvoicePage,
   type TaxIdRead,
 } from '@soirely/api-client';
+import { countryName } from '@soirely/domain';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,7 +16,7 @@ import { offButton } from '../../../offButton.ts';
 import { offField } from '../../../offField.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { exactMoney } from './planAndBilling.ts';
-import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
+import { type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
 

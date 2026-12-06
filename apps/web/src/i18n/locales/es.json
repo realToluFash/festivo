@@ -3783,7 +3783,7 @@
     "readyLeft_one": "Queda {{count, number}} invitado sin sentar.",
     "readyLeft_other": "Quedan {{count, number}} invitados sin sentar.",
     "readyLeft_many": "Quedan {{count, number}} de invitados sin sentar.",
-    "seatedAt": "Sentados: {{guests}} {{tables}}.",
+    "seatedAt": "Reparto hecho: {{guests}} {{tables}}.",
     "discarded": "Propuesta para {{table}} descartada.",
     "discardedAll": "Propuesta descartada.",
     "notSaved": "«Sentar por grupos» no se ha ejecutado. Inténtelo de nuevo."
@@ -7334,7 +7334,7 @@
     "paperSize": "Tamaño del papel",
     "a4": "A4",
     "letter": "Carta",
-    "usual": "{{size}} es el tamaño habitual donde se encuentra.",
+    "usual": "{{size}} es el tamaño habitual donde tiene su sede {{organisation}} ({{country}}).",
     "lists": "Listas de mesas",
     "listsLine": "Un bloque por mesa, con los invitados por orden de silla",
     "cards": "Tarjetas de mesa",

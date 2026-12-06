@@ -26,6 +26,7 @@ import {
   goneGuests,
   undecideRefused,
   withRefusals,
+  addRefusals,
 } from './guestImport.ts';
 
 const CONTEXT: ImportContext = {
@@ -361,10 +362,13 @@ describe('importVerbOf', () => {
 
 describe('withRefusals', () => {
   it('reopens a row the API refused, which the device found nothing wrong with', () => {
-    const analysis = withRefusals(analysed(FINE), new Map([[2, new Set(['email'])]]));
+    const analysis = withRefusals(
+      analysed(FINE),
+      addRefusals(new Map(), new Map([[2, new Set(['email'])]]), 'update'),
+    );
 
     expect(analysis.problems).toMatchObject([
-      { id: '2:refused:email', kind: 'refused', detail: { field: 'email' } },
+      { id: '2:refused:email', kind: 'refused', detail: { field: 'email', verb: 'update' } },
     ]);
     expect(planOf(analysis, {}).open).toBe(1);
   });
@@ -372,7 +376,7 @@ describe('withRefusals', () => {
   it('reopens a row decided as an update when the API refuses one of its fields', () => {
     const analysis = withRefusals(
       analysed(['Emeka Obi', '', '+44 7700 900789', '', '', '', '']),
-      new Map([[2, new Set(['mobile'])]]),
+      new Map([[2, new Map([['mobile', 'update' as const]])]]),
     );
 
     expect(analysis.problems.map((one) => one.id)).toEqual(['2:onList', '2:refused:mobile']);
@@ -382,7 +386,7 @@ describe('withRefusals', () => {
   it('adds no second problem for a field the device already found wrong', () => {
     const analysis = withRefusals(
       analysed(['Ada Obi', 'ada@', '', '', '', '', '']),
-      new Map([[2, new Set(['email'])]]),
+      new Map([[2, new Map([['email', 'create' as const]])]]),
     );
 
     expect(analysis.problems.map((one) => one.kind)).toEqual(['email']);
@@ -391,14 +395,57 @@ describe('withRefusals', () => {
   it('reopens a field the host decided a fix for when the API refuses it', () => {
     const sheet = sheetOf(['Ada Obi', '', '07700 900123', '', '', '', '']);
     const analysis = analyse(sheet.rows, columnsOf(sheet), { ...CONTEXT, homeCountry: 'GB' });
-    const refused = new Map([[2, new Set(['mobile'])]]);
+    const rows = new Map([[2, new Set(['mobile'])]]);
+    const refused = addRefusals(new Map(), rows, 'create');
     const decided = { '2:noCode': 'addCode' };
     expect(planOf(withRefusals(analysis, refused), decided).openRows).toEqual([]);
 
-    const decisions = undecideRefused(analysis, decided, refused);
+    const decisions = undecideRefused(analysis, decided, rows);
 
     expect(decisions).toEqual({});
     expect(planOf(withRefusals(analysis, refused), decisions).openRows).toEqual([2]);
+  });
+});
+
+describe('addRefusals (sc-132259)', () => {
+  it('keeps every earlier refusal, each with the press that refused it', () => {
+    const first = addRefusals(
+      new Map(),
+      new Map([
+        [3, new Set(['mobile'])],
+        [4, new Set(['mobile'])],
+      ]),
+      'create',
+    );
+    const both = addRefusals(first, new Map([[2, new Set(['email'])]]), 'update');
+
+    expect(both).toEqual(
+      new Map([
+        [3, new Map([['mobile', 'create']])],
+        [4, new Map([['mobile', 'create']])],
+        [2, new Map([['email', 'update']])],
+      ]),
+    );
+    expect(first.has(2)).toBe(false);
+  });
+
+  it('keeps both refusals of a row refused on one field and then another', () => {
+    const once = addRefusals(new Map(), new Map([[2, new Set(['mobile'])]]), 'create');
+    const twice = addRefusals(once, new Map([[2, new Set(['email'])]]), 'update');
+    const analysis = withRefusals(
+      analysed(['Ada Obi', 'ada@example.com', '+44 7700 900123', '', '', '', '']),
+      twice,
+    );
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:refused:mobile', detail: { verb: 'create' } },
+      { id: '2:refused:email', detail: { verb: 'update' } },
+    ]);
+    expect(planOf(analysis, { '2:refused:mobile': 'phoneEmpty' }).openRows).toEqual([2]);
+    expect(
+      planOf(analysis, { '2:refused:mobile': 'phoneEmpty', '2:refused:email': 'emailEmpty' })
+        .rows[0],
+    ).toMatchObject({ email: null, mobile: null });
   });
 });
 
