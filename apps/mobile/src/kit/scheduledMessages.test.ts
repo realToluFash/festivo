@@ -280,7 +280,7 @@ describe("Later's bracket, the event zone's own offset (sc-127392)", () => {
     expect(zoneShortName(december, 'Africa/Cairo', 'en')).toBe('GMT+2');
     expect(zoneShortName(december, 'Africa/Cairo', 'fr')).toBe('UTC+2');
   });
-  it("keeps London's GMT when the whole date reads GMT+0, as qa3's iPhone did", () => {
+  it("keeps London's GMT in English and Spanish and +0 elsewhere when the whole date reads +0, as qa3's iPhone did", () => {
     const Real = Intl.DateTimeFormat;
     vi.stubGlobal('Intl', {
       ...Intl,
@@ -288,18 +288,27 @@ describe("Later's bracket, the event zone's own offset (sc-127392)", () => {
         const real = new Real(language, options);
         if (options.timeZoneName == null) return real;
         return {
-          format: (at: Date) => `${real.format(at).replace(/GMT$/u, '')}GMT+0`,
-          formatToParts: (at: Date) => [
-            ...real.formatToParts(at).filter((part) => part.type !== 'timeZoneName'),
-            { type: 'timeZoneName', value: 'GMT' },
-            { type: 'literal', value: '+' },
-            { type: 'literal', value: '0' },
-          ],
+          format: (at: Date) => real.format(at).replace(/(GMT|UTC)(?:\+0)?$/u, '$1+0'),
+          formatToParts: (at: Date) =>
+            real.formatToParts(at).flatMap((part) =>
+              part.type === 'timeZoneName'
+                ? [
+                    { type: 'timeZoneName', value: part.value.slice(0, 3) },
+                    { type: 'literal', value: '+' },
+                    { type: 'literal', value: '0' },
+                  ]
+                : [part],
+            ),
         };
       },
     });
 
     expect(zoneShortName(december, 'Europe/London', 'en')).toBe('GMT');
     expect(zoneShortName(december, 'Europe/London', 'es')).toBe('GMT');
+    expect(zoneShortName(december, 'Europe/London', 'pt')).toBe('GMT+0');
+    expect(zoneShortName(december, 'Europe/London', 'fr')).toBe('UTC+0');
+    expect(zoneShortName(december, 'Europe/Lisbon', 'en')).toBe('GMT+0');
+    expect(zoneShortName(december, 'Europe/Lisbon', 'pt')).toBe('GMT+0');
+    expect(zoneShortName(december, 'Europe/Lisbon', 'fr')).toBe('UTC+0');
   });
 });

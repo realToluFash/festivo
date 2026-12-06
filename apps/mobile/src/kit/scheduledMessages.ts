@@ -134,26 +134,54 @@ function offsetMinutes(moment: string, timeZone: string): number {
   return Math.round((Date.parse(`${date}T${time}:00Z`) - Date.parse(moment)) / 60_000 / 15) * 15;
 }
 
-/** "GMT+2", "UTC+2" in French: from the whole date, as the engine's zone part read "GMT" for every zone; a bare part at UTC+0 stays, as Hermes writes London "GMT+0" (sc-127392). */
+/** The zones the web names plain "GMT" at UTC+0 in English and Spanish; Lisbon, the Canaries and the rest at UTC+0 read "GMT+0" there, and every one does in French and Portuguese (sc-127392). */
+const PLAIN_GMT_ZONES = new Set([
+  'Africa/Abidjan',
+  'Africa/Accra',
+  'Africa/Bamako',
+  'Africa/Banjul',
+  'Africa/Bissau',
+  'Africa/Conakry',
+  'Africa/Dakar',
+  'Africa/Freetown',
+  'Africa/Lome',
+  'Africa/Monrovia',
+  'Africa/Nouakchott',
+  'Africa/Ouagadougou',
+  'Africa/Sao_Tome',
+  'America/Danmarkshavn',
+  'Antarctica/Troll',
+  'Atlantic/Reykjavik',
+  'Atlantic/St_Helena',
+  'Europe/Dublin',
+  'Europe/Guernsey',
+  'Europe/Isle_of_Man',
+  'Europe/Jersey',
+  'Europe/London',
+]);
+const PLAIN_GMT_LANGUAGES = new Set(['en', 'es']);
+
+/** "GMT+2", "UTC+2" in French: from the whole date, as the engine's zone part read "GMT" for every zone; at UTC+0 from the zone, as Hermes writes "GMT+0" for every one (sc-127392). */
 export function zoneShortName(moment: string, timeZone: string, language: string): string | null {
   const at = new Date(moment);
-  const named = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' });
-  const part = named.formatToParts(at).find((piece) => piece.type === 'timeZoneName')?.value;
-  if ((part === 'GMT' || part === 'UTC') && offsetMinutes(moment, timeZone) === 0) return part;
   const bare = new Intl.DateTimeFormat(language, { timeZone }).format(at);
-  const whole = named.format(at);
+  const whole = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' }).format(at);
   if (!whole.startsWith(bare)) return null;
   const name = whole
     .slice(bare.length)
     .replace(/^[\s,]+/u, '')
     .trim();
   if (name === '') return null;
-  const gmt = /^(?:GMT|UTC)(?:([+\-\u2212])(\d{1,2})(?::(\d{2}))?)?$/u.exec(name);
+  const gmt = /^(GMT|UTC)(?:([+\-\u2212])(\d{1,2})(?::(\d{2}))?)?$/u.exec(name);
   if (gmt == null) return name;
-  const [, sign, hours = '0', minutes = '0'] = gmt;
+  const [, prefix, sign, hours = '0', minutes = '0'] = gmt;
   const offset = (sign === '+' ? 1 : -1) * (Number(hours) * 60 + Number(minutes));
+  if (offset !== offsetMinutes(moment, timeZone)) return null;
+  if (offset !== 0) return name;
 
-  return offset === offsetMinutes(moment, timeZone) ? name : null;
+  return PLAIN_GMT_LANGUAGES.has(language) && PLAIN_GMT_ZONES.has(timeZone)
+    ? prefix
+    : `${prefix}+0`;
 }
 
 /** "heure d’Amsterdam": the event's city, as `useZoneCity` names it, in the words round it (sc-120018). */
