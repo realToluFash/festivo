@@ -604,7 +604,8 @@
     "tagline": "Planeie o evento. Conduza o dia.",
     "body": "A Soirely é onde um evento se planeia à secretária e se conduz a partir do telemóvel. Convidados, disposição das mesas, ementas e programa, num só lugar e no seu idioma.",
     "signIn": "Iniciar sessão",
-    "getStarted": "Começar"
+    "getStarted": "Começar",
+    "pricing": "Pricing"
   },
   "status": {
     "title": "Estado do serviço",
@@ -9637,5 +9638,18 @@
     "failed": "Não foi possível carregar Face ao previsto. Verifique a ligação e tente novamente.",
     "sheetTitle": "{{event}} · o orçamento face ao previsto",
     "printed": "Impresso a {{day}} às {{time}} · apenas valores para o cliente"
+  },
+  "pricing": {
+    "title": "Pricing",
+    "country": "Country",
+    "countries": "Countries",
+    "noCountry": "No country matches “{{typed}}”.",
+    "offerTitle": "Founding offer: {{off}} off",
+    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
+    "notSold": "Soirely’s plans are not sold in {{country}}.",
+    "failed": "The plans did not load. Reload the page to try again.",
+    "loading": "Loading the plans…",
+    "subject": "Soirely Enterprise, {{country}}",
+    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
   }
 }

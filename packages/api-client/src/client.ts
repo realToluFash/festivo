@@ -278,9 +278,11 @@ import {
 import {
   type PlanComparison,
   type PlanEnquiryAnswer,
+  type PublicPricing,
   type UpgradePreview,
   type YearlyPreview,
   asPlanComparison,
+  asPublicPricing,
   asUpgradePreview,
 } from './planChange.ts';
 import {
@@ -7703,6 +7705,18 @@ export class ApiClient {
     }
 
     return health;
+  }
+
+  /** Signed out: what the plans cost in the country a visitor chose (sc-131639). */
+  async publicPricing(country: string, signal?: AbortSignal): Promise<PublicPricing> {
+    const response = await this.send(`/api/pricing?country=${encodeURIComponent(country)}`, {
+      method: 'GET',
+      anonymous: true,
+      ...(signal == null ? {} : { signal }),
+    });
+    if (!response.ok) throw new ApiError(await toProblem(response), response);
+
+    return asPublicPricing(await response.json().catch(() => null));
   }
 
   /** Signed out too. Throws on a failed answer or a shape it does not know, so the caller can carry on without it. */

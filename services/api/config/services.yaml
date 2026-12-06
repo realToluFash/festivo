@@ -78,6 +78,10 @@ services:
         arguments:
             $catalogueCache: '@cache.catalogue'
 
+    App\Domain\Billing\Pricing\PublicPrices:
+        arguments:
+            $taxPreviewsCache: '@cache.tax_previews'
+
     # One adapter behind the port. Have I Been Pwned is the only corpus worth
     # querying and swapping it is this line plus a class.
     App\Domain\User\Interfaces\BreachedPasswordCheckerInterface: '@App\Integrations\Hibp\HibpBreachedPasswordChecker'

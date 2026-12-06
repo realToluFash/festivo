@@ -575,7 +575,8 @@
     "tagline": "Plan the event. Run the day.",
     "body": "Soirely is where an event is planned at a desk and run from a phone. Guests, seating, menus and the running order, in one place and in your language.",
     "signIn": "Sign in",
-    "getStarted": "Get started"
+    "getStarted": "Get started",
+    "pricing": "Pricing"
   },
   "status": {
     "title": "Service status",
@@ -9053,5 +9054,18 @@
     "failed": "Against plan did not load. Check your connection and try again.",
     "sheetTitle": "{{event}} · the budget against plan",
     "printed": "Printed {{day}} at {{time}} · client figures only"
+  },
+  "pricing": {
+    "title": "Pricing",
+    "country": "Country",
+    "countries": "Countries",
+    "noCountry": "No country matches “{{typed}}”.",
+    "offerTitle": "Founding offer: {{off}} off",
+    "offerTerm": "For a contract of up to {{months}} months that starts on or before {{date}}.",
+    "notSold": "Soirely’s plans are not sold in {{country}}.",
+    "failed": "The plans did not load. Reload the page to try again.",
+    "loading": "Loading the plans…",
+    "subject": "Soirely Enterprise, {{country}}",
+    "subjectOffer": "Soirely Enterprise, founding offer, {{country}}"
   }
 }

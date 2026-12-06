@@ -10,13 +10,15 @@ import { Brand } from './Brand.tsx';
 import { LanguageMenu } from './LanguageMenu.tsx';
 import { HaveAccount } from './Onboarding.tsx';
 
-/** Every signed-out page's frame; `bare` drops the card, as sign-in does; `end` replaces the header's right end. */
+/** Every signed-out page's frame; `bare` drops the card, as sign-in does, and `wide` widens its column to a page's, as Pricing's; `end` replaces the header's right end. */
 export function AuthPage({
   bare = false,
+  wide = false,
   end,
   children,
 }: {
   bare?: boolean;
+  wide?: boolean;
   end?: ReactNode;
   children: ReactNode;
 }) {
@@ -46,7 +48,11 @@ export function AuthPage({
       </header>
 
       <main id="content" className="auth-main">
-        <section className={bare ? 'auth-column' : 'auth-card'}>{children}</section>
+        <section
+          className={bare ? (wide ? 'auth-column auth-column-wide' : 'auth-column') : 'auth-card'}
+        >
+          {children}
+        </section>
       </main>
 
       <footer className="auth-footer">
