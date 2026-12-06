@@ -405,7 +405,7 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   `sc123666-slow-swipe.yaml` is a hand run, not a check: it needs a lookup that answers about 2 s
   late, which no `batch/helper.js` path sets, and it only screenshots for a person to read.
   `sc123666-tap-as-arrives-android.sh` is the Android-only tap-as-arrives check (decided with qa, 6 Dec): the text and the
-  tap must leave one `adb shell` to land within ~100 ms of the list, which Maestro cannot do and iOS has no way to; it is
+  tap leave one `adb shell`, the tap 0.9 s after the last letter, aimed at the list's expected arrival and not tied to it (Maestro cannot tap that soon after its own `inputText`; iOS has no way to). It has not been shown to go red with `PICKS_HELD_MS` at 0, so a slow lookup passes it too; it is
   not in `checks/`, so no batch runs it. Its two Maestro steps are `sc123666-tap-as-arrives-android-{focus,read}.yaml`.
   The tap point is read from Address's bounds and is unverified on a device: set `TAP_X` and `TAP_Y` if it misses.
 - **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
