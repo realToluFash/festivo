@@ -162,19 +162,7 @@ export function ServiceWholeRoom({
   }, []);
 
   if (floor.seen.kind === 'loading')
-    return (
-      <Page
-        top={top}
-        contentStyle={contentStyle}
-        docked={null}
-        body={
-          <View accessible accessibilityLabel={t('service.room.loading')} testID="room.loading">
-            <View style={[styles.skeleton, { height: 88 }]} />
-            <View style={[styles.skeleton, { height: 360 }]} />
-          </View>
-        }
-      />
-    );
+    return <Page top={top} contentStyle={contentStyle} docked={null} body={<Loading />} />;
   if (floor.seen.kind !== 'shown')
     return (
       <Page
@@ -193,6 +181,44 @@ export function ServiceWholeRoom({
     );
 
   return <Room read={floor.seen.floor} floor={floor} phase={phase} page={{ top, contentStyle }} />;
+}
+
+function Loading() {
+  const { t } = useTranslation();
+  const [view, choose] = useChosenView(true);
+
+  return (
+    <View style={styles.room}>
+      <Views view={view} onChoose={choose} />
+      <View accessible accessibilityLabel={t('service.room.loading')} testID="room.loading">
+        <View style={[styles.skeleton, { height: 88 }]} />
+        <View style={[styles.skeleton, { height: 360 }]} />
+      </View>
+    </View>
+  );
+}
+
+function Views({ view, onChoose }: { view: RoomView; onChoose: (view: RoomView) => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.views} accessibilityRole="tablist">
+      {(['plan', 'list'] as const).map((one) => (
+        <Pressable
+          key={one}
+          onPress={() => onChoose(one)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: view === one }}
+          style={[styles.view, view === one && styles.viewOn]}
+          testID={`room.view.${one}`}
+        >
+          <Text size={15} weight={view === one ? 'bold' : 'semibold'}>
+            {t(`service.room.view.${one}`)}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
 }
 
 interface PageProps {
@@ -323,25 +349,10 @@ function Room({
           </Text>
         </View>
       )}
-      <View style={styles.views} accessibilityRole="tablist">
-        {(['plan', 'list'] as const).map((one) => (
-          <Pressable
-            key={one}
-            onPress={() => choose(one)}
-            accessibilityRole="tab"
-            accessibilityState={{ selected: view === one }}
-            style={[styles.view, view === one && styles.viewOn]}
-            testID={`room.view.${one}`}
-          >
-            <Text size={15} weight={view === one ? 'bold' : 'semibold'}>
-              {t(`service.room.view.${one}`)}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
+      <Views view={view} onChoose={choose} />
       <View style={styles.columns}>
         <View style={[styles.grow, styles.stack]}>
-          <Sections sections={sections} />
+          {hasPlan && <Sections sections={sections} />}
           {view === 'plan' ? (
             hasPlan ? (
               <Plan
@@ -365,7 +376,7 @@ function Room({
                 </View>
               </View>
             )
-          ) : (
+          ) : hasPlan ? (
             <List
               read={read}
               tables={sortedRows(tables, sort, locale)}
@@ -375,6 +386,15 @@ function Room({
               onSort={(key) => setSort(pressSort(sort, key))}
               onOpen={(key) => openPanel(key)}
             />
+          ) : (
+            <View style={styles.card} testID="room.noPlanList">
+              <Text size={20} weight="bold" accessibilityRole="header">
+                {t('service.room.noPlan')}
+              </Text>
+              <Text size={15} style={styles.secondary}>
+                {t('service.room.noPlanLine')}
+              </Text>
+            </View>
           )}
         </View>
         {openTable == null && read.manage && (
