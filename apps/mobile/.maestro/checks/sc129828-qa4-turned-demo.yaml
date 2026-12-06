@@ -1,0 +1,8 @@
+# sc-129828: the app demo's WhatsApp receipts (state whatsAppRead), the device turned by the harness to ${TURN}.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: sc129828/demo-reached.yaml
+    env:
+      STATE: whatsAppRead
+      SHOT: demo
