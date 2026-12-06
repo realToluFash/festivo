@@ -1009,6 +1009,27 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
         .getAllByRole('button')
         .map((one) => one.textContent),
     ).toEqual(['Skip this row', 'Update their details', 'Drop this row']);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(row).getByRole('heading', { level: 3 })),
+    );
+  });
+
+  it('shows the file’s dietary needs in the file, as Already on the list does', async () => {
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA], []),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(
+      ['Name,Mobile,Dietary', 'Emeka Obi,+44 7700 900789,Vegetarian'].join('\n'),
+      'Next · fix 1 row',
+      ['Emeka Obi'],
+      'Update 1 guest',
+    );
+
+    await waitFor(() =>
+      expect(within(rowOf('Emeka Obi')).queryByText('Not accepted')).not.toBeNull(),
+    );
+    expect(within(rowOf('Emeka Obi')).getByText('+44 7700 900789 · Vegetarian')).toBeTruthy();
   });
 
   it('reopens two rows refused at once, each as the reloaded list has it, with focus on the first', async () => {
@@ -1254,4 +1275,98 @@ describe('A press whose answer is lost creates its guests once (sc-127254)', () 
     const [first, second] = keysSent(sent);
     expect(second).not.toBe(first);
   });
+});
+
+describe('The Fix rows filters write their counts as the shown language does (sc-131164)', () => {
+  const NARROW = ' ';
+
+  function filters(): string[] {
+    return Array.from(
+      document.querySelectorAll('.gi-filter-count'),
+      (one) => one.textContent ?? '',
+    );
+  }
+
+  async function toFix(rows: number, bad: number): Promise<void> {
+    onImport();
+    await choose(
+      'Guests.csv',
+      [
+        'Full name,Email',
+        ...Array.from({ length: rows }, (_, at) =>
+          at < bad ? `Guest ${at + 1},guest${at + 1}` : `Guest ${at + 1},guest${at + 1}@mail.com`,
+        ),
+      ].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+    await screen.findByRole('heading', { name: '1,200 of 1,234 rows need a look' });
+  }
+
+  it.each([
+    ['en', ['1,200', '1,200', '0']],
+    ['fr', [`1${NARROW}200`, `1${NARROW}200`, '0']],
+    ['es', ['1200', '1200', '0']],
+    ['pt', ['1200', '1200', '0']],
+  ])(
+    'in %s, counts 1200 open rows as the title does',
+    async (language, counts) => {
+      await toFix(1234, 1200);
+      await act(() => i18next.changeLanguage(language));
+      try {
+        await waitFor(() => expect(filters()).toEqual(counts));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+    60_000,
+  );
+
+  it.each([
+    ['en', '10,000'],
+    ['es', '10.000'],
+    ['fr', `10${NARROW}000`],
+    ['pt', '10\u00a0000'],
+  ])(
+    'in %s, groups a five-digit count of 10000 problems',
+    async (language, all) => {
+      onImport();
+      await choose(
+        'Guests.csv',
+        [
+          'Full name,Email,Mobile',
+          ...Array.from(
+            { length: 5000 },
+            (_, at) => `Guest ${at + 1},guest${at + 1},07700 ${String(900001 + at)}`,
+          ),
+        ].join('\n'),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+      await screen.findByRole('heading', { name: /need a look$/u });
+      await act(() => i18next.changeLanguage(language));
+      try {
+        await waitFor(() => expect(filters()[0]).toBe(all));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+    120_000,
+  );
+
+  it.each([
+    ['en', ['1,200', '1,199', '1']],
+    ['fr', [`1${NARROW}200`, `1${NARROW}199`, '1']],
+  ])(
+    'in %s, moves one decided row from Still to decide to Decided',
+    async (language, counts) => {
+      await toFix(1234, 1200);
+      fireEvent.click(within(rowOf('Guest 1')).getByRole('button', { name: 'Leave empty' }));
+      await act(() => i18next.changeLanguage(language));
+      try {
+        await waitFor(() => expect(filters()).toEqual(counts));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+    60_000,
+  );
 });
