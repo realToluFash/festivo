@@ -5,6 +5,7 @@ import {
   type ServiceRead,
   answeredTaps,
   createKeptSender,
+  goneAfter,
   hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
@@ -233,8 +234,8 @@ export function KitchenStationView({
       hearServiceTaps(store, (sent) => {
         keep(sent.left);
         answers.answered(sent.accepted);
-        const gone = [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))];
-        if (gone.length > 0) setMine((was) => withoutRefused(was, gone));
+        const gone = goneAfter(new Set(), sent);
+        if (gone.size > 0) setMine((was) => withoutRefused(was, gone));
         if (sent.refused.length > 0) {
           setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
           setUndoable((was) => withoutRefused(was, gone));

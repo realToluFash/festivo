@@ -198,7 +198,7 @@ export function FloorScreen({
   const floor = useFloor(eventId);
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [offered, setUndo] = useState<Undoable | null>(null);
+  const [offered, setOffered] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -304,7 +304,7 @@ export function FloorScreen({
   useEffect(() => {
     if (undo == null) return;
     const left = undo.until.getTime() - Date.now();
-    const timer = setTimeout(() => setUndo(null), Math.max(0, left));
+    const timer = setTimeout(() => setOffered(null), Math.max(0, left));
 
     return () => clearTimeout(timer);
   }, [undo]);
@@ -393,7 +393,7 @@ export function FloorScreen({
           { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
           { plates: { [undo.subject]: undo.stage } },
         );
-        setUndo(null);
+        setOffered(null);
         setHeard(t('service.floor.undone'));
       }}
     />
@@ -408,7 +408,7 @@ export function FloorScreen({
     const expected = { plates: { [plate.id]: plate.stage } };
     void floor.tap(step, expected).then((tapKey) => {
       if (tapKey == null) return;
-      setUndo({
+      setOffered({
         subject: plate.id,
         tapKey,
         reverses,
