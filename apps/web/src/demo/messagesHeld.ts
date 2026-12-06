@@ -43,7 +43,6 @@ export type HeldState = (typeof HELD_STATES)[number]['key'];
 
 export type HeldChannel = 'sms' | 'whatsApp';
 
-/** One held delivery: a PlannedDelivery with a NotificationHold, by guest, channel and the message it belongs to. No cost and no time held: nothing feeds them. */
 export interface Held {
   id: string;
   name: string;
@@ -68,7 +67,6 @@ const held = (id: string, name: string, channel: HeldChannel, message: string): 
   message,
 });
 
-/** In the order they were held, which is the order they are tried (pm #46468). */
 export const HELD: readonly Held[] = [
   held('chidi', 'Chidi Okeke', 'sms', LANDMARK),
   held('ana', 'Ana Pereira', 'whatsApp', LANDMARK),
@@ -125,7 +123,6 @@ export function isHeldState(state: string | null): state is HeldState {
   return HELD_STATES.some((one) => one.key === state);
 }
 
-/** The list open in the pane, for the states that show it. */
 export function heldOpenOf(state: string | null): boolean {
   return isHeldState(state) && state !== 'heldNone' && heldAfterSendOf(state) == null;
 }
@@ -150,7 +147,6 @@ export function heldOwnersOf(state: string | null): number {
   return state === 'heldAskSentOne' ? 1 : 2;
 }
 
-/** What a send just held, by channel, and the guests with a held message, each counted once. */
 export interface HeldAfterSend {
   sms: number;
   whatsApp: number;
@@ -188,7 +184,6 @@ const CHANNEL: Readonly<Record<HeldChannel, string>> = { sms: MW.sms, whatsApp: 
 
 export const channelOf = (channel: HeldChannel): string => CHANNEL[channel];
 
-/** The row's line and the pane's: each channel with its count, SMS first, no new words. */
 export function heldCounts(list: readonly Held[]): string {
   return (['sms', 'whatsApp'] as const)
     .map((channel) => [channel, list.filter((one) => one.channel === channel).length] as const)
