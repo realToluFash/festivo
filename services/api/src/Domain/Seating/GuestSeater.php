@@ -23,6 +23,7 @@ use App\Http\Exception\ApiException;
 use App\Realtime\CheckInSignal;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
+use App\Repository\ProposedSeatRepository;
 use App\Repository\SeatAssignmentRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\DBAL\LockMode;
@@ -54,6 +55,7 @@ final readonly class GuestSeater
         private TranslatorInterface $translator,
         private GuestPageSignal $guestPageSignal,
         private CheckInSignal $checkInSignal,
+        private ProposedSeatRepository $proposedSeatRepository,
     ) {
     }
 
@@ -126,7 +128,7 @@ final readonly class GuestSeater
     /** @param list<Move> $moves */
     public function undo(Event $event, SeatingPlan $plan, User $by, array $moves): Moved
     {
-        return $this->acting($event, $plan, $by, null, function () use ($moves): Moved {
+        return $this->acting($event, $plan, $by, null, keepProposal: true, plan: function () use ($moves): Moved {
             $guests = Vec\map($moves, static fn (array $move): Guest => $move['guest']);
             $now = $this->chairKeysOf($guests);
             $moving = Dict\from_keys(Vec\map($guests, static fn (Guest $guest): string => $guest->getId()->toRfc4122()), static fn (): bool => true);
@@ -217,7 +219,7 @@ final readonly class GuestSeater
     {
         $stayed = [];
 
-        $done = $this->acting($event, $plan, $by, null, function () use ($moves, $placeGone, &$stayed): Moved {
+        $done = $this->acting($event, $plan, $by, null, keepProposal: true, plan: function () use ($moves, $placeGone, &$stayed): Moved {
             $now = $this->chairKeysOf(Vec\map($moves, static fn (array $move): Guest => $move['guest']));
             $there = Vec\filter($moves, static fn (array $move): bool => ($now[$move['guest']->getId()->toRfc4122()] ?? null) === (null === $move['to'] ? null : self::keyOf($move['to'])));
             $moving = Dict\from_keys(Vec\map($there, static fn (array $move): string => $move['guest']->getId()->toRfc4122()), static fn (): bool => true);
@@ -312,13 +314,30 @@ final readonly class GuestSeater
             : throw new ApiException(ErrorCode::SeatingTableGone, 'seating.table_gone');
     }
 
-    /** @param callable(): Moved $plan */
-    private function acting(Event $event, SeatingPlan $seatingPlan, User $by, ?Guest $named, callable $plan): Moved
+    /**
+     * Auto-seat's Accept (sc-4019): `$plan` runs with the plan locked, and the guests it seats keep their proposed chairs, so Undo brings the proposal back.
+     *
+     * @param callable(): Moved $plan
+     */
+    public function seatProposed(Event $event, SeatingPlan $seatingPlan, User $by, callable $plan): Moved
+    {
+        return $this->acting($event, $seatingPlan, $by, null, keepProposal: true, plan: $plan);
+    }
+
+    /** @param callable(): Moved $plan a guest it moves leaves Auto-seat's proposal unless `$keepProposal` */
+    private function acting(Event $event, SeatingPlan $seatingPlan, User $by, ?Guest $named, callable $plan, bool $keepProposal = false): Moved
     {
         try {
-            $done = $this->entityManager->wrapInTransaction(function () use ($seatingPlan, $by, $plan): Moved {
+            $done = $this->entityManager->wrapInTransaction(function () use ($seatingPlan, $by, $plan, $keepProposal): Moved {
                 $this->entityManager->refresh($seatingPlan, LockMode::PESSIMISTIC_WRITE);
                 $done = $plan();
+
+                if (!$keepProposal) {
+                    foreach ($this->proposedSeatRepository->findOfGuests(Vec\map($done->moves, static fn (array $move): Guest => $move['guest'])) as $proposed) {
+                        $this->entityManager->remove($proposed);
+                    }
+                }
+
                 $this->settle($done->moves, $by);
 
                 return $done;

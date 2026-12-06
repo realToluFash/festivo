@@ -187,6 +187,8 @@
     "seating.note_invalid": "No se puede añadir esta nota: un invitado no puede tener una nota consigo mismo, con un acompañante sin nombre ni con un invitado de otro evento.",
     "seating.note_same": "Estos dos invitados ya tienen esta nota.",
     "seating.note_replaces": "Estos dos invitados ya tienen una nota del otro tipo. Reemplácela para cambiarla.",
+    "seating.proposal_changed": "{table} has changed since this was proposed. Run Auto-seat again.",
+    "seating.no_proposal": "There is nothing proposed here. Run Auto-seat again.",
     "seating.companion_of": "Acompañante de {name}",
     "validation.seating_no_such_chair": "Elija un asiento de {name} que se pueda usar.",
     "run_of_show.card.title": "{event} · {place}",
