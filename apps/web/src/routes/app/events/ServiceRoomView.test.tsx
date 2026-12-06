@@ -107,6 +107,7 @@ function floorRead(manage = true): FloorRead {
 
 const floor = vi.hoisted(() => ({
   read: null as unknown,
+  loading: false,
   online: true,
   takeRequest: vi.fn(),
   finishRequest: vi.fn(),
@@ -115,7 +116,7 @@ const floor = vi.hoisted(() => ({
 
 vi.mock('../../public/useFloor.ts', () => ({
   useFloor: () => ({
-    seen: { kind: 'shown', floor: floor.read },
+    seen: floor.loading ? { kind: 'loading' } : { kind: 'shown', floor: floor.read },
     freshness: floor.online
       ? { state: 'connected', asOf: null }
       : { state: 'noConnection', asOf: new Date('2026-11-27T19:30:00Z') },
@@ -128,6 +129,7 @@ vi.mock('../../public/useFloor.ts', () => ({
 
 beforeEach(() => {
   floor.read = floorRead();
+  floor.loading = false;
   floor.online = true;
   floor.takeRequest.mockReset();
   floor.finishRequest.mockReset();
@@ -222,6 +224,36 @@ describe('Service room', () => {
     render(<ServiceRoomView eventId="e1" phase="on" />);
 
     expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('lists no tables and no section card with no floor plan, only the one card (Decided, 6 Dec)', () => {
+    floor.read = { ...floorRead(), courses: [] };
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    const card = screen.getByRole('region', { name: 'No floor plan for this venue' });
+    expect(card.textContent).toContain(
+      'Tables show here once they’re added to the event’s seating plan.',
+    );
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Plan' }));
+    expect(screen.getByRole('button', { name: 'Show the list' })).toBeTruthy();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+  });
+
+  it('keeps Plan and List while the first read is out', () => {
+    floor.loading = true;
+    localStorage.setItem('soirely.serviceRoom.view', 'list');
+    render(<ServiceRoomView eventId="e1" phase="on" />);
+
+    expect(screen.getByRole('button', { name: 'List' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByLabelText('Loading the room').getAttribute('aria-busy')).toBe('true');
+  });
+
+  it('keeps a table’s name and its Behind chip on one line in List', () => {
+    expect(cssRule('.sr-table .sr-row-button,\n.sr-table .sr-state', ROOM_CSS)).toMatch(
+      /white-space: nowrap/u,
+    );
   });
 
   it('remembers List and sorts Wait longest first', () => {

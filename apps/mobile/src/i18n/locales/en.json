@@ -4201,6 +4201,7 @@
       "behind": "Behind",
       "request": "Request",
       "noPlan": "No floor plan for this venue",
+      "noPlanLine": "Tables show here once they’re added to the event’s seating plan.",
       "showList": "Show the list",
       "key": {
         "title": "Key",

@@ -578,9 +578,16 @@ function Status({ freshness }: { freshness: Freshness }) {
   });
 
   return (
-    <div className="sf-status" role="status" data-offline={off || undefined}>
+    <div
+      className="sf-status"
+      role="status"
+      data-offline={off || undefined}
+      data-not-started={freshness.state === 'notStarted' || undefined}
+    >
       {off ? (
         <Glyph name="wifiOff" size={16} />
+      ) : freshness.state === 'notStarted' ? (
+        <Glyph name="info" size={16} />
       ) : (
         <span className="sf-status-dot" aria-hidden="true" />
       )}
