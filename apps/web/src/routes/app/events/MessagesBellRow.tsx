@@ -1,10 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { useDeskTop } from '../../../deskTop.ts';
-import { PHONE_WIDTH, WIDE_WIDTH, useMatches } from '../../../phoneWidth.ts';
-
-/** 641 to 1023 px (sc-131250): the event's sidebar and one Messages pane, the list or what is open in its place. */
-export const ONE_PANE = `(not ${PHONE_WIDTH}) and (not ${WIDE_WIDTH})`;
+import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
 
 /** In one pane only the pane's own top row has the bell, so a heading or a To row does not repeat it. */
 function useBell(top: boolean): ReactNode {

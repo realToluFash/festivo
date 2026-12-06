@@ -81,11 +81,11 @@ import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
-import { useMatches } from '../../../phoneWidth.ts';
+import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
 import { useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
-import { BellRow, ONE_PANE, PaneBell } from './MessagesBellRow.tsx';
+import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
@@ -258,6 +258,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const opened = useRef('title');
   const listBody = useRef<HTMLDivElement>(null);
   const listAt = useRef(0);
+  const backFromCard = useRef(false);
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -345,12 +346,25 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   }
 
   function backToList(): void {
-    const key = opened.current;
-    leaveCard();
     setAsking(false);
     setPane({ kind: 'idle' });
+    if (automatic) {
+      backFromCard.current = true;
+      navigate(messagesAt);
+    } else focusOpened();
+  }
+
+  function focusOpened(): void {
+    const key = opened.current;
     focus(root.current?.querySelector(`[data-focus="${key}"]`) == null ? 'title' : key);
   }
+
+  // Leaving the card changes the address, and the page's arrival takes focus to its title then, so the row's focus waits for it.
+  useEffect(() => {
+    if (automatic || !backFromCard.current) return;
+    backFromCard.current = false;
+    focusOpened();
+  });
 
   useLayoutEffect(() => {
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;

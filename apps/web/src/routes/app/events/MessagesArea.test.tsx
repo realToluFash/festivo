@@ -6,7 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
-import { ONE_PANE } from './MessagesBellRow.tsx';
+import { ONE_PANE } from '../../../phoneWidth.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -248,6 +248,8 @@ function lineIn(group: string, bold: string): string | null | undefined {
   return word.parentElement?.textContent;
 }
 
+let router: ReturnType<typeof createMemoryRouter>;
+
 function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
@@ -270,13 +272,10 @@ function onMessages(
 
     return json({});
   });
-  render(
-    <RouterProvider
-      router={createMemoryRouter(routes, {
-        initialEntries: [{ pathname: '/app/events/ev_1/messages', state: arriving }],
-      })}
-    />,
-  );
+  router = createMemoryRouter(routes, {
+    initialEntries: [{ pathname: '/app/events/ev_1/messages', state: arriving }],
+  });
+  render(<RouterProvider router={router} />);
 
   return sent;
 }
@@ -3290,9 +3289,8 @@ describe('Messages while its list loads (sc-130896)', () => {
   });
 });
 
-/** The window answers as one 641 to 1023 px wide does until widened past 1024; restored with the suite's mocks. */
-function atOnePane(): { widen: () => void } {
-  let one = true;
+/** The window answers as one 641 to 1023 px wide does, or as a desk's when `one` is false, until resized across 1024; restored with the suite's mocks. */
+function atOnePane(one = true): { widen: () => void; narrow: () => void } {
   const changed = new Set<() => void>();
   vi.spyOn(window, 'matchMedia').mockImplementation(
     (query) =>
@@ -3304,12 +3302,12 @@ function atOnePane(): { widen: () => void } {
       }) as never,
   );
 
-  return {
-    widen: () => {
-      one = false;
-      act(() => changed.forEach((listener) => listener()));
-    },
+  const resize = (to: boolean) => {
+    one = to;
+    act(() => changed.forEach((listener) => listener()));
   };
+
+  return { widen: () => resize(false), narrow: () => resize(true) };
 }
 
 function onePaneOpen(): boolean {
@@ -3334,6 +3332,8 @@ describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
 
     expect(onePaneOpen()).toBe(false);
     expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+    expect(document.querySelector('.mg-list-top .notifications')).not.toBeNull();
   });
 
   it('opens a message in the list’s place, and ‹ Messages puts focus back on its row', async () => {
@@ -3383,6 +3383,70 @@ describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' })),
     );
   });
+
+  it('opens Automatic messages in the pane, and ‹ Messages takes the address back to the list', async () => {
+    atOnePane();
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('link', { name: /^Automatic messages/ }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/app/events/ev_1/messages/automatic'),
+    );
+    expect(await screen.findByRole('region', { name: 'Automatic messages' })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/events/ev_1/messages'));
+    expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[data-focus="row:automatic"]')),
+    );
+  });
+
+  it('gives Who it reached no ‹ Messages, and one bell', async () => {
+    atOnePane();
+    withSent();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { level: 2, name: /^Reached/ });
+
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'a conversation',
+      withSent,
+      () => screen.findByRole('button', { name: /^Dinner starts at seven/ }),
+      () => screen.findByRole('log', { name: /Dinner starts at seven/ }),
+    ],
+    [
+      'New message',
+      () => onMessages(),
+      () => screen.findByRole('button', { name: 'New' }),
+      () => screen.findByRole('textbox', { name: 'Subject' }),
+    ],
+  ])(
+    'shows %s with ‹ Messages when a desk narrows under 1024 px',
+    async (_case, open, opener, shown) => {
+      const width = atOnePane(false);
+      open();
+
+      fireEvent.click(await opener());
+      await shown();
+      expect(document.querySelector('.mg.is-one')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+
+      width.narrow();
+
+      expect(onePaneOpen()).toBe(true);
+      expect(await shown()).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Messages' })).toBeTruthy();
+    },
+  );
 
   it('keeps the words typed in New message across 1024 px', async () => {
     const width = atOnePane();
