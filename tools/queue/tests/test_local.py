@@ -55,6 +55,22 @@ class Checks(unittest.TestCase):
         self.found(now=DAY * 11, cache=40.0)
         self.assertFalse(today & {i["fingerprint"] for i in self.items()})
 
+    def stalled_items(self, now):
+        self.found(now=now)
+        return [i for i in self.items() if ":sync-stalled:" in i["fingerprint"]]
+
+    def test_a_stalled_sync_wakes_ops_once_and_a_whole_sync_ends_the_stall(self):
+        store.set_meta(self.db, "synced_ok_at", DAY)
+        self.assertEqual(self.stalled_items(DAY + 600), [])
+        first = self.stalled_items(DAY + 1000)
+        self.assertEqual(len(first), 1)
+        self.assertEqual([i["fingerprint"] for i in self.stalled_items(DAY + 5000)],
+                         [first[0]["fingerprint"]])
+        store.set_meta(self.db, "synced_ok_at", DAY + 6000)
+        self.assertEqual(self.stalled_items(DAY + 6060), [])
+        again = self.stalled_items(DAY + 6000 + 1000)
+        self.assertNotEqual(again[0]["fingerprint"], first[0]["fingerprint"])
+
     def disk_item(self, now):
         self.found(now=now, free=4.0)
         cli.refresh_work(self.db, now)

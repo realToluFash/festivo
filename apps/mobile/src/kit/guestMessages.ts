@@ -271,6 +271,22 @@ export function headLine(
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
 
+/** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */
+export function checkLine(
+  t: TFunction,
+  chip: string,
+  channels: readonly GuestMessageChannel[],
+  locale: string,
+): string {
+  const to = t('eventMessages.toAudience', { audience: chip });
+
+  return channels.length === 0
+    ? to
+    : `${to} · ${listFormat(locale, { type: 'conjunction' }).format(
+        channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+      )}`;
+}
+
 /** A conversation's row line: who its first message went to, then how far its newest has got. */
 export function rowLine(
   t: TFunction,
