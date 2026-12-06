@@ -149,6 +149,12 @@ import { ListTop, PortraitRow, PortraitTop, usePillRowWidths } from './ListTop.t
 import { barePhoneNameRoom, bareUprightNameRoom, rowMeasured } from '../layout/pillFit.ts';
 import { AccessPaused } from './AccessPaused.tsx';
 import { TwoFactorOverdue } from './TwoFactorOverdue.tsx';
+import {
+  FrameOverlay,
+  FrameOverlayHost,
+  useFrameOverlayShown,
+  useNewFrameOverlay,
+} from './FrameOverlay.tsx';
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
@@ -414,6 +420,8 @@ export function AppFrame({
   );
   const [backHidden, setBackHidden] = useState(false);
   const [edgeSwipe, setEdgeSwipe] = useState<EdgeSwipeHandlers | undefined>(undefined);
+  const overlay = useNewFrameOverlay();
+  const overlaid = useFrameOverlayShown(overlay);
   const [backRow] = useState(() => backRowHiding(setBackHidden));
   useEffect(() => backRow.stop, [backRow]);
   const stackSwipe = stackSwipes(kind, back, backInBody, edgeSwipe != null);
@@ -746,6 +754,8 @@ export function AppFrame({
               )}
               <View
                 style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+                accessibilityElementsHidden={overlaid}
+                importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}
               >
                 {framed && !ownTop && (
                   <View style={headerSides}>
@@ -780,38 +790,40 @@ export function AppFrame({
                             <OpenJoined.Provider value={openJoined}>
                               <HideBack.Provider value={backRow.hide}>
                                 <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                  {standIn === 'paused' ? (
-                                    pausedCard
-                                  ) : standIn === 'overdue' && signedIn.organisation != null ? (
-                                    <TwoFactorOverdue
-                                      organisation={signedIn.organisation.name}
-                                      others={signedIn.organisations.filter(
-                                        (other) => other.id !== signedIn.organisation?.id,
-                                      )}
-                                      answer={switchAnswer ?? lapsed}
-                                      headingRef={overdueHeading}
-                                      onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                      onSignOut={signOutHere}
-                                    />
-                                  ) : (
-                                    <FrameSwitch.Provider value={switchAnswer}>
-                                      <ScrolledTop.Provider
-                                        value={ownTop && top === 'scrolls' ? header : null}
-                                      >
-                                        <BodySwitched.Provider value={bodySwitched}>
-                                          <UnderTabsProvider value={underTabs}>
-                                            <BellInPane.Provider
-                                              value={sidebar && untitled && !bareList}
-                                            >
-                                              <PausedCard.Provider value={pausedCard}>
-                                                {children}
-                                              </PausedCard.Provider>
-                                            </BellInPane.Provider>
-                                          </UnderTabsProvider>
-                                        </BodySwitched.Provider>
-                                      </ScrolledTop.Provider>
-                                    </FrameSwitch.Provider>
-                                  )}
+                                  <FrameOverlay.Provider value={overlay}>
+                                    {standIn === 'paused' ? (
+                                      pausedCard
+                                    ) : standIn === 'overdue' && signedIn.organisation != null ? (
+                                      <TwoFactorOverdue
+                                        organisation={signedIn.organisation.name}
+                                        others={signedIn.organisations.filter(
+                                          (other) => other.id !== signedIn.organisation?.id,
+                                        )}
+                                        answer={switchAnswer ?? lapsed}
+                                        headingRef={overdueHeading}
+                                        onTurnOn={() => router.navigate(SECTION_HREF.security)}
+                                        onSignOut={signOutHere}
+                                      />
+                                    ) : (
+                                      <FrameSwitch.Provider value={switchAnswer}>
+                                        <ScrolledTop.Provider
+                                          value={ownTop && top === 'scrolls' ? header : null}
+                                        >
+                                          <BodySwitched.Provider value={bodySwitched}>
+                                            <UnderTabsProvider value={underTabs}>
+                                              <BellInPane.Provider
+                                                value={sidebar && untitled && !bareList}
+                                              >
+                                                <PausedCard.Provider value={pausedCard}>
+                                                  {children}
+                                                </PausedCard.Provider>
+                                              </BellInPane.Provider>
+                                            </UnderTabsProvider>
+                                          </BodySwitched.Provider>
+                                        </ScrolledTop.Provider>
+                                      </FrameSwitch.Provider>
+                                    )}
+                                  </FrameOverlay.Provider>
                                 </EdgeSwipeStrip.Provider>
                               </HideBack.Provider>
                             </OpenJoined.Provider>
@@ -826,6 +838,7 @@ export function AppFrame({
                 )}
                 {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
               </View>
+              <FrameOverlayHost store={overlay} />
               {edgeSwipe != null && (
                 <View
                   style={styles.edgeSwipe}

@@ -25,7 +25,7 @@ import {
 import { budgetAt } from './budgetSample.ts';
 import { BUDGET_WORDS } from './budgetWords.ts';
 import { type SampleEvent } from './events.ts';
-import { money } from './budget.ts';
+import { whole } from './budget.ts';
 import {
   type AcrossCost,
   type AcrossRow,
@@ -251,10 +251,19 @@ function ByCategory({ rows, paper = false }: { rows: readonly PlanRow[]; paper?:
             end: (
               <>
                 <span className="desk-unseen">{W.planned}</span>
-                {row.unpriced ? (
-                  <MarkWord mark={<DashedMark />} word={BUDGET_WORDS.notPriced} />
+                {row.notPriced === 0 ? (
+                  <Amount value={whole(row.planned)} />
                 ) : (
-                  <Amount value={money(row.planned)} />
+                  <Amount
+                    value={
+                      row.unpriced ? (
+                        <MarkWord mark={<DashedMark />} word={BUDGET_WORDS.notPriced} />
+                      ) : (
+                        whole(row.planned)
+                      )
+                    }
+                    line={BUDGET_WORDS.notPricedCount(row.notPriced)}
+                  />
                 )}
               </>
             ),
@@ -293,7 +302,7 @@ export function CostEnd({ cost }: { cost: AcrossCost }) {
   if (cost.state === 'nothingYet')
     return <MarkWord mark={<OpenMark />} word={BUDGET_WORDS.notCounted} />;
 
-  return <Amount value={money(cost.settled)} />;
+  return <Amount value={whole(cost.settled)} />;
 }
 
 function quoteEnd(row: QuoteRow): ReactNode {
@@ -310,9 +319,9 @@ function quoteEnd(row: QuoteRow): ReactNode {
     <>
       <span className="desk-unseen">{W.planned}</span>
       {row.notPriced === 0 ? (
-        <Amount value={money(row.planned)} />
+        <Amount value={whole(row.planned)} />
       ) : (
-        <Amount value={money(row.planned)} line={BUDGET_WORDS.notPricedCount(row.notPriced)} />
+        <Amount value={whole(row.planned)} line={BUDGET_WORDS.notPricedCount(row.notPriced)} />
       )}
     </>
   );

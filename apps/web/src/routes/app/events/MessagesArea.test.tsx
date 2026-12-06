@@ -6,6 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+import { ONE_PANE } from '../../../phoneWidth.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -247,10 +248,13 @@ function lineIn(group: string, bold: string): string | null | undefined {
   return word.parentElement?.textContent;
 }
 
+let router: ReturnType<typeof createMemoryRouter>;
+
 function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
+  pathname = '/app/events/ev_1/messages',
 ): { line: string; body: unknown; ifMatch: string | null }[] {
   const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
   signedIn();
@@ -269,13 +273,10 @@ function onMessages(
 
     return json({});
   });
-  render(
-    <RouterProvider
-      router={createMemoryRouter(routes, {
-        initialEntries: [{ pathname: '/app/events/ev_1/messages', state: arriving }],
-      })}
-    />,
-  );
+  router = createMemoryRouter(routes, {
+    initialEntries: [{ pathname, state: arriving }],
+  });
+  render(<RouterProvider router={router} />);
 
   return sent;
 }
@@ -368,7 +369,8 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(body.textContent).toBe('G');
     expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
     expect(screen.queryByRole('button', { name: /All guests/ })).toBeNull();
-    expect(screen.getByText(followLine)).toBeTruthy();
+    expect(screen.getByText('Parking is behind the hall')).toBeTruthy();
+    expect(screen.getAllByText(followLine)).toHaveLength(2);
 
     writeMessage(body, 'Gates open at six');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -393,6 +395,89 @@ describe('Messages at a desk (sc-3942)', () => {
       follows: 'm_1',
       channels: ['email'],
     });
+  });
+
+  it('keeps the conversation and its row selected while a follow-up is written, checked, counted down and cancelled (sc-131925)', async () => {
+    const sendsAt = new Date(Date.now() + 10_000).toISOString();
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const row = ({ message: _body, deliveries, ...summary }: Record<string, unknown>) => ({
+      ...summary,
+      deliveries: Array.isArray(deliveries) ? deliveries.length : 0,
+    });
+    let followed = false;
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: followed
+            ? [row(FOLLOW), row({ ...SENT, follows: null })]
+            : [row({ ...SENT, follows: null })],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        followed = true;
+        return json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+    });
+    const selected = () =>
+      screen
+        .getByRole('button', { name: /^Dinner starts at seven, / })
+        .getAttribute('aria-current');
+    const conversation = () => screen.getByRole('log', { name: 'Dinner starts at seven' });
+    const stays = () => {
+      expect(screen.getByRole('heading', { name: 'Dinner starts at seven' })).toBeTruthy();
+      expect(within(conversation()).getByText('Dinner starts at seven')).toBeTruthy();
+      expect(selected()).toBe('true');
+    };
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+
+    const body = await screen.findByRole('textbox', { name: 'Message' });
+    expect(body.textContent).toBe('G');
+    await waitFor(() => expect(document.activeElement).toBe(body));
+    stays();
+    expect(
+      screen.getByText(/^A follow-up goes to the same 4 guests, under the first message/),
+    ).toBeTruthy();
+
+    writeMessage(body, 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(conversation().contains(check)).toBe(true);
+    stays();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(await within(conversation()).findByText('Gates open at six')).toBeTruthy();
+    stays();
+
+    fireEvent.click(cancel);
+    expect(
+      await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeTruthy();
+    expect(sent.some(({ line }) => line === 'DELETE /api/events/ev_1/messages/m_2/countdown')).toBe(
+      true,
+    );
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+    stays();
   });
 
   it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
@@ -3204,5 +3289,427 @@ describe('An open conversation and Who it reached end their top row with the bel
     await screen.findByRole('log', { name: /Dinner starts at seven/ });
 
     lastIn('.mg-head', await theBell());
+  });
+});
+
+describe('Messages while its list loads (sc-130896)', () => {
+  const HELD = { 'GET /api/events/ev_1/messages': () => new Promise<Response>(() => {}) };
+
+  function listRows(): Element[] {
+    return [...document.querySelectorAll('.mg-list .mg-loading .mg-bones')];
+  }
+
+  function paneBubbles(): string[] {
+    return [...document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')].map((one) =>
+      one.classList.contains('is-right') ? 'right' : 'left',
+    );
+  }
+
+  it('holds six rows under Automatic messages and the bell over four bubbles, with no idle line or composer', async () => {
+    onMessages(HELD);
+
+    const words = await screen.findByText('Loading messages…');
+    expect(words.closest('.mg-loading')?.getAttribute('role')).toBe('status');
+    expect(listRows()).toHaveLength(6);
+    expect(document.querySelector('.mg-loading ul')?.getAttribute('aria-hidden')).toBe('true');
+    expect(paneBubbles()).toEqual(['right', 'left', 'right', 'left']);
+    expect(document.querySelector('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+    expect(screen.queryByText('Pick a conversation, or write to your guests below.')).toBeNull();
+    expect(screen.queryByText('Pick a conversation.')).toBeNull();
+    expect(screen.queryByPlaceholderText('Write to your guests')).toBeNull();
+    expect(document.querySelector('.mg-in.is-idle')).toBeNull();
+  });
+
+  it('holds the same bubbles for a closed event', async () => {
+    onMessages(HELD, { phase: 'draft', status: 'draft' });
+
+    await waitFor(() => expect(paneBubbles()).toHaveLength(4));
+    expect(screen.queryByText('Pick a conversation.')).toBeNull();
+  });
+
+  it('holds the same bubbles for a member who may only read Messages', async () => {
+    signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['messages.read'] });
+    onMessages(HELD, { permissions: ['messages.read'] });
+
+    await waitFor(() => expect(paneBubbles()).toHaveLength(4));
+    expect(listRows()).toHaveLength(6);
+  });
+
+  it('draws the composer it was opened to, and the six rows beside it', async () => {
+    onMessages(HELD, {}, { write: 'chosen', ids: ['g_1'] });
+
+    await waitFor(() => expect(listRows()).toHaveLength(6));
+    expect(paneBubbles()).toEqual([]);
+    expect(document.querySelector('.mg-in.is-compose')).not.toBeNull();
+  });
+
+  it('draws the six rows and four bubbles again while Try again reloads a failed list', async () => {
+    let asked = 0;
+    onMessages({
+      'GET /api/events/ev_1/messages': () => {
+        asked += 1;
+        return asked === 1 ? new Response('{}', { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+
+    const failed = await screen.findByText('The messages did not load.');
+    expect(paneBubbles()).toEqual([]);
+    expect(screen.getByText('Pick a conversation, or write to your guests below.')).toBeTruthy();
+
+    fireEvent.click(
+      within(failed.parentElement as HTMLElement).getByRole('button', { name: 'Try again' }),
+    );
+
+    await waitFor(() => expect(listRows()).toHaveLength(6));
+    expect(paneBubbles()).toHaveLength(4);
+  });
+
+  it('draws no rows or bubbles once the list is in', async () => {
+    onMessages();
+
+    await screen.findByText('No conversations yet');
+    expect(document.querySelector('.mg-in.is-idle')).not.toBeNull();
+    expect(listRows()).toEqual([]);
+    expect(paneBubbles()).toEqual([]);
+  });
+});
+
+describe('Messages while the event loads (sc-130910)', () => {
+  const EVENT_AT = 'GET /api/events/ev_1';
+
+  function held(event: Record<string, unknown> = {}): {
+    answers: Record<string, Answer>;
+    arrive: () => void;
+  } {
+    let arrive = (): void => {};
+    const waiting = new Promise<Response>((done) => {
+      arrive = () => done(json({ event: { ...EVENT, ...event } }));
+    });
+
+    return { answers: { [EVENT_AT]: () => waiting }, arrive };
+  }
+
+  function theBell(): HTMLElement {
+    const bells = screen.getAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  it('draws both panes with the bell atop the right one, and no crumb', async () => {
+    onMessages(held().answers);
+
+    const words = await screen.findByText('Loading the event…');
+    expect(words.closest('.mg-list .mg-loading')?.getAttribute('role')).toBe('status');
+    expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-list .mg-bones')).toHaveLength(7);
+    expect(
+      document.querySelector('.mg-list [data-bone="automatic"]')?.closest('[aria-hidden]'),
+    ).not.toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
+    expect(document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')).toHaveLength(4);
+    expect(theBell().closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+    expect(document.querySelector('.ev-crumb')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+  });
+
+  it('keeps the bell where it stood once the event and Messages arrive', async () => {
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    const row = theBell().closest('.mg-bell-row');
+    expect(row?.closest('.ev-msgs > .mg > .mg-pane')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.ev-msgs > .mg > .mg-pane .mg-bell-row')).not.toBeNull();
+    expect(screen.queryByText('Loading the event…')).toBeNull();
+  });
+
+  it("draws Automatic messages' heading beside the bell at its own address", async () => {
+    onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
+
+    await screen.findByText('Loading the event…');
+    const heading = screen.getByRole('heading', { level: 2, name: 'Automatic messages' });
+    expect(heading.closest('.mg-bell-row')?.contains(theBell())).toBe(true);
+    expect(document.querySelectorAll('.mg-pane .am-bones')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-pane.is-loading')).toHaveLength(0);
+    expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
+  });
+
+  it("shows today's failure, then the panes again while Try again reloads", async () => {
+    let asked = 0;
+    onMessages({
+      [EVENT_AT]: () => {
+        asked += 1;
+        return asked === 1 ? new Response('{}', { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+
+    await screen.findByText('The event did not load. Try again in a moment.');
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+  });
+
+  it('shows the loading panes to a member without messages.read, then refuses them', async () => {
+    const { answers, arrive } = held({
+      permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('messages.')),
+    });
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+
+    await act(async () => arrive());
+
+    expect(
+      await screen.findByRole('heading', { name: 'You do not have access to this' }),
+    ).toBeTruthy();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+    expect(screen.queryByText('Loading the event…')).toBeNull();
+  });
+
+  it('shows This event is not available for an event it cannot have', async () => {
+    onMessages({ [EVENT_AT]: () => new Response('{}', { status: 404 }) });
+
+    expect(await screen.findByText('This event is not available')).toBeTruthy();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+  });
+
+  it("draws today's crumb with the bell while another area's event loads", async () => {
+    onMessages(held().answers, {}, null, '/app/events/ev_1/guests');
+
+    await screen.findByText('Loading the event…');
+    expect(theBell().closest('.ev-crumb-row')?.querySelector('.ev-crumb')).not.toBeNull();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+  });
+
+  it('draws the list with its bell in one pane, and keeps it there once Messages arrives', async () => {
+    atOnePane();
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.mg.is-one:not(.is-open)')).not.toBeNull();
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+  });
+
+  it('moves the bell into the list when narrowed while the event loads, and keeps it there', async () => {
+    const width = atOnePane(false);
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(theBell().closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+
+    width.narrow();
+
+    expect(document.querySelector('.mg.is-one:not(.is-open)')).not.toBeNull();
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+  });
+
+  it('draws ‹ Messages and the bell over the card in one pane at its own address', async () => {
+    atOnePane();
+    onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
+
+    await screen.findByText('Loading the event…');
+    expect(onePaneOpen()).toBe(true);
+    expect(theBell().closest('.mg-one-top')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/events/ev_1/messages'));
+  });
+});
+
+/** The window answers as one 641 to 1023 px wide does, or as a desk's when `one` is false, until resized across 1024; restored with the suite's mocks. */
+function atOnePane(one = true): { widen: () => void; narrow: () => void } {
+  const changed = new Set<() => void>();
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: query === ONE_PANE && one,
+        media: query,
+        addEventListener: (_: string, listener: () => void) => changed.add(listener),
+        removeEventListener: (_: string, listener: () => void) => changed.delete(listener),
+      }) as never,
+  );
+
+  const resize = (to: boolean) => {
+    one = to;
+    act(() => changed.forEach((listener) => listener()));
+  };
+
+  return { widen: () => resize(false), narrow: () => resize(true) };
+}
+
+function onePaneOpen(): boolean {
+  return document.querySelector('.mg.is-one')?.classList.contains('is-open') ?? false;
+}
+
+describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
+  function withSent(): void {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+    });
+  }
+
+  it('is the list with nothing open, and no ‹ Messages', async () => {
+    atOnePane();
+    withSent();
+
+    await screen.findByRole('button', { name: /^Dinner starts at seven/ });
+
+    expect(onePaneOpen()).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+    expect(document.querySelector('.mg-list-top .notifications')).not.toBeNull();
+  });
+
+  it('opens a message in the list’s place, and ‹ Messages puts focus back on its row', async () => {
+    atOnePane();
+    withSent();
+
+    const row = await screen.findByRole('button', { name: /^Dinner starts at seven/ });
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('log', { name: /Dinner starts at seven/ })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+    expect(document.querySelector('.mg-one-top .notifications')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(row));
+    expect(onePaneOpen()).toBe(false);
+  });
+
+  it('opens New message in the pane, and ‹ Messages puts focus back on New', async () => {
+    atOnePane();
+    onMessages();
+
+    const startNew = await screen.findByRole('button', { name: 'New' });
+    fireEvent.click(startNew);
+
+    expect(await screen.findByRole('textbox', { name: 'Subject' })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(startNew));
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+  });
+
+  it('opens what Guests asked for straight in the pane, and ‹ Messages puts focus on the title', async () => {
+    atOnePane();
+    onMessages({}, {}, { write: 'notReplied' });
+
+    expect(await screen.findByRole('button', { name: /^Hasn’t replied · 1/ })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' })),
+    );
+  });
+
+  it('opens Automatic messages in the pane, and ‹ Messages takes the address back to the list', async () => {
+    atOnePane();
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('link', { name: /^Automatic messages/ }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/app/events/ev_1/messages/automatic'),
+    );
+    expect(await screen.findByRole('region', { name: 'Automatic messages' })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/events/ev_1/messages'));
+    expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[data-focus="row:automatic"]')),
+    );
+  });
+
+  it('gives Who it reached no ‹ Messages, and one bell', async () => {
+    atOnePane();
+    withSent();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { level: 2, name: /^Reached/ });
+
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'a conversation',
+      withSent,
+      () => screen.findByRole('button', { name: /^Dinner starts at seven/ }),
+      () => screen.findByRole('log', { name: /Dinner starts at seven/ }),
+    ],
+    [
+      'New message',
+      () => onMessages(),
+      () => screen.findByRole('button', { name: 'New' }),
+      () => screen.findByRole('textbox', { name: 'Subject' }),
+    ],
+  ])(
+    'shows %s with ‹ Messages when a desk narrows under 1024 px',
+    async (_case, open, opener, shown) => {
+      const width = atOnePane(false);
+      open();
+
+      fireEvent.click(await opener());
+      await shown();
+      expect(document.querySelector('.mg.is-one')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+
+      width.narrow();
+
+      expect(onePaneOpen()).toBe(true);
+      expect(await shown()).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Messages' })).toBeTruthy();
+    },
+  );
+
+  it('keeps the words typed in New message across 1024 px', async () => {
+    const width = atOnePane();
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Parking' },
+    });
+    width.widen();
+
+    expect(document.querySelector('.mg.is-one')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveProperty('value', 'Parking');
   });
 });

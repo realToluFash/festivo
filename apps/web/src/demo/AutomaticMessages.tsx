@@ -24,6 +24,7 @@ import {
 } from './automaticMessages.ts';
 import { MESSAGES_AT } from './messages.ts';
 import { BellRow } from './MessagesBell.tsx';
+import { AutoRowBones } from './MessagesBones.tsx';
 import '../routes/app/events/automaticMessages.css';
 import './automaticMessages.css';
 
@@ -120,15 +121,7 @@ function Card({
         <p className="desk-unseen" role="status">
           {AW.loading}
         </p>
-        <ul className="am-rows" aria-hidden="true">
-          {AUTO_KEYS.map((key) => (
-            <li key={key} className="am-row am-bones">
-              <span className="am-bone am-bone-title" />
-              <span className="am-bone am-bone-line" />
-              <span className="am-bone am-bone-inset" />
-            </li>
-          ))}
-        </ul>
+        <AutoRowBones />
       </section>
     );
 

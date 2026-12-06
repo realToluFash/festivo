@@ -43,3 +43,4 @@ services/api/compose.override.yaml
 # The OpenAPI document is fetched to generate types; the generated file is
 # committed, the fetched document is not.
 packages/api-client/.openapi.json
+apps/mobile/.maestro/checks/sc105404/state.json

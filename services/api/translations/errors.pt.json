@@ -152,6 +152,8 @@
     "seating_note_invalid": "Estes dois convidados não podem ter uma nota entre si.",
     "seating_note_same": "Estes dois convidados já têm esta nota.",
     "seating_note_replaces": "Estes dois convidados já têm uma nota. Substitua-a para a mudar.",
+    "seating_proposal_changed": "Esta mesa mudou desde a proposta. Volte a executar o «Sentar por grupos».",
+    "seating_no_proposal": "Não há nada proposto aqui. Volte a executar o «Sentar por grupos».",
     "schedule_item_limit": "Este programa tem {max} itens, o máximo que um evento pode ter. Elimine um para adicionar outro.",
     "item_started": "Este item já começou.",
     "item_not_started": "Este item ainda não começou, por isso não pode ser concluído.",

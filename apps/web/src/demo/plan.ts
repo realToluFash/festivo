@@ -15,7 +15,6 @@ import {
   categoriesOf,
   costLine,
   lineState,
-  money,
   owed,
   rateWords,
   sumOf,
@@ -364,11 +363,13 @@ export interface QuoteRow {
   against: readonly Fact[];
 }
 
-/** A category's row; with two or more quotes wholly in it, it names how many and each quote is a row under it. */
+/** A category's row speaks for its quote only when that quote covers every cost in it. */
 export interface PlanRow {
   category: Category;
   name: string;
   planned: number;
+  /** Said under Planned at 1 or more, never in the row's facts. */
+  notPriced: number;
   /** None of its costs is priced: Planned reads Not priced, never 0. */
   unpriced: boolean;
   facts: readonly Fact[];
@@ -399,7 +400,7 @@ export function varianceWords(committed: number, planned: number): string {
 
   if (gap === 0) return W.matches;
 
-  return gap > 0 ? W.over(money(gap), share) : W.under(money(-gap), share);
+  return gap > 0 ? W.over(whole(gap), share) : W.under(whole(-gap), share);
 }
 
 export function isAcross(quote: EventQuote, lines: readonly CostLine[]): boolean {
@@ -422,9 +423,9 @@ function moneyFacts(quote: EventQuote, payments: readonly Payment[]): Record<Sho
   const theirs = payments.filter((one) => one.vendorId === quote.vendorId);
 
   return {
-    committed: W.committedIs(money(quote.amount)),
-    paid: W.paidIs(money(paidTo(theirs))),
-    stillToPay: W.stillIs(money(sumOf(theirs.filter(owed), (one) => one.amount))),
+    committed: W.committedIs(whole(quote.amount)),
+    paid: W.paidIs(whole(paidTo(theirs))),
+    stillToPay: W.stillIs(whole(sumOf(theirs.filter(owed), (one) => one.amount))),
     variance: '',
   };
 }
@@ -462,27 +463,27 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
           !across.includes(one) && one.lineIds.every((id) => own.some((line) => line.id === id)),
       )
       .sort((a, b) => vendorName(a).localeCompare(vendorName(b), LOCALE));
-    const quote = inside.length === 1 ? inside[0] : undefined;
+    const covers = (one: EventQuote): boolean => own.every((line) => one.lineIds.includes(line.id));
+    const quote = inside.length === 1 ? inside.find(covers) : undefined;
     const count = notPricedIn(own);
     const base = {
       category,
       name: CATEGORY_WORDS[category],
       planned: settledOf(own, heads),
+      notPriced: count,
       unpriced: count === own.length,
       quotes: [] as QuoteRow[],
     };
-    const notPriced = count === 0 ? [] : [{ words: BUDGET_WORDS.notPricedCount(count) }];
 
-    if (inside.length > 1)
+    if (inside.length > 0 && quote == null)
       return {
         ...base,
         vendorId: null,
-        facts: [{ words: W.quotesCount(inside.length) }, ...notPriced],
+        facts: [{ words: W.quotesCount(inside.length) }],
         quotes: inside.map((one) => quoteRow(one, sample)),
       };
 
-    if (quote == null)
-      return { ...base, vendorId: null, facts: [{ words: W.noQuote }, ...notPriced] };
+    if (quote == null) return { ...base, vendorId: null, facts: [{ words: W.noQuote }] };
 
     const covered = own.filter((line) => quote.lineIds.includes(line.id));
     const vendor = { words: vendorName(quote) };
@@ -499,7 +500,7 @@ export function planRows(sample: PlanSample = sampleOf('plan')): PlanRow[] {
     return {
       ...base,
       vendorId: quote.vendorId,
-      facts: [vendor, ...shown.map((one) => ({ words: said[one] })), ...notPriced],
+      facts: [vendor, ...shown.map((one) => ({ words: said[one] }))],
     };
   });
 }
@@ -618,9 +619,9 @@ export function sheetFigures(sample: PlanSample = sampleOf('plan')): {
   const four = fourOf(sample);
 
   return [
-    { label: W.planned, amount: money(four.planned) },
-    { label: W.committed, amount: money(four.committed) },
-    { label: W.paid, amount: money(four.paid) },
-    { label: W.stillToPay, amount: money(four.stillToPay) },
+    { label: W.planned, amount: whole(four.planned) },
+    { label: W.committed, amount: whole(four.committed) },
+    { label: W.paid, amount: whole(four.paid) },
+    { label: W.stillToPay, amount: whole(four.stillToPay) },
   ];
 }

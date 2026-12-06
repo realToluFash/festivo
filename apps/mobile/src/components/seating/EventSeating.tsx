@@ -11,7 +11,6 @@ import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
 import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
@@ -51,7 +50,6 @@ import { ShapeMark } from '../StatusMark.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
-import { phoneTabBarClearance } from '../TodayCover.tsx';
 import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingSheets.tsx';
 import { GlyphTile, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
@@ -112,7 +110,6 @@ export function EventSeating({
   onOpened: () => void;
 }) {
   const { t } = useTranslation();
-  const insets = useSafeAreaInsets();
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -597,7 +594,6 @@ export function EventSeating({
             bar.tone === 'done' && styles.barRaised,
             bar.tone === 'amber' && styles.barAmber,
             bar.tone === 'pick' && styles.barPick,
-            { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceSm },
           ]}
           testID="seating.bar"
         >
@@ -669,13 +665,11 @@ export function EventSeating({
         )}
         {sheetRow != null && open?.kind === 'short' && party != null && (
           <ChoiceSheet
-            title={t('seating.tableShort', {
-              table: placeName(t, sheetRow),
-              count: open.free,
+            title={t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free })}
+            line={t('seating.tableShortParty', {
               name: party.lead.fullName ?? '',
               party: open.party,
             })}
-            line={null}
             go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
             onGo={() => {
               close();
@@ -786,6 +780,7 @@ const styles = StyleSheet.create({
   barSpace: { height: tokens.space6xl * 2 },
   bar: {
     position: 'absolute',
+    bottom: tokens.spaceSm,
     left: tokens.spaceXl,
     right: tokens.spaceXl,
     minHeight: tokens.sizeHitPhonePrimary,

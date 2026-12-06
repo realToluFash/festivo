@@ -66,6 +66,35 @@ export function AutomaticRow({
   );
 }
 
+/** The card while it loads; while the event itself loads, the frame says so instead, and the card says nothing (sc-130910). */
+export function CardBones({ status }: { status: string | null }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="am-pane">
+      <BellRow>
+        <h2 id="am-auto" className="am-heading">
+          {t('eventMessages.automatic.heading')}
+        </h2>
+      </BellRow>
+      <section className="am-card" aria-labelledby="am-auto" aria-busy="true">
+        {status != null && (
+          <p className="desk-unseen" role="status">
+            {status}
+          </p>
+        )}
+        <ul className="am-rows" aria-hidden="true">
+          <li className="am-row am-bones">
+            <span className="am-bone am-bone-title" />
+            <span className="am-bone am-bone-line" />
+            <span className="am-bone am-bone-inset" />
+          </li>
+        </ul>
+      </section>
+    </div>
+  );
+}
+
 export function AutomaticCard({
   eventId,
   load,
@@ -112,27 +141,7 @@ export function AutomaticCard({
   const row = load.kind === 'loaded' ? remindersOf(load.card) : null;
 
   if (load.kind === 'loading' || row == null)
-    return (
-      <div className="am-pane">
-        <BellRow>
-          <h2 id="am-auto" className="am-heading">
-            {heading}
-          </h2>
-        </BellRow>
-        <section className="am-card" aria-labelledby="am-auto" aria-busy="true">
-          <p className="desk-unseen" role="status">
-            {t('eventMessages.automatic.loading')}
-          </p>
-          <ul className="am-rows" aria-hidden="true">
-            <li className="am-row am-bones">
-              <span className="am-bone am-bone-title" />
-              <span className="am-bone am-bone-line" />
-              <span className="am-bone am-bone-inset" />
-            </li>
-          </ul>
-        </section>
-      </div>
-    );
+    return <CardBones status={t('eventMessages.automatic.loading')} />;
 
   return (
     <div className="am-pane">

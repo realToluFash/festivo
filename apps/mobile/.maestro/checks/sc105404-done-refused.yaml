@@ -1,0 +1,7 @@
+# sc-105404: on Floor for ${EV}, ${TBL}: Done on ${RFLAG} after a flag is added, then Done on ${RSTAGE} after its course goes to a tray. The two halves are sc105404-done-flag-only and sc105404-done-stage; L names the layout.
+appId: host.exp.Exponent
+onFlowComplete:
+  - evalScript: ${http.get(TRIG + '/mercure?to=start').body}
+---
+- runFlow: sc105404-done-flag-only.yaml
+- runFlow: sc105404-done-stage.yaml

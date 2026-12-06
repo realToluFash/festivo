@@ -50,6 +50,7 @@ import { DOOR_PAGES } from './doorCode.ts';
 import { NO_ORG_PAGE } from './noOrg.ts';
 import { OUTSIDE_MEMBER_PAGE, OUTSIDE_PAGE } from './outsideEvents.ts';
 import { LINK_PAGE } from './eventLink.ts';
+import { EVENT_LOAD_PAGE } from './messagesEventLoad.ts';
 import { EventPage } from './EventPage.tsx';
 import { Events } from './Events.tsx';
 import { NewEventTop } from './NewEventTop.tsx';
@@ -115,6 +116,9 @@ import { LIBRARY_PAGES } from './menuLibrary.ts';
 import { CHANGES_PAGES, KITCHEN_PAGES, SHEET_A_PAGES } from './kitchen.ts';
 import { LegalPage } from './Legal.tsx';
 import { LEGAL_PAGES } from './legal.ts';
+import { FrontPricing } from './FrontPricing.tsx';
+import { PricingPage } from './Pricing.tsx';
+import { PRICING_PAGES } from './pricing.ts';
 import { NewAccountBoard } from './NewAccount.tsx';
 import { NOTIFICATIONS_PAGES } from './notifications.ts';
 import { PassPage } from './Pass.tsx';
@@ -316,6 +320,14 @@ export default function Demo() {
   const [left, setLeft] = useState<PageId | null>(null);
 
   useEffect(() => leave, []);
+  useEffect(() => {
+    // On Back the browser would put the window where it was after DemoPage scrolls its page to the top.
+    const restoration = history.scrollRestoration;
+    history.scrollRestoration = 'manual';
+    return () => {
+      history.scrollRestoration = restoration;
+    };
+  }, []);
 
   return (
     <Routes>
@@ -331,6 +343,8 @@ export default function Demo() {
       <Route path={BREAK_GLASS_PATH.replace('/demo/', '')} element={<BreakGlass />} />
       <Route path="terms" element={<LegalPage doc="terms" />} />
       <Route path="privacy" element={<LegalPage doc="privacy" />} />
+      <Route path="pricing" element={<PricingPage />} />
+      <Route path="front-pricing" element={<FrontPricing />} />
       {/* Kept so a link to /demo/signed-in opens Today rather than the not-found page. */}
       <Route path="signed-in" element={<Navigate to="/demo/today" replace />} />
       <Route path="today" element={<Today />} />
@@ -469,6 +483,7 @@ const PAGE_IDS = [
   '28',
   '37',
   '27',
+  '41',
 ] as const;
 
 type PageId = (typeof PAGE_IDS)[number];
@@ -785,6 +800,8 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
         <DemoPage id="36" title="36 · Messaging · Messages on an event">
           <h3>Messaging in B · Conversations · desktop</h3>
           <BoardPages pages={MESSAGES_PAGES} />
+          <h3>Messages while the event itself loads · desktop (sc-130910)</h3>
+          <BoardPages pages={[EVENT_LOAD_PAGE]} />
           <h3>
             Automatic messages: Reminders to answer and Before you come, opened from the Messages
             list (sc-3974) · desktop
@@ -911,6 +928,11 @@ function DemoHome({ from, home }: { from: string; home: Home }) {
             .
           </p>
           <BoardPages pages={WAYS_IN_PAGES} />
+        </DemoPage>
+
+        <DemoPage id="41" title="41 · Marketing site">
+          <h3>Pricing · desktop and a phone’s width (sc-131639)</h3>
+          <BoardPages pages={PRICING_PAGES} />
         </DemoPage>
       </HomeContext>
     </main>

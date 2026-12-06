@@ -26,7 +26,9 @@ use App\Enum\Actor;
 use App\Enum\ErrorCode;
 use App\Enum\GuestSource;
 use App\Enum\NeedKind;
+use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Repository\GuestRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -35,9 +37,10 @@ use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
+use Symfony\Component\Uid\Uuid;
 
 /**
- * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, or an earlier row to create, as `rows.<n>.listed`; a group is settled only for a row to create or a guest who has none; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468).
+ * A spreadsheet import, every row or none, under the event's lock (sc-3781). While the organisation is read-only an event that is not live takes none of it, before anything else is checked (sc-3937). A bad row is refused first, keyed by its file row; then a row to create that now matches a guest by email or mobile, or an earlier row to create, as `rows.<n>.listed`; a group is settled only for a row to create or a guest who has none; then the plan's people per event and the ceiling for the import as a whole (sc-3930). Update their details only adds what the guest has not got, and only to a guest of this event. Nothing touches the suppression list (sc-3969): an address on it stays on it. A row matches a listed guest by email, ignoring case, or by mobile number, never by a name alone (sc-1468). Created is answered as created: the live update to other open lists goes after the answer (sc-127076).
  */
 final readonly class GuestImporter
 {
@@ -56,18 +59,21 @@ final readonly class GuestImporter
         private GuestRules $guestRules,
         private HardLimitsInterface $hardLimits,
         private BillingReadOnlyInterface $billingReadOnly,
+        private AfterResponse $afterResponse,
+        private GuestImports $guestImports,
     ) {
     }
 
     /**
      * @param non-empty-list<ImportedRow>                              $rows
      * @param array{fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry
+     * @param IdempotencyKey                                           $sent   kept with what was created, in the same transaction, so a created import is never without its key
      *
      * @return array{created: list<string>, updated: int}
      */
-    public function import(Event $event, array $rows, array $counts, User $by): array
+    public function import(Event $event, array $rows, array $counts, User $by, IdempotencyKey $sent): array
     {
-        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by): array {
+        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
             $listed = $this->guestRepository->findContactsOnList($event);
@@ -197,14 +203,28 @@ final readonly class GuestImporter
                     'kept' => [null, $counts['kept']],
                 ],
             );
+            $this->guestImports->keep($event, $by, $sent, ['created' => $created, 'updated' => $updated]);
             $this->entityManager->flush();
 
             return ['created' => $created, 'updated' => $updated];
         });
 
-        $this->guestListPublisher->publish($event);
+        $this->afterResponse->defer(fn () => $this->publish($event->getId()));
 
         return $done;
+    }
+
+    /** Once the host has their answer, which nothing here can change (sc-127076), and with the import's memory given back first: reading a list at the ceiling needs the room. */
+    private function publish(Uuid $eventId): void
+    {
+        $this->entityManager->clear();
+        \gc_collect_cycles();
+        \gc_mem_caches();
+        $event = $this->entityManager->find(Event::class, $eventId);
+
+        if (null !== $event) {
+            $this->guestListPublisher->publishChanged($event);
+        }
     }
 
     /** @param array{emails: array<string, true>, mobiles: array<string, true>} $contacts */

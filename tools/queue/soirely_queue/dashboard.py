@@ -13,7 +13,7 @@ import urllib.parse
 import webbrowser
 
 from . import (drawing, leftovers, local, logins, machine, permissions, remote, roles, runlog,
-               runner, runtimes, sessions, settings, store)
+               runner, runtimes, sessions, settings, store, sync)
 from .runtimes import codex
 
 PAGE = pathlib.Path(__file__).with_name("dashboard.html")
@@ -108,6 +108,9 @@ def snapshot(db, platform, now, home, load=machine.load):
         view["free_gb"] = round(machine.free_gb(config))
         view["litter"] = local.measure_litter(config, False)
         view["errors"] += problems
+        stall = sync.stalled(db, now)
+        if stall:
+            view["warnings"].append(f"sync stalled on {view['machine']}: {stall}")
         late = runner.drift(config, (store.get_meta(db, "claude_version") or {}).get("version"))
         if late:
             view["warnings"].append(late)

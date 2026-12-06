@@ -46,13 +46,26 @@ const PERSON_MOVES = ['wheel', 'touchstart', 'keydown', 'pointerdown'] as const;
 
 let releaseHold = (): void => undefined;
 
-/** Scrolls `target` to the top, its ring clear of the edge, and keeps it there until the page has loaded (sc-126196). */
+/** Scrolls `target` to the top, its ring clear of the edge, and keeps it there until the page has loaded and stopped rising in (sc-126196). */
 function holdInView(target: HTMLElement): void {
   const observer = new MutationObserver(settle);
   const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(settle);
+  const moves = movesOf(target);
+  let moving = moves.length;
+  let holding = true;
   let forgetFocus = (): void => undefined;
 
+  function loaded(): boolean {
+    return moving === 0 && document.querySelector(LOADING) == null;
+  }
+
+  function moved(): void {
+    moving -= 1;
+    if (holding) settle();
+  }
+
   function release(): void {
+    holding = false;
     observer.disconnect();
     resizes?.disconnect();
     for (const move of PERSON_MOVES) document.removeEventListener(move, release, true);
@@ -68,19 +81,30 @@ function holdInView(target: HTMLElement): void {
     if (Math.abs(target.getBoundingClientRect().top - margin) > 1) {
       target.scrollIntoView({ block: 'start' });
     }
-    if (document.querySelector(LOADING) == null) release();
+    if (loaded()) release();
   }
 
   releaseHold();
   markLanding(target, 'data-arrival-landing');
   target.scrollIntoView({ block: 'start' });
-  if (document.querySelector(LOADING) == null) return;
+  if (loaded()) return;
+
+  for (const move of moves) void move.finished.then(moved, moved);
 
   releaseHold = release;
   observer.observe(document.body, { childList: true, subtree: true, attributes: true });
   resizes?.observe(document.body);
   for (const move of PERSON_MOVES) document.addEventListener(move, release, true);
   forgetFocus = onFocusLeaves(target, release);
+}
+
+/** The animations still carrying `target` as the page enters, such as `#content`'s rise-in, which a scroll made mid-way leaves short. */
+function movesOf(target: HTMLElement): Animation[] {
+  if (typeof document.getAnimations !== 'function') return [];
+
+  return document
+    .getAnimations()
+    .filter((one) => (one.effect as KeyframeEffect | null)?.target?.contains(target) === true);
 }
 
 /** A notice that answers the click, or says the page did not load, comes before the heading. */

@@ -2,7 +2,6 @@ import {
   ApiError,
   type AutomaticSendRow,
   type GuestCondition,
-  type GuestMessageRow,
   type GuestMessageState,
   type PickableGuest,
   type SavedAudience,
@@ -253,20 +252,6 @@ export function matching(
       foldedName(guest.name).includes(sought) ||
       (addresses && guest.email != null && guest.email.toLowerCase().includes(sought)),
   );
-}
-
-/** All messages as conversations, a follow-up under the message it continues: each oldest first, the latest activity first. */
-export function conversationsOf(
-  rows: readonly GuestMessageRow[],
-): { id: string; messages: GuestMessageRow[] }[] {
-  const byId = new Map<string, GuestMessageRow[]>();
-
-  for (const row of rows) {
-    const id = row.follows ?? row.id;
-    byId.set(id, [row, ...(byId.get(id) ?? [])]);
-  }
-
-  return [...byId].map(([id, messages]) => ({ id, messages }));
 }
 
 export type ListItem<C> =

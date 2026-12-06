@@ -160,6 +160,22 @@ function SystemLine({ text, more, glyph }: { text: string; more?: string; glyph:
   );
 }
 
+/** Above a follow-up, while it is written and once it is sent: whom it goes to, the guests the first message went to (sc-3942's words). */
+export function FollowLine({ count }: { count: number }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.system} testID="messages.followLine">
+      <View style={styles.markTop}>
+        <MessageGlyph name="group" size={15} ink={INK2} weight={2.1} />
+      </View>
+      <Text size={13.5} weight="medium" style={[styles.grow, styles.secondary, styles.small]}>
+        {t('eventMessages.followLine', { count })}
+      </Text>
+    </View>
+  );
+}
+
 /** Where "Goes …" was while the event is paused: two bars with the words, the same line before its time and after it. */
 export function PausedLine({ hours }: { hours: number }) {
   const { t } = useTranslation();

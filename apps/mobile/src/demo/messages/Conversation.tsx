@@ -10,6 +10,7 @@ import { TextAction } from '../../components/Summary.tsx';
 import { BigButton, CancelAsk, CheckCard, ResendCheck } from './CheckCard.tsx';
 import { sendWithout } from './CheckWaits.ts';
 import { AnswerBox, MiniComposer, NewComposer, PreviewBar, ToHead } from './Composers.tsx';
+import { HeldSentLine } from './HeldPage.tsx';
 import { GroupTile } from './MessagesList.tsx';
 import {
   type Action,
@@ -612,6 +613,9 @@ function SentMessage({
           onWho={talk.onWhoSent}
         />
       )}
+      {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (
+        <HeldSentLine held={talk.m.heldAfterSend} />
+      )}
       {last && draft.step === 'failed' && (
         <FailedLine retryRef={talk.refFor('retry')} onRetry={talk.onRetry} />
       )}
@@ -769,6 +773,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       <MiniComposer
         to={toChip(draft.to)}
         placeholder={followUp}
+        locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
@@ -1012,6 +1017,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       <MiniComposer
         to={toChip('all')}
         placeholder={placeholder}
+        locked
         reason={talk.closed}
         onOpen={() => talk.onFollowUp(key)}
       />

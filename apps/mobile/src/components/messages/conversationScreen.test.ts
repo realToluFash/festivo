@@ -5,7 +5,10 @@ import { describe, expect, it } from 'vitest';
 
 const messages = readFileSync(join('src', 'components', 'messages', 'EventMessages.tsx'), 'utf8');
 const pushed = readFileSync(join('src', 'components', 'messages', 'Pushed.tsx'), 'utf8');
+const overlay = readFileSync(join('src', 'components', 'FrameOverlay.tsx'), 'utf8');
+const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
 const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
+const edgeSwipe = readFileSync(join('src', 'components', 'useEdgeSwipeBack.ts'), 'utf8');
 const opened = messages.slice(
   messages.indexOf("else if (open != null && open.kind !== 'new') {"),
   messages.indexOf('const whenItGoes ='),
@@ -16,9 +19,22 @@ const foot = messages.slice(
 );
 
 describe('An opened message on its own screen (sc-125896)', () => {
-  it('takes the frame’s large title, bell and tab bar away on a phone', () => {
-    expect(messages).toContain(
-      "const ownBar = phone && (open?.kind === 'new' || open?.kind === 'message');",
+  it('leaves the frame’s header, list and tab bar as they were under it on a phone, as ux has it on #129742', () => {
+    expect(messages).toContain("const ownBar = phone && open?.kind === 'new';");
+  });
+
+  it('is laid over the whole frame, as the demo’s EventFrame overlay, and goes with Back', () => {
+    expect(messages).toContain("const overFrame = pushedOpen && open?.kind === 'message';");
+    expect(messages).toMatch(/<OverFrame>\s*\{pushed\}\s*\{toast\}\s*<\/OverFrame>/);
+    expect(overlay).toContain('useEffect(() => () => store?.set(null), [store]);');
+    expect(frame.indexOf('<FrameOverlayHost store={overlay} />')).toBeGreaterThan(
+      frame.indexOf('<TabBar inEvent={inEvent} />'),
+    );
+    expect(frame.indexOf('<FrameOverlayHost store={overlay} />')).toBeLessThan(
+      frame.indexOf('{edgeSwipe != null && ('),
+    );
+    expect(frame).toContain(
+      "importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}",
     );
   });
 
@@ -47,11 +63,11 @@ describe('An opened message on its own screen (sc-125896)', () => {
 
   it('is pushed over the list, which stays mounted and silent under it', () => {
     expect(messages).toMatch(
-      /\{conversationOpen && \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
+      /const pushed = pushedOpen \? \(\s*<Pushed key=\{openId\} drag=\{swipe\.taking \? swipe\.shift : undefined\}>\s*\{page\}\s*<\/Pushed>/,
     );
-    expect(messages).toContain('{page != null && !conversationOpen ? (');
+    expect(messages).toContain('{page != null && !pushedOpen ? (');
     expect(messages).toContain(
-      "importantForAccessibility={conversationOpen ? 'no-hide-descendants' : 'auto'}",
+      "importantForAccessibility={pushedOpen ? 'no-hide-descendants' : 'auto'}",
     );
   });
 
@@ -67,6 +83,12 @@ describe('An opened message on its own screen (sc-125896)', () => {
       'const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());',
     );
     expect(pushed).toContain('Animated.add(shift, drag)');
+  });
+
+  it('springs a swipe released part way back on the native driver, as the push it joins runs there (QA #131466)', () => {
+    expect(pushed).toMatch(/Animated\.timing\(shift, \{[^}]*useNativeDriver: true/);
+    expect(edgeSwipe).toMatch(/Animated\.spring\(shift, \{[^}]*useNativeDriver: true/);
+    expect(edgeSwipe).not.toContain('useNativeDriver: false');
   });
 
   it('lays the pushed page on the card ground, as the demo does', () => {

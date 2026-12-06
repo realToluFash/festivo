@@ -209,7 +209,11 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   );
   const middle =
     r.view === 'list' ? (
-      <List r={r} apply={apply} onOpen={toTable} target={target} />
+      r.hasPlan ? (
+        <List r={r} apply={apply} onOpen={toTable} target={target} />
+      ) : (
+        <NoPlanList />
+      )
     ) : r.hasPlan ? (
       <Plan r={r} onOpen={toTable} target={target} />
     ) : (
@@ -241,7 +245,9 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
           <GoingElsewhere key="going" />
         );
       case 'sections':
-        return r.view === 'going' ? null : <Sections key="sections" r={r} upright={upright} />;
+        return r.view === 'going' || !r.hasPlan ? null : (
+          <Sections key="sections" r={r} upright={upright} />
+        );
       case 'plan':
       case 'noPlan':
       case 'list':
@@ -294,7 +300,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
                   {!r.started && <NotStarted />}
                   <View style={styles.columns}>
                     <View style={[shared.grow, styles.stack]}>
-                      <Sections r={r} upright={false} />
+                      {r.hasPlan && <Sections r={r} upright={false} />}
                       {middle}
                     </View>
                     {open == null && r.manage && alerts}
@@ -394,6 +400,19 @@ function NoPlan({ onShow }: { onShow: () => void }) {
         No floor plan for this venue
       </Text>
       <SecondaryButton label="Show the list" onPress={onShow} testID="room.showList" />
+    </View>
+  );
+}
+
+function NoPlanList() {
+  return (
+    <View style={shared.card} testID="room.noPlanList">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        No floor plan for this venue
+      </Text>
+      <Text size={15} style={shared.secondary}>
+        Tables show here once they’re added to the event’s seating plan.
+      </Text>
     </View>
   );
 }
