@@ -49,7 +49,9 @@ use Psl\Json;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Tester\CommandTester;
 use Symfony\Component\Uid\Uuid;
 
 final class GuestImportTest extends ApiTestCase
@@ -586,6 +588,22 @@ final class GuestImportTest extends ApiTestCase
 
         self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
         self::assertSame(2, $this->people());
+    }
+
+    #[Test]
+    public function keysOlderThanTwentyFourHoursAreDeletedEveryHourAndTheRestKept(): void
+    {
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'old');
+        self::em()->getConnection()->executeStatement("UPDATE guest_imports SET imported_at = imported_at - INTERVAL '25 hours'");
+        $this->import([['row' => 2, 'fullName' => 'Ama Owusu']], [], 'fresh');
+
+        $tester = new CommandTester(new Application(self::$kernel ?? throw new LogicException('No kernel.'))->find('app:guest-imports:expire'));
+        $tester->execute(['--dry-run' => true]);
+        self::assertStringContainsString('Would delete 1 guest import keys.', $tester->getDisplay());
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+
+        self::assertSame(['fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports'), 'the 25-hour-old key is gone, the fresh one kept');
     }
 
     #[Test]

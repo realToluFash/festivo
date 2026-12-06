@@ -12,6 +12,7 @@ use App\Http\Exception\ApiException;
 use App\Http\IdempotencyKey;
 use App\Repository\GuestImportRepository;
 use Closure;
+use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Str;
@@ -50,7 +51,7 @@ final readonly class GuestImports
         try {
             $earlier = $this->guestImportRepository->findWith($event, $by, $sent->key);
 
-            if (null !== $earlier && $earlier->getImportedAt() < $this->clock->now()->modify(Str\format('-%d hours', GuestImport::KEPT_HOURS))) {
+            if (null !== $earlier && $earlier->getImportedAt() < $this->since()) {
                 $this->entityManager->remove($earlier);
                 $this->entityManager->flush();
                 $earlier = null;
@@ -79,5 +80,20 @@ final readonly class GuestImports
     public function keep(Event $event, User $by, IdempotencyKey $sent, array $done): void
     {
         $this->entityManager->persist(new GuestImport($event, $by, $sent->key, $sent->fingerprint, $this->clock->now(), $done['created'], $done['updated']));
+    }
+
+    public function prune(): int
+    {
+        return (int) $this->connection->executeStatement('DELETE FROM guest_imports WHERE imported_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
+    }
+
+    public function countPrunable(): int
+    {
+        return (int) $this->connection->fetchOne('SELECT COUNT(*) FROM guest_imports WHERE imported_at < :since', ['since' => $this->since()->format('Y-m-d H:i:s')]);
+    }
+
+    private function since(): DateTimeImmutable
+    {
+        return $this->clock->now()->modify(Str\format('-%d hours', GuestImport::KEPT_HOURS));
     }
 }
