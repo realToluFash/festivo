@@ -654,7 +654,10 @@ describe('ios --stop', () => {
       sent.push([pid, signal]);
       if (pid === -4100) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
     });
-    expect(sent).toEqual([[-4100, 'SIGTERM'], [-4200, 'SIGTERM']]);
+    expect(sent).toEqual([
+      [-4100, 'SIGTERM'],
+      [-4200, 'SIGTERM'],
+    ]);
   });
 });
 
