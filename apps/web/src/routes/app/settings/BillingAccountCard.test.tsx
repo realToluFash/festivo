@@ -241,6 +241,41 @@ describe('On this account (sc-3944)', () => {
     await waitFor(() => expect(screen.getByText('Joins on Dec 14')).toBeTruthy());
   });
 
+  it('asks for an organisation billed yearly with its yearly prices', async () => {
+    answering(() => json(READ([IRE, ACME, LAGOS])), {
+      'GET candidates': () =>
+        json({
+          organisations: [
+            candidate('maison', 'Maison Lumière', {
+              price: { amount: 229000, currency: 'EUR', interval: 'year' },
+              priceHere: { amount: 249000, currency: 'USD', interval: 'year' },
+            }),
+            candidate('kola', 'Kola Kitchen', {
+              price: { amount: 249000, currency: 'USD', interval: 'year' },
+              priceHere: { amount: 249000, currency: 'USD', interval: 'year' },
+            }),
+          ],
+        }),
+    });
+    show();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an organisation' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Maison Lumière/u }));
+    const ask = await screen.findByRole('alertdialog', {
+      name: 'Add Maison Lumière to this account?',
+    });
+    expect(within(ask).getByText('Enterprise at EUR 2,290 a year')).toBeTruthy();
+    expect(within(ask).getByText('Enterprise at USD 2,490 a year')).toBeTruthy();
+
+    fireEvent.click(within(ask).getByRole('button', { name: 'Cancel' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add an organisation' }));
+    fireEvent.click(await screen.findByRole('button', { name: /Kola Kitchen/u }));
+    const again = await screen.findByRole('alertdialog', {
+      name: 'Add Kola Kitchen to this account?',
+    });
+    expect(within(again).getByText('It stays on Enterprise at USD 2,490 a year.')).toBeTruthy();
+  });
+
   it('adds an organisation on Free at once, and says an empty list', async () => {
     answering(() => json(READ([IRE])), {
       'GET candidates': () =>
@@ -342,7 +377,7 @@ describe('On this account (sc-3944)', () => {
     const ask = await screen.findByRole('alertdialog', { name: 'Let Acme Events pay separately?' });
     expect(
       within(ask).getByText(
-        `From Jan 20, ${String(YEAR + 1)}, its next renewal, Acme Events pays on its own. It starts on Free then, unless a payment method is added before that date.`,
+        `From Jan 20, ${String(YEAR + 1)}, its next renewal, Acme Events pays on its own, on Free from that date.`,
       ),
     ).toBeTruthy();
     expect(

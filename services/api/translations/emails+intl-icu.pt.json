@@ -57,7 +57,7 @@
     "billingAccount.joinCancelled.subject": "{organisation} won’t join the shared billing account",
     "billingAccount.joinCancelled.body": "{organisation} won’t join the shared billing account. It pays as it did before, and nothing was charged.",
     "billingAccount.leaves.subject": "{organisation} will pay separately",
-    "billingAccount.leaves.body": "From {day}, its next renewal, {organisation} pays on its own. It starts on Free then, unless a payment method is added before that date. The credits stay on the shared account.",
+    "billingAccount.leaves.body": "From {day}, its next renewal, {organisation} pays on its own, on Free from that date. The credits stay on the shared account.",
     "billingAccount.kept.subject": "{organisation} stays on the shared billing account",
     "billingAccount.kept.body": "{organisation} stays on the shared billing account. Nothing changes on {day}.",
     "billingAccount.newPrice": "From {day} it’s billed {price} a month, in {currency}.",

@@ -8620,15 +8620,21 @@
       "joinsAt": "{{organisation}} joins this account on {{date}}, at its next renewal.",
       "joinsFree": "{{organisation}} is on Free, so it joins now.",
       "joinsAfterOpen": "{{organisation}} joins at its first renewal after its open payment is settled.",
-      "stays": "It stays on {{plan}} at {{price}} a month.",
+      "stays": {
+        "month": "It stays on {{plan}} at {{price}} a month.",
+        "year": "It stays on {{plan}} at {{price}} a year."
+      },
       "now": "Now",
       "from": "From {{date}}",
-      "priceLine": "{{plan}} at {{price}} a month",
+      "priceLine": {
+        "month": "{{plan}} at {{price}} a month",
+        "year": "{{plan}} at {{price}} a year"
+      },
       "pays": "From then it’s paid with {{method}}, and it uses this account’s credits.",
       "paysNow": "From now it uses this account’s credits, and {{method}} pays if it changes plan.",
       "until": "Until then, it pays as it does now.",
       "leaveTitle": "Let {{organisation}} pay separately?",
-      "leaveLine": "From {{date}}, its next renewal, {{organisation}} pays on its own. It starts on Free then, unless a payment method is added before that date.",
+      "leaveLine": "From {{date}}, its next renewal, {{organisation}} pays on its own, on Free from that date.",
       "leaveCredits": "The credits stay on this account, with its balance.",
       "leaveCreditsSelf": "The credits stay on this account, with {{others}}, which keep them.",
       "leaveGo": "Take {{organisation}} off this account",

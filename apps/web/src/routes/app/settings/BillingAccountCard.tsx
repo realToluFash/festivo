@@ -605,8 +605,7 @@ function Question({
   const free = joining.plan === 'free';
   const plan = t(`planAndBilling.planName.${joining.plan}`);
   const { price, priceHere } = joining;
-  const prices =
-    price?.interval === 'month' && priceHere?.interval === 'month' ? { price, priceHere } : null;
+  const prices = price != null && priceHere != null ? { price, priceHere } : null;
   const when = joining.joinsAt == null ? '' : date(joining.joinsAt);
 
   return (
@@ -638,7 +637,7 @@ function Question({
                 <div>
                   <dt>{t('planAndBilling.account.now')}</dt>
                   <dd>
-                    {t('planAndBilling.account.priceLine', {
+                    {t(`planAndBilling.account.priceLine.${prices.price.interval}`, {
                       plan,
                       price: isoMoney(prices.price.amount, prices.price.currency, locale),
                     })}
@@ -647,7 +646,7 @@ function Question({
                 <div>
                   <dt>{t('planAndBilling.account.from', { date: when })}</dt>
                   <dd>
-                    {t('planAndBilling.account.priceLine', {
+                    {t(`planAndBilling.account.priceLine.${prices.priceHere.interval}`, {
                       plan,
                       price: isoMoney(prices.priceHere.amount, prices.priceHere.currency, locale),
                     })}
@@ -656,7 +655,7 @@ function Question({
               </dl>
             ) : (
               <p>
-                {t('planAndBilling.account.stays', {
+                {t(`planAndBilling.account.stays.${prices.price.interval}`, {
                   plan,
                   price: isoMoney(prices.price.amount, prices.price.currency, locale),
                 })}
