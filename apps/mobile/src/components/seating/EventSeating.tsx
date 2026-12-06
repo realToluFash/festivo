@@ -735,6 +735,9 @@ export function EventSeating({
           }}
           onTapPlace={(row) => tap(row, null)}
           onTapChair={tap}
+          onMark={mark}
+          setRefused={setRefused}
+          refused={refused}
           adopt={adopt}
           reload={reload}
           tell={(said) => setMessage(said)}

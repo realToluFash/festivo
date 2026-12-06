@@ -45,6 +45,7 @@ export function useSeatingArrange({
 }) {
   const { t } = useTranslation();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [chair, setChair] = useState<number | null>(null);
   const [snapOn, setSnapOn] = useState(true);
   const [save, setSave] = useState<SaveLine>('saved');
   const [placing, setPlacing] = useState<Placing>(null);
@@ -162,6 +163,14 @@ export function useSeatingArrange({
     chosenRow,
     choose: (id: string | null) => {
       setChosen(id);
+      setChair(null);
+      setRefusals({});
+      setShows({ kind: 'room' });
+    },
+    chair,
+    chooseChair: (id: string, seat: number) => {
+      setChosen(id);
+      setChair(chosen === id && chair === seat ? null : seat);
       setRefusals({});
       setShows({ kind: 'room' });
     },

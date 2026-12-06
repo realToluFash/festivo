@@ -48,7 +48,7 @@ import { BodyTitle } from '../Title.tsx';
 import { SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
-import { SeatingRoomSurface } from './SeatingRoomSurface.tsx';
+import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
@@ -84,6 +84,9 @@ export function SeatingTablet({
   onPick,
   onTapPlace,
   onTapChair,
+  onMark,
+  setRefused,
+  refused,
   adopt,
   reload,
   tell,
@@ -105,6 +108,9 @@ export function SeatingTablet({
   onPick: (id: string | null) => void;
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
+  onMark: (row: ListRow, seat: number) => void;
+  setRefused: (refused: string | null) => void;
+  refused: string | null;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
@@ -128,6 +134,8 @@ export function SeatingTablet({
   const panelScroll = useRef<ScrollViewInstance>(null);
   const [roomTop, setRoomTop] = useState(0);
   const [panelNeed, setPanelNeed] = useState(0);
+  const [viewsEnd, setViewsEnd] = useState(0);
+  const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
   const formUp =
     keysTop != null &&
     roomTop > 0 &&
@@ -152,6 +160,8 @@ export function SeatingTablet({
     keepView(next);
   };
 
+  useEffect(() => setRefused(null), [setRefused, arrange.chosen, arrange.chair]);
+
   const builds = building({
     editable,
     arrangeTab: tab === 'arrange',
@@ -169,7 +179,8 @@ export function SeatingTablet({
 
   const tapChair = (row: ListRow, seat: number) => {
     if (builds) {
-      arrange.choose(row.id);
+      if (row.item.kind !== 'seat') arrange.chooseChair(row.id, seat);
+      else arrange.choose(row.id);
       return;
     }
     onTapChair(row, seat);
@@ -196,6 +207,8 @@ export function SeatingTablet({
         onTapPlace={tapPlace}
         onTapChair={tapChair}
         system={seating.measurementSystem}
+        viewsEnd={viewsEnd}
+        bar={bar != null || arrange.placing != null ? barBox : null}
       />
     ) : view === 'tables' ? (
       <SeatingTables plan={plan} rows={rows} lit={lit} top={VIEWS_TOP} onTap={onTapPlace} />
@@ -209,7 +222,10 @@ export function SeatingTablet({
     <View style={[styles.room, style]}>
       {room}
       {plan != null && (
-        <View style={styles.topLeft}>
+        <View
+          style={styles.topLeft}
+          onLayout={(e) => setViewsEnd(e.nativeEvent.layout.x + e.nativeEvent.layout.width)}
+        >
           <SeatingSegments
             items={[
               {
@@ -235,7 +251,13 @@ export function SeatingTablet({
         </View>
       )}
       {(bar != null || arrange.placing != null) && plan != null && (
-        <View style={[styles.bars, { top: VIEWS_TOP }]}>
+        <View
+          style={[styles.bars, { top: VIEWS_TOP }]}
+          onLayout={(e) => {
+            const { x, y, width, height } = e.nativeEvent.layout;
+            setBarBox({ top: y, bottom: y + height, right: x + width });
+          }}
+        >
           {arrange.placing != null ? (
             <PlacingBar
               shape={arrange.placing.shape}
@@ -285,6 +307,8 @@ export function SeatingTablet({
           plan={plan}
           arrange={arrange}
           editable={editable}
+          refused={refused}
+          onMark={onMark}
           onDeletePlan={() => setDeleting(true)}
         />
       ) : (
@@ -412,6 +436,8 @@ function RoomPlan({
   onTapPlace,
   onTapChair,
   system,
+  viewsEnd,
+  bar,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -422,8 +448,24 @@ function RoomPlan({
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
   system: MeasurementSystem;
+  viewsEnd: number;
+  bar: RoomCaption['bar'];
 }) {
   const { t } = useTranslation();
+  const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
+  const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
+  const caption: RoomCaption = {
+    line:
+      plan.roomName == null
+        ? t('seating.roomLineUnnamed', size)
+        : t('seating.roomLine', { ...size, name: plan.roomName }),
+    said:
+      plan.roomName == null
+        ? t('seating.roomGroupUnnamed', size)
+        : t('seating.roomGroup', { ...size, name: plan.roomName }),
+    viewsEnd,
+    bar,
+  };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<RoomView | null>(null);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
@@ -472,6 +514,7 @@ function RoomPlan({
           picking={picking}
           snap={arrange.snap}
           touch={touch}
+          caption={caption}
         />
       )}
       {builds && (

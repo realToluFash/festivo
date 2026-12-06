@@ -5412,6 +5412,12 @@
       "cocktail": "Tap the floor to place a cocktail table. It snaps to the grid."
     },
     "retrying": "Couldn’t save. Trying again…",
+    "chairLine": "{{shape}} · {{section}}",
+    "chairTitle": "{{name}} · Seat {{n, number}}",
+    "facesFront": "Faces the front · seat 1 on the left",
+    "moreRight": "+{{count, number}} to the right",
+    "rowSeat": "Row {{label}}, seat {{n, number}} · {{state}}",
+    "takenBy": "Taken by {{name}}",
     "room": "Room",
     "roomLine": "{{name}} · {{width}} × {{roomLength}}",
     "roomLineUnnamed": "{{width}} × {{roomLength}}",

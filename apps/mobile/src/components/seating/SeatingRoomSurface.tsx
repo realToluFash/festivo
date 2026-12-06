@@ -287,6 +287,54 @@ function chairWords(
 }
 
 /** Rows are passed in the plan's reading order, so the platform reads the targets by where each stands (pm, 22 Nov 2026). */
+export type RoomCaption = {
+  line: string;
+  said: string;
+  viewsEnd: number;
+  bar: { top: number; bottom: number; right: number } | null;
+};
+
+const VIEWS_BAND = tokens.spaceXl + 48;
+const NAME_LINE = 18;
+const NAME_ABOVE = 26;
+
+function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; width: number }) {
+  const { viewsEnd, bar } = caption;
+  const nameTop = v.oy - NAME_ABOVE;
+  const beside = viewsEnd > 0 && nameTop < VIEWS_BAND + 4 && v.ox < viewsEnd + tokens.spaceMd;
+  const under =
+    !beside &&
+    bar != null &&
+    v.ox < bar.right &&
+    nameTop + NAME_LINE > bar.top &&
+    nameTop < bar.bottom + tokens.spaceXxs;
+  const at = beside
+    ? {
+        left: viewsEnd + tokens.spaceMd,
+        top: tokens.spaceXl + 14 - tokens.spaceXxs,
+        maxWidth: width - viewsEnd - 2 * tokens.spaceMd,
+      }
+    : {
+        left: v.ox,
+        top: under && bar != null ? bar.bottom + tokens.spaceXxs : nameTop,
+        maxWidth: width - v.ox - tokens.spaceMd,
+      };
+
+  return (
+    <Text
+      size={12.5}
+      weight="semibold"
+      accessibilityRole="header"
+      accessibilityLabel={caption.said}
+      numberOfLines={1}
+      style={[styles.caption, at, (beside || under) && styles.captionOver]}
+      testID="seating.roomCaption"
+    >
+      {caption.line}
+    </Text>
+  );
+}
+
 export function SeatingRoomSurface({
   plan,
   rows,
@@ -300,6 +348,7 @@ export function SeatingRoomSurface({
   picking,
   snap,
   touch,
+  caption = null,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -313,6 +362,7 @@ export function SeatingRoomSurface({
   picking: boolean;
   snap: (cm: number) => number;
   touch: RoomTouch;
+  caption?: RoomCaption | null;
 }) {
   const { t } = useTranslation();
   const box = useRef<ViewInstance>(null);
@@ -425,6 +475,7 @@ export function SeatingRoomSurface({
           />
         ))}
       </Svg>
+      {caption != null && <Caption caption={caption} v={v} width={width} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
         {labels.map((one) => (
           <View
@@ -521,6 +572,14 @@ const styles = StyleSheet.create({
   name: { color: tokens.colorInk, fontVariant: ['tabular-nums'] },
   chairWords: { color: tokens.colorInkSecondary, fontVariant: ['tabular-nums'] },
   chairOnDark: { color: tokens.colorInkOnDark, fontVariant: ['tabular-nums'] },
+  caption: { position: 'absolute', color: tokens.colorInkSecondary },
+  captionOver: {
+    paddingHorizontal: tokens.spaceSm,
+    paddingVertical: tokens.spaceXxs,
+    borderRadius: tokens.spaceSm,
+    overflow: 'hidden',
+    backgroundColor: tokens.colorCard,
+  },
   hit: { position: 'absolute' },
   chair: { width: TARGET, height: TARGET, borderRadius: TARGET / 2 },
 });

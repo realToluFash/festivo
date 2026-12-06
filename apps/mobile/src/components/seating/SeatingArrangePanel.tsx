@@ -27,6 +27,7 @@ import { ReadOut } from '../ReadOut.tsx';
 import { Sheet, SheetScrollView } from '../Sheet.tsx';
 import { TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
+import { ChairPanel, RowSeats, SingleSeatState } from './SeatingChairPanel.tsx';
 import { SECTION_INK } from './SeatingMarks.tsx';
 import type { SeatingArrange } from './useSeatingArrange.ts';
 
@@ -48,6 +49,8 @@ export function SeatingArrangePanel({
   plan,
   arrange,
   editable,
+  refused,
+  onMark,
   onDeletePlan,
 }: {
   event: OrganisationEvent;
@@ -55,6 +58,8 @@ export function SeatingArrangePanel({
   plan: SeatingPlan;
   arrange: SeatingArrange;
   editable: boolean;
+  refused: string | null;
+  onMark: (row: ListRow, seat: number) => void;
   onDeletePlan: () => void;
 }) {
   const { t } = useTranslation();
@@ -73,6 +78,18 @@ export function SeatingArrangePanel({
   if (shows.kind === 'sectionAdd' || shows.kind === 'sectionEdit')
     return <SectionForm event={event} plan={plan} arrange={arrange} />;
   const row = arrange.chosenRow;
+  if (row != null && arrange.chair != null && row.item.kind === 'table')
+    return (
+      <ChairPanel
+        plan={plan}
+        row={row}
+        seat={arrange.chair}
+        editable={editable}
+        refused={refused}
+        onMark={onMark}
+        legend={<Legend />}
+      />
+    );
   if (row != null)
     return (
       <ItemFields
@@ -82,6 +99,8 @@ export function SeatingArrangePanel({
         row={row}
         arrange={arrange}
         editable={editable}
+        refused={refused}
+        onMark={onMark}
       />
     );
   const side = (cm: number) => sideWords(t, dateLocale(), cm, seating.measurementSystem);
@@ -313,6 +332,8 @@ function ItemFields({
   row,
   arrange,
   editable,
+  refused,
+  onMark,
 }: {
   event: OrganisationEvent;
   seating: Seating;
@@ -320,6 +341,8 @@ function ItemFields({
   row: ListRow;
   arrange: SeatingArrange;
   editable: boolean;
+  refused: string | null;
+  onMark: (row: ListRow, seat: number) => void;
 }) {
   const { t } = useTranslation();
   const [select, setSelect] = useState<Select | null>(null);
@@ -408,6 +431,17 @@ function ItemFields({
           {t('seating.readOnly')}
         </Text>
       )}
+      {item.kind === 'row' && (
+        <RowSeats
+          plan={plan}
+          row={row}
+          chosen={arrange.chair}
+          editable={editable}
+          refused={refused}
+          onChoose={(seat) => arrange.chooseChair(row.id, seat)}
+          onMark={onMark}
+        />
+      )}
       <ApplyField
         label={t(item.kind === 'row' ? 'seating.label' : 'seating.name')}
         value={nameValue}
@@ -447,6 +481,15 @@ function ItemFields({
           </Half>
         )}
       </Two>
+      {item.kind === 'seat' && (
+        <SingleSeatState
+          plan={plan}
+          row={row}
+          editable={editable}
+          refused={refused}
+          onMark={onMark}
+        />
+      )}
       {item.kind === 'table' && (
         <>
           <Two>
