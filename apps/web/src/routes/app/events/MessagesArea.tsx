@@ -14,6 +14,7 @@ import {
   type GuestMessageInput,
   type GuestMessageRow,
   type GuestMessageSummary,
+  type HeldMessage,
   type NotSentReason,
   type OrganisationEvent,
   type PickableGuest,
@@ -58,6 +59,9 @@ import {
   formatEventClock,
   formatEventDate,
   formatEventMoment,
+  heldCountsOf,
+  heldListLine,
+  heldSentLines,
   numberFormat,
   opensDay,
   receiptGroupOf,
@@ -70,7 +74,7 @@ import {
   untoldKeys,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
-import { useLocation, useMatch, useNavigate } from 'react-router';
+import { Link, useLocation, useMatch, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
@@ -83,11 +87,12 @@ import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { ONE_PANE, useMatches } from '../../../phoneWidth.ts';
 import { useServerNow } from '../../../serverNow.ts';
-import { canOn } from '../../../session.ts';
+import { can, canOn, useSessionState } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
 import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
 import { MessagesFrame } from './MessagesFrame.tsx';
+import { AskOwner } from './MessagesWaysPast.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
@@ -181,7 +186,8 @@ type Pane =
   | ({ kind: 'compose' } & Draft)
   | { kind: 'message'; id: string; greets?: string | null }
   | { kind: 'reached'; id: string; of: string }
-  | { kind: 'sent'; row: AutomaticSendRow };
+  | { kind: 'sent'; row: AutomaticSendRow }
+  | { kind: 'held' };
 
 type ListLoad =
   | { kind: 'loading' }
@@ -210,6 +216,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const addresses = canOn(event, 'guests.manage');
   const { state: arriving } = useLocation();
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [held, setHeld] = useState<HeldMessage[]>([]);
   const [pane, setPane] = useState<Pane>(() => {
     const opens = opensMessage(arriving);
 
@@ -274,6 +281,23 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
       current = false;
     };
   }, [event.id, ask]);
+
+  useEffect(() => {
+    let current = true;
+
+    api.waitingForCredits(event.id).then(
+      (found) => current && setHeld(found),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, ask]);
+
+  // With nothing waiting there is no list to stay on.
+  if (pane.kind === 'held' && held.length === 0 && list.kind === 'loaded')
+    setPane({ kind: 'idle' });
 
   useEffect(() => {
     let current = true;
@@ -419,7 +443,9 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
         ? pane.of
         : pane.kind === 'sent'
           ? sentKey(pane.row)
-          : null;
+          : pane.kind === 'held'
+            ? 'held'
+            : null;
   const conversations = list.kind === 'loaded' ? conversationsOf(list.messages) : [];
   const nothing =
     list.kind === 'loaded' && list.messages.length === 0 && list.automatic.length === 0;
@@ -510,6 +536,19 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
               focus('automatic');
             }}
           />
+          {held.length > 0 && (
+            <HeldRow
+              eventId={event.id}
+              held={held}
+              on={lit === 'held'}
+              onOpen={() => {
+                remember('row:held');
+                leaveCard();
+                setPane({ kind: 'held' });
+                focus('heading');
+              }}
+            />
+          )}
           {list.kind === 'loading' ? (
             <ListBones words={t('eventMessages.loading')} />
           ) : list.kind === 'failed' ? (
@@ -633,6 +672,12 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
             />
           ) : pane.kind === 'sent' ? (
             <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
+          ) : pane.kind === 'held' ? (
+            <HeldPane
+              event={event}
+              held={held}
+              titleOf={(one) => heldTitle(one, list.kind === 'loaded' ? list.messages : [], t)}
+            />
           ) : pane.kind === 'reached' ? (
             <ReachedPane
               key={pane.id}
@@ -3488,8 +3533,136 @@ function Said({
           </button>
         </div>
       )}
+      {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
+        <p key={line} className="mg-held-sent">
+          <Glyph name="clock" size={15} weight={2.1} />
+          {line}
+        </p>
+      ))}
     </li>
   );
+}
+
+/** Waiting for credits, pinned under Automatic messages while anything waits (sc-3932): not a conversation, so it never reads as one. */
+function HeldRow({
+  eventId,
+  held,
+  on,
+  onOpen,
+}: {
+  eventId: string;
+  held: readonly HeldMessage[];
+  on: boolean;
+  onOpen: () => void;
+}) {
+  const { t } = useTranslation();
+  const line = heldListLine(held, t);
+  const title = t('eventMessages.held.waitingForCredits');
+
+  return (
+    <ul className="mg-rows">
+      <li>
+        <button
+          type="button"
+          className={on ? 'mg-row mg-held-row is-on' : 'mg-row mg-held-row'}
+          aria-label={`${title}, ${line}`}
+          aria-current={on ? 'true' : undefined}
+          data-focus="row:held"
+          onClick={onOpen}
+        >
+          <ClockMark eventId={eventId} />
+          <span className="desk-row-words">
+            <span className="desk-row-title">
+              <span className="desk-row-name">{title}</span>
+            </span>
+            <span className="desk-row-line">{line}</span>
+          </span>
+        </button>
+      </li>
+    </ul>
+  );
+}
+
+/** The queue in the order held, which is the order it is tried; no row is numbered or marked next (Decided, 6 Dec). Above it, the way past for whoever reads it. */
+function HeldPane({
+  event,
+  held,
+  titleOf,
+}: {
+  event: OrganisationEvent;
+  held: readonly HeldMessage[];
+  titleOf: (one: HeldMessage) => string;
+}) {
+  const { t } = useTranslation();
+  const state = useSessionState();
+  const session = state.status === 'signedIn' ? state.session : null;
+  const adds =
+    session != null &&
+    session.organisation?.id === event.organisationId &&
+    can(session, 'billing.manage');
+  const title = t('eventMessages.held.waitingForCredits');
+
+  return (
+    <div className="mg-in is-reached">
+      <header className="mg-head">
+        <ClockMark eventId={event.id} size={44} />
+        <div className="mg-head-words">
+          <h2 tabIndex={-1} data-focus="heading">
+            {title}
+          </h2>
+          <p>{heldListLine(held, t)}</p>
+        </div>
+        <PaneBell />
+      </header>
+      <div className="mg-reached-body">
+        <p className="mg-reached-line">{t('eventMessages.held.inOrder')}</p>
+        <div className="mg-held-past">
+          {adds ? (
+            <Link className="button mg-held-add" to="/app/settings/plan-and-billing">
+              {t('eventMessages.addCredits')}
+            </Link>
+          ) : (
+            <AskOwner event={event} />
+          )}
+        </div>
+        <ol className="mg-people" aria-label={title}>
+          {held.map((one) => {
+            const name = one.guestName ?? '';
+
+            return (
+              <li key={one.id} className="mg-person">
+                <span className="mg-avatar is-40" aria-hidden="true">
+                  {initials(name)}
+                </span>
+                <div className="mg-person-words">
+                  <p className="mg-person-name">{name}</p>
+                  <p className="mg-held-line">
+                    <DeliveryMark kind="held" />
+                    <span>
+                      <strong>
+                        {t(one.channel === 'sms' ? 'eventMessages.sms' : 'eventMessages.whatsApp')}
+                      </strong>
+                      {` · ${titleOf(one)}`}
+                    </span>
+                  </p>
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+function heldTitle(one: HeldMessage, messages: readonly GuestMessageRow[], t: TFunction): string {
+  if (one.automatic != null)
+    return t('eventMessages.held.fromAutomatic', {
+      name: one.automatic === 'reminders' ? t('eventMessages.automatic.reminders') : one.automatic,
+    });
+  const message = messages.find((row) => row.id === one.messageId);
+
+  return message == null ? '' : titleOf(message, t);
 }
 
 type ReachPart = { group: ReceiptGroup; count: number };

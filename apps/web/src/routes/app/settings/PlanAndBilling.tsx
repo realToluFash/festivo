@@ -40,10 +40,10 @@ import {
   fillStep,
   money,
   periodRange,
-  riseLines,
   rowsOf,
   shortDate,
 } from './planAndBilling.ts';
+import { CreditsCard } from './CreditsCard.tsx';
 import { type PlanChange, PlanChangeLayers, PlanSteps, usePlanChange } from './PlanChangeSteps.tsx';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import '../../../components/SettingsParts.css';
@@ -144,6 +144,7 @@ function BillingDesk({
   const [pending, setPending] = useState(0);
   const [forbidden, setForbidden] = useState(false);
   const [notOpened, setNotOpened] = useState(false);
+  const [packNotOpened, setPackNotOpened] = useState(false);
   const usageHead = useRef<HTMLSpanElement>(null);
   const live = useRef(true);
   const { layers, covered, setHost } = useDeskLayers();
@@ -188,6 +189,8 @@ function BillingDesk({
   );
 
   useEffect(() => fetchCards(KEYS), [fetchCards]);
+
+  const refreshCredits = useCallback(() => fetchCards(['credits']), [fetchCards]);
 
   useEffect(() => {
     const back = () => load(KEYS);
@@ -316,7 +319,17 @@ function BillingDesk({
                 <Head title={<span id="pb-credits">{t('planAndBilling.credits')}</span>} />
                 {cards.credits.kind === 'failed' && failure('credits')}
                 {cards.credits.kind === 'loaded' && (
-                  <CreditsLines credits={cards.credits.value} locale={locale} />
+                  <>
+                    <CreditsCard
+                      organisationId={organisation.id}
+                      credits={cards.credits.value}
+                      manages={manages}
+                      locale={locale}
+                      refresh={refreshCredits}
+                      onNotOpened={setPackNotOpened}
+                    />
+                    {packNotOpened && <NotOpened />}
+                  </>
                 )}
               </section>
 
@@ -527,30 +540,6 @@ function RuleLine({ rule }: { rule: Rule }) {
       </span>
       {t(`planAndBilling.rules.${rule}`)}
     </span>
-  );
-}
-
-function CreditsLines({ credits, locale }: { credits: BillingCredits; locale: string }) {
-  const { t } = useTranslation();
-  const rise = riseLines(credits, t, locale);
-
-  return (
-    <>
-      <p className="pb-balance">{t('planAndBilling.balance', { count: credits.balance })}</p>
-      <p className="desk-line">
-        {t('planAndBilling.eachPeriod', { count: credits.includedEachPeriod })}
-      </p>
-      {rise != null && (
-        <div className="pb-rise">
-          <p>{rise.head}</p>
-          <ul>
-            {rise.units.map((unit) => (
-              <li key={unit}>{unit}</li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </>
   );
 }
 

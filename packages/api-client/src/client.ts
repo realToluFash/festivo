@@ -116,6 +116,7 @@ import type {
   GuestMessageEdit,
   GuestMessageList,
   GuestMessageSent,
+  HeldMessage,
   PickableGuest,
 } from './guestMessages.ts';
 import {
@@ -262,6 +263,7 @@ import {
   type BillingAccount,
   type BillingContract,
   type BillingCredits,
+  type CreditPackStatus,
   type BillingPlan,
   type BillingUsage,
   type ContractSetUp,
@@ -2660,6 +2662,36 @@ export class ApiClient {
         interval: 'month',
       }),
     );
+  }
+
+  /** A pack's hosted checkout (sc-3932), for billing.manage; its credits arrive only by the provider's webhook. */
+  async creditPackCheckout(organisationId: string, credits: number): Promise<string> {
+    const body = await this.post<{ checkout?: { transactionId?: unknown } }>(
+      this.billingPath(organisationId, 'credit-packs'),
+      { credits },
+    );
+    const transactionId = body.checkout?.transactionId;
+
+    if (typeof transactionId !== 'string' || transactionId === '') {
+      throw new Error('The checkout came back with no transaction.');
+    }
+
+    return transactionId;
+  }
+
+  async creditPackStatus(organisationId: string, transactionId: string): Promise<CreditPackStatus> {
+    const body = await this.get<{ status?: unknown }>(
+      this.billingPath(organisationId, `credit-packs/${encodeURIComponent(transactionId)}`),
+    );
+
+    return body.status === 'bought' || body.status === 'failed' ? body.status : 'waiting';
+  }
+
+  /** Waiting for credits (sc-3932): what waits on the event, in the order it was held. */
+  async waitingForCredits(eventId: string): Promise<HeldMessage[]> {
+    const body = await this.get<{ held?: HeldMessage[] }>(`${this.messagesPath(eventId)}/waiting`);
+
+    return body.held ?? [];
   }
 
   /** The provider's transaction for its hosted checkout (sc-3933); the plan changes only by its webhook. */
