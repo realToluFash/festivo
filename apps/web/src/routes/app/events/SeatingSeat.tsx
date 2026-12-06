@@ -43,8 +43,8 @@ export function SeatTray({
   onPick: (id: string | null) => void;
   readOnly: boolean;
   chips?: boolean;
-  leaveOut?: ReadonlySet<string>;
-  before?: ReactNode;
+  leaveOut?: ReadonlySet<string> | undefined;
+  before?: ReactNode | undefined;
 }) {
   const { t } = useTranslation();
   const notes = useNotes();
