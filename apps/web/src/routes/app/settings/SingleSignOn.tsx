@@ -232,6 +232,7 @@ function SsoDesk({ organisation }: { organisation: Membership }) {
           const next = await api.saveSingleSignOnProvider(organisation.id, input);
           setLoad({ kind: 'loaded', page: next });
           setTesting(null);
+          backToChange.current = form === 'changing';
           setForm('closed');
         }}
       />,

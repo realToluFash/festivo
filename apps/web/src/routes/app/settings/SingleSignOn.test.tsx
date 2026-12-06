@@ -274,6 +274,32 @@ describe('single sign-on settings', () => {
     );
   });
 
+  it('hands the focus back to Change once a changed provider is saved', async () => {
+    const focus = HTMLElement.prototype.focus;
+    vi.spyOn(HTMLElement.prototype, 'focus').mockImplementation(function (
+      this: HTMLElement,
+      options?: FocusOptions,
+    ) {
+      if (this.closest('[inert]') == null) focus.call(this, options);
+    });
+    answering({ [`GET ${PATH}`]: ON, [`PUT ${PATH}/provider`]: ON });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Change provider…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change provider' }));
+    const type = (label: string, value: string) =>
+      fireEvent.change(screen.getByLabelText(label), { target: { value } });
+    type('Provider name', 'Okta');
+    type('Issuer URL', 'https://o.okta.com');
+    type('Client ID', 'client');
+    type('Client secret', 'secret');
+    fireEvent.click(screen.getByRole('button', { name: 'Save provider' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Change provider…' })),
+    );
+  });
+
   it('asks before removing a provider', async () => {
     const sent = answering({ [`GET ${PATH}`]: ON, [`DELETE ${PATH}/provider`]: NOTHING });
     open();
