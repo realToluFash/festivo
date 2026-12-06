@@ -29,6 +29,7 @@ import {
   importCounts,
   importVerbOf,
   limitRefusalOf,
+  numberFormat,
   planOf,
   refusedRows,
   sheetRefusal,
@@ -541,7 +542,7 @@ function StepBar({ step, plan }: { step: Step; plan: ImportPlan | null }) {
             {verb === 'update' ? t('guestImport.willBeUpdated') : t('guestImport.willBeCreated')}
           </span>
           <span className="gi-will-count">
-            {(verb === 'update' ? plan.updated : plan.created).toLocaleString(currentLocale())}
+            {numberFormat(currentLocale()).format(verb === 'update' ? plan.updated : plan.created)}
           </span>
         </p>
       )}
@@ -672,9 +673,9 @@ function FileStep({
             <p className="desk-line is-ink">
               {t(`guestImport.refused.${file.why}`, {
                 file: file.name,
-                size: (file.size / (1024 * 1024)).toLocaleString(currentLocale(), {
-                  maximumFractionDigits: 1,
-                }),
+                size: numberFormat(currentLocale(), { maximumFractionDigits: 1 }).format(
+                  file.size / (1024 * 1024),
+                ),
                 count: file.rows,
               })}
             </p>

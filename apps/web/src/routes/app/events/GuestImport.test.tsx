@@ -1,4 +1,5 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import i18next from 'i18next';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -795,5 +796,44 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
 
     await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
     expect(said()).toBe('Row 2 was not accepted, so nothing was created. It is open in Fix rows.');
+  });
+});
+
+describe('The import writes its numbers as the shown language does (sc-127187)', () => {
+  async function inPortuguese(check: () => Promise<void>): Promise<void> {
+    await act(() => i18next.changeLanguage('pt'));
+    try {
+      await check();
+    } finally {
+      await act(() => i18next.changeLanguage('en'));
+    }
+  }
+
+  it('counts 4999 to be created as 4999 in Portuguese', async () => {
+    onImport();
+    await choose(
+      'Guests.csv',
+      ['Name', ...Array.from({ length: 4999 }, (_, at) => `Guest ${at + 1}`)].join('\n'),
+    );
+    await screen.findByRole('heading', { name: 'Which column means what' });
+
+    await inPortuguese(async () => {
+      await waitFor(() =>
+        expect(document.querySelector('.gi-will-count')?.textContent).toBe('4999'),
+      );
+    });
+  });
+
+  it('writes the size of a file over 5 MB as 1300 MB in Portuguese', async () => {
+    onImport();
+    await screen.findByRole('heading', { name: 'Import guests from a spreadsheet' });
+
+    await inPortuguese(async () => {
+      const big = new File(['x'], 'big.csv');
+      Object.defineProperty(big, 'size', { value: 1300 * 1024 * 1024 });
+      fireEvent.change(screen.getByTestId('import-file'), { target: { files: [big] } });
+
+      expect((await screen.findByRole('alert')).textContent).toContain('«big.csv» tem 1300 MB');
+    });
   });
 });
