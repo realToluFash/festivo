@@ -692,7 +692,13 @@ export function EventMessages({
 
       return;
     }
-    change((was) => ({ ...was, step: { kind: 'checking' }, refused: {}, line: null }));
+    change((was) => ({
+      ...was,
+      step: { kind: 'checking' },
+      refused: {},
+      line: null,
+      cancelled: false,
+    }));
     const asked = asks.ask();
 
     answeredWithin(
@@ -934,7 +940,12 @@ export function EventMessages({
           const problem = sendProblem(error);
 
           if (problem.kind === 'lost')
-            change((was) => ({ ...was, step: { kind: 'write' }, line: t('eventMessages.lost') }));
+            change((was) => ({
+              ...was,
+              step: { kind: 'write' },
+              line: t('eventMessages.lost'),
+              cancelled: false,
+            }));
           else if (problem.kind === 'nobody') nobody(written.to);
           else refuse(problem);
         },

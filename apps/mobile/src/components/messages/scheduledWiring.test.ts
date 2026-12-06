@@ -86,6 +86,17 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /<Toast key=\{told\} words=\{told\} onClose=\{\(\) => setTold\(null\)\} \/>/,
     );
   });
+
+  it('says it under the box on an iPad, and drops it once Check, Send or Later moves on (#5438)', () => {
+    expect(page).toContain('setDraft({ ...NEW_DRAFT, written, cancelled: !phone });');
+    expect(page).toMatch(
+      /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
+    );
+    expect(page).toMatch(
+      /step: \{ kind: 'sending', people, without \},\s*line: null,\s*cancelled: false,/,
+    );
+    expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
+  });
 });
 
 describe('a Scheduled message that goes or ends while Edit is open', () => {
