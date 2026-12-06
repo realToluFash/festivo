@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
@@ -895,6 +896,7 @@ final class UsageMeterTest extends FunctionalTestCase
             self::service(UsageWarnings::class),
             $clock,
             $this->logger,
+            new CreditLedger(self::em()->getConnection(), $clock),
         );
     }
 

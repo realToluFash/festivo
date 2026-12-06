@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
 use App\Entity\CalendarFeed;
+use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
@@ -95,6 +96,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
         CalendarFeed::class . '::user' => self::ACCOUNT,
+        CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,

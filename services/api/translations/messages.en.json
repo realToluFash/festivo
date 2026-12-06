@@ -584,6 +584,8 @@
     "invitations.needs_email": "Add that address to your account and verify it, then accept the invitation.",
     "billing.plan_sold_by_contract": "This plan is sold by contract, not through checkout. Contact Soirely to arrange it.",
     "billing.plan_not_priced": "This plan has no price in your billing currency.",
+    "billing.pack_not_priced": "This credit pack has no price in your billing currency.",
+    "billing.packs_not_sold_here": "Credits are not available in your country yet.",
     "billing.nothing_paid_through_provider": "There is no payment method to update until a plan is paid for.",
     "billing.plan_on_contract": "This organisation is on a contract. To change or renew it, talk to us.",
     "billing.plan_change_scheduled": "A plan change is already waiting. Keep the current plan first.",

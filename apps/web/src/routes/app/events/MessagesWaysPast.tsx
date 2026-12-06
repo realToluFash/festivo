@@ -62,7 +62,7 @@ export function WaysPast({
 }
 
 /** Ask an owner: the owners emailed the link to Plan and billing, or not sent and pressed again. Both regions are in the page before they fill, so the change is announced. */
-function AskOwner({ event }: { event: { id: string; organisationId: string } }) {
+export function AskOwner({ event }: { event: { id: string; organisationId: string } }) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
   const [press] = useState(() => askPress(setAsk));

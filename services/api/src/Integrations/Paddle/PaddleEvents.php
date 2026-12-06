@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Contract\ContractPayments;
+use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
@@ -56,6 +57,7 @@ final readonly class PaddleEvents
         #[AutowireServiceClosure(PaddleApi::class)]
         private Closure $paddleApi,
         private ClockInterface $clock,
+        private PackPayments $packPayments,
     ) {
     }
 
@@ -86,6 +88,8 @@ final readonly class PaddleEvents
             } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
+                $this->pack($event['event_type'], $occurredAt, $event['data']);
+
                 if ('transaction.completed' === $event['event_type']) {
                     $this->paymentMethod($event['data']);
                     $this->paid($event['event_id'], $occurredAt, $event['data']);
@@ -114,6 +118,25 @@ final readonly class PaddleEvents
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
+    }
+
+    /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
+    private function pack(string $type, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['credits' => Type\optional(Type\positive_int())], true))),
+        ], true)->coerce($data);
+
+        if (null === ($transaction['custom_data']['credits'] ?? null)) {
+            return;
+        }
+
+        if ('transaction.paid' === $type || 'transaction.completed' === $type) {
+            $this->packPayments->paid($transaction['id'], $occurredAt);
+        } elseif ('transaction.payment_failed' === $type) {
+            $this->packPayments->failed($transaction['id'], $occurredAt);
+        }
     }
 
     /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). */

@@ -555,7 +555,6 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
 
   it.each([
     ['no_whatsapp_consent', 'eventMessages.stateNotSent'],
-    [null, 'eventMessages.stateNotSent'],
     ['too_late', 'eventMessages.notSentTooLate'],
     ['stopped_after_24h', 'eventMessages.notSentStoppedAfterADay'],
   ] as const)(
@@ -567,6 +566,50 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
       expect(line).not.toContain('18:25');
     },
   );
+
+  it.each(['failed', null, 'bouncing', 'complained', 'unsubscribed', 'provider_blocked'] as const)(
+    'a WhatsApp message Soirely tried and could not send (%s) reads Failed beside the bounced cross, with nothing after it (sc-132216)',
+    (reason) => {
+      expect(linesOf([{ ...whatsApp, state: 'not_sent', reason, at: '18:25' }])).toEqual([
+        ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+      ]);
+    },
+  );
+
+  it.each([
+    ['opted_out', 'optout', 'eventMessages.stoppedWhatsApp'],
+    ['no_address', 'notsent', 'eventMessages.noPhone'],
+    ['no_whatsapp_consent', 'notsent', 'eventMessages.hasNotAgreedWhatsApp'],
+  ] as const)(
+    'a WhatsApp message not sent (%s) gives its WhatsApp reason, never an email one (sc-132216)',
+    (reason, mark, why) => {
+      expect(linesOf([{ ...whatsApp, state: 'not_sent', reason, at: null }])).toEqual([
+        [mark, 'eventMessages.whatsApp · eventMessages.stateNotSent', why],
+      ]);
+    },
+  );
+
+  it('an email Soirely could not send still reads We could not send this email (sc-132216)', () => {
+    const email = {
+      guestId: 'g1',
+      name: 'Chidi Okonkwo',
+      channel: 'email' as const,
+      state: 'not_sent' as const,
+      reason: 'failed' as const,
+      code: null,
+      at: null,
+      address: 'chidi@example.com',
+    };
+
+    expect(linesOf([email])).toEqual([
+      [
+        'notsent',
+        'eventMessages.stateNotSent',
+        'eventMessages.couldNotSendEmail',
+        'chidi@example.com',
+      ],
+    ]);
+  });
 
   it('an email that bounced beside it still reads Bounced, its reason and its time', () => {
     const email = {

@@ -7,6 +7,7 @@ namespace App\Domain\Billing\Meter;
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\Model\Allowance;
 use App\Domain\Billing\Catalogue\Model\PlanTerms;
+use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\UnknownReservation;
 use App\Domain\Billing\Meter\Exception\Unpriced;
@@ -56,6 +57,7 @@ final readonly class UsageMeter
         private UsageWarnings $usageWarnings,
         private ClockInterface $clock,
         private LoggerInterface $logger,
+        private CreditLedger $creditLedger,
     ) {
     }
 
@@ -385,7 +387,7 @@ final readonly class UsageMeter
 
             $record = $this->written($organisation, $account, $use, $idempotencyKey, $now, $period->start, $included, $credits, $this->versionNamed($version->versionId), $creditsPerUnit, null);
             $this->addToTotals($organisation->getId(), $period->start, $use->kind, used: $use->quantity, includedUsed: $included, creditsTaken: $credits);
-            $this->addToAccount($account->getId(), balance: -$credits);
+            $this->creditLedger->used($account->getId(), $organisation->getId(), $credits, self::usedFor($record));
 
             if ($price > $credits) {
                 $this->logger->notice('An email went beyond what the balance had free.', ['recordId' => $record->getId()->toRfc4122(), 'creditsTaken' => $credits, 'price' => $price]);
@@ -510,7 +512,8 @@ final readonly class UsageMeter
             $this->addToTotals($organisationId, $periodStart, $delivered->kind, used: $delivered->quantity, includedUsed: $included, creditsTaken: $credits);
         }
 
-        $this->addToAccount($reservation->getBillingAccount()->getId(), balance: -$credits, held: -$held);
+        $this->addToAccount($reservation->getBillingAccount()->getId(), held: -$held);
+        $this->creditLedger->used($reservation->getBillingAccount()->getId(), $organisationId, $credits, self::usedFor($record));
 
         if (UsageKind::AiRequest === $delivered->kind) {
             $this->usageWarnings->after($organisationId, $inForce->period, UsageKind::AiRequest, $this->used($organisationId, $periodStart, UsageKind::AiRequest), self::allowance($terms, UsageKind::AiRequest), $this->catalogue->unitCosts()->aiProposal);
@@ -687,12 +690,18 @@ final readonly class UsageMeter
         );
     }
 
-    private function addToAccount(Uuid $accountId, int $balance = 0, int $held = 0): void
+    /** What is set aside; the balance itself changes only by a ledger line (sc-3932). */
+    private function addToAccount(Uuid $accountId, int $held): void
     {
         $this->connection()->executeStatement(
-            'UPDATE billing_accounts SET credit_balance = credit_balance + :balance, credits_held = credits_held + :held WHERE id = :id',
-            ['balance' => $balance, 'held' => $held, 'id' => $accountId->toRfc4122()],
+            'UPDATE billing_accounts SET credits_held = credits_held + :held WHERE id = :id',
+            ['held' => $held, 'id' => $accountId->toRfc4122()],
         );
+    }
+
+    private static function usedFor(UsageRecord $record): string
+    {
+        return 'usage/' . $record->getId()->toRfc4122();
     }
 
     private function versionNamed(Uuid $versionId): CatalogueVersion

@@ -3607,6 +3607,7 @@
     "atTables_one": "at {{count, number}} table",
     "atTables_other": "at {{count, number}} tables",
     "ready": "Proposal ready: {{guests}} {{tables}}.",
+    "nobodyPlaced": "Nobody could be placed.",
     "readyLeft_one": "{{count, number}} guest is left over.",
     "readyLeft_other": "{{count, number}} guests are left over.",
     "seatedAt": "{{guests}} seated {{tables}}.",
@@ -4917,7 +4918,9 @@
     "openMenu": "Open the menu",
     "unlinked": "{{title}} is no longer linked to a course.",
     "unlinkedWhy": "Its course was removed from the menu. The item keeps its title and time.",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "notDismissedOffline": "Not dismissed. Check your connection and try again.",
+    "notDismissedRefused": "Not dismissed. Try again in a moment."
   },
   "runView": {
     "title": "Run of show",
@@ -7633,6 +7636,24 @@
       "nowInvited_other": "{{count, number}} guests are now Invited, by Soirely’s message.",
       "sentWhenLive": "Sent when {{name}} made the event live and chose Send them.",
       "soirelysOwn": "Soirely’s own words, in each guest’s language, with their own link"
+    },
+    "held": {
+      "waitingForCredits": "Waiting for credits",
+      "inOrder": "In the order they were held.",
+      "lineSms": "SMS · {{count, number}}",
+      "lineWhatsApp": "WhatsApp · {{count, number}}",
+      "lineBoth": "SMS · {{sms, number}}, WhatsApp · {{whatsapp, number}}",
+      "fromAutomatic": "Automatic · {{name}}",
+      "sms_one": "{{count, number}} SMS message is waiting for credits. The email was sent.",
+      "sms_other": "{{count, number}} SMS messages are waiting for credits. The emails were sent.",
+      "whatsApp_one": "{{count, number}} WhatsApp message is waiting for credits. The email was sent.",
+      "whatsApp_other": "{{count, number}} WhatsApp messages are waiting for credits. The emails were sent.",
+      "smsAlone_one": "{{count, number}} SMS message is waiting for credits.",
+      "smsAlone_other": "{{count, number}} SMS messages are waiting for credits.",
+      "whatsAppAlone_one": "{{count, number}} WhatsApp message is waiting for credits.",
+      "whatsAppAlone_other": "{{count, number}} WhatsApp messages are waiting for credits.",
+      "emailsSent_one": "The email was sent.",
+      "emailsSent_other": "The emails were sent."
     }
   },
   "service": {
@@ -8536,6 +8557,17 @@
       "endsToday": "Ends today",
       "endsTomorrow": "Ends tomorrow",
       "endsLine": "On {{date}}, {{organisation}} moves to the free plan. Nothing is deleted."
+    },
+    "packs": {
+      "addCredits": "Add credits",
+      "pack_one": "{{count, number}} credit",
+      "pack_other": "{{count, number}} credits",
+      "packsNote": "Bought credits never expire. Included credits are used first and do not carry over when they renew each month. When credits run out, WhatsApp and SMS messages wait. Emails are still sent, and events keep running normally.",
+      "buying_one": "Buying {{count, number}} credit…",
+      "buying_other": "Buying {{count, number}} credits…",
+      "notAdded": "Credits not added. Nothing was charged.",
+      "boughtSaid_one": "Credits bought +{{bought, number}}. {{count, number}} credit.",
+      "boughtSaid_other": "Credits bought +{{bought, number}}. {{count, number}} credits."
     }
   },
   "readOnly": {

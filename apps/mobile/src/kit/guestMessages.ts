@@ -18,7 +18,7 @@ import {
   numberFormat,
   messageSegments,
   neverReached,
-  notSentKey,
+  notSentOnKey,
   overLimits,
   shortTitle,
   smsFailed,
@@ -26,6 +26,7 @@ import {
   byGuest,
   untoldKeys,
   wallDayNumber,
+  whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -318,10 +319,6 @@ export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'del
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
 }
 
-export function reasonWords(t: TFunction, reason: NotSentReason | null): string {
-  return t(`eventMessages.${notSentKey(reason)}`);
-}
-
 export function providerWords(
   t: TFunction,
   state: DeliveryState,
@@ -364,11 +361,6 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
 }
 
-/** A WhatsApp message that bounced reads Failed, with no time, code or number after it, as the web has it (sc-129828). */
-function whatsAppFailed(delivery: GuestMessageDelivery): boolean {
-  return delivery.channel === 'whatsapp' && delivery.state === 'bounced';
-}
-
 /** A WhatsApp message that failed or was never sent has no time after it, as the web's `untimed` has it (sc-129828, qa4's #132160). */
 function whatsAppUntimed(delivery: GuestMessageDelivery): boolean {
   return (
@@ -390,7 +382,7 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (noPhone(delivery)) return 'none';
-  if (smsFailed(delivery)) return 'bounced';
+  if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
 
   return MARKS[delivery.state];
@@ -405,7 +397,7 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
   if (whatsAppFailed(delivery)) return null;
   if (delivery.channel !== 'sms') {
     return delivery.state === 'not_sent'
-      ? reasonWords(t, delivery.reason)
+      ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : providerWords(t, delivery.state, delivery.code);
   }
   if (noPhone(delivery)) return t('eventMessages.noPhone');

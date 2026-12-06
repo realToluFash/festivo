@@ -3780,6 +3780,7 @@
     "atTables_other": "à {{count, number}} tables",
     "atTables_many": "à {{count, number}} de tables",
     "ready": "Proposition prête : {{guests}} {{tables}}.",
+    "nobodyPlaced": "Personne n’a pu être placé.",
     "readyLeft_one": "{{count, number}} invité reste sans place.",
     "readyLeft_other": "{{count, number}} invités restent sans place.",
     "readyLeft_many": "{{count, number}} d’invités restent sans place.",
@@ -5184,7 +5185,9 @@
     "openMenu": "Ouvrir le menu",
     "unlinked": "{{title}} n’est plus lié à un service.",
     "unlinkedWhy": "Son service a été retiré du menu. L’élément garde son titre et son heure.",
-    "dismiss": "Ignorer"
+    "dismiss": "Ignorer",
+    "notDismissedOffline": "Non ignoré. Vérifiez votre connexion et réessayez.",
+    "notDismissedRefused": "Non ignoré. Réessayez dans un instant."
   },
   "runView": {
     "title": "Déroulé",
@@ -8038,6 +8041,29 @@
       "sentWhenLive": "Invitation envoyée quand {{name}} a publié l’événement et choisi Les envoyer.",
       "soirelysOwn": "Les mots de Soirely, dans la langue de chaque invité, avec son propre lien",
       "nowInvited_many": "{{count, number}} d’invités sont désormais Avec invitation, par le message de Soirely."
+    },
+    "held": {
+      "waitingForCredits": "Waiting for credits",
+      "inOrder": "In the order they were held.",
+      "lineSms": "SMS · {{count, number}}",
+      "lineWhatsApp": "WhatsApp · {{count, number}}",
+      "lineBoth": "SMS · {{sms, number}}, WhatsApp · {{whatsapp, number}}",
+      "fromAutomatic": "Automatic · {{name}}",
+      "sms_one": "{{count, number}} SMS message is waiting for credits. The email was sent.",
+      "sms_many": "{{count, number}} SMS messages are waiting for credits. The emails were sent.",
+      "sms_other": "{{count, number}} SMS messages are waiting for credits. The emails were sent.",
+      "whatsApp_one": "{{count, number}} WhatsApp message is waiting for credits. The email was sent.",
+      "whatsApp_many": "{{count, number}} WhatsApp messages are waiting for credits. The emails were sent.",
+      "whatsApp_other": "{{count, number}} WhatsApp messages are waiting for credits. The emails were sent.",
+      "smsAlone_one": "{{count, number}} SMS message is waiting for credits.",
+      "smsAlone_many": "{{count, number}} SMS messages are waiting for credits.",
+      "smsAlone_other": "{{count, number}} SMS messages are waiting for credits.",
+      "whatsAppAlone_one": "{{count, number}} WhatsApp message is waiting for credits.",
+      "whatsAppAlone_many": "{{count, number}} WhatsApp messages are waiting for credits.",
+      "whatsAppAlone_other": "{{count, number}} WhatsApp messages are waiting for credits.",
+      "emailsSent_one": "The email was sent.",
+      "emailsSent_many": "The emails were sent.",
+      "emailsSent_other": "The emails were sent."
     }
   },
   "service": {
@@ -9061,6 +9087,20 @@
       "endsToday": "Se termine aujourd’hui",
       "endsTomorrow": "Se termine demain",
       "endsLine": "Le {{date}}, {{organisation}} passera au forfait Gratuit. Rien n’est supprimé."
+    },
+    "packs": {
+      "addCredits": "Add credits",
+      "pack_one": "{{count, number}} credit",
+      "pack_many": "{{count, number}} credits",
+      "pack_other": "{{count, number}} credits",
+      "packsNote": "Bought credits never expire. Included credits are used first and do not carry over when they renew each month. When credits run out, WhatsApp and SMS messages wait. Emails are still sent, and events keep running normally.",
+      "buying_one": "Buying {{count, number}} credit…",
+      "buying_many": "Buying {{count, number}} credits…",
+      "buying_other": "Buying {{count, number}} credits…",
+      "notAdded": "Credits not added. Nothing was charged.",
+      "boughtSaid_one": "Credits bought +{{bought, number}}. {{count, number}} credit.",
+      "boughtSaid_many": "Credits bought +{{bought, number}}. {{count, number}} credits.",
+      "boughtSaid_other": "Credits bought +{{bought, number}}. {{count, number}} credits."
     }
   },
   "readOnly": {

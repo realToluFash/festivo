@@ -43,6 +43,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\File;
 use Psl\Filesystem;
+use Psl\Html;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Math;
@@ -1453,6 +1454,8 @@ final class SeatingPrintTest extends ApiTestCase
         $pdf = $this->pdf('who-sits-where');
         $text = $this->pdftotext($pdf);
 
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), 'the house face, as the demo sets it');
+        self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($pdf), 'Noto for what Instrument Sans lacks');
         self::assertStringNotContainsString("\u{FFFD}", $text);
         foreach (self::PRIVATE as $secret) {
             self::assertStringNotContainsString($secret, $text);
@@ -1487,7 +1490,7 @@ final class SeatingPrintTest extends ApiTestCase
         $started = \microtime(true);
         $bytes = $this->pdf('who-sits-where');
 
-        self::assertLessThan(10.0, \microtime(true) - $started);
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started);
         self::assertStringStartsWith('%PDF-', $bytes);
     }
 
@@ -1866,7 +1869,7 @@ final class SeatingPrintTest extends ApiTestCase
     {
         return Vec\map(
             Regex\every_match(Str\after($html, '<tbody>') ?? '', '~<tr><th class="name" scope="row">(.*?)</th><td>(.*?)</td><td class="section">(.*?)</td></tr>~') ?? [],
-            static fn (array $match): array => [\html_entity_decode($match[1]), \html_entity_decode($match[2]), \html_entity_decode($match[3])],
+            static fn (array $match): array => [\html_entity_decode(Html\strip_tags($match[1])), \html_entity_decode(Html\strip_tags($match[2])), \html_entity_decode(Html\strip_tags($match[3]))],
         );
     }
 

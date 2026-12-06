@@ -99,10 +99,15 @@ export function readyWords(
   t: TFunction,
   proposed: { guests: number; tables: number; leftOver: number },
 ): string {
-  const ready = t('autoSeat.ready', {
-    guests: t('autoSeat.guests', { count: proposed.guests }),
-    tables: t('autoSeat.atTables', { count: proposed.tables }),
-  });
+  if (proposed.guests === 0 && proposed.leftOver === 0) return t('seating.everyoneSeated');
+
+  const ready =
+    proposed.guests === 0
+      ? t('autoSeat.nobodyPlaced')
+      : t('autoSeat.ready', {
+          guests: t('autoSeat.guests', { count: proposed.guests }),
+          tables: t('autoSeat.atTables', { count: proposed.tables }),
+        });
 
   return proposed.leftOver === 0
     ? ready

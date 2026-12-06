@@ -80,7 +80,13 @@ final class PlanAndBillingTest extends ApiTestCase
         self::assertSame(['used' => 0, 'included' => 2_000_000_000, 'fromCredits' => 0], $usage['storageBytes']);
         self::assertSame(['used' => 0, 'included' => 0, 'fromCredits' => 0], $usage['sms']);
 
-        self::assertSame(['balance' => 0, 'includedEachPeriod' => 50, 'rise' => null], $this->read('credits'));
+        self::assertSame([
+            'balance' => 0,
+            'currency' => 'GBP',
+            'packs' => [['credits' => 1000, 'price' => 900], ['credits' => 5000, 'price' => 4000], ['credits' => 20000, 'price' => 14500]],
+            'includedEachPeriod' => 50,
+            'rise' => null,
+        ], $this->read('credits'));
     }
 
     #[Test]

@@ -78,7 +78,16 @@ const FREE_FULL = {
   storageBytes: metered(1.99 * GB, 2 * GB),
 };
 
-const CREDITS = { balance: 2140, includedEachPeriod: 3000, rise: null };
+const CREDITS = {
+  balance: 2140,
+  includedEachPeriod: 3000,
+  rise: null,
+  currency: 'USD',
+  packs: [
+    { credits: 1000, price: 1000 },
+    { credits: 5000, price: 4500 },
+  ],
+};
 
 const ACCOUNT = {
   contactEmail: 'folake@ire.events',
@@ -99,7 +108,9 @@ type Answers = Partial<
     | 'tax-id'
     | 'invoices'
     | 'contract'
-    | 'pdf',
+    | 'pdf'
+    | 'credit-packs'
+    | 'credit-pack',
     () => Response
   >
 >;
@@ -118,15 +129,19 @@ function answering(answers: Answers = {}) {
       throw new TypeError('Failed to fetch');
     },
     pdf: () => json({ url: 'https://paddle.example/invoice.pdf' }),
+    'credit-packs': () => json({ checkout: { transactionId: 'txn_02' } }, 201),
+    'credit-pack': () => json({ transactionId: 'txn_02', credits: 1000, status: 'waiting' }),
     ...answers,
   };
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
     const path = new URL(String(input)).pathname;
     sent.push(path);
-    const card = (Object.keys(all) as (keyof Answers)[]).find(
-      (key) => path.endsWith(`/billing/${key}`) || path.endsWith(`/${key}`),
-    );
+    const card = path.includes('/billing/credit-packs/')
+      ? 'credit-pack'
+      : (Object.keys(all) as (keyof Answers)[]).find(
+          (key) => path.endsWith(`/billing/${key}`) || path.endsWith(`/${key}`),
+        );
     if (card == null) throw new TypeError('Failed to fetch');
 
     return all[card]();
@@ -144,6 +159,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  window.sessionStorage.clear();
   vi.restoreAllMocks();
   vi.mocked(openHostedCheckout).mockClear();
 });
@@ -403,6 +419,58 @@ describe('Plan and billing (sc-3934)', () => {
       expect(vi.mocked(openHostedCheckout).mock.calls.at(-1)?.[0]).toBe('txn_02'),
     );
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('sells packs under Add credits, waits in this tab after paying, and says when they are bought (sc-3932)', async () => {
+    signedIn();
+    let status = 'waiting';
+    const sent = answering({
+      'credit-pack': () => json({ transactionId: 'txn_02', credits: 1000, status }),
+      credits: () => json({ ...CREDITS, balance: status === 'bought' ? 3140 : CREDITS.balance }),
+    });
+    open();
+
+    const add = await screen.findByRole('button', { name: 'Add credits' });
+    expect(add.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(add);
+    expect(add.getAttribute('aria-expanded')).toBe('true');
+
+    const pack = screen.getByRole('button', { name: /1,000 credits/ });
+    expect(pack.textContent).toBe('1,000 credits$10');
+    fireEvent.click(pack);
+
+    await vi.waitFor(() => expect(openHostedCheckout).toHaveBeenCalled());
+    const [transactionId, , completed] = vi.mocked(openHostedCheckout).mock.calls[0]!;
+    expect(transactionId).toBe('txn_02');
+    expect(sent.filter((path) => path.endsWith('/billing/credit-packs'))).toHaveLength(1);
+
+    completed?.();
+    expect(await screen.findByText('Buying 1,000 credits…')).toBeTruthy();
+    expect(window.sessionStorage.getItem('soirely.packPurchases.org_1')).toContain('txn_02');
+
+    status = 'bought';
+    await vi.waitFor(() => expect(screen.queryByText('Buying 1,000 credits…')).toBeNull(), {
+      timeout: 5000,
+    });
+    expect(await screen.findByText('Credits bought +1,000. 3,140 credits.')).toBeTruthy();
+    expect(window.sessionStorage.getItem('soirely.packPurchases.org_1')).toBeNull();
+  });
+
+  it('says Credits not added when the payment page closes unpaid, with the packs still open (sc-3932)', async () => {
+    signedIn();
+    answering();
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Add credits' }));
+    fireEvent.click(screen.getByRole('button', { name: /5,000 credits/ }));
+    await vi.waitFor(() => expect(openHostedCheckout).toHaveBeenCalled());
+    const [, closed] = vi.mocked(openHostedCheckout).mock.calls[0]!;
+
+    closed();
+    expect(await screen.findByText('Credits not added. Nothing was charged.')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Add credits' }).getAttribute('aria-expanded')).toBe(
+      'true',
+    );
   });
 
   it('shows Update to billing.manage alone, with a method, off a contract, on a card that loaded', async () => {

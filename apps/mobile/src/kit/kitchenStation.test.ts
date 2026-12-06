@@ -647,7 +647,7 @@ describe('undo after a mark (sc-4015)', () => {
       ['mains|plantain', { ...mark, key: 'plantain', tapKey: 'tap-2' }],
     ]);
 
-    expect([...withoutRefused(marks, [{ tap: tap('tap-1') }]).keys()]).toEqual(['mains|plantain']);
+    expect([...withoutRefused(marks, new Set(['tap-1'])).keys()]).toEqual(['mains|plantain']);
   });
 
   it('keeps a mark with no tap, which no refusal can name', () => {
@@ -656,7 +656,7 @@ describe('undo after a mark (sc-4015)', () => {
       ['mains|plantain', { ...mark, key: 'plantain', tapKey: 'tap-1' }],
     ]);
 
-    expect([...withoutRefused(marks, [{ tap: tap('tap-1') }]).keys()]).toEqual(['mains|jollof']);
+    expect([...withoutRefused(marks, new Set(['tap-1'])).keys()]).toEqual(['mains|jollof']);
   });
 });
 

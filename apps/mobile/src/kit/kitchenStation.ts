@@ -427,14 +427,12 @@ export function undoPlan(
       };
 }
 
-/** The marks left once these taps were refused as Not sent or dropped: a refused mark never landed, so it is neither shown as made nor open to Undo. A mark with no tap stays. */
+/** The marks left once their taps were refused as Not sent or dropped (`goneAfter`): a refused mark never landed, so it is neither shown as made nor open to Undo. A mark with no tap stays. */
 export function withoutRefused<K, M extends { tapKey: string | null }>(
   marks: ReadonlyMap<K, M>,
-  refused: readonly { tap: { key: string } }[],
+  gone: ReadonlySet<string>,
 ): Map<K, M> {
-  const keys = new Set(refused.map((one) => one.tap.key));
-
-  return new Map([...marks].filter(([, mark]) => mark.tapKey == null || !keys.has(mark.tapKey)));
+  return new Map([...marks].filter(([, mark]) => mark.tapKey == null || !gone.has(mark.tapKey)));
 }
 
 /** The device's own marks still drawn over a read that just landed: each one whose tap is still kept, or was answered after that read started (sc-123009). A mark with no tap, or whose tap the read has, gives way to the read. */

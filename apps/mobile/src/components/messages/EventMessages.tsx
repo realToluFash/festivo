@@ -5,6 +5,7 @@ import {
   type GuestMessageCheck,
   type GuestMessageDetails,
   type GuestMessageRow,
+  type HeldMessage,
   ApiError,
   type OrganisationEvent,
   type PickableGuest,
@@ -23,6 +24,7 @@ import {
   formatEventClock,
   formatEventDate,
   formatEventMoment,
+  heldListLine,
   numberFormat,
   overLimits,
   roleHolds,
@@ -155,6 +157,7 @@ import { PhoneBar } from './PhoneBar.tsx';
 import { OverFrame } from '../FrameOverlay.tsx';
 import { Pushed } from './Pushed.tsx';
 import { AutomaticSent, sentChannels, sentTitle, sentWhen } from './AutomaticSent.tsx';
+import { HeldPage } from './HeldPage.tsx';
 import {
   Bubble,
   CheckCard,
@@ -190,7 +193,9 @@ type Open =
   | { kind: 'message'; id: string }
   /** Who it reached of one message, `of` the conversation it is in. */
   | { kind: 'reached'; id: string; of: string }
-  | { kind: 'sent'; row: AutomaticSendRow };
+  | { kind: 'sent'; row: AutomaticSendRow }
+  /** Waiting for credits (sc-3932). */
+  | { kind: 'held' };
 
 type ListLoad =
   | { kind: 'loading' }
@@ -260,6 +265,7 @@ export function EventMessages({
   const closedWords = closed == null ? null : t(`eventMessages.${closed}`);
   const writes = manages && closed == null;
   const [list, setList] = useState<ListLoad>({ kind: 'loading' });
+  const [held, setHeld] = useState<HeldMessage[]>([]);
   const [auto, setAuto] = useState<AutomaticLoad>({ kind: 'loading' });
   const autoRowRef = useRef<ViewInstance>(null);
   const [ask, setAsk] = useState(0);
@@ -359,6 +365,23 @@ export function EventMessages({
     if (!reads) return undefined;
     let current = true;
 
+    api.waitingForCredits(event.id).then(
+      (found) => current && setHeld(found),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, reads, ask]);
+
+  // With nothing waiting there is no list to stay on.
+  if (open?.kind === 'held' && held.length === 0 && list.kind === 'loaded') setOpen(null);
+
+  useEffect(() => {
+    if (!reads) return undefined;
+    let current = true;
+
     api.automaticMessages(event.id).then(
       (card) => current && setAuto({ kind: 'loaded', card }),
       () => current && setAuto((was) => (was.kind === 'loaded' ? was : { kind: 'failed' })),
@@ -373,7 +396,11 @@ export function EventMessages({
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   // A follow-up opens its conversation, at the first message.
   const openId =
-    open == null || open.kind === 'new' || open.kind === 'automatic' || open.kind === 'sent'
+    open == null ||
+    open.kind === 'new' ||
+    open.kind === 'automatic' ||
+    open.kind === 'sent' ||
+    open.kind === 'held'
       ? null
       : open.kind === 'message'
         ? (rows.find((row) => row.id === open.id)?.follows ?? open.id)
@@ -1335,6 +1362,8 @@ export function EventMessages({
     draftItem == null;
   const autoLine = entryLineOf(t, auto);
   const autoLit = kind === 'tabletLandscape' && open?.kind === 'automatic';
+  const heldLit = kind === 'tabletLandscape' && open?.kind === 'held';
+  const heldLine = heldListLine(held, t);
 
   const titleSize = phone ? 30 : 26;
   const newName =
@@ -1408,6 +1437,29 @@ export function EventMessages({
                 />
               ),
             },
+            ...(held.length === 0
+              ? []
+              : [
+                  {
+                    key: 'held',
+                    inset: 52,
+                    selected: heldLit,
+                    row: (
+                      <Row
+                        title={t('eventMessages.held.waitingForCredits')}
+                        line={heldLine}
+                        lead={<AutomaticTile eventId={event.id} />}
+                        selected={heldLit}
+                        gutter={10}
+                        onPress={() => setOpen({ kind: 'held' })}
+                        accessibilityRole="link"
+                        accessibilityLabel={`${t('eventMessages.held.waitingForCredits')}, ${heldLine}`}
+                        accessibilityState={{ selected: heldLit }}
+                        testID="messages.row.held"
+                      />
+                    ),
+                  },
+                ]),
           ]}
         />
       </View>
@@ -1555,6 +1607,33 @@ export function EventMessages({
               }}
             />
           }
+        />
+      </ScrollView>
+    );
+  else if (open?.kind === 'held')
+    page = (
+      <ScrollView
+        style={styles.fill}
+        contentContainerStyle={phone ? styles.phonePage : styles.page}
+      >
+        <HeldPage
+          event={event}
+          held={held}
+          billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+          phone={phone}
+          headRef={headRef}
+          titleOf={(one) => {
+            if (one.automatic != null)
+              return t('eventMessages.held.fromAutomatic', {
+                name:
+                  one.automatic === 'reminders'
+                    ? t('eventMessages.automatic.reminders')
+                    : one.automatic,
+              });
+            const row = rows.find((message) => message.id === one.messageId);
+
+            return row == null ? '' : messageTitle(t, row);
+          }}
         />
       </ScrollView>
     );

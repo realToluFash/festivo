@@ -8,11 +8,13 @@ use App\Entity\Event;
 use App\Entity\Guest;
 use App\Repository\GuestRepository;
 use Closure;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\PersistentCollection;
 use Generator;
 use Psl\Iter;
 
-/** An event's list read a page at a time, every page let go once read, so a list at the ceiling fits in a request's memory beside what it is read for (sc-131206). What the request held before the read stays held, so a later flush never meets a let-go entity through one of its relationships. */
+/** An event's list read a page at a time, every page let go once read, so a list at the ceiling fits in a request's memory beside what it is read for (sc-131206). What the request held before the read stays held, and so does whatever a page linked it to, so nothing held ever reaches a let-go entity through one of its relationships (sc-4027). */
 final readonly class GuestListPages
 {
     private const int PAGE = 500;
@@ -80,12 +82,62 @@ final readonly class GuestListPages
     /** @param array<int, true> $held */
     private function letGo(array $held): void
     {
+        $kept = $this->reachedFrom($held);
+
         foreach ($this->entityManager->getUnitOfWork()->getIdentityMap() as $entities) {
             foreach ($entities as $entity) {
-                if (!isset($held[\spl_object_id($entity)])) {
+                if (!isset($kept[\spl_object_id($entity)])) {
                     $this->entityManager->detach($entity);
                 }
             }
         }
+    }
+
+    /**
+     * @param array<int, true> $held
+     *
+     * @return array<int, true> by object id
+     */
+    private function reachedFrom(array $held): array
+    {
+        $kept = $held;
+        $next = [];
+
+        foreach ($this->entityManager->getUnitOfWork()->getIdentityMap() as $entities) {
+            foreach ($entities as $entity) {
+                if (isset($held[\spl_object_id($entity)])) {
+                    $next[] = $entity;
+                }
+            }
+        }
+
+        while ([] !== $next) {
+            $entity = \array_pop($next);
+
+            if ($this->entityManager->isUninitializedObject($entity)) {
+                continue;
+            }
+
+            $metadata = $this->entityManager->getClassMetadata($entity::class);
+
+            foreach ($metadata->getAssociationNames() as $association) {
+                $value = $metadata->getFieldValue($entity, $association);
+                $linked = match (true) {
+                    $value instanceof PersistentCollection && !$value->isInitialized() => [],
+                    $value instanceof Collection => $value->toArray(),
+                    \is_object($value) => [$value],
+                    default => [],
+                };
+
+                foreach ($linked as $one) {
+                    if (!isset($kept[\spl_object_id($one)])) {
+                        $kept[\spl_object_id($one)] = true;
+                        $next[] = $one;
+                    }
+                }
+            }
+        }
+
+        return $kept;
     }
 }

@@ -561,6 +561,7 @@ function ScheduleView({
               id={noticeId(title)}
               className="sn-alert ro-unlinked ro-chrome"
               role="status"
+              aria-atomic="false"
               tabIndex={-1}
             >
               <Glyph name="warn" size={18} weight={2.2} />

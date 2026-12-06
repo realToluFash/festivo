@@ -1,6 +1,6 @@
 import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { askPress, type OwnerAsk, sendWithoutOf } from '@soirely/domain';
-import { useEffect, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -31,6 +31,52 @@ export function WaysPast({
   busy?: boolean | undefined;
 }) {
   const { t } = useTranslation();
+  const held =
+    (channels.includes('whatsapp') ? check.whatsAppHeld : 0) +
+    (channels.includes('sms') ? check.textsHeld : 0);
+
+  if (held === 0) return null;
+
+  const way = sendWithoutOf(check, channels);
+  const without = way != null && (
+    <Pill
+      label={t(`eventMessages.${way.key}`)}
+      kind="secondary"
+      height={tokens.sizeHit}
+      full={false}
+      busy={busy}
+      onPress={() => onWithout(way.without)}
+      testID="messages.check.without"
+    />
+  );
+
+  return (
+    <View style={styles.block}>
+      {billing ? (
+        <>
+          {without && <View style={styles.ways}>{without}</View>}
+          <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
+            {t('eventMessages.creditsNotInApp')}
+          </Text>
+        </>
+      ) : (
+        <AskOwner event={event} lead={without} testID="messages.check" />
+      )}
+    </View>
+  );
+}
+
+/** Ask an owner, after whatever leads its row: the owners emailed the link to Plan and billing, with the focus moved to say so, or not sent and pressed again. */
+export function AskOwner({
+  event,
+  lead,
+  testID,
+}: {
+  event: { id: string; organisationId: string };
+  lead?: ReactNode;
+  testID: string;
+}) {
+  const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
   const [press] = useState(() => askPress(setAsk));
   const sentRef = useRef<ViewInstance>(null);
@@ -39,48 +85,25 @@ export function WaysPast({
     if (ask.now === 'sent') moveScreenReaderFocus(sentRef.current);
   }, [ask.now]);
 
-  const held =
-    (channels.includes('whatsapp') ? check.whatsAppHeld : 0) +
-    (channels.includes('sms') ? check.textsHeld : 0);
-
-  if (held === 0) return null;
-
-  const way = sendWithoutOf(check, channels);
-  const asks = !billing && ask.now !== 'sent';
   const sent = ask.now === 'sent' ? t('eventMessages.ownersSent', { count: ask.owners }) : null;
 
   return (
-    <View style={styles.block}>
-      {(way != null || asks) && (
+    <>
+      {(Boolean(lead) || sent == null) && (
         <View style={styles.ways}>
-          {way != null && (
-            <Pill
-              label={t(`eventMessages.${way.key}`)}
-              kind="secondary"
-              height={tokens.sizeHit}
-              full={false}
-              busy={busy}
-              onPress={() => onWithout(way.without)}
-              testID="messages.check.without"
-            />
-          )}
-          {asks && (
+          {lead}
+          {sent == null && (
             <TextAction
               label={t('eventMessages.askOwner')}
               off={ask.now === 'sending'}
               onPress={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}
-              testID="messages.check.askOwner"
+              testID={`${testID}.askOwner`}
             />
           )}
         </View>
       )}
-      {billing && (
-        <Text size={13.5} weight="medium" style={[styles.secondary, styles.line]}>
-          {t('eventMessages.creditsNotInApp')}
-        </Text>
-      )}
       {sent != null && (
-        <View ref={sentRef} accessible accessibilityLabel={sent} testID="messages.check.askSent">
+        <View ref={sentRef} accessible accessibilityLabel={sent} testID={`${testID}.askSent`}>
           <ReadOut words={sent} style={styles.row}>
             <View style={styles.markTop}>
               <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />
@@ -91,13 +114,13 @@ export function WaysPast({
           </ReadOut>
         </View>
       )}
-      {!billing && ask.now === 'notSent' && (
+      {ask.now === 'notSent' && (
         <ReadOut
           words={t('eventMessages.askNotSent')}
           interrupts
           accessibilityRole="alert"
           style={styles.row}
-          testID="messages.check.askFailed"
+          testID={`${testID}.askFailed`}
         >
           <View style={styles.markTop}>
             <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.3} />
@@ -107,7 +130,7 @@ export function WaysPast({
           </Text>
         </ReadOut>
       )}
-    </View>
+    </>
   );
 }
 

@@ -303,6 +303,54 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(sent.some(({ line }) => line.startsWith('POST'))).toBe(false);
   });
 
+  it('pins Waiting for credits under Automatic messages while anything waits, the queue in held order (sc-3932)', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/waiting': () =>
+        json({
+          held: [
+            {
+              id: 'd_1',
+              guestId: 'g_2',
+              guestName: 'Chidi Okeke',
+              channel: 'sms',
+              messageId: null,
+              automatic: 'reminders',
+            },
+            {
+              id: 'd_2',
+              guestId: 'g_1',
+              guestName: 'Ana Pereira',
+              channel: 'whatsapp',
+              messageId: null,
+              automatic: 'reminders',
+            },
+          ],
+        }),
+    });
+
+    const row = await screen.findByRole('button', {
+      name: 'Waiting for credits, SMS · 1, WhatsApp · 1',
+    });
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    expect(screen.getByText('In the order they were held.')).toBeTruthy();
+    const queue = screen.getByRole('list', { name: 'Waiting for credits' });
+    expect(
+      within(queue)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([expect.stringContaining('Chidi Okeke'), expect.stringContaining('Ana Pereira')]);
+    expect(queue.textContent).toContain('SMS · Automatic · Reminders to answer');
+  });
+
+  it('draws no Waiting for credits row while nothing waits (sc-3932)', async () => {
+    onMessages();
+
+    expect(await screen.findByRole('button', { name: 'New' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Waiting for credits/ })).toBeNull();
+  });
+
   it('counts every guest on the waiting composer’s To', async () => {
     onMessages();
 
@@ -2805,11 +2853,14 @@ describe('Messages by SMS (sc-3946)', () => {
           line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
           line('g_phone', 'Phoneless Pat', 'not_sent', 'no_address'),
           line('g_late', 'Lapsed Lola', 'not_sent', 'too_late'),
+          line('g_tried', 'Tried Tunde', 'not_sent', 'failed'),
+          line('g_bare', 'Bare Bisi', 'not_sent', null),
+          line('g_mail', 'Mailish Mo', 'not_sent', 'bouncing'),
         ],
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 8 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 11 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -2833,6 +2884,15 @@ describe('Messages by SMS (sc-3946)', () => {
       );
       expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
+      expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
+      expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
+      expect(await row('Mailish Mo')).toMatch(/WhatsApp · Failed$/);
+      for (const name of ['Failed Fola', 'Tried Tunde', 'Bare Bisi', 'Mailish Mo']) {
+        expect(
+          (await screen.findByText(name)).closest('li')?.querySelector('.mg-mark')?.className,
+        ).toBe('mg-mark is-bounced');
+      }
+      expect(screen.queryByText(/We could not send this email|Address is bouncing/)).toBeNull();
     });
   });
 });
@@ -3579,13 +3639,17 @@ function onePaneOpen(): boolean {
 }
 
 describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
-  function withSent(): void {
+  function withSent(arriving: unknown = null): void {
     const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
-    onMessages({
-      'GET /api/events/ev_1/messages': () =>
-        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
-      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
-    });
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      },
+      {},
+      arriving,
+    );
   }
 
   it('is the list with nothing open, and no ‹ Messages', async () => {
@@ -3646,6 +3710,37 @@ describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' })),
     );
+  });
+
+  it.each([
+    [
+      'a conversation, on its heading',
+      { opensMessage: 'm_1' },
+      () => screen.findByRole('heading', { level: 2, name: /Dinner starts at seven/ }),
+    ],
+    [
+      'a message to guests, on its Subject',
+      { write: 'notReplied' },
+      () => screen.findByRole('textbox', { name: 'Subject' }),
+    ],
+    [
+      'an invitation, on its To chip',
+      { invite: 'notInvited' },
+      () =>
+        waitFor(() => {
+          const chip = document.querySelector<HTMLElement>('[data-focus="to-chip"]');
+          expect(chip).not.toBeNull();
+          return chip;
+        }),
+    ],
+  ])('puts focus in %s when Guests opens it under 1024 px', async (_case, arriving, start) => {
+    atOnePane();
+    withSent(arriving);
+
+    const target = await start();
+
+    await waitFor(() => expect(document.activeElement).toBe(target));
+    expect(onePaneOpen()).toBe(true);
   });
 
   it('opens Automatic messages in the pane, and ‹ Messages takes the address back to the list', async () => {
