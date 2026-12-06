@@ -9319,7 +9319,7 @@
       "onListEmail": "{{name}} já está na lista, com o mesmo e-mail.",
       "onListMobile": "{{name}} já está na lista, com o mesmo número de telemóvel.",
       "gone": "{{name}} já não está na lista, por isso não há ninguém para atualizar. Adicione a linha como novo convidado ou exclua-a.",
-      "refused": "Esta linha não foi aceite na criação dos convidados. Altere-a aqui ou exclua-a."
+      "refused": "Esta linha não foi aceite. Altere-a aqui ou exclua-a."
     },
     "fix": {
       "useEmail": "Usar para já o e-mail como nome",
@@ -9436,7 +9436,7 @@
     "updateOpen_many": "Atualizar {{count, number}} de convidados · {{open}}",
     "creating": "A criar…",
     "updating": "A atualizar…",
-    "failed": "Nada foi criado. Tente novamente.",
+    "failed": "Não sabemos se os convidados foram criados. Tente novamente sem alterar nada: ninguém será criado duas vezes.",
     "failedUpdate": "Nada foi atualizado. Tente novamente.",
     "reopened_one": "A linha {{rows}} não foi aceite, por isso nada foi criado. Está aberta em Corrigir linhas.",
     "reopened_other": "As linhas {{rows}} não foram aceites, por isso nada foi criado. Estão abertas em Corrigir linhas.",

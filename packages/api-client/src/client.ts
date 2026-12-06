@@ -5722,16 +5722,18 @@ export class ApiClient {
     return typeof body?.added === 'number' ? body.added : guests.length;
   }
 
-  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. */
+  /** Every row or none (sc-3781): `validation_failed` keyed by the file's row (`rows.12.email`), an existing match as `rows.12.listed`, then 403 `plan_limit_reached` or `event_capacity_reached` for the import as a whole. The same `key` after a lost answer answers as the import it created (sc-127254). */
   async importGuests(
     eventId: string,
     rows: readonly ImportRow[],
     counts: ImportCounts,
+    key: string,
   ): Promise<ImportedGuests> {
-    const body = await this.post<Partial<ImportedGuests>>(`${this.guestsPath(eventId)}/import`, {
-      rows,
-      ...counts,
-    });
+    const body = await this.post<Partial<ImportedGuests>>(
+      `${this.guestsPath(eventId)}/import`,
+      { rows, ...counts },
+      { headers: { 'Idempotency-Key': key } },
+    );
 
     return {
       created: Array.isArray(body?.created)
@@ -6459,10 +6461,14 @@ export class ApiClient {
     );
   }
 
-  /** When to ask a Not sure yet guest again (sc-1363), one of the options the page offers now, and answers the page as it now stands. Refused 422 for an option not offered now, 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and `not_found` as the page is. */
-  async sendAskAgain(token: string, when: AskAgainWhen): Promise<GuestPage> {
+  /** When to ask a Not sure yet guest again (sc-1363), one of the options the page offers now with the day it showed under it, and answers the page as it now stands. Refused 422 for an option not offered now or whose day has moved, 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and `not_found` as the page is. */
+  async sendAskAgain(token: string, when: AskAgainWhen, on: string | null): Promise<GuestPage> {
     return this.guestPageOf(
-      await this.post<unknown>('/api/guest-links/ask-again', { token, when }, { anonymous: true }),
+      await this.post<unknown>(
+        '/api/guest-links/ask-again',
+        { token, when, on },
+        { anonymous: true },
+      ),
       'POST /api/guest-links/ask-again',
     );
   }

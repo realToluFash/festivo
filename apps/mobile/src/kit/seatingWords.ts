@@ -56,3 +56,7 @@ export function sideWords(
     ? unit('foot', feet)
     : t('seating.feetInches', { feet: unit('foot', feet), inches: unit('inch', inches) });
 }
+
+export function freeWords(t: TFunction, plan: SeatingPlan, row: ListRow): string {
+  return t('seating.freeLine', { section: sectionWords(t, plan, row), count: row.free });
+}

@@ -8,10 +8,12 @@ use App\Domain\Billing\HardLimits;
 use App\Domain\Guest\GuestAdder;
 use App\Domain\Guest\Import\GuestImporter;
 use App\Domain\Guest\Import\GuestImportRules;
+use App\Domain\Guest\Import\GuestImports;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AuditEntry;
+use App\Entity\Event;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -32,6 +34,7 @@ use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use Doctrine\ORM\Events;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use LogicException;
@@ -43,9 +46,13 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
+use Symfony\Bundle\FrameworkBundle\Console\Application;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Uid\Uuid;
 
 final class GuestImportTest extends ApiTestCase
 {
@@ -497,15 +504,136 @@ final class GuestImportTest extends ApiTestCase
         ), 'the failed live update is logged');
     }
 
+    #[Test]
+    public function theSameKeyAgainAnswersAsTheImportItCreatedAndCreatesNothing(): void
+    {
+        $rows = [['row' => 2, 'fullName' => 'Bisi Okoro'], ['row' => 3, 'fullName' => 'Kofi Mensah', 'companions' => 1]];
+        $first = $this->import($rows, ['dropped' => 1], 'lost-answer');
+        self::assertSame(201, $this->statusCode(), Json\encode($first));
+
+        $again = $this->import($rows, ['dropped' => 1], 'lost-answer');
+
+        self::assertSame(201, $this->statusCode(), Json\encode($again));
+        self::assertSame($first, $again);
+        self::assertSame(3, $this->people());
+        self::assertCount(1, self::em()->getRepository(AuditEntry::class)->findBy(['action' => GuestImporter::IMPORTED]));
+    }
+
+    #[Test]
+    public function rowsWithNeitherEmailNorMobileImportedAgainUnderANewKeyAreCreatedAgain(): void
+    {
+        $rows = [['row' => 2, 'fullName' => 'Bisi Okoro']];
+        $this->import($rows, [], 'first');
+        $this->import($rows, [], 'second');
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(2, $this->people());
+    }
+
+    #[Test]
+    public function theSameKeyWithOtherRowsIsRefusedAndCreatesNothing(): void
+    {
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'reused');
+
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro'], ['row' => 3, 'fullName' => 'Ama Owusu']], [], 'reused');
+
+        self::assertSame(422, $this->statusCode());
+        self::assertSame(ErrorCode::IdempotencyKeyReused->type(), $this->last()['type'] ?? null);
+        self::assertSame('This Idempotency-Key was already used to import different rows. Nobody was created.', $this->last()['detail'] ?? null);
+        self::assertSame(1, $this->people());
+    }
+
+    #[Test]
+    public function anImportWithNoKeyABlankOneOrOneOver255CharactersIsRefusedAndCreatesNothing(): void
+    {
+        foreach ([null, '  ', Str\repeat('k', 256)] as $key) {
+            $this->as('POST', $this->guests() . '/import', ['rows' => [['row' => 2, 'fullName' => 'Bisi Okoro']]], key: $key);
+
+            self::assertSame(400, $this->statusCode());
+            self::assertSame(ErrorCode::IdempotencyKeyRequired->type(), $this->last()['type'] ?? null);
+            self::assertSame('Send an Idempotency-Key with each import. Nobody was created.', $this->last()['detail'] ?? null);
+        }
+
+        self::assertSame(0, $this->people());
+    }
+
+    #[Test]
+    public function aRefusedImportKeepsNothingAgainstItsKey(): void
+    {
+        $this->readOnly();
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'refused-first');
+        self::assertSame(403, $this->statusCode());
+        self::service(SubscriptionRepository::class)
+            ->findCurrentOf($this->organisation->getId())
+            ->changeStatus(SubscriptionStatus::Active, new DateTimeImmutable());
+        self::em()->flush();
+
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'refused-first');
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(1, $this->people());
+    }
+
+    #[Test]
+    public function aKeyIsKept24HoursAndThenImportsAfresh(): void
+    {
+        $rows = [['row' => 2, 'fullName' => 'Bisi Okoro']];
+        $this->import($rows, [], 'a-day');
+        self::mockTime(new DateTimeImmutable('2026-12-02T13:19:00+00:00'));
+        $this->import($rows, [], 'a-day');
+        self::assertSame(1, $this->people());
+
+        self::mockTime(new DateTimeImmutable('2026-12-02T13:21:00+00:00'));
+        $this->import([['row' => 2, 'fullName' => 'Ama Owusu']], [], 'a-day');
+
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(2, $this->people());
+    }
+
+    #[Test]
+    public function keysOlderThanTwentyFourHoursAreDeletedEveryHourAndTheRestKept(): void
+    {
+        $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'old');
+        self::em()->getConnection()->executeStatement("UPDATE guest_imports SET imported_at = imported_at - INTERVAL '25 hours'");
+        $this->import([['row' => 2, 'fullName' => 'Ama Owusu']], [], 'fresh');
+
+        $tester = new CommandTester(new Application(self::$kernel ?? throw new LogicException('No kernel.'))->find('app:guest-imports:expire'));
+        $tester->execute(['--dry-run' => true]);
+        self::assertStringContainsString('Would delete 1 guest import keys.', $tester->getDisplay());
+        $tester->execute([]);
+        $tester->assertCommandIsSuccessful();
+
+        self::assertSame(['fresh'], self::em()->getConnection()->fetchFirstColumn('SELECT idempotency_key FROM guest_imports'), 'the 25-hour-old key is gone, the fresh one kept');
+    }
+
+    #[Test]
+    public function anImportWhoseKeyIsStillInProgressIsRefusedAndCreatesNothing(): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $elsewhere->executeStatement('SELECT pg_advisory_lock(hashtextextended(:hold, 0))', ['hold' => GuestImports::holdFor($event, $this->owner, 'in-progress')]);
+
+        try {
+            $this->import([['row' => 2, 'fullName' => 'Bisi Okoro']], [], 'in-progress');
+        } finally {
+            $elsewhere->close();
+        }
+
+        self::assertSame(409, $this->statusCode());
+        self::assertSame(ErrorCode::Conflict->type(), $this->last()['type'] ?? null);
+        self::assertSame(0, $this->people());
+    }
+
     /**
      * @param list<array<string, mixed>> $rows
      * @param array<string, int>         $counts
+     * @param ?string                    $key    a fresh one for each import when none is given
      *
      * @return array<string, mixed>
      */
-    private function import(array $rows, array $counts = []): array
+    private function import(array $rows, array $counts = [], ?string $key = null): array
     {
-        return $this->as('POST', $this->guests() . '/import', ['rows' => $rows, ...$counts]);
+        return $this->as('POST', $this->guests() . '/import', ['rows' => $rows, ...$counts], key: $key ?? Uuid::v4()->toRfc4122());
     }
 
     /** @param array<string, mixed> $guest */
@@ -590,7 +718,7 @@ final class GuestImportTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(string $method, string $path, ?array $body = null, ?User $user = null): array
+    private function as(string $method, string $path, ?array $body = null, ?User $user = null, ?string $key = null): array
     {
         $who = self::em()->find(User::class, ($user ?? $this->owner)->getId()) ?? self::fail('no user');
         $this->client->request(
@@ -600,7 +728,7 @@ final class GuestImportTest extends ApiTestCase
                 'CONTENT_TYPE' => 'application/json',
                 'HTTP_ACCEPT_LANGUAGE' => 'en',
                 'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
-            ],
+            ] + (null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key]),
             content: null === $body ? null : Json\encode($body),
         );
 

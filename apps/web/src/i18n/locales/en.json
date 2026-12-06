@@ -8780,7 +8780,7 @@
       "onListEmail": "{{name}} is already on the list, with the same email.",
       "onListMobile": "{{name}} is already on the list, with the same mobile number.",
       "gone": "{{name}} is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.",
-      "refused": "This was not accepted when the guests were created. Change it here, or drop the row."
+      "refused": "This was not accepted. Change it here, or drop the row."
     },
     "fix": {
       "useEmail": "Use the email as the name for now",
@@ -8881,7 +8881,7 @@
     "updateOpen_other": "Update {{count, number}} guests · {{open}}",
     "creating": "Creating…",
     "updating": "Updating…",
-    "failed": "Nothing was created. Try again.",
+    "failed": "We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.",
     "failedUpdate": "Nothing was updated. Try again.",
     "reopened_one": "Row {{rows}} was not accepted, so nothing was created. It is open in Fix rows.",
     "reopened_other": "Rows {{rows}} were not accepted, so nothing was created. They are open in Fix rows.",

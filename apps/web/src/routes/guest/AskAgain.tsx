@@ -80,7 +80,8 @@ export function AskAgain({
   }
 
   if (ask.state !== 'question' || ask.options.length === 0) return null;
-  const first = ask.options[0]?.key ?? 'never';
+  const options = ask.options;
+  const first = options[0]?.key ?? 'never';
   const empty = asking.error === 'empty';
 
   function pick(key: AskAgainWhen): void {
@@ -123,7 +124,8 @@ export function AskAgain({
     }
 
     setAsking((was) => ({ ...was, saving: true, error: null }));
-    api.sendAskAgain(token, asking.pick).then((next) => {
+    const on = options.find(({ key }) => key === asking.pick)?.on ?? null;
+    api.sendAskAgain(token, asking.pick, on).then((next) => {
       setAsking({ ...START, live: true });
       onPage(next, 'askSaved');
     }, refused);

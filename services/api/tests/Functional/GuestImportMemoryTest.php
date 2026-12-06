@@ -26,7 +26,7 @@ final class GuestImportMemoryTest extends FunctionalTestCase
 
     private const string LIMIT = '96M';
 
-    /** @var list<array{userId: string, organisationId: string, eventId: string}> */
+    /** @var list<array{address: string, userId: string, organisationId: string, eventId: string}> */
     private static array $made = [];
 
     protected function tearDown(): void
@@ -34,9 +34,12 @@ final class GuestImportMemoryTest extends FunctionalTestCase
         $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
 
         foreach (self::$made as $made) {
+            $elsewhere->executeStatement('DELETE FROM scheduled_notifications WHERE audience -> \'conditions\' ->> \'address\' IN (SELECT address FROM email_addresses WHERE user_id = ?)', [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM audit_entries WHERE actor_id = ? OR subject_id IN (?, ?, ?) OR subject_id IN (SELECT id FROM guests WHERE event_id = ?)', [$made['userId'], $made['userId'], $made['organisationId'], $made['eventId'], $made['eventId']]);
+            $elsewhere->executeStatement("DELETE FROM scheduled_notifications WHERE audience->'conditions'->>'address' IN (SELECT address FROM email_addresses WHERE user_id = ?)", [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM organisations WHERE id = ?', [$made['organisationId']]);
             $elsewhere->executeStatement('DELETE FROM users WHERE id = ?', [$made['userId']]);
+            $elsewhere->executeStatement("DELETE FROM scheduled_notifications WHERE audience->'conditions'->>'address' = ?", [$made['address']]);
         }
         self::$made = [];
         $elsewhere->close();
@@ -46,9 +49,9 @@ final class GuestImportMemoryTest extends FunctionalTestCase
     #[Test]
     public function theFileAtItsLimitIsAnsweredCreatedInProductionModeAt96Megabytes(): void
     {
-        $made = Type\shape(['token' => Type\string(), 'userId' => Type\string(), 'organisationId' => Type\string(), 'eventId' => Type\string()])
+        $made = Type\shape(['token' => Type\string(), 'address' => Type\string(), 'userId' => Type\string(), 'organisationId' => Type\string(), 'eventId' => Type\string()])
             ->coerce(Json\decode((string) \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null')));
-        self::$made[] = ['userId' => $made['userId'], 'organisationId' => $made['organisationId'], 'eventId' => $made['eventId']];
+        self::$made[] = ['address' => $made['address'], 'userId' => $made['userId'], 'organisationId' => $made['organisationId'], 'eventId' => $made['eventId']];
 
         $out = $this->import($made['eventId'], $made['token']);
         self::assertJson($out, $out);
