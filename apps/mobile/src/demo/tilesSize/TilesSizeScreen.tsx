@@ -272,9 +272,14 @@ function GuestTiles({
                 >
                   {one.name}
                 </Text>
-                {on && (
+                <View
+                  style={!on && styles.tickKept}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  testID={on ? `demo.tilesSize.${one.id}.tick` : undefined}
+                >
                   <Glyph name="tick" size={TILE.tick} ink={tokens.colorAccentText} weight={2.6} />
-                )}
+                </View>
               </View>
               <Text
                 size={drawn.figure}
@@ -357,4 +362,5 @@ const styles = StyleSheet.create({
   tileWhole: { flex: 0 },
   tileOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
   tileName: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
+  tickKept: { opacity: 0 },
 });

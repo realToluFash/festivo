@@ -41,6 +41,7 @@ import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoar
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
+  FILTER_ANDROID_BOARDS,
   FILTER_DRILLED_BOARDS,
   FILTER_SIZE_BOARDS,
 } from '../../src/demo/filterSize/FilterSizeBoards.ts';
@@ -352,6 +353,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Events · the guest tiles whole on a 320dp Android phone at 180% and 200% (sc-131078)',
     boards: TILES_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the Filter menu and Hosted by on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: FILTER_ANDROID_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
