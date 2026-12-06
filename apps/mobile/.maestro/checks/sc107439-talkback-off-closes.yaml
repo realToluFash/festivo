@@ -1,0 +1,88 @@
+# sc-107439: with TalkBack off, New event's Type sheet closes by Back, Cancel, the dim and a choice, and Time zone and Currency close by Back, leaving the form as it was.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/new
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.name'
+    timeout: 30000
+- tapOn:
+    id: 'eventForm.name'
+- inputText: 'Adaeze'
+- tapOn:
+    id: 'eventForm.type'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.list.close'
+    timeout: 10000
+- back
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- takeScreenshot: type-back
+- tapOn:
+    id: 'eventForm.type'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.list.close'
+    timeout: 10000
+- tapOn:
+    id: 'eventForm.list.close'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- takeScreenshot: type-cancel
+- tapOn:
+    id: 'eventForm.type'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.list.close'
+    timeout: 10000
+- tapOn:
+    point: '50%,7%'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- takeScreenshot: type-dim
+- tapOn:
+    id: 'eventForm.type'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.list.close'
+    timeout: 10000
+- tapOn:
+    id: 'eventForm.type.engagement'
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- assertNotVisible: '{{t:eventForm.typePlaceholder}}'
+- assertVisible: '{{t:eventTypes.engagement}}'
+- assertVisible: 'Adaeze'
+- takeScreenshot: type-chosen
+- scrollUntilVisible:
+    element:
+      id: 'eventForm.currency'
+- tapOn:
+    id: 'eventForm.timeZone'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.list.close'
+    timeout: 15000
+- back
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- tapOn:
+    id: 'eventForm.currency'
+- extendedWaitUntil:
+    visible:
+      id: 'eventForm.list.close'
+    timeout: 15000
+- back
+- waitForAnimationToEnd
+- assertNotVisible:
+    id: 'eventForm.list.close'
+- assertVisible: 'Adaeze'
+- assertVisible:
+    id: 'eventForm.currency'
+- takeScreenshot: zone-currency-back
