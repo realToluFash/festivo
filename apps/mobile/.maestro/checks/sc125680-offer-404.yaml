@@ -1,5 +1,10 @@
-# sc-125680: Make live's offer answered 404 in the app, at ${ORIENT}. The member makes ${DRAFT} live; the side server at ${SIDE_URL} (.qa/sc125680/side.py, not in the repository) moves them to Member with no role on the event; Send them (Send it) then gets the 404. The refusal alert takes the offer's place: its reason, Close alone, no later line, no retry line. Close leaves the event's page.
+# sc-125680: Make live's offer answered 404 in the app, at ${ORIENT}, screenshots named by ${LAYOUT}. Needs ${METRO_URL}, ${DRAFT} (a draft the signed-in member leads), ${ORG_ID}, ${MEMBERSHIP_ID} (the member's), ${EVENT_ID} (the same draft) and the owner's ${API_URL}, ${WEB_URL}, ${OWNER_EMAIL}, ${OWNER_PASSWORD}. The member makes ${DRAFT} live; the owner then moves them to Member and off the event (scripts/member-demote-elsewhere.js); Send them (Send it) gets the 404. The refusal alert takes the offer's place: its reason, Close alone, no later line, no retry line. Close leaves the member on the event's page. The member goes back to Administrator when the flow ends, pass or fail.
 appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../scripts/member-demote-elsewhere.js
+      env:
+        ACTION: admin
 ---
 - setOrientation: ${ORIENT}
 - waitForAnimationToEnd
@@ -13,9 +18,9 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - takeScreenshot: offer-${LAYOUT}
 - runScript:
-    file: ../batch/side.js
+    file: ../scripts/member-demote-elsewhere.js
     env:
-      SIDE: ${SIDE_URL}/do?a=demote
+      ACTION: demote
 - tapOn: { id: 'events.makeLive.confirm' }
 - extendedWaitUntil: { visible: { id: 'events.makeLive.reason' }, timeout: 15000 }
 - waitForAnimationToEnd
@@ -29,8 +34,5 @@ appId: host.exp.Exponent
 - tapOn: { id: 'events.makeLive.keep' }
 - waitForAnimationToEnd
 - assertNotVisible: { id: 'events.makeLive.reason' }
+- assertVisible: { id: 'events.card' }
 - takeScreenshot: closed-${LAYOUT}
-- runScript:
-    file: ../batch/side.js
-    env:
-      SIDE: ${SIDE_URL}/do?a=admin
