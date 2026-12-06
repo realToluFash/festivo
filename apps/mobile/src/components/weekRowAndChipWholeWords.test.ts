@@ -1,0 +1,31 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+function source(file: string): string {
+  return readFileSync(join('src', 'components', file), 'utf8');
+}
+
+function between(text: string, from: string, to: string): string {
+  const at = text.indexOf(from);
+  if (at < 0) throw new Error(`No ${from} in the source.`);
+
+  return text.slice(at, text.indexOf(to, at));
+}
+
+describe('labels sized by their words, on a narrow Android phone at its largest font size (sc-131075)', () => {
+  it("draws This week's wrapping row title with whole words, given the room it wraps in", () => {
+    const rowTitle = between(source('TodayParts.tsx'), 'function RowTitle(', '\nfunction ');
+
+    expect(rowTitle).toMatch(
+      /known && !oneLine \? \(\s+<CappedWholeWords[^>]*\sroom=\{room\}\s+breakAfterHyphens\s/su,
+    );
+  });
+
+  it("draws Settings' role chip with whole words", () => {
+    const chip = between(source('SettingsHome.tsx'), 'styles.roleChip', '</Glass>');
+
+    expect(chip).toMatch(/<CappedWholeWords[^>]*>\s+\{t\('settings\.personRole', role\)\}/su);
+  });
+});
