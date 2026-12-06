@@ -446,11 +446,29 @@ describe('a page pushed inside an event draws the event’s own ‹ (sc-129079)'
     expect(eventLeave(searched, 1, eventPageUnder(searched, 1, 'e1'), titleOf).go).toEqual({
       way: 'search',
       term: 'Ada',
-      replaces: false,
+      above: 1,
     });
     expect(leaveLabel(fromCopy.behind, fromCopy.original, (key) => key)).toEqual({
       label: BACK_KEY.event,
     });
     expect(fromCopy.go).toEqual({ way: 'pop', count: 2 });
+  });
+
+  it('closes every page over a searched event’s page before Search takes its place', () => {
+    const deeper = [
+      { name: 'events/[id]/index', key: 'event-key', params: { id: 'e1', searched: 'Ada' } },
+      { name: 'events/[id]/dates', key: 'dates-key', params: { id: 'e1' } },
+      run,
+    ];
+
+    expect(eventLeave(deeper, 2, eventPageUnder(deeper, 2, 'e1'), titleOf).go).toEqual({
+      way: 'search',
+      term: 'Ada',
+      above: 2,
+    });
+    expect(
+      eventLeave(deeper.slice(0, 1), 0, { at: 0, searched: 'Ada', copiedFrom: undefined }, titleOf)
+        .go,
+    ).toEqual({ way: 'search', term: 'Ada', above: 0 });
   });
 });

@@ -145,11 +145,11 @@ export function eventPageUnder(
 
 export type EventLeave =
   | { way: 'pop'; count: number }
-  | { way: 'open'; eventId: string; replaces: boolean }
-  | { way: 'search'; term: string; replaces: boolean }
+  | { way: 'open'; eventId: string; above: number }
+  | { way: 'search'; term: string; above: number }
   | { way: 'events' };
 
-/** Where the event's ‹ goes from its page or from a page pushed inside it: past the event to the screen behind it, the event this one was duplicated from (sc-22145), or Search or Events opened afresh in its place. */
+/** Where the event's ‹ goes from its page or from a page pushed inside it: past the event to the screen behind it, the event this one was duplicated from (sc-22145), or Search or Events opened afresh in its place. `above` counts the pages pushed over the event's page, closed before the event's page is replaced, so the event is not left under the screen opened. */
 export function eventLeave(
   routes: readonly { name?: string; key?: string; params?: unknown }[],
   index: number,
@@ -160,8 +160,8 @@ export function eventLeave(
     return { behind: { screen: 'events', way: 'events' }, original: null, go: { way: 'events' } };
   const behind = eventBack(routes, page.at, page.searched, titleOf);
   const original = page.copiedFrom == null || page.copiedFrom === '' ? null : page.copiedFrom;
-  const count = index - page.at + 1;
-  const replaces = count === 1;
+  const above = index - page.at;
+  const count = above + 1;
 
   if (original != null)
     return {
@@ -170,11 +170,11 @@ export function eventLeave(
       go:
         upToEvent(routes, page.at, original) === 'back'
           ? { way: 'pop', count }
-          : { way: 'open', eventId: original, replaces },
+          : { way: 'open', eventId: original, above },
     };
   if (behind.way === 'back') return { behind, original, go: { way: 'pop', count } };
   if (behind.way === 'search')
-    return { behind, original, go: { way: 'search', term: behind.term, replaces } };
+    return { behind, original, go: { way: 'search', term: behind.term, above } };
 
   return { behind, original, go: { way: 'events' } };
 }

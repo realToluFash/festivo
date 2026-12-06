@@ -28,13 +28,13 @@ export function useLeaveEvent(
     } else if (go.way === 'open') {
       const href = `/events/${encodeURIComponent(go.eventId)}` as const;
 
-      if (go.replaces) router.replace(href);
-      else router.dismissTo(href);
+      if (go.above > 0) router.dismiss(go.above);
+      router.replace(href);
     } else if (go.way === 'search') {
       const href = { pathname: SEARCH_HREF, params: { [SEARCH_OPENED_WITH]: go.term } } as const;
 
-      if (go.replaces) router.replace(href);
-      else router.dismissTo(href);
+      if (go.above > 0) router.dismiss(go.above);
+      router.replace(href);
     } else backToEvents(router);
   };
 
