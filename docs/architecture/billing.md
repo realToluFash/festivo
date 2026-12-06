@@ -287,13 +287,19 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   `bought`, `included`, `lapsed`, `used`, `refunded`, and `granted` for the opening balance each
   account had before it. `billing_accounts.credit_balance` is their sum, added by a trigger on
   insert; another trigger refuses any update or delete, so a wrong line is answered by a new one.
+  The lines go only with their account, when the last organisation it paid for is purged
+  (`UnpaidForAccountRemover`), as its grants and purchases do. A line keeps the id of the
+  organisation it was for with no key on it, so purging one organisation of a pooled account
+  leaves the account's ledger, and its balance, as they were.
   `(kind, reference)` is unique, and `App\Domain\Billing\Credits\CreditLedger` is the one writer:
   a second write for the same reference (a webhook told twice, a send retried) changes nothing.
 - **Included credits** are a grant per organisation and subscription month
-  (`included_credit_grants`), the plan's `credits` allowance for that month.
+  (`included_credit_grants`), the plan's `credits` allowance for that month, with an `included`
+  line unless the allowance is 0.
   `app:credits:renew-included`, every minute, ends a month that is over and begins the next.
-  A send spends the grants still open first, the one ending soonest first, then what was bought;
-  a pooled account's organisations each spend from their own grant. What a month left unused
+  The account's balance is one, used by all its organisations: a send spends whichever of the
+  account's grants are still open first, whichever organisation sent and the one ending soonest
+  first, then what was bought. What a month left unused
   lapses when it ends, never more than the account has free beyond what pending sends hold, so a
   send already set aside is never left short.
 - **Packs** are the catalogue's `unit_costs.packs`, smallest first, each priced in every
@@ -302,7 +308,9 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   Paddle's checkout for one (billing.manage), the transaction carrying the organisation and the
   credits in its `custom_data`, which the invoice's What for reads.
   `transaction.paid` or `transaction.completed` writes the `bought` line once
-  (`bought/<transaction>`), and `transaction.payment_failed` marks the purchase failed;
+  (`bought/<transaction>`), for the credits and the account of the purchase Soirely wrote at
+  checkout, never the count the event carries; a transaction with no purchase adds nothing.
+  `transaction.payment_failed` marks the purchase failed;
   `GET /billing/credit-packs/{transaction}` is what the web's buying line waits on.
 - **What waits for credits** is one queue per account: texts and WhatsApp messages held for
   credits are tried in the order they were held, which is the order their guests were added, a
