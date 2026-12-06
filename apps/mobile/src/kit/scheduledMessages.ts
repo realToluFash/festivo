@@ -134,13 +134,16 @@ function offsetMinutes(moment: string, timeZone: string): number {
   return Math.round((Date.parse(`${date}T${time}:00Z`) - Date.parse(moment)) / 60_000 / 15) * 15;
 }
 
-/** "GMT+2", "UTC+2" in French: from the whole date, as the engine's zone part read "GMT" for every zone (sc-127392). */
+/** "GMT+2", "UTC+2" in French: from the whole date, as the engine's zone part read "GMT" for every zone; a bare part at UTC+0 stays, as Hermes writes London "GMT+0" (sc-127392). */
 export function zoneShortName(moment: string, timeZone: string, language: string): string | null {
   const at = new Date(moment);
+  const named = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' });
+  const part = named.formatToParts(at).find((piece) => piece.type === 'timeZoneName')?.value;
+  if ((part === 'GMT' || part === 'UTC') && offsetMinutes(moment, timeZone) === 0) return part;
   const bare = new Intl.DateTimeFormat(language, { timeZone }).format(at);
-  const named = new Intl.DateTimeFormat(language, { timeZone, timeZoneName: 'short' }).format(at);
-  if (!named.startsWith(bare)) return null;
-  const name = named
+  const whole = named.format(at);
+  if (!whole.startsWith(bare)) return null;
+  const name = whole
     .slice(bare.length)
     .replace(/^[\s,]+/u, '')
     .trim();

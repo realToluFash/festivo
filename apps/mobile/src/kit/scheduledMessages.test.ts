@@ -280,4 +280,26 @@ describe("Later's bracket, the event zone's own offset (sc-127392)", () => {
     expect(zoneShortName(december, 'Africa/Cairo', 'en')).toBe('GMT+2');
     expect(zoneShortName(december, 'Africa/Cairo', 'fr')).toBe('UTC+2');
   });
+  it("keeps London's GMT when the whole date reads GMT+0, as qa3's iPhone did", () => {
+    const Real = Intl.DateTimeFormat;
+    vi.stubGlobal('Intl', {
+      ...Intl,
+      DateTimeFormat: function (language: string, options: Intl.DateTimeFormatOptions) {
+        const real = new Real(language, options);
+        if (options.timeZoneName == null) return real;
+        return {
+          format: (at: Date) => `${real.format(at).replace(/GMT$/u, '')}GMT+0`,
+          formatToParts: (at: Date) => [
+            ...real.formatToParts(at).filter((part) => part.type !== 'timeZoneName'),
+            { type: 'timeZoneName', value: 'GMT' },
+            { type: 'literal', value: '+' },
+            { type: 'literal', value: '0' },
+          ],
+        };
+      },
+    });
+
+    expect(zoneShortName(december, 'Europe/London', 'en')).toBe('GMT');
+    expect(zoneShortName(december, 'Europe/London', 'es')).toBe('GMT');
+  });
 });
