@@ -7334,7 +7334,7 @@
     "paperSize": "Format du papier",
     "a4": "A4",
     "letter": "Lettre US",
-    "usual": "{{size}} est le format habituel là où vous êtes.",
+    "usual": "{{size}} is the usual size where {{organisation}} is based ({{country}}).",
     "lists": "Listes de tables",
     "listsLine": "Un bloc par table, invités dans l’ordre des chaises",
     "cards": "Cartes de table",

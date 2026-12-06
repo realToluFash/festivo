@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '@soirely/api-client';
+import { countryName, type PrintPaper, usualPaper } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { TextAction } from '../../../components/SettingsParts.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
+import { useSession } from '../../../session.ts';
 import { saveSheet } from './kitchenSheet.ts';
-import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
 type Format = 'pdf' | 'png';
 type Document = 'table-lists' | 'table-cards' | 'floor-plan';
@@ -23,12 +25,14 @@ const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'floor-plan', name: 'floor', line: 'floorLine' },
 ];
 
-/** Print (sc-4024): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
+/** Print (sc-4024): Paper size, opening on the size usual in the organisation's country (sc-127585), then each document with its own button; a PDF is made on the server and saved as it arrives. */
 export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [paper, setPaper] = useState<PrintPaper>(() => usualPaper(navigator.language));
-  const [usual] = useState<PrintPaper>(paper);
+  const { organisation } = useSession();
+  const country = organisation?.countryCode ?? '';
+  const usual = usualPaper(country);
+  const [paper, setPaper] = useState<PrintPaper>(usual);
   const [made, setMade] = useState<Partial<Record<Document, Made>>>({});
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -117,7 +121,11 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
               </label>
             ))}
             <p className="st-line st-paper-usual">
-              {t('seatingPrint.usual', { size: size(usual) })}
+              {t('seatingPrint.usual', {
+                size: size(usual),
+                organisation: organisation?.name ?? '',
+                country: countryName(country, currentLocale()),
+              })}
             </p>
           </fieldset>
           <ul className="st-docs">
