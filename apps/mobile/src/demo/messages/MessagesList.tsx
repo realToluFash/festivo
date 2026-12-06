@@ -49,6 +49,7 @@ import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
 import { AW } from './AutomaticModel.ts';
 import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
+import { HW } from './Held.ts';
 import { autoSentLine } from './AutoSentBoth.ts';
 
 export type { RowId };
@@ -105,9 +106,13 @@ export interface AutomaticEntry {
 function AutomaticRow({
   entry,
   refFor,
+  name = 'automatic',
+  title = AW.heading,
 }: {
   entry: AutomaticEntry;
   refFor: (key: string) => (node: ViewInstance | null) => void;
+  name?: string;
+  title?: string;
 }) {
   return (
     <View style={styles.bleed}>
@@ -115,22 +120,22 @@ function AutomaticRow({
         gutter={10}
         items={[
           {
-            key: 'automatic',
+            key: name,
             inset: 52,
             selected: entry.selected,
             row: (
               <Row
-                ref={refFor('row.automatic')}
-                title={AW.heading}
+                ref={refFor(`row.${name}`)}
+                title={title}
                 line={entry.line}
                 lead={<AutoTile />}
                 selected={entry.selected}
                 gutter={10}
                 onPress={entry.onPress}
                 accessibilityRole="link"
-                accessibilityLabel={`${AW.heading}, ${entry.line}`}
+                accessibilityLabel={`${title}, ${entry.line}`}
                 accessibilityState={{ selected: entry.selected }}
-                testID="messages.row.automatic"
+                testID={`messages.row.${name}`}
               />
             ),
           },
@@ -394,6 +399,7 @@ export function MessagesList({
   onDismiss,
   closed = null,
   automatic = null,
+  held = null,
   onLoadAgain,
 }: {
   m: Messages;
@@ -408,6 +414,8 @@ export function MessagesList({
   onTell: () => void;
   onDismiss: () => void;
   automatic?: AutomaticEntry | null;
+  /** sc-3932: Waiting for credits, under Automatic messages while anything waits. */
+  held?: AutomaticEntry | null;
   onLoadAgain?: () => void;
 }) {
   const { i18n } = useTranslation();
@@ -432,7 +440,14 @@ export function MessagesList({
   });
   const newName = why == null ? newWord : `${newWord}, ${why}`;
   const sections = sectionsOf(m);
-  const auto = automatic == null ? null : <AutomaticRow entry={automatic} refFor={refFor} />;
+  const auto = (
+    <>
+      {automatic != null && <AutomaticRow entry={automatic} refFor={refFor} />}
+      {held != null && (
+        <AutomaticRow entry={held} refFor={refFor} name="held" title={HW.waitingForCredits} />
+      )}
+    </>
+  );
   const lit = (id: RowId) => wide && sameOpen(m, id);
   const item = (id: RowId): ListItem => {
     const shown = shownRow(m, id, locale);

@@ -185,6 +185,7 @@ const SHARED: readonly Family[] = [
       'makeLive.css',
       'messages.css',
       'messagesChoose.css',
+      'messagesHeld.css',
       'messagesInvite.css',
       'messagesNotice.css',
       'messagesPreview.css',
