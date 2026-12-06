@@ -57,8 +57,6 @@ final class GroupSeatPlanner
                 $pick = match (true) {
                     null === $partner => $plain,
                     null === $party['group'] => $withPartner[0],
-                    Iter\contains($used, $partner) => $partner,
-                    Iter\contains($used, $plain) => $plain,
                     default => self::cost($byId, $order, $partner, $party, $rest, $used) <= self::cost($byId, $order, $plain, $party, $rest, $used) ? $partner : $plain,
                 };
                 [$byId, $seated] = self::seat($byId, $pick, $party);
