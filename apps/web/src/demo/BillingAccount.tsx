@@ -566,15 +566,23 @@ function Question({
             <dl className="ba-prices">
               <div>
                 <dt>{w.now}</dt>
-                <dd>{w.priceLine(plan, isoMoney(org.price, org.currency, locale))}</dd>
+                <dd>{w.priceLine(plan, isoMoney(org.price, org.currency, locale), org.period)}</dd>
               </div>
               <div>
                 <dt>{w.from(date)}</dt>
-                <dd>{w.priceLine(plan, isoMoney(ACCOUNT.price, ACCOUNT.currency, locale))}</dd>
+                <dd>
+                  {w.priceLine(
+                    plan,
+                    isoMoney(ACCOUNT.price[org.period], ACCOUNT.currency, locale),
+                    org.period,
+                  )}
+                </dd>
               </div>
             </dl>
           ) : (
-            org.plan !== 'free' && <p>{w.stays(plan, isoMoney(org.price, org.currency, locale))}</p>
+            org.plan !== 'free' && (
+              <p>{w.stays(plan, isoMoney(org.price, org.currency, locale), org.period)}</p>
+            )
           )}
           <p>{org.plan === 'free' ? w.paysNow(method) : w.pays(method)}</p>
           {org.plan !== 'free' && <p>{w.until}</p>}
