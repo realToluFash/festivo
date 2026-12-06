@@ -1,21 +1,19 @@
 import type {
+  ApiError,
   OrganisationEvent,
   Seating,
   SeatingArrangement,
   TableShape,
 } from '@soirely/api-client';
-import { ApiError } from '@soirely/api-client';
 import { type FloorItem, overlappingIds } from '@soirely/domain';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../api.ts';
 import { type SaveLine, arranged, snapper } from '../../kit/seatingArrange.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import { type WriterHooks, newestOf, seatingWriter } from '../../kit/seatingWrites.ts';
 import { placeName } from '../../kit/seatingWords.ts';
-
-const STEP_TRIES = 3;
-const STEP_RETRY_MS = 800;
 
 export type Placing = { kind: 'table'; shape: TableShape } | null;
 export type PanelShows =
@@ -29,7 +27,7 @@ export interface Said {
   tone: 'done' | 'amber';
 }
 
-/** The iPad's building of the room (sc-5033): one write at a time, each saved or refused and saying why. */
+/** The iPad's building of the room (sc-5033): one write at a time, in order, each saved or refused and saying why. */
 export function useSeatingArrange({
   event,
   seating,
@@ -53,8 +51,6 @@ export function useSeatingArrange({
   const [another, setAnother] = useState(false);
   const [shows, setShows] = useState<PanelShows>({ kind: 'room' });
   const [refusals, setRefusals] = useState<Record<string, string>>({});
-  const unsaved = useRef<(() => void) | null>(null);
-  const busy = useRef(false);
   const system = seating?.measurementSystem ?? 'metric';
   const plan = seating?.plan ?? null;
   const snap = useMemo(() => snapper(system, snapOn), [system, snapOn]);
@@ -77,65 +73,29 @@ export function useSeatingArrange({
     return t('seating.changedTable', { name });
   };
 
-  /** Every write goes through here: saving, a retry on a dropped connection, a 412 or a field's refusal said. */
-  const write = useCallback(
-    (
-      send: () => Promise<Seating>,
-      {
-        field,
-        item = null,
-        done,
-      }: {
-        field?: string | undefined;
-        item?: FloorItem | null;
-        done?: (seating: Seating) => void;
-      } = {},
-    ) => {
-      const attempt = async (tries: number): Promise<void> => {
-        try {
-          const now = await send();
-          adopt(now);
-          setSave('saved');
-          unsaved.current = null;
+  const [writer] = useState(() => seatingWriter(quiet));
+  useEffect(
+    () =>
+      writer.listen({
+        adopt,
+        saveLine: setSave,
+        changed: (error, item) => {
+          tell({ tone: 'amber', words: changedWords(error, item) });
+          reload();
+        },
+        refused: (error, field) => {
+          const said = Object.values(error.fieldErrors())[0] ?? t('seating.notSaved');
+          if (field != null) refuse(field, said);
+          else tell({ tone: 'amber', words: said });
+        },
+        accepted: (field) => {
           if (field != null) clearRefusal(field);
-          done?.(now);
-        } catch (error) {
-          if (error instanceof ApiError && error.status === 412) {
-            setSave('saved');
-            tell({ tone: 'amber', words: changedWords(error, item) });
-            reload();
-            return;
-          }
-          if (error instanceof ApiError && error.status < 500) {
-            setSave('saved');
-            const said = Object.values(error.fieldErrors())[0] ?? t('seating.notSaved');
-            if (field != null) refuse(field, said);
-            else tell({ tone: 'amber', words: said });
-            return;
-          }
-          if (tries >= STEP_TRIES) {
-            unsaved.current = () => {
-              setSave('saving');
-              void attempt(1);
-            };
-            setSave('notSaved');
-            return;
-          }
-          setSave('retrying');
-          await new Promise((wait) => setTimeout(wait, STEP_RETRY_MS * tries));
-          await attempt(tries + 1);
-        }
-      };
-
-      setSave('saving');
-      busy.current = true;
-      void attempt(1).finally(() => {
-        busy.current = false;
-      });
-    },
+        },
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [adopt, reload, tell, t],
+    [writer, adopt, reload, tell, t],
   );
+  useEffect(() => writer.seen(seating), [writer, seating]);
 
   const step = (item: FloorItem, change: Parameters<typeof arranged>[2], field?: string) => {
     if (plan == null) return;
@@ -147,7 +107,17 @@ export function useSeatingArrange({
       else tell({ tone: 'amber', words });
       return;
     }
-    write(() => api.arrangeSeating(event.id, [placement]), { field, item });
+    void writer.write(
+      (latest) => {
+        const newest = newestOf(latest, item);
+        const now = latest?.plan == null ? null : arranged(latest.plan, newest, change);
+
+        return api.arrangeSeating(event.id, [
+          { ...(now ?? placement), version: newest.one.version },
+        ]);
+      },
+      { field, item },
+    );
   };
 
   const itemName = (item: FloorItem) =>
@@ -166,28 +136,24 @@ export function useSeatingArrange({
       const one = await api.addSeatingTable(event.id, kind.shape);
       return { seating: one.seating, id: one.tableId };
     };
-    let added: FloorItem | null = null;
 
-    write(
-      async () => {
-        const { seating: now, id } = await made();
-        added = findRow(now, id);
-        setChosen(id);
-        setShows({ kind: 'room' });
-        const placement =
-          at == null || added == null || now.plan == null
-            ? null
-            : arranged(now.plan, added, { xCm: snap(at[0]), yCm: snap(at[1]) });
+    void writer.add(made, (now, id) => {
+      const added = findRow(now, id);
+      setChosen(id);
+      setShows({ kind: 'room' });
+      if (added == null) return null;
+      if (at == null || now.plan == null) {
+        tell({ tone: 'done', words: t('seating.addedNearest', { name: itemName(added) }) });
+        return null;
+      }
+      const placement = arranged(now.plan, added, { xCm: snap(at[0]), yCm: snap(at[1]) });
+      if (placement == null) return null;
 
-        return placement == null ? now : api.arrangeSeating(event.id, [placement]);
-      },
-      {
-        done: () => {
-          if (added != null && at == null)
-            tell({ tone: 'done', words: t('seating.addedNearest', { name: itemName(added) }) });
-        },
-      },
-    );
+      return (latest) =>
+        api.arrangeSeating(event.id, [
+          { ...placement, version: newestOf(latest, added).one.version },
+        ]);
+    });
     if (!another) setPlacing(null);
   };
 
@@ -203,7 +169,7 @@ export function useSeatingArrange({
     snapOn,
     setSnapOn,
     save,
-    tryAgain: () => unsaved.current?.(),
+    tryAgain: writer.tryAgain,
     placing,
     startPlacing: (shape: TableShape) => {
       setChosen(null);
@@ -226,7 +192,7 @@ export function useSeatingArrange({
     refuse,
     clearRefusal,
     overlaps,
-    write,
+    write: writer.write,
     move: (row: ListRow, at: [number, number]) => {
       setChosen(row.id);
       step(row.item, { xCm: at[0], yCm: at[1] });
@@ -251,3 +217,11 @@ function findRow(seating: Seating, id: string): FloorItem | null {
 }
 
 export type SeatingArrange = ReturnType<typeof useSeatingArrange>;
+
+const quiet: WriterHooks = {
+  adopt: () => undefined,
+  saveLine: () => undefined,
+  changed: () => undefined,
+  refused: () => undefined,
+  accepted: () => undefined,
+};

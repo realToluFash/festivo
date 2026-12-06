@@ -18,6 +18,7 @@ import { dateLocale } from '../../i18n/index.ts';
 import { type FieldKind, fieldText, readField, readWhole } from '../../kit/seatingArrange.ts';
 import { type ListRow, listRows } from '../../kit/seatingList.ts';
 import { kindWords, sectionWords, sideWords } from '../../kit/seatingWords.ts';
+import { newestOf } from '../../kit/seatingWrites.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
@@ -349,25 +350,25 @@ function ItemFields({
   const change = (key: string, changes: Record<string, unknown>) => {
     if (item.kind === 'table')
       arrange.write(
-        () =>
+        (latest) =>
           api
-            .changeSeatingTable(event.id, item.one.id, changes, item.one.version)
+            .changeSeatingTable(event.id, item.one.id, changes, newestOf(latest, item).one.version)
             .then((one) => one.seating),
         { field: key, item },
       );
     else if (item.kind === 'row')
       arrange.write(
-        () =>
+        (latest) =>
           api
-            .changeSeatingRow(event.id, item.one.id, changes, item.one.version)
+            .changeSeatingRow(event.id, item.one.id, changes, newestOf(latest, item).one.version)
             .then((one) => one.seating),
         { field: key, item },
       );
     else
       arrange.write(
-        () =>
+        (latest) =>
           api
-            .changeSingleSeat(event.id, item.one.id, changes, item.one.version)
+            .changeSingleSeat(event.id, item.one.id, changes, newestOf(latest, item).one.version)
             .then((one) => one.seating),
         { field: key, item },
       );
@@ -797,19 +798,20 @@ function ItemActions({
         : 'seating.deleteSeat';
   const duplicate = () =>
     arrange.write(
-      async () => {
+      async (latest) => {
+        const version = newestOf(latest, item).one.version;
         if (item.kind === 'table') {
-          const made = await api.duplicateSeatingTable(event.id, item.one.id, item.one.version);
+          const made = await api.duplicateSeatingTable(event.id, item.one.id, version);
           arrange.choose(made.tableId);
           return made.seating;
         }
         if (item.kind === 'row') {
-          const made = await api.duplicateSeatingRow(event.id, item.one.id, item.one.version);
+          const made = await api.duplicateSeatingRow(event.id, item.one.id, version);
           arrange.choose(made.rowId);
           return made.seating;
         }
         const made = await api.duplicateSeatingItems(event.id, [
-          { kind: 'seat', id: item.one.id, version: item.one.version },
+          { kind: 'seat', id: item.one.id, version },
         ]);
         arrange.choose(made.chosen[0] ?? null);
         return made.seating;
@@ -819,12 +821,14 @@ function ItemActions({
   const confirm = () => {
     setAsking(false);
     arrange.write(
-      () =>
-        item.kind === 'table'
-          ? api.deleteSeatingTable(event.id, item.one.id, item.one.version)
+      (latest) => {
+        const { version } = newestOf(latest, item).one;
+        return item.kind === 'table'
+          ? api.deleteSeatingTable(event.id, item.one.id, version)
           : item.kind === 'row'
-            ? api.deleteSeatingRow(event.id, item.one.id, item.one.version)
-            : api.deleteSingleSeat(event.id, item.one.id, item.one.version),
+            ? api.deleteSeatingRow(event.id, item.one.id, version)
+            : api.deleteSingleSeat(event.id, item.one.id, version);
+      },
       { item, done: () => arrange.choose(null) },
     );
   };
@@ -903,9 +907,17 @@ function RoomSettings({
       );
       return;
     }
-    arrange.write(() => api.changeSeatingRoom(event.id, { [key]: reading.cm }, plan.version), {
-      field: key,
-    });
+    arrange.write(
+      (latest) =>
+        api.changeSeatingRoom(
+          event.id,
+          { [key]: reading.cm },
+          latest?.plan?.version ?? plan.version,
+        ),
+      {
+        field: key,
+      },
+    );
   };
 
   return (
@@ -921,11 +933,11 @@ function RoomSettings({
         off={false}
         onApply={(typed) =>
           arrange.write(
-            () =>
+            (latest) =>
               api.changeSeatingRoom(
                 event.id,
                 { roomName: typed.trim() === '' ? null : typed.trim() },
-                plan.version,
+                latest?.plan?.version ?? plan.version,
               ),
             { field: 'roomName' },
           )
@@ -1028,9 +1040,18 @@ function SectionForm({
   const back = () => arrange.setShows({ kind: 'room' });
   const changeSection = (changes: { name?: string; colour?: SectionColour }) => {
     if (editing == null) return;
-    arrange.write(() => api.changeSeatingSection(event.id, editing.id, changes, editing.version), {
-      field: 'section',
-    });
+    arrange.write(
+      (latest) =>
+        api.changeSeatingSection(
+          event.id,
+          editing.id,
+          changes,
+          latest?.plan?.sections.find((one) => one.id === editing.id)?.version ?? editing.version,
+        ),
+      {
+        field: 'section',
+      },
+    );
   };
 
   return (
