@@ -3399,6 +3399,42 @@ describe('Messages while the event loads (sc-130910)', () => {
     expect(await screen.findByText('This event is not available')).toBeTruthy();
     expect(document.querySelector('.ev-msgs')).toBeNull();
   });
+
+  it("draws today's crumb with the bell while another area's event loads", async () => {
+    onMessages(held().answers, {}, null, '/app/events/ev_1/guests');
+
+    await screen.findByText('Loading the event…');
+    expect(theBell().closest('.ev-crumb-row')?.querySelector('.ev-crumb')).not.toBeNull();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+  });
+
+  it('draws the list with its bell in one pane, and keeps it there once Messages arrives', async () => {
+    atOnePane();
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.mg.is-one:not(.is-open)')).not.toBeNull();
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+  });
+
+  it('draws ‹ Messages and the bell over the card in one pane at its own address', async () => {
+    atOnePane();
+    onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
+
+    await screen.findByText('Loading the event…');
+    expect(onePaneOpen()).toBe(true);
+    expect(theBell().closest('.mg-one-top')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/events/ev_1/messages'));
+  });
 });
 
 /** The window answers as one 641 to 1023 px wide does, or as a desk's when `one` is false, until resized across 1024; restored with the suite's mocks. */
