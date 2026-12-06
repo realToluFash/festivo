@@ -10,7 +10,7 @@ import { TextAction } from '../../components/Summary.tsx';
 import { OWNER, type Waits, toldLineOf, waitsCheckOf } from './CheckWaits.ts';
 import { ChannelTick } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
-import { type Draft, checkOf, dayWords } from './MessagesModel.ts';
+import { type Draft, dayWords, shownCheckOf } from './MessagesModel.ts';
 import { RESEND, formatCount, BALANCE, MOBILES } from './MessagesSample.ts';
 import type { ResendView } from './Reach.ts';
 import { quietLineOf } from './Sms.ts';
@@ -137,7 +137,7 @@ export function CheckCard({
   onSeeAll: (count: number) => void;
 }) {
   const waiting = draft.at == null ? waitsCheckOf(draft, balance, locale) : null;
-  const check = waiting?.check ?? checkOf(draft);
+  const check = shownCheckOf(draft, waiting);
   const at = draft.at;
   const quiet = quietLineOf(MOBILES[draft.to], draft.channels, clock);
 

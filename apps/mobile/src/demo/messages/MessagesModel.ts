@@ -52,7 +52,7 @@ import { type Previewing, previewStart } from './PreviewModel.ts';
 import { BRACED_BODY, DATED_BODY, PLAIN_BODY } from './PreviewSample.ts';
 import { type Refusal, TYPED_EDIT, refusalOf, reloaded, sayNobody } from './ScheduledSave.ts';
 import { EDGE } from './TokenText.ts';
-import { WAITS_STARTS, type Waits } from './CheckWaits.ts';
+import { WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
 import {
   NO_STOPS,
   STOP_STATES,
@@ -1670,6 +1670,11 @@ export function checkOf(draft: Draft): Check {
     ...(draft.channels.wa ? { reach: whatsAppLine(draft.to) } : {}),
     ...(instead == null ? {} : { instead }),
   };
+}
+
+/** At 0 credits the check keeps its reach lines under the chips, as the web's does (sc-126757). */
+export function shownCheckOf(draft: Draft, waiting: WaitsCheck | null): Check {
+  return { ...checkOf(draft), ...waiting?.check };
 }
 
 export function toChip(to: ToGroup, zero: readonly ToGroup[] = []): string {
