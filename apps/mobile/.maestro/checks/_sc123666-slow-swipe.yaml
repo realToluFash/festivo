@@ -1,0 +1,24 @@
+# sc-123666 QA: Hox, a slow 3 s swipe before the 2 s lookup answers; the form follows only the finger; then t brings the list
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- inputText: 'Hox'
+- swipe: { start: '50%,30%', end: '50%,50%', duration: 4000, waitToSettleTimeoutMs: 1 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=lifted
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=after-lift
+- inputText: 't'
+- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=next-letter
