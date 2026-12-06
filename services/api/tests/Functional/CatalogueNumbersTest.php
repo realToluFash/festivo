@@ -74,6 +74,8 @@ final class CatalogueNumbersTest extends FunctionalTestCase
         'Domain/Service/RoomWaits.php: public const int REQUEST_ALERT_MINUTES = 5;',
         'Domain/Messaging/GuestMessages/GuestMessageSender.php: public const int LATER_AHEAD_MINUTES = 5;',
         'Domain/Seating/Print/ReferencePlacement.php: $h = $px * self::CAP / 2;',
+        'Entity/SeatingTable.php: public const int SIZE_MAXIMUM_CM = 1000;',
+        'Integrations/Anthropic/AnthropicAssistant.php: private int $maxTokens = 16000,',
     ];
 
     #[Test]
