@@ -9335,8 +9335,8 @@
       "onListEmail": "{{name}} ya está en la lista, con el mismo correo.",
       "onListMobile": "{{name}} ya está en la lista, con el mismo número de móvil.",
       "gone": "{{name}} ya no está en la lista, así que no hay nadie a quien actualizar. Añada la fila como invitado nuevo o descártela.",
-      "refused": "No se aceptó esta fila. Cámbiela aquí o descártela.",
-      "refusedUpdate": "This was not accepted when the guests were updated. Change it here, or drop the row."
+      "refused": "No se aceptó esta fila al crear los invitados. Cámbiela aquí o descártela.",
+      "refusedUpdate": "No se aceptó esta fila al actualizar los invitados. Cámbiela aquí o descártela."
     },
     "fix": {
       "useEmail": "Usar de momento el correo como nombre",

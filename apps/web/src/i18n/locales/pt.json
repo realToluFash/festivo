@@ -9335,8 +9335,8 @@
       "onListEmail": "{{name}} já está na lista, com o mesmo e-mail.",
       "onListMobile": "{{name}} já está na lista, com o mesmo número de telemóvel.",
       "gone": "{{name}} já não está na lista, por isso não há ninguém para atualizar. Adicione a linha como novo convidado ou exclua-a.",
-      "refused": "Esta linha não foi aceite. Altere-a aqui ou exclua-a.",
-      "refusedUpdate": "This was not accepted when the guests were updated. Change it here, or drop the row."
+      "refused": "Esta linha não foi aceite ao criar os convidados. Altere-a aqui ou exclua-a.",
+      "refusedUpdate": "Esta linha não foi aceite ao atualizar os convidados. Altere-a aqui ou exclua-a."
     },
     "fix": {
       "useEmail": "Usar para já o e-mail como nome",
