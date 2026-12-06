@@ -282,6 +282,23 @@ export interface TableSharing {
   shareBy: string | null;
 }
 
+/** Why Auto-seat could not place a party (sc-4019). */
+export type LeftOverReason = 'together' | 'apart' | 'exit' | 'wheelchair';
+
+/** Auto-seat's proposal (sc-4019): chairs apart from `seated`, so a proposed chair is free in every count until accepted. */
+export interface SeatProposal {
+  by: string;
+  at: string;
+  tables: { tableId: string; changed: boolean; seats: SeatedGuest[] }[];
+  leftOver: { guestId: string; size: number; reason: LeftOverReason }[];
+}
+
+/** Accept's answer: `refused` names the tables changed since Propose. */
+export interface ProposalAccepted extends SeatingMoved {
+  accepted: string[];
+  refused: string[];
+}
+
 export interface SeatingPlan {
   id: string;
   roomName: string | null;
@@ -297,6 +314,7 @@ export interface SeatingPlan {
   features: RoomFeature[];
   withoutSection: SectionContents;
   guests: SeatingGuest[];
+  proposal: SeatProposal | null;
   counts: {
     sections: number;
     tables: number;
@@ -621,6 +639,45 @@ export function asAssignUndone(raw: unknown): AssignUndone | null {
   return { ...moved, stayed: raw.stayed.filter((id): id is string => typeof id === 'string') };
 }
 
+const LEFT_OVER_REASONS: readonly LeftOverReason[] = ['together', 'apart', 'exit', 'wheelchair'];
+
+function asProposal(raw: unknown): SeatProposal | null {
+  if (!isRecord(raw) || typeof raw.by !== 'string' || typeof raw.at !== 'string') return null;
+  const tables = Array.isArray(raw.tables) ? raw.tables.filter(isRecord) : [];
+  const leftOver = Array.isArray(raw.leftOver) ? raw.leftOver.filter(isRecord) : [];
+
+  return {
+    by: raw.by,
+    at: raw.at,
+    tables: tables.flatMap((one) =>
+      typeof one.tableId === 'string'
+        ? [{ tableId: one.tableId, changed: one.changed === true, seats: asSeated(one.seats) }]
+        : [],
+    ),
+    leftOver: leftOver.flatMap((one) => {
+      const reason = LEFT_OVER_REASONS.find((known) => known === one.reason);
+
+      return typeof one.guestId === 'string' && isCount(one.size) && reason != null
+        ? [{ guestId: one.guestId, size: one.size, reason }]
+        : [];
+    }),
+  };
+}
+
+export function asProposalAccepted(raw: unknown): ProposalAccepted | null {
+  const moved = asSeatingMoved(raw);
+  if (
+    moved == null ||
+    !isRecord(raw) ||
+    !Array.isArray(raw.accepted) ||
+    !Array.isArray(raw.refused)
+  )
+    return null;
+  const ids = (list: unknown[]) => list.filter((id): id is string => typeof id === 'string');
+
+  return { ...moved, accepted: ids(raw.accepted), refused: ids(raw.refused) };
+}
+
 function asSharing(raw: unknown): TableSharing {
   if (!isRecord(raw)) return { sharedAt: null, shareBy: null };
 
@@ -681,6 +738,7 @@ function asPlan(raw: unknown): SeatingPlan | null {
     features: features as RoomFeature[],
     withoutSection,
     guests: asGuests(raw.guests),
+    proposal: asProposal(raw.proposal),
     counts: {
       sections: counts.sections,
       tables: counts.tables,

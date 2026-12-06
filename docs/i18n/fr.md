@@ -1077,3 +1077,4 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 - **3 déc. 2026. Après le passage à Gratuit** (sc-122827 pour sc-3935, `web:planAndBilling.compare.downgraded`). Le forfait dans une phrase est « le forfait Gratuit », jamais « de Gratuit » seul. « Reads as it did » se dit « reste consultable comme avant », pas « se lit comme avant ».
 - **5 déc. 2026. Face au prévu et sa feuille imprimée** (sc-127955 pour sc-89, `web:againstPlan.*`). Against plan se dit **Face au prévu** ; planned, **prévu** ; committed, **engagé** ; paid, **réglé** ; still to pay, **reste à régler** ; settled (montant), **montant confirmé**. Over et under : « au-dessus » et « en dessous ».
+- **6 déc. 2026. Une ligne refusée dit le verbe du bouton** (sc-131425 pour sc-130913, `web:guestImport.sentence.refused|refusedUpdate`). « Cette ligne a été refusée lors de la création / de la mise à jour des invités. » Créer et Mettre à jour, comme les boutons.
