@@ -1,0 +1,26 @@
+# sc-4023: ${TBL} open on Floor for ${EV}; the API is frozen after beforeTimeout is shot, then I'll do it on ${RID}; 15 s later the card should read "The request was not taken. Try again." and keep I'll do it.
+appId: host.exp.Exponent
+onFlowComplete:
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'floor.row.${TBL}' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'floor.row.${TBL}' }
+- extendedWaitUntil: { visible: { id: floor.requests }, timeout: 15000 }
+- scrollUntilVisible:
+    { element: { id: 'floor.request.take.${RID}' }, timeout: 20000, centerElement: true }
+- takeScreenshot: beforeTimeout-${L}-product
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /api?to=paused
+- tapOn: { id: 'floor.request.take.${RID}' }
+- extendedWaitUntil: { visible: { id: never.there }, timeout: 15000, optional: true }
+- takeScreenshot: after15s-${L}-product
+- extendedWaitUntil: { visible: '{{t:service.floor.requests.takeFailed}}', timeout: 5000 }
+- assertVisible: { id: 'floor.request.take.${RID}' }
+- takeScreenshot: timedOut-${L}-product
