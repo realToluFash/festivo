@@ -487,7 +487,9 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
               time: formatEventClock(at, event.timeZone, currentLocale()),
             }),
           );
-          setPane({ kind: 'message', id: follows ?? id });
+          setPane(
+            follows == null ? { kind: 'message', id } : { kind: 'message', id: follows, sent: id },
+          );
           again();
           focus('heading');
         }}
@@ -3048,7 +3050,7 @@ function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
   );
 }
 
-/** A follow-up just sent is in its conversation from its first second, before the list has it (sc-131925). */
+/** A follow-up just sent or scheduled is in its conversation from its first second, before the list has it (sc-131925). */
 function idsOf(known: string[], sent: string | undefined): string[] {
   return sent == null || known.includes(sent) ? known : [...known, sent];
 }

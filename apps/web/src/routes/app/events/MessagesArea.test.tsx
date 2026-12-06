@@ -522,6 +522,45 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(within(conversation).getByRole('button', { name: 'Cancel' })).toBeTruthy();
   });
 
+  it('shows a scheduled follow-up in its conversation before the list has it (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SCHEDULED,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_2', queued: {}, notSent: {}, goesAt: '2030-11-15T19:00:00+00:00' }, 202),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Later…' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'When it goes' });
+    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2030-11-15' } });
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '20:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    expect(await within(conversation).findByText('Gates open at six')).toBeTruthy();
+  });
+
   it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2030-11-11T10:00:00Z'));
