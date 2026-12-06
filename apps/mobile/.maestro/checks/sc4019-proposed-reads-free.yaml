@@ -1,0 +1,27 @@
+# sc-4019: with an Auto-seat proposal on ${EV}, the app's Seating keeps ${GUEST}'s party under Without a seat and ${TABLE}'s proposed chairs read as free.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.without'
+    timeout: 40000
+- takeScreenshot: seating-top
+- tapOn:
+    id: 'seating.without'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.party\.${GUEST}'
+    direction: DOWN
+- assertVisible:
+    id: 'seating\.party\.${GUEST}'
+- takeScreenshot: without-a-seat
+- tapOn:
+    id: 'seating\.party\.${GUEST}'
+- scrollUntilVisible:
+    element:
+      id: 'seating\.act\.${TABLE}'
+    direction: DOWN
+- assertVisible:
+    id: 'seating\.act\.${TABLE}'
+- takeScreenshot: table-offered
