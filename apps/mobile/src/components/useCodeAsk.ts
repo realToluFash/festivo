@@ -1,10 +1,11 @@
 import type { DoorCodeCard, OrganisationEvent } from '@soirely/api-client';
+import { newOpensForm } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { useRef, useState } from 'react';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
-import { type CodeClock, newOpensForm, renewal, shownCode } from '../kit/doorCodes.ts';
+import { type CodeClock, renewal, shownCode } from '../kit/doorCodes.ts';
 import type { AskProps } from './AskLayer.tsx';
 
 export interface CodeAsk {

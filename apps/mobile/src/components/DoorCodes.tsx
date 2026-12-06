@@ -1,4 +1,5 @@
 import type { DoorCodeCard, DoorShift, OrganisationEvent } from '@soirely/api-client';
+import { shiftTag } from '@soirely/domain';
 import { type Ref, type RefObject, useCallback, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { type LayoutRectangle, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -14,7 +15,6 @@ import {
   roleLine,
   saidCode,
   shiftLine,
-  shiftTag,
   shownCode,
   underCard,
 } from '../kit/doorCodes.ts';

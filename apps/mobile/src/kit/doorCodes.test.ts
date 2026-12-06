@@ -1,4 +1,5 @@
 import type { DoorCodeCard, DoorShift } from '@soirely/api-client';
+import { withShift } from '@soirely/domain';
 import { init, t } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -24,10 +25,8 @@ import {
   pickedLine,
   saidCode,
   shiftLine,
-  shiftTag,
   shownCode,
   underCard,
-  withShift,
 } from './doorCodes.ts';
 
 beforeAll(() =>
@@ -293,12 +292,9 @@ describe('a door code and its shift (sc-234)', () => {
     );
   });
 
-  it('picking a shift sets the level to its job’s, and No shift gives back the one before', () => {
+  it('sends the picked shift with the new code', () => {
     const picked = withShift({ ...BLANK_FORM, role: 'can_check_in' }, WAITER);
 
-    expect([picked.shift?.id, picked.role]).toEqual(['waiter', 'can_work_floor']);
-    expect(withShift(picked, null).role).toBe('can_check_in');
-    expect(withShift(BLANK_FORM, { ...WAITER, level: 'can_run_floor' })).toBe(BLANK_FORM);
     expect(newCode({ ...picked, cap: '5' }, ON_THE_DAY, null).shiftId).toBe('waiter');
   });
 
@@ -316,15 +312,5 @@ describe('a door code and its shift (sc-234)', () => {
     const form = formFrom({ ...CARD, shift: { ...WAITER, status } });
 
     expect([form.shift, form.role]).toEqual([null, 'can_check_in']);
-  });
-
-  it('tags the card only while the code is live', () => {
-    expect(shiftTag({ ...CARD, shift: { ...WAITER, status: 'full' } })).toBe('full');
-    expect(shiftTag({ ...CARD, status: 'full', shift: { ...WAITER, status: 'ended' } })).toBe(
-      'ended',
-    );
-    expect(shiftTag({ ...CARD, status: 'expired', shift: { ...WAITER, status: 'ended' } })).toBe(
-      null,
-    );
   });
 });

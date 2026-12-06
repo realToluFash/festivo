@@ -1,15 +1,20 @@
 import {
-  DOOR_CODE_ROLES,
   type DoorCodeCard,
   type DoorCodeRole,
   type DoorShift,
-  type JobLevel,
   type NewDoorCode,
 } from '@soirely/api-client';
-import { formatWallClock, formatWallDay, resolvedInstant } from '@soirely/domain';
+import {
+  formatWallClock,
+  formatWallDay,
+  keptShift,
+  placesWords,
+  resolvedInstant,
+  shiftWords,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { clockWords, dayWords, wallOf, weekdayWords } from './staffTimes.ts';
+import { clockWords, dayWords, wallOf } from './staffTimes.ts';
 
 export const CAP_MOST = 500;
 export const LABEL_MOST = 60;
@@ -163,47 +168,15 @@ export function formFrom(code: DoorCodeCard, clock: CodeClock): MakeForm {
     before: code.role,
   };
 
-  return code.shift != null && nameable(code.shift) ? withShift(form, code.shift) : form;
+  return keptShift(form, code.shift);
 }
 
-export const codeMayGive = (level: JobLevel): level is DoorCodeRole =>
-  (DOOR_CODE_ROLES as readonly string[]).includes(level);
-
-const nameable = (shift: DoorShift) => shift.status === 'open' && codeMayGive(shift.level);
-
-/** Picking a shift sets the level to its job's; No shift gives back the level chosen before it. */
-export function withShift(form: MakeForm, shift: DoorShift | null): MakeForm {
-  if (shift == null) return form.shift == null ? form : { ...form, shift: null, role: form.before };
-  if (!codeMayGive(shift.level)) return form;
-
-  return {
-    ...form,
-    shift,
-    role: shift.level,
-    before: form.shift == null ? form.role : form.before,
-  };
-}
-
-/** On a Working or Full card, the Ask's Make a new code opens the form when the code names a shift, and makes the code at once when it does not (sc-234). */
-export const newOpensForm = (code: DoorCodeCard) => code.shift != null;
-
-/** "Waiter · Saturday 18:00 to 01:00": the start's weekday, never a date. */
 export function shiftLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
-  const times = { long: false, timeZone: clock.timeZone, locale: clock.locale };
-
-  return t('doorCodes.shiftNamed', {
-    job: shift.job,
-    day: weekdayWords(shift.startsAt, times),
-    start: clockWords(shift.startsAt, times),
-    end: clockWords(shift.endsAt, times),
-  });
+  return t('doorCodes.shiftNamed', shiftWords(shift, clock.timeZone, clock.locale));
 }
 
 export function placesLine(shift: DoorShift, t: TFunction): string {
-  return t('doorCodes.placesFree', {
-    count: shift.places,
-    free: Math.max(0, shift.places - shift.taken),
-  });
+  return t('doorCodes.placesFree', placesWords(shift));
 }
 
 export function pickedLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
@@ -211,13 +184,6 @@ export function pickedLine(shift: DoorShift, clock: CodeClock, t: TFunction): st
     shift: shiftLine(shift, clock, t),
     free: placesLine(shift, t),
   });
-}
-
-/** The card's tag while the code is live: a full or ended shift puts nobody new on it. */
-export function shiftTag(code: DoorCodeCard): 'full' | 'ended' | null {
-  if (code.shift == null || (code.status !== 'working' && code.status !== 'full')) return null;
-
-  return code.shift.status === 'open' ? null : code.shift.status;
 }
 
 /** The same role, label, cap and end as the code it replaces; an end that has passed goes to the event's. */

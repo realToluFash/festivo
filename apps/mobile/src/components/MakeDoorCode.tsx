@@ -1,4 +1,5 @@
 import { ApiError, type DoorCodeCard, type DoorShift, refusalSaid } from '@soirely/api-client';
+import { withShift } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
@@ -24,7 +25,6 @@ import {
   placesLine,
   shiftLine,
   wallOf,
-  withShift,
 } from '../kit/doorCodes.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AlertLine } from './AlertLine.tsx';
