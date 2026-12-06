@@ -5,14 +5,14 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - extendedWaitUntil:
     visible:
-      text: '.*Messages.*'
+      id: 'messages.sched.edit'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: demo-scheduled
 - openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages
 - extendedWaitUntil:
     visible:
-      text: '.*Messages.*'
+      id: 'messages.row.*'
     timeout: 30000
 - waitForAnimationToEnd
 - takeScreenshot: demo-list

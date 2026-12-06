@@ -1,4 +1,5 @@
 # sc-125896: the opened conversation on an iPad, portrait: avatar first in the header, messages at the pane's foot.
+# ${EV} event, ${MID} the message to open, ${OPENED_TEXT} text its conversation shows.
 appId: host.exp.Exponent
 ---
 - setOrientation: PORTRAIT
@@ -12,7 +13,7 @@ appId: host.exp.Exponent
     id: 'messages.row.${MID}'
 - extendedWaitUntil:
     visible:
-      text: 'See you Saturday'
+      text: '${OPENED_TEXT}'
       index: 1
     timeout: 15000
 - waitForAnimationToEnd
