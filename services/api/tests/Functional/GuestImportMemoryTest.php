@@ -34,6 +34,7 @@ final class GuestImportMemoryTest extends FunctionalTestCase
         $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
 
         foreach (self::$made as $made) {
+            $elsewhere->executeStatement('DELETE FROM scheduled_notifications WHERE audience -> \'conditions\' ->> \'address\' IN (SELECT address FROM email_addresses WHERE user_id = ?)', [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM audit_entries WHERE actor_id = ? OR subject_id IN (?, ?, ?) OR subject_id IN (SELECT id FROM guests WHERE event_id = ?)', [$made['userId'], $made['userId'], $made['organisationId'], $made['eventId'], $made['eventId']]);
             $elsewhere->executeStatement("DELETE FROM scheduled_notifications WHERE audience->'conditions'->>'address' IN (SELECT address FROM email_addresses WHERE user_id = ?)", [$made['userId']]);
             $elsewhere->executeStatement('DELETE FROM organisations WHERE id = ?', [$made['organisationId']]);
