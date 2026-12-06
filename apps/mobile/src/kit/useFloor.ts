@@ -5,6 +5,7 @@ import {
   type ServiceTapStep,
   type ServiceTapsSent,
   answeredTaps,
+  goneAfter,
   createKeptSender,
   hearServiceTaps,
   keepServiceTap,
@@ -109,8 +110,7 @@ export function useFloor(eventId: string) {
       fresh.waiting(sent.left.length);
       if (sent.refused.length > 0)
         setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-      const lost = [...sent.refused.map((one) => one.tap), ...sent.dropped];
-      if (lost.length > 0) setUnsaved((was) => new Set([...was, ...lost.map((one) => one.key)]));
+      if (sent.refused.length + sent.dropped.length > 0) setUnsaved((was) => goneAfter(was, sent));
       if (sent.refetch) void read().catch(() => undefined);
     },
     [answers, fresh, read],
@@ -160,6 +160,7 @@ export function useFloor(eventId: string) {
     };
   }, [eventId, fresh, heard, keptSender, read, send, store]);
 
+  /** The kept tap's key, or null when it was not made. */
   const tap = useCallback(
     async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<string | null> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());

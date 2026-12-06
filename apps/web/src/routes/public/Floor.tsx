@@ -80,8 +80,9 @@ interface SendingBack {
 }
 
 interface Undoable {
-  tapKey: string;
   subject: string;
+  /** The step's kept tap: refused or dropped, it takes the Undo with it (sc-126043). */
+  tapKey: string;
   /** The stage the step left its plate at, which the Undo says it saw (sc-4028). */
   stage: PlateStage;
   line: string;
@@ -198,12 +199,13 @@ function Floor({ eventId }: { eventId: string }) {
   const wide = useWide();
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [offered, setOffered] = useState<Undoable | null>(null);
   const [heard, setHeard] = useState('');
   const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const undo = undoStanding(offered, floor.unsaved);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
 
   if (read != null) {
@@ -221,8 +223,6 @@ function Floor({ eventId }: { eventId: string }) {
   const keptOn = new Set(
     floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
   );
-
-  if (undoStanding(undo, floor.unsaved) !== undo) setUndo(null);
 
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
@@ -244,7 +244,10 @@ function Floor({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     if (undo == null) return;
-    const timer = setTimeout(() => setUndo(null), Math.max(0, undo.until.getTime() - Date.now()));
+    const timer = setTimeout(
+      () => setOffered(null),
+      Math.max(0, undo.until.getTime() - Date.now()),
+    );
 
     return () => clearTimeout(timer);
   }, [undo]);
@@ -272,9 +275,9 @@ function Floor({ eventId }: { eventId: string }) {
   ) => {
     void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((tapKey) => {
       if (tapKey == null) return;
-      setUndo({
-        tapKey,
+      setOffered({
         subject: plate.id,
+        tapKey,
         stage: stageLeftBy(plate, reverses),
         reverses,
         line,
@@ -305,7 +308,7 @@ function Floor({ eventId }: { eventId: string }) {
                 { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
                 { plates: { [undo.subject]: undo.stage } },
               );
-              setUndo(null);
+              setOffered(null);
               setHeard(t('service.floor.undone'));
             }}
           >
