@@ -141,13 +141,13 @@ function onImport(
   answers: Record<string, Answer> = {},
   permissions: string[] = OWNER_PERMISSIONS,
   at = '/app/events/ev_1/guests/import',
-): { line: string; body: unknown }[] {
-  const sent: { line: string; body: unknown }[] = [];
+): { line: string; body: unknown; key: string | null }[] {
+  const sent: { line: string; body: unknown; key: string | null }[] = [];
 
   vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
     const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
     const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as unknown) : null;
-    sent.push({ line, body });
+    sent.push({ line, body, key: new Headers(init?.headers).get('Idempotency-Key') });
     const answer = answers[line];
     if (answer != null) return answer(body);
     if (line === 'GET /api/events/ev_1') return json({ event: { ...EVENT, permissions } });
@@ -835,5 +835,104 @@ describe('The import writes its numbers as the shown language does (sc-127187)',
 
       expect((await screen.findByRole('alert')).textContent).toContain('«big.csv» tem 1300 MB');
     });
+  });
+});
+
+describe('A press whose answer is lost creates its guests once (sc-127254)', () => {
+  const LOST =
+    'We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.';
+
+  function inTurn(...answers: Answer[]): Answer {
+    let pressed = 0;
+    return (body) => {
+      const answer = answers[Math.min(pressed, answers.length - 1)];
+      pressed += 1;
+      return answer == null ? json({}, 500) : answer(body);
+    };
+  }
+
+  function keysSent(sent: { line: string; key: string | null }[]): (string | null)[] {
+    return sent
+      .filter((one) => one.line === 'POST /api/events/ev_1/guests/import')
+      .map((one) => one.key);
+  }
+
+  async function toCreateTwo(): Promise<void> {
+    await toFixRows();
+    fireEvent.click(
+      within(rowOf('Tomás Ruiz')).getByRole('button', { name: 'Use “tomas@gmail.com”' }),
+    );
+    fireEvent.click(
+      within(rowOf('Emeka Obi')).getByRole('button', { name: 'Update their details' }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+  }
+
+  it('says it cannot tell after a lost answer, and the press again sends the same key and ends on created', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(
+        () => Promise.reject(new TypeError('Failed to fetch')),
+        () => json({ created: ['g_ada', 'g_tomas'], updated: 1 }, 201),
+      ),
+    });
+    await toCreateTwo();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(LOST);
+    expect(screen.queryByText('Nothing was created. Try again.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+
+    await screen.findByRole('heading', { name: '2 guests created' });
+    const [first, second] = keysSent(sent);
+    expect(first).toMatch(/^\S+$/u);
+    expect(second).toBe(first);
+  });
+
+  it('keeps the key through a 504 and a 409, and the next import after a 201 has a new one', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(
+        () => json({}, 504),
+        () => problem('conflict', 409),
+        () => json({ created: ['g_ada', 'g_tomas'], updated: 1 }, 201),
+      ),
+    });
+    await toCreateTwo();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(LOST);
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await waitFor(() => expect(keysSent(sent)).toHaveLength(2));
+    expect((await screen.findByRole('alert')).textContent).toBe(LOST);
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: '2 guests created' });
+
+    expect(new Set(keysSent(sent)).size).toBe(1);
+  });
+
+  it('sends a new key after a row is refused and reopened', async () => {
+    const sent = onImport({
+      'POST /api/events/ev_1/guests/import': inTurn(
+        () =>
+          problem('validation_failed', 422, {
+            violations: [
+              { propertyPath: 'rows.3.email', message: 'Not an email.', code: 'validation_failed' },
+            ],
+          }),
+        () => json({ created: ['g_ada'], updated: 1 }, 201),
+      ),
+    });
+    await toCreateTwo();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create 2 guests' }));
+    await screen.findByRole('heading', { name: /rows? need a look/u });
+    fireEvent.click(within(rowOf('Tomás Ruiz')).getByRole('button', { name: 'Drop this row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    await screen.findByRole('heading', { name: 'Check it before anything is created' });
+    fireEvent.click(screen.getByRole('button', { name: 'Create 1 guest' }));
+    await screen.findByRole('heading', { name: '1 guest created' });
+
+    const [first, second] = keysSent(sent);
+    expect(second).not.toBe(first);
   });
 });

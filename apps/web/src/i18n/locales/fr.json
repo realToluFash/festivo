@@ -9432,7 +9432,7 @@
     "updateOpen_many": "Mettre à jour {{count, number}} d’invités · {{open}}",
     "creating": "Création…",
     "updating": "Mise à jour…",
-    "failed": "Rien n’a été créé. Réessayez.",
+    "failed": "We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.",
     "failedUpdate": "Rien n’a été mis à jour. Réessayez.",
     "reopened_one": "La ligne {{rows}} a été refusée, donc rien n’a été créé. Elle est ouverte à l’étape Corriger.",
     "reopened_other": "Les lignes {{rows}} ont été refusées, donc rien n’a été créé. Elles sont ouvertes à l’étape Corriger.",
