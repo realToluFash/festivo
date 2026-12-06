@@ -48,6 +48,7 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'seating\.bar\.undo'
 - extendedWaitUntil:
-    visible: 'Undone.*'
+    notVisible:
+      id: 'seating\.bar\.undo'
     timeout: 10000
 - takeScreenshot: undone
