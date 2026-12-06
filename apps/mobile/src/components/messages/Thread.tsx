@@ -176,6 +176,20 @@ export function SendingLine({ words }: { words: string }) {
   );
 }
 
+/** What a step just did, said on screen where the next thing to write is: Cancel in the ten seconds on an iPad, as the demo's `cancelled`. */
+export function StatusLine({ words }: { words: string }) {
+  return (
+    <View style={styles.status} testID="messages.status">
+      <View style={styles.statusMark}>
+        <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+      </View>
+      <Text size={14} weight="medium" style={[styles.grow, styles.statusWords]}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
 /** One sent message: its words, how far it has got, and Who it reached. */
 export function SentMessage({
   message,
@@ -531,6 +545,17 @@ export function Reached({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    paddingVertical: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 14,
+    backgroundColor: tokens.colorInset,
+  },
+  statusMark: { paddingTop: tokens.spaceHair },
+  statusWords: { lineHeight: 14 * 1.45 },
   shrink: { flexShrink: 1 },
   secondary: { color: INK2 },
   day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },

@@ -654,3 +654,8 @@
 .sr-skeleton-side {
   height: 520px;
 }
+
+.sr-table .sr-row-button,
+.sr-table .sr-state {
+  white-space: nowrap;
+}

@@ -4497,6 +4497,29 @@ describe('Who else is on the plan (sc-4719)', () => {
     await waitFor(() => expect(chosenSent(sent).at(-1)).toEqual({ chosen: null }));
   });
 
+  it('tells a choice whose send failed again at the next beat (sc-60716)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let refuse = true;
+    const { sent } = await onPlanWith([ME], OWNER_PERMISSIONS, {
+      'PUT /api/events/ev_1/seating-plan/chosen': () =>
+        refuse
+          ? Promise.reject(new TypeError('Failed to fetch'))
+          : new Response(null, { status: 204 }),
+    });
+
+    await chooseTable(TABLE_1);
+    await waitFor(() => expect(chosenSent(sent)).toHaveLength(1));
+    refuse = false;
+    act(() => vi.advanceTimersByTime(6_000));
+
+    await waitFor(() =>
+      expect(chosenSent(sent)).toEqual([
+        { chosen: { kind: 'table', id: 't1', chair: null } },
+        { chosen: { kind: 'table', id: 't1', chair: null } },
+      ]),
+    );
+  });
+
   it('never tells anyone what a viewer chooses', async () => {
     const { sent } = await onPlanWith([ME, PRIYA], ['events.read', 'seating.read']);
 

@@ -1,4 +1,4 @@
-import type { SeatingPlan } from '@soirely/api-client';
+import { type ColleagueRing, type SeatingPlan, chairChosenBy, chosenBy } from '@soirely/api-client';
 import { type FloorItem, boxOf, chairStateOf, initialsOf } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,8 +13,10 @@ import {
 } from 'react-native';
 import Svg, { Line, Rect } from 'react-native-svg';
 
+import { dateLocale } from '../../i18n/index.ts';
 import { CARD_NAME_SIZE, cardNames } from '../../kit/seatingCard.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
+import { ringedBy, sayChosen } from '../../kit/seatingPresence.ts';
 import {
   HANDLE_DRAWN,
   type RoomView,
@@ -33,7 +35,14 @@ import {
 import { placeName } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
-import { type ShapeLabel, type ShapeLook, hidden, placeShape } from './SeatingShapes.tsx';
+import { presenceInk } from './SeatingMarks.tsx';
+import {
+  type ShapeLabel,
+  type ShapeLook,
+  type ShapePill,
+  hidden,
+  placeShape,
+} from './SeatingShapes.tsx';
 
 const WALL = 2.5;
 const GRID = '#F0F0F4';
@@ -335,6 +344,9 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
 }
 
 /** Rows are passed in the plan's reading order, so the platform reads the targets by where each stands (pm, 22 Nov 2026). */
+const NO_RING: readonly ColleagueRing[] = [];
+const NO_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
+
 export function SeatingRoomSurface({
   plan,
   rows,
@@ -349,6 +361,7 @@ export function SeatingRoomSurface({
   snap,
   touch,
   caption = null,
+  rings = NO_RINGS,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -363,8 +376,10 @@ export function SeatingRoomSurface({
   snap: (cm: number) => number;
   touch: RoomTouch;
   caption?: RoomCaption | null;
+  rings?: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
   const { t } = useTranslation();
+  const locale = dateLocale();
   const box = useRef<ViewInstance>(null);
   const [live, setLive] = useState<Live | null>(null);
   const [gestures] = useState(() => roomGestures(setLive));
@@ -381,14 +396,21 @@ export function SeatingRoomSurface({
     live?.item != null && live.item.one.id === row.id ? { ...row, item: live.item } : row,
   );
   const labels: ShapeLabel[] = [];
+  const pills: ShapePill[] = [];
   const shapes = shownRows.map((row) => {
+    const by = ringedBy(rings[row.id]);
     const look: ShapeLook = {
       lit: lit.includes(row.id),
       chosen: chosen === row.id,
       overlap: overlaps.includes(row.id),
+      ...(by == null
+        ? {}
+        : {
+            colleague: { ink: presenceInk(by.tone), initials: by.initials },
+          }),
     };
 
-    return placeShape({ plan, item: row.item, v, look, labels });
+    return placeShape({ plan, item: row.item, v, look, labels, pills });
   });
   const names = cardNames(
     shownRows.map((row) => ({
@@ -477,6 +499,25 @@ export function SeatingRoomSurface({
       </Svg>
       {caption != null && <Caption caption={caption} v={v} width={width} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
+        {pills.map((one) => (
+          <View
+            key={one.key}
+            style={[styles.pill, { left: one.x - 4, top: one.y - 11, backgroundColor: one.ink }]}
+          >
+            <Text
+              size={12}
+              weight="bold"
+              allowFontScaling={false}
+              numberOfLines={1}
+              accessible={false}
+              style={styles.onDark}
+            >
+              {one.words}
+            </Text>
+          </View>
+        ))}
+      </View>
+      <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
         {labels.map((one) => (
           <View
             key={one.key}
@@ -534,7 +575,7 @@ export function SeatingRoomSurface({
             accessibilityRole="button"
             accessibilityState={{ selected: chosen === row.id || lit.includes(row.id) }}
             accessibilityLabel={t('seating.placeSaid', {
-              name,
+              name: chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
               taken: row.taken,
               seats: row.seats,
             })}
@@ -551,7 +592,13 @@ export function SeatingRoomSurface({
               onPress={() => touch.onTapChair(row, p.seat)}
               style={[styles.hit, styles.chair, { left: p.x - TARGET / 2, top: p.y - TARGET / 2 }]}
               accessibilityRole="button"
-              accessibilityLabel={`${placeName(t, row)}, ${chairWords(t, plan, row, p.seat).said}`}
+              accessibilityLabel={chairChosenBy(
+                sayChosen(t),
+                locale,
+                `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat).said}`,
+                rings[row.id] ?? NO_RING,
+                p.seat,
+              )}
               testID={`seating.chair.${row.id}.${p.seat}`}
             />
           )),
@@ -581,5 +628,15 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   hit: { position: 'absolute' },
+  pill: {
+    position: 'absolute',
+    height: 22,
+    minWidth: 30,
+    paddingHorizontal: 6,
+    borderRadius: 11,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  onDark: { color: tokens.colorInkOnDark },
   chair: { width: TARGET, height: TARGET, borderRadius: TARGET / 2 },
 });

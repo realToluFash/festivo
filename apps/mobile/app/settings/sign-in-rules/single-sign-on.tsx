@@ -253,7 +253,14 @@ function SingleSignOn({ organisation }: { organisation: Membership }) {
                   row: (
                     <Row
                       title={provider.name}
-                      below={<Code text={provider.issuer ?? ''} size={14} />}
+                      below={
+                        <View style={styles.protocol}>
+                          <Text size={14} weight="medium" style={styles.secondary}>
+                            {t('sso.oidc')}
+                          </Text>
+                          <Code text={provider.issuer ?? ''} size={14} />
+                        </View>
+                      }
                     />
                   ),
                 },
@@ -443,4 +450,6 @@ const styles = StyleSheet.create({
   },
   refusal: { gap: tokens.spaceXxs, paddingTop: tokens.spaceSm },
   broken: { color: tokens.colorBrokenText },
+  protocol: { gap: 2 },
+  secondary: { color: tokens.colorInkSecondary },
 });

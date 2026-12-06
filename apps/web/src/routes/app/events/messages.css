@@ -369,19 +369,20 @@
   font: 500 13.5px/1.35 var(--fontFamily);
 }
 
-.mg-stream,
 .mg-compose-body,
 .mg-reached-body {
   margin: -6px calc(-1 * var(--spaceSm));
   padding: 6px var(--spaceSm);
 }
 
-.mg-stream {
+.mg .mg-stream {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: 14px;
   min-height: 0;
+  margin: -6px calc(-1 * var(--spaceSm));
+  padding: 6px var(--spaceSm);
   overflow-y: auto;
 }
 

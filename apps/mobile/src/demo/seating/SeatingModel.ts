@@ -175,7 +175,6 @@ export type Ask =
 export type Pop =
   | { kind: 'short'; id: string }
   | { kind: 'swap'; id: string; chair: number }
-  | { kind: 'moveAll'; id: string }
   | { kind: 'addMenu' }
   | { kind: 'people' }
   | { kind: 'select'; field: 'Section' | 'Shape' | 'Rotation' };

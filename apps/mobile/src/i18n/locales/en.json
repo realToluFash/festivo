@@ -4201,6 +4201,7 @@
       "behind": "Behind",
       "request": "Request",
       "noPlan": "No floor plan for this venue",
+      "noPlanLine": "Tables show here once they’re added to the event’s seating plan.",
       "showList": "Show the list",
       "key": {
         "title": "Key",
@@ -5188,6 +5189,7 @@
     "testingLine": "Finish signing in to {{provider}} in the browser.",
     "testWorked": "Test worked",
     "testWorkedLine": "{{provider}} signed in {{email}} · {{name}} on {{time}}.",
+    "testWorkedLineNoName": "{{provider}} signed in {{email}} on {{time}}.",
     "testFailed": "Test did not work",
     "providerSaid": "{{provider}} said: {{said}}",
     "fixThere": "Nothing was switched on. Fix it in {{provider}}, then test again.",
@@ -5473,6 +5475,20 @@
     "zoomIn": "Zoom in",
     "zoomIs": "Zoom {{share, number(style: percent)}}",
     "zoomOut": "Zoom out",
-    "zoomShown": "{{share, number(style: percent)}}"
+    "zoomShown": "{{share, number(style: percent)}}",
+    "onPlan": "{{name}} is on this plan",
+    "andOthers_one": "{{name}} and {{count, number}} other",
+    "andOthers_other": "{{name}} and {{count, number}} others",
+    "moreOnPlan_one": "{{count, number}} more on this plan",
+    "moreOnPlan_other": "{{count, number}} more on this plan",
+    "onThisPlan": "On this plan",
+    "personCanView": "{{name}}, can view",
+    "canView": "Can view",
+    "reconnecting": "Can’t see who else is here. Reconnecting…",
+    "choseToo": "{{name}} has chosen this too. You can still change it. If you both save, the later change is refused and says why.",
+    "chosenBy": "{{name}}, chosen by {{by}}",
+    "seatChosenBy": "{{name}}, seat {{seat, number}} chosen by {{by}}",
+    "joinedPlan": "{{name}} joined the plan.",
+    "leftPlan": "{{name}} left the plan."
   }
 }

@@ -39,10 +39,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph, type GlyphName } from '../../../components/Glyph.tsx';
-import { Skeleton } from '../../../components/Skeleton.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { type RequestClosing, type RequestTaken, useFloor } from '../../public/useFloor.ts';
 import { sectionName } from '../../../sectionName.ts';
+import { SKELETON_AFTER_MS, useShownAfter } from '../../../shownAfter.ts';
 import './room.css';
 
 const VIEW_KEY = 'soirely.serviceRoom.view';
@@ -204,12 +204,7 @@ export function ServiceRoomView({ eventId, phase }: { eventId: string; phase: Se
     return () => clearInterval(timer);
   }, [retry]);
 
-  if (floor.seen.kind === 'loading')
-    return (
-      <div className="sr-room" aria-busy="true">
-        <Skeleton words={t('service.room.loading')} shape="rows" rowHeight={56} rows={4} />
-      </div>
-    );
+  if (floor.seen.kind === 'loading') return <Loading />;
   if (floor.seen.kind !== 'shown')
     return (
       <p className="mn-failed" role="alert">
@@ -222,6 +217,56 @@ export function ServiceRoomView({ eventId, phase }: { eventId: string; phase: Se
 }
 
 type Floor = ReturnType<typeof useFloor>;
+
+function Views({ view, onChoose }: { view: RoomView; onChoose: (view: RoomView) => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <div className="rk-views" role="group" aria-label={t('service.room.show')}>
+      {(['plan', 'list'] as const).map((one) => (
+        <button
+          key={one}
+          type="button"
+          className="rk-view"
+          aria-pressed={view === one}
+          onClick={() => onChoose(one)}
+        >
+          {t(`service.room.view.${one}`)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** The room's shape while its first read is out, as the demo's loading state draws it: Plan and List, the floor, and Alerts beside it. */
+function Loading() {
+  const { t } = useTranslation();
+  const shown = useShownAfter(SKELETON_AFTER_MS);
+  const [view, setView] = useState<RoomView>(() => openingView(storedView(), true));
+
+  return (
+    <div className="sr-page">
+      <Views
+        view={view}
+        onChoose={(next) => {
+          setView(next);
+          storeView(next);
+        }}
+      />
+      <div className="sr-room" aria-busy="true" aria-label={t('service.room.loading')}>
+        {shown && (
+          <>
+            <div className="sr-floor">
+              <div className="sr-skeleton sr-skeleton-row" />
+              <div className="sr-skeleton sr-skeleton-plan" />
+            </div>
+            <div className="sr-skeleton sr-skeleton-side" />
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
 
 function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: ServicePhase }) {
   const { t } = useTranslation();
@@ -333,22 +378,10 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
           <span>{t('service.room.offline')}</span>
         </div>
       )}
-      <div className="rk-views" role="group" aria-label={t('service.room.show')}>
-        {(['plan', 'list'] as const).map((one) => (
-          <button
-            key={one}
-            type="button"
-            className="rk-view"
-            aria-pressed={view === one}
-            onClick={() => choose(one)}
-          >
-            {t(`service.room.view.${one}`)}
-          </button>
-        ))}
-      </div>
+      <Views view={view} onChoose={choose} />
       <div className="sr-room" data-panel={openTable != null || undefined}>
         <div className="sr-floor">
-          <Sections sections={sections} />
+          {hasPlan && <Sections sections={sections} />}
           {view === 'plan' ? (
             hasPlan ? (
               <Plan
@@ -374,7 +407,7 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
                 </button>
               </section>
             )
-          ) : (
+          ) : hasPlan ? (
             <List
               read={read}
               tables={sortedRows(tables, sort, locale)}
@@ -384,6 +417,13 @@ function Room({ read, floor, phase }: { read: FloorRead; floor: Floor; phase: Se
               onOpen={(key) => openPanel(key)}
               onEscape={closePanel}
             />
+          ) : (
+            <section className="rk-card sr-no-plan" aria-labelledby="sr-no-plan">
+              <h2 id="sr-no-plan" className="rk-card-title">
+                {t('service.room.noPlan')}
+              </h2>
+              <p className="rk-meta">{t('service.room.noPlanLine')}</p>
+            </section>
           )}
         </div>
         {openTable != null ? (
