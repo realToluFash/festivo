@@ -4,6 +4,7 @@ import {
   type ImportColumn,
   type ImportContext,
   type ReadSheet,
+  type Refusals,
   analyse,
   chooseMeaning,
   closestGroup,
@@ -48,6 +49,17 @@ function analysed(...rows: string[][]) {
   const sheet = sheetOf(...rows);
 
   return analyse(sheet.rows, columnsOf(sheet), CONTEXT);
+}
+
+function refusedIn(rows: string[][], refused: Refusals) {
+  const sheet = sheetOf(...rows);
+
+  return withRefusals(
+    analyse(sheet.rows, columnsOf(sheet), CONTEXT),
+    refused,
+    sheet.rows,
+    columnsOf(sheet),
+  );
 }
 
 const FINE = ['Ada Obi', 'ada@mail.com', '+44 7700 900123', 'Friends', '1', 'Vegetarian', ''];
@@ -362,8 +374,8 @@ describe('importVerbOf', () => {
 
 describe('withRefusals', () => {
   it('reopens a row the API refused, which the device found nothing wrong with', () => {
-    const analysis = withRefusals(
-      analysed(FINE),
+    const analysis = refusedIn(
+      [FINE],
       addRefusals(new Map(), new Map([[2, new Set(['email'])]]), 'update'),
     );
 
@@ -374,8 +386,8 @@ describe('withRefusals', () => {
   });
 
   it('reopens a row decided as an update when the API refuses one of its fields', () => {
-    const analysis = withRefusals(
-      analysed(['Emeka Obi', '', '+44 7700 900789', '', '', '', '']),
+    const analysis = refusedIn(
+      [['Emeka Obi', '', '+44 7700 900789', '', '', '', '']],
       new Map([[2, new Map([['mobile', 'update' as const]])]]),
     );
 
@@ -383,9 +395,43 @@ describe('withRefusals', () => {
     expect(planOf(analysis, { '2:onList': 'update' }).openRows).toEqual([2]);
   });
 
-  it('adds no second problem for a field the device already found wrong', () => {
+  it('shows a refused mobile as the file has it, not as it was sent', () => {
+    const analysis = refusedIn(
+      [['Bisi Adeyemi', '', '+44 7700 900456', '', '', '', '']],
+      new Map([[2, new Map([['mobile', 'create' as const]])]]),
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+  });
+
+  it('shows a refused mobile from the first phone column alone, the one that was sent', () => {
+    const headings = ['Name', 'Mobile', 'Phone'];
+    const rows = [{ row: 2, cells: ['Bisi Adeyemi', '+44 7700 900456', '+44 20 7946 0000'] }];
+    const columns = columnsOf({ headings, rows });
     const analysis = withRefusals(
-      analysed(['Ada Obi', 'ada@', '', '', '', '', '']),
+      analyse(rows, columns, CONTEXT),
+      new Map([[2, new Map([['mobile', 'create' as const]])]]),
+      rows,
+      columns,
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+  });
+
+  it('shows refused needs in the file’s own words, diet and notes together', () => {
+    const analysis = refusedIn(
+      [['Bisi Adeyemi', '', '', '', '', 'Vegetarian', 'step-free access']],
+      new Map([[2, new Map([['needs', 'create' as const]])]]),
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe(
+      'Vegetarian, step-free access',
+    );
+  });
+
+  it('adds no second problem for a field the device already found wrong', () => {
+    const analysis = refusedIn(
+      [['Ada Obi', 'ada@', '', '', '', '', '']],
       new Map([[2, new Map([['email', 'create' as const]])]]),
     );
 
@@ -398,12 +444,17 @@ describe('withRefusals', () => {
     const rows = new Map([[2, new Set(['mobile'])]]);
     const refused = addRefusals(new Map(), rows, 'create');
     const decided = { '2:noCode': 'addCode' };
-    expect(planOf(withRefusals(analysis, refused), decided).openRows).toEqual([]);
+    const columns = columnsOf(sheet);
+    expect(planOf(withRefusals(analysis, refused, sheet.rows, columns), decided).openRows).toEqual(
+      [],
+    );
 
     const decisions = undecideRefused(analysis, decided, rows);
 
     expect(decisions).toEqual({});
-    expect(planOf(withRefusals(analysis, refused), decisions).openRows).toEqual([2]);
+    expect(
+      planOf(withRefusals(analysis, refused, sheet.rows, columns), decisions).openRows,
+    ).toEqual([2]);
   });
 });
 
@@ -432,8 +483,8 @@ describe('addRefusals (sc-132259)', () => {
   it('keeps both refusals of a row refused on one field and then another', () => {
     const once = addRefusals(new Map(), new Map([[2, new Set(['mobile'])]]), 'create');
     const twice = addRefusals(once, new Map([[2, new Set(['email'])]]), 'update');
-    const analysis = withRefusals(
-      analysed(['Ada Obi', 'ada@example.com', '+44 7700 900123', '', '', '', '']),
+    const analysis = refusedIn(
+      [['Ada Obi', 'ada@example.com', '+44 7700 900123', '', '', '', '']],
       twice,
     );
 
