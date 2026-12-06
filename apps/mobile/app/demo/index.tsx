@@ -41,10 +41,12 @@ import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoar
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
+  FILTER_ANDROID_BOARDS,
   FILTER_DRILLED_BOARDS,
   FILTER_SIZE_BOARDS,
 } from '../../src/demo/filterSize/FilterSizeBoards.ts';
 import { COUNT_SIZE_BOARDS } from '../../src/demo/countSize/CountSizeBoards.ts';
+import { TILES_SIZE_BOARDS } from '../../src/demo/tilesSize/TilesSizeBoards.ts';
 import { SHOW_SIZE_BOARDS } from '../../src/demo/showSize/ShowSizeBoards.ts';
 import { TODAY_SIZE_BOARDS } from '../../src/demo/todaySize/TodaySizeBoards.ts';
 import { TODAY_FOLD_BOARDS } from '../../src/demo/todayFold/TodayFoldBoards.ts';
@@ -343,6 +345,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Events · the count line whole at the largest text sizes (sc-75214)',
     boards: COUNT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the guest tiles whole on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: TILES_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the Filter menu and Hosted by on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: FILTER_ANDROID_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

@@ -1,9 +1,26 @@
 import { atAccessibilitySizes, fitWidest, labelStart } from '../../layout/textSize.ts';
 
-export type FilterSize = 'device' | 'default' | 'seventh' | 'ax1' | 'ax2' | 'ax3' | 'ax4' | 'ax5';
-export type FilterLanguage = 'en' | 'fr';
-export type FilterPicks = 'none' | 'twoTypes' | 'longHost' | 'between';
+export type FilterWidth = 'device' | 'narrow';
+export type FilterSize =
+  | 'device'
+  | 'default'
+  | 'seventh'
+  | 'ax1'
+  | 'ax2'
+  | 'ax3'
+  | 'ax4'
+  | 'ax5'
+  | 'android180'
+  | 'android200';
+export type FilterLanguage = 'en' | 'fr' | 'pt';
+export type FilterPicks =
+  'none' | 'twoTypes' | 'longHost' | 'hyphenHost' | 'renamedHost' | 'between';
 export type FilterLevel = 'top' | 'type' | 'when' | 'hosts';
+
+export const FILTER_WIDTHS: readonly { key: FilterWidth; label: string }[] = [
+  { key: 'device', label: 'This phone' },
+  { key: 'narrow', label: '320dp' },
+];
 
 export const FILTER_SIZES: readonly { key: FilterSize; label: string }[] = [
   { key: 'device', label: 'This device' },
@@ -14,17 +31,22 @@ export const FILTER_SIZES: readonly { key: FilterSize; label: string }[] = [
   { key: 'ax3', label: 'AX3' },
   { key: 'ax4', label: 'AX4' },
   { key: 'ax5', label: 'AX5' },
+  { key: 'android180', label: 'Android 180%' },
+  { key: 'android200', label: 'Android 200%' },
 ];
 
 export const FILTER_LANGUAGES: readonly { key: FilterLanguage; label: string }[] = [
   { key: 'en', label: 'English' },
   { key: 'fr', label: 'French' },
+  { key: 'pt', label: 'Portuguese' },
 ];
 
 export const FILTER_PICKS: readonly { key: FilterPicks; label: string }[] = [
   { key: 'none', label: 'Nothing chosen' },
   { key: 'twoTypes', label: 'Two types' },
   { key: 'longHost', label: 'A long host' },
+  { key: 'hyphenHost', label: 'Adeyemi-Okonkwo' },
+  { key: 'renamedHost', label: 'A host too wide' },
   { key: 'between', label: 'Between dates' },
 ];
 
@@ -35,7 +57,7 @@ export const FILTER_LEVELS: readonly { key: FilterLevel; label: string }[] = [
   { key: 'hosts', label: 'Hosted by' },
 ];
 
-// React Native's fontScale on iOS at each step, as sc-68441's and sc-69816's boards.
+// React Native's fontScale on iOS at each step, as sc-68441's and sc-69816's boards, and Android's Font size at its two largest (sc-131078).
 const SCALES: Readonly<Record<Exclude<FilterSize, 'device'>, number>> = {
   default: 1,
   seventh: 1.353,
@@ -44,7 +66,14 @@ const SCALES: Readonly<Record<Exclude<FilterSize, 'device'>, number>> = {
   ax3: 2.643,
   ax4: 3.143,
   ax5: 3.571,
+  android180: 1.8,
+  android200: 2,
 };
+
+/** The short side the Events title is capped by: this phone's, or a 320dp Android phone's (sc-131078). */
+export function filterShortSide(width: FilterWidth, deviceShortSide: number): number {
+  return width === 'narrow' ? 320 : deviceShortSide;
+}
 
 export function filterScale(size: FilterSize, deviceScale: number): number {
   return size === 'device' ? deviceScale : SCALES[size];

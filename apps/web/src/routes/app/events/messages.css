@@ -238,6 +238,55 @@
   font: 500 14px/1.4 var(--fontFamily);
 }
 
+.mg-bones {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceLg);
+  height: 64px;
+}
+
+.mg-bone-face {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--colorInset);
+}
+
+.mg-bone-words {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  min-width: 0;
+}
+
+.mg-bone-title,
+.mg-bone-line {
+  border-radius: 7px;
+  background: var(--colorInset);
+}
+
+.mg-bone-title {
+  width: 55%;
+  height: 14px;
+}
+
+.mg-bone-line {
+  width: 75%;
+  height: 12px;
+}
+
+.mg-bones.b2 .mg-bone-title,
+.mg-bones.b5 .mg-bone-title {
+  width: 70%;
+}
+
+.mg-bones.b3 .mg-bone-line,
+.mg-bones.b6 .mg-bone-line {
+  width: 90%;
+}
+
 .mg-pane {
   position: relative;
   display: flex;
