@@ -17,6 +17,7 @@ import { tokens } from '../theme/tokens.ts';
 import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
 import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { SheetLayer } from './FormLayers.tsx';
+import type { Layer } from './SummaryOverlays.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { Glyph } from './Glyph.tsx';
 import { Pill } from './SettingsParts.tsx';
@@ -92,15 +93,23 @@ export function SeatsFullSheet({
   );
 }
 
-/** The same refusal over a focused screen, in that screen's window: its `over` layer, on a tablet the same card as the sheet's. */
-export function LimitRefusalLayer(props: RefusalProps) {
+/** The same refusal over a focused screen, in that screen's window: its `over` layer, on a tablet the same card as the sheet's. The layer and the window's own close, Android's Back among them, share one `back`, so either marks it kept (sc-100169). */
+export function useLimitRefusalOver(
+  refusal: LimitRefusal | null,
+  props: Omit<RefusalProps, 'refusal'>,
+): Layer | null {
   const { kept, back } = useBackKept(props.onBack);
 
-  return (
-    <SheetLayer label={props.refusal.back} alert scrolls={false} dialog onClose={back}>
-      <LimitRefusalBody {...props} onBack={back} keptRef={kept} inLayer />
-    </SheetLayer>
-  );
+  return refusal == null
+    ? null
+    : {
+        layer: (
+          <SheetLayer label={refusal.back} alert scrolls={false} dialog onClose={back}>
+            <LimitRefusalBody refusal={refusal} {...props} onBack={back} keptRef={kept} inLayer />
+          </SheetLayer>
+        ),
+        onClose: back,
+      };
 }
 
 /** Back, or the scrim and the escape, marks the refusal kept, so keys it put down come back on the form's field as it closes. */

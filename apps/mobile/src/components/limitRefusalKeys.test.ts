@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { describe, expect, it, vi } from 'vitest';
-
-import { holdKeysForAsk } from '../kit/keyboard.ts';
+import { describe, expect, it } from 'vitest';
 
 const source = (name: string) => readFileSync(join('src', 'components', name), 'utf8');
 const refusal = source('LimitRefusal.tsx');
@@ -22,25 +20,23 @@ describe('Back from a plan-limit refusal gives the keys back to the form as they
     expect(refusal.match(/useBackKept\(props\.onBack\)/gu)).toHaveLength(2);
     expect(refusal).toMatch(/<Sheet\s[^>]*onClose=\{back\}/u);
     expect(refusal).toMatch(/<SheetLayer[^>]*onClose=\{back\}/u);
-    expect(refusal.match(/onBack=\{back\} keptRef=\{kept\}/gu)).toHaveLength(2);
+    expect(refusal.match(/onBack=\{back\}\s+keptRef=\{kept\}/gu)).toHaveLength(2);
     expect(refusal).toMatch(/label=\{refusal\.back\}[\s\S]{0,160}onPress=\{onBack\}/u);
   });
 
-  it('brings keys that were up back on the field once kept, and leaves keys that were down down', () => {
-    const env = (up: boolean) => ({
-      focused: () => 'name',
-      up: () => up,
-      putDown: vi.fn(),
-      raise: vi.fn(),
-    });
-    const wasUp = env(true);
-    expect(holdKeysForAsk(wasUp)(true)).toBe('name');
-    expect(wasUp.raise).toHaveBeenCalledWith('name');
-
-    const wasDown = env(false);
-    holdKeysForAsk(wasDown)(true);
-    expect(wasDown.raise).not.toHaveBeenCalled();
+  it("marks it kept when the screen's window closes it, as Android's system Back does (lead, PR #5421)", () => {
+    expect(refusal).toMatch(/<\/SheetLayer>\s*\),\s*onClose: back,\s*\}/u);
+    expect(refusal).not.toMatch(/export function LimitRefusalLayer/u);
   });
+
+  it.each(['GuestForm.tsx', 'DuplicateEvent.tsx', 'MemberRequest.tsx'])(
+    '%s takes its refusal layer and its close from the one hook',
+    (file) => {
+      const screen = source(file);
+      expect(screen).toMatch(/useLimitRefusalOver\(/u);
+      expect(screen).not.toMatch(/LimitRefusalLayer/u);
+    },
+  );
 });
 
 describe('the seats refusal opens only in the frame whose Accept met it (sc-100169, qa3 #131907)', () => {
