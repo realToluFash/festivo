@@ -234,6 +234,11 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertStringNotContainsString($secret, $text, $document . ' prints ' . $secret);
             }
         }
+        self::assertStringContainsString('<td>Yorùbá <span class="noto">Ọ</span>lá</td>', $this->print('table-lists'), 'a run Instrument Sans lacks is set in Noto');
+        self::service(ScriptedRenderMaker::class)->real();
+        $lists = $this->pdf('table-lists');
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($lists), 'the house face');
+        self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($lists), 'Noto for what Instrument Sans lacks');
         $text = $this->pdfText('table-lists');
         foreach (self::NAMES as $name) {
             self::assertStringContainsString($name, $text, 'every name as entered');
@@ -945,29 +950,53 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function theFloorPlanIsSetInInstrumentSansWithNotoForWhatItLacksAndTheTableListsKeepNoto(): void
+    public function theFloorPlanIsSetInInstrumentSansWithNotoForWhatItLacks(): void
     {
         $this->startPlan();
         $this->rename($this->addTable(), 'Table 李娜');
         self::service(ScriptedRenderMaker::class)->real();
 
         $floor = $this->pdf('floor-plan');
-        $lists = $this->pdf('table-lists');
 
         self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
         self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($floor));
         self::assertStringContainsString('Table 李娜', $this->pdftotext($floor));
-        self::assertStringNotContainsString('Instrument-Sans', $this->fonts($lists));
-        self::assertStringContainsString('Noto-Sans', $this->fonts($lists));
     }
 
     #[Test]
-    public function aYorubaTableNameIsSetLetterAndMarksInOneFace(): void
+    public function tableListsAndTableCardsInEnglishLettersAreSetInInstrumentSansAloneEmptyOrNot(): void
+    {
+        $this->startPlan();
+        $this->addPlace('rows', 'rowId', 5);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['table-lists' => 'Nobody is seated yet.', 'table-cards' => 'This plan has no tables.'] as $document => $words) {
+            $pdf = $this->pdf($document);
+            self::assertStringContainsString($words, $this->pdftotext($pdf));
+            self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), $document . ', empty');
+            self::assertStringNotContainsString('Noto', $this->fonts($pdf), $document . ', empty');
+        }
+
+        $this->rename($this->addTable(), 'Top table');
+        $this->seat($this->guest('Ada Obi'), $this->firstTable(), 1);
+
+        foreach (['table-lists', 'table-cards'] as $document) {
+            foreach (['a4', 'letter'] as $paper) {
+                $pdf = $this->pdf($document, '?paper=' . $paper);
+                self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), $document . ' on ' . $paper);
+                self::assertStringNotContainsString('Noto', $this->fonts($pdf), $document . ' on ' . $paper);
+            }
+        }
+    }
+
+    #[Test]
+    public function aYorubaTableNameIsSetLetterAndMarksInOneFaceOnTheFloorPlanAndItsCard(): void
     {
         $this->startPlan();
         $this->rename($this->addTable(), 'Ọ̀rẹ́ àti ẹbí, Àdùnní');
 
         self::assertStringContainsString('<b><span class="noto">Ọ̀</span>r<span class="noto">ẹ́</span> àti <span class="noto">ẹ</span>bí, Àdùnní 0/10</b>', $this->print('floor-plan'));
+        self::assertSame(2, \substr_count($this->print('table-cards'), '<h1 class="long"><span class="noto">Ọ̀</span>r<span class="noto">ẹ́</span> àti <span class="noto">ẹ</span>bí, Àdùnní</h1>'), 'both halves');
 
         self::service(ScriptedRenderMaker::class)->real();
         $floor = $this->pdf('floor-plan');
@@ -975,6 +1004,12 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
         self::assertMatchesRegularExpression('/Noto-?Sans(?!-CJK)/', $this->fonts($floor));
         self::assertStringContainsString('Àdùnní', $this->pdftotext($floor));
+
+        $cards = $this->pdf('table-cards');
+
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($cards));
+        self::assertMatchesRegularExpression('/Noto-?Sans(?!-CJK)/', $this->fonts($cards));
+        self::assertStringContainsString('Àdùnní', $this->pdftotext($cards));
     }
 
     #[Test]
