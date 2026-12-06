@@ -77,6 +77,34 @@ final class GuestWhatsAppTest extends ApiTestCase
         );
     }
 
+    /** sc-126757: the app asks once for both paid channels and shows each ticked one's line from that answer, so neither line may depend on the other tick. */
+    #[Test]
+    public function eachPaidChannelsReachIsTheSameTickedAloneOrWithTheOther(): void
+    {
+        $this->agreed($this->add('Ana García', '+34612345678'));
+        $this->add('Kemi Bello', null);
+        $this->stopped($this->agreed($this->add('Oliver Grant', '+447700900123')));
+        $this->add('Emeka Nwosu', '+2348031234567');
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348031234568', GuestSuppressionReason::OptedOut);
+        $this->add('Ngozi Eze', '+2348031234568');
+
+        $both = $this->check(['sms', 'whatsapp']);
+        $sms = $this->check(['sms']);
+        $whatsApp = $this->check(['whatsapp']);
+
+        self::assertSame(
+            [$sms['people'], $sms['toldByTexts'] + $sms['insteadOfTexts'], self::reasons($sms['cantBeToldByTexts'])],
+            [$both['people'], $both['toldByTexts'] + $both['insteadOfTexts'], self::reasons($both['cantBeToldByTexts'])],
+            Json\encode([$sms, $both]),
+        );
+        self::assertSame(
+            [$whatsApp['people'], $whatsApp['toldByWhatsApp'], self::reasons($whatsApp['cantBeToldByWhatsApp'])],
+            [$both['people'], $both['toldByWhatsApp'], self::reasons($both['cantBeToldByWhatsApp'])],
+            Json\encode([$whatsApp, $both]),
+        );
+        self::assertSame([5, 3, 1], [$both['people'], $both['toldByTexts'] + $both['insteadOfTexts'], $both['toldByWhatsApp']], Json\encode($both));
+    }
+
     #[Test]
     public function aChannelListWithWhatsAppAloneTellsNobodyElse(): void
     {
@@ -445,6 +473,12 @@ final class GuestWhatsAppTest extends ApiTestCase
     private static function rows(mixed $rows): array
     {
         return Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($rows);
+    }
+
+    /** @return list<array{mixed, mixed}> */
+    private static function reasons(mixed $rows): array
+    {
+        return Vec\sort(Vec\map(self::rows($rows), static fn (array $row): array => [$row['name'], $row['reason']]));
     }
 
     /** @return list<string> */
