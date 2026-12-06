@@ -970,7 +970,9 @@ function FixStep({
           >
             {one === filter && <Glyph name="tick" size={14} weight={2.8} />}
             {t(`guestImport.filters.${one}`)}
-            <span className="gi-filter-count">{count(one)}</span>
+            <span className="gi-filter-count">
+              {numberFormat(currentLocale()).format(count(one))}
+            </span>
           </button>
         ))}
       </div>

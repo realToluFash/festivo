@@ -1255,3 +1255,66 @@ describe('A press whose answer is lost creates its guests once (sc-127254)', () 
     expect(second).not.toBe(first);
   });
 });
+
+describe('The Fix rows filters write their counts as the shown language does (sc-131164)', () => {
+  const NARROW = ' ';
+
+  function filters(): string[] {
+    return Array.from(
+      document.querySelectorAll('.gi-filter-count'),
+      (one) => one.textContent ?? '',
+    );
+  }
+
+  async function toFix(rows: number, bad: number): Promise<void> {
+    onImport();
+    await choose(
+      'Guests.csv',
+      [
+        'Full name,Email',
+        ...Array.from({ length: rows }, (_, at) =>
+          at < bad ? `Guest ${at + 1},guest${at + 1}` : `Guest ${at + 1},guest${at + 1}@mail.com`,
+        ),
+      ].join('\n'),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+    await screen.findByRole('heading', { name: '1,200 of 1,234 rows need a look' });
+  }
+
+  it.each([
+    ['en', ['1,200', '1,200', '0']],
+    ['fr', [`1${NARROW}200`, `1${NARROW}200`, '0']],
+    ['es', ['1200', '1200', '0']],
+    ['pt', ['1200', '1200', '0']],
+  ])(
+    'in %s, counts 1200 open rows as the title does',
+    async (language, counts) => {
+      await toFix(1234, 1200);
+      await act(() => i18next.changeLanguage(language));
+      try {
+        await waitFor(() => expect(filters()).toEqual(counts));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+    60_000,
+  );
+
+  it.each([
+    ['en', ['1,200', '1,199', '1']],
+    ['fr', [`1${NARROW}200`, `1${NARROW}199`, '1']],
+  ])(
+    'in %s, moves one decided row from Still to decide to Decided',
+    async (language, counts) => {
+      await toFix(1234, 1200);
+      fireEvent.click(within(rowOf('Guest 1')).getByRole('button', { name: 'Leave empty' }));
+      await act(() => i18next.changeLanguage(language));
+      try {
+        await waitFor(() => expect(filters()).toEqual(counts));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+    60_000,
+  );
+});
