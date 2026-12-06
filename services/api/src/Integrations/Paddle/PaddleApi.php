@@ -386,7 +386,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     }
 
     /** One preview of each amount as a one-off item, taxed for the account's country as the checkout would tax it. */
-    public function withTax(string $countryCode, string $currency, array $amounts): array
+    public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
         if ([] === $amounts) {
             return [];
@@ -403,7 +403,7 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
                     'product' => ['name' => 'Soirely', 'tax_category' => 'standard'],
                 ],
             ]),
-        ]);
+        ], within: $within);
         $lines = Type\shape(['details' => Type\shape(['line_items' => Type\vec(Type\shape([
             'totals' => Type\shape(['total' => Type\numeric_string()], true),
         ], true))], true)], true)->coerce($preview)['details']['line_items'];

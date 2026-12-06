@@ -21,10 +21,11 @@ final readonly class PricesWithTax
      * @template K of array-key
      *
      * @param array<K, Price> $prices
+     * @param ?float          $within the seconds the provider may take before this throws
      *
      * @return array<K, Price> under the same keys; throws when the provider cannot say
      */
-    public function in(string $countryCode, string $currency, array $prices): array
+    public function in(string $countryCode, string $currency, array $prices, ?float $within = null): array
     {
         if ([] === $prices) {
             return [];
@@ -33,7 +34,7 @@ final readonly class PricesWithTax
         $amounts = $this->paymentProvider->withTax($countryCode, $currency, Vec\flat_map(
             Vec\values($prices),
             static fn (Price $price): array => [$price->monthly, $price->yearly],
-        ));
+        ), $within);
         $taxed = [];
         $at = 0;
 

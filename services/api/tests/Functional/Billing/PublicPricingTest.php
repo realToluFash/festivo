@@ -11,6 +11,7 @@ use App\Integrations\Paddle\PaddleInvoices;
 use App\Integrations\Paddle\PaddleSubscriptions;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\RefusingRateLimiterFactory;
 use DateTimeImmutable;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
@@ -23,6 +24,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 /** sc-131639: anybody, signed out, reads what the plans cost in the country they chose, as Compare plans shows an owner billed there with no tax ID. */
 final class PublicPricingTest extends ApiTestCase
@@ -33,6 +35,11 @@ final class PublicPricingTest extends ApiTestCase
     private array $previewed = [];
 
     private bool $paddleFails = false;
+
+    private bool $paddleHangs = false;
+
+    /** @var list<mixed> the seconds each preview was given */
+    private array $budgets = [];
 
     protected function setUp(): void
     {
@@ -48,6 +55,12 @@ final class PublicPricingTest extends ApiTestCase
                 'items' => Type\vec(Type\shape(['price' => Type\shape(['unit_price' => Type\shape(['amount' => Type\numeric_string()], true)], true)], true)),
             ], true)->coerce(Json\decode(Type\string()->coerce($options['body'] ?? '')));
             $this->previewed[] = $body['address']['country_code'];
+            $this->budgets[] = $options['max_duration'] ?? null;
+
+            if ($this->paddleHangs) {
+                // An empty chunk is MockResponse's idle timeout: Paddle accepted the call and never answered.
+                return new MockResponse(['']);
+            }
 
             if ($this->paddleFails) {
                 return new MockResponse('', ['http_code' => 503]);
@@ -106,6 +119,54 @@ final class PublicPricingTest extends ApiTestCase
         self::assertSame(['name' => 'vat', 'shown' => 'plus'], $gb['tax']);
         self::assertSame(['month' => 19900, 'year' => 199000], $gb['plans'][1]['price']);
         self::assertSame(['month' => 11940, 'year' => 119400], $gb['plans'][1]['foundingPrice']);
+    }
+
+    #[Test]
+    public function whenTheProviderDoesNotAnswerThePriceIsBeforeTaxWellInsideThePagesTenSeconds(): void
+    {
+        $this->paddleHangs = true;
+        $gb = $this->pricing('GB');
+
+        self::assertSame(['name' => 'vat', 'shown' => 'plus'], $gb['tax']);
+        self::assertSame(['month' => 19900, 'year' => 199000], $gb['plans'][1]['price']);
+        self::assertSame([3.0], $this->budgets);
+    }
+
+    #[Test]
+    public function aFailedPreviewIsAskedAgainAfterAMinuteNotByEveryVisitor(): void
+    {
+        $this->paddleFails = true;
+        $this->pricing('GB');
+        $this->pricing('GB');
+        self::assertSame(['GB'], $this->previewed);
+
+        $this->paddleFails = false;
+        Type\instance_of(CacheItemPoolInterface::class)->coerce(self::getContainer()->get('cache.tax_previews'))->clear();
+        self::assertSame(['name' => 'vat', 'shown' => 'included'], $this->pricing('GB')['tax']);
+    }
+
+    #[Test]
+    public function aSpentBudgetIsPausedBeforeTheProviderIsAsked(): void
+    {
+        self::getContainer()->set('limiter.pricing', new RefusingRateLimiterFactory(new DateTimeImmutable('2099-10-26 14:34:10 UTC')));
+        $this->client->request('GET', '/api/pricing?country=GB');
+
+        self::assertResponseStatusCodeSame(429);
+        self::assertGreaterThan(0, (int) $this->client->getResponse()->headers->get('Retry-After'));
+        self::assertSame([], $this->previewed);
+    }
+
+    #[Test]
+    public function oneNetworkHasSixtyAtOnce(): void
+    {
+        $limiter = self::serviceById('limiter.pricing', RateLimiterFactory::class)->create('one-network');
+        $accepted = 0;
+
+        while ($limiter->consume()->isAccepted() && $accepted < 500) {
+            ++$accepted;
+        }
+
+        self::assertSame(60, $accepted);
     }
 
     #[Test]
