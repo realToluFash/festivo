@@ -17,6 +17,7 @@ use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Dotenv\Dotenv;
 use Symfony\Component\HttpFoundation\Request;
+use Symfony\Component\HttpKernel\CacheClearer\Psr6CacheClearer;
 
 require \dirname(__DIR__, 3) . '/vendor/autoload.php';
 
@@ -44,6 +45,8 @@ $kernel = new class('prod', false, $cache) extends Kernel {
 
 try {
     $kernel->boot();
+    // Production keeps the catalogue in Redis for five minutes, so a process an earlier test started can have cached it before the version this event's organisation was given.
+    Type\instance_of(Psr6CacheClearer::class)->coerce($kernel->getContainer()->get('cache.global_clearer'))->clearPool('cache.catalogue');
     $request = Request::create('/api/events/' . $event . '/guests/import', 'POST', server: [
         'CONTENT_TYPE' => 'application/json',
         'HTTP_AUTHORIZATION' => 'Bearer ' . $token,
