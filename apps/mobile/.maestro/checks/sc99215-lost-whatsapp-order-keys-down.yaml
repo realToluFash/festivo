@@ -2,7 +2,7 @@
 appId: host.exp.Exponent
 ---
 - runFlow: sc99215-lost-open.yaml
-- tapOn: { point: '50%,17%' }
+- runFlow: ../sc29072-close-codes-pad.yaml
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 8000, optional: true }
 - takeScreenshot: lost-codes-${L}-idle-product
