@@ -103,6 +103,7 @@ interface SendingBack {
 type SendBackPress = (plate: ServicePlateRead, guest: string, opener: ViewInstance | null) => void;
 
 interface Undoable {
+  tapKey: string;
   subject: string;
   stage: PlateStage;
   line: string;
@@ -274,6 +275,9 @@ export function FloorScreen({
     floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
   );
 
+  // A step the server refused, or dropped behind one it refused, was never made, so it has nothing to undo.
+  if (undo != null && floor.unsaved.has(undo.tapKey)) setUndo(null);
+
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
     setUndoHeard(undo);
@@ -403,9 +407,10 @@ export function FloorScreen({
     reverses: FloorReversed,
   ) => {
     const expected = { plates: { [plate.id]: plate.stage } };
-    void floor.tap(step, expected).then((ok) => {
-      if (!ok) return;
+    void floor.tap(step, expected).then((tapKey) => {
+      if (tapKey == null) return;
       setUndo({
+        tapKey,
         subject: plate.id,
         reverses,
         stage: stageLeftBy(plate, reverses),

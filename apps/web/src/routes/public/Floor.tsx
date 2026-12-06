@@ -79,6 +79,7 @@ interface SendingBack {
 }
 
 interface Undoable {
+  tapKey: string;
   subject: string;
   /** The stage the step left its plate at, which the Undo says it saw (sc-4028). */
   stage: PlateStage;
@@ -220,6 +221,9 @@ function Floor({ eventId }: { eventId: string }) {
     floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
   );
 
+  // A step the server refused, or dropped behind one it refused, was never made, so it has nothing to undo.
+  if (undo != null && floor.unsaved.has(undo.tapKey)) setUndo(null);
+
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
     setUndoHeard(undo);
@@ -266,9 +270,10 @@ function Floor({ eventId }: { eventId: string }) {
     line: string,
     reverses: FloorReversed,
   ) => {
-    void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((ok) => {
-      if (!ok) return;
+    void floor.tap(step, { plates: { [plate.id]: plate.stage } }).then((tapKey) => {
+      if (tapKey == null) return;
       setUndo({
+        tapKey,
         subject: plate.id,
         stage: stageLeftBy(plate, reverses),
         reverses,
