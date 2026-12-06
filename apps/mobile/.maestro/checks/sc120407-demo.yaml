@@ -24,7 +24,7 @@ appId: host.exp.Exponent
     env:
       ASK: '/shot?name=leave-nowork'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveOne&as=member
-- extendedWaitUntil: { visible: { id: 'organisation.leave.confirm' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'organisation.leave.taker' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
@@ -52,7 +52,7 @@ appId: host.exp.Exponent
     env:
       ASK: '/shot?name=remove-nowork'
 - openLink: ${METRO_URL}/--/demo/settings/members?state=handoverOne
-- extendedWaitUntil: { visible: { id: 'members.remove.confirm' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { id: 'members.remove.taker' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
