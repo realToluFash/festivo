@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\RunOfShow\Cue\Texts;
 
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\Trigger;
 use App\Entity\CueText;
@@ -26,10 +27,11 @@ final readonly class CueTextQueue
 {
     public function __construct(
         private Connection $connection,
+        private UsageMeter $usageMeter,
     ) {
     }
 
-    /** False when another run has already sent it: the text is claimed and its delivery queued in one transaction, so it goes once. */
+    /** False when another run has already sent it: the text is claimed and its delivery queued in one transaction, so it goes once. Its hold's 24 hours start now (sc-127811). */
     public function queue(CueText $text, CueTextNumber $number, ScheduleItem $item, string $name, DateTimeImmutable $startsAt, DateTimeImmutable $now): bool
     {
         return $this->connection->transactional(function () use ($text, $number, $item, $name, $startsAt, $now): bool {
@@ -41,6 +43,12 @@ final readonly class CueTextQueue
 
             if (1 !== $claimed) {
                 return false;
+            }
+
+            $hold = $text->getHold();
+
+            if (null !== $hold) {
+                $this->usageMeter->fallsDue($hold);
             }
 
             $this->insert($text, $number, $item, $name, $startsAt, $now);

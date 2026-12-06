@@ -54,6 +54,7 @@ export type NotSentReason =
   | 'provider_blocked'
   | 'failed'
   | 'too_late'
+  | 'stopped_after_24h'
   | SmsFailureReason;
 
 /** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */

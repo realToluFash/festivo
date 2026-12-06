@@ -6380,6 +6380,10 @@ button.members-row {
   max-width: 440px;
 }
 
+.auth-column-wide {
+  max-width: 960px;
+}
+
 .auth-column h1 {
   margin: 0;
 }

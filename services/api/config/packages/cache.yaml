@@ -41,6 +41,13 @@ framework:
                 adapter: cache.adapter.redis
                 provider: Redis
                 default_lifetime: 300
+            # What the provider adds in tax to each country's prices, for the public
+            # Pricing page (sc-131639): at most one preview a country an hour, however
+            # many visitors open it. A new catalogue version is a new key.
+            cache.tax_previews:
+                adapter: cache.adapter.redis
+                provider: Redis
+                default_lifetime: 3600
 
 when@test:
     framework:
@@ -71,4 +78,9 @@ when@test:
                     provider: ~
                 cache.catalogue:
                     adapter: cache.adapter.array
+                    provider: ~
+                # On the filesystem, so a preview survives the reset between a
+                # test's requests, as it does in Redis between containers.
+                cache.tax_previews:
+                    adapter: cache.adapter.filesystem
                     provider: ~

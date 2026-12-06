@@ -141,7 +141,7 @@ final class ScriptedPaymentProvider implements PaymentProviderInterface
         return $this->pdf ?? throw new RuntimeException('No PDF.');
     }
 
-    public function withTax(Subscription $subscription, array $amounts): array
+    public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
         $this->asked[] = 'withTax';
 

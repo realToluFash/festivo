@@ -354,6 +354,8 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
+  if (delivery.state === 'not_sent' && delivery.reason === 'stopped_after_24h')
+    return t('eventMessages.notSentStoppedAfterADay');
   if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
@@ -387,7 +389,11 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 }
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
-  if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
+  if (
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')
+  )
+    return null;
   if (whatsAppFailed(delivery)) return null;
   if (delivery.channel !== 'sms') {
     return delivery.state === 'not_sent'
@@ -419,7 +425,10 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null || noPhone(delivery) || whatsAppUntimed(delivery)
+    delivery.at == null ||
+    noPhone(delivery) ||
+    whatsAppUntimed(delivery) ||
+    delivery.reason === 'stopped_after_24h'
       ? null
       : when(delivery.at),
     addressWords(t, delivery),

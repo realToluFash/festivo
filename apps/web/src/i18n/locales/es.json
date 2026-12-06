@@ -604,7 +604,8 @@
     "tagline": "Organice el evento. Dirija el día.",
     "body": "Soirely es donde un evento se planifica en un escritorio y se dirige desde el teléfono. Invitados, distribución de mesas, menús y el programa, en un solo lugar y en su idioma.",
     "signIn": "Iniciar sesión",
-    "getStarted": "Comenzar"
+    "getStarted": "Comenzar",
+    "pricing": "Precios"
   },
   "status": {
     "title": "Estado del servicio",
@@ -7771,6 +7772,7 @@
     "couldNotSendEmail": "No hemos podido enviar este correo",
     "heldForCredits": "Retenido: a la espera de créditos",
     "notSentTooLate": "No enviado: demasiado tarde",
+    "notSentStoppedAfterADay": "No enviado: se detuvo tras 24 horas",
     "waitingUntil": "En espera hasta las {{time}}, hora local de esa persona",
     "stateSent": "Enviado",
     "stateDelivered": "Entregado",
@@ -9718,5 +9720,18 @@
     "failed": "No se ha podido cargar Frente a lo previsto. Compruebe su conexión y vuelva a intentarlo.",
     "sheetTitle": "{{event}} · el presupuesto frente a lo previsto",
     "printed": "Impreso el {{day}} a las {{time}} · solo cifras para el cliente"
+  },
+  "pricing": {
+    "title": "Precios",
+    "country": "País",
+    "countries": "Países",
+    "noCountry": "Ningún país coincide con «{{typed}}».",
+    "offerTitle": "Oferta fundacional: {{off}} de descuento",
+    "offerTerm": "Para un contrato de hasta {{months}} meses que empiece el {{date}} o antes.",
+    "notSold": "Los planes de Soirely no se venden en {{country}}.",
+    "failed": "Los planes no se cargaron. Vuelva a cargar la página para intentarlo de nuevo.",
+    "loading": "Cargando los planes…",
+    "subject": "Soirely Enterprise, {{country}}",
+    "subjectOffer": "Soirely Enterprise, oferta fundacional, {{country}}"
   }
 }

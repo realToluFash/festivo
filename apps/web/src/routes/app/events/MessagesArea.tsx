@@ -3877,6 +3877,14 @@ function ReachedPane({
   );
 }
 
+/** A paid message Soirely stopped before it went: too late for credits (sc-3946), or its credits given back after 24 hours (sc-127811). It reads with no time after it. */
+function endedWords(delivery: GuestMessageDelivery, t: TFunction): string | null {
+  if (delivery.state !== 'not_sent') return null;
+  if (delivery.reason === 'too_late') return t('eventMessages.notSentTooLate');
+  if (delivery.reason === 'stopped_after_24h') return t('eventMessages.notSentStoppedAfterADay');
+  return null;
+}
+
 /** One way a guest was told: its state, why, when, and the address it went to. */
 function ReachedLine({
   delivery,
@@ -3889,12 +3897,8 @@ function ReachedLine({
 }) {
   const { t } = useTranslation();
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
-  const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
-  const stated = waiting
-    ? t('eventMessages.heldForCredits')
-    : late
-      ? t('eventMessages.notSentTooLate')
-      : null;
+  const ended = endedWords(delivery, t);
+  const stated = waiting ? t('eventMessages.heldForCredits') : ended;
   const byWhatsApp = delivery.channel === 'whatsapp';
   const why =
     stated != null
@@ -3908,7 +3912,9 @@ function ReachedLine({
             : byWhatsApp
               ? null
               : providerWords(delivery.state, delivery.code, t);
-  const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
+  const untimed =
+    (byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent')) ||
+    delivery.reason === 'stopped_after_24h';
   const lines = [
     why,
     delivery.at == null || untimed ? null : whenWords(delivery.at, timeZone),
@@ -4103,14 +4109,14 @@ function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; time
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
   const morning = queued && delivery.waitsForMorning === true;
-  const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
+  const ended = endedWords(delivery, t);
   const failedText = smsFailed(delivery);
   const word = morning
     ? channel
     : queued && delivery.held === 'credits'
       ? `${channel} · ${t('eventMessages.heldForCredits')}`
-      : late
-        ? `${channel} · ${t('eventMessages.notSentTooLate')}`
+      : ended != null
+        ? `${channel} · ${ended}`
         : failedText
           ? `${channel} · ${t('eventMessages.receipt.failed')}`
           : [
@@ -4121,7 +4127,7 @@ function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; time
             ].join(' · ');
   const why = morning
     ? t('eventMessages.waitingUntil', { time: morningTime() })
-    : late || (queued && delivery.held === 'credits')
+    : ended != null || (queued && delivery.held === 'credits')
       ? null
       : failedText
         ? smsFailureWords(delivery.reason, delivery.code, t)

@@ -28,6 +28,14 @@ framework:
             limit: 60
             rate: { interval: '1 minute', amount: 30 }
 
+        pricing:
+            # Per IP: the public Pricing page (sc-131639) asks once a country chosen, and a
+            # preview the cache does not hold is a call to the payment provider with our key,
+            # whose rate limit checkout and plan changes share.
+            policy: token_bucket
+            limit: 60
+            rate: { interval: '1 minute', amount: 30 }
+
         apple_app_attempt:
             # Per IP: an Android sign-in with Apple starts here, and each start is a row
             # until it is spent or runs out.
