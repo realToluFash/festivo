@@ -179,7 +179,7 @@ type Sent = Omit<Draft, 'openTo' | 'cancelled'> & {
 type Pane =
   | { kind: 'idle' }
   | ({ kind: 'compose' } & Draft)
-  | { kind: 'message'; id: string; greets?: string | null }
+  | { kind: 'message'; id: string; greets?: string | null; sent?: string }
   | { kind: 'reached'; id: string; of: string }
   | { kind: 'sent'; row: AutomaticSendRow };
 
@@ -472,7 +472,11 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
         onSent={(draft) => {
           sent.current = draft;
           say(t('eventMessages.sendingIn', { count: 10 }));
-          setPane({ kind: 'message', id: follows ?? draft.id });
+          setPane(
+            follows == null
+              ? { kind: 'message', id: draft.id }
+              : { kind: 'message', id: follows, sent: draft.id },
+          );
           again();
           focus('cancel');
         }}
@@ -604,11 +608,12 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
             <MessagePane
               key={conversation}
               desk={desk}
-              ids={
+              ids={idsOf(
                 conversations
                   .find((one) => one.id === conversation)
-                  ?.messages.map((one) => one.id) ?? [conversation]
-              }
+                  ?.messages.map((one) => one.id) ?? [conversation],
+                pane.kind === 'message' ? pane.sent : undefined,
+              )}
               ask={ask}
               greets={pane.kind === 'message' ? (pane.greets ?? null) : null}
               onWho={(id) => {
@@ -3041,6 +3046,11 @@ function DayRule({ at, timeZone }: { at: string; timeZone: string }) {
       <span>{dayLineWords(at, now, currentLocale(), timeZone) ?? t('eventMessages.dayToday')}</span>
     </li>
   );
+}
+
+/** A follow-up just sent is in its conversation from its first second, before the list has it (sc-131925). */
+function idsOf(known: string[], sent: string | undefined): string[] {
+  return sent == null || known.includes(sent) ? known : [...known, sent];
 }
 
 function reachedOf(message: GuestMessageDetails): { reached: number; of: number } {
