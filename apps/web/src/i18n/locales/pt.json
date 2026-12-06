@@ -3780,6 +3780,7 @@
     "atTables_other": "em {{count, number}} mesas",
     "atTables_many": "em {{count, number}} de mesas",
     "ready": "Proposta pronta: {{guests}} {{tables}}.",
+    "nobodyPlaced": "Nobody could be placed.",
     "readyLeft_one": "Fica {{count, number}} convidado por sentar.",
     "readyLeft_other": "Ficam {{count, number}} convidados por sentar.",
     "readyLeft_many": "Ficam {{count, number}} de convidados por sentar.",

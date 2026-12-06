@@ -3780,6 +3780,7 @@
     "atTables_other": "à {{count, number}} tables",
     "atTables_many": "à {{count, number}} de tables",
     "ready": "Proposition prête : {{guests}} {{tables}}.",
+    "nobodyPlaced": "Nobody could be placed.",
     "readyLeft_one": "{{count, number}} invité reste sans place.",
     "readyLeft_other": "{{count, number}} invités restent sans place.",
     "readyLeft_many": "{{count, number}} d’invités restent sans place.",
