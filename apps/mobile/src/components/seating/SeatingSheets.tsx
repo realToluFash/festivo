@@ -189,7 +189,7 @@ export function MoveSheet({
           row: (
             <Row
               title={placeName(t, row)}
-              line={t('seating.freeLine', { section: sectionWords(t, plan, row), n: row.free })}
+              line={t('seating.freeLine', { section: sectionWords(t, plan, row), count: row.free })}
               opens
               pad={8}
               onPress={() => onMove(row)}
