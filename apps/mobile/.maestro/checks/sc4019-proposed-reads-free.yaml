@@ -1,5 +1,5 @@
 # sc-4019: with an Auto-seat proposal on ${EV}, the app's Seating keeps ${GUEST}'s party under Without a seat and ${TABLE}'s proposed chairs read as free.
-# TABLE is any table the proposal gives chairs to: its row must read "0 of n" taken, so the check goes red if proposed chairs count as taken.
+# TABLE has no seated guests, only proposed chairs: its row label ends "0 of n", so the check goes red if proposed chairs count as taken (a seated guest would read "1 of n").
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
@@ -27,5 +27,5 @@ appId: host.exp.Exponent
     id: 'seating\.act\.${TABLE}'
 - assertVisible:
     id: 'seating\.row\.${TABLE}'
-    text: '0 of .*'
+    text: '(?s).*\. 0 of \d+'
 - takeScreenshot: table-offered
