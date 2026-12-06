@@ -704,9 +704,12 @@ export function NotSent({
 
   return (
     <View style={styles.notSent} accessibilityRole="alert" testID="floor.notSent">
-      <Text size={15} weight="bold">
-        {t('service.notSent.heading')}
-      </Text>
+      <View style={styles.notSentHead}>
+        <Glyph name="undo" size={18} ink={tokens.colorInk} />
+        <Text size={15} weight="bold" style={styles.grow}>
+          {t('service.notSent.heading')}
+        </Text>
+      </View>
       {refusals.map((refusal, i) => {
         const key = refusalKey(refusal);
         const line =
@@ -723,12 +726,12 @@ export function NotSent({
               });
 
         return (
-          <Text key={String(i)} size={15} weight="medium">
+          <Text key={String(i)} size={15} weight="medium" style={styles.notSentIndent}>
             {line}
           </Text>
         );
       })}
-      <View style={styles.start}>
+      <View style={styles.notSentIndent}>
         <SecondaryButton
           label={t('service.floor.dismiss')}
           onPress={onDismiss}
@@ -1488,6 +1491,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorControlBorder,
   },
+  notSentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  notSentIndent: { paddingLeft: 28, alignItems: 'flex-start' },
   moved: {
     flexDirection: 'row',
     alignItems: 'center',
