@@ -8,6 +8,7 @@ const pushed = readFileSync(join('src', 'components', 'messages', 'Pushed.tsx'),
 const overlay = readFileSync(join('src', 'components', 'FrameOverlay.tsx'), 'utf8');
 const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
 const bar = readFileSync(join('src', 'components', 'messages', 'PhoneBar.tsx'), 'utf8');
+const edgeSwipe = readFileSync(join('src', 'components', 'useEdgeSwipeBack.ts'), 'utf8');
 const opened = messages.slice(
   messages.indexOf("else if (open != null && open.kind !== 'new') {"),
   messages.indexOf('const whenItGoes ='),
@@ -82,6 +83,12 @@ describe('An opened message on its own screen (sc-125896)', () => {
       'const swipe = useEdgeSwipeBack(pushes && open != null, () => back?.());',
     );
     expect(pushed).toContain('Animated.add(shift, drag)');
+  });
+
+  it('springs a swipe released part way back on the native driver, as the push it joins runs there (QA #131466)', () => {
+    expect(pushed).toMatch(/Animated\.timing\(shift, \{[^}]*useNativeDriver: true/);
+    expect(edgeSwipe).toMatch(/Animated\.spring\(shift, \{[^}]*useNativeDriver: true/);
+    expect(edgeSwipe).not.toContain('useNativeDriver: false');
   });
 
   it('lays the pushed page on the card ground, as the demo does', () => {
