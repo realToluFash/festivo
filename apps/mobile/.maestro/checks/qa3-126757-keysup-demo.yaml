@@ -16,9 +16,16 @@ appId: host.exp.Exponent
 - tapOn:
     id: 'messages.channel.sms'
 - tapOn:
-    id: 'messages.channel.whatsapp'
+    id: 'messages.channel.wa'
 - waitForAnimationToEnd:
     timeout: 3000
 - assertVisible:
     id: 'messages.channel.sms'
+    checked: true
+- assertVisible:
+    id: 'messages.channel.wa'
+    checked: true
+- assertVisible:
+    id: 'messages.body'
+    focused: true
 - takeScreenshot: keysup-after-two

@@ -28,4 +28,11 @@ appId: host.exp.Exponent
     timeout: 3000
 - assertVisible:
     id: 'messages.channel.sms'
+    checked: true
+- assertVisible:
+    id: 'messages.channel.whatsapp'
+    checked: true
+- assertVisible:
+    id: 'messages.body'
+    focused: true
 - takeScreenshot: keysup-after-two
