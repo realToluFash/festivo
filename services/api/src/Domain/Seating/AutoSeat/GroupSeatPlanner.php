@@ -9,7 +9,7 @@ use Psl\Iter;
 use Psl\Vec;
 
 /**
- * @phpstan-type Table array{id: string, free: list<int>, seats: int, wheelchair: list<int>, nearExit: bool, seated: list<string>}
+ * @phpstan-type Table array{id: string, free: list<int>, seats: int, wraps: bool, wheelchair: list<int>, nearExit: bool, seated: list<string>}
  * @phpstan-type Party array{lead: string, members: list<string>, group: ?string, apart: list<string>, together: list<string>, exit: bool, wheelchair: list<string>}
  * @phpstan-type Placed array{tableId: string, seat: int, guestId: string}
  * @phpstan-type Left array{guestId: string, size: int, reason: 'together'|'apart'|'exit'|'wheelchair'}
@@ -94,7 +94,9 @@ final class GroupSeatPlanner
             return null;
         }
 
-        foreach (Vec\range(1, $table['seats']) as $start) {
+        $last = $table['wraps'] ? $table['seats'] : $table['seats'] - $size + 1;
+
+        foreach ($last >= 1 ? Vec\range(1, $last) : [] as $start) {
             $run = Vec\map(Vec\range(0, $size - 1), static fn (int $step): int => (($start - 1 + $step) % $table['seats']) + 1);
 
             if (Iter\all($run, static fn (int $seat): bool => Iter\contains($table['free'], $seat))

@@ -22,6 +22,7 @@ use App\Enum\ErrorCode;
 use App\Enum\GuestReply;
 use App\Enum\RealtimeTopic;
 use App\Enum\SeatingNoteKind;
+use App\Enum\TableShape;
 use App\Http\Exception\ApiException;
 use App\Realtime\RealtimePublisher;
 use App\Repository\GuestRepository;
@@ -203,6 +204,7 @@ final readonly class AutoSeater
                 'id' => $table->getId()->toRfc4122(),
                 'free' => Vec\filter(GuestSeater::usableChairs($table), static fn (int $seat): bool => !Iter\contains($taken, $seat)),
                 'seats' => $table->getSeats(),
+                'wraps' => TableShape::Head !== $table->getShape(),
                 'wheelchair' => $table->getWheelchairSpaces(),
                 'nearExit' => ExitReach::near($table, $features),
                 'seated' => Vec\map($there, static fn (SeatAssignment $at): string => $at->getGuest()->getId()->toRfc4122()),

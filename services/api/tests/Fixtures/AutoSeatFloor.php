@@ -20,9 +20,9 @@ final class AutoSeatFloor
      *
      * @return Table
      */
-    public static function table(string $id, int $seats, ?array $free = null, array $seated = [], bool $nearExit = false, array $wheelchair = []): array
+    public static function table(string $id, int $seats, ?array $free = null, array $seated = [], bool $nearExit = false, array $wheelchair = [], bool $wraps = true): array
     {
-        return ['id' => $id, 'free' => $free ?? Vec\range(1, $seats), 'seats' => $seats, 'wheelchair' => $wheelchair, 'nearExit' => $nearExit, 'seated' => $seated];
+        return ['id' => $id, 'free' => $free ?? Vec\range(1, $seats), 'seats' => $seats, 'wraps' => $wraps, 'wheelchair' => $wheelchair, 'nearExit' => $nearExit, 'seated' => $seated];
     }
 
     /**

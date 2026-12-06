@@ -48,6 +48,17 @@ final class GroupSeatPlannerTest extends TestCase
     }
 
     #[Test]
+    public function aHeadTablesEndsDoNotMeetSoAPartyNeverRunsFromItsLastChairToItsFirst(): void
+    {
+        $tables = [AutoSeatFloor::table('head', 4, free: [1, 4], wraps: false)];
+
+        $done = GroupSeatPlanner::propose($tables, [AutoSeatFloor::party('a', 2)]);
+
+        self::assertSame([], $done['placed']);
+        self::assertSame([['guestId' => 'a', 'size' => 2, 'reason' => 'together']], $done['left']);
+    }
+
+    #[Test]
     public function anApartNoteIsNeverBrokenAndIsTheReasonWhenEveryTableWithRoomBreaksIt(): void
     {
         $tables = [AutoSeatFloor::table('t1', 4, free: [2, 3, 4], seated: ['kwame']), AutoSeatFloor::table('t2', 4)];
