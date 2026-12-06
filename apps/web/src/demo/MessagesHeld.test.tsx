@@ -21,11 +21,13 @@ const SLOW = { timeout: 20000 };
 const WAIT = { timeout: 8000 };
 const AT = '/demo/events/evt-wed-4/messages';
 
-async function messages(state: string): Promise<void> {
+async function messages(state: string): Promise<ReturnType<typeof createMemoryRouter>> {
   const router = createMemoryRouter(routes, { initialEntries: [`${AT}?state=${state}`] });
 
   render(<RouterProvider router={router} />);
   await screen.findByRole('heading', { level: 1, name: 'Messages' }, WAIT);
+
+  return router;
 }
 
 const list = (): HTMLElement => screen.getByRole('list', { name: 'Waiting for credits' });
@@ -188,6 +190,21 @@ describe('Waiting for credits (sc-3932)', () => {
       expect(sms.compareDocumentPosition(whatsApp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     },
   );
+
+  it('keeps Waiting for credits beside Automatic messages, both ways', SLOW, async () => {
+    const router = await messages('heldList');
+
+    fireEvent.click(screen.getByRole('link', { name: /^Automatic messages/ }));
+    await screen.findByRole('region', { name: 'Automatic messages' }, WAIT);
+    expect(router.state.location.pathname).toBe(`${AT}/automatic`);
+    expect(router.state.location.search).toBe('?state=heldList');
+
+    fireEvent.click(screen.getByRole('button', { name: /^Waiting for credits/ }));
+    await screen.findByRole('heading', { level: 2, name: 'Waiting for credits' }, WAIT);
+    expect(router.state.location.pathname).toBe(AT);
+    expect(router.state.location.search).toBe('?state=heldList');
+    expect(names()).toEqual(HELD.map((one) => one.name));
+  });
 
   it('shows no Waiting for credits when nothing waits', SLOW, async () => {
     await messages('heldNone');
