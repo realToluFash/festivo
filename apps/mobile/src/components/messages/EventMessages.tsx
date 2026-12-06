@@ -165,6 +165,7 @@ import {
   Reached,
   SendingLine,
   SentMessage,
+  StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
 import { CountdownLine, EditingLine, FollowLine, Unsent, laterParts } from './Unsent.tsx';
@@ -216,6 +217,8 @@ interface Draft {
   over: readonly ('subject' | 'message')[];
   refused: FieldWords;
   line: string | null;
+  /** Back in the box after Cancel in the ten seconds, until its words change. */
+  cancelled?: boolean;
 }
 
 const NEW_DRAFT: Draft = {
@@ -648,6 +651,7 @@ export function EventMessages({
         over: was.over.filter((field) => still[field] != null),
         refused,
         line: null,
+        cancelled: next.message == null && was.cancelled === true,
       };
     });
 
@@ -823,7 +827,7 @@ export function EventMessages({
             setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
             readOut(t('eventMessages.cancelledBack'));
           } else {
-            setDraft({ ...NEW_DRAFT, written });
+            setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
             focusBody.current = true;
             setOpen({ kind: 'new' });
             if (phone) setTold(t('eventMessages.cancelledBack'));
@@ -2538,6 +2542,9 @@ function NewPage({
           settle();
         }}
       >
+        {draft.cancelled === true && step.kind === 'write' && (
+          <StatusLine words={t('eventMessages.cancelledBack')} />
+        )}
         {step.kind === 'check' && (
           <View
             onLayout={(event) => {
