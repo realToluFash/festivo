@@ -1,0 +1,10 @@
+# sc-614: type Q into the open person menu's search, photograph as N.
+appId: host.exp.Exponent
+---
+- tapOn:
+    id: 'members.remove.ask.search'
+- eraseText: 30
+- inputText: ${Q}
+- waitForAnimationToEnd:
+    timeout: 2000
+- takeScreenshot: ${N}
