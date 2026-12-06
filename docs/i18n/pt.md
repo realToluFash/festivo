@@ -48,6 +48,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **6 dez. 2026. Um código de acesso com turno** (sc-4286 para sc-234, `web|mobile:doorCodes.shift*|noShift*|notPutOn|placesFree_*`, `redeem.notOnFull|notOnEnded`). Shift é **turno**; quem entra «fica no» turno e «tem a entrada picada». `placesFree` concorda com o total de vagas («1 de 5 vagas livres») e `_many` leva «de». A opção é «Sem turno».
 - **6 dez. 2026. A espera de uma só pessoa** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Com uma pessoa, a linha termina em «hora local dessa pessoa»; «hora de cada uma» fica para `_many` e `_other`.
 - **5 dez. 2026. Quando voltar a perguntar a quem ainda não sabe** (sc-126575 para sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again é **voltar a perguntar**; a opção do convidado é «Não voltar a perguntar-me», igual na página e no registo de auditoria. Na lista do anfitrião, «voltará a receber a pergunta», sem género. Uma data com dia da semana vai depois de dois pontos, nunca depois de «no dia».
 - **5 Dez 2026. Sentar um convidado a partir do telefone** (sc-127084 para sc-4027, `mobile:seating.*`). Mudar um convidado é **Mudar para** e a troca é **Trocar**, como na web. A posição numerada é um **lugar** e o móvel uma **cadeira**. O interruptor diz **Ativado / Desativado**. O botão da ficha de um convidado sem lugar é **Sentar** (`seating.seatGuest`); o título do cartão, **Lugar** (`seating.seatBlock`).
