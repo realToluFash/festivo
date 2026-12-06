@@ -1009,6 +1009,27 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
         .getAllByRole('button')
         .map((one) => one.textContent),
     ).toEqual(['Skip this row', 'Update their details', 'Drop this row']);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(within(row).getByRole('heading', { level: 3 })),
+    );
+  });
+
+  it('shows the file’s dietary needs in the file, as Already on the list does', async () => {
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA], []),
+      'POST /api/events/ev_1/guests/import': goneOnce(2),
+    });
+    await updateAll(
+      ['Name,Mobile,Dietary', 'Emeka Obi,+44 7700 900789,Vegetarian'].join('\n'),
+      'Next · fix 1 row',
+      ['Emeka Obi'],
+      'Update 1 guest',
+    );
+
+    await waitFor(() =>
+      expect(within(rowOf('Emeka Obi')).queryByText('Not accepted')).not.toBeNull(),
+    );
+    expect(within(rowOf('Emeka Obi')).getByText('+44 7700 900789 · Vegetarian')).toBeTruthy();
   });
 
   it('reopens two rows refused at once, each as the reloaded list has it, with focus on the first', async () => {
