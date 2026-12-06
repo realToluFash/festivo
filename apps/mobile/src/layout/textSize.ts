@@ -118,19 +118,19 @@ export function dotKept(line: string): string {
   return line.replaceAll(' ·', '\u00a0·');
 }
 
-/** Whether a line on `os` may break after a hyphen a word already has: not on Android, whose line breaker, with hyphenation off as React Native leaves it, keeps a hyphenated word whole (sc-125245, sc-126524). */
-export function breaksAfterHyphens(os: PlatformOSType): boolean {
+/** Whether a label on `os` is sized by the parts after a hyphen a word already has: not on Android, whose line may break after the hyphen or decline it and cut the word elsewhere, so only a room the whole word fits keeps it uncut there (sc-125245, sc-126524). */
+export function measuresAfterHyphens(os: PlatformOSType): boolean {
   return os !== 'android';
 }
 
-/** Every distinct piece a line on `os` may wrap between: each word, split after a hyphen it already has where `os` breaks there, the hyphen kept on the first part (sc-69816, sc-126524). */
+/** Every distinct piece a label on `os` is sized by: each word, split after a hyphen it already has where `os` is measured there, the hyphen kept on the first part (sc-69816, sc-126524). */
 export function piecesIn(texts: readonly string[], os: PlatformOSType): string[] {
   return [...new Set(wordsIn(texts).flatMap((word) => piecesOf(word, os)))];
 }
 
 /** A word's pieces in order on `os`, repeats kept. */
 export function piecesOf(word: string, os: PlatformOSType): string[] {
-  if (!breaksAfterHyphens(os)) return [word];
+  if (!measuresAfterHyphens(os)) return [word];
 
   return word
     .replace(/([-\u2010])/gu, '$1\n')
