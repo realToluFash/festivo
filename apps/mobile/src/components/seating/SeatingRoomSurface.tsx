@@ -286,7 +286,6 @@ function chairWords(
   };
 }
 
-/** Rows are passed in the plan's reading order, so the platform reads the targets by where each stands (pm, 22 Nov 2026). */
 export type RoomCaption = {
   line: string;
   said: string;
@@ -335,6 +334,7 @@ function Caption({ caption, v, width }: { caption: RoomCaption; v: RoomView; wid
   );
 }
 
+/** Rows are passed in the plan's reading order, so the platform reads the targets by where each stands (pm, 22 Nov 2026). */
 export function SeatingRoomSurface({
   plan,
   rows,
