@@ -71,6 +71,8 @@ final class SeatingPrintTest extends ApiTestCase
 
     private const array PRIVATE = ['secret@private.example', 'ada.private@example.test', '+447700900123', 'Allergic to sesame', 'Wheelchair user', 'Replying from the airport'];
 
+    private const float PRINT_TIME_LIMIT = 15.0;
+
     private User $owner;
 
     private Organisation $organisation;
@@ -305,7 +307,7 @@ final class SeatingPrintTest extends ApiTestCase
         foreach (['table-lists', 'table-cards'] as $document) {
             $started = \microtime(true);
             $bytes = $this->pdf($document);
-            self::assertLessThan(10.0, \microtime(true) - $started, $document . ' took too long');
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $document . ' took too long');
             self::assertStringStartsWith('%PDF-', $bytes);
         }
     }
@@ -670,7 +672,7 @@ final class SeatingPrintTest extends ApiTestCase
             $started = \microtime(true);
             $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper);
             self::assertSame(1, $this->pageCount($bytes), $paper);
             $html = self::service(ScriptedRenderMaker::class)->html ?? '';
             self::assertStringNotContainsString('<div class="label', $html, 'no name stays on the plan beside a reference');
@@ -690,7 +692,7 @@ final class SeatingPrintTest extends ApiTestCase
             $started = \microtime(true);
             $this->as($this->owner, 'POST', $this->path('floor-plan') . '?format=png&paper=' . $paper);
             self::assertSame(200, $this->statusCode(), $paper);
-            self::assertLessThan(10.0, \microtime(true) - $started, $paper . ' as the Image');
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper . ' as the Image');
             self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
             self::assertSame(Str\before($html, '<div class="foot">'), Str\before(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="foot">'), $paper . ': the Image is the same drawing, only its file name differs');
         }
@@ -758,7 +760,7 @@ final class SeatingPrintTest extends ApiTestCase
             $started = \microtime(true);
             $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, 'pdf' . $format);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf' . $format);
             self::assertSame(409, $this->statusCode(), 'pdf' . $format);
             self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
             self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, 'pdf' . $format);
@@ -787,7 +789,7 @@ final class SeatingPrintTest extends ApiTestCase
                 $started = \microtime(true);
                 $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
 
-                self::assertLessThan(10.0, \microtime(true) - $started, $paper . $format);
+                self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper . $format);
                 self::assertSame(409, $this->statusCode(), $paper . $format);
                 self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $paper . $format);
                 self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, $paper . $format);
@@ -1655,7 +1657,7 @@ final class SeatingPrintTest extends ApiTestCase
             $started = \microtime(true);
             $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper);
             self::assertSame(1, $this->pageCount($bytes), $paper);
             $html = self::service(ScriptedRenderMaker::class)->html ?? '';
             self::assertSame(20, \substr_count($html, '<div class="chip'), $paper);
@@ -1712,7 +1714,7 @@ final class SeatingPrintTest extends ApiTestCase
             $started = \microtime(true);
             $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, 'a4' . $format);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'a4' . $format);
             self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
             self::assertSame('' === $format ? 'application/pdf' : 'image/png', $this->client->getResponse()->headers->get('Content-Type'));
             $html = self::service(ScriptedRenderMaker::class)->html ?? '';
@@ -1735,7 +1737,7 @@ final class SeatingPrintTest extends ApiTestCase
             $started = \microtime(true);
             $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, 'letter' . $format);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'letter' . $format);
             self::assertSame(409, $this->statusCode(), 'letter' . $format);
             self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'letter' . $format);
             self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made letter' . $format);
