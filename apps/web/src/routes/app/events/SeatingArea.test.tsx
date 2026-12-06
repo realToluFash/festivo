@@ -4556,6 +4556,175 @@ describe('Who else is on the plan (sc-4719)', () => {
     expect(source.readyState).toBe(StubSource.CLOSED);
   });
 
+  describe('on Tables and in the List (sc-60717)', () => {
+    afterEach(() => localStorage.clear());
+
+    const CARD_1 = 'Table 1, 0 of 10';
+    const KEMI = tab('urn:uuid:k1', 'u_kemi', 'Kemi Adeyemi');
+    const JULIEN = tab('urn:uuid:j1', 'u_julien', 'Julien Moreau');
+    const cardPills = (id = 't1') =>
+      [...document.querySelectorAll(`[data-card="${id}"] > .st-card-ring .st-who`)].map(
+        (one) => one.textContent,
+      );
+    const toView = (name: 'Floor plan' | 'Tables' | 'List') =>
+      fireEvent.click(screen.getByRole('button', { name }));
+
+    it('rings a card a colleague chose, in their colour with their initials, until they clear it', async () => {
+      const { source } = await onPlanWith([ME, PRIYA]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      const card = await screen.findByRole('button', { name: `${CARD_1}, chosen by Priya Shah` });
+      expect(card.closest('.st-card')?.classList.contains('is-marked')).toBe(true);
+      expect(document.querySelector('[data-card="t1"] > .st-card-ring.is-k0.p0')).not.toBeNull();
+      expect(cardPills()).toEqual(['PS']);
+
+      source.publish({ userId: 'u_priya', chosen: null });
+      await screen.findByRole('button', { name: CARD_1 });
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+      expect(document.querySelector('.st-card.is-marked')).toBeNull();
+    });
+
+    it('rings the card and the chair on its drawing for a chosen seat, and names the seat', async () => {
+      const { source } = await onPlanWith([ME, JULIEN]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_julien', chosen: { kind: 'table', id: 't1', chair: 2 } });
+      await screen.findByRole('button', { name: `${CARD_1}, seat 2 chosen by Julien Moreau` });
+      expect(cardPills()).toEqual(['JM']);
+      const seat = document.querySelector('[data-card="t1"] .st-card-art .st-ring circle');
+      const chair = document.querySelectorAll('[data-card="t1"] .st-card-art .st-chair')[1];
+      expect(seat?.getAttribute('cx')).toBe(chair?.getAttribute('cx'));
+      expect(
+        document.querySelector('[data-card="t1"] .st-card-art .st-initials')?.textContent,
+      ).toBe('JM');
+    });
+
+    it('rings two and three colleagues in the order they chose, and joins their names', async () => {
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_kemi', chosen: { kind: 'table', id: 't1', chair: null } });
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Kemi Adeyemi and Priya Shah`,
+      });
+      expect(cardPills()).toEqual(['KA', 'PS']);
+
+      source.publish({ userId: 'u_julien', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Kemi Adeyemi, Priya Shah and Julien Moreau`,
+      });
+      expect(
+        [...document.querySelectorAll('[data-card="t1"] > .st-card-ring')].map(
+          (one) => one.className,
+        ),
+      ).toEqual(['st-card-ring is-k0 p1', 'st-card-ring is-k1 p0', 'st-card-ring is-k2 p2']);
+
+      toView('List');
+      const row = await screen.findByRole('button', {
+        name: /chosen by Kemi Adeyemi, Priya Shah and Julien Moreau/,
+      });
+      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
+        'KA',
+        'PS',
+        'JM',
+      ]);
+    });
+
+    it('keeps every colleague’s choice across the views, with no reload', async () => {
+      const { source } = await onPlanWith([ME, PRIYA]);
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` });
+      toView('Tables');
+      expect(screen.getByRole('button', { name: `${CARD_1}, chosen by Priya Shah` })).toBeDefined();
+      toView('List');
+      expect(screen.getByRole('button', { name: /Table 1.*chosen by Priya Shah/ })).toBeDefined();
+      toView('Floor plan');
+      expect(
+        await screen.findByRole('button', { name: `${TABLE_1}, chosen by Priya Shah` }),
+      ).toBeDefined();
+    });
+
+    it('tells colleagues a card chosen on Tables, as one chosen on the plan', async () => {
+      const { sent } = await onPlanWith([ME, PRIYA]);
+      toView('Tables');
+
+      fireEvent.click(screen.getByRole('button', { name: CARD_1 }));
+      await waitFor(() =>
+        expect(chosenSent(sent)).toEqual([{ chosen: { kind: 'table', id: 't1', chair: null } }]),
+      );
+    });
+
+    it('tells nobody when a List row is opened', async () => {
+      const { sent } = await onPlanWith([ME, PRIYA]);
+      toView('List');
+
+      fireEvent.click(screen.getByRole('button', { name: /^Table 1/ }));
+      await screen.findByText('Seat 1');
+      expect(chosenSent(sent)).toEqual([]);
+    });
+
+    it('shows no viewer’s choice, and an editor’s to a viewer', async () => {
+      const { source } = await onPlanWith([ME, PRIYA, SADE], ['events.read', 'seating.read']);
+      toView('Tables');
+
+      source.publish({ userId: 'u_sade', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: 'Sade Bello, can view' });
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      expect(
+        await screen.findByRole('button', { name: `${CARD_1}, chosen by Priya Shah` }),
+      ).toBeDefined();
+      expect(cardPills()).toEqual(['PS']);
+    });
+
+    it('drops the marks when a colleague leaves, and while its own connection is down', async () => {
+      const { source } = await onPlanWith([ME, PRIYA, KEMI]);
+      toView('Tables');
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      source.publish({ userId: 'u_kemi', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah and Kemi Adeyemi`,
+      });
+      source.publish({ ...PRIYA, active: false });
+      await screen.findByRole(
+        'button',
+        { name: `${CARD_1}, chosen by Kemi Adeyemi` },
+        { timeout: 2_000 },
+      );
+
+      act(() => source.onerror?.());
+      await screen.findByText('Can’t see who else is here. Reconnecting…');
+      expect(screen.getByRole('button', { name: CARD_1 })).toBeDefined();
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+      toView('List');
+      expect(document.querySelector('.st-who')).toBeNull();
+    });
+
+    it('hides a mark with its card behind a Section chip, and shows it again with the card', async () => {
+      const sectioned = {
+        ...withTables(table(), table({ id: 't2', name: 'Table 2', xCm: 400, sectionId: 's1' })),
+        sections: plan([{ id: 's1', name: 'Stage', colour: 'blue' }]).sections,
+      };
+      const { source } = await onPlanWith([ME, PRIYA], OWNER_PERMISSIONS, {
+        'GET /api/events/ev_1/seating-plan': () => seating(sectioned),
+      });
+      toView('Tables');
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't1', chair: null } });
+      await screen.findByRole('button', { name: `${CARD_1}, chosen by Priya Shah` });
+      fireEvent.click(screen.getByRole('button', { name: 'Stage' }));
+      expect(document.querySelector('[data-card="t1"]')).toBeNull();
+      expect(document.querySelector('.st-card-ring')).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+      expect(cardPills()).toEqual(['PS']);
+    });
+  });
+
   const seatingSources = () =>
     StubSource.made.filter((one) => decodeURIComponent(one.url).includes('/seating'));
   const beatsSent = (sent: { line: string }[]) =>
