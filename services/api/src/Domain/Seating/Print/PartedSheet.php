@@ -8,6 +8,7 @@ use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Frame;
 use App\Domain\Seating\Print\Model\Key;
 use App\Domain\Seating\Print\Model\MatchLine;
+use App\Domain\Seating\Print\Model\Part;
 use App\Domain\Seating\Print\Model\PartCell;
 use App\Domain\Seating\Print\Model\PartPage;
 use App\Domain\Seating\Print\Model\PlanItem;
@@ -69,6 +70,9 @@ final readonly class PartedSheet
     /** @return ?array{int, int, list<PartPage>} the grid's columns and rows and its pages; null when 9 parts still cannot place every reference */
     public function layout(float $short, float $long): ?array
     {
+        if ($this->dotUnderAnother()) {
+            return null;
+        }
         $wide = $this->roomW >= $this->roomL;
 
         foreach (self::GRIDS as [$along, $across]) {
@@ -135,6 +139,26 @@ final readonly class PartedSheet
     public static function onPaper(Box $box, Frame $fit): Box
     {
         return new Box($fit->ox + $box->x0 * $fit->s, $fit->oy + $box->y0 * $fit->s, $fit->ox + $box->x1 * $fit->s, $fit->oy + $box->y1 * $fit->s);
+    }
+
+    /** A line ends on its item's dot, so a dot under another item's round top or chair finds no line at any scale. */
+    private function dotUnderAnother(): bool
+    {
+        $marks = new ReferencePlacement($this->items, $this->refs, [], $this->roomL, 0.0);
+        $inCm = new Frame(1.0, 0.0, 0.0, $this->roomW, $this->roomL);
+        /** @var Grid<Part> $parts */
+        $parts = new Grid();
+        foreach ($marks->partsOf($inCm) as $part) {
+            if ($part->round) {
+                $parts->add($part->box, $part);
+            }
+        }
+
+        return Iter\any($this->items, static function (PlanItem $item) use ($marks, $inCm, $parts): bool {
+            $dot = $marks->dotOf($item, $inCm);
+
+            return Iter\any($parts->near(Box::around($dot->x, $dot->y, 0.1, 0.1)), static fn (Part $part): bool => $part->owner !== $item->id && Math\sqrt(($dot->x - $part->x) ** 2 + ($dot->y - $part->y) ** 2) < $part->r);
+        });
     }
 
     /** The part holding the item's centre; on an edge between parts, the earlier letter. */

@@ -332,8 +332,10 @@ final readonly class FloorPlanPaper
             $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
             $sectionNames = Dict\map($sections, static fn (array $section): string => $section['name']);
             $keyAt = /** @param list<PlanItem> $of */ fn (array $of, float $px, float $w, float $h, float $from): Key => PlanKey::of($of, $refs, $px, $w, $h, $from, $sectionNames, $this->word('no_section', $locale), $this->word('key_heading', $locale), $locale);
+            $t0 = \microtime(true);
             $one = $layout->tryLayout(static fn (float $px): Key => $keyAt($inOrder, $px, $paperW, $paperH, $top), $paperW, $paperH);
 
+            \error_log('ONEPAGE ' . \round(\microtime(true) - $t0, 2));
             if (null === $one) {
                 $acrossOf = static fn (float $w): float => $w * self::PT_MM - 2 * self::SIDE_PT * self::PT_MM;
                 $parted = new PartedSheet(
@@ -348,7 +350,9 @@ final readonly class FloorPlanPaper
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                 );
                 [$short, $long] = $paper->millimetres();
+                $t0 = \microtime(true);
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
+                \error_log('PARTS ' . \round(\microtime(true) - $t0, 2));
                 $scale = $unkeyedScale;
                 $chips = [];
                 if ($marked) {
@@ -359,7 +363,10 @@ final readonly class FloorPlanPaper
                         $sheet,
                         spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
                     )->place();
-                    [$scale, $chips] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
+                    [$scale, $chips, $settled] = self::laidOut($placeAt, $plan->getWidthCm(), $plan->getLengthCm(), $scale, $sheetW, $across);
+                    if (!$settled) {
+                        throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
+                    }
                 }
                 $roomLeft = ($across - $plan->getWidthCm() * $scale) / 2;
             } else {
@@ -504,12 +511,13 @@ final readonly class FloorPlanPaper
     /**
      * @param Closure(float, Sheet): list<Chip> $placeAt
      *
-     * @return array{0: float, 1: list<Chip>} sc-5032's scale, else smaller by just enough for every margin name to fit with a clear line
+     * @return array{0: float, 1: list<Chip>, 2: bool} sc-5032's scale, else smaller by just enough for every margin name to fit with a clear line; false when none did
      */
     private static function laidOut(Closure $placeAt, int $roomW, int $roomL, float $scale, float $sheetW, float $across): array
     {
         $chips = [];
         $drawnAt = $scale;
+        $settled = false;
 
         for ($tries = 0; $tries < 24; ++$tries) {
             $drawnAt = $scale;
@@ -520,13 +528,15 @@ final readonly class FloorPlanPaper
             $stuck = Iter\any($chips, static fn (Chip $one): bool => $one->full);
 
             if ($over <= 0 && !$stuck) {
+                $settled = true;
+
                 break;
             }
 
             $scale = Math\maxva(0.001, Math\minva($stuck ? $pt * 0.94 : \INF, ($roomW * $pt - 2 * ($over + 1)) / $roomW)) / self::PT;
         }
 
-        return [$drawnAt, $chips];
+        return [$drawnAt, $chips, $settled];
     }
 
     /** @return list<string> the chip's lines: the host's name as typed, or the kind's word, wrapped from 132 pt; an Exit's starts with "Exit" */
