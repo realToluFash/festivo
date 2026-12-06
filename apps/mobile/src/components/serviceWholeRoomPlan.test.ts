@@ -21,6 +21,19 @@ describe("Service's whole room on the tablet (sc-4026)", () => {
     expect(source).not.toMatch(/onKey(Down|Press|Up)/u);
   });
 
+  it('keeps Plan and List while the first read is out', () => {
+    const loading = source.slice(
+      source.indexOf('function Loading('),
+      source.indexOf('function Views('),
+    );
+
+    expect(source).toMatch(/floor\.seen\.kind === 'loading'\)[\s\S]*?body=\{\s*<Loading \/>/u);
+    expect(loading).toMatch(/useChosenView\(true\)/u);
+    expect(loading).toMatch(
+      /<Views view=\{view\} onChoose=\{choose\} \/>[\s\S]*testID="room\.loading"/u,
+    );
+  });
+
   it('lists no tables and no section card with no floor plan, only the one card', () => {
     expect(source).toMatch(/\{hasPlan && <Sections sections=\{sections\} \/>\}/u);
     expect(source).toMatch(
