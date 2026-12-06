@@ -1,6 +1,7 @@
 import {
   type MeasurementSystem,
   SEATING_LIMITS,
+  chosenBy,
   type SeatingGuest,
   type SeatingPlan,
   type SeatingTable,
@@ -62,7 +63,7 @@ import {
 } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { chosenBy, useRings } from './seatingRings.ts';
+import { sayChosen, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
 import { hasProposed, proposedAt } from './autoSeat.ts';
 import { textWidth } from './seatingCaption.ts';
@@ -517,7 +518,8 @@ export function TableDrawing({
               data-chair={`${table.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={chosenBy(
-                t,
+                sayChosen(t),
+                currentLocale(),
                 t('seating.chairName', {
                   table: table.name,
                   seat: chair.seat,
@@ -574,7 +576,8 @@ export function TableDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
+        sayChosen(t),
+        currentLocale(),
         namedWithNotes(
           t,
           section == null ? name : t('seating.inSection', { name, section: section.name }),

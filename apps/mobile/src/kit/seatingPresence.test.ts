@@ -1,4 +1,4 @@
-import type { ColleagueRing } from '@soirely/api-client';
+import { type ColleagueRing, chairChosenBy, chosenBy } from '@soirely/api-client';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -6,7 +6,7 @@ import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
-import { chairChosenBy, chosenBy, ownChoiceOf, ringedBy } from './seatingPresence.ts';
+import { ownChoiceOf, ringedBy, sayChosen } from './seatingPresence.ts';
 import type { ListRow } from './seatingList.ts';
 
 const i18n = createInstance();
@@ -68,15 +68,17 @@ describe('a colleague’s choice on the floor plan (sc-60716)', () => {
   it('adds “chosen by {name}” to the item’s accessible name, in every locale', () => {
     const rings = [ring('Kemi Adeyemi', null)];
 
-    expect(chosenBy(i18n.getFixedT('en'), 'en', 'Table 1', rings)).toBe(
+    expect(chosenBy(sayChosen(i18n.getFixedT('en')), 'en', 'Table 1', rings)).toBe(
       'Table 1, chosen by Kemi Adeyemi',
     );
     for (const lang of ['es', 'fr', 'pt'])
-      expect(chosenBy(i18n.getFixedT(lang), lang, 'Mesa 1', rings)).toContain('Kemi Adeyemi');
+      expect(chosenBy(sayChosen(i18n.getFixedT(lang)), lang, 'Mesa 1', rings)).toContain(
+        'Kemi Adeyemi',
+      );
   });
 
   it('names who chose each chair, and leaves an unchosen item’s name as it is', () => {
-    const t = i18n.getFixedT('en');
+    const t = sayChosen(i18n.getFixedT('en'));
 
     expect(chosenBy(t, 'en', 'Table 1', [])).toBe('Table 1');
     expect(chosenBy(t, 'en', 'Table 1', [ring('Kemi Adeyemi', 3)])).toBe(

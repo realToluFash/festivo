@@ -1,4 +1,4 @@
-import type { ColleagueRing, SeatingPlan } from '@soirely/api-client';
+import { type ColleagueRing, type SeatingPlan, chairChosenBy, chosenBy } from '@soirely/api-client';
 import { type FloorItem, boxOf, chairStateOf, initialsOf } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -16,7 +16,7 @@ import Svg, { Line, Rect } from 'react-native-svg';
 import { dateLocale } from '../../i18n/index.ts';
 import { CARD_NAME_SIZE, cardNames } from '../../kit/seatingCard.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
-import { chairChosenBy, chosenBy, ringedBy } from '../../kit/seatingPresence.ts';
+import { ringedBy, sayChosen } from '../../kit/seatingPresence.ts';
 import {
   HANDLE_DRAWN,
   type RoomView,
@@ -575,7 +575,7 @@ export function SeatingRoomSurface({
             accessibilityRole="button"
             accessibilityState={{ selected: chosen === row.id || lit.includes(row.id) }}
             accessibilityLabel={t('seating.placeSaid', {
-              name: chosenBy(t, locale, name, rings[row.id] ?? NO_RING),
+              name: chosenBy(sayChosen(t), locale, name, rings[row.id] ?? NO_RING),
               taken: row.taken,
               seats: row.seats,
             })}
@@ -593,7 +593,7 @@ export function SeatingRoomSurface({
               style={[styles.hit, styles.chair, { left: p.x - TARGET / 2, top: p.y - TARGET / 2 }]}
               accessibilityRole="button"
               accessibilityLabel={chairChosenBy(
-                t,
+                sayChosen(t),
                 locale,
                 `${placeName(t, row)}, ${chairWords(t, plan, row, p.seat).said}`,
                 rings[row.id] ?? NO_RING,

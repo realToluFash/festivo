@@ -1,5 +1,6 @@
 import {
   SEATING_LIMITS,
+  chosenBy,
   type SeatingPlan,
   type SeatingRow,
   type SeatingRowChanges,
@@ -25,7 +26,7 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { Added, BackHead, Field, Line, type PlanApi, Said, Select } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { chosenBy, useRings } from './seatingRings.ts';
+import { sayChosen, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
 import {
   CHAIRS_FROM_SCALE,
@@ -250,7 +251,8 @@ export function RowDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
+        sayChosen(t),
+        currentLocale(),
         namedWithNotes(
           t,
           section == null ? said : t('seating.inSection', { name: said, section: section.name }),
@@ -368,7 +370,8 @@ export function SingleSeatDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
+        sayChosen(t),
+        currentLocale(),
         namedWithNotes(
           t,
           section == null ? said : t('seating.inSection', { name: said, section: section.name }),

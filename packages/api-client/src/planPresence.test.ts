@@ -4,9 +4,12 @@ import {
   NOBODY_ELSE,
   type PresenceState,
   QUIET_MS,
+  type SayChosen,
   beat,
+  chairChosenBy,
   changed,
   chose,
+  chosenBy,
   colleaguesOf,
   departed,
   listed,
@@ -181,5 +184,44 @@ describe('one person on a desk and a tablet (sc-60716)', () => {
 
     expect(colleaguesOf(state, ME).map((one) => one.editor)).toEqual([false]);
     expect(ringsOf(state, ME)).toEqual({});
+  });
+});
+
+describe('who chose an item, in its accessible name (sc-60716)', () => {
+  const words: SayChosen = (key, { name, by, seat }) =>
+    key === 'chosenBy' ? `${name}, chosen by ${by}` : `${name}, seat ${seat} chosen by ${by}`;
+  const ring = (name: string, chair: number | null) => ({
+    userId: name,
+    name,
+    initials: name.slice(0, 1),
+    tone: 0,
+    editor: true,
+    chair,
+  });
+
+  it('names who chose it whole, then who chose each seat, listing names in the locale', () => {
+    expect(
+      chosenBy(words, 'en', 'Table 1', [
+        ring('Kemi', null),
+        ring('Priya', null),
+        ring('Ana', 3),
+        ring('Leo', 1),
+        ring('Sam', 3),
+      ]),
+    ).toBe('Table 1, chosen by Kemi and Priya, seat 3 chosen by Ana and Sam, seat 1 chosen by Leo');
+    expect(chosenBy(words, 'es', 'Mesa 1', [ring('Kemi', null), ring('Priya', null)])).toBe(
+      'Mesa 1, chosen by Kemi y Priya',
+    );
+  });
+
+  it('leaves an item nobody chose as it is', () => {
+    expect(chosenBy(words, 'en', 'Table 1', [])).toBe('Table 1');
+  });
+
+  it('names a seat with only those who chose that seat', () => {
+    const rings = [ring('Kemi', 3), ring('Priya', null)];
+
+    expect(chairChosenBy(words, 'en', 'Seat 3', rings, 3)).toBe('Seat 3, chosen by Kemi');
+    expect(chairChosenBy(words, 'en', 'Seat 2', rings, 2)).toBe('Seat 2');
   });
 });
