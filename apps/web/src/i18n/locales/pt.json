@@ -5184,7 +5184,9 @@
     "openMenu": "Abrir o menu",
     "unlinked": "{{title}} já não está ligado a um serviço.",
     "unlinkedWhy": "O serviço foi retirado do menu. O item mantém o título e a hora.",
-    "dismiss": "Dispensar"
+    "dismiss": "Dispensar",
+    "notDismissedOffline": "Not dismissed. Check your connection and try again.",
+    "notDismissedRefused": "Not dismissed. Try again in a moment."
   },
   "runView": {
     "title": "Alinhamento",
