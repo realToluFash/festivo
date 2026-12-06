@@ -774,7 +774,12 @@ export function EventMessages({
     const follows = draft?.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
-    change((was) => ({ ...was, step: { kind: 'sending', people, without }, line: null }));
+    change((was) => ({
+      ...was,
+      step: { kind: 'sending', people, without },
+      line: null,
+      cancelled: false,
+    }));
     answeredWithin(
       api.sendGuestMessage(
         event.id,
