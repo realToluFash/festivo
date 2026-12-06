@@ -401,6 +401,7 @@ export function MessagesList({
   automatic = null,
   held = null,
   onLoadAgain,
+  said = null,
 }: {
   m: Messages;
   wide: boolean;
@@ -417,6 +418,8 @@ export function MessagesList({
   /** sc-3932: Waiting for credits, under Automatic messages while anything waits. */
   held?: AutomaticEntry | null;
   onLoadAgain?: () => void;
+  /** Now working in ‹name›. after a link moved the account (sc-133431): under the title row on a phone; on an iPad on its side, above the title in the row the bell ends, to its left. */
+  said?: ReactNode;
 }) {
   const { i18n } = useTranslation();
   const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
@@ -480,41 +483,56 @@ export function MessagesList({
         id.kind === 'guest' && id.key === 'lucia' && m.arrived ? <Arriving>{row}</Arriving> : row,
     };
   };
+  const titleRow = (
+    <View style={styles.titleRow}>
+      <View style={styles.grow} onLayout={label.onSlot}>
+        {label.measure}
+        <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
+          {heading}
+        </Text>
+      </View>
+      {writes && label.wide && (
+        <Pill
+          label={newWord}
+          glyph="plus"
+          height={tokens.sizeHit}
+          full={false}
+          kind={why == null ? 'primary' : 'off'}
+          accessibilityLabel={newName}
+          onPress={onNew}
+          testID="messages.new"
+        />
+      )}
+      {writes && !label.wide && why == null && (
+        <TopPrimary label={newWord} onPress={onNew} wide={false} testID="messages.new" />
+      )}
+      {writes && !label.wide && why != null && <OffRound name={newName} />}
+      {said == null && head}
+    </View>
+  );
   const title = (
     <View style={styles.head}>
-      <View style={styles.titleRow}>
-        <View style={styles.grow} onLayout={label.onSlot}>
-          {label.measure}
-          <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
-            {heading}
-          </Text>
+      {said != null && head != null ? (
+        <View style={styles.bellRow}>
+          <View style={styles.besideBell}>
+            {said}
+            {titleRow}
+          </View>
+          {head}
         </View>
-        {writes && label.wide && (
-          <Pill
-            label={newWord}
-            glyph="plus"
-            height={tokens.sizeHit}
-            full={false}
-            kind={why == null ? 'primary' : 'off'}
-            accessibilityLabel={newName}
-            onPress={onNew}
-            testID="messages.new"
-          />
-        )}
-        {writes && !label.wide && why == null && (
-          <TopPrimary label={newWord} onPress={onNew} wide={false} testID="messages.new" />
-        )}
-        {writes && !label.wide && why != null && <OffRound name={newName} />}
-        {head}
-      </View>
+      ) : (
+        titleRow
+      )}
       {wide && why != null && m.phase !== 'loading' && <WhyNot words={why} />}
     </View>
   );
+  const under = said != null && head == null ? said : null;
 
   if (m.phase === 'loading')
     return (
       <View style={styles.list}>
         {title}
+        {under}
         {auto}
         <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
           {W.loading}
@@ -526,6 +544,7 @@ export function MessagesList({
     return (
       <View style={styles.list}>
         {title}
+        {under}
         {auto}
         <View style={styles.empty} accessibilityRole="alert" testID="messages.notLoaded">
           <Text size={17} weight="bold" style={styles.centred}>
@@ -541,6 +560,7 @@ export function MessagesList({
     return (
       <View style={styles.list}>
         {title}
+        {under}
         {auto}
         <View style={styles.empty}>
           <Text size={17} weight="bold" style={styles.centred}>
@@ -560,6 +580,7 @@ export function MessagesList({
   return (
     <View style={styles.list}>
       {title}
+      {under}
       {auto}
       {m.untold && <Untold what={m.change.what} onTell={onTell} onDismiss={onDismiss} />}
       {sections.top.length > 0 && (
@@ -606,6 +627,8 @@ const styles = StyleSheet.create({
   centred: { textAlign: 'center' },
   list: { gap: tokens.spaceLg },
   head: { gap: tokens.spaceSm },
+  bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  besideBell: { flex: 1, minWidth: 0, gap: tokens.spaceMd },
   titleRow: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
