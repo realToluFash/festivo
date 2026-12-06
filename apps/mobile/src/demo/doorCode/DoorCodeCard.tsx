@@ -92,7 +92,8 @@ export function DoorCodeCard({
   const holds = cardStep(status) === 'hold';
   const under = underCard(status);
   const [words, setWords] = useState<LayoutRectangle | null>(null);
-  const shiftIs = shift == null ? null : shiftState(shift, now);
+  const live = status === 'working' || status === 'full';
+  const shiftIs = shift == null || !live ? null : shiftState(shift, now);
   const shiftTag = shiftIs == null || shiftIs === 'free' ? null : SHIFT_TAGS[shiftIs];
 
   return (

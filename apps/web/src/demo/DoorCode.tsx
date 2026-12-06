@@ -161,6 +161,7 @@ export function DoorArea({
     const code = codes[index];
     if (code == null) return;
     setAsk(null);
+    setHeld(null);
     setMake({ ...MAKE_FRESH, form: formFrom(code, shifts, now), into: index });
   }
 
