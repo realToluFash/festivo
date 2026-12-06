@@ -186,6 +186,10 @@ import {
   asStaffLinkWindow,
   asStaffPlan,
   asStaffRoster,
+  asStaffTextCheck,
+  asStaffTextResult,
+  type StaffTextCheck,
+  type StaffTextResult,
 } from './staff.ts';
 import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
@@ -4033,6 +4037,41 @@ export class ApiClient {
     ).staff;
   }
 
+  /** sc-3931's check before Text the link (sc-77904); refused 409 `conflict` when the button would not show. */
+  async checkStaffLinkText(eventId: string, staffId: string): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(
+        `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text/check`,
+      ),
+    );
+  }
+
+  /** A text with a link of its own; refused 409 `conflict` while one is sending or waiting, and `event_concluded` once their link no longer opens. */
+  async textStaffLink(
+    eventId: string,
+    staffId: string,
+  ): Promise<{ result: StaffTextResult; staff: StaffEntry }> {
+    const body = await this.post<{ result?: unknown; staff?: unknown }>(
+      `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text`,
+    );
+
+    return { result: this.staffTextResultOf(body.result), staff: this.staffAnswerOf(body).staff };
+  }
+
+  /** The check before Text links to {n}: `people` is its {n}. */
+  async checkStaffLinkTexts(eventId: string): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(`${this.staffPath(eventId)}/link-texts/check`),
+    );
+  }
+
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
+  async textStaffLinks(eventId: string): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
+    const body = await this.post<{ result?: unknown }>(`${this.staffPath(eventId)}/link-texts`);
+
+    return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
+  }
+
   /** Ends every link the person was given; the row reads No link yet. */
   async replaceStaffLink(eventId: string, staffId: string): Promise<StaffEntry> {
     return this.staffAnswerOf(
@@ -4283,6 +4322,30 @@ export class ApiClient {
         );
       })()
     );
+  }
+
+  private staffTextCheckOf(body: unknown): StaffTextCheck {
+    const check = asStaffTextCheck(body);
+
+    if (check == null) {
+      throw new Error(
+        'The API answered a staff text check in a shape this client does not know. Check StaffTextCheck in services/api.',
+      );
+    }
+
+    return check;
+  }
+
+  private staffTextResultOf(body: unknown): StaffTextResult {
+    const result = asStaffTextResult(body);
+
+    if (result == null) {
+      throw new Error(
+        'The API answered a staff text result in a shape this client does not know. Check StaffTextResult in services/api.',
+      );
+    }
+
+    return result;
   }
 
   private staffAnswerOf(body: unknown): StaffAnswer {
