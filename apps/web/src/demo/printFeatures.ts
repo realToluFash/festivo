@@ -945,6 +945,16 @@ function changed(plan: Plan, id: string, change: Partial<Feature>): Plan {
   };
 }
 
+const SECOND_ROW = new Set(['t6', 't7', 't8', 't9', 't10']);
+
+/** sc-5032's floor sheet: the build sets a name 1.6 mm under its chairs and a section 13.8 pt under that, which reaches the second row in the sample room and keys it, so the paper states space that row 40 cm further down and print named in both (pm #133593). */
+export function spacedRoom(plan: Plan = samplePlan()): Plan {
+  return {
+    ...plan,
+    items: plan.items.map((item) => (SECOND_ROW.has(item.id) ? { ...item, y: item.y + 40 } : item)),
+  };
+}
+
 /** The build keys the sample room with its sections: Table 1's section line ends 0.33 pt above Table 6 here and touches it at the build's 13.8 pt line pitch, so every features sheet is drawn on the room without them (qa5, 5 Dec; qa2 #133546). */
 export function printedRoom(plan: Plan = samplePlan()): Plan {
   return unsectioned(featured(plan));
