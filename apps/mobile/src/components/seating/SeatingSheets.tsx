@@ -77,14 +77,16 @@ export function PlaceSheet({
         })}
       </Text>
       {party != null && (
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {party.companions.length === 0
-            ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
-            : t('seating.pickParty', {
-                name: party.lead.fullName ?? '',
-                count: party.companions.length,
-              })}
-        </Text>
+        <NoteLine
+          words={
+            party.companions.length === 0
+              ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+              : t('seating.pickParty', {
+                  name: party.lead.fullName ?? '',
+                  count: party.companions.length,
+                })
+          }
+        />
       )}
       {sheetChairs(plan, row).map(({ seat, state, guest }) => {
         const words =
@@ -204,6 +206,19 @@ export function MoveSheet({
   );
 }
 
+function NoteLine({ words }: { words: string }) {
+  return (
+    <ReadOut words={words} style={styles.note}>
+      <View style={styles.noteMark}>
+        <Glyph name="info" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text size={13.5} weight="medium" style={[styles.grow, styles.noteText]}>
+        {words}
+      </Text>
+    </ReadOut>
+  );
+}
+
 /** A choice asked before anything is sent: Seat just them when the party doesn't fit, or Swap with whoever sits there. */
 export function ChoiceSheet({
   title,
@@ -245,6 +260,9 @@ export function ChoiceSheet({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  noteMark: { paddingTop: 2 },
+  noteText: { lineHeight: 13.5 * 1.4, color: tokens.colorInk },
   pressed: { opacity: tokens.opacityPressed },
   head: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   close: {
