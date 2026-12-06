@@ -97,14 +97,32 @@ function ToChip({
   ref,
   open = false,
   off = false,
+  locked = false,
 }: {
   text: string;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
   open?: boolean;
   off?: boolean;
+  /** A follow-up's To, the first message's audience: a chip that does not open. */
+  locked?: boolean;
 }) {
   const { t } = useTranslation();
+
+  if (locked)
+    return (
+      <View
+        ref={ref}
+        style={styles.toChip}
+        accessible
+        accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
+        testID="messages.to"
+      >
+        <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
+          {text}
+        </Text>
+      </View>
+    );
 
   return (
     <Pressable
@@ -135,6 +153,7 @@ export function ToHead({
   channels,
   onChannels,
   reach,
+  locked = null,
 }: {
   to: ToChoice;
   picking: boolean;
@@ -144,10 +163,24 @@ export function ToHead({
   channels: readonly GuestMessageChannel[];
   onChannels: (next: GuestMessageChannel[]) => void;
   reach: GuestMessageCheck | null;
+  /** A follow-up's chip, which does not open: it goes to whom the first message went. */
+  locked?: string | null;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
   const phone = useLayout().kind === 'phone';
+
+  if (locked != null)
+    return (
+      <View style={styles.headRow}>
+        <View style={styles.toWord}>
+          <Text size={14} weight="semibold" style={styles.secondary}>
+            {t('eventMessages.to')}
+          </Text>
+        </View>
+        <ToChip ref={chipRef} text={locked} locked onPress={() => undefined} />
+      </View>
+    );
 
   return (
     <View style={styles.head}>
@@ -591,16 +624,21 @@ export function MiniComposer({
   to,
   reason,
   off: held = false,
+  placeholder: words,
+  locked = false,
   onOpen,
 }: {
   to: string;
   off?: boolean;
   reason: string | null;
+  /** Write a follow-up under a sent message; Write to your guests otherwise. */
+  placeholder?: string | undefined;
+  locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
   const off = held || reason != null;
-  const placeholder = t('eventMessages.writeToGuests');
+  const placeholder = words ?? t('eventMessages.writeToGuests');
 
   return (
     <View style={styles.mini}>
@@ -609,7 +647,7 @@ export function MiniComposer({
         <Text size={13.5} weight="semibold" style={styles.secondary}>
           {t('eventMessages.to')}
         </Text>
-        <ToChip text={to} off={off} onPress={() => onOpen(true)} />
+        <ToChip text={to} off={off} locked={locked} onPress={() => onOpen(true)} />
       </View>
       <View style={styles.miniRow}>
         <Pressable

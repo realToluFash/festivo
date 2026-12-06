@@ -30,6 +30,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import type { MarkKey } from '../components/MessageMarks.tsx';
+import { unsent } from './scheduledMessages.ts';
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
 
@@ -59,9 +60,13 @@ export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' 
     : { audience: 'conditions' as const, conditions: [{ type: to }] };
 }
 
-export function inputOf({ to, subject, message, channels }: Written): GuestMessageInput {
+/** A follow-up names the message it follows and no audience of its own: the API sends it to whom that message went (sc-3942). */
+export function inputOf(
+  { to, subject, message, channels }: Written,
+  follows: string | null = null,
+): GuestMessageInput {
   return {
-    ...audienceInput(to),
+    ...(follows != null ? { audience: 'all' as const, follows } : audienceInput(to)),
     subject: subject.trim() === '' ? null : subject,
     message,
     channels: [...channels],
@@ -115,8 +120,9 @@ export function sendKey(
   written: Written,
   mint: () => string,
   at: string | null = null,
+  follows: string | null = null,
 ): SendKey {
-  const of = JSON.stringify({ ...inputOf(written), at });
+  const of = JSON.stringify({ ...inputOf(written, follows), at });
 
   return was?.of === of ? was : { of, key: mint() };
 }
@@ -265,11 +271,16 @@ export function headLine(
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
 
-export function rowLine(t: TFunction, row: GuestMessageRow): string {
+/** A conversation's row line: who its first message went to, then how far its newest has got. */
+export function rowLine(
+  t: TFunction,
+  row: GuestMessageRow,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'> = row,
+): string {
   const counts = { count: row.reached, total: row.deliveries };
 
   return [
-    toWords(t, row),
+    toWords(t, first),
     row.sending ? t('eventMessages.reachedSoFar', counts) : t('eventMessages.reached', counts),
   ].join(' · ');
 }
@@ -433,4 +444,36 @@ export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
   return check.cantBeTold.map((one) =>
     [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
   );
+}
+
+export type FollowFoot = 'none' | 'readOnly' | 'off' | 'on';
+
+/** What sits at an opened conversation's foot: nothing until its first message has gone, sc-3957's line for a member who only reads, else Write a follow-up, off while the newest message is in its ten seconds. */
+export function followFoot(
+  first: Pick<GuestMessageSummary, 'state'>,
+  newest: Pick<GuestMessageSummary, 'state'>,
+  manages: boolean,
+): FollowFoot {
+  if (unsent(first.state)) return 'none';
+  if (!manages) return first.state === 'countdown' ? 'none' : 'readOnly';
+
+  return newest.state === 'countdown' ? 'off' : 'on';
+}
+
+/** The locked To of a follow-up: the first message's audience and how many it went to. */
+export function followChip(
+  t: TFunction,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+  people: number,
+  locale: string,
+): string {
+  const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
+  const audience =
+    first.audience === 'all'
+      ? t('eventMessages.allGuests')
+      : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
+        ? t(TO_WORD[only])
+        : toWords(t, first);
+
+  return `${audience} · ${numberFormat(locale).format(people)}`;
 }

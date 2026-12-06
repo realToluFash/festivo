@@ -211,3 +211,41 @@ export function dayLineWords(
 
   return formatWallDay(day, locale, day.slice(0, 4) !== today.slice(0, 4));
 }
+
+export interface MessageConversation<R> {
+  id: string;
+  first: R;
+  newest: R;
+  /** Oldest first: the first message, then its follow-ups in the order they were written. */
+  messages: R[];
+}
+
+/** The API's messages, newest written first, as conversations: a follow-up under the message it continues, the latest conversation first (sc-3942). */
+export function conversationsOf<R extends { id: string; follows: string | null }>(
+  rows: readonly R[],
+): MessageConversation<R>[] {
+  const byId = new Map<string, R[]>();
+
+  for (const row of rows) {
+    const id = row.follows ?? row.id;
+    byId.set(id, [row, ...(byId.get(id) ?? [])]);
+  }
+
+  return [...byId].flatMap(([id, messages]) => {
+    const first = messages[0];
+    const newest = messages.at(-1);
+
+    return first == null || newest == null ? [] : [{ id, first, newest, messages }];
+  });
+}
+
+/** "Follow-up" starts a conversation's row only while its newest message, a follow-up, is in its ten seconds or still sending; once sent it reads as any row. */
+export function followUpBusy(conversation: {
+  messages: readonly unknown[];
+  newest: { state: string; sending: boolean };
+}): boolean {
+  return (
+    conversation.messages.length > 1 &&
+    (conversation.newest.state === 'countdown' || conversation.newest.sending)
+  );
+}

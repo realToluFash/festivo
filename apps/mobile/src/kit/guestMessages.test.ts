@@ -16,6 +16,8 @@ import {
   countedFor,
   deliveryLines,
   firstOver,
+  followChip,
+  followFoot,
   headLine,
   inputOf,
   latestAsks,
@@ -544,5 +546,104 @@ describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4�
       'Ada Obi · eventMessages.hasNotAgreedWhatsApp',
       'Bea Cruz · eventMessages.noPhone · eventMessages.smsIsOff',
     ]);
+  });
+});
+
+describe('a follow-up under a message sent to guests (sc-129290)', () => {
+  const first: GuestMessageRow = {
+    id: 'm1',
+    kind: 'message',
+    subject: 'Parking',
+    firstLine: 'Parking is behind the hall',
+    audience: 'all',
+    conditions: null,
+    channels: ['email'],
+    sentBy: 'Amina',
+    sentAt: '2026-11-29T09:00:00Z',
+    reached: 4,
+    deliveries: 7,
+    sending: false,
+    follows: null,
+    state: 'sent',
+    goes: 'countdown',
+    goesAt: null,
+    sendsAt: null,
+    wentAt: '2026-11-29T09:00:10Z',
+    people: 7,
+    paused: false,
+    tooLateAfterHours: 48,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+  };
+  const followUp: GuestMessageRow = {
+    ...first,
+    id: 'm2',
+    subject: null,
+    firstLine: 'The gate opens at six',
+    audience: 'chosen',
+    follows: 'm1',
+    sentAt: '2026-11-30T09:00:00Z',
+    reached: 2,
+  };
+
+  it('names the message it follows and no audience of its own, so it goes to whom that one went and not to a guest added since', () => {
+    const input = inputOf(
+      { to: 'coming', subject: '', message: 'The gate opens at six', channels: ['email'] },
+      'm1',
+    );
+
+    expect(input).toEqual({
+      audience: 'all',
+      follows: 'm1',
+      subject: null,
+      message: 'The gate opens at six',
+      channels: ['email'],
+    });
+    expect(input).not.toHaveProperty('conditions');
+    expect(input).not.toHaveProperty('guestIds');
+  });
+
+  it('keeps a new message free of follows', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('follows');
+  });
+
+  it('takes a fresh key for the same words written as a follow-up', () => {
+    const written = { ...BLANK, message: 'Hello' };
+    const alone = sendKey(null, written, () => 'a');
+
+    expect(sendKey(alone, written, () => 'b', null, 'm1').key).toBe('b');
+  });
+
+  it('reads a sent follow-up’s row as any sent row: the first message’s audience, the follow-up’s own reach', () => {
+    expect(rowLine(t, followUp, first)).toBe('eventMessages.toAll · eventMessages.reached 2 7');
+  });
+
+  it('turns Write a follow-up off while the newest message is in its ten seconds, on as they end', () => {
+    expect(followFoot(first, { state: 'countdown' }, true)).toBe('off');
+    expect(followFoot({ state: 'countdown' }, { state: 'countdown' }, true)).toBe('off');
+    expect(followFoot(first, { state: 'sent' }, true)).toBe('on');
+    expect(followFoot(first, first, true)).toBe('on');
+  });
+
+  it.each(['scheduled', 'cancelled', 'too_late', 'nobody_matched'] as const)(
+    'has none under a message that has not gone: %s',
+    (state) => {
+      expect(followFoot({ state }, { state }, true)).toBe('none');
+      expect(followFoot({ state }, { state }, false)).toBe('none');
+    },
+  );
+
+  it('gives a member who only reads sc-3957’s line at a sent message’s foot', () => {
+    expect(followFoot(first, first, false)).toBe('readOnly');
+    expect(followFoot(first, { state: 'countdown' }, false)).toBe('readOnly');
+  });
+
+  it('locks To to the first message’s audience and how many it went to', () => {
+    expect(followChip(t, first, 7, 'en')).toBe('eventMessages.allGuests · 7');
+    expect(
+      followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
+    ).toBe('eventMessages.hasntReplied · 1');
   });
 });
