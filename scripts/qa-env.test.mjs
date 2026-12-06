@@ -74,6 +74,8 @@ import {
   clearForBatch,
   bundlerArgs,
   bundlerGroups,
+  stopGroups,
+  replaceBundler,
   bundlerEnv,
   serveSpawnOptions,
   bundlerSpawnOptions,
@@ -647,6 +649,54 @@ describe('ios --stop', () => {
 
   it('stops nothing when no bundler listens', () => {
     expect(bundlerGroups(38081, () => null)).toEqual([]);
+  });
+
+  it('signals each group and ignores one already gone', () => {
+    const sent = [];
+    stopGroups([4100, 4200], (pid, signal) => {
+      sent.push([pid, signal]);
+      if (pid === -4100) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    });
+    expect(sent).toEqual([
+      [-4100, 'SIGTERM'],
+      [-4200, 'SIGTERM'],
+    ]);
+  });
+
+  describe('replaceBundler', () => {
+    const quiet = () => vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    it('stops nothing when the port has no listener', async () => {
+      const kill = vi.fn();
+      expect(await replaceBundler(38081, { look: () => null, kill, wait: async () => {} })).toBe(
+        false,
+      );
+      expect(kill).not.toHaveBeenCalled();
+    });
+
+    it('signals the held groups and waits until the port is free', async () => {
+      quiet();
+      let held = true;
+      const kill = vi.fn();
+      const wait = vi.fn(async () => {
+        held = false;
+      });
+      const look = () => (held ? '4100\n' : null);
+      await replaceBundler(38081, { look, kill, wait });
+      expect(wait).toHaveBeenCalledTimes(1);
+      expect(kill.mock.calls.every(([, signal]) => signal === 'SIGTERM')).toBe(true);
+      expect(kill).toHaveBeenCalled();
+    });
+
+    it('throws when the port is still held after SIGKILL', async () => {
+      quiet();
+      const kill = vi.fn();
+      const look = () => '4100\n';
+      await expect(
+        replaceBundler(38081, { look, kill, wait: async () => {}, tries: 2 }),
+      ).rejects.toThrow(/would not stop/);
+      expect(kill.mock.calls.map(([, signal]) => signal)).toContain('SIGKILL');
+    });
   });
 });
 
