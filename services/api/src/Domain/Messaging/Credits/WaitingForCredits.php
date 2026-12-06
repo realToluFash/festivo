@@ -7,6 +7,7 @@ namespace App\Domain\Messaging\Credits;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\Interfaces\AutomaticSendsInterface;
 use App\Entity\Event;
+use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
@@ -22,6 +23,20 @@ final readonly class WaitingForCredits
         private Connection $connection,
         private AutomaticSendsInterface $automaticSends,
     ) {
+    }
+
+    /** How many of the rows {@see on()} shows are to the event's guests: a text to someone as staff is not one, even when they are also on the guest list. */
+    public function toGuestsOn(Event $event): int
+    {
+        return Type\int()->coerce($this->connection->fetchOne(
+            <<<'SQL'
+                SELECT COUNT(*)
+                FROM notification_deliveries d
+                WHERE d.event_id = :event AND d.status = :pending AND d.held = :credits AND d.channel IN (:channels) AND d.recipient_kind = :guest
+                SQL,
+            [...$this->held($event), 'guest' => NotificationAudienceKind::Guest->value],
+            ['channels' => ArrayParameterType::STRING],
+        ));
     }
 
     /** @return list<array{id: string, guestId: string, guestName: ?string, channel: string, messageId: ?string, automatic: ?string}> */
@@ -42,12 +57,7 @@ final readonly class WaitingForCredits
                 WHERE d.event_id = :event AND d.status = :pending AND d.held = :credits AND d.channel IN (:channels)
                 ORDER BY d.created_at, d.id
                 SQL,
-            [
-                'event' => $event->getId()->toRfc4122(),
-                'pending' => NotificationDeliveryStatus::Pending->value,
-                'credits' => NotificationHold::Credits->value,
-                'channels' => [NotificationChannel::Sms->value, NotificationChannel::WhatsApp->value],
-            ],
+            $this->held($event),
             ['channels' => ArrayParameterType::STRING],
         ));
 
@@ -59,5 +69,16 @@ final readonly class WaitingForCredits
             'messageId' => GuestMessageNotice::NAME === $row['type'] ? $row['source_id'] : null,
             'automatic' => GuestMessageNotice::NAME === $row['type'] ? null : $this->automaticSends->nameOf($row['type']) ?? $row['type'],
         ]);
+    }
+
+    /** @return array{event: string, pending: string, credits: string, channels: list<string>} */
+    private function held(Event $event): array
+    {
+        return [
+            'event' => $event->getId()->toRfc4122(),
+            'pending' => NotificationDeliveryStatus::Pending->value,
+            'credits' => NotificationHold::Credits->value,
+            'channels' => [NotificationChannel::Sms->value, NotificationChannel::WhatsApp->value],
+        ];
     }
 }
