@@ -141,6 +141,7 @@ export type SsoStatusKey =
   | 'sso.testingLine'
   | 'sso.testWorked'
   | 'sso.testWorkedLine'
+  | 'sso.testWorkedLineNoName'
   | 'sso.testFailed'
   | 'sso.providerSaid'
   | 'sso.fixThere'
@@ -208,10 +209,10 @@ export function ssoStatusView(
         kind: 'passed',
         word: 'sso.testWorked',
         lines: [
-          line('sso.testWorkedLine', {
+          line(page.testedName?.trim() ? 'sso.testWorkedLine' : 'sso.testWorkedLineNoName', {
             ...words,
             email: page.testedEmail ?? '',
-            name: page.testedName ?? '',
+            name: page.testedName?.trim() ?? '',
             time: page.tested ?? '',
           }),
         ],

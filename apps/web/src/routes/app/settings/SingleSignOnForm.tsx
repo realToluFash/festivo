@@ -10,11 +10,12 @@ import {
   ssoRefusedField,
 } from '@soirely/domain';
 import { ApiError, type SingleSignOnInput, type SingleSignOnPage } from '@soirely/api-client';
-import { type RefObject, useRef, useState } from 'react';
+import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Field, Head, Note, TextAction } from '../../../components/SettingsParts.tsx';
 import { offButton } from '../../../offButton.ts';
+import { focusWhenFree } from '../../../layers.ts';
 import { ValueRows } from './SingleSignOnValues.tsx';
 
 /** Save checks what it can before it sends, and the server's refusal lands under its field. */
@@ -52,6 +53,10 @@ export function SingleSignOnForm({
     clientId,
     clientSecret,
   };
+
+  useEffect(() => {
+    if (changing) focusWhenFree(() => name.current);
+  }, [changing]);
   const errorOf = (field: SsoFieldKey) => {
     const key = shown[field];
 

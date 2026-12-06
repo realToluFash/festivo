@@ -96,6 +96,17 @@ describe('where single sign-on stands', () => {
     expect(ssoStatusView({ ...page, provider: null }, false, named)).toBeNull();
   });
 
+  it.each([
+    ['Ada', 'sso.testWorkedLine'],
+    [null, 'sso.testWorkedLineNoName'],
+    ['', 'sso.testWorkedLineNoName'],
+    ['  ', 'sso.testWorkedLineNoName'],
+  ])('words a test that came back with the name %o by %s', (testedName, key) => {
+    expect(
+      ssoStatusView({ ...page, test: 'passed', testedName }, false, named)?.lines[0],
+    ).toMatchObject({ key });
+  });
+
   it('keeps the provider’s lead for its own error only', () => {
     const failed = { ...page, test: 'failed' as const, testFailure: 'No.' };
 
