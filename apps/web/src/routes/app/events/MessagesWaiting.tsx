@@ -18,8 +18,8 @@ export function MessagesWaiting() {
     <MessagesFrame
       busy
       open={automatic}
-      onBack={() =>
-        navigate(`/app/events/${encodeURIComponent(card?.params.eventId ?? '')}/messages`)
+      onBack={
+        card == null ? undefined : () => navigate(card.pathnameBase.replace(/\/automatic$/u, ''))
       }
       list={
         <>
