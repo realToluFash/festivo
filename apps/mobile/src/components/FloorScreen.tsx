@@ -30,6 +30,7 @@ import {
   roomCourse,
   sectionsMoved,
   stageLeftBy,
+  undoStanding,
   listFormat,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
@@ -275,8 +276,7 @@ export function FloorScreen({
     floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
   );
 
-  // A step the server refused, or dropped behind one it refused, was never made, so it has nothing to undo.
-  if (undo != null && floor.unsaved.has(undo.tapKey)) setUndo(null);
+  if (undoStanding(undo, floor.unsaved) !== undo) setUndo(null);
 
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
