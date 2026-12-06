@@ -7346,6 +7346,8 @@
     "tooDense": "{{document}}: não foi possível criar o ficheiro. A planta tem demasiadas mesas, filas e lugares, demasiado próximos para identificar claramente cada um numa só página. Nada mudou no plano.",
     "floor": "Planta da sala",
     "floorLine": "A sala numa página",
+    "who": "Quem fica onde",
+    "whoLine": "Para a porta",
     "downloadImage": "Transferir {{document}} como imagem",
     "png": "Imagem (PNG)",
     "pdf": "PDF",

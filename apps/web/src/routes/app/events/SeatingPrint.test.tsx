@@ -47,4 +47,27 @@ describe('SeatingPrint', () => {
     );
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });
+
+  it('offers Who sits where as a PDF, says it is preparing, then names the file it saved', async () => {
+    let made: (file: { name: string; bytes: Uint8Array<ArrayBuffer> }) => void = () => {};
+    const make = vi.spyOn(api, 'seatingPrintPdf').mockReturnValue(
+      new Promise((resolve) => {
+        made = resolve;
+      }),
+    );
+
+    render(<SeatingPrint eventId="ev_1" readOnly />);
+    fireEvent.click(screen.getByRole('button', { name: /print/i }));
+    expect(screen.getByText('For the door')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Download Who sits where' }));
+
+    expect((await screen.findByRole('status')).textContent).toBe('Preparing Who sits where…');
+    expect(make.mock.calls[0]?.slice(0, 2)).toEqual(['ev_1', 'who-sits-where']);
+    made({ name: 'Owambe – Who sits where.pdf', bytes: new Uint8Array() });
+    await waitFor(() =>
+      expect(screen.getByRole('status').textContent).toBe(
+        'Downloaded: Owambe – Who sits where.pdf',
+      ),
+    );
+  });
 });

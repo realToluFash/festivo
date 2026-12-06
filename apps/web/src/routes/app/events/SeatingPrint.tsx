@@ -9,7 +9,7 @@ import { saveSheet } from './kitchenSheet.ts';
 import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
 type Format = 'pdf' | 'png';
-type Document = 'table-lists' | 'table-cards' | 'floor-plan';
+type Document = 'table-lists' | 'table-cards' | 'floor-plan' | 'who-sits-where';
 type Made =
   | { kind: 'rest' }
   | { kind: 'making' }
@@ -21,9 +21,10 @@ const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'table-lists', name: 'lists', line: 'listsLine' },
   { key: 'table-cards', name: 'cards', line: 'cardsLine' },
   { key: 'floor-plan', name: 'floor', line: 'floorLine' },
+  { key: 'who-sits-where', name: 'who', line: 'whoLine' },
 ];
 
-/** Print (sc-4024): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
+/** Print (sc-4024, sc-5031): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
 export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);

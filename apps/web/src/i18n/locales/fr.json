@@ -7346,6 +7346,8 @@
     "tooDense": "{{document}} : impossible de créer le fichier. Le plan compte trop de tables, de rangées et de places, trop rapprochées pour que chacune soit identifiée clairement sur une seule page. Rien n’a changé sur le plan.",
     "floor": "Plan de salle",
     "floorLine": "La salle sur une page",
+    "who": "Qui est où",
+    "whoLine": "Pour l’entrée",
     "downloadImage": "Télécharger {{document}} en image",
     "png": "Image (PNG)",
     "pdf": "PDF",
