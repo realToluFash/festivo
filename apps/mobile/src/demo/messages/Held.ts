@@ -1,7 +1,7 @@
 import type { Ask } from './CheckWaits.ts';
 import { CHANNEL_WORD } from './MessagesWords.ts';
 
-/** Words this list adds (sc-3932), the web's `HW`. `inOrder` is ux's proposal, for [en]; the sender's line is the AC's WhatsApp family. */
+/** Words this list adds (sc-3932), the web's `HW`, as the AC's At 0 credits reads them (Decided, 6 Dec; l10n #129808). */
 export const HW = {
   waitingForCredits: 'Waiting for credits',
   inOrder: 'In the order they were held.',
@@ -9,6 +9,19 @@ export const HW = {
     count === 1
       ? '1 WhatsApp message is waiting for credits. The email was sent.'
       : `${count} WhatsApp messages are waiting for credits. The emails were sent.`,
+  smsHeld: (count: number) =>
+    count === 1
+      ? '1 SMS message is waiting for credits. The email was sent.'
+      : `${count} SMS messages are waiting for credits. The emails were sent.`,
+  smsHeldAlone: (count: number) =>
+    count === 1
+      ? '1 SMS message is waiting for credits.'
+      : `${count} SMS messages are waiting for credits.`,
+  waHeldAlone: (count: number) =>
+    count === 1
+      ? '1 WhatsApp message is waiting for credits.'
+      : `${count} WhatsApp messages are waiting for credits.`,
+  emailsSent: (guests: number) => (guests === 1 ? 'The email was sent.' : 'The emails were sent.'),
 };
 
 export const HELD_STATES = [
@@ -21,6 +34,11 @@ export const HELD_STATES = [
   'heldArrived',
   'heldSent',
   'heldSentOne',
+  'heldSentSms',
+  'heldSentSmsOne',
+  'heldSentBoth',
+  'heldSentBothOne',
+  'heldSentBothSame',
   'heldNone',
 ] as const;
 
@@ -104,7 +122,7 @@ export function heldOf(state: HeldState | undefined): readonly Held[] {
 }
 
 export function heldOpens(state: HeldState | undefined): boolean {
-  return state != null && state !== 'heldNone' && state !== 'heldSent' && state !== 'heldSentOne';
+  return state != null && state !== 'heldNone' && heldAfterSendOf(state) == null;
 }
 
 /** With billing.manage the app's line; without it Ask an owner, read by Bisi Okafor, Admin. */
@@ -130,11 +148,35 @@ export function heldAskOf(state: HeldState | undefined): {
   }
 }
 
-export function heldAfterSendOf(state: HeldState | undefined): number | undefined {
-  if (state === 'heldSent') return 3;
-  if (state === 'heldSentOne') return 1;
+/** What a send just held, by channel, and the guests with a held message, each counted once. */
+export interface HeldAfterSend {
+  sms: number;
+  whatsApp: number;
+  guests: number;
+}
 
-  return undefined;
+const AFTER_SEND: Partial<Record<HeldState, HeldAfterSend>> = {
+  heldSent: { sms: 0, whatsApp: 3, guests: 3 },
+  heldSentOne: { sms: 0, whatsApp: 1, guests: 1 },
+  heldSentSms: { sms: 2, whatsApp: 0, guests: 2 },
+  heldSentSmsOne: { sms: 1, whatsApp: 0, guests: 1 },
+  heldSentBoth: { sms: 2, whatsApp: 3, guests: 3 },
+  heldSentBothOne: { sms: 1, whatsApp: 1, guests: 2 },
+  heldSentBothSame: { sms: 1, whatsApp: 1, guests: 1 },
+};
+
+export function heldAfterSendOf(state: HeldState | undefined): HeldAfterSend | undefined {
+  return state == null ? undefined : AFTER_SEND[state];
+}
+
+/** The sender's line: one channel's family, or two lines, SMS first, the email sentence once at the end, its form by guests (At 0 credits, first bullet). */
+export function heldSentLines({ sms, whatsApp, guests }: HeldAfterSend): readonly string[] {
+  if (sms > 0 && whatsApp > 0)
+    return [HW.smsHeldAlone(sms), `${HW.waHeldAlone(whatsApp)} ${HW.emailsSent(guests)}`];
+  if (sms > 0) return [HW.smsHeld(sms)];
+  if (whatsApp > 0) return [HW.waTextsHeld(whatsApp)];
+
+  return [];
 }
 
 export const heldChannel = (channel: HeldChannel): string => CHANNEL_WORD[channel];

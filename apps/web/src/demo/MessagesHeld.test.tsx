@@ -6,7 +6,15 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { resetInbox } from './messages.ts';
-import { ARRIVED_BEFORE, HELD, heldAfterSend, heldCounts, tryHeld } from './messagesHeld.ts';
+import {
+  ARRIVED_BEFORE,
+  HELD,
+  heldAfterSendOf,
+  heldCounts,
+  heldOpenOf,
+  heldSentLines,
+  tryHeld,
+} from './messagesHeld.ts';
 
 const tested = config();
 const SLOW = { timeout: 20000 };
@@ -46,10 +54,40 @@ describe('Waiting for credits (sc-3932)', () => {
     expect(after.waiting.map((one) => one.name)).toEqual(['Chidi Okeke', 'Amaka Eze']);
     expect(after.left).toBe(32);
     expect(heldCounts(HELD)).toBe('SMS · 2, WhatsApp · 4');
-    expect(heldAfterSend(1)).toBe('1 WhatsApp message is waiting for credits. The email was sent.');
-    expect(heldAfterSend(3)).toBe(
+  });
+
+  it('says what a send held: one channel’s family, or two lines with the email sentence once, by guests', () => {
+    const lines = (state: string) => {
+      const held = heldAfterSendOf(state);
+
+      return held == null ? [] : heldSentLines(held);
+    };
+
+    expect(lines('heldSentOne')).toEqual([
+      '1 WhatsApp message is waiting for credits. The email was sent.',
+    ]);
+    expect(lines('heldSent')).toEqual([
       '3 WhatsApp messages are waiting for credits. The emails were sent.',
-    );
+    ]);
+    expect(lines('heldSentSms')).toEqual([
+      '2 SMS messages are waiting for credits. The emails were sent.',
+    ]);
+    expect(lines('heldSentSmsOne')).toEqual([
+      '1 SMS message is waiting for credits. The email was sent.',
+    ]);
+    expect(lines('heldSentBoth')).toEqual([
+      '2 SMS messages are waiting for credits.',
+      '3 WhatsApp messages are waiting for credits. The emails were sent.',
+    ]);
+    expect(lines('heldSentBothOne')).toEqual([
+      '1 SMS message is waiting for credits.',
+      '1 WhatsApp message is waiting for credits. The emails were sent.',
+    ]);
+    expect(lines('heldSentBothSame')).toEqual([
+      '1 SMS message is waiting for credits.',
+      '1 WhatsApp message is waiting for credits. The email was sent.',
+    ]);
+    expect(heldOpenOf('heldSentBoth')).toBe(false);
   });
 
   it(
@@ -135,6 +173,21 @@ describe('Waiting for credits (sc-3932)', () => {
       screen.getByText('1 WhatsApp message is waiting for credits. The email was sent.'),
     ).toBeDefined();
   });
+
+  it(
+    'shows SMS then WhatsApp, the email sentence once, after a send that held both',
+    SLOW,
+    async () => {
+      await messages('heldSentBothOne');
+
+      const sms = screen.getByText('1 SMS message is waiting for credits.');
+      const whatsApp = screen.getByText(
+        '1 WhatsApp message is waiting for credits. The emails were sent.',
+      );
+
+      expect(sms.compareDocumentPosition(whatsApp) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
 
   it('shows no Waiting for credits when nothing waits', SLOW, async () => {
     await messages('heldNone');

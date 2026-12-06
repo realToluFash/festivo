@@ -8,7 +8,16 @@ import { TextAction } from '../../components/Summary.tsx';
 import { Text, type TextHandle } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { AutoTile } from './AutomaticSent.tsx';
-import { type Held, type HeldState, HW, heldAskOf, heldChannel, heldCounts } from './Held.ts';
+import {
+  type Held,
+  type HeldAfterSend,
+  type HeldState,
+  HW,
+  heldAskOf,
+  heldChannel,
+  heldCounts,
+  heldSentLines,
+} from './Held.ts';
 import { DeliveryMark } from './MessageMarks.tsx';
 import { W, WW, say } from './MessagesWords.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
@@ -42,7 +51,7 @@ export function HeldPage({
         {HW.inOrder}
       </Text>
       <WayPast state={state} />
-      <View style={styles.list} accessibilityRole="list" accessibilityLabel={HW.waitingForCredits}>
+      <View style={styles.list} accessibilityRole="list">
         {list.map((one) => (
           <View
             key={one.key}
@@ -58,11 +67,11 @@ export function HeldPage({
               </Text>
               <View style={styles.line}>
                 <DeliveryMark mark="sending" side={14} />
+                <Text size={13.5} weight="semibold" accessible={false} style={styles.lineText}>
+                  {heldChannel(one.channel)}
+                </Text>
                 <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-                  <Text size={13.5} weight="semibold">
-                    {heldChannel(one.channel)}
-                  </Text>
-                  {` · ${one.message}`}
+                  {`· ${one.message}`}
                 </Text>
               </View>
             </View>
@@ -124,14 +133,18 @@ function WayPast({ state }: { state: HeldState | undefined }) {
   );
 }
 
-/** The sender's line under a send that held WhatsApp messages (At 0 credits, first bullet). */
-export function HeldSentLine({ count }: { count: number }) {
+/** The sender's line under a send that held paid messages, one line a channel (At 0 credits, first bullet). */
+export function HeldSentLine({ held }: { held: HeldAfterSend }) {
   return (
-    <View style={styles.row} testID="messages.held.sentLine">
-      <DeliveryMark mark="sending" side={15} />
-      <Text size={14} weight="medium" style={styles.grow}>
-        {HW.waTextsHeld(count)}
-      </Text>
+    <View style={styles.ask} testID="messages.held.sentLine">
+      {heldSentLines(held).map((line) => (
+        <View key={line} style={styles.row}>
+          <DeliveryMark mark="sending" side={15} />
+          <Text size={14} weight="medium" style={styles.grow}>
+            {line}
+          </Text>
+        </View>
+      ))}
     </View>
   );
 }

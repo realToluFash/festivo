@@ -90,7 +90,13 @@ import { sayNotice } from './NoticeWords.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
-import { HELD_STATES, type HeldState, heldAfterSendOf, isHeldState } from './Held.ts';
+import {
+  HELD_STATES,
+  type HeldAfterSend,
+  type HeldState,
+  heldAfterSendOf,
+  isHeldState,
+} from './Held.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
 import {
   REASON_STATES,
@@ -427,7 +433,7 @@ export interface Messages {
   autoBoth?: boolean;
   /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
   held?: HeldState;
-  heldWhatsApp?: number | undefined;
+  heldAfterSend?: HeldAfterSend | undefined;
 }
 
 export function blankDraft(): Draft {
@@ -694,9 +700,9 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     };
   if (isHeldState(state))
     return {
-      ...(state === 'heldSent' || state === 'heldSentOne' ? startOf('sent', wide) : BASE),
+      ...(heldAfterSendOf(state) == null ? BASE : startOf('sent', wide)),
       held: state,
-      heldWhatsApp: heldAfterSendOf(state),
+      heldAfterSend: heldAfterSendOf(state),
     };
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];

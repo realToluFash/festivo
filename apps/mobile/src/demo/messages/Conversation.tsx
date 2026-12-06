@@ -613,8 +613,8 @@ function SentMessage({
           onWho={talk.onWhoSent}
         />
       )}
-      {last && draft.step === 'sent' && talk.m.heldWhatsApp != null && (
-        <HeldSentLine count={talk.m.heldWhatsApp} />
+      {last && draft.step === 'sent' && talk.m.heldAfterSend != null && (
+        <HeldSentLine held={talk.m.heldAfterSend} />
       )}
       {last && draft.step === 'failed' && (
         <FailedLine retryRef={talk.refFor('retry')} onRetry={talk.onRetry} />

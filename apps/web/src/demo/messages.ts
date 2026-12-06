@@ -40,7 +40,7 @@ import {
   refusalSeedOf,
 } from './messagesRefusals.ts';
 import { EMAIL_ONLY, WAITS_STATES, waitsTicksOf } from './messagesWaits.ts';
-import { HELD_STATES, heldAfterSendOf, isHeldState } from './messagesHeld.ts';
+import { HELD_STATES, type HeldAfterSend, heldAfterSendOf, isHeldState } from './messagesHeld.ts';
 import {
   OTHER_MEMBER,
   type Stop,
@@ -2473,7 +2473,7 @@ export interface Out {
   /** An invitation from the composer (sc-3971): Soirely's card, the hosts' note, and whom it went to. */
   invite?: InviteOut;
   change?: ChangeOut;
-  heldWhatsApp?: number;
+  heldAfterSend?: HeldAfterSend;
 }
 
 export interface ChangeOut {
@@ -3263,12 +3263,20 @@ export function seedOf(state: MessagesState | null): Inbox {
     }
     case 'heldSent':
     case 'heldSentOne':
+    case 'heldSentSms':
+    case 'heldSentSmsOne':
+    case 'heldSentBoth':
+    case 'heldSentBothOne':
+    case 'heldSentBothSame': {
+      const heldAfterSend = heldAfterSendOf(state);
+
       return {
         ...base,
         balance: 0,
         pane: open('new'),
-        outs: [outOf('sent', { heldWhatsApp: heldAfterSendOf(state) ?? 0 })],
+        outs: [outOf('sent', heldAfterSend == null ? {} : { heldAfterSend })],
       };
+    }
     case 'sendWithout':
       return {
         ...base,

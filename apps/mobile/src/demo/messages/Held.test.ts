@@ -4,11 +4,14 @@ import {
   ARRIVED_BEFORE,
   HELD,
   HELD_STATES,
+  type HeldState,
   HW,
+  heldAfterSendOf,
   heldAskOf,
   heldCounts,
   heldOf,
   heldOpens,
+  heldSentLines,
   tryHeld,
 } from './Held.ts';
 import { MESSAGES_STATES, startOf } from './MessagesModel.ts';
@@ -56,8 +59,8 @@ describe('Waiting for credits in the app (sc-3932)', () => {
   });
 
   it('tells the sender what waits after a send, in both forms', () => {
-    expect(startOf('heldSent', false).heldWhatsApp).toBe(3);
-    expect(startOf('heldSentOne', false).heldWhatsApp).toBe(1);
+    expect(startOf('heldSent', false).heldAfterSend).toEqual({ sms: 0, whatsApp: 3, guests: 3 });
+    expect(startOf('heldSentOne', false).heldAfterSend?.whatsApp).toBe(1);
     expect(HW.waTextsHeld(3)).toBe(
       '3 WhatsApp messages are waiting for credits. The emails were sent.',
     );
@@ -65,4 +68,35 @@ describe('Waiting for credits in the app (sc-3932)', () => {
       '1 WhatsApp message is waiting for credits. The email was sent.',
     );
   });
+
+  it('says held texts in the SMS family', () => {
+    const lines = (state: HeldState) => heldSentLines(heldAfterSendOf(state) ?? NONE);
+
+    expect(lines('heldSentSms')).toEqual([
+      '2 SMS messages are waiting for credits. The emails were sent.',
+    ]);
+    expect(lines('heldSentSmsOne')).toEqual([
+      '1 SMS message is waiting for credits. The email was sent.',
+    ]);
+    expect(heldOpens('heldSentSms')).toBe(false);
+  });
+
+  it('shows both channels as two lines, SMS first, the email sentence once, by guests', () => {
+    const lines = (state: HeldState) => heldSentLines(heldAfterSendOf(state) ?? NONE);
+
+    expect(lines('heldSentBoth')).toEqual([
+      '2 SMS messages are waiting for credits.',
+      '3 WhatsApp messages are waiting for credits. The emails were sent.',
+    ]);
+    expect(lines('heldSentBothOne')).toEqual([
+      '1 SMS message is waiting for credits.',
+      '1 WhatsApp message is waiting for credits. The emails were sent.',
+    ]);
+    expect(lines('heldSentBothSame')).toEqual([
+      '1 SMS message is waiting for credits.',
+      '1 WhatsApp message is waiting for credits. The email was sent.',
+    ]);
+  });
 });
+
+const NONE = { sms: 0, whatsApp: 0, guests: 0 };
