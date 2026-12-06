@@ -5184,7 +5184,9 @@
     "openMenu": "Abrir el menú",
     "unlinked": "{{title}} ya no está vinculado a un pase.",
     "unlinkedWhy": "Su pase se ha quitado del menú. El elemento conserva su título y su hora.",
-    "dismiss": "Descartar"
+    "dismiss": "Descartar",
+    "notDismissedOffline": "No se ha descartado. Compruebe su conexión e inténtelo de nuevo.",
+    "notDismissedRefused": "No se ha descartado. Inténtelo de nuevo en un momento."
   },
   "runView": {
     "title": "Escaleta",
