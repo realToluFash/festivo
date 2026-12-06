@@ -1110,6 +1110,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('.space.taken { background: #000; border-color: #000; }', $html, $room . ': solid ink, the symbol knocked out white');
         self::assertMatchesRegularExpression('~\\.space \\{ position: absolute;[^}]* border-radius: 17\\.5%;~', $html, $room . ': a space, taken or empty, rounded at 17.5% of its side');
         self::assertMatchesRegularExpression('~\\.key\\.space \\{[^}]* border-radius: 17\\.5%;~', $html, $room . ': the legend key rounded the same');
+        self::assertMatchesRegularExpression('~\\.space \\{ position: absolute;[^}]* background-size: 100% 100%; background-repeat: no-repeat;~', $html, $room . ': the edge is drawn once, with no sliver of it repeated past a box that is not a whole number of pixels');
+        self::assertMatchesRegularExpression('~\\.marks \\{[^}]* background-size: 100% 100%; background-repeat: no-repeat;~', $html, $room . ': and so are the features\' hatching and outlines');
 
         $key = Regex\first_match($html, '~<span class="key space" style="background-image: url\(\'data:image/svg\+xml,([^\']+)\'\), url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no legend key drawn with its edge');
         $this->assertEvenDashes(\rawurldecode($key[1]), 3.2, $room . ', the legend key');
