@@ -1,0 +1,36 @@
+# sc-131183: New message's check with email, SMS and WhatsApp ticked; its told line names WhatsApp as WhatsApp in every language. Needs EV, a live event with guests who agreed to WhatsApp.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: messages.mini
+    timeout: 30000
+- tapOn:
+    id: messages.mini
+- extendedWaitUntil:
+    visible:
+      id: messages.channel.whatsapp
+    timeout: 10000
+- waitForAnimationToEnd
+- tapOn:
+    id: messages.channel.sms
+- tapOn:
+    id: messages.channel.whatsapp
+- assertVisible:
+    id: messages.channel.whatsapp
+    checked: true
+- tapOn:
+    id: messages.body
+- inputText: 'Gates open at five.'
+- hideKeyboard
+- tapOn:
+    id: messages.send
+- extendedWaitUntil:
+    visible:
+      id: messages.check
+    timeout: 15000
+- waitForAnimationToEnd
+- assertVisible:
+    text: '.*WhatsApp.*'
+- takeScreenshot: told-whatsapp
