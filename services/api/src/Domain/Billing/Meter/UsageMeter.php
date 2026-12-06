@@ -29,7 +29,6 @@ use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
 use InvalidArgumentException;
 use LogicException;
-use Psl\Iter;
 use Psl\Math;
 use Psl\Type;
 use Psl\Vec;
@@ -41,6 +40,9 @@ use Symfony\Component\Uid\Uuid;
 final readonly class UsageMeter
 {
     public const int RELEASE_AFTER_HOURS = 24;
+
+    /** Meta's default time-to-live for a utility or marketing template: it stops trying to deliver after that. */
+    public const int RELEASE_HANDED_OFF_AFTER_DAYS = 30;
 
     private const string DATETIME = 'Y-m-d H:i:s';
 
@@ -244,19 +246,103 @@ final readonly class UsageMeter
         $this->usagePublisher->changed($owner['organisation']);
     }
 
-    public function releaseExpired(): int
+    /**
+     * True when the message may go to its channel now: its hold is marked handed off under the account's lock, so the 24-hour release, which takes the same lock, either sees the mark and passes the hold by or has already released it, and then this is false and the message is not sent (sc-127811).
+     */
+    public function handOff(Uuid $reservationId): bool
     {
-        $ids = Type\vec(Type\string())->coerce($this->connection()->fetchFirstColumn(
-            'SELECT id FROM usage_reservations WHERE released_at IS NULL AND reserved_at <= :cutoff ORDER BY reserved_at',
-            ['cutoff' => $this->now()->modify('-' . self::RELEASE_AFTER_HOURS . ' hours')->format(self::DATETIME)],
-        ));
+        $owner = $this->ownerOf($reservationId);
 
-        foreach ($ids as $id) {
-            $this->logger->info('A usage reservation went unsettled for 24 hours and is released.', ['reservationId' => $id]);
-            $this->release(Uuid::fromString($id));
+        return $this->connection()->transactional(function () use ($owner, $reservationId): bool {
+            $reservation = $this->locked($owner, $reservationId);
+
+            if (null !== $reservation->getReleasedAt()) {
+                return false;
+            }
+
+            if (null === $reservation->getHandedOffAt()) {
+                $reservation->setHandedOffAt($this->now());
+                $this->entityManager->flush();
+            }
+
+            return true;
+        });
+    }
+
+    /** The hand-off did not go through and the message is to be tried again: its hold is back under the 24-hour release. */
+    public function handBack(Uuid $reservationId): void
+    {
+        $owner = $this->ownerOf($reservationId);
+
+        $this->connection()->transactional(function () use ($owner, $reservationId): void {
+            $reservation = $this->locked($owner, $reservationId);
+            $reservation->setHandedOffAt(null);
+            $this->entityManager->flush();
+        });
+    }
+
+    /** @return list<Uuid> the holds released because their message was not handed off within 24 hours, whose messages are now not to be sent */
+    public function releaseExpired(): array
+    {
+        $now = $this->now();
+        $unsent = $now->modify('-' . self::RELEASE_AFTER_HOURS . ' hours');
+        $unreported = $now->modify('-' . self::RELEASE_HANDED_OFF_AFTER_DAYS . ' days');
+        $ids = Type\vec(Type\shape(['id' => Type\string(), 'handed_off' => Type\bool()]))->coerce($this->connection()->fetchAllAssociative(
+            <<<'SQL'
+                SELECT id, handed_off_at IS NOT NULL AS handed_off
+                FROM usage_reservations
+                WHERE released_at IS NULL
+                  AND ((handed_off_at IS NULL AND reserved_at <= :unsent) OR handed_off_at <= :unreported)
+                ORDER BY reserved_at
+                SQL,
+            ['unsent' => $unsent->format(self::DATETIME), 'unreported' => $unreported->format(self::DATETIME)],
+        ));
+        $stopped = [];
+
+        foreach ($ids as $row) {
+            $id = Uuid::fromString($row['id']);
+
+            if ($this->expire($id, $row['handed_off'] ? $unreported : null, $unsent) && !$row['handed_off']) {
+                $stopped[] = $id;
+            }
         }
 
-        return Iter\count($ids);
+        return $stopped;
+    }
+
+    /** Checked again under the lock: a hand-off since the read keeps a hold its 24 hours would have released. */
+    private function expire(Uuid $reservationId, ?DateTimeImmutable $handedOffBy, DateTimeImmutable $reservedBy): bool
+    {
+        $owner = $this->ownerOf($reservationId);
+
+        $released = $this->connection()->transactional(function () use ($owner, $reservationId, $handedOffBy, $reservedBy): bool {
+            $reservation = $this->locked($owner, $reservationId);
+            $handedOffAt = $reservation->getHandedOffAt();
+            $due = null === $handedOffBy
+                ? null === $handedOffAt && $reservation->getReservedAt() <= $reservedBy
+                : null !== $handedOffAt && $handedOffAt <= $handedOffBy;
+
+            if (null !== $reservation->getReleasedAt() || !$due) {
+                return false;
+            }
+
+            [$included, $creditUnits] = $this->giveBack($reservation, \PHP_INT_MAX);
+            $reservation->setReleasedAt($this->now());
+            $this->entityManager->flush();
+
+            $this->logger->info(
+                null === $handedOffBy ? 'A usage reservation went 24 hours without its message being handed off: it is released and the message is not sent.' : 'A usage reservation went 30 days after hand-off with no report from its channel and is released.',
+                ['reservationId' => $reservationId->toRfc4122(), 'includedUnits' => $included, 'creditUnits' => $creditUnits],
+            );
+
+            return true;
+        });
+
+        if ($released) {
+            $this->usagePublisher->changed($owner['organisation']);
+        }
+
+        return $released;
     }
 
     /** An email, recorded as it is handed to the channel: email is never reserved against a balance and never blocks a send (sc-3929, 19 Oct). */
@@ -287,7 +373,7 @@ final readonly class UsageMeter
             $included = Math\minva($use->quantity, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance));
             $credits = ($use->quantity - $included) * $creditsPerUnit;
 
-            $record = $this->written($organisation, $account, $use, $idempotencyKey, $now, $period->start, $included, $credits, $this->versionNamed($version->versionId), $creditsPerUnit, null, false);
+            $record = $this->written($organisation, $account, $use, $idempotencyKey, $now, $period->start, $included, $credits, $this->versionNamed($version->versionId), $creditsPerUnit, null);
             $this->addToTotals($organisation->getId(), $period->start, $use->kind, used: $use->quantity, includedUsed: $included, creditsTaken: $credits);
             $this->addToAccount($account->getId(), balance: -$credits);
 
@@ -368,12 +454,17 @@ final readonly class UsageMeter
 
     private function charge(UsageReservation $reservation, string $idempotencyKey, MeteredUse $delivered, int $units): UsageRecord
     {
-        $late = null !== $reservation->getReleasedAt();
-        [$fromIncluded, $fromCredits] = $late ? [0, 0] : $this->takeFromHold($reservation, $units);
+        if (null !== $reservation->getReleasedAt()) {
+            return $this->afterRelease($reservation, $idempotencyKey, $delivered);
+        }
+
+        [$fromIncluded, $fromCredits] = $this->takeFromHold($reservation, $units);
         $beyond = $units - $fromIncluded - $fromCredits;
         $organisationId = $reservation->getOrganisation()->getId();
         $periodStart = $reservation->getPeriodStart();
         $reservedPrice = $reservation->getCreditsPerUnit();
+        // Never above the hold (sc-127811): Soirely absorbs a dearer delivery or more units than were held, so the balance never goes below 0.
+        $held = $fromCredits * $reservedPrice;
         // A WhatsApp message Meta billed in another category than it was reserved in is priced as it was billed (sc-110578).
         $sameKind = $delivered->kind === $reservation->getKind() && $delivered->whatsAppCategory === $reservation->getWhatsAppCategory();
         $paidByReservedUnit = false;
@@ -385,17 +476,16 @@ final readonly class UsageMeter
             $version = $reservation->getUnitCostVersion();
             $creditsPerUnit = $reservedPrice;
             $included = $fromIncluded + Math\minva($beyond, $free);
-            $credits = ($delivered->quantity - $included) * $creditsPerUnit;
+            $credits = Math\minva(($delivered->quantity - $included) * $creditsPerUnit, $held);
         } else {
             [$pricedBy, $creditsPerUnit] = $this->unitPricer->fromVersion($this->catalogue->unitCostsVersion($reservation->getUnitCostVersion()->getId()), $delivered);
             $version = $this->versionNamed($pricedBy->versionId);
-            $paidByReservedUnit = $creditsPerUnit > 0 && ($late ? $this->includedFree($organisationId, $periodStart, $reservation->getKind(), self::allowance($terms, $reservation->getKind())) > 0 : $fromIncluded > 0);
+            $paidByReservedUnit = $creditsPerUnit > 0 && $fromIncluded > 0;
             $included = $paidByReservedUnit ? 1 : Math\minva($delivered->quantity, $free);
-            // Never above the hold: Soirely absorbs a dearer delivery, so the check at reserve still guarantees the credits (sc-3929, 26 Oct).
-            $credits = $paidByReservedUnit ? 0 : Math\minva(($delivered->quantity - $included) * $creditsPerUnit, ($fromCredits + $beyond) * $reservedPrice);
+            $credits = $paidByReservedUnit ? 0 : Math\minva(($delivered->quantity - $included) * $creditsPerUnit, $held);
         }
 
-        $record = $this->written($reservation->getOrganisation(), $reservation->getBillingAccount(), $delivered, $idempotencyKey, $this->now(), $periodStart, $included, $credits, $version, $creditsPerUnit, $reservation, $late);
+        $record = $this->written($reservation->getOrganisation(), $reservation->getBillingAccount(), $delivered, $idempotencyKey, $this->now(), $periodStart, $included, $credits, $version, $creditsPerUnit, $reservation);
 
         if ($sameKind) {
             $this->addToTotals($organisationId, $periodStart, $delivered->kind, used: $delivered->quantity, includedUsed: $included, includedHeld: -$fromIncluded, creditsTaken: $credits);
@@ -406,15 +496,26 @@ final readonly class UsageMeter
             $this->addToTotals($organisationId, $periodStart, $delivered->kind, used: $delivered->quantity, includedUsed: $included, creditsTaken: $credits);
         }
 
-        $this->addToAccount($reservation->getBillingAccount()->getId(), balance: -$credits, held: -($fromCredits * $reservedPrice));
+        $this->addToAccount($reservation->getBillingAccount()->getId(), balance: -$credits, held: -$held);
 
         if (UsageKind::AiRequest === $delivered->kind) {
             $this->usageWarnings->after($organisationId, $inForce->period, UsageKind::AiRequest, $this->used($organisationId, $periodStart, UsageKind::AiRequest), self::allowance($terms, UsageKind::AiRequest), $this->catalogue->unitCosts()->aiProposal);
         }
 
-        if ($late || $beyond > 0) {
-            $this->logger->notice($late ? 'A late settle: its reservation was released before it.' : 'A settle went beyond what its reservation held.', ['reservationId' => $reservation->getId()->toRfc4122(), 'recordId' => $record->getId()->toRfc4122(), 'creditsTaken' => $credits]);
+        if ($beyond > 0 || ($delivered->quantity - $included) * $creditsPerUnit > $credits) {
+            $this->logger->notice('A settle went beyond what its reservation held.', ['reservationId' => $reservation->getId()->toRfc4122(), 'recordId' => $record->getId()->toRfc4122(), 'creditsTaken' => $credits]);
         }
+
+        return $record;
+    }
+
+    /** Its hold was given back, by its channel's failure or by 30 days without a report: the use is recorded, and nothing is charged (sc-127811). */
+    private function afterRelease(UsageReservation $reservation, string $idempotencyKey, MeteredUse $delivered): UsageRecord
+    {
+        $record = $this->written($reservation->getOrganisation(), $reservation->getBillingAccount(), $delivered, $idempotencyKey, $this->now(), $reservation->getPeriodStart(), 0, 0, $reservation->getUnitCostVersion(), $reservation->getCreditsPerUnit(), $reservation);
+        $this->addToTotals($reservation->getOrganisation()->getId(), $reservation->getPeriodStart(), $delivered->kind, used: $delivered->quantity);
+
+        $this->logger->notice('A settle came after its reservation was released and charges nothing.', ['reservationId' => $reservation->getId()->toRfc4122(), 'recordId' => $record->getId()->toRfc4122()]);
 
         return $record;
     }
@@ -431,7 +532,6 @@ final readonly class UsageMeter
         CatalogueVersion $version,
         int $creditsPerUnit,
         ?UsageReservation $reservation,
-        bool $late,
     ): UsageRecord {
         $record = new UsageRecord(
             $organisation,
@@ -449,7 +549,7 @@ final readonly class UsageMeter
             $version,
             $creditsPerUnit,
             $reservation,
-            $late,
+            false,
         );
         $this->entityManager->persist($record);
         $this->entityManager->flush();

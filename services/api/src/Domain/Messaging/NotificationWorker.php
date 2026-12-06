@@ -6,6 +6,7 @@ namespace App\Domain\Messaging;
 
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
 use App\Domain\Billing\Meter\Exception\Unpriced;
+use App\Domain\Billing\Meter\Interfaces\StopsReleasedInterface;
 use App\Domain\Billing\Meter\Model\Hold;
 use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Exception\Unreachable;
@@ -56,7 +57,7 @@ use Symfony\Component\Uid\Uuid;
 use Throwable;
 
 /** One row per claim: a batch would keep an urgent row waiting behind it. The lease commits before any provider is called. */
-final class NotificationWorker
+final class NotificationWorker implements StopsReleasedInterface
 {
     public const int CHUNK = 250;
 
@@ -547,6 +548,15 @@ final class NotificationWorker
         $heldBefore = null === $reservation && (NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && \is_string($row['usage_reservation_id'] ?? null)
             ? Uuid::fromString($row['usage_reservation_id'])
             : null;
+        $hold = $reservation?->reservationId ?? $heldBefore;
+
+        // A paid message goes only on credits still set aside for it (sc-127811).
+        if (null !== $hold && !$this->usageMeter->handOff($hold)) {
+            $this->stopUncovered($id);
+            $this->release($collapsed);
+
+            return;
+        }
 
         try {
             $providerId = $sender->send(Uuid::fromString($id), $recipient, $type->category(), $rendered, $collapseKey);
@@ -570,6 +580,11 @@ final class NotificationWorker
             return;
         } catch (Throwable $failure) {
             $this->giveBackCredits($reservation);
+
+            if (null !== $heldBefore) {
+                $this->usageMeter->handBack($heldBefore);
+            }
+
             $this->failed($id, Type\int()->coerce($row['attempts']) + 1, $failure);
             $this->release($collapsed);
 
@@ -637,6 +652,25 @@ final class NotificationWorker
             ['morning' => $morning, 'id' => $id],
             ['morning' => Types::DATETIME_IMMUTABLE],
         );
+    }
+
+    public function stopReleased(Uuid $reservationId): void
+    {
+        $ids = Type\vec(Type\string())->coerce($this->connection->fetchFirstColumn(
+            'SELECT id FROM notification_deliveries WHERE usage_reservation_id = :hold AND status = :pending',
+            ['hold' => $reservationId->toRfc4122(), 'pending' => NotificationDeliveryStatus::Pending->value],
+        ));
+
+        foreach ($ids as $id) {
+            $this->stopUncovered($id);
+        }
+    }
+
+    /** Its hold went 24 hours without the message going and was released: it is not sent, and sending it again is a new send (sc-127811). */
+    private function stopUncovered(string $id): void
+    {
+        $this->finishDelivery($id, NotificationDeliveryStatus::Failed, 'stopped after 24 hours', notSent: DeliveryNotSentReason::StoppedAfter24Hours);
+        $this->connection->executeStatement('UPDATE notification_deliveries SET usage_reservation_id = NULL WHERE id = :id', ['id' => $id]);
     }
 
     /** A hold made before the delivery was queued, given back with the send that failed for good. */
