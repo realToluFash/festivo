@@ -110,8 +110,15 @@ final readonly class FeatureMark
         $a = $this->w / 2;
         $b = $this->l / 2;
 
-        return ($local->x / $a) ** 2 + ($local->y / $b) ** 2 <= 1 + self::ROUNDING
-            && ($inset <= 0.0 || self::depth($a, $b, $local->x, $local->y) >= $inset - self::ROUNDING);
+        $reach = ($local->x / $a) ** 2 + ($local->y / $b) ** 2;
+        if ($inset <= 0.0) {
+            return $reach <= 1 + self::ROUNDING;
+        }
+        if (($local->x / $ex) ** 2 + ($local->y / $ey) ** 2 > 1 + self::ROUNDING) {
+            return false;
+        }
+
+        return $reach <= (1 - $inset / Math\minva($a, $b)) ** 2 || self::depth($a, $b, $local->x, $local->y) >= $inset - self::ROUNDING;
     }
 
     /** How far a point inside the ellipse of semi-axes $a and $b lies from its outline, the inner parallel of an ellipse being no ellipse (Eberly's bisection). */
