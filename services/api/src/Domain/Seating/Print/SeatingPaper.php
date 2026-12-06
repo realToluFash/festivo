@@ -106,6 +106,15 @@ final readonly class SeatingPaper
         return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.' . $extension;
     }
 
+    /** sc-124567: one page's own image of a Floor plan on several pages, "{event} – Floor plan – Overview.png", then "… – Part A.png" and on. */
+    public function pageFileName(Event $event, string $locale, int $n): string
+    {
+        $page = 1 === $n ? $this->word('overview', $locale) : $this->word('part_name', $locale, ['letter' => PartedSheet::letter($n - 2)]);
+        $base = $this->word('file_page', $locale, ['event' => $event->getName(), 'document' => $this->word(PrintDocument::FloorPlan->value, $locale), 'page' => $page]);
+
+        return Str\replace_every($base, ['/' => '-', '\\' => '-']) . '.png';
+    }
+
     public function html(Event $event, PrintDocument $document, Paper $paper, string $locale, string $extension = 'pdf'): string
     {
         $title = $this->word($document->value, $locale);
@@ -113,7 +122,7 @@ final readonly class SeatingPaper
         $file = $this->fileName($event, $document, $locale, $extension);
 
         if (PrintDocument::FloorPlan === $document) {
-            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file);
+            return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file, 'png' === $extension ? fn (int $n): string => $this->pageFileName($event, $locale, $n) : null);
         }
 
         $places = $this->places($event, $locale);

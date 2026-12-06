@@ -16,6 +16,7 @@ use App\Domain\Seating\Print\Model\Ref;
 use App\Domain\Seating\Print\Model\Segment;
 use App\Domain\Seating\Print\Model\Sheet;
 use App\Domain\Seating\Print\Model\Solid;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Vec;
@@ -36,6 +37,7 @@ final readonly class ReferencePlacement
      * @param list<PlanItem>        $items
      * @param array<string, string> $refs
      * @param list<Solid>           $solids in centimetres
+     * @param ?list<string>         $own    on a part's page (sc-124567), the items that carry a reference there, each kept inside $within; every item given stays in the way of their lines
      */
     public function __construct(
         private array $items,
@@ -43,7 +45,20 @@ final readonly class ReferencePlacement
         private array $solids,
         private int $roomL,
         private float $top,
+        private ?array $own = null,
+        private ?Box $within = null,
     ) {
+    }
+
+    /** @return list<PlanItem> */
+    private function mine(): array
+    {
+        if (null === $this->own) {
+            return $this->items;
+        }
+        $own = Dict\flip($this->own);
+
+        return Vec\filter($this->items, static fn (PlanItem $item): bool => isset($own[$item->id]));
     }
 
     /**
@@ -86,8 +101,12 @@ final readonly class ReferencePlacement
         }
         $right = $fit->right();
         $top = $this->top;
-        $free = static function (Box $box) use ($right, $top, $foot, $furniture, $taken, $drawn): bool {
+        $within = $this->within;
+        $free = static function (Box $box) use ($right, $top, $foot, $furniture, $taken, $drawn, $within): bool {
             $wide = $box->grown(1.0);
+            if (null !== $within && ($box->x0 < $within->x0 || $box->x1 > $within->x1 || $box->y0 < $within->y0 || $box->y1 > $within->y1)) {
+                return false;
+            }
             if ($box->x0 < Sheet::PRINTABLE || $box->x1 > $right || $box->y0 < $top || $box->y1 > $foot) {
                 return false;
             }
@@ -178,7 +197,7 @@ final readonly class ReferencePlacement
     public function refSize(Frame $fit): float
     {
         $others = $this->partGrid($fit);
-        $tables = Vec\filter($this->items, fn (PlanItem $item): bool => $item->isTable() && $this->holdsClear($item, $fit, ItemReferences::LEAST_PT, $others));
+        $tables = Vec\filter($this->mine(), fn (PlanItem $item): bool => $item->isTable() && $this->holdsClear($item, $fit, ItemReferences::LEAST_PT, $others));
 
         foreach ([] === $tables ? [] : self::REF_SIZES as $px) {
             if (Iter\all($tables, fn (PlanItem $item): bool => $this->holdsClear($item, $fit, $px, $others))) {
@@ -274,7 +293,7 @@ final readonly class ReferencePlacement
     {
         $others = $this->partGrid($fit);
         $out = [];
-        foreach ($this->items as $item) {
+        foreach ($this->mine() as $item) {
             $text = $this->refs[$item->id] ?? '';
             if ($item->isTable() && $this->holdsClear($item, $fit, $px, $others)) {
                 $out[] = new Ref($item->id, $text, $px, self::refBox($fit->at($item->x, $item->y), $text, $px), true, true, null);
@@ -297,7 +316,7 @@ final readonly class ReferencePlacement
         foreach ($parts as $part) {
             $near->add($part->box, $part);
         }
-        $order = Vec\filter($this->items, static fn (PlanItem $item): bool => !Iter\contains($on, $item->id));
+        $order = Vec\filter($this->mine(), static fn (PlanItem $item): bool => !Iter\contains($on, $item->id));
         $crowd = Vec\map($order, function (PlanItem $item) use ($fit, $near): int {
             $dot = $this->dotOf($item, $fit);
 

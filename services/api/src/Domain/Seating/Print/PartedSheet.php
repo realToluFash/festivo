@@ -1,0 +1,263 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Seating\Print;
+
+use App\Domain\Seating\Print\Model\Box;
+use App\Domain\Seating\Print\Model\Frame;
+use App\Domain\Seating\Print\Model\Key;
+use App\Domain\Seating\Print\Model\MatchLine;
+use App\Domain\Seating\Print\Model\PartCell;
+use App\Domain\Seating\Print\Model\PartPage;
+use App\Domain\Seating\Print\Model\PlanItem;
+use App\Domain\Seating\Print\Model\Point;
+use App\Domain\Seating\Print\Model\Ref;
+use App\Domain\Seating\Print\Model\Sheet;
+use App\Domain\Seating\Print\Model\Solid;
+use Closure;
+use Psl\Dict;
+use Psl\Iter;
+use Psl\Math;
+use Psl\Str;
+use Psl\Vec;
+
+/** sc-124567, as the design demo's printParts.ts lays it out: a plan sc-111738's keyed sheet cannot label on one page prints as an overview and then a page per part, on the first grid of 2, 4, 6 and 9 equal parts on which every reference finds its place inside its own part at the largest of the key's 8, 7.5 and 7 pt that allows it, every part page at one scale. */
+final readonly class PartedSheet
+{
+    /** @var list<array{int, int}> along the room's longer side, then its shorter */
+    private const array GRIDS = [[2, 1], [2, 2], [3, 2], [3, 3]];
+
+    private const array KEY_SIZES = [8.0, 7.5, 7.0];
+
+    public const float KEY_PLAN = 44.0;
+
+    public const float KEY_PLAN_GAP = 10.0;
+
+    public const float BLEED = 16.0;
+
+    public const float MATCH_PT = 8.0;
+
+    public const float NAME_PT = 12.0;
+
+    public const float NAME_PAD = 5.0;
+
+    private const array ALONG = [0.5, 0.4, 0.6, 0.3, 0.7, 0.2, 0.8, 0.1, 0.9];
+
+    /**
+     * @param list<PlanItem>                                           $items   tables, rows, then single seats, each in reading order
+     * @param array<string, string>                                    $refs    settled across the whole plan
+     * @param array<string, Solid>                                     $solids  each item with its chairs, in centimetres, by its id
+     * @param Closure(float): float                                    $topAt   where the plan starts under the head on a page this wide
+     * @param Closure(float): float                                    $underAt what stays free under the plan on a page this wide
+     * @param Closure(list<PlanItem>, float, float, float, float): Key $keyAt   a part's key: its items, the size, the page's width and height, and where it starts
+     * @param Closure(string): string                                  $nameOf  a part's name by its letter
+     */
+    public function __construct(
+        private array $items,
+        private array $refs,
+        private array $solids,
+        private int $roomW,
+        private int $roomL,
+        private Closure $topAt,
+        private Closure $underAt,
+        private Closure $keyAt,
+        private Closure $nameOf,
+    ) {
+    }
+
+    /** @return ?array{int, int, list<PartPage>} the grid's columns and rows and its pages; null when 9 parts still cannot place every reference */
+    public function layout(float $short, float $long): ?array
+    {
+        $wide = $this->roomW >= $this->roomL;
+
+        foreach (self::GRIDS as [$along, $across]) {
+            [$cols, $rows] = $wide ? [$along, $across] : [$across, $along];
+            foreach (self::KEY_SIZES as $px) {
+                $pages = $this->tryGrid($short, $long, $cols, $rows, $px);
+                if (null !== $pages) {
+                    return [$cols, $rows, $pages];
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /** @return list<PartCell> */
+    public static function cells(int $roomW, int $roomL, int $cols, int $rows): array
+    {
+        $cw = $roomW / $cols;
+        $cl = $roomL / $rows;
+
+        return Vec\map(Vec\range(0, $cols * $rows - 1), static function (int $at) use ($cols, $cw, $cl): PartCell {
+            $col = $at % $cols;
+            $row = Math\div($at, $cols);
+
+            return new PartCell(self::letter($at), $col, $row, new Box($col * $cw, $row * $cl, ($col + 1) * $cw, ($row + 1) * $cl));
+        });
+    }
+
+    public static function letter(int $at): string
+    {
+        return Str\chr(65 + $at);
+    }
+
+    /**
+     * @param list<PartCell>        $cells
+     * @param array<string, string> $names  each part's name by its letter
+     * @param list<Box>             $taken  on the paper: the features' names, kept clear
+     * @param list<Solid>           $solids on the paper
+     *
+     * @return array<string, Box> each part's name tag on the overview, in its top-left corner or the first other one clear of a feature's name and of every table and chair
+     */
+    public static function nameTags(Frame $fit, array $cells, array $names, array $taken, array $solids): array
+    {
+        $tags = [];
+        foreach ($cells as $cell) {
+            $w = InstrumentSans::width($names[$cell->letter] ?? '', self::NAME_PT) * 1.04 + 2 * self::NAME_PAD;
+            $h = self::NAME_PT + self::NAME_PAD;
+            $part = self::onPaper($cell->box, $fit);
+            $inset = 4.0;
+            $boxes = Vec\map([
+                [$part->x0 + $inset, $part->y0 + $inset],
+                [$part->x1 - $inset - $w, $part->y0 + $inset],
+                [$part->x0 + $inset, $part->y1 - $inset - $h],
+                [$part->x1 - $inset - $w, $part->y1 - $inset - $h],
+            ], static fn (array $at): Box => new Box($at[0], $at[1], $at[0] + $w, $at[1] + $h));
+            $clear = Iter\search($boxes, static fn (Box $box): bool => !Iter\any($solids, static fn (Solid $solid): bool => $solid->hits($box)) && !Iter\any($taken, static fn (Box $one): bool => $box->crosses($one->grown(1.0))));
+            $tags[$cell->letter] = $clear ?? $boxes[0];
+        }
+
+        return $tags;
+    }
+
+    public static function onPaper(Box $box, Frame $fit): Box
+    {
+        return new Box($fit->ox + $box->x0 * $fit->s, $fit->oy + $box->y0 * $fit->s, $fit->ox + $box->x1 * $fit->s, $fit->oy + $box->y1 * $fit->s);
+    }
+
+    /** The part holding the item's centre; on an edge between parts, the earlier letter. */
+    private function ownerOf(PlanItem $item, int $cols, int $rows): int
+    {
+        $at = static fn (float $v, int $length, int $count): int => (int) Math\minva($count - 1, Math\maxva(0, (int) Math\ceil($v / Math\maxva(1, $length) * $count - 1e-9) - 1));
+
+        return $at($item->y, $this->roomL, $rows) * $cols + $at($item->x, $this->roomW, $cols);
+    }
+
+    /** @return ?list<PartPage> one grid at one key size: every part page at the one scale the tightest allows; null when a key runs off its page or a reference finds no place */
+    private function tryGrid(float $short, float $long, int $cols, int $rows, float $px): ?array
+    {
+        $cw = $this->roomW / $cols;
+        $cl = $this->roomL / $rows;
+        [$w, $h] = $cw >= $cl ? [$long, $short] : [$short, $long];
+        $top = ($this->topAt)($w);
+        $under = ($this->underAt)($w);
+        $owners = [];
+        foreach ($this->items as $item) {
+            $owners[$this->ownerOf($item, $cols, $rows)][] = $item;
+        }
+
+        $drafts = [];
+        foreach (self::cells($this->roomW, $this->roomL, $cols, $rows) as $at => $cell) {
+            $own = $owners[$at] ?? [];
+            $key = ($this->keyAt)($own, $px, $w, $h, $top + self::KEY_PLAN + self::KEY_PLAN_GAP);
+            if ([] !== $own && !$key->fits) {
+                return null;
+            }
+            $drafts[] = [
+                $cell,
+                $own,
+                $key,
+                new Box(KeyedSheet::PLAN_LEFT, $top, $key->x0 - PlanKey::GAP, $h - $under),
+                [
+                    'top' => $cell->row > 0 ? self::BLEED : 0.0,
+                    'right' => $cell->col < $cols - 1 ? self::BLEED : 0.0,
+                    'bottom' => $cell->row < $rows - 1 ? self::BLEED : 0.0,
+                    'left' => $cell->col > 0 ? self::BLEED : 0.0,
+                ],
+            ];
+        }
+
+        $s = Math\min(Vec\map($drafts, static fn (array $draft): float => Math\minva(
+            ($draft[3]->x1 - $draft[3]->x0 - $draft[4]['left'] - $draft[4]['right']) / $cw,
+            ($draft[3]->y1 - $draft[3]->y0 - $draft[4]['top'] - $draft[4]['bottom']) / $cl,
+        )));
+        if ($s <= 0) {
+            return null;
+        }
+
+        $pages = [];
+        foreach ($drafts as [$cell, $own, $key, $area, $bleed]) {
+            $mid = ($area->x0 + $area->x1) / 2;
+            $x0 = $mid - ($cw * $s + $bleed['left'] + $bleed['right']) / 2 + $bleed['left'];
+            $y0 = $area->y0 + $bleed['top'];
+            $fit = new Frame($s, $x0 - $cell->box->x0 * $s, $y0 - $cell->box->y0 * $s, $w, $h, $mid, $key->x0 - PlanKey::GAP / 2);
+            $part = self::onPaper($cell->box, $fit);
+            $frame = new Box($part->x0 - $bleed['left'], $part->y0 - $bleed['top'], $part->x1 + $bleed['right'], $part->y1 + $bleed['bottom']);
+            $mine = Dict\flip(Vec\map($own, static fn (PlanItem $item): string => $item->id));
+            $grey = Vec\filter($this->items, fn (PlanItem $item): bool => !isset($mine[$item->id]) && $this->solidOn($item, $fit)->box->crosses($frame));
+            $within = new Box(
+                $bleed['left'] > 0 ? $part->x0 : Sheet::PRINTABLE,
+                $bleed['top'] > 0 ? $part->y0 : $top,
+                $bleed['right'] > 0 ? $part->x1 : $fit->right(),
+                $bleed['bottom'] > 0 ? $part->y1 : $part->y1 + 12,
+            );
+            $drawn = [...$own, ...$grey];
+            $placement = new ReferencePlacement($drawn, $this->refs, Vec\map($drawn, fn (PlanItem $item): Solid => $this->solids[$item->id]), $this->roomL, $top, Vec\keys($mine), $within);
+            $refs = [] === $own ? [] : $placement->place($fit, [], 0);
+            if (Iter\any($refs, static fn (Ref $ref): bool => !$ref->fits) || Iter\count($refs) < Iter\count($own)) {
+                return null;
+            }
+            $ratio = $this->roomW / Math\maxva(1, $this->roomL);
+            $pages[] = new PartPage(
+                $cell,
+                $w,
+                $h,
+                $top,
+                $fit,
+                $part,
+                $frame,
+                $own,
+                $grey,
+                $refs,
+                $key,
+                new Box($key->x0, $top, $key->x0 + Math\minva($key->w, self::KEY_PLAN * $ratio), $top + Math\minva(self::KEY_PLAN, $key->w / $ratio)),
+                $this->matchesOf($cell, $cols, $rows, $part, ...Vec\map($own, fn (PlanItem $item): Solid => $this->solidOn($item, $fit))),
+            );
+        }
+
+        return $pages;
+    }
+
+    private function solidOn(PlanItem $item, Frame $fit): Solid
+    {
+        return $this->solids[$item->id]->scaled($fit->s)->moved($fit->ox, $fit->oy);
+    }
+
+    /** @return list<MatchLine> */
+    private function matchesOf(PartCell $cell, int $cols, int $rows, Box $part, Solid ...$solids): array
+    {
+        $off = self::BLEED / 2;
+        $sides = [
+            [$cell->col, $cell->row - 1, new Point($part->x0, $part->y0), new Point($part->x1, $part->y0), 0.0, -$off, false],
+            [$cell->col + 1, $cell->row, new Point($part->x1, $part->y0), new Point($part->x1, $part->y1), $off, 0.0, true],
+            [$cell->col, $cell->row + 1, new Point($part->x0, $part->y1), new Point($part->x1, $part->y1), 0.0, $off, false],
+            [$cell->col - 1, $cell->row, new Point($part->x0, $part->y0), new Point($part->x0, $part->y1), -$off, 0.0, true],
+        ];
+        $lines = [];
+        foreach ($sides as [$col, $row, $from, $to, $across, $level, $upright]) {
+            if ($col < 0 || $col >= $cols || $row < 0 || $row >= $rows) {
+                continue;
+            }
+            $letter = self::letter($row * $cols + $col);
+            $half = InstrumentSans::width(($this->nameOf)($letter), self::MATCH_PT) * 1.04 / 2 + 2;
+            $spots = Vec\map(self::ALONG, static fn (float $t): Point => new Point($from->x + ($to->x - $from->x) * $t + $across, $from->y + ($to->y - $from->y) * $t + $level));
+            $boxOf = static fn (Point $p): Box => $upright ? Box::around($p->x, $p->y, self::MATCH_PT, 2 * $half) : Box::around($p->x, $p->y, 2 * $half, self::MATCH_PT);
+            $label = Iter\search($spots, static fn (Point $p): bool => !Iter\any($solids, static fn (Solid $solid): bool => $solid->hits($boxOf($p)))) ?? $spots[0];
+            $lines[] = new MatchLine($letter, $from, $to, $label, $upright);
+        }
+
+        return $lines;
+    }
+}

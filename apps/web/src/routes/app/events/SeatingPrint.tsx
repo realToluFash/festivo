@@ -59,7 +59,15 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
     api.seatingPrintPdf(eventId, document, paper, format).then(
       ({ name: file, bytes }) => {
         const saved = file ?? `${name}.${format}`;
-        saveSheet(bytes, saved, format === 'png' ? 'image/png' : 'application/pdf');
+        saveSheet(
+          bytes,
+          saved,
+          saved.endsWith('.zip')
+            ? 'application/zip'
+            : format === 'png'
+              ? 'image/png'
+              : 'application/pdf',
+        );
         setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
       },
       (error: unknown) =>

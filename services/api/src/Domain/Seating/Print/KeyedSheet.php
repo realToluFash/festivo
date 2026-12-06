@@ -84,6 +84,16 @@ final readonly class KeyedSheet
      */
     public function layout(Closure $keyAt, float $w, float $h): array
     {
+        return $this->tryLayout($keyAt, $w, $h) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
+    }
+
+    /**
+     * @param Closure(float): Key $keyAt the key at a size
+     *
+     * @return ?array{Frame, list<Chip>, list<Ref>, Key} null when some reference or feature's name finds no place on one page
+     */
+    public function tryLayout(Closure $keyAt, float $w, float $h): ?array
+    {
         $tables = Vec\filter($this->items, static fn (PlanItem $item): bool => $item->isTable());
         $best = null;
         $most = -1;
@@ -126,7 +136,7 @@ final readonly class KeyedSheet
         }
 
         if (null === $best || 0 < $fewest || $this->unplaced($best[0], ...$best[1])) {
-            throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
+            return null;
         }
 
         return $best;

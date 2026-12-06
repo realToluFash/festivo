@@ -33,7 +33,7 @@ describe('SeatingPrint', () => {
       new ApiError({
         type: 'https://soirely.com/errors/seating_plan_too_dense',
         title:
-          'The plan has too many tables, rows and seats too close together to label each one clearly on one page.',
+          'Some tables, rows and seats are too close together to label each one clearly, even across several pages.',
         status: 409,
       } as never),
     );
@@ -43,7 +43,7 @@ describe('SeatingPrint', () => {
     fireEvent.click(screen.getByRole('button', { name: /floor plan as an image/i }));
 
     expect((await screen.findByRole('alert')).textContent).toBe(
-      'Floor plan could not be made: the plan has too many tables, rows and seats too close together to label each one clearly on one page. Nothing on the plan changed.',
+      'Floor plan could not be made: some tables, rows and seats are too close together to label each one clearly, even across several pages. Nothing on the plan changed.',
     );
     expect(screen.queryByRole('button', { name: /try again/i })).toBeNull();
   });

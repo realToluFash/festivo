@@ -53,8 +53,8 @@ final readonly class PlanKey
             }
         }
         $nameW = Math\minva($most, $nameW);
-        $refW = Math\max(Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($refs[$item->id] ?? '', $px) * self::BOLD));
-        $countW = Math\max(Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($item->count, $px)));
+        $refW = Math\maxva(0.0, 0.0, ...Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($refs[$item->id] ?? '', $px) * self::BOLD));
+        $countW = Math\maxva(0.0, 0.0, ...Vec\map($items, static fn (PlanItem $item): float => InstrumentSans::width($item->count, $px)));
         $colW = $refW + self::CELL_GAP + $nameW + self::CELL_GAP + $countW;
 
         $used = Vec\filter(Vec\keys($sections), static fn (string $id): bool => Iter\any($items, static fn (PlanItem $item): bool => $item->section === $id));
