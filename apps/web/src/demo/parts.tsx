@@ -324,6 +324,7 @@ export function CodeField({
   inputMode = 'numeric',
   shape = codeDigits,
   maxLength = CODE_LENGTH,
+  boxed = false,
 }: {
   id: string;
   label: string;
@@ -337,13 +338,14 @@ export function CodeField({
   inputMode?: 'numeric' | 'text';
   shape?: (typed: string) => string;
   maxLength?: number;
+  boxed?: boolean;
 }) {
   const described = [line == null ? null : `${id}-line`, sent == null ? null : `${id}-sent`]
     .filter((each) => each != null)
     .join(' ');
 
   return (
-    <div className={fieldClass(line != null)}>
+    <div className={fieldClass(line != null && !boxed)}>
       <label htmlFor={id}>{label}</label>
       <input
         ref={field}
@@ -361,11 +363,19 @@ export function CodeField({
         aria-describedby={described === '' ? undefined : described}
         onChange={(event) => onChange(shape(event.target.value))}
       />
-      {line != null && (
-        <p className="demo-line" id={`${id}-line`} role="alert">
-          {line}
-        </p>
-      )}
+      {line != null &&
+        (boxed ? (
+          <div className="field-error tm-refusal" id={`${id}-line`} role="alert">
+            <span className="mark mark-broken" aria-hidden="true">
+              ✕
+            </span>
+            <p>{line}</p>
+          </div>
+        ) : (
+          <p className="demo-line" id={`${id}-line`} role="alert">
+            {line}
+          </p>
+        ))}
       {sent != null && (
         <p className="demo-help" id={`${id}-sent`}>
           {sent}
