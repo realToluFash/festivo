@@ -461,10 +461,30 @@ describe('new rows and seats land clear of each other (sc-4003)', () => {
 });
 
 describe('a tap', () => {
-  it('with nobody picked chooses the table for Arrange', () => {
-    const m = run({ ...pad, tab: 'Seat' }, { type: 'tapItem', id: 't4' });
+  it('with nobody picked, in Arrange on the Floor plan, chooses the table', () => {
+    const m = run(pad, { type: 'tapItem', id: 't4' });
     expect(m.chosen).toBe('t4');
     expect(m.tab).toBe('Arrange');
+    expect(m.sheet).toBeNull();
+  });
+
+  it.each([
+    ['in Seat', { tab: 'Seat' as const }],
+    ['on Tables', { view: 'Tables' as const }],
+    ['read only', { readOnly: true }],
+  ])('with nobody picked, %s, opens the table’s sheet and keeps the tab', (_, extra) => {
+    const from = { ...pad, ...extra };
+    const m = run(from, { type: 'tapItem', id: 't4' });
+    expect(m.sheet).toEqual({ kind: 'table', id: 't4' });
+    expect(m.chosen).toBeNull();
+    expect(m.tab).toBe(from.tab);
+  });
+
+  it('on a chair in Seat opens its table’s sheet at that seat', () => {
+    const m = run({ ...pad, tab: 'Seat' }, { type: 'tapChair', id: 't4', chair: 2 });
+    expect(m.sheet).toEqual({ kind: 'table', id: 't4' });
+    expect(m.chair).toBe(2);
+    expect(m.tab).toBe('Seat');
   });
 
   it('on the floor lets go', () => {

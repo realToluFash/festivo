@@ -32,6 +32,7 @@ import {
   type ViewName,
   SHAPE_CHOICES,
   SHAPE_KIND,
+  handlesLive,
   isTable,
   itemOf,
   length as shown,
@@ -847,7 +848,13 @@ function tapChair(m: Seating, id: string, chair: number): Seating {
     if (c.state === 'empty') return seatAt(m, id, chair);
     return m;
   }
+  if (!handlesLive(m)) return opened(m, id, chair);
   return { ...choose(m, id), chair };
+}
+
+/** With nobody picked, outside Arrange on the Floor plan, a tap opens the table's sheet and the tab stays (sc-5033, 6 Dec). */
+function opened(m: Seating, id: string, chair: number | null): Seating {
+  return { ...m, sheet: { kind: 'table', id }, chair, pop: null, fields: NO_FIELDS };
 }
 
 function mark(m: Seating, id: string, chair: number): Seating {
@@ -891,6 +898,7 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, tab: a.tab, pop: null };
     case 'tapItem':
       if (m.picked != null) return seatAt(m, a.id);
+      if (!handlesLive(m)) return opened(m, a.id, null);
       return refusedOnLeaving(m, a.id) ?? choose(m, a.id);
     case 'tapChair':
       return tapChair(m, a.id, a.chair);

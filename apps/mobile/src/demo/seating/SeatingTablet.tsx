@@ -47,6 +47,7 @@ import {
   SHAPE_CHOICES,
 } from './SeatingModel.ts';
 import { ArrangePanel, SeatPanel } from './SeatingPanel.tsx';
+import { Sheets } from './SeatingSheets.tsx';
 import {
   ChoiceSheet,
   Face,
@@ -884,7 +885,12 @@ export function SeatingTablet({
         more={more}
         onMore={onMore}
         fill
-        overlay={<Overlays m={m} go={go} />}
+        overlay={
+          <>
+            <Overlays m={m} go={go} />
+            <Sheets m={m} go={go} />
+          </>
+        }
       >
         <View style={styles.side}>
           <View style={styles.head}>
@@ -979,7 +985,12 @@ export function SeatingTablet({
       more={more}
       onMore={onMore}
       fill
-      overlay={<Overlays m={m} go={go} />}
+      overlay={
+        <>
+          <Overlays m={m} go={go} />
+          <Sheets m={m} go={go} />
+        </>
+      }
     >
       {out ? (
         <ScrollView
