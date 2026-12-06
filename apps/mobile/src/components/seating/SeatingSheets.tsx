@@ -14,7 +14,7 @@ import { Pill } from '../SettingsParts.tsx';
 import { SheetScrollView } from '../Sheet.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
 import { Text } from '../Text.tsx';
-import { CHAIR_SIDE, ChairMark } from './SeatingMarks.tsx';
+import { CHAIR_SIDE, ChairMark, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 
 export type ChairAct = 'unseat' | 'move' | 'mark' | 'seat' | 'swap';
 
@@ -77,14 +77,16 @@ export function PlaceSheet({
         })}
       </Text>
       {party != null && (
-        <Text size={14} weight="medium" style={styles.secondary}>
-          {party.companions.length === 0
-            ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
-            : t('seating.pickParty', {
-                name: party.lead.fullName ?? '',
-                count: party.companions.length,
-              })}
-        </Text>
+        <NoteLine
+          words={
+            party.companions.length === 0
+              ? t('seating.pickOne', { name: party.lead.fullName ?? '' })
+              : t('seating.pickParty', {
+                  name: party.lead.fullName ?? '',
+                  count: party.companions.length,
+                })
+          }
+        />
       )}
       {sheetChairs(plan, row).map(({ seat, state, guest }) => {
         const words =
@@ -186,10 +188,12 @@ export function MoveSheet({
       <RowList
         items={targets.map((row) => ({
           key: row.id,
+          inset: TILE_SIDE + tokens.spaceLg,
           row: (
             <Row
               title={placeName(t, row)}
               line={t('seating.freeLine', { section: sectionWords(t, plan, row), n: row.free })}
+              lead={<ShapeTile plan={plan} item={row.item} />}
               opens
               pad={8}
               onPress={() => onMove(row)}
@@ -199,6 +203,19 @@ export function MoveSheet({
         }))}
       />
     </SheetScrollView>
+  );
+}
+
+function NoteLine({ words }: { words: string }) {
+  return (
+    <ReadOut words={words} style={styles.note}>
+      <View style={styles.noteMark}>
+        <Glyph name="info" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text size={13.5} weight="medium" style={[styles.grow, styles.noteText]}>
+        {words}
+      </Text>
+    </ReadOut>
   );
 }
 
@@ -243,6 +260,9 @@ export function ChoiceSheet({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  noteMark: { paddingTop: 2 },
+  noteText: { lineHeight: 13.5 * 1.4, color: tokens.colorInk },
   pressed: { opacity: tokens.opacityPressed },
   head: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
   close: {
