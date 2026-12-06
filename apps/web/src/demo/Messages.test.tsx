@@ -632,10 +632,38 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
       expect(kept().closest('.mg-head')!.querySelector('.mg-bell-at')).not.toBeNull();
 
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      await screen.findByRole('button', { name: 'Edit' });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      await screen.findByRole('textbox', { name: 'Message' });
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       await screen.findByRole('button', { name: 'Send to 142 people' });
 
       expect(kept().nextElementSibling?.textContent).toBe(line);
+    },
+  );
+
+  it(
+    'writes a follow-up to a message sent to conditions under that message’s head (sc-131925)',
+    SLOW,
+    async () => {
+      await messages('resolvedRow');
+      fireEvent.click(row(/^Please reply by Friday/));
+
+      const kept = () => screen.getByRole('heading', { level: 2, name: 'Please reply by Friday' });
+      const line = kept().nextElementSibling?.textContent;
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      await screen.findByRole('textbox', { name: 'Message' });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
     },
   );
 

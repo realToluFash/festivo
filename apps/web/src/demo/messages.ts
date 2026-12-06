@@ -1860,10 +1860,14 @@ export const PARKING_OF = GUESTS_N;
 export const PARKING_SEEN = 87;
 export const INVITE_REACH = { reached: 140, of: GUESTS_N, seen: 121 };
 
+export function isFixedThread(thread: ConvoId): thread is 'parking' | 'invite' | 'receipts' {
+  return thread === 'parking' || thread === 'invite' || thread === 'receipts';
+}
+
 export function reachedOfThread(thread: ConvoId, inbox?: Pick<Inbox, 'reasons'>): ReachedOf {
   if (thread === 'parking' && inbox?.reasons === true) return 'reasons';
 
-  return thread === 'parking' || thread === 'invite' || thread === 'receipts' ? thread : 'new';
+  return isFixedThread(thread) ? thread : 'new';
 }
 
 export function phoneProblem(value: string): string | null {

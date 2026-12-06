@@ -122,12 +122,14 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
 
   return (
     <div className="mg-in is-compose">
-      {draft.follows != null && draft.step !== 'preview' ? (
-        <FollowHead id={draft.thread} />
+      {draft.follows == null ? (
+        <>
+          <h2 className="desk-unseen">{MW.newMessage}</h2>
+          {draft.step === 'preview' && <BellRow />}
+        </>
       ) : (
-        <h2 className="desk-unseen">{MW.newMessage}</h2>
+        <FollowHead id={draft.thread} />
       )}
-      {draft.step === 'preview' && <BellRow />}
       {draft.step !== 'preview' && (
         <header className="mg-to-head">
           {draft.follows == null && (

@@ -9,6 +9,7 @@ import {
   type ConvoId,
   type Draft,
   type GuestId,
+  type Inbox,
   type MessagesState,
   type Out,
   type Sched,
@@ -35,6 +36,7 @@ import {
   filled,
   freshId,
   guestOf,
+  isFixedThread,
   isGuest,
   isSched,
   listed,
@@ -771,6 +773,16 @@ function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string 
   return first.change == null ? outTitle(first) : changeTitle(first.change);
 }
 
+/** What a conversation with many guests is, read once for its head and its thread. */
+function manyOf(inbox: Inbox, id: ConvoId) {
+  const first = outsIn(inbox, id)[0];
+  const fixed = isFixedThread(id);
+  const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
+  const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
+
+  return { first, fixed, to, world, title: manyTitle(id, first, fixed) };
+}
+
 /** The head a follow-up is written under: its conversation's, as when the conversation is open (sc-131925). */
 export function FollowHead({ id }: { id: ConvoId }) {
   return isSentTo(id) ? <SentToHead id={id} /> : <ManyHead id={id} />;
@@ -779,11 +791,7 @@ export function FollowHead({ id }: { id: ConvoId }) {
 /** A conversation with many guests: its mark, its title and who it went to. */
 function ManyHead({ id }: { id: ConvoId }) {
   const { inbox, to: event } = useInbox();
-  const first = outsIn(inbox, id)[0];
-  const fixed = id === 'parking' || id === 'invite' || id === 'receipts';
-  const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
-  const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
-  const title = manyTitle(id, first, fixed);
+  const { first, to, world, title } = manyOf(inbox, id);
   const line =
     first?.change == null
       ? [
@@ -802,13 +810,9 @@ function ManyHead({ id }: { id: ConvoId }) {
 
 function ManyThread({ id }: { id: ConvoId }) {
   const { inbox, to: event } = useInbox();
-  const first = outsIn(inbox, id)[0];
+  const { first, fixed, to, world, title } = manyOf(inbox, id);
   const resending = inbox.resend?.thread === id;
   const toThem = id === 'invite' || first?.invite != null;
-  const fixed = id === 'parking' || id === 'invite' || id === 'receipts';
-  const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
-  const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
-  const title = manyTitle(id, first, fixed);
 
   return (
     <div className="mg-in">
