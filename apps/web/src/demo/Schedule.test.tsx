@@ -349,6 +349,7 @@ describe('Course on the item form (sc-3898)', () => {
       const notice = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
       const line = within(notice).getByRole('alert');
       expect(line.textContent).toBe('Not dismissed. Check your connection and try again.');
+      expect(notice.getAttribute('aria-atomic')).toBe('false');
       expect(document.activeElement).toBe(within(notice).getByRole('button', { name: 'Dismiss' }));
     },
   );
