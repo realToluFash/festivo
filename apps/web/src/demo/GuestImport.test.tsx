@@ -327,8 +327,8 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
       vi.useFakeTimers();
       fireEvent.click(screen.getByRole('button', { name: /Two deleted/u }));
       fireEvent.click(screen.getByRole('button', { name: 'Update 4 guests' }));
-      act(() => vi.runAllTimers());
-      act(() => vi.runAllTimers());
+      act(() => vi.runOnlyPendingTimers());
+      act(() => vi.runOnlyPendingTimers());
 
       expect(
         screen.getByText(
