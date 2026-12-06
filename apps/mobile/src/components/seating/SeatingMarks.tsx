@@ -156,6 +156,51 @@ export function ShapeTile({ plan, item }: { plan: SeatingPlan; item: FloorItem }
   );
 }
 
+const ICONS = {
+  minus: ['M5 12h14'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  fit: [
+    'M4 9V5a1 1 0 0 1 1-1h4',
+    'M15 4h4a1 1 0 0 1 1 1v4',
+    'M20 15v4a1 1 0 0 1-1 1h-4',
+    'M9 20H5a1 1 0 0 1-1-1v-4',
+  ],
+  map: ['M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z', 'M9 4v14', 'M15 6v14'],
+  list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
+  cards: ['M3 3h8v8H3z', 'M13 3h8v8h-8z', 'M3 13h8v8H3z', 'M13 13h8v8h-8z'],
+  chevdown: ['m6 9 6 6 6-6'],
+} as const;
+
+export function SeatIcon({
+  name,
+  shape,
+  size = 18,
+  ink,
+  weight = 2.1,
+}: {
+  name?: keyof typeof ICONS;
+  shape?: TableShape | 'row' | 'seat';
+  size?: number;
+  ink: string;
+  weight?: number;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={ink}
+      strokeWidth={weight}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...hidden}
+    >
+      {shape != null ? SHAPES[shape] : ICONS[name ?? 'plus'].map((d) => <Path key={d} d={d} />)}
+    </Svg>
+  );
+}
+
 export function GlyphTile({ name, large = false }: { name: GlyphName; large?: boolean }) {
   return (
     <View {...hidden} style={[styles.tile, large && styles.large]}>

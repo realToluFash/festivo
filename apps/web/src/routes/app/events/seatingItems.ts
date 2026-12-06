@@ -4,16 +4,17 @@ import {
   type SeatingTable,
   type TableShape,
 } from '@soirely/api-client';
-import {
+import { type FloorItem, isRoundShape } from '@soirely/domain';
+import { type TFunction } from 'i18next';
+
+export {
   type FloorItem,
   floorItems,
   footprintOf,
-  isRoundShape,
-  overlapping,
+  overlappingIds,
+  placementOf,
+  seatsOf,
 } from '@soirely/domain';
-import { type TFunction } from 'i18next';
-
-export { type FloorItem, floorItems, footprintOf, seatsOf } from '@soirely/domain';
 
 export type ItemKind = Exclude<SeatingArrangement['kind'], 'feature'>;
 
@@ -92,29 +93,4 @@ export function withPlacements(
     singleSeats: plan.singleSeats.map(placed),
     features: plan.features.map(placed),
   };
-}
-
-export function placementOf(item: FloorItem): Placement {
-  return {
-    kind: item.kind,
-    id: item.one.id,
-    xCm: item.one.xCm,
-    yCm: item.one.yCm,
-    version: item.one.version,
-  };
-}
-
-/** Every item that overlaps another, outlined on the floor. */
-export function overlappingIds(plan: SeatingPlan): Set<string> {
-  const items = floorItems(plan).map((item) => ({ id: item.one.id, at: footprintOf(item) }));
-  const over = new Set<string>();
-
-  items.forEach((a, index) => {
-    for (const b of items.slice(index + 1))
-      if (overlapping(a.at, b.at)) {
-        over.add(a.id);
-        over.add(b.id);
-      }
-  });
-  return over;
 }

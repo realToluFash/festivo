@@ -23,6 +23,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
+import { tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -37,6 +38,7 @@ import {
   sectionWords,
   sideWords,
 } from '../../kit/seatingWords.ts';
+import { useLayout } from '../../layout/useLayout.ts';
 import { useOffline, usePullToRefresh } from '../../offline.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
@@ -55,6 +57,7 @@ import { ChoiceSheet, MoveSheet, PlaceSheet, type ChairAct } from './SeatingShee
 import { GlyphTile, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
+import { SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 
 /** What a guest's Seat card opens Seating on: their chair in its table's sheet, or them picked. */
@@ -97,7 +100,7 @@ const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
 
-/** An event's Seating on a phone (sc-4027): the summary, the room to find a table in, Without a seat and the List. */
+/** An event's Seating: on a phone the summary, the room card, Without a seat and the List (sc-4027); on a tablet the room by finger (sc-5033). */
 export function EventSeating({
   event,
   titleRef,
@@ -110,6 +113,7 @@ export function EventSeating({
   onOpened: () => void;
 }) {
   const { t } = useTranslation();
+  const { kind } = useLayout();
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
@@ -384,6 +388,26 @@ export function EventSeating({
     else setOpen({ kind: 'swap', id: row.id, seat });
   };
 
+  const openPlace = (row: ListRow, seat: number | null) => {
+    setMessage(null);
+    setRefused(null);
+    setChair(seat);
+    setOpen({ kind: 'place', id: row.id });
+  };
+
+  const tap = (row: ListRow, seat: number | null) => {
+    const outcome = tapOutcome({
+      builds: false,
+      picking: party != null,
+      editable,
+      taken: plan != null && seat != null && seatedAt(plan, row.id, seat) != null,
+    });
+
+    if (outcome === 'seat') seatAt(row, seat);
+    else if (outcome === 'swap' && seat != null) setOpen({ kind: 'swap', id: row.id, seat });
+    else openPlace(row, seat);
+  };
+
   const lit = party != null ? fitting(rows, party) : message?.lit == null ? [] : [message.lit];
   const opening = openingTab(rows);
   const shownTab = tab ?? opening;
@@ -450,6 +474,56 @@ export function EventSeating({
     );
   };
 
+  const numbers = load.kind === 'loaded' ? load.numbers : null;
+  const summary = (
+    <>
+      {numbers != null && (
+        <Text size={15} weight="semibold" testID="seating.summary">
+          {t('seating.summaryLine', {
+            tables: t('seating.summaryTables', { count: numbers.plan.tables }),
+            seated: t('seating.summarySeated', {
+              count: numbers.people.coming,
+              seated: numbers.people.comingAndSeated,
+            }),
+            free: t('seating.summaryFree', { count: numbers.plan.free }),
+          })}
+        </Text>
+      )}
+      {!manages && (
+        <Text size={14} weight="medium" style={styles.secondary}>
+          {t('seating.readOnly')}
+        </Text>
+      )}
+    </>
+  );
+  const list = (
+    <>
+      <SeatingSegments
+        items={TABS.map((one) => ({
+          key: one,
+          label: t('seating.listTab', { word: t(TAB_KEY[one]), n: tabRows(rows, one).length }),
+        }))}
+        on={shownTab}
+        onPick={setTab}
+        testID="seating.tab"
+      />
+      {listed.length === 0 ? (
+        <Text size={15} weight="medium" style={styles.secondary}>
+          {t(shownTab === 'full' ? 'seating.nothingFull' : 'seating.everyFull')}
+        </Text>
+      ) : (
+        <RowList
+          items={listed.map((row) => ({
+            key: row.id,
+            inset: TILE_SIDE + tokens.spaceLg,
+            selected: lit.includes(row.id),
+            row: listRow(row),
+          }))}
+        />
+      )}
+    </>
+  );
+
   const body = (() => {
     if (load.kind === 'loading')
       return (
@@ -475,7 +549,7 @@ export function EventSeating({
           </Text>
         </View>
       );
-    const { numbers, seating } = load;
+    const { seating } = load;
     const side = (cm: number) => sideWords(t, dateLocale(), cm, seating.measurementSystem);
     const size = { width: side(plan.widthCm), roomLength: side(plan.lengthCm) };
     const room =
@@ -486,23 +560,7 @@ export function EventSeating({
 
     return (
       <>
-        {numbers != null && (
-          <Text size={15} weight="semibold" testID="seating.summary">
-            {t('seating.summaryLine', {
-              tables: t('seating.summaryTables', { count: numbers.plan.tables }),
-              seated: t('seating.summarySeated', {
-                count: numbers.people.coming,
-                seated: numbers.people.comingAndSeated,
-              }),
-              free: t('seating.summaryFree', { count: numbers.plan.free }),
-            })}
-          </Text>
-        )}
-        {!manages && (
-          <Text size={14} weight="medium" style={styles.secondary}>
-            {t('seating.readOnly')}
-          </Text>
-        )}
+        {summary}
         <SeatingRoomCard
           plan={plan}
           rows={rows}
@@ -522,29 +580,7 @@ export function EventSeating({
             setPicked(id);
           }}
         />
-        <SeatingSegments
-          items={TABS.map((one) => ({
-            key: one,
-            label: t('seating.listTab', { word: t(TAB_KEY[one]), n: tabRows(rows, one).length }),
-          }))}
-          on={shownTab}
-          onPick={setTab}
-          testID="seating.tab"
-        />
-        {listed.length === 0 ? (
-          <Text size={15} weight="medium" style={styles.secondary}>
-            {t(shownTab === 'full' ? 'seating.nothingFull' : 'seating.everyFull')}
-          </Text>
-        ) : (
-          <RowList
-            items={listed.map((row) => ({
-              key: row.id,
-              inset: TILE_SIDE + tokens.spaceLg,
-              selected: lit.includes(row.id),
-              row: listRow(row),
-            }))}
-          />
-        )}
+        {list}
       </>
     );
   })();
@@ -569,6 +605,157 @@ export function EventSeating({
       ? null
       : seatedAt(plan, open.id, open.seat);
 
+  const barTone = [
+    bar?.tone === 'done' && styles.barRaised,
+    bar?.tone === 'amber' && styles.barAmber,
+    bar?.tone === 'pick' && styles.barPick,
+  ];
+  const barInside =
+    bar == null ? null : (
+      <>
+        <View style={styles.barMark}>
+          {bar.undo != null ? (
+            <ShapeMark kind="yes" side={16} ink={tokens.colorInkSecondary} />
+          ) : (
+            <Glyph
+              name={bar.tone === 'amber' ? 'alert' : 'info'}
+              size={17}
+              ink={BAR_INK[bar.tone]}
+              weight={2.2}
+            />
+          )}
+        </View>
+        <ReadOut words={bar.words} style={styles.barWords}>
+          <Text size={14.5} weight="semibold">
+            {bar.words}
+          </Text>
+        </ReadOut>
+        {bar.undo != null && (
+          <TextAction
+            label={t('seating.undo')}
+            onPress={() => undo(bar.undo!)}
+            testID="seating.bar.undo"
+          />
+        )}
+        {message == null && party != null && (
+          <TextAction
+            label={t('seating.cancel')}
+            onPress={() => setPicked(null)}
+            testID="seating.bar.cancel"
+          />
+        )}
+      </>
+    );
+
+  const sheets = (
+    <Sheet
+      open={plan != null && sheetRow != null}
+      onClose={close}
+      scrimLabel={t('seating.close')}
+      opener={opener}
+      testID="seating.sheet"
+    >
+      {plan != null && sheetRow != null && open?.kind === 'place' && (
+        <PlaceSheet
+          plan={plan}
+          row={sheetRow}
+          party={party}
+          chair={chair}
+          refused={refused}
+          readOnly={!editable}
+          onChair={(seat) => {
+            setRefused(null);
+            setChair(seat);
+          }}
+          onAct={(act, seat) => onAct(sheetRow, act, seat)}
+          onClose={close}
+        />
+      )}
+      {plan != null && sheetRow != null && open?.kind === 'move' && there != null && (
+        <MoveSheet
+          plan={plan}
+          rows={rows}
+          from={open.id}
+          who={there.fullName ?? ''}
+          onMove={(to) => moveOne(open.id, open.seat, to)}
+          onClose={close}
+        />
+      )}
+      {sheetRow != null && open?.kind === 'short' && party != null && (
+        <ChoiceSheet
+          title={t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free })}
+          line={t('seating.tableShortParty', {
+            name: party.lead.fullName ?? '',
+            party: open.party,
+          })}
+          go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
+          onGo={() => {
+            close();
+            seatAt(sheetRow, open.seat, true);
+          }}
+          onCancel={() => {
+            close();
+            setPicked(null);
+          }}
+        />
+      )}
+      {plan != null && sheetRow != null && open?.kind === 'swap' && there != null && (
+        <ChoiceSheet
+          title={placeName(t, sheetRow)}
+          line={t('seating.swapLine', {
+            table: placeName(t, sheetRow),
+            n: open.seat,
+            name: there.fullName ?? '',
+          })}
+          go={t('seating.swapWith', { name: there.fullName ?? '' })}
+          onGo={() => swap(open.id, open.seat)}
+          onCancel={close}
+        />
+      )}
+    </Sheet>
+  );
+
+  if (kind !== 'phone' && load.kind === 'loaded')
+    return (
+      <View style={styles.grow}>
+        <SeatingTablet
+          kind={kind}
+          event={event}
+          seating={load.seating}
+          rows={rows}
+          lit={lit}
+          party={party}
+          editable={editable}
+          manages={manages}
+          filter={filter}
+          onFilter={setFilter}
+          onPick={(id) => {
+            setMessage(null);
+            setPicked(id);
+          }}
+          onTapPlace={(row) => tap(row, null)}
+          onTapChair={tap}
+          onMark={mark}
+          setRefused={setRefused}
+          refused={refused}
+          adopt={adopt}
+          reload={reload}
+          tell={(said) => setMessage(said)}
+          list={list}
+          bar={
+            bar == null ? null : (
+              <View style={[styles.barBox, ...barTone]} testID="seating.bar">
+                {barInside}
+              </View>
+            )
+          }
+          summary={<View style={styles.tabletSummary}>{summary}</View>}
+          titleRef={titleRef}
+        />
+        {sheets}
+      </View>
+    );
+
   return (
     <View style={styles.grow}>
       <Screen
@@ -588,113 +775,11 @@ export function EventSeating({
         {bar != null && <View style={styles.barSpace} />}
       </Screen>
       {bar != null && (
-        <View
-          style={[
-            styles.bar,
-            bar.tone === 'done' && styles.barRaised,
-            bar.tone === 'amber' && styles.barAmber,
-            bar.tone === 'pick' && styles.barPick,
-          ]}
-          testID="seating.bar"
-        >
-          <View style={styles.barMark}>
-            {bar.undo != null ? (
-              <ShapeMark kind="yes" side={16} ink={tokens.colorInkSecondary} />
-            ) : (
-              <Glyph
-                name={bar.tone === 'amber' ? 'alert' : 'info'}
-                size={17}
-                ink={BAR_INK[bar.tone]}
-                weight={2.2}
-              />
-            )}
-          </View>
-          <ReadOut words={bar.words} style={styles.barWords}>
-            <Text size={14.5} weight="semibold">
-              {bar.words}
-            </Text>
-          </ReadOut>
-          {bar.undo != null && (
-            <TextAction
-              label={t('seating.undo')}
-              onPress={() => undo(bar.undo!)}
-              testID="seating.bar.undo"
-            />
-          )}
-          {message == null && party != null && (
-            <TextAction
-              label={t('seating.cancel')}
-              onPress={() => setPicked(null)}
-              testID="seating.bar.cancel"
-            />
-          )}
+        <View style={[styles.bar, ...barTone]} testID="seating.bar">
+          {barInside}
         </View>
       )}
-      <Sheet
-        open={plan != null && sheetRow != null}
-        onClose={close}
-        scrimLabel={t('seating.close')}
-        opener={opener}
-        testID="seating.sheet"
-      >
-        {plan != null && sheetRow != null && open?.kind === 'place' && (
-          <PlaceSheet
-            plan={plan}
-            row={sheetRow}
-            party={party}
-            chair={chair}
-            refused={refused}
-            readOnly={!editable}
-            onChair={(seat) => {
-              setRefused(null);
-              setChair(seat);
-            }}
-            onAct={(act, seat) => onAct(sheetRow, act, seat)}
-            onClose={close}
-          />
-        )}
-        {plan != null && sheetRow != null && open?.kind === 'move' && there != null && (
-          <MoveSheet
-            plan={plan}
-            rows={rows}
-            from={open.id}
-            who={there.fullName ?? ''}
-            onMove={(to) => moveOne(open.id, open.seat, to)}
-            onClose={close}
-          />
-        )}
-        {sheetRow != null && open?.kind === 'short' && party != null && (
-          <ChoiceSheet
-            title={t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free })}
-            line={t('seating.tableShortParty', {
-              name: party.lead.fullName ?? '',
-              party: open.party,
-            })}
-            go={t('seating.seatJust', { name: party.lead.fullName ?? '' })}
-            onGo={() => {
-              close();
-              seatAt(sheetRow, open.seat, true);
-            }}
-            onCancel={() => {
-              close();
-              setPicked(null);
-            }}
-          />
-        )}
-        {plan != null && sheetRow != null && open?.kind === 'swap' && there != null && (
-          <ChoiceSheet
-            title={placeName(t, sheetRow)}
-            line={t('seating.swapLine', {
-              table: placeName(t, sheetRow),
-              n: open.seat,
-              name: there.fullName ?? '',
-            })}
-            go={t('seating.swapWith', { name: there.fullName ?? '' })}
-            onGo={() => swap(open.id, open.seat)}
-            onCancel={close}
-          />
-        )}
-      </Sheet>
+      {sheets}
     </View>
   );
 }
@@ -778,11 +863,23 @@ const styles = StyleSheet.create({
   noPlan: { gap: tokens.spacePillEnd, paddingTop: tokens.spaceSm },
   noPlanText: { lineHeight: NO_PLAN_LINE_HEIGHT },
   barSpace: { height: tokens.space6xl * 2 },
+  tabletSummary: { paddingHorizontal: tokens.space3xl, gap: tokens.spaceXs },
   bar: {
     position: 'absolute',
     bottom: tokens.spaceSm,
     left: tokens.spaceXl,
     right: tokens.spaceXl,
+    minHeight: tokens.sizeHitPhonePrimary,
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceXl,
+    paddingVertical: tokens.spaceSm,
+    borderRadius: tokens.spaceXl,
+    backgroundColor: tokens.colorCard,
+  },
+  barBox: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',
     flexWrap: 'wrap',
