@@ -915,16 +915,15 @@ export function analyse(
     );
     const firstByEmail = email === '' ? undefined : byEmail.get(email);
     const firstByMobile = mobile === '' ? undefined : byMobile.get(mobile);
+    const fileDetail = {
+      ...(groupCell.trim() === '' ? {} : { group: groupCell.trim() }),
+      ...(dietaryCell === '' ? {} : { typed: dietaryCell }),
+    };
     if (listed != null) {
       const same = email !== '' && listed.email?.toLowerCase() === email ? 'email' : 'mobile';
       found.push({
         kind: 'onList',
-        detail: {
-          listed: listed.fullName,
-          same,
-          ...(groupCell.trim() === '' ? {} : { group: groupCell.trim() }),
-          ...(dietaryCell === '' ? {} : { typed: dietaryCell }),
-        },
+        detail: { listed: listed.fullName, same, ...fileDetail },
         inFile: [emailCell.trim(), phoneCell].filter((one) => one !== '').join(' · '),
         fixes: [
           { key: 'skip', outcome: 'skip' },
@@ -934,7 +933,7 @@ export function analyse(
     } else if (context.gone?.has(row.row) === true) {
       found.push({
         kind: 'gone',
-        detail: {},
+        detail: fileDetail,
         inFile: [emailCell.trim(), phoneCell].filter((one) => one !== '').join(' · '),
         fixes: [{ key: 'addNew', outcome: 'create' }],
       });

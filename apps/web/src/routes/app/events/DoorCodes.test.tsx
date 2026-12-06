@@ -46,7 +46,21 @@ const CARD = {
   expiresAt: '2030-11-14T23:30:00+01:00',
   stoppedAt: null,
   createdAt: '2026-11-07T16:00:00+00:00',
+  shift: null,
 };
+
+/** A shift as the codes' list offers it (sc-234), on the event's clock in Lagos. */
+const WAITER = {
+  id: 'sh_waiter',
+  job: 'Waiter',
+  level: 'can_work_floor',
+  startsAt: '2030-11-14T18:00:00+01:00',
+  endsAt: '2030-11-15T01:00:00+01:00',
+  places: 8,
+  taken: 5,
+  status: 'open',
+};
+const SHIFT_CARD = { ...CARD, role: 'can_work_floor', jobLabel: 'Waiting staff', shift: WAITER };
 
 /** A row of GET /api/events/{id}/people for someone who came in by a code. */
 const JOAO = {
@@ -75,6 +89,7 @@ type Answer = (body: unknown) => Response | Promise<Response>;
 async function onPeople(
   codes: unknown[],
   answers: Record<string, Answer> = {},
+  shifts: unknown[] = [],
 ): Promise<{ line: string; body: unknown }[]> {
   __setSessionState({
     status: 'signedIn',
@@ -108,7 +123,7 @@ async function onPeople(
     if (line === 'GET /api/events/ev_1/people')
       return json({ people: [JOAO], owners: ['Folake Adeyemi'], admins: [] });
     if (line === 'GET /api/events/ev_1/people/addable') return json({ members: [] });
-    if (line === 'GET /api/events/ev_1/door-codes') return json({ doorCodes: codes });
+    if (line === 'GET /api/events/ev_1/door-codes') return json({ doorCodes: codes, shifts });
 
     return json({});
   });
@@ -206,6 +221,7 @@ describe('door codes on People, at a desk (sc-72)', () => {
       jobLabel: 'Bar and drinks',
       useCap: 30,
       expiresAt: '2030-11-14T22:30:00.000Z',
+      shiftId: null,
     });
     expect(screen.getByText('K7P2 QX9M')).toBeDefined();
   });
@@ -432,7 +448,7 @@ describe('door codes on People, at a desk (sc-72)', () => {
       };
       const listed: unknown[] = [other, CARD];
       await onPeople([], {
-        'GET /api/events/ev_1/door-codes': () => json({ doorCodes: listed }),
+        'GET /api/events/ev_1/door-codes': () => json({ doorCodes: listed, shifts: [] }),
         'POST /api/events/ev_1/door-codes': () => {
           listed.splice(0, listed.length, fresh, other);
 
@@ -457,5 +473,168 @@ describe('door codes on People, at a desk (sc-72)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('a door code that names a shift (sc-234)', () => {
+  it('names the shift on its card, and says when it is full', async () => {
+    await onPeople([
+      SHIFT_CARD,
+      { ...SHIFT_CARD, id: 'b', code: 'M4TR8WZ2', shift: { ...WAITER, status: 'full' } },
+    ]);
+
+    expect(screen.getAllByText('Waiter · Thursday 18:00 to 01:00')).toHaveLength(2);
+    expect(screen.getAllByText('Shift full')).toHaveLength(1);
+    expect(screen.getAllByText('People who join now are not put on it.')).toHaveLength(1);
+  });
+
+  it('says Shift over once its end has passed, and nothing on a stopped code', async () => {
+    await onPeople([
+      { ...SHIFT_CARD, shift: { ...WAITER, status: 'ended' } },
+      {
+        ...SHIFT_CARD,
+        id: 'b',
+        code: 'M4TR8WZ2',
+        status: 'stopped',
+        shift: { ...WAITER, status: 'ended' },
+      },
+    ]);
+
+    expect(screen.getAllByText('Shift over')).toHaveLength(1);
+  });
+
+  it('puts Shift first, and a picked shift sets Their role and is sent', async () => {
+    const sent = await onPeople(
+      [],
+      { 'POST /api/events/ev_1/door-codes': () => json({ doorCode: SHIFT_CARD }, 201) },
+      [WAITER],
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a door code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    const row = within(dialog).getByRole('button', { name: /^No shift/u });
+    expect(row.textContent).toContain(
+      'Pick one to put whoever joins on it while it has a free place.',
+    );
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Can check guests in/u }));
+    fireEvent.click(row);
+    fireEvent.click(
+      within(dialog).getByRole('menuitemradio', { name: /Waiter · Thursday 18:00 to 01:00/u }),
+    );
+
+    expect(
+      within(dialog).getByText('Waiter · Thursday 18:00 to 01:00 · 3 of 8 places free'),
+    ).toBeDefined();
+    expect(within(dialog).queryByRole('radio', { name: /Can view/u })).toBeNull();
+    expect(
+      within(dialog).getByText('Set by the Waiter shift. Pick No shift to choose another.'),
+    ).toBeDefined();
+
+    fireEvent.change(within(dialog).getByLabelText('How many people'), {
+      target: { value: '30' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make' }));
+
+    expect(await screen.findByText('Door code made.')).toBeDefined();
+    expect(sent.find((one) => one.line === 'POST /api/events/ev_1/door-codes')?.body).toMatchObject(
+      {
+        role: 'can_work_floor',
+        shiftId: 'sh_waiter',
+      },
+    );
+  });
+
+  it('gives back the level chosen before when No shift is picked again', async () => {
+    await onPeople([], {}, [WAITER]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a door code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Can check guests in/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^No shift/u }));
+    fireEvent.click(within(dialog).getByRole('menuitemradio', { name: /Waiter/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: /^Waiter/u }));
+    fireEvent.click(within(dialog).getByRole('menuitemradio', { name: 'No shift' }));
+
+    expect(within(dialog).getByRole('radio', { name: /Can check guests in/u })).toHaveProperty(
+      'checked',
+      true,
+    );
+  });
+
+  it('says so when no shift has a place a code can fill', async () => {
+    await onPeople([]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a door code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    const row = within(dialog).getByRole('button', { name: /^No shift/u });
+
+    expect(row.textContent).toContain('No shift has a place a code can fill');
+    expect(row.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(row);
+    expect(within(dialog).queryByRole('menu')).toBeNull();
+  });
+
+  it('opens Make a door code from the Ask, its shift kept, and makes nothing until Make', async () => {
+    const sent = await onPeople(
+      [SHIFT_CARD],
+      {
+        'POST /api/events/ev_1/door-codes': () =>
+          json({ doorCode: { ...SHIFT_CARD, id: 'new', code: 'H3WD9RN6', used: 0 } }, 201),
+      },
+      [WAITER],
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a new code' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Make a new code?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Make a new code' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    expect(sent.some((one) => one.line === 'POST /api/events/ev_1/door-codes')).toBe(false);
+    expect(
+      within(dialog).getByText('Waiter · Thursday 18:00 to 01:00 · 3 of 8 places free'),
+    ).toBeDefined();
+    expect(within(dialog).getByLabelText('Job label (optional)')).toHaveProperty(
+      'value',
+      'Waiting staff',
+    );
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Make' }));
+    expect(await screen.findByText('H3WD 9RN6')).toBeDefined();
+    expect(sent.find((one) => one.line === 'POST /api/events/ev_1/door-codes')?.body).toMatchObject(
+      {
+        role: 'can_work_floor',
+        shiftId: 'sh_waiter',
+        replaces: CARD.id,
+      },
+    );
+  });
+
+  it('closing the form the Ask opened leaves the old code working and makes nothing', async () => {
+    const sent = await onPeople([SHIFT_CARD], {}, [WAITER]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a new code' }));
+    const ask = screen.getByRole('alertdialog', { name: 'Make a new code?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Make a new code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Door code' })).toBeNull());
+    expect(sent.some((one) => one.line.startsWith('POST '))).toBe(false);
+    expect(screen.getByText('K7P2 QX9M')).toBeDefined();
+    expect(screen.getByRole('button', { name: 'Show the code' })).toBeDefined();
+  });
+
+  it('drops a full shift from Make a new code, keeping the old level', async () => {
+    await onPeople([{ ...SHIFT_CARD, status: 'stopped', shift: { ...WAITER, status: 'full' } }]);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Make a new code' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Door code' });
+
+    expect(within(dialog).getByRole('radio', { name: /Can work the floor/u })).toHaveProperty(
+      'checked',
+      true,
+    );
+    expect(within(dialog).getByRole('button', { name: /^No shift/u })).toBeDefined();
   });
 });

@@ -1,5 +1,5 @@
 import { useTranslation } from 'react-i18next';
-import { useMatch } from 'react-router';
+import { useMatch, useNavigate } from 'react-router';
 
 import { CardBones } from './AutomaticMessages.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
@@ -10,11 +10,17 @@ import './messages.css';
 /** Messages' address is known before the event is, so while the event loads the frame stands where Messages will, and the bell never moves (sc-130910). New waits for the event, which says whether the person may write. */
 export function MessagesWaiting() {
   const { t } = useTranslation();
-  const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
+  const navigate = useNavigate();
+  const card = useMatch('/app/events/:eventId/messages/automatic');
+  const automatic = card != null;
 
   return (
     <MessagesFrame
       busy
+      open={automatic}
+      onBack={() =>
+        navigate(`/app/events/${encodeURIComponent(card?.params.eventId ?? '')}/messages`)
+      }
       list={
         <>
           <ul className="mg-rows" aria-hidden="true">

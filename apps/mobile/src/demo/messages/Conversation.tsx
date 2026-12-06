@@ -773,6 +773,7 @@ function ownParts(talk: Talk, followUp: string): Own {
       <MiniComposer
         to={toChip(draft.to)}
         placeholder={followUp}
+        locked
         off={draft.step !== 'sent' && draft.step !== 'sending'}
         onOpen={() => talk.onFollowUp(thread.base)}
       />
@@ -1016,6 +1017,7 @@ function manyParts(talk: Talk, key: ManyKey): Parts {
       <MiniComposer
         to={toChip('all')}
         placeholder={placeholder}
+        locked
         reason={talk.closed}
         onOpen={() => talk.onFollowUp(key)}
       />

@@ -6,6 +6,7 @@ namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Event\Model\ReplyDeadline;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
+use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
@@ -20,6 +21,7 @@ use App\Entity\Event;
 use App\Entity\Guest;
 use App\Enum\AnswerDue;
 use App\Enum\GuestChannel;
+use App\Enum\GuestReply;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
@@ -249,7 +251,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
             '',
             ...$body,
             '',
-            $this->trans('guest_message.notice.link', ['label' => $this->trans('answer_reminder.open', [], $locale), 'url' => $link], $locale),
+            ...Vec\map(self::buttons($owed), fn (array $button): string => $this->trans('guest_message.notice.link', ['label' => $this->trans($button[0], [], $locale), 'url' => $link . $button[1]], $locale)),
             '',
             $this->trans('guest_message.notice.footer', ['hosts' => $hosts], $locale),
             '',
@@ -262,6 +264,26 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
             unsubscribe: $this->guestEmailUnsubscribe->url($guest),
             senderName: $this->trans('guest_message.notice.from', ['organisation' => $event->getOrganisation()->getName()], $locale),
         );
+    }
+
+    /**
+     * The copy's buttons: the guest page's answers while a reply is owed, two of them for the Not sure yet ask; a single meals or names ask its own; anything else the invitation.
+     *
+     * @param list<AnswerDue> $owed
+     *
+     * @return list<array{string, string}> each button's key and what it adds to the guest's link
+     */
+    private static function buttons(array $owed): array
+    {
+        $answer = static fn (GuestReply $reply): array => [InvitationWording::ANSWER_LABELS[$reply->value], InvitationWording::answerQuery($reply)];
+
+        return match (true) {
+            Iter\contains($owed, AnswerDue::Reply) => [$answer(GuestReply::Coming), $answer(GuestReply::NotComing), $answer(GuestReply::Maybe)],
+            Iter\contains($owed, AnswerDue::NotSure) => [$answer(GuestReply::Coming), $answer(GuestReply::NotComing)],
+            [AnswerDue::Meals] === $owed => [['answer_reminder.meals.button', '']],
+            [AnswerDue::Names] === $owed => [['answer_reminder.names.button', '']],
+            default => [['answer_reminder.open', '']],
+        };
     }
 
     /** @param list<AnswerDue> $owed its dates carry no weekday, so a Saturday's text stays GSM-7 (sc-112821) */

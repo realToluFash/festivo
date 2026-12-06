@@ -44,6 +44,16 @@ describe('New message’s head (sc-32077, on ux’s #117841 on sc-93683)', () =>
     const start = page.lastIndexOf('<ScrollView', page.indexOf('ref={stream}'));
     const stream = page.slice(start, page.indexOf('</ScrollView>', start));
     expect(stream).not.toContain('newMessage');
-    expect(stream).toContain('{!toFixed && toHead}');
+    expect(stream).toContain('{!toFixed && !toFolded && toHead}');
+  });
+
+  it('folds To into one line over the check on a phone, so its chips show once (sc-126757, qa3’s #131502)', () => {
+    expect(page).toContain('const toFolded = phone && checking;');
+    expect(page).toContain('{checkLine(t, miniTo, written.channels, currentLocale())}');
+    expect(page).toContain('{!toFixed && !toFolded && toHead}');
+  });
+
+  it('rules To off from the stream on the iPad, as the demo’s pane head is', () => {
+    expect(page).toContain('styles.underBar : styles.toRuled}>{toHead}');
   });
 });

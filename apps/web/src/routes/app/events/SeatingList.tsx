@@ -5,6 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
 import { sectionOf } from './seatingDraw.ts';
+import { proposedAt } from './autoSeat.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
 import { type ColleagueRing, chosenBy, useRings } from './seatingPresence.ts';
@@ -157,13 +158,18 @@ function ListRows({
           const here = rings.filter((ring) => ring.chair === seat);
           const who = state === 'taken' ? guest : null;
           const on = who != null && who.id === picked;
-          const word = chairStateWord(t, state, guest);
+          const proposed =
+            item.kind === 'table' && state === 'empty' ? proposedAt(plan, id, seat) : null;
+          const word =
+            proposed == null
+              ? chairStateWord(t, state, guest)
+              : t('autoSeat.chairProposed', { name: proposed.fullName ?? '' });
 
           return (
             <tr key={seat} className="st-chair-row">
               <td colSpan={4}>
                 <span className="st-chair-cell">
-                  <StateMark state={state} size={20} />
+                  <StateMark state={state} proposed={proposed != null} size={20} />
                   <span className="st-chair-number">{t('seating.seatN', { n: seat })}</span>
                   {!readOnly && who != null && (picking == null || on) ? (
                     <button

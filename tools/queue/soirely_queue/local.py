@@ -19,7 +19,7 @@ import typing
 import urllib.error
 import urllib.request
 
-from . import checkout, machine, roles as R, store
+from . import checkout, machine, roles as R, store, sync
 
 DOCKER_EVERY_SECONDS = 30 * 60
 # About 8s on a healthy daemon; a hung one is asked again in half an hour, not waited on.
@@ -554,6 +554,16 @@ def checks(db, config, now=None, cache=None, free=None, largest=None, dry_run=Fa
             found.append({"key": "disk-falling", "urgent": False, "period": period,
                           "reason": f"{left:.0f} GB free on {name}, under twice minFreeGb "
                                     f"{floor}; the largest: {text}"})
+    stall = sync.stalled(db, now)
+    kept = store.get_meta(db, "stall_period")
+    if stall:
+        period = kept or int(now)
+        if not dry_run and not kept:
+            store.set_meta(db, "stall_period", period)
+        found.append({"key": "sync-stalled", "urgent": True, "period": period,
+                      "reason": f"sq on {name} is working from a stale board: {stall}"})
+    elif kept and not dry_run:
+        store.set_meta(db, "stall_period", None)
     seen = store.get_meta(db, "build_cache") or {}
     if now - seen.get("at", 0) >= DOCKER_EVERY_SECONDS:
         seen = {"at": now, "gb": cache()}
