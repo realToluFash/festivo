@@ -3207,21 +3207,23 @@ function MessagePane({
     return () => window.clearInterval(id);
   }, [waiting]);
 
-  const was = useRef(last?.state);
+  const newest = read.at(-1) ?? null;
+  const arrived = newest != null && newest !== 'failed' ? newest : null;
+  const was = useRef(arrived?.state);
   useEffect(() => {
-    if (last == null) return;
-    if (was.current === 'countdown' && last.state === 'sent')
+    if (arrived == null) return;
+    if (was.current === 'countdown' && arrived.state === 'sent')
       desk.say(
-        last.kind === 'invitation'
+        arrived.kind === 'invitation'
           ? t('eventMessages.invite.queued', {
-              count: byGuest(last.deliveries).filter((guest) =>
+              count: byGuest(arrived.deliveries).filter((guest) =>
                 guest.some((one) => one.state !== 'not_sent'),
               ).length,
             })
-          : t('eventMessages.queued', { count: byGuest(last.deliveries).length }),
+          : t('eventMessages.queued', { count: byGuest(arrived.deliveries).length }),
       );
-    was.current = last.state;
-  }, [last, desk, t]);
+    was.current = arrived.state;
+  }, [arrived, desk, t]);
 
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
