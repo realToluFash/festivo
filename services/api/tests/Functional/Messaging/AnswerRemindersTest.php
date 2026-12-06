@@ -232,6 +232,24 @@ final class AnswerRemindersTest extends ApiTestCase
         $meals = Str\search($body, '- Your meal choices, by ') ?? 0;
         self::assertGreaterThan(0, $names);
         self::assertGreaterThan($names, $meals);
+        self::assertStringContainsString('Open your invitation: ', $body);
+        self::assertStringNotContainsString('?answer=', $body);
+    }
+
+    #[Test]
+    public function aGuestOwingOnlyNamesIsAskedToAddThem(): void
+    {
+        $this->patch(['replyBy' => '2030-11-01']);
+        $this->publish();
+        $this->guest('Kemi Bello', 'kemi@example.test', 'coming', unnamed: 1);
+
+        self::mockTime(new DateTimeImmutable('2030-10-25T09:00:00Z'));
+        $this->work();
+
+        $sent = $this->toGuests();
+        self::assertCount(1, $sent);
+        self::assertStringContainsString('Add their names: ', $sent[0]['notification']->body);
+        self::assertStringNotContainsString('Open your invitation', $sent[0]['notification']->body);
     }
 
     #[Test]
@@ -263,6 +281,8 @@ final class AnswerRemindersTest extends ApiTestCase
         self::assertSame(['ada@example.test', 'kemi@example.test'], Vec\sort(Vec\map($this->toGuests(), static fn (array $one): ?string => $one['recipient']->emailAddress)));
         $kemi = Vec\filter($this->toGuests(), static fn (array $one): bool => 'kemi@example.test' === $one['recipient']->emailAddress)[0] ?? self::fail('Kemi was sent nothing');
         self::assertStringContainsString('November 1,', $kemi['notification']->subject);
+        self::assertStringContainsString('Choose your meals: ', $kemi['notification']->body);
+        self::assertStringNotContainsString('Open your invitation', $kemi['notification']->body);
 
         self::mockTime(new DateTimeImmutable('2030-11-03T09:00:00Z'));
         $this->work();

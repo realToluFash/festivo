@@ -6,6 +6,7 @@ namespace App\Domain\Guest\Reminder;
 
 use App\Domain\Event\Model\ReplyDeadline;
 use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
+use App\Domain\Messaging\GuestMessages\InvitationWording;
 use App\Domain\Messaging\GuestReplies\GuestReplyWording;
 use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
@@ -55,12 +56,6 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
     public const int AT_MOST_PER_EVENT = 4;
 
     public const string GRACE = 'PT1H';
-
-    private const array ANSWERS = [
-        GuestReply::Coming->value => 'invitation.answer.coming',
-        GuestReply::NotComing->value => 'invitation.answer.not_coming',
-        GuestReply::Maybe->value => 'invitation.answer.maybe',
-    ];
 
     public function __construct(
         private EventRepository $eventRepository,
@@ -280,7 +275,7 @@ final readonly class AnswerReminder implements NotificationTypeInterface, Closes
      */
     private static function buttons(array $owed): array
     {
-        $answer = static fn (GuestReply $reply): array => [self::ANSWERS[$reply->value], '?answer=' . $reply->value];
+        $answer = static fn (GuestReply $reply): array => [InvitationWording::ANSWER_LABELS[$reply->value], InvitationWording::answerQuery($reply)];
 
         return match (true) {
             Iter\contains($owed, AnswerDue::Reply) => [$answer(GuestReply::Coming), $answer(GuestReply::NotComing), $answer(GuestReply::Maybe)],
