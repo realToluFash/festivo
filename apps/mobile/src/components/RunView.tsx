@@ -26,7 +26,7 @@ import {
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import type { TFunction } from 'i18next';
-import { useEffect, useState } from 'react';
+import { type RefObject, useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
@@ -40,7 +40,8 @@ import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Glyph as KitGlyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
-import { Text } from './Text.tsx';
+import { PushedTitle } from './PushedTop.tsx';
+import { Text, type TextHandle } from './Text.tsx';
 
 /** Read again this often while the hub is not delivering, so a mark reaches every viewer within 10 seconds (sc-1404). */
 const READ_AGAIN_MS = 10_000;
@@ -73,10 +74,14 @@ function dayName(day: string, locale: string): string {
 export function RunView({
   eventId,
   kind,
+  title,
+  titleRef,
   onEvent,
 }: {
   eventId: string;
   kind: LayoutKind;
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
   onEvent: (event: OrganisationEvent) => void;
 }) {
   const { t } = useTranslation();
@@ -115,15 +120,19 @@ export function RunView({
 
   if (load.kind === 'loading')
     return (
-      <Text size={15} style={styles.secondary} testID="run.loading">
-        {t('runView.loading')}
-      </Text>
+      <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+        <Text size={15} style={styles.secondary} testID="run.loading">
+          {t('runView.loading')}
+        </Text>
+      </PushedTitle>
     );
   if (load.kind === 'failed')
     return (
-      <Text size={15} style={styles.secondary} accessibilityRole="alert" testID="run.failed">
-        {t('runView.failed')}
-      </Text>
+      <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+        <Text size={15} style={styles.secondary} accessibilityRole="alert" testID="run.failed">
+          {t('runView.failed')}
+        </Text>
+      </PushedTitle>
     );
 
   return (
@@ -133,6 +142,8 @@ export function RunView({
       manage={event?.permissions.includes('run_of_show.manage') ?? false}
       reader={event != null && !event.permissions.includes('run_of_show.manage')}
       kind={kind}
+      title={title}
+      titleRef={titleRef}
       onSchedule={(schedule) => setLoad({ kind: 'loaded', schedule })}
     />
   );
@@ -144,9 +155,13 @@ function Loaded({
   manage,
   reader,
   kind,
+  title,
+  titleRef,
   onSchedule,
 }: {
   eventId: string;
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
   schedule: Schedule;
   manage: boolean;
   /** Known to read and not manage, so the lock line says why there is nothing to press; unset until the event has loaded. */
@@ -204,17 +219,19 @@ function Loaded({
 
   return (
     <View style={styles.body}>
-      <View style={styles.head}>
-        <Text size={15} style={[styles.secondary, styles.grow]}>
-          {t('runView.sub')}
-        </Text>
-        <View style={styles.clock}>
-          <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
-          <Text size={14} weight="semibold" style={styles.num}>
-            {t('runView.clock', timeSlot(now, locale))}
+      <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+        <View style={styles.head}>
+          <Text size={15} style={[styles.secondary, styles.grow]}>
+            {t('runView.sub')}
           </Text>
+          <View style={styles.clock}>
+            <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
+            <Text size={14} weight="semibold" style={styles.num}>
+              {t('runView.clock', timeSlot(now, locale))}
+            </Text>
+          </View>
         </View>
-      </View>
+      </PushedTitle>
       {reader && (
         <View style={styles.lock}>
           <Glyph paths={PATHS.lock} ink={tokens.colorInkSecondary} side={16} />
