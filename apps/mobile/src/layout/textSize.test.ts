@@ -187,7 +187,7 @@ describe('piecesIn', () => {
     ]);
   });
 
-  it('keeps a hyphenated word whole on Android, whose line never breaks at a hyphen (sc-126524)', () => {
+  it('measures a hyphenated word whole on Android, which may decline the break after its hyphen (sc-126524)', () => {
     expect(piecesIn(['Palavra-passe, two-factor, signed-in devices'], 'android')).toEqual([
       'Palavra-passe,',
       'two-factor,',
