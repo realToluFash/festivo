@@ -1,4 +1,11 @@
-import type { SeatingGuest, SeatingNumbers, SeatingPlan } from '@soirely/api-client';
+import {
+  type ColleagueRing,
+  type SeatingGuest,
+  type SeatingNumbers,
+  type SeatingPlan,
+  chairChosenBy,
+  chosenBy,
+} from '@soirely/api-client';
 import { chairsOf, listFormat, rowSeatsOf } from '@soirely/domain';
 import { Fragment, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -8,7 +15,7 @@ import { sectionOf } from './seatingDraw.ts';
 import { proposedAt } from './autoSeat.ts';
 import { chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
-import { type ColleagueRing, chosenBy, useRings } from './seatingPresence.ts';
+import { sayChosen, useRings } from './seatingRings.ts';
 import { type ShapeGlyph, ShapeTile } from './SeatingParts.tsx';
 import { inReadingOrder } from './seatingSelection.ts';
 import { NotesButton } from './SeatingNotes.tsx';
@@ -136,7 +143,11 @@ function ListRows({
               <span className="st-row-line">{shapeWord(t, item)}</span>
             </span>
             <Whos rings={rings} />
-            {rings.length > 0 && <span className="desk-unseen">{chosenBy(t, name, rings)}</span>}
+            {rings.length > 0 && (
+              <span className="desk-unseen">
+                {chosenBy(sayChosen(t), currentLocale(), name, rings)}
+              </span>
+            )}
           </button>
         </th>
         <td>{sectionOf(plan, item.one)?.name ?? t('seating.noSection')}</td>
@@ -194,12 +205,13 @@ function ListRows({
                   <Whos rings={here} />
                   {here.length > 0 && (
                     <span className="desk-unseen">
-                      {t('seating.chosenBy', {
-                        name: t('seating.seatN', { n: seat }),
-                        by: listFormat(currentLocale(), { type: 'conjunction' }).format(
-                          here.map((ring) => ring.name),
-                        ),
-                      })}
+                      {chairChosenBy(
+                        sayChosen(t),
+                        currentLocale(),
+                        t('seating.seatN', { n: seat }),
+                        here,
+                        seat,
+                      )}
                     </span>
                   )}
                 </span>
