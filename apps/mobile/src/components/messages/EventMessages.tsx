@@ -95,14 +95,16 @@ import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts'
 import {
   type SaveRefusal,
   audienceOf,
+  countdownEdges,
   laterFirst,
   rowMoment,
   saveRefusalOf,
+  secondsLeft,
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
-import { useServerNow } from '../../kit/serverNow.ts';
+import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -163,6 +165,7 @@ import {
   Reached,
   SendingLine,
   SentMessage,
+  StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
 import { CountdownLine, EditingLine, FollowLine, Unsent, laterParts } from './Unsent.tsx';
@@ -214,6 +217,8 @@ interface Draft {
   over: readonly ('subject' | 'message')[];
   refused: FieldWords;
   line: string | null;
+  /** Back in the box after Cancel in the ten seconds, until its words change. */
+  cancelled?: boolean;
 }
 
 const NEW_DRAFT: Draft = {
@@ -371,6 +376,13 @@ export function EventMessages({
 
   const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
+  const counting = useServerNowAt(
+    countdownEdges(
+      rows.flatMap((row) =>
+        row.state === 'countdown' && row.sendsAt != null ? [row.sendsAt] : [],
+      ),
+    ),
+  );
   // A follow-up opens its conversation, at the first message.
   const openId =
     open == null || open.kind === 'new' || open.kind === 'automatic' || open.kind === 'sent'
@@ -639,6 +651,7 @@ export function EventMessages({
         over: was.over.filter((field) => still[field] != null),
         refused,
         line: null,
+        cancelled: next.message == null && was.cancelled === true,
       };
     });
 
@@ -761,7 +774,12 @@ export function EventMessages({
     const follows = draft?.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
-    change((was) => ({ ...was, step: { kind: 'sending', people, without }, line: null }));
+    change((was) => ({
+      ...was,
+      step: { kind: 'sending', people, without },
+      line: null,
+      cancelled: false,
+    }));
     answeredWithin(
       api.sendGuestMessage(
         event.id,
@@ -814,7 +832,7 @@ export function EventMessages({
             setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
             readOut(t('eventMessages.cancelledBack'));
           } else {
-            setDraft({ ...NEW_DRAFT, written });
+            setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
             focusBody.current = true;
             setOpen({ kind: 'new' });
             if (phone) setTold(t('eventMessages.cancelledBack'));
@@ -1289,7 +1307,11 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     row.state === 'countdown'
-                      ? `${audience} · ${t('eventMessages.sending')}`
+                      ? row.sendsAt == null
+                        ? `${audience} · ${t('eventMessages.sending')}`
+                        : t('eventMessages.sendingIn', {
+                            count: secondsLeft(row.sendsAt, counting.getTime()),
+                          })
                       : rowLine(t, row, first)
                   }`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
@@ -2525,6 +2547,9 @@ function NewPage({
           settle();
         }}
       >
+        {draft.cancelled === true && step.kind === 'write' && (
+          <StatusLine words={t('eventMessages.cancelledBack')} />
+        )}
         {step.kind === 'check' && (
           <View
             onLayout={(event) => {
