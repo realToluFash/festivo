@@ -78,18 +78,16 @@ export interface FilterSizeStart {
   level: FilterLevel;
 }
 
-// The hosts sc-75213's AC names, and sc-131078's: its host, or that host renamed too wide for any line.
+// sc-75213's four hosts; sc-131078's picks add its host, or that host renamed too wide for any line.
+const HOSTS = ['Adaeze Obi', 'Tunde Bakare', LONG_HOST, 'Chidi Okafor'] as const;
 const HYPHEN_HOST = 'Oluwaseun Adeyemi-Okonkwo';
 const RENAMED_HOST = 'Oluwaseunfunmilayo-Adeyemiokonkwo';
 
 function hostsFor(picks: FilterPicks): readonly string[] {
-  return [
-    'Adaeze Obi',
-    'Tunde Bakare',
-    LONG_HOST,
-    picks === 'renamedHost' ? RENAMED_HOST : HYPHEN_HOST,
-    'Chidi Okafor',
-  ];
+  if (picks === 'hyphenHost') return [...HOSTS.slice(0, 3), HYPHEN_HOST, HOSTS[3]];
+  if (picks === 'renamedHost') return [...HOSTS.slice(0, 3), RENAMED_HOST, HOSTS[3]];
+
+  return HOSTS;
 }
 const MENU_AFTER_MS = 600;
 const SPAN = { from: '2026-11-20', to: '2026-12-04' } as const;
