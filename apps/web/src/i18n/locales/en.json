@@ -8565,8 +8565,8 @@
       "buying_one": "Buying {{count, number}} credit…",
       "buying_other": "Buying {{count, number}} credits…",
       "notAdded": "Credits not added. Nothing was charged.",
-      "boughtSaid_one": "Credits bought: +{{bought, number}}. You now have {{count, number}} credit.",
-      "boughtSaid_other": "Credits bought: +{{bought, number}}. You now have {{count, number}} credits."
+      "boughtSaid_one": "Credits bought +{{bought, number}}. {{count, number}} credit.",
+      "boughtSaid_other": "Credits bought +{{bought, number}}. {{count, number}} credits."
     }
   },
   "readOnly": {
