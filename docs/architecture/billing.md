@@ -1,0 +1,282 @@
+# Billing
+
+**A subscription belongs to an organisation.** Everything else here follows from that.
+
+## Why the organisation and not the person
+
+The tempting alternative — one plan per owner, covering every organisation they own —
+breaks in ways that are hard to unpick once there are live subscriptions:
+
+- Ownership transfers, and the plan belongs to somebody who has left
+- Two people co-own, and neither plan obviously applies
+- A member of org A who owns org B has entitlements leaking sideways
+- Limits turn ambiguous: _ten events_ across all orgs, or each?
+
+The organisation is the thing that owns events, outlives its members, and can be handed
+over or sold. That is what a subscription hangs on.
+
+## Who pays is not what you can do
+
+```
+BillingAccount  ──pays for──▶  Subscription  ──grants──▶  Organisation
+ payment method,                plan, period,              entitlements are
+ invoices, tax id,              status, source             evaluated HERE
+ currency
+```
+
+One billing account can pay for several organisations. **An entitlement check never looks
+at the billing account.** It reads the organisation's own plan.
+
+Keeping these apart is what lets an agency consolidate three organisations onto one
+invoice without any feature check learning about invoices. Systems that conflate them end
+up asking "who pays for this?" in order to answer "may I click this button?".
+
+`BillingAccount` exists from the first migration even while it is one-to-one with an
+organisation. Adding a layer above live subscriptions later is a genuinely painful
+migration; adding it now is one table.
+
+## Entitlements per org, credits pooled
+
+- **Entitlements are per organisation.** Pooled limits create contention and arguments —
+  "marketing used all our events" is not a conversation the product should cause.
+- **Credits pool at the billing account.** Messages and AI requests are fungible. Buy
+  credits once, spend them wherever. This is how people already think about topping up.
+
+## Three kinds of limit
+
+| Kind        | Examples                                                                                                                               | At the boundary                                           |
+| ----------- | -------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Hard**    | people per event, Free 100, companion places counted, Enterprise unlimited (owner, 19 Oct, reversing #3835); team seats, active events | refuse **at creation**, name the limit, offer the upgrade |
+| **Metered** | messages (SMS and WhatsApp, in credits), AI requests, storage                                                                          | allow, record, warn on approach                           |
+| **Feature** | service floor, branding, API                                                                                                           | present but gated — never half-working                    |
+
+**One meter.** Anything consumable reports to it. The previous build billed AI requests
+twice because the first meter was called "usage", and whoever needed metering later
+searched for "credit", found nothing, and wrote a second one. If you are about to write a
+counter, it already exists.
+
+## A paywall must never ruin somebody's wedding
+
+This outranks everything above. It is also commercially correct: the moment the product
+fails somebody in front of two hundred guests, the account and its word of mouth are gone.
+
+- Limits are enforced **at creation** — when the event is made, the guest added, the member
+  invited. Never at runtime.
+- A live event stays live regardless of billing state. A card that expires on Saturday
+  afternoon does not stop the service floor.
+- Running out of credits degrades a **channel**, not the event. Email still goes; SMS waits.
+- Downgrade or non-payment makes things **read-only**. Never deleted, never inaccessible.
+
+## Payment rails
+
+The rail is a detail stored beside the subscription, never something a feature check reads:
+
+```
+Subscription
+  ├─ plan, period, status        ← entitlement checks read this
+  └─ source: paddle | stripe | apple | google | invoice | manual
+     └─ external_ref
+```
+
+Each rail gets an adapter normalising into that one shape. Apple's receipt model and
+Stripe's webhook model are genuinely different work; **nothing downstream branches on
+source**. Get this wrong and every feature check grows an `if (apple)` arm.
+
+### Selling on the web, not in the app
+
+Apple and Google require in-app purchase for digital goods consumed in the app — 15–30%.
+A product whose customer subscribes on the web and signs in on mobile is the standard
+multiplatform-service pattern, and keeps that margin.
+
+This also fits what the product is: planning happens on the web, where billing already
+lives. Mobile is for the night.
+
+Two consequences of a store-purchased subscription, worth stating in the UI at the point
+of purchase rather than discovering later:
+
+- It belongs to an Apple or Google account, **not** to a billing account, so it cannot be
+  consolidated with other organisations
+- It **cannot be transferred** when that person leaves
+
+### Starting rail
+
+A **merchant of record** — the MoR is the legal seller, takes the payment, and pays out as
+a vendor. Two reasons, in this order:
+
+1. **It absorbs global sales tax and VAT.** Selling digital services into the EU makes you
+   liable for VAT across twenty-seven jurisdictions. That is worth more than the fee
+   difference.
+2. It brings local payment methods — SEPA, iDEAL, PayPal, Boleto — that would otherwise be
+   an integration each.
+
+A direct Stripe account becomes attractive on EU incorporation: lower fees, Link included,
+more control, and EU VAT handled through OSS as a single quarterly return. That is a
+**second `source`**, not a rewrite. The abstraction above is what makes it so.
+
+## What support needs
+
+Every one of these is a ticket somebody will raise:
+
+- The subscription, its rail, and its full payment history
+- Current meter usage against the plan
+- **A temporary entitlement override** — unblock a customer mid-event without a deploy
+- Refund and credit, both audited
+
+A failed charge during an event is a support problem, never a product failure the guest
+can see.
+
+## Changed, 19 Oct: owner decisions on epic 37
+
+The owner approved the prices and limits recorded in epic 37, "Decided, 19 Oct: prices and
+limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is new:
+
+- **People per event is a Hard limit: Free 100, companion places counted, Enterprise
+  unlimited** (owner, 19 Oct, reversing #3835, which had taken it off every plan). The cap
+  refuses only the next guest the host adds to their own list. It never removes a guest,
+  never stops a companion or an RSVP from a guest already invited, and never touches a live
+  event.
+- **WhatsApp is on every plan, Free included, paid per message in credits** (#4152, #4169).
+  The Feature row read "service floor, WhatsApp channel, branding, API", and the Metered row
+  read "messages, AI requests, storage". The credit is the only gate, so a plan never
+  carries a WhatsApp flag.
+- **SMS and WhatsApp are priced by destination**: credits per message = ⌈provider cost ÷
+  0.0063⌉, about a 30% margin in the smallest pack, with the table by country in #4131. SMS
+  is charged per segment, and WhatsApp by the category Meta charged for the message. AI is
+  13 credits per delivered proposal on the model in force (claude-opus-5-5); questions about
+  the host's own event cost 0 (sc-3928 #4278). Guest email takes no credits and has no quota.
+- **Payment rails** (epic 37, bm #5168): Enterprise is USD 249 a month or 2,490 a year, sold
+  by contract. There are no price zones. Billing is in EUR, GBP and USD, through Paddle. NGN
+  (G1) and the country of incorporation are still open.
+
+## Built, sc-3927: the records and the one answer
+
+- `Subscription` (one per organisation, a unique index on `organisation_id`), its history in
+  `SubscriptionChange`, and the `BillingAccount` that pays for it. Founding an organisation
+  makes all of it in the same flush: Free, `manual`, `active`, no period end, the founder
+  the billing contact, the currency and country copied from the organisation.
+- `App\Domain\Billing\Entitlements::of()` is the one entitlement answer. It reads the
+  current subscription's plan and nothing else, cached for 60 seconds in `cache.entitlements`;
+  any write to a subscription clears it (`EntitlementForgetter`). sc-581's Enterprise
+  settings and its `plan_required` check ask it; the hard limits (sc-3930) and the meter
+  (sc-3929) ask it too.
+- `SubscriptionChanger` is the only writer of a subscription; the entity offers named
+  transitions rather than setters, and only the changer calls them. It opens the
+  transaction itself and forgets the cached entitlement after the commit, so a request
+  in between cannot re-cache the old plan. Staff's `app:set-plan` is the `manual` adapter;
+  each provider's adapter (sc-3933) turns its events into the same calls.
+- The plan and status are any member's to read on the organisation; the billing account,
+  `GET /api/orgs/{id}/billing-account`, needs **billing.read**.
+
+## Built, sc-3928: the plan catalogue
+
+- Every number above lives in `catalogue_versions`, never in feature code; a test fails the
+  build when one is written into `src/` (`CatalogueNumbersTest`). Two parts are versioned
+  apart. **Plans** hold each plan's limits (each with its kind: hard, metered, included or
+  credits), list prices in minor units by currency, sales channel and features; a
+  subscription keeps the plans version it was sold on (`subscriptions.catalogue_version_id`).
+  **Unit costs** hold credits per unit and apply to everyone from `effective_from`: a rise is
+  published 14 days ahead, a fall applies at once, and a reservation keeps the version it was
+  priced at. "Unlimited" is a value of its own.
+- `App\Domain\Billing\Catalogue\Catalogue` is the one read: `inForce()`, `soldTo()`,
+  `unitCosts()`, served from `cache.catalogue`, which a publication clears. `Entitlements`
+  answers from the plans version the subscription is on, so sc-581's settings ask the
+  catalogue rather than `Plan`.
+- Staff act through `app:catalogue:show`, `app:catalogue:publish`,
+  `app:catalogue:move-subscribers` (says how many moved) and `app:catalogue:withdraw` (only a
+  version nothing uses), each audited. A version is never updated: a trigger refuses it.
+
+## Built, sc-3933: Paddle, the first rail
+
+- `PaymentProviderInterface` is the port; `App\Integrations\Paddle` is the only code that knows
+  it is Paddle. Checkout (`POST /api/orgs/{id}/billing/checkout`) and a new payment method
+  (`POST /api/orgs/{id}/billing/payment-method`) need **billing.manage** and answer only a
+  transaction id for Paddle's hosted pages; the price is the catalogue's, sent as a
+  non-catalogue item, and the account's country goes as the customer's address, so Paddle
+  taxes the country Soirely holds. Each refusal is a 409 of its own type:
+  `plan_sold_by_contract`, `plan_not_priced` (no price in the account's currency) and
+  `nothing_paid_through_provider` (a payment method before anything is paid through Paddle).
+- `POST /api/webhooks/paddle` is the only writer from Paddle. It checks `Paddle-Signature`
+  (HMAC-SHA256 of `ts:body`, five minutes' window) and answers 401 otherwise. Each event id is
+  stored in `provider_events` in the same transaction as what it changes, so a repeat answers
+  200 and changes nothing. `SubscriptionChanger::apply()` takes the provider's state and time:
+  older than the subscription's `provider_updated_at`, it changes nothing; otherwise each kind
+  that changes writes one history line with the event id as who and the provider's time as
+  when, and a partial unique index on (`actor_label`, `kind`) holds that to once per event.
+  A renewal moves only the period end; only `subscription.created` sets the period start.
+- A completed transaction finds its account by its own subscription, or the organisation in
+  its `custom_data`, never by Paddle customer: one founder's email is the customer of every
+  organisation they found. A refund (`adjustment.*`) changes no subscription; a
+  cancellation that follows arrives as `subscription.canceled`. Since sc-3940 an approved
+  refund reads its transaction again for the invoice list.
+- The payment method is what Paddle returns on a completed transaction and no more: a card's
+  brand (null for `unknown`), last four and expiry month and year, a wallet's type alone, or
+  `other`.
+- `app:billing:reconcile` runs nightly: each paying subscription against Paddle, and the
+  events Paddle gave up delivering, each logged at critical for ops once, the night after
+  Paddle's last attempt (every page of failed notifications from the last three days, kept
+  when their last attempt was in the past day). It never corrects.
+- Credit packs (sc-3932) and the Plan and billing page (sc-3934) are not built yet, so there is
+  no pack checkout or ledger line, and no screen opens these endpoints.
+
+## Built, sc-3935: changing plan
+
+- `App\Domain\Billing\PlanChange` and Plan and billing's **Compare plans**, for **billing.manage**.
+  `GET /billing/plans` gives each plan's terms (the organisation's own as sold, the others as in
+  force) and what would change in the organisation's numbers; the web words those facts, and the
+  Talk to us email to `SUPPORT_EMAIL` words the same ones in English. Talk to us sends once in 24
+  hours (`subscriptions.enquiry_sent_at`, under a row lock).
+- No call here changes a plan. An upgrade opens the hosted checkout, Switch to yearly charges the
+  saved payment method (`on_payment_failure=prevent_change`, a decline answered
+  `payment_refused`), and the webhook applies both. A switch from monthly to yearly moves the
+  period start to the new billing period's; a change on the current cycle keeps it (sc-3929).
+- A downgrade or cancellation is Paddle's scheduled cancellation, held on the subscription
+  (`scheduled_plan`, `scheduled_at`) until `subscription.canceled` moves it to **Free**, with no
+  period end and no interval, its status `cancelled`. Only Free is below any plan today; a
+  second paid plan needs a scheduled plan change of its own, which Paddle does not hold.
+- A provider's plan change is audited, and switching settings off emails the administrators, as
+  staff's `app:set-plan` does (`ProviderStates`).
+- A contract organisation (invoiced, or put by hand on a plan sold by contract) never opens
+  Compare plans. A contract plan's "From … a month" line follows `list_price_published` in the
+  plans catalogue; a version without it reads as published.
+- The "Confirming your payment…" line is the paying tab's own (`sessionStorage`).
+
+## Built, sc-3940: tax, currency and invoices by country
+
+- **The per-country table** is `services/api/config/billing/countries.yaml`, read by
+  `App\Domain\Billing\Tax\CountryTable`: per country the currency (one the catalogue prices),
+  the tax's name (`vat`, `gst`, `iva`, `sales_tax`, worded by each client), whether prices are
+  shown with tax, whether a tax ID is offered, and whether plans are sold there. A country with
+  no row takes `default` (USD, with tax, no tax ID, sold). A row is configuration ops review; a
+  malformed table fails the container's boot. A new billing account takes its currency from the
+  table, not from the organisation.
+- **The tax ID** is the billing account's one (`tax_id`, `tax_id_country_code`,
+  `provider_tax_ref`), saved only once Paddle accepts it as a business of the customer's, which
+  every later invoice of the subscription carries (`business_id`). `PUT /billing/tax-id` answers
+  a number Paddle refuses 422 (a `number` violation coded `tax_id_rejected`), one it cannot check
+  in 10 seconds 503 with `reason: tax_id_unchecked`, and any other failure a plain 503; nothing is
+  saved in any of them. `DELETE` archives the business and answers 204 when there is none, so a
+  retry after a lost answer ends as removed. Both need **billing.manage**; the read,
+  **billing.read**.
+- **Invoices** are Paddle's transactions as its `transaction.*` webhooks last described them
+  (`invoices`), listed once billed: `billed` is Due, `past_due` Failed, `paid` and `completed`
+  Paid, or Refunded once the adjusted total is nothing. Drafts are not listed, and any other
+  status is not listed and logged as a warning naming it. `GET /billing/invoices` pages them
+  newest first with `filter`, `offset` and `limit`; `/pdf` gives Paddle's PDF (billing.read) and
+  `/pay` the transaction for its hosted payment (billing.manage, Due or Failed only, never a
+  contract's).
+- **What for** (`whatFor`) is stored as the first that fits any of the transaction's items: a
+  contract's (`custom_data.contract_id`, sc-613), a plan (the price's description starting with
+  the plan, its `billing_cycle` the interval), a credits pack (the price's
+  `custom_data.credits`, which sc-3932's pack prices must carry), else the first line item's
+  product name, as Paddle's PDF prints it.
+- **A contract's invoice** is listed here too, as Plan and billing's one list (the contract
+  card has none of its own). It reads Due while `past_due`, since no payment of it failed, and
+  `contract_invoices` still follows it for the contract's standing. One issued before this list
+  existed is listed by `bin/console app:invoices:list-contract-invoices`, which reads each from
+  Paddle once; run it once on a stack that has contracts, and again changes only what Paddle did.
+- **Prices follow the buyer** on Compare plans: `tax.shown` is `plus` (before tax, "plus" its
+  name) with a tax ID or where the table shows prices before tax, and `included` otherwise, the
+  prices then previewed by Paddle with its tax; a preview that fails falls back to `plus`.
+- **Where plans are not sold**, the plan read says `sold: false`, checkout is refused
+  `plan_change_unavailable`, and Talk to us sends the account's country where it would send what
+  changes.
