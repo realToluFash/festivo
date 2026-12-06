@@ -1,0 +1,23 @@
+# sc-7579: the demo's review, chooseNumber and contactsAdded on the Android release build, for the product/demo pairs.
+appId: com.soirely.app
+---
+- openLink: soirely://demo/guests?state=review
+- extendedWaitUntil: { visible: { id: 'guests.review' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: review-android36-demo
+- openLink: soirely://demo/guests?state=chooseNumber
+- extendedWaitUntil: { visible: { id: 'guests.review.number.use' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: chooseNumber-android36-demo
+- openLink: soirely://demo/guests?state=contactsAdded
+- extendedWaitUntil: { visible: '23 guests added', timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: contactsAdded-android36-demo
+- openLink: soirely://demo/guests?state=androidPick
+- extendedWaitUntil: { visible: { id: 'guests.android' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: androidPick-android36-demo
+- openLink: soirely://demo/guests?state=androidRefused
+- extendedWaitUntil: { visible: { id: 'guests.add.refusedContacts' }, timeout: 15000 }
+- waitForAnimationToEnd
+- takeScreenshot: androidRefused-android36-demo
