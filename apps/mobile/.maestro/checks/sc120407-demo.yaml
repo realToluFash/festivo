@@ -3,7 +3,7 @@ appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveChecking&as=member
-- scrollUntilVisible: { element: { id: 'organisation.leave' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
 - extendedWaitUntil: { visible: { text: 'Checking what you lead…' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
@@ -11,7 +11,7 @@ appId: host.exp.Exponent
     env:
       ASK: '/shot?name=leave-checking'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveLoadFailed&as=member
-- scrollUntilVisible: { element: { id: 'organisation.leave' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
 - extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
@@ -19,7 +19,7 @@ appId: host.exp.Exponent
     env:
       ASK: '/shot?name=leave-failed'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveNoWork&as=member
-- scrollUntilVisible: { element: { id: 'organisation.leave' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
 - extendedWaitUntil: { visible: { id: 'organisation.leave.confirm' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
@@ -27,7 +27,7 @@ appId: host.exp.Exponent
     env:
       ASK: '/shot?name=leave-nowork'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveOne&as=member
-- scrollUntilVisible: { element: { id: 'organisation.leave' }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
 - extendedWaitUntil: { visible: { text: 'You lead 1 event.*' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
