@@ -59,7 +59,7 @@ export function MessagesEventLoad({
   return <MessagesWaiting id={id} automatic={automatic} />;
 }
 
-function MessagesWaiting({ id, automatic }: { id: string; automatic: boolean }) {
+export function MessagesWaiting({ id, automatic }: { id: string; automatic: boolean }) {
   return (
     <EventsShell
       renderSide={(tell, covered) => (
