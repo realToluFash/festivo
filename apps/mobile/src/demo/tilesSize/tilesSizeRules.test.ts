@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { piecesIn } from '../../layout/textSize.ts';
 import { frameTitleCap } from '../frameTitleCap.ts';
 import { tileRoom, tileSizes, tileStarts, tilesStacked } from './tilesSizeRules.ts';
 
@@ -34,6 +35,11 @@ describe('Events’ guest tiles on a 320dp phone at Android’s largest sizes (s
 
     expect(tilesStacked(2, ROOM, [fitting, respostas])).toBe(true);
     expect(tilesStacked(1.8, ROOM, [figure, fitting])).toBe(true);
+  });
+
+  it('measures a hyphenated name whole on Android, where its line may cut it anywhere, and in pieces on iOS', () => {
+    expect(piecesIn(['Lista-de-espera'], 'android')).toEqual(['Lista-de-espera']);
+    expect(piecesIn(['Lista-de-espera'], 'ios')).toEqual(['Lista-', 'de-', 'espera']);
   });
 
   it('draws each label at its start where its widest word fits', () => {

@@ -107,6 +107,36 @@ export function useMeasuredAt(
   };
 }
 
+/** Each piece of `texts` measured hidden as drawn at `start`, split after a hyphen where the platform breaks there, and a text's widest piece there (sc-131078). */
+export function useDrawnWidths(
+  texts: readonly string[],
+  size: number,
+  start: number,
+  look: Pick<TextProps, 'weight' | 'style' | 'allowFontScaling'>,
+) {
+  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
+  const pieces = piecesIn(texts, Platform.OS);
+  const at = (piece: string) => measured[`${start}|${piece}`];
+
+  return {
+    ready: pieces.every((piece) => at(piece) != null),
+    widest: (text: string) =>
+      Math.max(0, ...piecesIn([text], Platform.OS).map((piece) => at(piece) ?? 0)),
+    measure: (
+      <MeasuredWords
+        words={pieces}
+        {...look}
+        size={size}
+        maxFontSizeMultiplier={start / size}
+        onWidth={(piece, width) => {
+          const key = `${start}|${piece}`;
+          setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
+        }}
+      />
+    ),
+  };
+}
+
 /** One size for several texts, from their words measured hidden at `start`, never below `size` (sc-13496). */
 export function useWholeWords(
   size: number,
