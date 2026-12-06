@@ -610,6 +610,35 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(within(field.closest('form')!).getByText(goes)).toBeDefined();
   });
 
+  it(
+    'writes a follow-up under its conversation’s head, through the check (sc-131925)',
+    SLOW,
+    async () => {
+      await messages(null);
+      fireEvent.click(row(/^Parking at The Landmark/));
+
+      const head = screen.getByRole('heading', { level: 2, name: /^Parking at The Landmark/ });
+      const line = head.nextElementSibling?.textContent;
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      await screen.findByRole('textbox', { name: 'Message' });
+
+      const kept = () =>
+        screen.getByRole('heading', { level: 2, name: /^Parking at The Landmark/ });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+      expect(kept().closest('.mg-head')!.querySelector('.mg-bell-at')).not.toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await screen.findByRole('button', { name: 'Send to 142 people' });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+    },
+  );
+
   it('names a message with no Subject by its first line, shortened', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     await messages('inUse');
