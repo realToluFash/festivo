@@ -657,14 +657,14 @@ export function EventMessages({
 
   const nobody = (choice: ToChoice) => {
     setCounts((was) => ({ ...was, [choice]: 0 }));
-    change((was) => ({ ...was, step: { kind: 'write' } }));
+    change((was) => ({ ...was, step: { kind: 'write' }, cancelled: false }));
     readOut(t('eventMessages.nobodyMatches'));
     moveScreenReaderFocus(chipRef.current);
   };
 
   const refuse = (problem: Exclude<SendProblem, { kind: 'nobody' | 'lost' }>) => {
     if (problem.kind === 'fields') {
-      change((was) => ({ ...was, step: { kind: 'write' }, refused: problem }));
+      change((was) => ({ ...was, step: { kind: 'write' }, refused: problem, cancelled: false }));
       const field = problem.subject != null ? subjectRef : bodyRef;
       setTimeout(() => focusChecked(field), 50);
 
@@ -672,7 +672,7 @@ export function EventMessages({
     }
     const line = problem.line == null ? problem.said : t(`eventMessages.${problem.line}`);
 
-    change((was) => ({ ...was, step: { kind: 'write' }, line }));
+    change((was) => ({ ...was, step: { kind: 'write' }, line, cancelled: false }));
   };
 
   const check = () => {

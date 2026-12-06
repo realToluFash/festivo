@@ -97,6 +97,12 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });
+
+  it('drops it on every refusal that puts the box back, Check, Send and Later alike (#5438)', () => {
+    expect(page).toContain("step: { kind: 'write' }, cancelled: false }));");
+    expect(page).toMatch(/step: \{ kind: 'write' \},\s*refused: problem,\s*cancelled: false/);
+    expect(page).toMatch(/step: \{ kind: 'write' \},\s*line,\s*cancelled: false/);
+  });
 });
 
 describe('a Scheduled message that goes or ends while Edit is open', () => {
