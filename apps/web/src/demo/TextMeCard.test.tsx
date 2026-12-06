@@ -125,8 +125,14 @@ describe('The cue page’s Text me card (sc-14611)', () => {
   it('says a wrong code beside the field, and the fifth wrong try ends the code', async () => {
     await open('codeWrong', 'Text me 10 minutes before I’m on');
     expect(
-      within(card()).getByText('That code does not match. Check the newest message and try again.'),
+      within(card()).getByText(
+        'That code does not match. Check the newest message and try again.',
+        {
+          selector: '.tm-refusal p',
+        },
+      ),
     ).toBeDefined();
+    expect(card().querySelector('.demo-field-wrong')).toBeNull();
 
     for (let tries = 2; tries < 5; tries += 1) {
       fireEvent.click(button('Turn on texts'));
