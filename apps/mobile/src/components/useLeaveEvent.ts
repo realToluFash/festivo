@@ -31,7 +31,7 @@ export function useLeaveEvent(
       if (go.replaces) router.replace(href);
       else router.dismissTo(href);
     } else if (go.way === 'search') {
-      const href = { pathname: SEARCH_HREF, params: { [SEARCH_OPENED_WITH]: go.term } };
+      const href = { pathname: SEARCH_HREF, params: { [SEARCH_OPENED_WITH]: go.term } } as const;
 
       if (go.replaces) router.replace(href);
       else router.dismissTo(href);
