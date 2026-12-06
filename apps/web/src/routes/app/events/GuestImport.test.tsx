@@ -1301,6 +1301,37 @@ describe('The Fix rows filters write their counts as the shown language does (sc
   );
 
   it.each([
+    ['en', '10,000'],
+    ['es', '10.000'],
+    ['fr', `10${NARROW}000`],
+    ['pt', '10\u00a0000'],
+  ])(
+    'in %s, groups a five-digit count of 10000 problems',
+    async (language, all) => {
+      onImport();
+      await choose(
+        'Guests.csv',
+        [
+          'Full name,Email,Mobile',
+          ...Array.from(
+            { length: 5000 },
+            (_, at) => `Guest ${at + 1},guest${at + 1},07700 ${String(900001 + at)}`,
+          ),
+        ].join('\n'),
+      );
+      fireEvent.click(await screen.findByRole('button', { name: /^Next · fix/u }));
+      await screen.findByRole('heading', { name: /need a look$/u });
+      await act(() => i18next.changeLanguage(language));
+      try {
+        await waitFor(() => expect(filters()[0]).toBe(all));
+      } finally {
+        await act(() => i18next.changeLanguage('en'));
+      }
+    },
+    120_000,
+  );
+
+  it.each([
     ['en', ['1,200', '1,199', '1']],
     ['fr', [`1${NARROW}200`, `1${NARROW}199`, '1']],
   ])(
