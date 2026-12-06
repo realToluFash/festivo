@@ -1,28 +1,17 @@
 import {
-  BEAT_MS,
   type Colleague,
   type ColleagueRing,
-  LEAVING_HOLD_MS,
   NOBODY_ELSE,
   type OwnChoice,
+  type PresenceController,
   type PresenceState,
-  SILENT_MS,
-  asColleagueChoice,
-  asPlanBeat,
-  asPlanSubscriber,
-  asPlanSubscribers,
-  beat,
-  changed,
-  chose,
   colleaguesOf,
-  departed,
-  listed,
-  quieted,
+  plainTimers,
+  presenceController,
   realtimeTopic,
   ringsOf,
+  subscribersOn,
   subscribersTopic,
-  subscribersUrl,
-  woke,
 } from '@soirely/api-client';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,9 +22,6 @@ import { config } from '../../config.ts';
 import { followTopic } from '../../followTopic.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import { readOut } from '../ReadOut.tsx';
-
-const WATCH_MS = 1_000;
-const RETRY_MS = 5_000;
 
 export interface PlanPresence {
   people: Colleague[];
@@ -71,58 +57,40 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
   const me = useSignedIn().account?.id ?? '';
   const inFront = useInFront();
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
-  const mine = useRef<OwnChoice | null>(null);
-  const told = useRef('null');
+  const words = useRef(t);
+  const controller = useRef<PresenceController | null>(null);
 
-  const tell = useCallback(
-    (chosen: OwnChoice | null, again = false) => {
-      mine.current = chosen;
-      const key = JSON.stringify(chosen);
-      if (!editor || (!again && key === told.current)) return;
-      told.current = key;
-      api.chooseOnPlan(eventId, chosen).catch(() => {
-        told.current = 'unsent';
-      });
-    },
-    [editor, eventId],
-  );
+  useEffect(() => {
+    words.current = t;
+  });
+
+  useEffect(() => {
+    const made = presenceController({
+      eventId,
+      me,
+      editor,
+      choose: (chosen) => api.chooseOnPlan(eventId, chosen),
+      sayHere: () => api.sayHereOnPlan(eventId),
+      say: (key, name) => words.current(`seating.${key}`, { name }),
+      timers: plainTimers,
+      update: setPresence,
+    });
+    controller.current = made;
+    return () => {
+      if (controller.current === made) controller.current = null;
+    };
+  }, [eventId, editor, me]);
+
+  const tell = useCallback((chosen: OwnChoice | null) => controller.current?.tell(chosen), []);
 
   useEffect(() => {
     const hub = config.mercureUrl;
-    if (!inFront || hub === '' || me === '') return;
+    const presenceOf = controller.current;
+    if (!inFront || hub === '' || me === '' || presenceOf == null) return;
 
-    const say = (key: 'joinedPlan' | 'leftPlan', name: string) => t(`seating.${key}`, { name });
     const topic = realtimeTopic('EventSeating', eventId);
+    const stop = presenceOf.start();
     let token = '';
-    let open = false;
-    let stopped = false;
-    let heardAt = Date.now();
-    let watchedAt = Date.now();
-    let listing: ReturnType<typeof setTimeout> | undefined;
-    const holds: ReturnType<typeof setTimeout>[] = [];
-    const lost = () =>
-      setPresence((was) => (was.connection === 'lost' ? was : { ...was, connection: 'lost' }));
-    const sayHere = () => {
-      if (open) api.sayHereOnPlan(eventId).catch(() => undefined);
-    };
-    const list = (): void => {
-      clearTimeout(listing);
-      fetch(subscribersUrl(hub, topic), { headers: { Authorization: `Bearer ${token}` } })
-        .then((answer) => (answer.ok ? answer.json() : Promise.reject(new Error())))
-        .then(
-          (body: unknown) => {
-            if (stopped) return;
-            setPresence((was) => listed(was, asPlanSubscribers(body, topic), Date.now()));
-            if (mine.current != null) tell(mine.current, true);
-          },
-          () => {
-            if (stopped || !open) return;
-            lost();
-            listing = setTimeout(list, RETRY_MS);
-          },
-        );
-    };
-
     const line = followTopic(
       [topic, realtimeTopic('EventSeatingChoices', eventId), subscribersTopic(topic)],
       {
@@ -132,79 +100,25 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
             token = subscription.token;
             return subscription;
           } catch (refused) {
-            if (!stopped) lost();
+            presenceOf.lost();
             throw refused;
           }
         },
-        onGap: () => {
-          heardAt = Date.now();
-          open = true;
-          sayHere();
-          list();
-        },
-        onDrop: () => {
-          open = false;
-          clearTimeout(listing);
-          lost();
-        },
-        onData: (data) => {
-          heardAt = Date.now();
-          const said = readJson(data);
-          const tab = asPlanSubscriber(said, topic);
-          if (tab != null) {
-            setPresence((was) => changed(was, tab, me, say, Date.now()));
-            if (!tab.active)
-              holds.push(
-                setTimeout(
-                  () => setPresence((was) => departed(was, tab.subscriber, me, say)),
-                  LEAVING_HOLD_MS,
-                ),
-              );
-            if (tab.active && tab.userId !== me && mine.current != null) tell(mine.current, true);
-            return;
-          }
-          const here = asPlanBeat(said);
-          if (here != null) {
-            if (here !== me) setPresence((was) => beat(was, here, Date.now(), say));
-            return;
-          }
-          const choice = asColleagueChoice(said);
-          if (choice != null && choice.userId !== me) setPresence((was) => chose(was, choice));
-        },
+        onGap: () =>
+          presenceOf.opened({
+            list: () => subscribersOn(hub, topic, token),
+            reconnect: () => line.reconnect(),
+          }),
+        onDrop: () => presenceOf.lost(),
+        onData: (data) => presenceOf.heard(readJson(data)),
       },
     );
 
-    /** A choice whose send failed goes again at the next beat, not only at the next choice or arrival. */
-    const beating = setInterval(() => {
-      sayHere();
-      if (told.current === 'unsent') tell(mine.current, true);
-    }, BEAT_MS);
-    /** A tablet held back past a beat heard nobody meanwhile: it says it is here and gives everyone the quiet time afresh, rather than letting them go. */
-    const watching = setInterval(() => {
-      const now = Date.now();
-      const heldBack = now - watchedAt > BEAT_MS;
-      watchedAt = now;
-      if (heldBack) {
-        heardAt = now;
-        sayHere();
-        setPresence((was) => woke(was, now));
-        return;
-      }
-      if (open && now - heardAt > SILENT_MS) line.reconnect();
-      setPresence((was) => quieted(was, now, me, say));
-    }, WATCH_MS);
-
     return () => {
-      stopped = true;
-      clearTimeout(listing);
-      clearInterval(beating);
-      clearInterval(watching);
-      holds.forEach(clearTimeout);
       line.stop();
-      told.current = 'null';
-      setPresence(NOBODY_ELSE);
+      stop();
     };
-  }, [eventId, inFront, me, t, tell]);
+  }, [eventId, editor, inFront, me]);
 
   useEffect(() => {
     if (presence.spoken !== '') return readOut(presence.spoken);
