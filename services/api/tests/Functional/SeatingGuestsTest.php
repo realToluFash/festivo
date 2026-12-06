@@ -47,6 +47,9 @@ final class SeatingGuestsTest extends ApiTestCase
 
     private string $eventId;
 
+    /** @var list<string> */
+    private array $groups = [];
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -94,6 +97,24 @@ final class SeatingGuestsTest extends ApiTestCase
         self::em()->find(GuestGroup::class, $group->getId());
 
         self::assertSame('Family', $group->getName());
+    }
+
+    #[Test]
+    public function aGuestSitsAtATableWhereSomeoneInAGroupAlreadySits(): void
+    {
+        $table = $this->addTable();
+        $other = $this->addTable();
+        $femi = $this->guest('Femi Adewale', reply: 'coming', group: 'Family');
+        $tunde = $this->guest('Tunde Ade', reply: 'coming', group: 'Family');
+        $sade = $this->guest('Sade Lawal', reply: 'coming');
+        $this->seat($femi, $table);
+        $this->seat($tunde, $other);
+        self::em()->clear();
+
+        $this->seat($sade, $table);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([[1, $femi], [2, $sade]], $this->seatedAt($table));
     }
 
     #[Test]
@@ -804,10 +825,14 @@ final class SeatingGuestsTest extends ApiTestCase
         $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
             'fullName' => $name,
             'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
-            ...null === $group ? [] : ['group' => ['name' => $group, 'create' => true]],
+            ...null === $group ? [] : ['group' => ['name' => $group, 'create' => !Iter\contains($this->groups, $group)]],
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['guest' => Type\shape(['id' => Type\string()], true)], true)->coerce($body)['guest']['id'];
+
+        if (null !== $group) {
+            $this->groups[] = $group;
+        }
 
         if (null !== $reply) {
             $this->reply($id, $reply);
