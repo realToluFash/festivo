@@ -265,7 +265,7 @@ final readonly class FloorPlanPaper
         if ($marked && !$overlapping) {
             $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
                 $marksAt($pt),
-                Vec\map($labels, static fn (Label $label): Box => $label->box($pt)),
+                Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
                 Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
                 $sheet,
                 spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
@@ -403,7 +403,7 @@ final readonly class FloorPlanPaper
     /** @param float $gapPt how far below $yCm the name starts, in points, whatever the scale */
     private static function labelOf(float $xCm, float $yCm, string $text, ?string $section, bool $beside, float $gapPt = 0.0): Label
     {
-        $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 6.0;
+        $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 2 * Label::EDGE;
 
         return new Label($xCm, $yCm, $wide, self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside, $gapPt);
     }
