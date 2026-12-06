@@ -97,14 +97,16 @@ import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts'
 import {
   type SaveRefusal,
   audienceOf,
+  countdownEdges,
   laterFirst,
   rowMoment,
   saveRefusalOf,
+  secondsLeft,
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
 import { meshFor } from '../../kit/today.ts';
-import { useServerNow } from '../../kit/serverNow.ts';
+import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
 import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -166,6 +168,7 @@ import {
   Reached,
   SendingLine,
   SentMessage,
+  StatusLine,
 } from './Thread.tsx';
 import { useTextsReach } from './LetThemKnowBy.tsx';
 import { CountdownLine, EditingLine, FollowLine, Unsent, laterParts } from './Unsent.tsx';
@@ -219,6 +222,8 @@ interface Draft {
   over: readonly ('subject' | 'message')[];
   refused: FieldWords;
   line: string | null;
+  /** Back in the box after Cancel in the ten seconds, until its words change. */
+  cancelled?: boolean;
 }
 
 const NEW_DRAFT: Draft = {
@@ -394,6 +399,13 @@ export function EventMessages({
 
   const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
+  const counting = useServerNowAt(
+    countdownEdges(
+      rows.flatMap((row) =>
+        row.state === 'countdown' && row.sendsAt != null ? [row.sendsAt] : [],
+      ),
+    ),
+  );
   // A follow-up opens its conversation, at the first message.
   const openId =
     open == null ||
@@ -666,19 +678,20 @@ export function EventMessages({
         over: was.over.filter((field) => still[field] != null),
         refused,
         line: null,
+        cancelled: next.message == null && was.cancelled === true,
       };
     });
 
   const nobody = (choice: ToChoice) => {
     setCounts((was) => ({ ...was, [choice]: 0 }));
-    change((was) => ({ ...was, step: { kind: 'write' } }));
+    change((was) => ({ ...was, step: { kind: 'write' }, cancelled: false }));
     readOut(t('eventMessages.nobodyMatches'));
     moveScreenReaderFocus(chipRef.current);
   };
 
   const refuse = (problem: Exclude<SendProblem, { kind: 'nobody' | 'lost' }>) => {
     if (problem.kind === 'fields') {
-      change((was) => ({ ...was, step: { kind: 'write' }, refused: problem }));
+      change((was) => ({ ...was, step: { kind: 'write' }, refused: problem, cancelled: false }));
       const field = problem.subject != null ? subjectRef : bodyRef;
       setTimeout(() => focusChecked(field), 50);
 
@@ -686,7 +699,7 @@ export function EventMessages({
     }
     const line = problem.line == null ? problem.said : t(`eventMessages.${problem.line}`);
 
-    change((was) => ({ ...was, step: { kind: 'write' }, line }));
+    change((was) => ({ ...was, step: { kind: 'write' }, line, cancelled: false }));
   };
 
   const check = () => {
@@ -706,7 +719,13 @@ export function EventMessages({
 
       return;
     }
-    change((was) => ({ ...was, step: { kind: 'checking' }, refused: {}, line: null }));
+    change((was) => ({
+      ...was,
+      step: { kind: 'checking' },
+      refused: {},
+      line: null,
+      cancelled: false,
+    }));
     const asked = asks.ask();
 
     answeredWithin(
@@ -788,7 +807,12 @@ export function EventMessages({
     const follows = draft?.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
-    change((was) => ({ ...was, step: { kind: 'sending', people, without }, line: null }));
+    change((was) => ({
+      ...was,
+      step: { kind: 'sending', people, without },
+      line: null,
+      cancelled: false,
+    }));
     answeredWithin(
       api.sendGuestMessage(
         event.id,
@@ -841,7 +865,7 @@ export function EventMessages({
             setTimeout(() => bodyRef.current?.focus(), SETTLED_MS);
             readOut(t('eventMessages.cancelledBack'));
           } else {
-            setDraft({ ...NEW_DRAFT, written });
+            setDraft({ ...NEW_DRAFT, written, cancelled: !phone });
             focusBody.current = true;
             setOpen({ kind: 'new' });
             if (phone) setTold(t('eventMessages.cancelledBack'));
@@ -943,7 +967,12 @@ export function EventMessages({
           const problem = sendProblem(error);
 
           if (problem.kind === 'lost')
-            change((was) => ({ ...was, step: { kind: 'write' }, line: t('eventMessages.lost') }));
+            change((was) => ({
+              ...was,
+              step: { kind: 'write' },
+              line: t('eventMessages.lost'),
+              cancelled: false,
+            }));
           else if (problem.kind === 'nobody') nobody(written.to);
           else refuse(problem);
         },
@@ -1316,7 +1345,11 @@ export function EventMessages({
               : {
                   line: `${busy}${
                     row.state === 'countdown'
-                      ? `${audience} · ${t('eventMessages.sending')}`
+                      ? row.sendsAt == null
+                        ? `${audience} · ${t('eventMessages.sending')}`
+                        : t('eventMessages.sendingIn', {
+                            count: secondsLeft(row.sendsAt, counting.getTime()),
+                          })
                       : rowLine(t, row, first)
                   }`,
                   when: rowWhen(row.sentAt, now, locale, event.timeZone),
@@ -1737,7 +1770,21 @@ export function EventMessages({
   else if (open != null && open.kind !== 'new') {
     const title = shown == null ? '' : messageTitle(t, shown);
     const line = shown == null ? null : headLine(t, shown, currentLocale());
-    const followTo = shown == null ? '' : followChip(t, shown, followPeople, currentLocale());
+    // Sent from here, its ten seconds run before the message is read: Write a follow-up stands off under it at once.
+    const justSent =
+      shown == null &&
+      sent != null &&
+      sent.id === openId &&
+      sent.follows == null &&
+      sent.sendsAt != null
+        ? sent
+        : null;
+    const followTo =
+      shown != null
+        ? followChip(t, shown, followPeople, currentLocale())
+        : justSent != null
+          ? chip(justSent.written.to, counts)
+          : '';
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const dayOf = (one: GuestMessageDetails) =>
       dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
@@ -1844,9 +1891,13 @@ export function EventMessages({
     const newest =
       pendingFollow != null ? ({ state: 'countdown' } as const) : (newestFollow ?? shown);
     const footing =
-      open.kind !== 'message' || shown == null || newest == null || editingOpen
+      open.kind !== 'message' || editingOpen
         ? 'none'
-        : followFoot(shown, newest, manages);
+        : justSent != null
+          ? followFoot({ state: 'countdown' }, { state: 'countdown' }, manages)
+          : shown == null || newest == null
+            ? 'none'
+            : followFoot(shown, newest, manages);
     const gone = draft?.step.kind === 'sending' || draft?.step.kind === 'lost';
     const followRefused: FieldWords = { ...draft?.refused };
 
@@ -2604,6 +2655,9 @@ function NewPage({
           settle();
         }}
       >
+        {draft.cancelled === true && step.kind === 'write' && (
+          <StatusLine words={t('eventMessages.cancelledBack')} />
+        )}
         {step.kind === 'check' && (
           <View
             onLayout={(event) => {

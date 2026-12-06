@@ -19,6 +19,16 @@ export function secondsLeft(sendsAt: string, now: number): number {
   return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
 }
 
+/** The moments a countdown's second changes, so a list row counts down with its message rather than on the list's own clock. */
+export function countdownEdges(sendsAts: readonly string[]): number[] {
+  return sendsAts.flatMap((sendsAt) =>
+    Array.from(
+      { length: COUNTDOWN_SECONDS - 1 },
+      (_, back) => Date.parse(sendsAt) - (back + 1) * 1000,
+    ),
+  );
+}
+
 /** A message that has not gone and will not go as it stands: Scheduled, or ended without going (sc-3963). */
 export function unsent(state: GuestMessageState): boolean {
   return (
