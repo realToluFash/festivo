@@ -436,7 +436,6 @@ export function EventMessages({
   }, [event.id, openId, followIds, ask]);
 
   const followUps = followIds !== '' && followed?.of === openId ? followed.messages : [];
-  // The list's row says where the newest follow-up stands, before or without its details.
   const newestFollow =
     openConversation != null && openConversation.messages.length > 1
       ? openConversation.newest
