@@ -1238,14 +1238,25 @@ describe('Finding a guest (sc-3772)', () => {
     );
     await onGuests({ 'GET /api/events/ev_1/guests': () => json(listOf(many)) });
     const rows = () => [...document.querySelectorAll('.gs-rows > li')];
-
-    fireEvent.change(await screen.findByRole('searchbox', { name: 'Find a guest' }), {
-      target: { value: 'guest' },
+    const search = await screen.findByRole('searchbox', { name: 'Find a guest' });
+    const frames = new Map<number, FrameRequestCallback>();
+    let frameIds = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((frame) => {
+      frames.set(++frameIds, frame);
+      return frameIds;
     });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((id) => frames.delete(id));
+
+    fireEvent.change(search, { target: { value: 'guest' } });
 
     expect(rows()).toHaveLength(100);
     expect(screen.getByText('1,000 of 1,000 shown')).toBeDefined();
-    await waitFor(() => expect(rows()).toHaveLength(1000));
+    for (let drawn = 200; drawn <= 1000; drawn += 100) {
+      const due = [...frames.values()];
+      frames.clear();
+      act(() => due.forEach((frame) => frame(performance.now())));
+      expect(rows()).toHaveLength(drawn);
+    }
     expect(rows().at(-1)?.textContent).toContain('Guest 0999');
   });
 
