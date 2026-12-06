@@ -59,7 +59,6 @@ final readonly class UsageMeter
     ) {
     }
 
-    /** @param bool $untilDue a cue text's hold, which the 24-hour release does not take until fallsDue starts its 24 hours (sc-127811) */
     public function reserve(Uuid $organisationId, MeteredUse $use, bool $untilDue = false): Hold
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
@@ -248,9 +247,7 @@ final readonly class UsageMeter
         $this->usagePublisher->changed($owner['organisation']);
     }
 
-    /**
-     * True when the message may go to its channel now: its hold is marked handed off under the account's lock, so the 24-hour release, which takes the same lock, either sees the mark and passes the hold by or has already released it, and then this is false and the message is not sent (sc-127811).
-     */
+    /** True when the message may go to its channel now: marked under the account's lock, which the 24-hour release also takes, so exactly one of the two wins (sc-127811). */
     public function handOff(Uuid $reservationId): bool
     {
         $owner = $this->ownerOf($reservationId);
@@ -384,7 +381,6 @@ final readonly class UsageMeter
 
             $included = Math\minva($use->quantity, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance));
             $price = ($use->quantity - $included) * $creditsPerUnit;
-            // Only what is free, never what is held for other messages (sc-127811): the rest of its price is not charged.
             $credits = Math\maxva(0, Math\minva($price, $balance['credit_balance'] - $balance['credits_held']));
 
             $record = $this->written($organisation, $account, $use, $idempotencyKey, $now, $period->start, $included, $credits, $this->versionNamed($version->versionId), $creditsPerUnit, null);
