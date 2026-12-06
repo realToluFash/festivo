@@ -45,8 +45,8 @@ final readonly class HeadcountCalculator
         $counted = [];
         $byGroup = [];
 
-        foreach ($this->guestListPages->everybody($event) as $page) {
-            foreach ($page as $person) {
+        foreach ($this->guestListPages->hosts($event) as $page) {
+            foreach ([...$page['hosts'], ...$page['companions']] as $person) {
                 $one = self::counted($person);
                 $counted[] = $one;
                 $byGroup[($person->getHost() ?? $person)->getGroup()?->getId()->toRfc4122() ?? ''][] = $one;
@@ -68,8 +68,8 @@ final readonly class HeadcountCalculator
     {
         $ids = [];
 
-        foreach ($this->guestListPages->everybody($event) as $page) {
-            foreach (Vec\filter($page, self::isComing(...)) as $person) {
+        foreach ($this->guestListPages->hosts($event) as $page) {
+            foreach (Vec\filter([...$page['hosts'], ...$page['companions']], self::isComing(...)) as $person) {
                 $ids[] = $person->getId()->toRfc4122();
             }
         }

@@ -33,16 +33,6 @@ final readonly class GuestListPages
         });
     }
 
-    /** @return Generator<int, list<Guest>> hosts and companions alike, in the list's order, as {@see GuestRepository::findOnList} has them */
-    public function everybody(Event $event): Generator
-    {
-        yield from $this->read(function (?Guest $after) use ($event): array {
-            $people = $this->guestRepository->findOnListAfter($event, $after, self::PAGE);
-
-            return [$people, $people];
-        });
-    }
-
     /**
      * @template T
      *
