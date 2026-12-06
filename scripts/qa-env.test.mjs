@@ -2514,7 +2514,9 @@ describe('the API a check holds', () => {
     expect(apiMoves('up', 'paused')).toEqual([['pause', 'api']]);
     expect(apiMoves('up', 'stopped')).toEqual([['stop', 'api']]);
     expect(apiMoves('paused', 'up')).toEqual([['unpause', 'api']]);
-    expect(apiMoves('stopped', 'up')).toEqual([['up', '-d', '--wait', '--no-recreate', 'api']]);
+    expect(apiMoves('stopped', 'up')).toEqual([
+      ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'],
+    ]);
   });
 
   it('kills a paused API, since stop thaws it and Caddy answers the held request on SIGTERM', () => {
@@ -2523,13 +2525,26 @@ describe('the API a check holds', () => {
 
   it('goes through up from stopped to paused, since only a running container pauses', () => {
     expect(apiMoves('stopped', 'paused')).toEqual([
-      ['up', '-d', '--wait', '--no-recreate', 'api'],
+      ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'],
       ['pause', 'api'],
     ]);
   });
 
+  it('goes offline by stopping the hub with the API, so the service heartbeat stops too', () => {
+    expect(apiMoves('up', 'offline')).toEqual([['stop', 'api', 'mercure']]);
+    expect(apiMoves('paused', 'offline')).toEqual([
+      ['kill', 'api'],
+      ['stop', 'mercure'],
+    ]);
+    expect(apiMoves('stopped', 'offline')).toEqual([['stop', 'mercure']]);
+    expect(apiMoves('offline', 'up')).toEqual([
+      ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'],
+    ]);
+  });
+
   it('does nothing when the API is already there', () => {
-    for (const state of ['up', 'paused', 'stopped']) expect(apiMoves(state, state)).toEqual([]);
+    for (const state of ['up', 'paused', 'stopped', 'offline'])
+      expect(apiMoves(state, state)).toEqual([]);
   });
 
   it("reads the container's state from Docker", () => {
@@ -2537,13 +2552,15 @@ describe('the API a check holds', () => {
     expect(apiStateOf('paused')).toBe('paused');
     expect(apiStateOf('exited')).toBe('stopped');
     expect(apiStateOf('')).toBe('stopped');
+    expect(apiStateOf('exited', 'exited')).toBe('offline');
+    expect(apiStateOf('running', 'exited')).toBe('up');
   });
 });
 
-function dockerDouble(container, { failing = [], healthy } = {}) {
+function dockerDouble(container, { failing = [], healthy, mercure = 'running' } = {}) {
   const ran = [];
   const control = apiControl({
-    read: async () => container,
+    read: async () => [container, mercure],
     ...(healthy && { healthy }),
     run: async (args) => {
       ran.push(args.join(' '));
@@ -2569,10 +2586,21 @@ describe('the API a batch holds', () => {
     expect(control.state()).toBe('up');
   });
 
+  it('reads a batch killed while offline as offline, and brings both back', async () => {
+    const { control, ran } = dockerDouble('exited', { mercure: 'exited' });
+    await control.move('stopped');
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'stop api',
+      'reached',
+    ]);
+  });
+
   it('tracks the state across queued moves', async () => {
     const { control, ran } = dockerDouble('running');
     await Promise.all([control.move('paused'), control.move('stopped'), control.move('up')]);
-    expect(ran).toEqual(['pause api', 'kill api', 'up -d --wait --no-recreate api']);
+    expect(ran).toEqual(['pause api', 'kill api', 'up -d --wait --no-recreate api mercure']);
     expect(control.state()).toBe('up');
   });
 
@@ -2580,7 +2608,7 @@ describe('the API a batch holds', () => {
     for (const [container, moves] of [
       ['running', []],
       ['paused', ['unpause api']],
-      ['exited', ['up -d --wait --no-recreate api']],
+      ['exited', ['up -d --wait --no-recreate api mercure']],
     ]) {
       const { control, ran } = dockerDouble(container);
       await control.move('up');
@@ -2592,7 +2620,12 @@ describe('the API a batch holds', () => {
   it('keeps the device from the API while a move passes through up', async () => {
     const { control, ran } = dockerDouble('exited');
     await control.move('paused');
-    expect(ran).toEqual(['unreached', 'up -d --wait --no-recreate api', 'pause api', 'reached']);
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'pause api',
+      'reached',
+    ]);
     expect(control.state()).toBe('paused');
   });
 
@@ -2601,13 +2634,18 @@ describe('the API a batch holds', () => {
     await control.move('stopped');
     await control.move('up');
     await control.move('paused');
-    expect(ran).toEqual(['stop api', 'up -d --wait --no-recreate api', 'pause api']);
+    expect(ran).toEqual(['stop api', 'up -d --wait --no-recreate api mercure', 'pause api']);
   });
 
   it('gives the device the API back when a move through up fails', async () => {
     const { control, ran } = dockerDouble('exited', { failing: ['pause'] });
     await expect(control.move('paused')).rejects.toThrow('docker compose pause api failed');
-    expect(ran).toEqual(['unreached', 'up -d --wait --no-recreate api', 'pause api', 'reached']);
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'pause api',
+      'reached',
+    ]);
   });
 
   it('reads Docker again after a move that failed, and the next move still runs', async () => {
@@ -3076,7 +3114,7 @@ describe('the batch helper', () => {
     const { server, ask, ran } = await helperFor('running');
     try {
       expect(await ask('/api?to=gone')).toEqual({
-        error: 'no API state gone: up, paused, stopped',
+        error: 'no API state gone: up, paused, stopped, offline',
       });
       expect(ran).toEqual([]);
     } finally {
