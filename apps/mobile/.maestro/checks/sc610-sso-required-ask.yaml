@@ -1,0 +1,42 @@
+# sc-610: required sign-on asks first before it goes on, then is on (an Owner). Turns it off first when it is on.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.required
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.change
+    direction: DOWN
+- tapOn:
+    id: sso.required
+- waitForAnimationToEnd
+- runFlow:
+    when:
+      notVisible:
+        id: sso.required.confirm
+    commands:
+      - extendedWaitUntil:
+          visible:
+            id: sso.required
+            enabled: true
+          timeout: 10000
+      - takeScreenshot: required-off
+      - tapOn:
+          id: sso.required
+- extendedWaitUntil:
+    visible:
+      id: sso.required.confirm
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: required-confirm
+- tapOn:
+    id: sso.required.confirm
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.required
+    timeout: 10000
+- takeScreenshot: required-back-on
