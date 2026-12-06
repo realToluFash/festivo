@@ -10,7 +10,7 @@ import {
   asScheduleItem,
   realtimeTopic,
 } from '@soirely/api-client';
-import { eventDayOf, wallOfZoned, visibleLength } from '@soirely/domain';
+import { eventDayOf, neverReached, wallOfZoned, visibleLength } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -25,6 +25,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
+import { landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import {
   API_FIELDS,
@@ -248,8 +249,10 @@ function ScheduleView({
   const [courses, setCourses] = useState<readonly MenuCourse[] | null>(null);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [notDismissed, setNotDismissed] = useState<NotDismissed | null>(null);
   const seesMenu = manage && canOn(event, 'menu.read');
   const focusAfter = useRef<string | null>(null);
+  const land = useFocusOnceShown();
 
   const formOpen = panel != null;
   useEffect(() => {
@@ -280,11 +283,21 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? main);
   const line = headingLine(schedule, day, reader, main, t);
 
+  if (
+    notDismissed != null &&
+    !items.some((one) => one.id === notDismissed.id && one.courseNotice)
+  ) {
+    setNotDismissed(null);
+  }
+
   async function dismiss(one: ScheduleItem) {
+    const noticed = items.filter((each) => each.courseNotice).map((each) => each.id);
+    const under = noticed[noticed.indexOf(one.id) + 1] ?? null;
     try {
       onSchedule((await api.dismissCourseNotice(event.id, one.id)).schedule);
-    } catch {
-      setFailed('save');
+      land(() => afterUnlinked(under));
+    } catch (error) {
+      setNotDismissed({ id: one.id, why: neverReached(error) ? 'offline' : 'refused' });
     }
   }
 
@@ -608,11 +621,22 @@ function ScheduleView({
             .map((one) => (
               <div key={one.id} className="sn-alert ro-unlinked ro-chrome" role="status">
                 <Glyph name="warn" size={18} weight={2.2} />
-                <div className="ro-unlinked-words">
+                <div
+                  id={`ro-unlinked-${one.id}`}
+                  className="ro-unlinked-words"
+                  data-notice-lead
+                  tabIndex={-1}
+                >
                   <p className="ro-unlinked-title">
                     {t('schedule.unlinked', { title: one.title })}
                   </p>
                   <p className="desk-help">{t('schedule.unlinkedWhy')}</p>
+                  {notDismissed?.id === one.id && (
+                    <p className="desk-error ro-not-dismissed" role="alert">
+                      <Glyph name="alert" size={15} weight={2.2} />
+                      {t(NOT_DISMISSED[notDismissed.why])}
+                    </p>
+                  )}
                 </div>
                 <TextAction label={t('schedule.dismiss')} onClick={() => void dismiss(one)} />
               </div>
@@ -766,6 +790,30 @@ function ScheduleView({
       )}
     </div>
   );
+}
+
+interface NotDismissed {
+  id: string;
+  why: 'offline' | 'refused';
+}
+
+const NOT_DISMISSED = {
+  offline: 'schedule.notDismissedOffline',
+  refused: 'schedule.notDismissedRefused',
+} as const;
+
+/** The notice that was under a dismissed one, else what the tables open with: the place picker where it stands in for their names. */
+function afterUnlinked(under: string | null): HTMLElement | null {
+  const notice = under == null ? null : document.getElementById(`ro-unlinked-${under}`);
+  if (notice != null) return landOnNotice(notice);
+
+  const picker = document.getElementById('ro-picker');
+  if (picker != null && (picker.checkVisibility?.() ?? picker.getClientRects().length > 0)) {
+    return picker;
+  }
+
+  const heading = document.getElementById('ro-place-0') ?? document.getElementById('ro-empty');
+  return heading == null ? null : landOnNotice(heading);
 }
 
 function PlacePicker({

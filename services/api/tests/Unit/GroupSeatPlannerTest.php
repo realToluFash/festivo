@@ -135,6 +135,83 @@ final class GroupSeatPlannerTest extends TestCase
     }
 
     #[Test]
+    public function aTogetherNoteBeatsTheTableTheGroupFilledFirst(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4)];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family'), AutoSeatFloor::party('bisi', 2, group: 'family'), AutoSeatFloor::party('tola', 1, group: 'family', together: ['bisi'])];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't2', 't2'], [$where['obi'], $where['bisi'], $where['tola']]);
+    }
+
+    #[Test]
+    public function aTogetherNoteDoesNotCostTheGroupAnExtraTable(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family'), AutoSeatFloor::party('tola', 1, group: 'family', together: ['zed'])];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't1'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
+    public function aTogetherNoteDoesNotCostTheGroupAnExtraTableWhenTheGroupsTablesAreFull(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed']), AutoSeatFloor::table('t3', 4)];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family'), AutoSeatFloor::party('tola', 2, group: 'family', together: ['zed']), AutoSeatFloor::party('ada', 2, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't3', 't3'], [$where['obi'], $where['tola'], $where['ada']]);
+    }
+
+    #[Test]
+    public function aTogetherNoteBeatsATableTheGroupIsUsingWhenItCostsNoExtraTable(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 6, free: [2, 3, 4, 5, 6], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 2, group: 'family'), AutoSeatFloor::party('tola', 2, group: 'family', together: ['zed']), AutoSeatFloor::party('ada', 2, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't2', 't1'], [$where['obi'], $where['tola'], $where['ada']]);
+    }
+
+    #[Test]
+    public function theGroupsFirstPartyTakesItsPartnersTableOnlyWhenTheRestStillFitsAsTightly(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family', together: ['zed']), AutoSeatFloor::party('tola', 1, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't1'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
+    public function theGroupsFirstPartyTakesItsPartnersTableWhenItCostsNoExtraTable(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 6, free: [2, 3, 4, 5, 6], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family', together: ['zed']), AutoSeatFloor::party('tola', 1, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t2', 't2'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
+    public function aTogetherNoteBeatsAnotherLoosePartysTableThatHasRoom(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
+        $loose = [AutoSeatFloor::party('obi', 3), AutoSeatFloor::party('tola', 1, together: ['zed'])];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $loose)['placed']);
+
+        self::assertSame(['t1', 't2'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
     public function tablesFillInTheOrderGivenWhichIsTheRoomsReadingOrder(): void
     {
         $tables = [AutoSeatFloor::table('top-left', 2), AutoSeatFloor::table('top-right', 2), AutoSeatFloor::table('bottom', 2)];
@@ -156,6 +233,19 @@ final class GroupSeatPlannerTest extends TestCase
     public function fiveHundredGuestsAtSixtyTablesAreProposedInUnderThreeSeconds(): void
     {
         [$tables, $parties] = AutoSeatFloor::wedding(500, 60);
+        $started = \hrtime(true);
+
+        $done = GroupSeatPlanner::propose($tables, $parties);
+
+        self::assertLessThan(3.0, (\hrtime(true) - $started) / 1e9);
+        self::assertGreaterThan(400, Iter\count($done['placed']));
+    }
+
+    #[Test]
+    public function fiveHundredGuestsInOneGroupWithNotesForSeatedGuestsAreProposedInUnderThreeSeconds(): void
+    {
+        $tables = Vec\map(Vec\range(1, 60), static fn (int $t): array => AutoSeatFloor::table('t' . $t, 10, free: Vec\range(2, 10), seated: ['s' . $t]));
+        $parties = Vec\map(Vec\range(0, 233), static fn (int $n): array => AutoSeatFloor::party('g' . $n, [1, 2, 2, 3, 4, 1, 2][$n % 7], group: 'family', together: ['s' . (($n * 7) % 60 + 1)]));
         $started = \hrtime(true);
 
         $done = GroupSeatPlanner::propose($tables, $parties);

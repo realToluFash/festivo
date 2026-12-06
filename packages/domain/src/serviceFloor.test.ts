@@ -14,6 +14,7 @@ import {
   owesSentBack,
   sectionsMoved,
   stageLeftBy,
+  undoStanding,
   withAnsweredTaps,
   withKeptTaps,
 } from './serviceFloor.ts';
@@ -461,5 +462,17 @@ describe('stageLeftBy', () => {
   it('is To serve after a send-back, and the unmoved stage after a choice', () => {
     expect(stageLeftBy(order('served'), { kind: 'sendBack', was: null })).toBe('toServe');
     expect(stageLeftBy(order('dishing'), { kind: 'choice', was: null })).toBe('dishing');
+  });
+});
+
+describe('undoStanding', () => {
+  const undo = { tapKey: 'tap-1' };
+
+  it('keeps the Undo for a step that was made', () => {
+    expect(undoStanding(undo, new Set(['tap-2']))).toBe(undo);
+  });
+
+  it('drops the Undo for a step the server refused or dropped', () => {
+    expect(undoStanding(undo, new Set(['tap-1']))).toBeNull();
   });
 });

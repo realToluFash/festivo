@@ -31,6 +31,8 @@ import {
   namesLine,
   ofWords,
   partyOf,
+  seatedId,
+  isPickedChair,
   partySize,
   partyWho,
   nobodyComing,
@@ -222,12 +224,16 @@ function TableSheet({ m, go, close }: { m: Seating; go: Go; close: () => void })
           <ChairRow
             it={it}
             index={i}
-            selected={m.chair === i}
             onPress={party == null ? () => go({ type: 'sheetChair', chair: i }) : undefined}
+            selected={m.chair === i || (party != null && isPickedChair(m, it.id, i))}
             trail={
-              party != null &&
-              editable(m) &&
-              (chair.state === 'empty' || chair.state === 'taken') ? (
+              party != null && isPickedChair(m, it.id, i) ? (
+                <Text size={14} weight="medium" style={styles.secondary}>
+                  {W.beingMoved}
+                </Text>
+              ) : party != null &&
+                editable(m) &&
+                (chair.state === 'empty' || chair.state === 'taken') ? (
                 <Pill
                   label={chair.state === 'empty' ? W.seatHere : W.swap}
                   kind={chair.state === 'empty' ? 'primary' : 'secondary'}
@@ -359,7 +365,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
             trail={
               <TextAction
                 label={W.change}
-                onPress={() => go({ type: 'fromGuest', sheet: 't8', chair: 5, pick: null })}
+                onPress={() => go({ type: 'fromGuest', pick: seatedId('t8', 5), seated: true })}
                 testID="seating.guest.change"
               />
             }
@@ -376,7 +382,7 @@ function GuestPage({ m, go }: { m: Seating; go: Go }) {
             trail={
               <TextAction
                 label={W.seatBlock}
-                onPress={() => go({ type: 'fromGuest', sheet: null, chair: null, pick: 'marta' })}
+                onPress={() => go({ type: 'fromGuest', pick: 'marta', seated: false })}
                 testID="seating.guest.seat"
               />
             }
