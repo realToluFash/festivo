@@ -41,7 +41,7 @@ for (const token of tokens) {
         // The first command builds the test container cold, which peaks just
         // under PHP's default 128M and tips over it now and then (sc-131206).
         '-d',
-        'memory_limit=512M',
+        'memory_limit=1G',
         'bin/console',
         command,
         ...args,

@@ -1002,12 +1002,18 @@ export function addRefusals(
 }
 
 /** A field the API refused that the device found nothing wrong with: each field as a problem of its own, with what can be left out. */
-export function withRefusals(analysis: Analysis, refused: Refusals): Analysis {
+export function withRefusals(
+  analysis: Analysis,
+  refused: Refusals,
+  rows: readonly SheetRow[],
+  columns: readonly ImportColumn[],
+): Analysis {
   const problems = [...analysis.problems];
 
   for (const [row, fields] of refused) {
     const draft = analysis.drafts.find((one) => one.row === row);
-    if (draft == null) continue;
+    const sheetRow = rows.find((one) => one.row === row);
+    if (draft == null || sheetRow == null) continue;
     const found = new Set(
       problems.filter((one) => one.row === row).map((one) => FIELD_OF_KIND[one.kind]),
     );
@@ -1030,7 +1036,7 @@ export function withRefusals(analysis: Analysis, refused: Refusals): Analysis {
         name: draft.fullName === '' ? null : shownName(draft.fullName),
         kind: 'refused',
         detail: { field, verb },
-        inFile: inFileOf(draft, field),
+        inFile: inFileOf(sheetRow, columns, field),
         fixes: fix == null ? [] : [fix],
       });
     }
@@ -1076,22 +1082,21 @@ export function goneGuests(
   return gone;
 }
 
-function inFileOf(draft: Draft, field: string): string {
+function inFileOf(row: SheetRow, columns: readonly ImportColumn[], field: string): string {
+  const first = (meaning: ImportMeaning) => cellsOf(row, columns, meaning)[0] ?? '';
   switch (field) {
     case 'email':
-      return draft.email ?? '';
+      return first('email');
     case 'mobile':
-      return draft.mobile?.number ?? '';
+      return first('phone');
     case 'group':
-      return draft.group == null ? '' : 'name' in draft.group ? draft.group.name : '';
+      return first('group');
     case 'companions':
-      return String(draft.companions);
+      return first('companions');
     case 'needs':
-      return [...draft.allergies, ...draft.diet, draft.note ?? '']
-        .filter((one) => one !== '')
-        .join(', ');
+      return [...cellsOf(row, columns, 'dietary'), ...cellsOf(row, columns, 'note')].join(', ');
     default:
-      return draft.fullName;
+      return shownName(first('name'));
   }
 }
 
