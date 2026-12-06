@@ -10,7 +10,7 @@ appId: host.exp.Exponent
     id: 'guests.row.${GUEST_ID}'
 - extendedWaitUntil:
     visible:
-      text: 'Emeka Nwosu'
+      id: 'guest.${GUEST_ID}'
     timeout: 15000
 - waitForAnimationToEnd
 - swipe:
@@ -20,7 +20,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertNotVisible: 'Uncaught Error.*'
 - assertVisible:
-    text: 'Emeka Nwosu'
+    id: 'guest.${GUEST_ID}'
 - takeScreenshot: guest-partial-settled
 - swipe:
     start: 1%, 50%
