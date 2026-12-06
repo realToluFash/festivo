@@ -4,8 +4,12 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\GuestListPages;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
+use App\Entity\Guest;
+use App\Entity\GuestGroup;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -73,6 +77,23 @@ final class SeatingGuestsTest extends ApiTestCase
         $update = Iter\last(self::service(RecordingHub::class)->published) ?? self::fail('nothing published');
         self::assertSame(['events/' . $this->eventId . '/seating'], $update->getTopics());
         self::assertStringContainsString($ada, $update->getData());
+    }
+
+    #[Test]
+    public function aGuestHeldBeforeTheListIsReadKeepsTheGroupAPageFoundForThem(): void
+    {
+        $bisi = $this->guest('Bisi Ade', reply: 'coming', group: 'Family');
+        self::em()->clear();
+        $held = self::em()->getReference(Guest::class, Uuid::fromString($bisi)) ?? self::fail('no Bisi');
+        $event = self::em()->getReference(Event::class, Uuid::fromString($this->eventId)) ?? self::fail('no event');
+
+        foreach (self::service(GuestListPages::class)->hosts($event) as $page) {
+            self::assertNotSame([], $page['hosts']);
+        }
+        $group = $held->getGroup() ?? self::fail('Bisi is in Family');
+        self::em()->find(GuestGroup::class, $group->getId());
+
+        self::assertSame('Family', $group->getName());
     }
 
     #[Test]
@@ -778,11 +799,12 @@ final class SeatingGuestsTest extends ApiTestCase
     /**
      * @param list<?string> $companions
      */
-    private function guest(string $name, array $companions = [], ?string $reply = null): string
+    private function guest(string $name, array $companions = [], ?string $reply = null, ?string $group = null): string
     {
         $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', [
             'fullName' => $name,
             'companions' => Vec\map($companions, static fn (?string $companion): array => ['fullName' => $companion]),
+            ...null === $group ? [] : ['group' => ['name' => $group, 'create' => true]],
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
         $id = Type\shape(['guest' => Type\shape(['id' => Type\string()], true)], true)->coerce($body)['guest']['id'];
