@@ -30,7 +30,13 @@ describe('whole words on Android, which draws the start smaller than it says (sc
       /const atStart = belowScale\s+\? words\.map\(\(word\) => measured\[`at\|\$\{start\}\|\$\{word\}`\]\)/u,
     );
     expect(title).toMatch(
-      /fitAsDrawn\(size, start, Math\.max\(\.\.\.widths\), Math\.max\(\.\.\.atStart\), slot\)/u,
+      /fitAsDrawn\(size, start, Math\.max\(\.\.\.widths\), Math\.max\(\.\.\.atStart\), fitsIn\)/u,
+    );
+  });
+
+  it('fits the pieces on Android in the whole pixels its text layout gives them', () => {
+    expect(title).toMatch(
+      /const fitsIn = Platform\.OS === 'android' \? wholePixelRoom\(slot, PixelRatio\.get\(\)\) : slot;/u,
     );
   });
 });

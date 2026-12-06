@@ -151,6 +151,11 @@ export function fitWidest(
   return Math.max(size, Math.floor((start * (slot - tracking)) / (widest - tracking)));
 }
 
+/** The room Android's text layout gives a word: the slot cut to whole pixels, less the pixel a width read back from layout may have been rounded down by; a word wider than that breaks though its measured width fits (sc-131074). */
+export function wholePixelRoom(slot: number, pixelRatio: number): number {
+  return slot > 0 ? Math.max(0, Math.floor(slot * pixelRatio) - 1) / pixelRatio : slot;
+}
+
 /** Whether Android draws a text of `size × scale` smaller than that: from Android 14 its font sizes above 100% grow large text less than small (its non-linear font scaling), and React Native draws the smaller of the two (sc-131074). */
 export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean {
   return os === 'android' && fontScale > 1;
