@@ -260,7 +260,10 @@ import {
   asPayer,
 } from './payers.ts';
 import {
+  type AccountCandidate,
+  type AccountLine,
   type BillingAccount,
+  type BillingAccountOrganisations,
   type BillingContract,
   type BillingCredits,
   type CreditPackStatus,
@@ -268,7 +271,10 @@ import {
   type BillingUsage,
   type ContractSetUp,
   type StaffContractForm,
+  asAccountCandidates,
+  asAccountLine,
   asBillingAccount,
+  asBillingAccountOrganisations,
   asBillingContract,
   asBillingCredits,
   asBillingPlan,
@@ -2802,6 +2808,53 @@ export class ApiClient {
   async billingAccount(organisationId: string): Promise<BillingAccount> {
     return asBillingAccount(
       await this.get<unknown>(`/api/orgs/${encodeURIComponent(organisationId)}/billing-account`),
+    );
+  }
+
+  /** On this account (sc-3944), for billing.read. */
+  async accountOrganisations(organisationId: string): Promise<BillingAccountOrganisations> {
+    return asBillingAccountOrganisations(
+      await this.get<unknown>(this.billingPath(organisationId, 'account/organisations')),
+    );
+  }
+
+  /** The organisations the reader also manages billing in and may add here, for billing.manage. */
+  async accountCandidates(organisationId: string): Promise<AccountCandidate[]> {
+    return asAccountCandidates(
+      await this.get<unknown>(this.billingPath(organisationId, 'account/candidates')),
+    );
+  }
+
+  /** Refused 403 `billing_manage_required`, or 409 `already_on_account`, `on_contract`, `no_payment_method` or `open_payment`. */
+  async addToAccount(organisationId: string, other: string): Promise<AccountLine> {
+    const body = await this.post<{ line?: unknown }>(
+      this.billingPath(organisationId, 'account/organisations'),
+      { organisationId: other },
+    );
+
+    return asAccountLine(body.line);
+  }
+
+  /** A joining organisation's Pay separately: the join is cancelled, with nothing charged. */
+  async cancelJoin(organisationId: string, other: string): Promise<void> {
+    await this.delete(
+      this.billingPath(organisationId, `account/organisations/${encodeURIComponent(other)}/join`),
+    );
+  }
+
+  /** Pay separately: the date the organisation pays on its own. Refused 403, or 409 `only_organisation`. */
+  async paySeparately(organisationId: string, other: string): Promise<string> {
+    const body = await this.post<{ at?: unknown }>(
+      this.billingPath(organisationId, `account/organisations/${encodeURIComponent(other)}/leave`),
+    );
+
+    return typeof body.at === 'string' ? body.at : '';
+  }
+
+  /** Keep it on this account. Refused 403 off the side that asked, or 409 `already_staying` or `paid_separately` with `since`. */
+  async keepOnAccount(organisationId: string, other: string): Promise<void> {
+    await this.delete(
+      this.billingPath(organisationId, `account/organisations/${encodeURIComponent(other)}/leave`),
     );
   }
 
