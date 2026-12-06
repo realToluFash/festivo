@@ -70,7 +70,9 @@ describe('a door code and its shift (sc-234)', () => {
   });
 
   it.each(['full', 'ended'] as const)('Make a new code drops a %s shift', (status) => {
-    expect(keptShift(FORM, { ...WAITER, status })).toBe(FORM);
+    const shift: Shift = { ...WAITER, status };
+
+    expect(keptShift(FORM, shift)).toBe(FORM);
   });
 
   it('Make a new code drops a shift whose job a code may no longer give', () => {
