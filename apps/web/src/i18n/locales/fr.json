@@ -9296,7 +9296,7 @@
       "group": "Groupe",
       "twice": "En double dans le fichier",
       "onList": "Déjà sur la liste",
-      "gone": "Not accepted",
+      "gone": "Non acceptée",
       "refused": "Non acceptée"
     },
     "sentence": {
@@ -9318,7 +9318,7 @@
       "twiceMobile": "La ligne {{row, number}} désigne la même personne que la ligne {{first, number}} : même numéro de mobile.",
       "onListEmail": "{{name}} figure déjà sur la liste, avec la même adresse e-mail.",
       "onListMobile": "{{name}} figure déjà sur la liste, avec le même numéro de mobile.",
-      "gone": "{{name}} is no longer on the list, so there is nobody to update. Add them as a new guest, or drop the row.",
+      "gone": "{{name}} ne figure plus sur la liste : il n’y a personne à mettre à jour. Ajoutez cette ligne comme nouvel invité ou écartez-la.",
       "refused": "Cette ligne a été refusée à la création des invités. Modifiez-la ici ou écartez-la."
     },
     "fix": {
@@ -9342,7 +9342,7 @@
       "keepOne": "N’en garder qu’une",
       "skip": "Ignorer cette ligne",
       "update": "Mettre à jour ses informations",
-      "addNew": "Add as a new guest",
+      "addNew": "Ajouter comme nouvel invité",
       "needsEmpty": "Laisser vide",
       "groupEmpty": "Laisser vide",
       "drop": "Écarter cette ligne"
@@ -9368,7 +9368,7 @@
       "keepOne": "Un seul invité conservé, ligne {{value, number}}, avec les informations des deux lignes",
       "skip": "Ignorée · déjà sur la liste",
       "update": "Ses informations sont mises à jour d’après le fichier",
-      "addNew": "Added as a new guest, with the file’s details",
+      "addNew": "Ajouté comme nouvel invité, avec les informations du fichier",
       "needsEmpty": "Besoins alimentaires laissés vides",
       "groupEmpty": "Groupe laissé vide",
       "drop": "Écartée · non créée"
