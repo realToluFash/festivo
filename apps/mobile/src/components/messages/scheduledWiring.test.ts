@@ -145,3 +145,29 @@ describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
     expect(twoPanes).toContain('{whenItGoes}');
   });
 });
+
+describe('a refused save (qa4, #130201)', () => {
+  const refused = page.slice(page.indexOf('const editRefused'), page.indexOf('const saveEdit'));
+  const saved = page.slice(page.indexOf('const saveEdit'));
+
+  it('puts the keys down so the alert shows above the box, then moves focus to it', () => {
+    expect(refused).toMatch(
+      /refused: refusal, busy: false \}\)\);\s*putKeysAway\(\);\s*setTimeout\(\(\) => moveScreenReaderFocus\(alertRef\.current\)/,
+    );
+    expect(saved).toMatch(
+      /editing\.refused != null\) \{\s*putKeysAway\(\);\s*moveScreenReaderFocus\(alertRef\.current\);/,
+    );
+  });
+});
+
+describe('the list of messages (qa4, #130209)', () => {
+  it('titles Done whenever it has a row, Scheduled or not', () => {
+    expect(page).toContain(
+      "const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);",
+    );
+    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),");
+    expect(page).toMatch(
+      /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
+    );
+  });
+});
