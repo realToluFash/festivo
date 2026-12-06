@@ -1,4 +1,4 @@
-# sc-4027: on ${EV}'s Seating, Seats on ${TABLE}, Move to... on seat 1, the guest moved to ${DEST}, then Undo.
+# sc-4027: on ${EV}'s Seating, Seats on ${TABLE}, Move to... on seat 1, the guest moved to ${DEST}, then Undo. Success is told from refusal by eye on the 'undone' screenshot, so the check runs in any language.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=seating
@@ -40,4 +40,9 @@ appId: host.exp.Exponent
     notVisible:
       id: 'seating\.bar\.undo'
     timeout: 10000
+- extendedWaitUntil:
+    visible:
+      id: 'seating\.bar'
+    timeout: 10000
+- waitForAnimationToEnd
 - takeScreenshot: undone
