@@ -7,6 +7,8 @@ appId: host.exp.Exponent
 - extendedWaitUntil: { visible: 'Accept and join', timeout: 30000 }
 - tapOn: 'Accept and join'
 - extendedWaitUntil: { visible: { id: '.*seatsFull\.ask' }, timeout: 15000 }
+- assertVisible: { id: '.*seatsFull\.back' }
+- assertNotVisible: { id: '.*seatsFull\.(withdraw|removeMember|inApp)' }
 - waitForAnimationToEnd
 - takeScreenshot: refusal
 - tapOn: { id: '.*seatsFull\.ask' }
