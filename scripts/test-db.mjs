@@ -38,6 +38,8 @@ for (const token of tokens) {
         `TEST_TOKEN=${token}`,
         'api',
         'php',
+        '-d',
+        'memory_limit=1G',
         'bin/console',
         command,
         ...args,
