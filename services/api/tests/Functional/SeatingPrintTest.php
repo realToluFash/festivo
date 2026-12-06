@@ -1377,11 +1377,14 @@ final class SeatingPrintTest extends ApiTestCase
         $viewer = $this->member('viewer@ire.events', EventRole::CanView);
         $door = $this->member('door@ire.events', EventRole::CanCheckIn);
         $floor = $this->member('floor@ire.events', EventRole::CanWorkFloor);
+        $outside = $this->account('bisi@lagoslights.example');
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/people', ['address' => 'bisi@lagoslights.example', 'role' => 'can_view']);
+        self::assertSame(201, $this->statusCode(), 'granted from outside the organisation');
         $stranger = $this->account('stranger@else.where');
         self::service(OrganisationFounder::class)->found($stranger, 'Elsewhere', 'NG', 'Africa/Lagos');
         self::em()->flush();
 
-        foreach (['viewer' => [$viewer, 200], 'door' => [$door, 200], 'floor' => [$floor, 403], 'stranger' => [$stranger, 404]] as $role => [$who, $status]) {
+        foreach (['viewer' => [$viewer, 200], 'outside viewer' => [$outside, 200], 'door' => [$door, 200], 'floor' => [$floor, 403], 'stranger' => [$stranger, 404]] as $role => [$who, $status]) {
             $this->as($who, 'POST', $this->path('who-sits-where'));
             self::assertSame($status, $this->statusCode(), $role);
         }
