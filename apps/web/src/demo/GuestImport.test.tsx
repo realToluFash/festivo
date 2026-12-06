@@ -302,6 +302,42 @@ describe('Import guests from a spreadsheet, in the web’s demo (sc-3781)', () =
       expect(within(row).queryByRole('button', { name: 'Undo' })).toBeNull();
     });
 
+    it('reopens several refused rows in file order, each on its own terms', async () => {
+      await opened('fixGoneSeveral');
+
+      expect(
+        screen.getByText(
+          'Rows 2, 4 were not accepted, so nothing was updated. They are open in Fix rows.',
+        ),
+      ).toBeDefined();
+      expect(screen.getAllByRole('heading', { level: 3 }).map((one) => one.textContent)).toEqual([
+        'Adaeze Okafor',
+        'Claire Martin',
+      ]);
+      expect(within(rowOf('Adaeze Okafor')).getByText('Not accepted')).toBeDefined();
+      const other = rowOf('Claire Martin');
+      expect(within(other).getByText('Already on the list')).toBeDefined();
+      expect(
+        within(other).getByText('Ada Okafor is already on the list, with the same mobile number.'),
+      ).toBeDefined();
+    });
+
+    it('focuses the first of several reopened rows after Update', async () => {
+      await opened('createGone');
+      vi.useFakeTimers();
+      fireEvent.click(screen.getByRole('button', { name: /Two deleted/u }));
+      fireEvent.click(screen.getByRole('button', { name: 'Update 4 guests' }));
+      act(() => vi.runAllTimers());
+      act(() => vi.runAllTimers());
+
+      expect(
+        screen.getByText(
+          'Rows 2, 3 were not accepted, so nothing was updated. They are open in Fix rows.',
+        ),
+      ).toBeDefined();
+      expect(document.activeElement?.textContent).toBe('Adaeze Okafor');
+    });
+
     it('reopens only the refused row of a file that also creates', async () => {
       await opened('createGoneMixed');
       vi.useFakeTimers();

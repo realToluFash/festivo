@@ -41,6 +41,7 @@ import {
   limitRefusal,
   missingOf,
   refuseGone,
+  refuseGoneTwo,
   sampleImport,
   shown,
   summaryOf,
@@ -171,7 +172,11 @@ function ImportPage({
     timer.current = window.setTimeout(() => {
       setBusy(false);
       const refused =
-        outcome === 'nobody' || outcome === 'other' ? refuseGone(on, decisions, outcome) : null;
+        outcome === 'several'
+          ? refuseGoneTwo(on, decisions)
+          : outcome === 'nobody' || outcome === 'other'
+            ? refuseGone(on, decisions, outcome)
+            : null;
       if (refused != null) {
         const verb = verbOf(summary) === 'update' ? 'update' : 'create';
         setOn(refused.on);
@@ -971,6 +976,7 @@ function CreateDemo({
               ? ([
                   ['nobody', 'A guest to update was deleted (sc-129650)'],
                   ['other', 'Deleted, and another guest has their email or mobile'],
+                  ['several', 'Two deleted: one matches nobody, one another guest'],
                 ] as const)
               : []),
           ] as const

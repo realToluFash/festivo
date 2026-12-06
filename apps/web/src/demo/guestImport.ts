@@ -387,15 +387,38 @@ export function refuseGone(on: Import, decisions: Decisions, gone: Gone): GoneRe
   const hit = on.problems.find((problem) => decidedFix(problem, decisions)?.outcome === 'update');
   if (hit == null) return null;
 
+  return refuseGoneRows(on, decisions, { [hit.row]: gone });
+}
+
+/** The first two rows decided as Update refused at once: the first matches nobody, the second another guest. */
+export function refuseGoneTwo(on: Import, decisions: Decisions): GoneRefusal | null {
+  const [first, second] = on.problems.filter(
+    (problem) => decidedFix(problem, decisions)?.outcome === 'update',
+  );
+  if (first == null || second == null) return null;
+
+  return refuseGoneRows(on, decisions, { [first.row]: 'nobody', [second.row]: 'other' });
+}
+
+/** Several rows refused at once, each reopening on its own terms, in file order. */
+export function refuseGoneRows(
+  on: Import,
+  decisions: Decisions,
+  gones: Readonly<Record<number, Gone>>,
+): GoneRefusal {
+  const rows = on.problems.map((problem) => problem.row).filter((row) => gones[row] != null);
+
   return {
     on: {
       ...on,
-      problems: on.problems.map((problem) =>
-        problem.row === hit.row ? goneOf(problem, gone) : problem,
-      ),
+      problems: on.problems.map((problem) => {
+        const gone = gones[problem.row];
+
+        return gone == null ? problem : goneOf(problem, gone);
+      }),
     },
-    decisions: undo(decisions, hit.row),
-    rows: [hit.row],
+    decisions: rows.reduce((left, row) => undo(left, row), decisions),
+    rows,
   };
 }
 
@@ -761,7 +784,7 @@ export const IW = {
   inviteThem: 'Invite the new guests',
 } as const;
 
-export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone;
+export type CreateOutcome = 'ok' | 'fails' | 'plan' | 'ceiling' | Gone | 'several';
 
 export const PEOPLE_ON = 62;
 export const CEILING_ON = 9_820;
@@ -881,6 +904,7 @@ export const IMPORT_STATES = [
   'fixGoneAdded',
   'fixGoneDropped',
   'fixGoneOther',
+  'fixGoneSeveral',
 ] as const;
 
 export type ImportState = (typeof IMPORT_STATES)[number];
@@ -1055,6 +1079,19 @@ export function importStart(state: ImportState): ImportStart {
         said: IW.reopened(refused.rows, 'update'),
       };
     }
+    case 'fixGoneSeveral': {
+      const refused = refuseGoneRows(reImport(), RE_UPDATES, { 2: 'nobody', 4: 'other' });
+
+      return {
+        ...base,
+        step: 'fix',
+        columns: decidedColumns(),
+        on: refused.on,
+        decisions: refused.decisions,
+        filter: 'open',
+        said: IW.reopened(refused.rows, 'update'),
+      };
+    }
     case 'kept':
     case 'keptDiscard':
       return {
@@ -1150,6 +1187,10 @@ export const IMPORT_PAGES: readonly { name: string; states: readonly DemoLink[] 
       at('fixGoneAdded', 'Add as a new guest decided, with Undo: Create 1 guest'),
       at('fixGoneDropped', 'Drop this row decided, with Undo'),
       at('fixGoneOther', 'Another guest now has their email: Already on the list, undecided'),
+      at(
+        'fixGoneSeveral',
+        'Two rows refused: row 2 matches nobody, row 4 now matches another guest',
+      ),
     ],
   },
 ];
