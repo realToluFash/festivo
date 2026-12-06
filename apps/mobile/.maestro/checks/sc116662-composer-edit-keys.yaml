@@ -1,0 +1,33 @@
+# sc-116662 regression: editing a scheduled message on ${EV}'s messages (${MSG}), the composer sits just above the keys with nothing behind them.
+appId: host.exp.Exponent
+---
+- runFlow: sc116662/open-leave.yaml
+- tapOn:
+    id: 'organisation.leave.stay'
+- waitForAnimationToEnd
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- tapOn:
+    id: messages.row.${MSG}
+- extendedWaitUntil:
+    visible:
+      id: messages.sched.edit
+    timeout: 15000
+- tapOn:
+    id: messages.sched.edit
+- extendedWaitUntil:
+    visible:
+      id: 'messages.body'
+    timeout: 10000
+- waitForAnimationToEnd
+- takeScreenshot: editing
+- tapOn:
+    id: 'messages.body'
+- inputText: ' Gate code 4471.'
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'messages.body'
+- takeScreenshot: editing-keys-up
