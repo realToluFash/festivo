@@ -26,6 +26,7 @@ if (ACTION === 'demote') {
       method: 'DELETE',
       headers,
     });
-    if (!removed.ok) throw new Error('taking the member off the event was refused: ' + removed.body);
+    if (!removed.ok)
+      throw new Error('taking the member off the event was refused: ' + removed.body);
   }
 }
