@@ -38,6 +38,7 @@ final class SpaceEdgeTest extends TestCase
         self::assertStringContainsString('fill="none" stroke="#000" stroke-width="1.0000"', $svg);
         self::assertStringContainsString('stroke-dasharray="' . Str\format_number($dash, 4, '.', '') . ' ' . Str\format_number($gap, 4, '.', '') . '"', $svg);
         self::assertSame(4, \substr_count($svg, ' 0 0 1 '), 'four rounded corners');
-        self::assertEqualsWithDelta(4 * ($side - 1 - 2 * (0.35 * $side - 0.5)) + 2 * Math\PI * (0.35 * $side - 0.5), SpaceEdge::length($side), 1e-9, 'measured along the line\'s middle, its outer edge rounded as the taken fill is');
+        self::assertStringContainsString('A' . Str\format_number(0.175 * $side - 0.5, 4, '.', '') . ' ', $svg, 'the outer edge rounded at 17.5% of the side, as the demo draws it');
+        self::assertEqualsWithDelta(4 * ($side - 1 - 2 * (0.175 * $side - 0.5)) + 2 * Math\PI * (0.175 * $side - 0.5), SpaceEdge::length($side), 1e-9, 'measured along the line\'s middle round the 17.5% corner');
     }
 }
