@@ -4170,18 +4170,27 @@ function appRunning(device, onAndroid) {
   return expoGoRunning(capture('xcrun', ['simctl', 'spawn', device, 'launchctl', 'list']) ?? '');
 }
 
-export const API_STATES = ['up', 'paused', 'stopped'];
+export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
+
+// `offline` is what a device with no network sees: the API and the Mercure hub both gone. With only
+// the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
+const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
 
 export function apiMoves(from, to) {
   if (from === to) return [];
-  const up = {
-    paused: [['unpause', 'api']],
-    stopped: [['up', '-d', '--wait', '--no-recreate', 'api']],
-  };
-  if (to === 'up') return up[from];
+  if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
+  if (to === 'offline') {
+    if (from === 'up') return [['stop', 'api', 'mercure']];
+    if (from === 'paused')
+      return [
+        ['kill', 'api'],
+        ['stop', 'mercure'],
+      ];
+    return [['stop', 'mercure']];
+  }
   // `stop` thaws a paused container for its SIGTERM, and Caddy answers the held request.
   if (from === 'paused') return [['kill', 'api']];
-  if (from !== 'up') return [...up[from], ...apiMoves('up', to)];
+  if (from !== 'up') return [...apiMoves(from, 'up'), ...apiMoves('up', to)];
   return [[to === 'paused' ? 'pause' : 'stop', 'api']];
 }
 
@@ -4215,7 +4224,13 @@ export function apiControl({
             throw new Error(`docker compose ${args.join(' ')} failed`);
           }
           state =
-            args[0] === 'pause' ? 'paused' : ['stop', 'kill'].includes(args[0]) ? 'stopped' : 'up';
+            args[0] === 'pause'
+              ? 'paused'
+              : args[0] === 'stop' && args.includes('mercure')
+                ? 'offline'
+                : ['stop', 'kill'].includes(args[0])
+                  ? 'stopped'
+                  : 'up';
         }
       });
       if (moves.length && state === 'up' && !(await healthy())) {
