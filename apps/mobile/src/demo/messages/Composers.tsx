@@ -84,13 +84,36 @@ export function ToChip({
   ref,
   open = false,
   off = false,
+  locked = false,
 }: {
   text: string;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
   open?: boolean;
   off?: boolean;
+  /** A follow-up's To, the first message's audience: a chip that does not open. */
+  locked?: boolean;
 }) {
+  if (locked)
+    return (
+      <View
+        ref={ref}
+        style={styles.toChip}
+        accessible
+        accessibilityLabel={`${W.to}, ${text}`}
+        testID="messages.to"
+      >
+        <Text
+          size={14}
+          weight="semibold"
+          accessible={false}
+          style={[styles.accent, styles.figures]}
+        >
+          {text}
+        </Text>
+      </View>
+    );
+
   return (
     <Pressable
       ref={ref}
@@ -173,24 +196,13 @@ export function ToHead({
             {W.to}
           </Text>
         </View>
-        {locked ? (
-          <View
-            style={styles.toChip}
-            accessible
-            accessibilityLabel={`${W.to}, ${toChip(draft.to, draft.zero)}`}
-          >
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={[styles.accent, styles.figures]}
-            >
-              {toChip(draft.to, draft.zero)}
-            </Text>
-          </View>
-        ) : (
-          <ToChip ref={toRef} text={toChip(draft.to, draft.zero)} onPress={onTo} open={picking} />
-        )}
+        <ToChip
+          ref={toRef}
+          text={toChip(draft.to, draft.zero)}
+          onPress={onTo}
+          open={picking}
+          locked={locked}
+        />
         {matchesNobody(draft) && (
           <View style={styles.nobody} testID="messages.nobody">
             <Glyph name="info" size={15} ink={INK2} weight={2.2} />
@@ -634,6 +646,7 @@ export function MiniComposer({
   placeholder,
   off = false,
   reason,
+  locked = false,
   onOpen,
 }: {
   to: string;
@@ -641,6 +654,8 @@ export function MiniComposer({
   off?: boolean;
   /** Why nothing can be sent from this event, shown over the composer it turns off. */
   reason?: string | null | undefined;
+  /** Write a follow-up under a sent message: To is the first message's audience and does not open. */
+  locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
   const closed = reason != null;
@@ -652,7 +667,7 @@ export function MiniComposer({
         <Text size={13.5} weight="semibold" style={styles.secondary}>
           {W.to}
         </Text>
-        <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        <ToChip text={to} off={off || closed} locked={locked} onPress={() => onOpen(true)} />
       </View>
       <View style={styles.miniRow}>
         <Pressable
