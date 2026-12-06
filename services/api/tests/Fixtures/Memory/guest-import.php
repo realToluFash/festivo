@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-// A file at the row limit, each row with a companion and every column the import maps, sent to the production kernel with debug off under a memory limit, for GuestImportMemoryTest; prints the status, the guests created and the peak as JSON.
+// A file at the row limit, each row with a companion and every column the import maps, sent to the production kernel with debug off under a memory limit, for GuestImportMemoryTest; prints the status, the guests created, any other answer's body and the peak as JSON.
 // DATABASE_URL=<the test database> php -d opcache.enable_cli=1 guest-import.php <event id> <token> <memory limit>
 
 use App\Domain\Guest\Import\GuestImportRules;
@@ -67,9 +67,11 @@ try {
     $answered = \memory_get_peak_usage();
     $kernel->terminate($request, $response);
 
+    $body = Json\decode((string) $response->getContent());
     IO\write(Json\encode([
         'status' => $response->getStatusCode(),
-        'created' => Iter\count(Type\shape(['created' => Type\vec(Type\string())], true)->coerce(Json\decode((string) $response->getContent()))['created']),
+        'created' => Type\shape(['created' => Type\vec(Type\string())], true)->matches($body) ? Iter\count($body['created']) : 0,
+        'body' => 201 === $response->getStatusCode() ? null : $body,
         'answered' => $answered,
         'peak' => \memory_get_peak_usage(),
     ]));
