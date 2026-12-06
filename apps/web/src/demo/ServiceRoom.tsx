@@ -239,7 +239,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                           No floor plan for this venue
                         </h2>
                         <p className="hig-meta">
-                          Tables show here once the event has a seating plan.
+                          Tables show here once they’re added to the event’s seating plan.
                         </p>
                       </section>
                     )}

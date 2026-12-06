@@ -411,7 +411,7 @@ function NoPlanList() {
         No floor plan for this venue
       </Text>
       <Text size={15} style={shared.secondary}>
-        Tables show here once the event has a seating plan.
+        Tables show here once they’re added to the event’s seating plan.
       </Text>
     </View>
   );
