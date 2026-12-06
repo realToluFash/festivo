@@ -69,6 +69,7 @@ export function HeldPage({
         {held.map((one) => {
           const name = one.guestName ?? '';
           const title = titleOf(one);
+          const letters = initials(name);
 
           return (
             <View
@@ -78,7 +79,7 @@ export function HeldPage({
               accessibilityLabel={[name, channel(one), title].filter(Boolean).join(', ')}
               testID={`messages.held.${one.id}`}
             >
-              <Avatar initials={initials(name)} side={40} tone={0} />
+              <Avatar initials={letters} side={40} tone={0} />
               <View style={styles.grow}>
                 <Text size={15} weight="semibold" accessible={false}>
                   {name}
