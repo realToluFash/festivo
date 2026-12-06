@@ -33,6 +33,8 @@ final class GuestListMemoryTest extends FunctionalTestCase
     /** @var list<array{address: string, userId: string, organisationId: string, eventId: string}> */
     private static array $made = [];
 
+    private string $logged = '';
+
     protected function tearDown(): void
     {
         $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
@@ -57,10 +59,10 @@ final class GuestListMemoryTest extends FunctionalTestCase
         self::$made[] = ['address' => $made['address'], 'userId' => $made['userId'], 'organisationId' => $made['organisationId'], 'eventId' => $made['eventId']];
         $imported = $this->inProcess(self::IMPORT, [$made['eventId'], $made['token'], '256M']);
         self::assertJson($imported, $imported);
-        self::assertSame(201, Type\shape(['status' => Type\int()], true)->coerce(Json\decode($imported))['status'], $imported);
+        self::assertSame(201, Type\shape(['status' => Type\int()], true)->coerce(Json\decode($imported))['status'], $imported . "\n" . $this->logged);
 
         $listed = $this->answer('list', $made);
-        self::assertSame(200, $listed['status'], 'the list at 96M, peak ' . $listed['peak']);
+        self::assertSame(200, $listed['status'], 'the list at 96M, peak ' . $listed['peak'] . "\n" . $this->logged);
         $guests = Type\shape(['guests' => Type\vec(Type\shape(['id' => Type\string(), 'email' => Type\nullable(Type\string()), 'companions' => Type\vec(Type\shape(['id' => Type\string()], true))], true))], true)->coerce($listed['body'])['guests'];
         $ids = [...Vec\map($guests, static fn (array $guest): string => $guest['id']), ...Vec\flat_map($guests, static fn (array $guest): array => Vec\map($guest['companions'], static fn (array $companion): string => $companion['id']))];
         self::assertCount(2 * GuestImportRules::ROWS_MOST, $ids, 'every guest and companion');
@@ -72,7 +74,7 @@ final class GuestListMemoryTest extends FunctionalTestCase
         $elsewhere->executeStatement("DELETE FROM guests WHERE event_id = ? AND host_id IS NULL AND full_name = 'Guest Number 1'", [$made['eventId']]);
         $elsewhere->close();
         $added = $this->answer('add', $made);
-        self::assertSame(201, $added['status'], 'the guest added at 96M, peak ' . $added['peak']);
+        self::assertSame(201, $added['status'], 'the guest added at 96M, peak ' . $added['peak'] . "\n" . $this->logged);
         $guest = Type\shape(['guest' => Type\shape(['fullName' => Type\string(), 'email' => Type\nullable(Type\string()), 'companions' => Type\vec(Type\shape(['fullName' => Type\string()], true))], true)], true)->coerce($added['body'])['guest'];
         self::assertSame('One More Guest', $guest['fullName']);
         self::assertSame('one.more@example.com', $guest['email']);
@@ -94,7 +96,7 @@ final class GuestListMemoryTest extends FunctionalTestCase
     }
 
     /**
-     * What the process printed, or how it died.
+     * What the process printed, or how it died; the end of what it logged is kept for a failure's message.
      *
      * @param list<string> $arguments
      */
@@ -123,7 +125,8 @@ final class GuestListMemoryTest extends FunctionalTestCase
         \fclose($stdout);
         \proc_close($handle);
         $written = File\read($errors);
-        $died = Str\Byte\slice($written, Math\maxva(0, Str\Byte\length($written) - 2000));
+        $died = Str\Byte\slice($written, Math\maxva(0, Str\Byte\length($written) - 4000));
+        $this->logged = $died;
         Filesystem\delete_file($errors);
 
         return '' === $out ? 'the process printed nothing: ' . $died : $out;
