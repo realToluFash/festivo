@@ -7,11 +7,11 @@ namespace App\Domain\Staff\Link;
 use App\Audit\Auditor;
 use App\Domain\Staff\Attendance\Clocking;
 use App\Domain\Staff\Briefing\BriefingTracker;
+use App\Domain\Staff\Link\Text\StaffLinkTextWithdrawal;
 use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\ShiftNotice\ShiftNotices;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
-use App\Entity\StaffLinkToken;
 use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Entity\User;
@@ -27,15 +27,13 @@ use App\Repository\StaffShiftRepository;
 use DateTimeImmutable;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
-use Psl\Encoding\Base64;
 use Psl\Iter;
-use Psl\SecureRandom;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 use SensitiveParameter;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Each person's own link (sc-3912): a token per delivery, kept only as its SHA-256; how far the link got lives on the person and only moves forward. */
+/** Each person's own link (sc-3912): a token per delivery (StaffLinkIssuer); how far the link got lives on the person and only moves forward. Mark as sent and Replace link withdraw a text still waiting (sc-77904). */
 final readonly class StaffLinks
 {
     public const string ISSUED = 'staff.link_issued';
@@ -44,17 +42,14 @@ final readonly class StaffLinks
 
     public const string REPLACED = 'staff.link_replaced';
 
-    public const string PATH = '/w/';
-
-    private const int TOKEN_BYTES = 16;
-
     private const string OPENS_BEFORE = '-12 hours';
 
     private const string ENDS_AFTER = '+2 hours';
 
     public function __construct(
-        private string $webOrigin,
         private EntityManagerInterface $entityManager,
+        private StaffLinkIssuer $staffLinkIssuer,
+        private StaffLinkTextWithdrawal $staffLinkTextWithdrawal,
         private StaffLinkTokenRepository $staffLinkTokenRepository,
         private StaffShiftRepository $staffShiftRepository,
         private StaffRosterPublisher $staffRosterPublisher,
@@ -74,11 +69,9 @@ final readonly class StaffLinks
             throw new ApiException(ErrorCode::Conflict, $this->translator->trans('staff.link_needs_mobile'));
         }
 
-        $token = Base64\encode(SecureRandom\bytes(self::TOKEN_BYTES), Base64\Variant::UrlSafe, padding: false);
-
-        $this->entityManager->wrapInTransaction(function () use ($entry, $by, $token, $as): void {
+        $url = $this->entityManager->wrapInTransaction(function () use ($entry, $by, $as): string {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
-            $this->entityManager->persist(new StaffLinkToken($entry, LinkTokens::hash($token)));
+            $url = $this->staffLinkIssuer->issue($entry);
 
             if (!$entry->getLinkStatus()->delivered()) {
                 $entry->linkMoved($as, $by, $this->clock->now());
@@ -86,23 +79,27 @@ final readonly class StaffLinks
 
             $this->audit(self::ISSUED, $entry, $by);
             $this->entityManager->flush();
+
+            return $url;
         });
 
         $this->staffRosterPublisher->publish($entry->getEvent());
 
-        return $this->webOrigin . self::PATH . $token;
+        return $url;
     }
 
     public function markSent(StaffMember $entry, User $by): void
     {
         $this->entityManager->wrapInTransaction(function () use ($entry, $by): void {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
+            $this->staffLinkTextWithdrawal->withdraw($entry);
 
             if ($entry->getLinkStatus()->handedOut()) {
                 $entry->linkMoved(StaffLinkStatus::Sent, $by, $this->clock->now());
                 $this->audit(self::MARKED_SENT, $entry, $by);
-                $this->entityManager->flush();
             }
+
+            $this->entityManager->flush();
         });
 
         $this->staffRosterPublisher->publish($entry->getEvent());
@@ -112,6 +109,7 @@ final readonly class StaffLinks
     {
         $this->entityManager->wrapInTransaction(function () use ($entry, $by): void {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
+            $this->staffLinkTextWithdrawal->withdraw($entry);
             $this->staffLinkTokenRepository->endAllOf($entry);
             $entry->linkAccount(null);
             $entry->linkMoved(StaffLinkStatus::None, null, null);

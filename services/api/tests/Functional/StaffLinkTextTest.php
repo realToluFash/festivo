@@ -1,0 +1,504 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Domain\Messaging\NotificationWorker;
+use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
+use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\Webhook\SmsStatusWebhook;
+use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Staff\Link\Text\StaffLinkTextWording;
+use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\Membership;
+use App\Entity\Organisation;
+use App\Entity\Role;
+use App\Entity\User;
+use App\Enum\EventRole;
+use App\Enum\MembershipStatus;
+use App\Enum\SeededRole;
+use App\Tests\ApiTestCase;
+use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\PutsPeopleOnEvents;
+use DateTimeImmutable;
+use Doctrine\DBAL\Connection;
+use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
+use Psl\Dict;
+use Psl\Iter;
+use Psl\Json;
+use Psl\Regex;
+use Psl\Str;
+use Psl\Type;
+use Psl\Vec;
+use SensitiveParameter;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/** Text the link and Text links to {n} (sc-77904): a text with a token of its own, Sending text… until Twilio says sent, held for credits or waiting for 09:00 their time, withdrawn by Mark as sent, Replace link and removal, and the row put back when it was not delivered. */
+final class StaffLinkTextTest extends ApiTestCase
+{
+    use ClockSensitiveTrait;
+    use OnboardsAccounts;
+    use PutsPeopleOnEvents;
+
+    /** @mago-expect lint:no-literal-password */
+    private const string PASSWORD = 'a decent passphrase';
+
+    private User $owner;
+
+    private Organisation $organisation;
+
+    private string $eventId;
+
+    private string $jobId;
+
+    private string $ada;
+
+    /** @var array{id: string, job: string} */
+    private array $shift;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->client->disableReboot();
+        self::mockTime(new DateTimeImmutable('2027-03-01T10:00:00Z'));
+        $this->owner = $this->account('owner@ire.events', 'Ifeoma Nduka');
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+        $this->eventId = $this->newEvent();
+        $this->jobId = $this->newJob('Bartender');
+        $this->ada = $this->person('Ada Obi', '0803 111 0009');
+        $this->shift = $this->newShift('2027-03-06T18:00', '2027-03-06T23:00');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $this->shift['id'] . '/people/' . $this->ada));
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        $this->setCredits(100000);
+    }
+
+    #[Test]
+    public function textTheLinkSendsOneTextWithATokenOfItsOwnAndTheRowReadsLinkSentOnceTwilioSaysSent(): void
+    {
+        $result = $this->text($this->ada);
+        self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 0, 'stopped' => 0], $result);
+        self::assertSame(['state' => 'sending', 'until' => null], $this->row($this->ada)['linkText']);
+        self::assertSame('none', $this->row($this->ada)['link']);
+
+        $this->work();
+        $sent = $this->sent();
+        self::assertCount(1, $sent);
+        self::assertSame('+2348031110009', $sent[0]['to']);
+        self::assertMatchesRegularExpression('#^Your staff link: https?://[^/]+/w/[A-Za-z0-9_-]{22}\n#', $sent[0]['body'], 'Ìrè makes the text Unicode, where only the bare form fits one part');
+        self::assertSame(['state' => 'sending', 'until' => null], $this->row($this->ada)['linkText'], 'Sending text… until Twilio says sent');
+
+        $this->report(0, 'sent');
+        $row = $this->row($this->ada);
+        self::assertSame(['sent', 'Ifeoma Nduka', null], [$row['link'], $row['linkBy'], $row['linkText']]);
+    }
+
+    #[Test]
+    public function eachTextCarriesANewTokenAndEarlierLinksKeepWorking(): void
+    {
+        $copied = self::token($this->deliver($this->ada));
+        $this->text($this->ada);
+        $this->work();
+        $this->report(0, 'sent');
+        $this->text($this->ada);
+        $this->work();
+        $texted = Vec\map($this->sent(), static fn (array $one): string => Type\string()->coerce(Regex\first_match($one['body'], '#/w/([A-Za-z0-9_-]{22})#')[1] ?? null));
+
+        self::assertCount(3, Vec\unique([$copied, ...$texted]));
+        $this->at('2027-03-06T17:00:00Z');
+
+        foreach ([$copied, ...$texted] as $token) {
+            self::assertSame('open', $this->open('look', $token)['state']);
+        }
+    }
+
+    #[Test]
+    public function aTextNotDeliveredPutsTheRowBackAndSaysSoUnderIt(): void
+    {
+        $this->deliver($this->ada);
+        $this->text($this->ada);
+        $this->work();
+        $this->report(0, 'sent');
+        self::assertSame('sent', $this->row($this->ada)['link']);
+        $this->at('2027-03-01T10:05:00Z');
+
+        $this->report(0, 'undelivered');
+        $row = $this->row($this->ada);
+
+        self::assertSame(['copied', 'Ifeoma Nduka', '2027-03-01T11:00:00+01:00'], [$row['link'], $row['linkBy'], $row['linkAt']]);
+        self::assertSame('2027-03-01T11:05:00+01:00', $row['linkTextNotDeliveredAt']);
+    }
+
+    #[Test]
+    public function aTextWithoutCreditsIsHeldAndNotSent(): void
+    {
+        $this->setCredits(0);
+
+        self::assertSame(1, $this->text($this->ada)['held']);
+        self::assertSame(['state' => 'held', 'until' => null], $this->row($this->ada)['linkText']);
+        $this->work();
+        self::assertSame([], $this->sent());
+    }
+
+    #[Test]
+    public function aTextAtNightWaitsUntilNineTheirTimeAndThenGoes(): void
+    {
+        $this->at('2027-03-01T21:30:00Z');
+
+        $result = $this->text($this->ada);
+        self::assertSame([1, '09:00'], [$result['waits'], $result['until']]);
+        self::assertSame(['state' => 'waits', 'until' => '09:00'], $this->row($this->ada)['linkText']);
+        $this->work();
+        self::assertSame([], $this->sent());
+
+        $this->at('2027-03-02T08:00:00Z');
+        $this->work();
+        self::assertCount(1, $this->sent());
+    }
+
+    #[Test]
+    public function quietHoursDoNotHoldATextWhenAShiftOfTheirsStartsBeforeNine(): void
+    {
+        $early = $this->newShift('2027-03-02T07:00', '2027-03-02T12:00');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $early['id'] . '/people/' . $this->ada));
+        $this->at('2027-03-01T21:30:00Z');
+
+        self::assertSame(1, $this->text($this->ada)['sending']);
+    }
+
+    #[Test]
+    #[TestWith(['replace'])]
+    #[TestWith(['sent'])]
+    #[TestWith(['remove'])]
+    public function markAsSentReplaceLinkAndRemovingThePersonWithdrawAWaitingText(string $how): void
+    {
+        $this->deliver($this->ada);
+        $this->at('2027-03-01T21:30:00Z');
+        $this->text($this->ada);
+
+        match ($how) {
+            'remove' => $this->as($this->owner, 'DELETE', $this->path($this->ada)),
+            default => $this->as($this->owner, 'POST', $this->linkPath($this->ada) . '/' . $how),
+        };
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-02T09:00:00Z');
+        $this->work();
+
+        self::assertSame([], $this->sent());
+        self::assertSame(0, $this->pendingDeliveries());
+    }
+
+    #[Test]
+    public function aTextStillWaitingWhenTheirLinkWindowEndsIsNeverSent(): void
+    {
+        $this->setCredits(0);
+        $this->text($this->ada);
+        $this->at('2027-03-07T02:00:00Z');
+        $this->setCredits(100000);
+        $this->work();
+
+        self::assertSame([], $this->sent());
+        self::assertSame('not_sent', self::service(Connection::class)->fetchOne('SELECT state FROM staff_link_texts'));
+    }
+
+    #[Test]
+    public function textLinksToNTextsEveryoneOwedOnceAndCountsThosePassedBy(): void
+    {
+        $kemi = $this->person('Kemi Ade', null);
+        $bola = $this->person('Bola Ige', '0803 111 0011');
+        $tunde = $this->person('Tunde Bello', '0803 111 0012');
+        self::service(SmsKeywordAnswerer::class)->answer('+2348031110011', 'STOP');
+        $this->deliver($tunde);
+        $this->as($this->owner, 'POST', $this->linkPath($tunde) . '/sent');
+
+        $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame([1, 1, 1, 1], [$check['people'], $check['noMobile'], $check['stopped'], $check['messages']]);
+
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+        self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 1, 'stopped' => 1], $result);
+        self::assertTrue($this->row($bola)['textsStopped']);
+        self::assertFalse($this->row($kemi)['textsStopped']);
+
+        $again = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+        self::assertSame(0, $again['sending'], 'nobody is texted twice while a text of theirs is sending');
+        $this->work();
+        self::assertSame(['+2348031110009'], Vec\map($this->sent(), static fn (array $one): string => $one['to']));
+    }
+
+    #[Test]
+    public function textTheLinkIsRefusedWhileATextOfTheirsIsSendingOrTheyHaveNoNumber(): void
+    {
+        $this->text($this->ada);
+        $this->as($this->owner, 'POST', $this->linkPath($this->ada) . '/text');
+        self::assertSame(409, $this->statusCode());
+
+        $kemi = $this->person('Kemi Ade', null);
+        $this->as($this->owner, 'POST', $this->linkPath($kemi) . '/text');
+        self::assertSame(409, $this->statusCode());
+    }
+
+    #[Test]
+    public function withoutStaffManageNeitherTextGoes(): void
+    {
+        $viewer = $this->member('viewer@ire.events', 'Kunle Ajayi', EventRole::CanView);
+
+        foreach ([$this->linkPath($this->ada) . '/text', $this->linkPath($this->ada) . '/text/check', $this->path('link-texts'), $this->path('link-texts/check')] as $path) {
+            $this->as($viewer, 'POST', $path);
+            self::assertSame(403, $this->statusCode(), $path);
+        }
+    }
+
+    #[Test]
+    public function eachSendIsAuditedWithACountAndNeverTheTextOrTheNumber(): void
+    {
+        $this->text($this->ada);
+        $this->as($this->owner, 'POST', $this->path('link-texts'));
+        $this->work();
+        $audit = Json\encode(self::service(Connection::class)->fetchAllAssociative("SELECT * FROM audit_entries WHERE action = 'staff.link_texted'"));
+
+        self::assertStringContainsString('"texts":[null,1]', Str\replace($audit, '\\', ''));
+        self::assertFalse(Str\contains($audit, '803'));
+        self::assertFalse(Str\contains($audit, '/w/'));
+    }
+
+    #[Test]
+    public function aLongNameIsShortenedWithThreeFullStopsAndTheLinkIsNeverCut(): void
+    {
+        $wording = self::service(StaffLinkTextWording::class);
+        $link = 'https://soirely.test/w/' . Str\repeat('x', 22);
+        $event = Str\repeat('Owambe at the lagoon ', 8);
+
+        self::assertSame('Your staff link for Owambe from Ire Events: ' . $link, $wording->text('Owambe', 'Ire Events', $link, '+2348031110009', 'en', false));
+
+        $text = $wording->text($event, 'Ire Events', $link, '+2348031110009', 'en', false);
+        self::assertSame(1, SmsSegmentCounter::count($text)->parts, $text);
+        self::assertStringStartsWith('Your staff link for Owambe at the lagoon', $text);
+        self::assertStringContainsString('... from Ire Events: ', $text);
+        self::assertStringEndsWith($link, $text);
+
+        $bare = $wording->text($event, Str\repeat('Events ', 40), $link . Str\repeat('y', 60), '+2348031110009', 'en', false);
+        self::assertStringContainsString($link . Str\repeat('y', 60), $bare);
+    }
+
+    #[Test]
+    public function theFirstTextToANumberAddsTheStopLineOnItsOwnLine(): void
+    {
+        $this->text($this->ada);
+        $this->work();
+        $this->report(0, 'sent');
+        $this->text($this->ada);
+        $this->work();
+        $sent = $this->sent();
+
+        self::assertStringContainsString("\n", $sent[0]['body']);
+        self::assertStringNotContainsString("\n", $sent[1]['body']);
+    }
+
+    /** @return array<string, mixed> */
+    private function text(string $staffId): array
+    {
+        $answer = $this->as($this->owner, 'POST', $this->linkPath($staffId) . '/text');
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+
+        return Type\dict(Type\string(), Type\mixed())->coerce($answer['result'] ?? null);
+    }
+
+    private function work(): void
+    {
+        $worker = self::service(NotificationWorker::class);
+
+        for ($steps = 0; $steps < 50; ++$steps) {
+            if (!$worker->step()) {
+                return;
+            }
+        }
+    }
+
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
+    private function sent(): array
+    {
+        return Vec\values(self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    private function report(int $nth, string $status): void
+    {
+        $sid = 'SM' . Str\pad_left((string) ($nth + 1), 32, '0');
+        self::service(SmsStatusWebhook::class)->receive($sid, $status, null);
+        self::em()->clear();
+    }
+
+    private function pendingDeliveries(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE type = 'staff.link_text' AND status = 'pending'"));
+    }
+
+    private function setCredits(int $credits): void
+    {
+        self::service(Connection::class)->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$credits, $this->organisation->getId()->toRfc4122()],
+        );
+    }
+
+    /** @return array<string, mixed> */
+    private function open(string $what, #[SensitiveParameter] string $token): array
+    {
+        $this->gone($what, $token);
+        self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+
+        return $this->last();
+    }
+
+    /** @return array{int, string} the status and the body, less the correlation id every answer has its own of */
+    private function gone(string $what, #[SensitiveParameter] string $token): array
+    {
+        $this->client->request('POST', '/api/staff-links/' . $what, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'], content: Json\encode(['token' => $token]));
+
+        return [$this->statusCode(), Regex\replace((string) $this->client->getResponse()->getContent(), '/,"correlationId":"[0-9a-f-]{36}"/', '')];
+    }
+
+    private function at(string $instant): void
+    {
+        self::mockTime(new DateTimeImmutable($instant));
+    }
+
+    private function deliver(string $staffId, string $how = ''): string
+    {
+        $answer = $this->as($this->owner, 'POST', $this->linkPath($staffId) . $how);
+        self::assertSame(200, $this->statusCode(), Json\encode($answer));
+
+        return Type\string()->coerce($answer['url'] ?? null);
+    }
+
+    private static function token(string $url): string
+    {
+        return Str\after_last($url, '/') ?? self::fail('no token in ' . $url);
+    }
+
+    /** @return array{id: string, link: string, linkBy: ?string, linkAt: ?string, linkText: mixed, linkTextNotDeliveredAt: ?string, textsStopped: bool} */
+    private function row(string $staffId): array
+    {
+        $staff = Type\vec(Type\shape([
+            'id' => Type\string(),
+            'link' => Type\string(),
+            'linkBy' => Type\nullable(Type\string()),
+            'linkAt' => Type\nullable(Type\string()),
+            'linkText' => Type\mixed(),
+            'linkTextNotDeliveredAt' => Type\nullable(Type\string()),
+            'textsStopped' => Type\bool(),
+        ]))->coerce(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null), static fn (array $one): array => Dict\select_keys($one, ['id', 'link', 'linkBy', 'linkAt', 'linkText', 'linkTextNotDeliveredAt', 'textsStopped'])));
+
+        return Iter\search($staff, static fn (array $one): bool => $one['id'] === $staffId) ?? self::fail('nobody ' . $staffId);
+    }
+
+    private function person(string $name, ?string $mobile): string
+    {
+        $body = ['fullName' => $name, 'job' => $this->jobId];
+
+        if (null !== $mobile) {
+            $body['mobile'] = ['countryCode' => 'NG', 'number' => $mobile];
+        }
+
+        $this->as($this->owner, 'POST', $this->path(''), $body);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+
+        return Type\shape(['id' => Type\string()], true)->coerce($this->last()['staff'] ?? null)['id'];
+    }
+
+    private function newJob(string $name): string
+    {
+        $this->as($this->owner, 'POST', $this->path('jobs'), ['name' => $name, 'access' => 'check_in']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $jobs = Type\vec(Type\shape(['id' => Type\string(), 'name' => Type\string()], true))->coerce($this->as($this->owner, 'GET', $this->path(''))['jobs'] ?? null);
+
+        return (Iter\search($jobs, static fn (array $job): bool => $name === $job['name']) ?? self::fail('no job ' . $name))['id'];
+    }
+
+    /** @return array{id: string, job: string} */
+    private function newShift(string $from, string $to): array
+    {
+        $this->as($this->owner, 'POST', $this->path('shifts'), ['job' => $this->jobId, 'startsAt' => $from, 'endsAt' => $to, 'needed' => 1]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $shift = Type\shape(['id' => Type\string(), 'job' => Type\string()], true)->coerce(Type\vec(Type\mixed())->coerce($this->last()['shifts'] ?? null)[0] ?? null);
+
+        return ['id' => $shift['id'], 'job' => $shift['job']];
+    }
+
+    private function newEvent(): string
+    {
+        $body = $this->as($this->owner, 'POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', [
+            'name' => 'Owambe',
+            'type' => 'wedding',
+            'startsAt' => '2027-03-06T16:00',
+            'endsAt' => '2027-03-07T02:00',
+        ]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+
+        return Type\shape(['id' => Type\string()], true)->coerce($body['event'] ?? null)['id'];
+    }
+
+    private function path(string $rest): string
+    {
+        return '' === $rest ? '/api/events/' . $this->eventId . '/staff' : '/api/events/' . $this->eventId . '/staff/' . $rest;
+    }
+
+    private function linkPath(string $staffId): string
+    {
+        return $this->path($staffId . '/link');
+    }
+
+    private function account(string $address, string $name): User
+    {
+        $user = self::service(UserRegistrar::class)->register($address, $name, self::PASSWORD)->user;
+        self::onboard($user, withOrganisation: false);
+
+        return $user;
+    }
+
+    private function member(string $address, string $name, EventRole $on): User
+    {
+        $user = $this->account($address, $name);
+        $role = self::em()->getRepository(Role::class)->findOneBy(['organisation' => $this->organisation, 'seededAs' => SeededRole::Member]);
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        self::em()->persist(new Membership($organisation, $user, Type\instance_of(Role::class)->coerce($role), MembershipStatus::Active, new DateTimeImmutable()));
+        self::em()->flush();
+        self::onEvent($user, $this->eventId, $on);
+
+        return $user;
+    }
+
+    /**
+     * @param array<string, mixed>|null $body
+     *
+     * @return array<string, mixed>
+     */
+    private function as(User $user, string $method, string $path, ?array $body = null): array
+    {
+        $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
+        $this->client->request($method, $path, server: [
+            'CONTENT_TYPE' => 'application/json',
+            'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
+            'HTTP_ACCEPT_LANGUAGE' => 'en',
+        ], content: null === $body ? null : Json\encode($body));
+
+        return $this->last();
+    }
+
+    /** @return array<string, mixed> */
+    private function last(): array
+    {
+        $raw = (string) $this->client->getResponse()->getContent();
+
+        return '' === $raw ? [] : Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($raw));
+    }
+
+    private function statusCode(): int
+    {
+        return $this->client->getResponse()->getStatusCode();
+    }
+}
