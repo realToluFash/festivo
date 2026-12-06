@@ -11,17 +11,17 @@ const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === '
 
 describe('Send and Later in the app (sc-3963)', () => {
   it('sends through the ten seconds, never at once', () => {
-    expect(page).toContain("{ ...inputOf(written), goes: 'countdown' }");
+    expect(page).toContain("{ ...inputOf(written, follows), goes: 'countdown' }");
     expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
   });
 
   it('schedules with Later at the time chosen, with no countdown', () => {
-    expect(page).toContain("{ ...inputOf(written), goes: 'later', at }");
+    expect(page).toContain("{ ...inputOf(written, follows), goes: 'later', at }");
   });
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
-    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at);');
-    expect(page).toMatch(/goes: 'later', at \}, key\.current\.key\)/);
+    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at, follows);');
+    expect(page).toMatch(/goes: 'later', at \},\s*key\.current\.key,?\s*\)/);
     expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
   });
 
