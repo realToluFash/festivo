@@ -104,8 +104,9 @@ interface SendingBack {
 type SendBackPress = (plate: ServicePlateRead, guest: string, opener: ViewInstance | null) => void;
 
 interface Undoable {
-  tapKey: string;
   subject: string;
+  /** The step's kept tap: refused or dropped, it takes the Undo with it (sc-126043). */
+  tapKey: string;
   stage: PlateStage;
   line: string;
   until: Date;
@@ -198,7 +199,7 @@ export function FloorScreen({
   const floor = useFloor(eventId);
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [offered, setOffered] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
   const [adding, setAdding] = useState<string | null>(null);
@@ -238,6 +239,7 @@ export function FloorScreen({
     closedByPick.current = false;
   }, [docked, adding]);
 
+  const undo = undoStanding(offered, floor.unsaved);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
   const manage = read?.manage;
   const eventName = read?.event;
@@ -276,8 +278,6 @@ export function FloorScreen({
     floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
   );
 
-  if (undoStanding(undo, floor.unsaved) !== undo) setUndo(null);
-
   // Said once when the step is made; a later flush of its kept tap does not say it again.
   if (undo !== undoHeard) {
     setUndoHeard(undo);
@@ -305,7 +305,7 @@ export function FloorScreen({
   useEffect(() => {
     if (undo == null) return;
     const left = undo.until.getTime() - Date.now();
-    const timer = setTimeout(() => setUndo(null), Math.max(0, left));
+    const timer = setTimeout(() => setOffered(null), Math.max(0, left));
 
     return () => clearTimeout(timer);
   }, [undo]);
@@ -394,7 +394,7 @@ export function FloorScreen({
           { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
           { plates: { [undo.subject]: undo.stage } },
         );
-        setUndo(null);
+        setOffered(null);
         setHeard(t('service.floor.undone'));
       }}
     />
@@ -409,9 +409,9 @@ export function FloorScreen({
     const expected = { plates: { [plate.id]: plate.stage } };
     void floor.tap(step, expected).then((tapKey) => {
       if (tapKey == null) return;
-      setUndo({
-        tapKey,
+      setOffered({
         subject: plate.id,
+        tapKey,
         reverses,
         stage: stageLeftBy(plate, reverses),
         line,
