@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -6,6 +6,7 @@ import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
 import { ONE_PANE } from './Messages.tsx';
+import { focusTarget } from './messagesFocus.ts';
 import { resetInbox } from './messages.ts';
 
 const tested = config();
@@ -88,6 +89,48 @@ describe('From 641 to 1023 px Messages is one pane beside the sidebar (sc-131250
     },
   );
 
+  it('comes back to the list scrolled where it was left', SLOW, async () => {
+    between(true);
+    await messages();
+    const body = document.querySelector<HTMLElement>('.mg-list-body')!;
+
+    body.scrollTop = 120;
+    fireEvent.click(row('ines'));
+    await waitFor(() => expect(frame().classList.contains('is-open')).toBe(true));
+    body.scrollTop = 0;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+    await waitFor(() => expect(frame().classList.contains('is-open')).toBe(false));
+    expect(body.scrollTop).toBe(120);
+  });
+
+  it('puts focus on the Messages title when what was opened came from the bell', SLOW, async () => {
+    between(true);
+    await messages();
+
+    fireEvent.click(row('ines'));
+    await waitFor(() => expect(frame().classList.contains('is-open')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+    await waitFor(() => expect(document.activeElement).toBe(row('ines')));
+
+    fireEvent.click(bells()[0]!);
+    fireEvent.click(
+      within(screen.getByRole('dialog', { name: 'Notifications' })).getByRole('button', {
+        name: /^Parking[^,]*: 11 people didn’t get it/u,
+      }),
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Reached 131 of 142' }, WAIT);
+    fireEvent.click(screen.getByRole('button', { name: /^Parking/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Messages' }, WAIT));
+
+    await waitFor(() => expect(frame().classList.contains('is-open')).toBe(false));
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByRole('heading', { level: 1, name: 'Messages' }),
+      ),
+    );
+  });
+
   it('opens New in the pane, and ‹ Messages comes back to New', SLOW, async () => {
     between(true);
     await messages();
@@ -136,5 +179,32 @@ describe('From 641 to 1023 px Messages is one pane beside the sidebar (sc-131250
     expect(frame().classList.contains('is-one')).toBe(false);
     expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
     expect(screen.getByRole('textbox', { name: 'Write to your guests' })).toBeTruthy();
+  });
+});
+
+describe('‹ Messages finds what it comes back to (sc-131250)', () => {
+  function list(): HTMLElement {
+    const root = document.createElement('div');
+
+    root.innerHTML =
+      '<h1 data-focus="title" tabindex="-1">Messages</h1><a data-focus="row:ines">Inês</a>';
+
+    return root;
+  }
+
+  it('is the row that was opened while it is still listed', () => {
+    const root = list();
+
+    expect(focusTarget(root, 'row:ines')?.textContent).toBe('Inês');
+  });
+
+  it('is the Messages title once the row that was opened is gone', () => {
+    const root = list();
+
+    expect(focusTarget(root, 'row:lucia')?.textContent).toBe('Messages');
+  });
+
+  it('is nothing for a key that is not a row and is not there', () => {
+    expect(focusTarget(list(), 'subject')).toBeNull();
   });
 });

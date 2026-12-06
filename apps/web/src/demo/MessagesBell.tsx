@@ -65,7 +65,7 @@ export function MessagesBell({ top = false }: { top?: boolean }) {
 
 /** The bell at a desk (sc-83081): each item with its category's mark, and every state the product has, in the B frame. */
 function Bell() {
-  const { act, focus, say, bell, inbox } = useInbox();
+  const { act, focus, say, bell, inbox, remember } = useInbox();
   const navigate = useNavigate();
   const [open, setOpen] = useState(bell.takeFirst);
   const [start] = useState<BellStart>(() => bellStartOf(bell.state));
@@ -224,6 +224,7 @@ function Bell() {
     }
     setOpen(false);
     if (item.key === 'missed') {
+      remember('title');
       act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
       focus('heading');
     } else if (item.key === 'replies') {

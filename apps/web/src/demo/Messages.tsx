@@ -19,7 +19,7 @@ import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
 import { Glyph } from '../components/Glyph.tsx';
-import { useMatches } from '../phoneWidth.ts';
+import { PHONE_WIDTH, WIDE_WIDTH, useMatches } from '../phoneWidth.ts';
 import { focusWhenFree, LayersContext } from '../layers.ts';
 import {
   type Change,
@@ -61,6 +61,7 @@ import { InboxContext, type InboxApi } from './messagesContext.ts';
 import { type Group, useTo } from './messagesTo.ts';
 import { LeadMark, WhyNot } from './MessagesParts.tsx';
 import { MessagesBell } from './MessagesBell.tsx';
+import { focusTarget } from './messagesFocus.ts';
 import { UntoldBanner } from './MessagesTell.tsx';
 import { MESSAGES_WORD } from './messagesWords.ts';
 import { resetLooked } from './changedSince.ts';
@@ -89,7 +90,7 @@ const SENDING_MS = 3000;
 const TOLD_MS = 900;
 
 /** 641 to 1023 px (sc-131250): the event's sidebar and one Messages pane, the list or what is open in its place. */
-export const ONE_PANE = '(40rem < width < 64rem)';
+export const ONE_PANE = `(not ${PHONE_WIDTH}) and (not ${WIDE_WIDTH})`;
 
 /** Where each ?state= puts the focus when it opens. */
 function firstFocus(state: MessagesState | null): string | null {
@@ -326,14 +327,7 @@ function Messages({
 
     if (key == null) return;
     pending.current = null;
-    focusWhenFree(
-      () =>
-        root.current?.querySelector<HTMLElement>(`[data-focus="${key}"]`) ??
-        (key.startsWith('row:')
-          ? root.current?.querySelector<HTMLElement>('[data-focus="title"]')
-          : null) ??
-        null,
-    );
+    focusWhenFree(() => (root.current == null ? null : focusTarget(root.current, key)));
   });
 
   useLayoutEffect(() => {
@@ -543,6 +537,7 @@ function Messages({
     },
     to,
     onePane,
+    remember,
   };
   /** Who it reached keeps its own way back to its message, as at a desk. */
   const oneTop = onePane && open && (autoOpen || heldOn || inbox.pane.kind !== 'reached');
