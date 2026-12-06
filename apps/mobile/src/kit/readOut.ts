@@ -32,7 +32,15 @@ export function saidInFullMs(os: string, words: string, keyboardClosing = false)
   return TALKBACK_SETTLE_MS + afterKeyboard + spokenMs(words);
 }
 
-/** How long TalkBack takes to say `words` once it starts. */
+/** What VoiceOver says as the control it was on goes or is pressed, said before words queued behind it; errs slow. */
+export const VOICEOVER_AHEAD_MS = 1500;
+
+/** How long after they are handed over VoiceOver has surely said `words` in full: a focus move cuts off what VoiceOver is saying, so a move waits for words still being said until VoiceOver says it has finished them, or this long at most (sc-133512). */
+export function voiceOverSaidByMs(words: string): number {
+  return VOICEOVER_AHEAD_MS + spokenMs(words);
+}
+
+/** How long TalkBack, or VoiceOver at its default rate, takes to say `words` once it starts. */
 export function spokenMs(words: string): number {
   return words.length * SPOKEN_MS_PER_CHARACTER;
 }
