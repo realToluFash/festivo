@@ -1691,7 +1691,21 @@ export function EventMessages({
   else if (open != null && open.kind !== 'new') {
     const title = shown == null ? '' : messageTitle(t, shown);
     const line = shown == null ? null : headLine(t, shown, currentLocale());
-    const followTo = shown == null ? '' : followChip(t, shown, followPeople, currentLocale());
+    // Sent from here, its ten seconds run before the message is read: Write a follow-up stands off under it at once.
+    const justSent =
+      shown == null &&
+      sent != null &&
+      sent.id === openId &&
+      sent.follows == null &&
+      sent.sendsAt != null
+        ? sent
+        : null;
+    const followTo =
+      shown != null
+        ? followChip(t, shown, followPeople, currentLocale())
+        : justSent != null
+          ? chip(justSent.written.to, counts)
+          : '';
     const toWho = (id: string) => setOpen({ kind: 'reached', id, of: openId ?? id });
     const dayOf = (one: GuestMessageDetails) =>
       dayLineWords(messageDayAt(one), now, currentLocale(), event.timeZone) ?? '';
@@ -1798,9 +1812,13 @@ export function EventMessages({
     const newest =
       pendingFollow != null ? ({ state: 'countdown' } as const) : (newestFollow ?? shown);
     const footing =
-      open.kind !== 'message' || shown == null || newest == null || editingOpen
+      open.kind !== 'message' || editingOpen
         ? 'none'
-        : followFoot(shown, newest, manages);
+        : justSent != null
+          ? followFoot({ state: 'countdown' }, { state: 'countdown' }, manages)
+          : shown == null || newest == null
+            ? 'none'
+            : followFoot(shown, newest, manages);
     const gone = draft?.step.kind === 'sending' || draft?.step.kind === 'lost';
     const followRefused: FieldWords = { ...draft?.refused };
 
