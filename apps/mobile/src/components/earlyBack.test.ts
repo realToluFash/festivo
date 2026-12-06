@@ -255,12 +255,24 @@ describe('the hold a picker takes at its tap (sc-44486)', () => {
   });
 
   it('has its window pass every Back to the screen natively, as JS may have let go of it before reading it (qa2 #126354)', () => {
-    expect(source('ListPicker.tsx')).toContain('<EscapeAsBack backBeneath leaving={!open} />');
+    expect(source('ListPicker.tsx')).toContain(
+      '<EscapeAsBack backBeneath leaving={!open && !readerOn} />',
+    );
     expect(
       source(
         '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
       ),
-    ).toContain('if (!passes() || event.keyCode != KeyEvent.KEYCODE_BACK) {');
+    ).toContain('if (!passes() || !back) return inner.dispatchKeyEvent(event)');
+  });
+
+  it('hears no Back from the release a window is sent cancelled as focus leaves it, so one early Back is one (qa2 #126616)', () => {
+    expect(
+      source(
+        '../../modules/escape-as-back/android/src/main/java/expo/modules/escapeasback/EscapeAsBackModule.kt',
+      ),
+    ).toMatch(
+      /if \(event\.isCanceled && \(back \|\| event\.keyCode == KeyEvent\.KEYCODE_ESCAPE\)\) return true\s*if \(!passes\(\)/,
+    );
   });
 
   it('has its leaving window give up focus, so no Back is handed to it as it is torn down (qa2 #126023)', () => {
