@@ -2142,6 +2142,29 @@
   stroke-dasharray: 3 2.5;
 }
 
+.st-proposed-edge {
+  fill: none;
+  stroke: var(--colorAttention);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.st-proposed-edge.is-name {
+  fill: var(--colorAttentionWash);
+}
+
+.st-name.is-proposed {
+  fill: var(--colorAttentionText);
+}
+
+.st-card.is-proposed {
+  background: var(--colorAttentionWash);
+  box-shadow: none;
+  outline: 1.5px dashed var(--colorAttention);
+  outline-offset: -1.5px;
+}
+
 .st-chair-q {
   fill: var(--colorAttention);
   font-family: var(--fontFamily);

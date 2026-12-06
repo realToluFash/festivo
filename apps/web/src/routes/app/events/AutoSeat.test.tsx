@@ -6,7 +6,9 @@ import '../../../i18n/index.ts';
 import { LayersContext } from '../../../layers.ts';
 import { AutoSeatBlock, ProposalTray } from './AutoSeat.tsx';
 import { TRAY_SAID, inProposal } from './autoSeat.ts';
+import { TablesView } from './SeatingCards.tsx';
 import { SeatTray } from './SeatingSeat.tsx';
+import { TableDrawing } from './SeatingTables.tsx';
 
 function guest(id: string, name: string, over: Partial<SeatingGuest> = {}): SeatingGuest {
   return {
@@ -213,5 +215,71 @@ describe('Auto-seat by group (sc-4019)', () => {
     rerender(tray('Zed'));
     expect(screen.queryByText('Proposed · 3')).toBeNull();
     expect(screen.getByText('Nobody without a seat matches this search.')).toBeTruthy();
+  });
+
+  it('draws a dashed amber edge round a table with seats proposed, and outlines its name where the name sits off the table', () => {
+    const seating = plan(PROPOSAL);
+    const room = (at: SeatingPlan, id: string, s: number) => (
+      <svg>
+        <TableDrawing
+          plan={at}
+          table={at.tables.find((one) => one.id === id)!}
+          s={s}
+          ox={0}
+          oy={0}
+          chosen={false}
+          chosenSeat={null}
+          outside={false}
+          onChoose={() => {}}
+          onChair={() => {}}
+        />
+      </svg>
+    );
+    const { container, rerender } = render(room(seating, 't1', 1));
+    const drawn = () => container.querySelector('[data-table]')!;
+
+    expect(drawn().querySelectorAll('.st-proposed-edge:not(.is-name)')).toHaveLength(1);
+    expect(drawn().querySelector('.st-name.is-proposed')?.textContent).toBe('Table 1');
+    expect(drawn().querySelector('.st-proposed-edge.is-name')).toBeNull();
+    expect(drawn().getAttribute('aria-label')).toContain(', seats proposed by Auto-seat');
+
+    rerender(room(seating, 't1', 0.2));
+    expect(drawn().querySelector('.st-proposed-edge.is-name')).not.toBeNull();
+
+    const settled = plan({
+      ...PROPOSAL,
+      tables: PROPOSAL.tables.filter((one) => one.tableId !== 't1'),
+    });
+    rerender(room(settled, 't1', 1));
+    expect(drawn().querySelector('.st-proposed-edge')).toBeNull();
+    expect(drawn().querySelector('.st-name.is-proposed')).toBeNull();
+    expect(drawn().getAttribute('aria-label')).not.toContain('Auto-seat');
+  });
+
+  it('marks a proposed table’s card in the Tables view and says so in its name', () => {
+    const seating = plan({
+      ...PROPOSAL,
+      tables: PROPOSAL.tables.filter((one) => one.tableId === 't1'),
+    });
+    const { container } = render(
+      <TablesView
+        plan={seating}
+        section={null}
+        onSection={() => {}}
+        lit={() => false}
+        picking={false}
+        moving={null}
+        readOnly={false}
+        onCard={() => {}}
+        onChair={() => {}}
+      />,
+    );
+    const card = (id: string) => container.querySelector(`[data-card="${id}"] .st-card`)!;
+
+    expect(card('t1').classList.contains('is-proposed')).toBe(true);
+    expect(card('t4').classList.contains('is-proposed')).toBe(false);
+    expect(
+      screen.getByRole('button', { name: /^Table 1, .*, seats proposed by Auto-seat$/ }),
+    ).toBeTruthy();
   });
 });

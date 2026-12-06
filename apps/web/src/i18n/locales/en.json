@@ -3573,6 +3573,7 @@
     "tableNameNotes": "{{name}}. {{notes}}"
   },
   "autoSeat": {
+    "tableProposed": "{{name}}, seats proposed by Auto-seat",
     "title": "Auto-seat by group",
     "askLine_one": "Seat {{count, number}} guest who is coming without a seat. Nobody already seated moves.",
     "askLine_other": "Seat {{count, number}} guests who are coming without a seat. Nobody already seated moves.",

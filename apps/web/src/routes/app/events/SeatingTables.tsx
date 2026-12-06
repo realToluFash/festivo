@@ -64,7 +64,8 @@ import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
 import { chosenBy, useRings } from './seatingPresence.ts';
 import { placementOf } from './seatingItems.ts';
-import { proposedAt } from './autoSeat.ts';
+import { hasProposed, proposedAt } from './autoSeat.ts';
+import { textWidth } from './seatingCaption.ts';
 import { type ChairState, chairStateOf, freeAt, initialsOf, takenAt } from './seatingGuests.ts';
 import { NoteTag, NotesButton, namedWithNotes, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { WheelchairGlyph } from './roomFeatureGlyphs.tsx';
@@ -422,6 +423,7 @@ export function TableDrawing({
   const room = picking ? freeAt(plan, table) : null;
   const rings = useRings(table.id);
   const broken = useBrokenAt(table.id);
+  const proposed = hasProposed(plan, table.id);
   const box = (pad: number, className: string, key: string) =>
     round ? (
       <circle key={key} className={className} cx={f(cx)} cy={f(cy)} r={f(ex * s + pad)} />
@@ -558,12 +560,13 @@ export function TableDrawing({
   const bodyW = table.widthCm * s;
   const bodyH = table.lengthCm * s;
   const inside = table.name.length * 6.2 <= bodyW - 3 && bodyH >= 15;
-  const name = t('seating.tableName', {
+  const named = t('seating.tableName', {
     name: table.name,
     shape: t(SHAPE_WORDS[table.shape].kind),
     taken: takenAt(plan, table.id),
     count: usableSeats(table),
   });
+  const name = proposed ? t('autoSeat.tableProposed', { name: named }) : named;
 
   return (
     <g
@@ -613,6 +616,7 @@ export function TableDrawing({
         {chairs}
       </g>
       {room != null && box(6, room === 0 ? 'st-room-for is-full' : 'st-room-for', 'room')}
+      {proposed && box(4, 'st-proposed-edge', 'proposed')}
       {out ? (
         <>
           <OutWords
@@ -621,18 +625,22 @@ export function TableDrawing({
             name={table.name}
             taken={takenAt(plan, table.id)}
             seats={room == null ? usableSeats(table) : null}
+            proposed={proposed}
           />
         </>
       ) : (
-        <text
-          className="st-name"
-          x={f(cx)}
-          y={f(inside ? cy : cy + ey * s + 10)}
-          textAnchor="middle"
-          dominantBaseline="central"
-        >
-          {table.name}
-        </text>
+        <>
+          {proposed && !inside && <NameEdge x={cx} y={cy + ey * s + 10} name={table.name} />}
+          <text
+            className={proposed ? 'st-name is-proposed' : 'st-name'}
+            x={f(cx)}
+            y={f(inside ? cy : cy + ey * s + 10)}
+            textAnchor="middle"
+            dominantBaseline="central"
+          >
+            {table.name}
+          </text>
+        </>
       )}
       {onTable.map((ring, step) => (
         <ColleagueOutline
@@ -711,6 +719,23 @@ export function FocusRing({
 }
 
 const BAR_WIDTH = 44;
+const NAME_FONT = '600 12px "Instrument Sans", sans-serif';
+
+/** A proposed table's name drawn off the table gets its own dashed amber outline on the wash (sc-4019). */
+function NameEdge({ x, y, name }: { x: number; y: number; name: string }) {
+  const w = textWidth(name, NAME_FONT, (shown) => Array.from(shown).length * 6.2) + 12;
+
+  return (
+    <rect
+      className="st-proposed-edge is-name"
+      x={f(x - w / 2)}
+      y={f(y - 10)}
+      width={f(w)}
+      height="20"
+      rx="6"
+    />
+  );
+}
 
 /** Under 50% an item is its outline, its name and how full it is: a bar and "{taken} of {seats}". */
 export function OutWords({
@@ -719,18 +744,27 @@ export function OutWords({
   name,
   taken,
   seats,
+  proposed = false,
 }: {
   x: number;
   y: number;
   name: string;
   taken: number;
   seats: number | null;
+  proposed?: boolean;
 }) {
   const { t } = useTranslation();
 
   return (
     <g aria-hidden="true">
-      <text className="st-name" x={f(x)} y={f(y)} textAnchor="middle" dominantBaseline="central">
+      {proposed && <NameEdge x={x} y={y} name={name} />}
+      <text
+        className={proposed ? 'st-name is-proposed' : 'st-name'}
+        x={f(x)}
+        y={f(y)}
+        textAnchor="middle"
+        dominantBaseline="central"
+      >
         {name}
       </text>
       {seats != null && (

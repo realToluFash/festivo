@@ -18,6 +18,11 @@ export function proposedAt(plan: SeatingPlan, tableId: string, seat: number): Se
   return at == null ? null : (plan.guests.find((guest) => guest.id === at.guestId) ?? null);
 }
 
+/** A table keeps its dashed amber edge while it still has someone proposed: accepting, discarding or seating them by hand takes it away. */
+export function hasProposed(plan: SeatingPlan, tableId: string): boolean {
+  return (proposalOf(plan)?.tables.find((one) => one.tableId === tableId)?.seats.length ?? 0) > 0;
+}
+
 export function proposedGuests(proposal: SeatProposal, tableIds?: readonly string[]): number {
   return proposal.tables
     .filter((one) => tableIds == null || tableIds.includes(one.tableId))
