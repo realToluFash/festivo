@@ -62,6 +62,7 @@ import { Skeleton } from '../../../components/Skeleton.tsx';
 import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { type NamedSheet, readImportFile } from '../../../guestImportFile.ts';
+import { type ImportKey, importKeyEnds, importKeyFor } from '../../../guestImportKey.ts';
 import { type KeptImport, discardKept, keepImport, keptImport } from '../../../guestImportKept.ts';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
 import { LayersContext, useDeskLayers } from '../../../layers.ts';
@@ -144,6 +145,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const [created, setCreated] = useState<Created | null>(null);
   const [discarding, setDiscarding] = useState(false);
   const reading = useRef<AbortController | null>(null);
+  const pending = useRef<ImportKey | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const refusedRow = useRef<number | null>(null);
@@ -290,13 +292,18 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       return;
     }
     const pressed = importVerbOf(plan);
+    const counts = importCounts(plan, keep);
+    const sent = JSON.stringify([plan.rows, counts]);
+    pending.current = importKeyFor(pending.current, sent);
+    const { key } = pending.current;
     setBusy(true);
     setFailed(false);
+    let failure: unknown;
     try {
       const done =
         plan.rows.length === 0
           ? { created: [], updated: 0 }
-          : await api.importGuests(event.id, plan.rows, importCounts(plan, keep));
+          : await api.importGuests(event.id, plan.rows, counts, key);
       const keptRows = keep ? plan.openRows : [];
       if (keptRows.length > 0) {
         const open = new Set(keptRows);
@@ -327,6 +334,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       });
       setStep('created');
     } catch (error) {
+      failure = error;
       if (readOnly.refuse(error)) return;
       const limit = limitRefusalOf(error, 'guestImport', t, dateLocale());
       if (limit != null) {
@@ -358,6 +366,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
       }
       setFailed(true);
     } finally {
+      if (importKeyEnds(failure)) pending.current = null;
       setBusy(false);
     }
   }

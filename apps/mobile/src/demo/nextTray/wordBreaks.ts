@@ -1,11 +1,11 @@
 import type { PlatformOSType } from 'react-native';
-import { breaksAfterHyphens } from '../../layout/textSize.ts';
+import { measuresAfterHyphens } from '../../layout/textSize.ts';
 
 /** The narrowest a name column gets beside its control, so a short name never squeezes into a sliver (sc-125245). */
 export const NAME_MIN = 128;
 
-/** Every place a name may wrap on `os`, one per line: at a space, and after a hyphen where `os` breaks there (sc-125245). */
+/** The words a name column is sized by on `os`, one per line: split at a space, and after a hyphen where `os` is measured there (sc-125245). */
 export function wordsOf(name: string, os: PlatformOSType): string {
   const words = name.trim().replace(/\s+/g, '\n');
-  return breaksAfterHyphens(os) ? words.replace(/-(?=\S)/g, '-\n') : words;
+  return measuresAfterHyphens(os) ? words.replace(/-(?=\S)/g, '-\n') : words;
 }

@@ -8896,7 +8896,7 @@
     "updateOpen_other": "Update {{count, number}} guests · {{open}}",
     "creating": "Creating…",
     "updating": "Updating…",
-    "failed": "Nothing was created. Try again.",
+    "failed": "We cannot tell whether the guests were created. Try again without changing anything: nobody will be created twice.",
     "failedUpdate": "Nothing was updated. Try again.",
     "reopened_one": "Row {{rows}} was not accepted, so nothing was created. It is open in Fix rows.",
     "reopened_other": "Rows {{rows}} were not accepted, so nothing was created. They are open in Fix rows.",
