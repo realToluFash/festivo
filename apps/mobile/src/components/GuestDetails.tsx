@@ -406,6 +406,7 @@ export function GuestDetails({
       {notice?.kind === 'refused' && <AlertLine text={notice.line} />}
       {notice?.kind === 'offline' && <AlertLine text={t('guestList.offlineRefused')} />}
       {notice?.kind === 'failed' && <AlertLine text={t('guestList.unmarkNotSaved')} />}
+      {seat}
       {guest.repliedAt != null && (
         <View>
           <BlockHead title={t('guestList.replyHeading')} />
@@ -439,7 +440,6 @@ export function GuestDetails({
           )}
         </View>
       )}
-      {seat}
       <View>
         <BlockHead
           title={t('guestList.details')}
