@@ -130,10 +130,10 @@ final readonly class FloorPlanPaper
     private const string MARKS_STYLE = <<<'CSS'
         .marks { position: absolute; background-size: 100% 100%; }
         .marked .label b, .marked .label > span { background: #fff; padding: 0 3pt; }
-        .space { position: absolute; box-sizing: border-box; border: 0.3mm solid transparent; border-radius: 35%; background: #fff; background-origin: border-box; background-size: 100% 100%; }
+        .space { position: absolute; box-sizing: border-box; border: 0.3mm solid transparent; border-radius: 17.5%; background: #fff; background-origin: border-box; background-size: 100% 100%; }
         .space.taken { background: #000; border-color: #000; }
         .space img { position: absolute; left: 12.5%; top: 12.5%; width: 75%; height: 75%; }
-        .key.space { position: static; border-radius: 35%; border-color: transparent; background-origin: border-box, padding-box; background-size: 100% 100%, 75% 75%; background-position: 0 0, center; background-repeat: no-repeat; }
+        .key.space { position: static; border-radius: 17.5%; border-color: transparent; background-origin: border-box, padding-box; background-size: 100% 100%, 75% 75%; background-position: 0 0, center; background-repeat: no-repeat; }
         .chip { position: absolute; box-sizing: border-box; background: #fff; border: 0.75pt solid #000; border-radius: 3pt; font-size: 12pt; font-weight: 600; line-height: 13pt; padding-top: 1.5pt; text-align: center; white-space: nowrap; }
         .chip.exit { text-align: left; padding-left: 4pt; }
         .chip img { width: 13pt; height: 13pt; vertical-align: -2pt; margin-right: 4pt; }

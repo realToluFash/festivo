@@ -1010,6 +1010,8 @@ final class SeatingPrintTest extends ApiTestCase
         $side = $this->assertEvenDashes(\rawurldecode($empty[2]), Type\float()->coerce($empty[1]), $room);
         self::assertMatchesRegularExpression('~<span class="space taken" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: [0-9.]+mm; height: [0-9.]+mm;"><img~', $html, $room . ': a taken space has no dashes');
         self::assertStringContainsString('.space.taken { background: #000; border-color: #000; }', $html, $room . ': solid ink, the symbol knocked out white');
+        self::assertMatchesRegularExpression('~\\.space \\{ position: absolute;[^}]* border-radius: 17\\.5%;~', $html, $room . ': a space, taken or empty, rounded at 17.5% of its side');
+        self::assertMatchesRegularExpression('~\\.key\\.space \\{[^}]* border-radius: 17\\.5%;~', $html, $room . ': the legend key rounded the same');
 
         $key = Regex\first_match($html, '~<span class="key space" style="background-image: url\(\'data:image/svg\+xml,([^\']+)\'\), url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no legend key drawn with its edge');
         $this->assertEvenDashes(\rawurldecode($key[1]), 3.2, $room . ', the legend key');
@@ -2251,6 +2253,9 @@ final class SeatingPrintTest extends ApiTestCase
         $drawn = Regex\first_match($svg, '~viewBox="0 0 ([0-9.]+) [0-9.]+".*stroke="#000" stroke-width="1\\.0000" stroke-dasharray="([0-9.]+) ([0-9.]+)"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? self::fail($what . ': no 1 pt dashed line');
         [$side, $dash, $gap] = [Type\float()->coerce($drawn[1]), Type\float()->coerce($drawn[2]), Type\float()->coerce($drawn[3])];
         $round = SpaceEdge::length($side) / ($dash + $gap);
+
+        self::assertStringContainsString('A' . Str\format_number(0.175 * $side - 0.5, 4, '.', '') . ' ', $svg, $what . ': the line rounds the 17.5% corner');
+        self::assertEqualsWithDelta(4 * ($side - 1 - 2 * (0.175 * $side - 0.5)) + 2 * Math\PI * (0.175 * $side - 0.5), $round * ($dash + $gap), 1e-2, $what . ': the dashes are worked from the 17.5% perimeter');
 
         self::assertEqualsWithDelta(Math\round($round), $round, 1e-3, $what . ': a whole number of dashes goes round');
         self::assertEqualsWithDelta(2.0 / 1.5, $dash / $gap, 1e-3, $what . ': dash and gap stretched alike');
