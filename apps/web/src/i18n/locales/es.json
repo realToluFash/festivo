@@ -3783,7 +3783,7 @@
     "readyLeft_one": "Queda {{count, number}} invitado sin sentar.",
     "readyLeft_other": "Quedan {{count, number}} invitados sin sentar.",
     "readyLeft_many": "Quedan {{count, number}} de invitados sin sentar.",
-    "seatedAt": "Sentados: {{guests}} {{tables}}.",
+    "seatedAt": "Reparto hecho: {{guests}} {{tables}}.",
     "discarded": "Propuesta para {{table}} descartada.",
     "discardedAll": "Propuesta descartada.",
     "notSaved": "«Sentar por grupos» no se ha ejecutado. Inténtelo de nuevo."
