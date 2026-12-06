@@ -62,7 +62,11 @@ final readonly class FloorGrid
         return $marks;
     }
 
-    /** @param array<int, array{0: float, 1: float, 2: float, 3: float}> $lines */
+    /**
+     * @param array<int, array{0: float, 1: float, 2: float, 3: float}> $lines
+     *
+     * @return list<int>
+     */
     private static function near(array $lines, int $edges, float $from, float $to, int $clearCm): array
     {
         $near = [];

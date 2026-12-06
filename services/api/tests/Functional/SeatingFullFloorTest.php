@@ -69,6 +69,7 @@ final class SeatingFullFloorTest extends ApiTestCase
 
         self::assertGreaterThanOrEqual(170, $fullAt);
         self::assertLessThanOrEqual(190, $fullAt);
+        self::assertSame(Vec\fill(20, [3000, 2000]), Vec\map(Vec\slice($tables, $fullAt), static fn (array $table): array => [$table['xCm'], $table['yCm']]), 'every table past the full floor sits at the centre');
 
         $row = $this->added('rows', 'rowId');
         $this->added('seats', 'seatId');
