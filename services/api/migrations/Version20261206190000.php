@@ -25,6 +25,15 @@ final class Version20261206190000 extends AbstractMigration
                 SELECT 1 FROM cue_texts t WHERE t.hold = r.id AND t.settled_at IS NULL
             )
             SQL);
+        $this->addSql(<<<'SQL'
+            UPDATE usage_reservations r
+            SET handed_off_at = r.reserved_at
+            WHERE r.released_at IS NULL
+              AND (
+                  EXISTS (SELECT 1 FROM notification_deliveries d WHERE d.usage_reservation_id = r.id AND d.status = 'sent')
+                  OR EXISTS (SELECT 1 FROM cue_text_codes c WHERE c.whatsapp_hold = r.id OR c.sms_hold = r.id)
+              )
+            SQL);
     }
 
     public function down(Schema $schema): void
