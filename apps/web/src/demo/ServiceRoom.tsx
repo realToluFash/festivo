@@ -78,6 +78,7 @@ import {
   wordOf,
 } from './serviceRoom.ts';
 import './howItsGoing.css';
+import './serviceFire.css';
 import './serviceRoom.css';
 
 const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
@@ -129,7 +130,7 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
   const showing: View = r.view;
   const open = tableOf(r, r.open);
   const offline = r.strip === 'offline';
-  const quiet = r.strip === 'connected' || r.strip === 'refreshing';
+  const quiet = r.strip === 'connected';
 
   return (
     <div className="hig-page">
@@ -161,20 +162,20 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
           </ul>
         </nav>
         <main id="content" className="hig-main">
-          <header className="hig-header">
-            <div>
-              <h1>Service</h1>
-              <p className="hig-meta">{r.started ? `${COURSE} · ${EVENT}` : EVENT}</p>
+          <header className="hig-header sf-header">
+            <div className="sf-head-row">
+              <div>
+                <h1>Service</h1>
+                <p className="hig-meta">{r.started ? `${COURSE} · ${EVENT}` : EVENT}</p>
+              </div>
+              <div className="hig-status" role="status" data-offline={!quiet || undefined}>
+                {r.strip === 'connected' && <span className="hig-status-dot" aria-hidden="true" />}
+                {r.strip === 'offline' && <Glyph paths={OFFLINE_GLYPH} size={16} />}
+                {r.strip === 'notStarted' && <Glyph paths={INFO_GLYPH} size={16} />}
+                <span>{stripLine(r.strip)}</span>
+              </div>
             </div>
-            <div className="hig-status" role="status" data-offline={!quiet || undefined}>
-              {r.strip === 'connected' && <span className="hig-status-dot" aria-hidden="true" />}
-              {r.strip === 'offline' && <Glyph paths={OFFLINE_GLYPH} size={16} />}
-              {(r.strip === 'unreachable' || r.strip === 'notStarted') && (
-                <Glyph paths={INFO_GLYPH} size={16} />
-              )}
-              {r.strip === 'refreshing' && <span className="sr-spinner" aria-hidden="true" />}
-              <span>{stripLine(r.strip)}</span>
-            </div>
+            {!r.started && <NotStarted manage={r.manage} offline={offline} />}
           </header>
           <div className="hig-views" role="group" aria-label="Show">
             {(['going', 'plan', 'list'] as const).map((v) => (
@@ -210,7 +211,6 @@ function ServiceRoom({ name }: { name: RoomStateName }) {
                     <span>{r.refused}</span>
                   </div>
                 )}
-                {!r.started && <NotStarted />}
                 <div className="sr-room sr-room-demo" data-panel={open != null || undefined}>
                   <div className="sr-floor">
                     {r.hasPlan && <Sections r={r} />}
@@ -313,26 +313,35 @@ function Loading() {
   );
 }
 
-function NotStarted() {
+function NotStarted({ manage, offline }: { manage: boolean; offline: boolean }) {
   const [note, setNote] = useState('');
+  const offProps = offline ? { 'aria-disabled': true, 'data-off': true } : {};
   return (
-    <section className="hig-card hig-not-started" aria-labelledby="sr-not-started">
-      <h2 id="sr-not-started" className="hig-card-title">
-        Service hasn’t started
-      </h2>
-      <button
-        className="button button-primary"
-        type="button"
-        onClick={() => setNote('Starting service and firing are sc-4009’s.')}
-      >
-        Start service
-      </button>
+    <div className="sf-bar">
+      <div className="sf-bar-row">
+        <p className="sf-line" data-phase="notStarted">
+          <span className="sf-phase" data-phase="notStarted" aria-hidden="true" />
+          <span>Service hasn’t started</span>
+        </p>
+        {manage && (
+          <div className="sf-controls">
+            <button
+              type="button"
+              className="button button-primary sf-control"
+              {...offProps}
+              onClick={() => setNote('Starting service and firing are sc-4009’s.')}
+            >
+              Start service
+            </button>
+          </div>
+        )}
+      </div>
       {note !== '' && (
         <p className="hig-note" role="status">
           {note}
         </p>
       )}
-    </section>
+    </div>
   );
 }
 

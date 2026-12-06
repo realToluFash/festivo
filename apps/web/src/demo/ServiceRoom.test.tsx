@@ -160,8 +160,6 @@ describe('/demo/service-room (sc-4026)', () => {
     for (const state of [
       'notStarted',
       'loading',
-      'refreshing',
-      'unreachable',
       'panelHeld',
       'panelPaused',
       'earlier',
