@@ -133,6 +133,13 @@ export const SECTION_INK: Record<SectionColour, string> = {
   teal: tokens.optionTeal,
 };
 
+/** sc-4719's six colleagues' colours, a chip's and its ring's, in the order they arrived (the seating demo's PROPOSED.presence). */
+const PRESENCE_INK = ['#0369A1', '#6D28D9', '#86198F', '#9F1239', '#155E75', '#3730A3'];
+
+export function presenceInk(tone: number): string {
+  return PRESENCE_INK[tone % PRESENCE_INK.length] ?? '#0369A1';
+}
+
 /** A table's, row's or seat's shape on a tile, drawn in its section's colour. */
 export function ShapeTile({ plan, item }: { plan: SeatingPlan; item: FloorItem }) {
   const shape = item.kind === 'table' ? item.one.shape : item.kind;

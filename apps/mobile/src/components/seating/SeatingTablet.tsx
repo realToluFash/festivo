@@ -1,4 +1,5 @@
 import {
+  type ColleagueRing,
   type MeasurementSystem,
   type OrganisationEvent,
   type Seating,
@@ -7,7 +8,15 @@ import {
   type TableShape,
 } from '@soirely/api-client';
 import type { TrayFilter, WaitingParty } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Pressable,
@@ -30,6 +39,7 @@ import {
   percentOf,
   zoomStep,
 } from '../../kit/seatingRoom.ts';
+import { ownChoiceOf } from '../../kit/seatingPresence.ts';
 import { building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
@@ -48,10 +58,12 @@ import { BodyTitle } from '../Title.tsx';
 import { SeatIcon } from './SeatingMarks.tsx';
 import { SeatingArrangePanel } from './SeatingArrangePanel.tsx';
 import { SeatingMiniMap } from './SeatingMiniMap.tsx';
+import { SeatingPeopleList, SeatingPresence } from './SeatingPresence.tsx';
 import { type RoomCaption, SeatingRoomSurface } from './SeatingRoomSurface.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTables } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
+import { usePlanPresence } from './usePlanPresence.ts';
 import { type Said, useSeatingArrange } from './useSeatingArrange.ts';
 
 type Tab = 'arrange' | 'seat';
@@ -168,6 +180,13 @@ export function SeatingTablet({
     floorPlan: view === 'plan',
     picking: party != null,
   });
+  const presence = usePlanPresence(event.id, manages);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const { tell: tellChoice } = presence;
+  const ownChoice = ownChoiceOf(rows, builds ? arrange.chosen : null, arrange.chair);
+  const ownKey = JSON.stringify(ownChoice);
+  const tellChosen = useEffectEvent(() => tellChoice(ownChoice));
+  useEffect(() => tellChosen(), [tellChoice, ownKey]);
 
   const tapPlace = (row: ListRow) => {
     if (builds) {
@@ -209,6 +228,7 @@ export function SeatingTablet({
         system={seating.measurementSystem}
         viewsEnd={viewsEnd}
         bar={bar != null || arrange.placing != null ? barBox : null}
+        rings={presence.rings}
       />
     ) : view === 'tables' ? (
       <SeatingTables plan={plan} rows={rows} lit={lit} top={VIEWS_TOP} onTap={onTapPlace} />
@@ -249,6 +269,9 @@ export function SeatingTablet({
             testID="seating.view"
           />
         </View>
+      )}
+      {peopleOpen && plan != null && presence.people.length > 0 && !presence.lost && (
+        <SeatingPeopleList people={presence.people} onClose={() => setPeopleOpen(false)} />
       )}
       {(bar != null || arrange.placing != null) && plan != null && (
         <View
@@ -308,6 +331,7 @@ export function SeatingTablet({
           arrange={arrange}
           editable={editable}
           refused={refused}
+          colleagues={presence.rings}
           onMark={onMark}
           onDeletePlan={() => setDeleting(true)}
         />
@@ -337,6 +361,13 @@ export function SeatingTablet({
       >
         {t('eventNav.seating')}
       </BodyTitle>
+      {plan != null && (
+        <SeatingPresence
+          people={presence.people}
+          lost={presence.lost}
+          onMore={() => setPeopleOpen((was) => !was)}
+        />
+      )}
       {plan != null && editable && <SaveLineView arrange={arrange} />}
     </View>
   );
@@ -438,6 +469,7 @@ function RoomPlan({
   system,
   viewsEnd,
   bar,
+  rings,
 }: {
   plan: SeatingPlan;
   rows: readonly ListRow[];
@@ -450,6 +482,7 @@ function RoomPlan({
   system: MeasurementSystem;
   viewsEnd: number;
   bar: RoomCaption['bar'];
+  rings: Readonly<Record<string, readonly ColleagueRing[]>>;
 }) {
   const { t } = useTranslation();
   const side = (cm: number) => sideWords(t, dateLocale(), cm, system);
@@ -515,6 +548,7 @@ function RoomPlan({
           snap={arrange.snap}
           touch={touch}
           caption={caption}
+          rings={rings}
         />
       )}
       {builds && (

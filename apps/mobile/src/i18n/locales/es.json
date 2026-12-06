@@ -5757,6 +5757,22 @@
     "zoomIn": "Zoom in",
     "zoomIs": "Zoom {{share, number(style: percent)}}",
     "zoomOut": "Zoom out",
-    "zoomShown": "{{share, number(style: percent)}}"
+    "zoomShown": "{{share, number(style: percent)}}",
+    "onPlan": "{{name}} está en este plano",
+    "andOthers_one": "{{name}} y {{count, number}} persona más",
+    "andOthers_other": "{{name}} y {{count, number}} personas más",
+    "andOthers_many": "{{name}} y {{count, number}} de personas más",
+    "moreOnPlan_one": "{{count, number}} persona más en este plano",
+    "moreOnPlan_other": "{{count, number}} personas más en este plano",
+    "moreOnPlan_many": "{{count, number}} de personas más en este plano",
+    "onThisPlan": "En este plano",
+    "personCanView": "{{name}}, puede ver",
+    "canView": "Puede ver",
+    "reconnecting": "No se puede ver quién más está aquí. Reconectando…",
+    "choseToo": "{{name}} también ha elegido este elemento. Aun así, puede cambiarlo. Si ambos guardan, se rechazará el cambio que llegue después y se explicará el motivo.",
+    "chosenBy": "{{name}}, elección de {{by}}",
+    "seatChosenBy": "{{name}}, asiento {{seat, number}}, elección de {{by}}",
+    "joinedPlan": "{{name}} ha entrado en el plano.",
+    "leftPlan": "{{name}} ha salido del plano."
   }
 }

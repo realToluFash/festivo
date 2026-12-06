@@ -22,6 +22,7 @@ const MIN_TAB = 20;
 const CHAIRS_FROM = 0.25;
 const NEAR_FROM = 0.75;
 const RING = 3;
+const GAP = 4;
 
 export const hidden = {
   accessibilityElementsHidden: true,
@@ -40,6 +41,16 @@ export interface ShapeLook {
   chosen?: boolean;
   overlap?: boolean;
   faint?: boolean;
+  colleague?: { ink: string; initials: string };
+}
+
+/** A colleague's initials where their ring's top left corner is. */
+export interface ShapePill {
+  key: string;
+  x: number;
+  y: number;
+  ink: string;
+  words: string;
 }
 
 function colourOf(plan: SeatingPlan, item: FloorItem): string {
@@ -124,12 +135,14 @@ export function placeShape({
   v,
   look,
   labels,
+  pills = [],
 }: {
   plan: SeatingPlan;
   item: FloorItem;
   v: { s: number; ox: number; oy: number };
   look: ShapeLook;
   labels: ShapeLabel[];
+  pills?: ShapePill[];
 }) {
   const { s } = v;
   const cx = v.ox + item.one.xCm * s;
@@ -285,6 +298,45 @@ export function placeShape({
           />,
         );
     }
+  }
+
+  if (look.colleague != null) {
+    const [hx, hy] = litHalf(item, chairs);
+    const gw = hx * s + LIT_PAD + GAP / 2;
+    const gh = hy * s + LIT_PAD + GAP / 2;
+    const gap = { fill: 'none', stroke: tokens.colorCard, strokeWidth: GAP };
+    const line = { fill: 'none', stroke: look.colleague.ink, strokeWidth: RING };
+    out.push(
+      round ? (
+        <G key="colleague">
+          <Circle cx={cx} cy={cy} r={gw} {...gap} />
+          <Circle cx={cx} cy={cy} r={gw + GAP / 2 + RING / 2} {...line} />
+        </G>
+      ) : (
+        <G key="colleague" transform={turned}>
+          <Rect x={-gw} y={-gh} width={2 * gw} height={2 * gh} rx={LIT_CORNER} {...gap} />
+          <Rect
+            x={-gw - GAP / 2 - RING / 2}
+            y={-gh - GAP / 2 - RING / 2}
+            width={2 * gw + GAP + RING}
+            height={2 * gh + GAP + RING}
+            rx={LIT_CORNER + 2}
+            {...line}
+          />
+        </G>
+      ),
+    );
+    const reach = gw + GAP / 2 + RING;
+    const [px, py] = round
+      ? [-reach * 0.72, -reach * 0.72]
+      : turn([-reach, -(gh + GAP / 2 + RING)], rotation);
+    pills.push({
+      key: `${item.one.id}.colleague`,
+      x: cx + px,
+      y: cy + py,
+      ink: look.colleague.ink,
+      words: look.colleague.initials,
+    });
   }
 
   if (look.overlap === true) {
