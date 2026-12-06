@@ -156,6 +156,22 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(button('List')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('puts the not-started bar in the header, Start service for a manager only, dashed offline', async () => {
+    await open('notStarted');
+    const header = () =>
+      screen.getByRole('heading', { level: 1, name: 'Service' }).closest('header') as HTMLElement;
+    expect(within(header()).getByText('Service hasn’t started')).toBeTruthy();
+    const start = () => within(header()).queryByRole('button', { name: 'Start service' });
+    expect(start()?.hasAttribute('aria-disabled')).toBe(false);
+
+    fireEvent.click(button('Go offline') as HTMLElement);
+    expect(start()?.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(button('View without service.manage') as HTMLElement);
+    expect(within(header()).getByText('Service hasn’t started')).toBeTruthy();
+    expect(start()).toBeNull();
+  });
+
   it('draws every state', async () => {
     for (const state of [
       'notStarted',
