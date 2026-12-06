@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
 import { type ServiceTabId, firstTab, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
+import { TAB_SIZE } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { NextScreen } from './NextScreen.tsx';
@@ -141,15 +142,16 @@ function TabBar({
   const { t } = useTranslation();
   const { fontScale } = useWindowDimensions();
   const labels = tabs.map((tab) => t(TAB_WORD[tab]));
-  const fit = useTabLabels(labels, fontScale);
+  const [bar, setBar] = useState(0);
+  const fit = useTabLabels(labels, fontScale, bar);
 
   return (
     <View
       style={[styles.tabs, { paddingBottom: bottom }]}
-      onLayout={(e) => fit.onBar(e.nativeEvent.layout.width - tokens.spaceSm * 2)}
+      onLayout={(e) => setBar(e.nativeEvent.layout.width - tokens.spaceSm * 2)}
       accessibilityRole="tablist"
     >
-      {fit.probe}
+      {fit.measure}
       {tabs.map((tab, at) => (
         <Pressable
           key={tab}
@@ -160,10 +162,16 @@ function TabBar({
           testID={`service.tab.${tab}`}
         >
           <Text
-            size={fit.size}
+            // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
+            key={fit.size}
+            size={fit.size ?? TAB_SIZE}
             weight={current === tab ? 'bold' : 'semibold'}
             allowFontScaling={false}
-            style={current === tab ? styles.accent : styles.secondary}
+            numberOfLines={1}
+            style={[
+              current === tab ? styles.accent : styles.secondary,
+              fit.size == null && styles.pending,
+            ]}
           >
             {labels[at]}
           </Text>
@@ -198,4 +206,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   tabOn: { backgroundColor: tokens.colorAccentTint },
+  pending: { opacity: 0 },
 });

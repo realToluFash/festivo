@@ -1,8 +1,7 @@
-import { useCallback, useState } from 'react';
+import { type ComponentProps, useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Platform, Pressable, ScrollView, StyleSheet, type TextStyle, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { piecesIn } from '../layout/textSize.ts';
 import {
   LINE_SIZE,
   TAB_SIZE,
@@ -11,12 +10,10 @@ import {
   footRoom,
   tabLabelSize,
   tabSlot,
-  wholeSize,
 } from '../layout/undoBand.ts';
-import type { WeightName } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
-import { Text } from './Text.tsx';
+import { WholeWords, useMeasuredAt } from './Title.tsx';
 
 const BAND_PAD = tokens.spaceMd;
 const BAND_GAP = tokens.spaceSm;
@@ -32,69 +29,13 @@ const unseen = {
   accessible: false,
 } as const;
 
-/** Lays its lines out unseen at `size`, unbounded, so the width it reports is its widest line. */
-function Probe({
-  lines,
-  size,
-  weight,
-  onWidth,
-}: {
-  lines: string;
-  size: number;
-  weight: WeightName;
-  onWidth: (width: number) => void;
-}) {
-  return (
-    <View style={styles.probe} {...unseen}>
-      <Text
-        size={size}
-        weight={weight}
-        allowFontScaling={false}
-        style={styles.probeText}
-        onLayout={(e) => onWidth(Math.ceil(e.nativeEvent.layout.width))}
-      >
-        {lines}
-      </Text>
-    </View>
-  );
-}
-
-/** A text at its size × the text size, its words wrapping whole; a word too wide alone steps the text down to the largest size at which it fits, never under `size` (sc-92315). */
-function WholeText({
-  words,
+/** A text at its size × the text size, its words wrapping whole, hidden until fitted to `room` (sc-92315). */
+function BandWords({
   size,
   scale,
-  room,
-  weight,
-  style,
-}: {
-  words: string;
-  size: number;
-  scale: number;
-  room: number;
-  weight: WeightName;
-  style?: TextStyle;
-}) {
-  const [widest, setWidest] = useState(0);
-
-  return (
-    <View>
-      <Probe
-        lines={piecesIn([words], Platform.OS).join('\n')}
-        size={size * scale}
-        weight={weight}
-        onWidth={setWidest}
-      />
-      <Text
-        size={wholeSize(size, scale, widest, room)}
-        weight={weight}
-        allowFontScaling={false}
-        style={style}
-      >
-        {words}
-      </Text>
-    </View>
-  );
+  ...rest
+}: Omit<ComponentProps<typeof WholeWords>, 'start' | 'breakAfterHyphens'> & { scale: number }) {
+  return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
 }
 
 /** The tallest band shown since the screen opened, kept as room at the list's foot so the band going pulls nothing down. */
@@ -143,23 +84,22 @@ export function UndoBand({
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         testID="floor.undo.words"
       >
-        <WholeText words={line} size={LINE_SIZE} scale={scale} room={width} weight="semibold" />
-        <WholeText
-          words={until}
+        <BandWords size={LINE_SIZE} scale={scale} room={width} weight="semibold">
+          {line}
+        </BandWords>
+        <BandWords
           size={UNTIL_SIZE}
           scale={scale}
           room={width}
           weight="medium"
           style={styles.secondary}
-        />
+        >
+          {until}
+        </BandWords>
         {kept && (
-          <WholeText
-            words={t('service.waitingToSend')}
-            size={UNTIL_SIZE}
-            scale={scale}
-            room={width}
-            weight="semibold"
-          />
+          <BandWords size={UNTIL_SIZE} scale={scale} room={width} weight="semibold">
+            {t('service.waitingToSend')}
+          </BandWords>
         )}
       </ScrollView>
       <Pressable
@@ -172,35 +112,33 @@ export function UndoBand({
       >
         <Glyph name="undo" size={glyph} ink={tokens.colorAccentText} />
         <View style={styles.grow}>
-          <WholeText
-            words={t('service.floor.undo')}
+          <BandWords
             size={LINE_SIZE}
             scale={scale}
             room={Math.max(0, width - glyph - BAND_GAP)}
             weight="semibold"
             style={styles.accent}
-          />
+          >
+            {t('service.floor.undo')}
+          </BandWords>
         </View>
       </Pressable>
     </View>
   );
 }
 
-/** The one size the service's tab labels draw at, every label whole on one line: the chosen size while the widest fits its tab, else the largest at which it does, never under 15 (sc-126439). */
-export function useTabLabels(labels: readonly string[], scale: number) {
-  const [bar, setBar] = useState(0);
-  const [widest, setWidest] = useState(0);
-  const size = tabLabelSize(scale, widest, tabSlot(bar, labels.length, TAB_GAP, TAB_PAD));
-  const probe = (
-    <Probe lines={labels.join('\n')} size={TAB_SIZE * scale} weight="bold" onWidth={setWidest} />
-  );
+/** The one size the service's tab labels draw at, every label whole on one line: the chosen size while the widest fits its tab, else the largest at which it does, never under 15; undefined until the labels and the bar are measured, when the labels are not drawn (sc-126439). */
+export function useTabLabels(labels: readonly string[], scale: number, bar: number) {
+  const { widths, measure } = useMeasuredAt(TAB_SIZE * scale, labels, undefined, 'bold');
+  const slot = tabSlot(bar, labels.length, TAB_GAP, TAB_PAD);
+  const measured = widths.every((width) => width != null);
+  const size =
+    slot > 0 && measured ? tabLabelSize(scale, Math.max(...(widths as number[])), slot) : undefined;
 
-  return { size, probe, onBar: setBar };
+  return { size, measure };
 }
 
 const styles = StyleSheet.create({
-  probe: { position: 'absolute', top: 0, left: 0, width: 4000, opacity: 0 },
-  probeText: { alignSelf: 'flex-start' },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   accent: { color: tokens.colorAccentText },
