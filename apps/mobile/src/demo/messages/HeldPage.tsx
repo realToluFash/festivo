@@ -18,7 +18,7 @@ import {
   heldCounts,
   heldSentLines,
 } from './Held.ts';
-import { DeliveryMark } from './MessageMarks.tsx';
+import { MessageGlyph } from './MessageMarks.tsx';
 import { W, WW, say } from './MessagesWords.ts';
 import { useOwnerAsk } from './useOwnerAsk.ts';
 
@@ -66,7 +66,7 @@ export function HeldPage({
                 {one.name}
               </Text>
               <View style={styles.line}>
-                <DeliveryMark mark="sending" side={14} />
+                <HeldMark side={14} />
                 <Text size={13.5} weight="semibold" accessible={false} style={styles.lineText}>
                   {heldChannel(one.channel)}
                 </Text>
@@ -112,7 +112,7 @@ function WayPast({ state }: { state: HeldState | undefined }) {
       <TextAction
         label={WW.askOwner}
         onPress={onAsk}
-        off={ask === 'asking'}
+        checking={ask === 'asking' ? W.sending : null}
         testID="messages.held.askOwner"
       />
       {ask === 'failed' && (
@@ -133,13 +133,18 @@ function WayPast({ state }: { state: HeldState | undefined }) {
   );
 }
 
+/** The held mark, as the board and the web draw it: the amber clock, never the half circle of a message still going. */
+function HeldMark({ side }: { side: number }) {
+  return <MessageGlyph name="clock" size={side} ink={tokens.colorAttentionText} weight={2.4} />;
+}
+
 /** The sender's line under a send that held paid messages, one line a channel (At 0 credits, first bullet). */
 export function HeldSentLine({ held }: { held: HeldAfterSend }) {
   return (
     <View style={styles.ask} testID="messages.held.sentLine">
       {heldSentLines(held).map((line) => (
         <View key={line} style={styles.row}>
-          <DeliveryMark mark="sending" side={15} />
+          <HeldMark side={15} />
           <Text size={14} weight="medium" style={styles.grow}>
             {line}
           </Text>

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -96,6 +99,36 @@ describe('Waiting for credits in the app (sc-3932)', () => {
       '1 SMS message is waiting for credits.',
       '1 WhatsApp message is waiting for credits. The email was sent.',
     ]);
+  });
+
+  describe('as drawn on screen (no renderer here, so read from the source)', () => {
+    const source = (name: string) => readFileSync(join('src', 'demo', 'messages', name), 'utf8');
+
+    it('pins the row only when something waits, and opens the page as the pane or pushed', () => {
+      const screen = source('MessagesScreen.tsx');
+
+      expect(screen).toMatch(/held=\{\s*heldList\.length === 0\s*\? null/u);
+      expect(source('MessagesList.tsx')).toMatch(
+        /\{held != null && \(\s*<AutomaticRow entry=\{held\}[^>]*title=\{HW\.waitingForCredits\}/u,
+      );
+      expect(screen).toMatch(/heldOpen && landscape\)\s*pane = <HeldPage\b/u);
+      expect(screen).toMatch(/heldOpen && shell\.layout !== 'landscape' && \(\s*<HeldPage\b/u);
+    });
+
+    it('asks an owner busy while sending, then says it was sent', () => {
+      const page = source('HeldPage.tsx');
+
+      expect(page).toContain("checking={ask === 'asking' ? W.sending : null}");
+      expect(page).toMatch(/if \(ask === 'sent'\)[\s\S]*?testID="messages\.held\.askSent"/u);
+    });
+
+    it('marks each row and the sender’s line with the clock, as the web does', () => {
+      const page = source('HeldPage.tsx');
+
+      expect(page).not.toContain('DeliveryMark');
+      expect(page.match(/<HeldMark side=/gu)).toHaveLength(2);
+      expect(page).toContain('<MessageGlyph name="clock"');
+    });
   });
 });
 

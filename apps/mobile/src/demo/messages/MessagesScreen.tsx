@@ -677,8 +677,8 @@ export function MessagesScreen({
   const heldPage = heldOpen && shell.layout !== 'landscape' && (
     <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
   );
-  const automaticPage =
-    (heldPage !== false && heldPage) ||
+  const pushedPage =
+    heldPage ||
     (autoOpen && shell.layout !== 'landscape' && (
       <AutomaticCard
         s={automatic}
@@ -917,7 +917,7 @@ export function MessagesScreen({
     </>
   );
 
-  const phonePage = automaticPage || (autoSentOpen && autoSent(true));
+  const phonePage = pushedPage || (autoSentOpen && autoSent(true));
 
   if (phone)
     return (
@@ -1038,8 +1038,8 @@ export function MessagesScreen({
       onArea={onArea}
       more={more}
       onMore={onMore}
-      fill={automaticPage === false}
-      back={automaticPage === false ? null : messagesBack}
+      fill={pushedPage === false}
+      back={pushedPage === false ? null : messagesBack}
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -1050,8 +1050,8 @@ export function MessagesScreen({
       }
       overlay={overlays}
     >
-      {automaticPage !== false && !m.forbidden ? (
-        automaticPage
+      {pushedPage !== false && !m.forbidden ? (
+        pushedPage
       ) : m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
           <Refusal />
