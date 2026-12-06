@@ -50,6 +50,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **6 dic. 2026. La espera de una sola persona** (sc-129780, `web:eventMessages.smsWaits_one|bothWaits_one|whatsAppWaits_one`). Con una persona, la línea termina en «hora local de esa persona»; «hora de cada una» queda para `_many` y `_other`.
 - **5 dic. 2026. Cuándo volver a preguntar a quien aún no lo sabe** (sc-126575 para sc-1363, `web:guest.askAgain.*`, `web|mobile:guestList.*AskedAgain*`, `audit.*ask_again*|askAgain`). Ask again es **volver a preguntar**; la opción del invitado es «No volver a preguntarme», igual en la página y en el registro de auditoría. En la lista del anfitrión, «se le volverá a preguntar», sin género.
 - **5 dic. 2026. Sentar a un invitado desde el teléfono** (sc-127084 para sc-4027, `mobile:seating.*`). Mover a un invitado es **trasladar** y el cambio entre dos, **intercambiar**, como en la web. El hueco numerado es **asiento** y el mueble, **silla**. El interruptor dice **Activado / Desactivado**. El botón de la ficha de un invitado sin asiento es **Sentar** (`seating.seatGuest`); el título de la tarjeta, **Asiento** (`seating.seatBlock`).
 - **5 dic. 2026. Importación sin nada nuevo, solo actualizaciones o sin encabezados reconocidos** (sc-127596 para sc-127304, `web:guestImport.*`). Update **Actualizar**, en paralelo a Crear: «Se actualizarán», «Actualizando…», «No se ha actualizado nada.». La línea tras actualizar dice «Los datos están actualizados», sin posesivo, porque sirve para uno o varios.
