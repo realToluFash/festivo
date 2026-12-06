@@ -290,6 +290,24 @@ function ItemDrawing({
   const marks: ReactNode[] = [];
   const near = detail === 'near';
   const note = look.notes?.get(item.id);
+  const proposed = item.chairs.some((chair) => chair.proposed != null);
+  const nameClass = (quiet: boolean) =>
+    ['st-name', quiet && 'is-quiet', proposed && 'is-proposed'].filter(Boolean).join(' ');
+  const nameEdge = (x: number, y: number, start: boolean) => {
+    const w = textWidth(item.name, '600 12px "Instrument Sans", sans-serif', 6.2) + 12;
+
+    return (
+      <rect
+        key="name-edge"
+        className="st-proposed-edge is-name"
+        x={f(start ? x - 6 : x - w / 2)}
+        y={f(y - 10)}
+        width={f(w)}
+        height="20"
+        rx="6"
+      />
+    );
+  };
 
   if (lit)
     shapes.push(
@@ -480,10 +498,11 @@ function ItemDrawing({
   if (detail === 'out') {
     const by = nameAt(item, s, oy);
 
+    if (proposed) words.push(nameEdge(cx, by, false));
     words.push(
       <text
         key="name"
-        className="st-name"
+        className={nameClass(false)}
         x={f(cx)}
         y={f(by)}
         textAnchor="middle"
@@ -526,10 +545,11 @@ function ItemDrawing({
       );
     }
   } else if (item.kind === 'single') {
+    if (proposed) words.push(nameEdge(cx + CHAIR_R * s + 6, cy, true));
     words.push(
       <text
         key="name"
-        className="st-name is-quiet"
+        className={nameClass(true)}
         x={f(cx + CHAIR_R * s + 6)}
         y={f(cy)}
         dominantBaseline="central"
@@ -542,10 +562,11 @@ function ItemDrawing({
     const bodyH = (round ? (item.d ?? 180) : (item.l ?? 76)) * s;
     const inside = fits(item.name, bodyW) && bodyH >= 15;
 
+    if (proposed && !inside) words.push(nameEdge(cx, cy + ey * s + 10, false));
     words.push(
       <text
         key="name"
-        className="st-name"
+        className={nameClass(false)}
         x={f(cx)}
         y={f(inside ? cy : cy + ey * s + 10)}
         textAnchor="middle"
@@ -576,6 +597,29 @@ function ItemDrawing({
       ),
     );
   }
+  if (proposed && item.kind !== 'single')
+    marks.push(
+      round ? (
+        <circle
+          key="proposed"
+          className="st-proposed-edge"
+          cx={f(cx)}
+          cy={f(cy)}
+          r={f(ex * s + 4)}
+        />
+      ) : (
+        <g key="proposed" transform={rot}>
+          <rect
+            className="st-proposed-edge"
+            x={f(-ex * s - 4)}
+            y={f(-ey * s - 4)}
+            width={f(2 * ex * s + 8)}
+            height={f(2 * ey * s + 8)}
+            rx="8"
+          />
+        </g>
+      ),
+    );
   onItem.forEach(({ who }, k) => {
     const pad = (lit ? 10 : 2) + RING_STEP * k;
     const lift = PILL_STEP * k;
@@ -690,7 +734,12 @@ function ItemDrawing({
       aria-label={
         faint
           ? undefined
-          : [itemName(plan, item, chosenWords(choices)), note?.words].filter(Boolean).join(' ')
+          : [
+              itemName(plan, item, (proposed ? SW.tableProposed : '') + chosenWords(choices)),
+              note?.words,
+            ]
+              .filter(Boolean)
+              .join(' ')
       }
       aria-pressed={faint ? undefined : chosen}
       aria-hidden={faint ? true : undefined}
