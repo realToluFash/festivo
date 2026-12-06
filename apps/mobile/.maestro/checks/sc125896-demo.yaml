@@ -1,0 +1,18 @@
+# sc-125896: the demo's opened messages, scheduled and sent.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages&state=scheduled
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'messages.sched.edit'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-scheduled
+- openLink: ${METRO_URL}/--/demo/events/evt-wed-4?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.*'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: demo-list
