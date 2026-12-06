@@ -32,7 +32,15 @@ final class GroupSeatPlanner
 
         foreach (PartyOrder::inGroups($parties) as $group) {
             $used = [];
-            $need = self::seatsFromEachOn($group);
+            $need = [];
+            $seats = 0;
+
+            foreach (Vec\reverse($group) as $later) {
+                $seats += Iter\count($later['members']);
+                $need[] = $seats;
+            }
+
+            $need = Vec\reverse($need);
             $ahead = null;
 
             foreach ($group as $index => $party) {
@@ -79,24 +87,6 @@ final class GroupSeatPlanner
         $rank = Dict\flip($order);
 
         return ['placed' => Vec\sort($placed, static fn (array $a, array $b): int => [$rank[$a['tableId']], $a['seat']] <=> [$rank[$b['tableId']], $b['seat']]), 'left' => $left];
-    }
-
-    /**
-     * @param list<Party> $group
-     *
-     * @return list<int> the seats parties `$at` to the last still need, for each `$at`
-     */
-    private static function seatsFromEachOn(array $group): array
-    {
-        $need = [];
-        $sum = 0;
-
-        foreach (Vec\reverse($group) as $party) {
-            $sum += Iter\count($party['members']);
-            $need[] = $sum;
-        }
-
-        return Vec\reverse($need);
     }
 
     /**
