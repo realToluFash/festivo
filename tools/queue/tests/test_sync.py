@@ -552,9 +552,10 @@ class CatchUp(unittest.TestCase):
                 return [{"id": i, "updated_at": "t1"} for i in range(1, count + 1)]
 
             def story(self, story_id):
-                if left[0] <= 0:
-                    raise sync.OutOfTime("out of time: Shortcut timed out")
-                left[0] -= 1
+                if not (branch and story_id == 1):
+                    if left[0] <= 0:
+                        raise sync.OutOfTime("out of time: Shortcut timed out")
+                    left[0] -= 1
                 raw = {"id": story_id, "name": "s", "updated_at": "t1",
                        "workflow_state_id": test.ID[state]}
                 if branch and story_id == 1:
@@ -600,7 +601,7 @@ class CatchUp(unittest.TestCase):
             "old": self.ID["Needs Design"], "new": self.ID["Ready For Dev"]}}}],
             "references": [{"entity_type": "branch", "id": 7, "name": "ux/sc-1-pill"}]}
         db = store.connect(":memory:")
-        shortcut = self.board(5, 2, state="Ready For Dev", branch="ux/sc-1-pill",
+        shortcut = self.board(5, 1, state="Ready For Dev", branch="ux/sc-1-pill",
                               history=[pushed])
         self.assertFalse(self.tick(db, shortcut, NOW))
         self.assertIsNone(store.story(db, 1)["updated_at"])
