@@ -325,6 +325,20 @@ export function seatOfPick(id: string | null): { item: string; chair: number } |
   return kind === 'seat' && item != null && chair != null ? { item, chair: Number(chair) } : null;
 }
 
+export const isPickedChair = (m: Seating, id: string, chair: number): boolean => {
+  const seat = seatOfPick(m.picked);
+  return seat?.item === id && seat.chair === chair;
+};
+
+export function swapLine(m: Seating, id: string, chair: number): string {
+  const who = itemOf(m, id)?.chairs[chair]?.who ?? '';
+  const seat = seatOfPick(m.picked);
+  const from = seat == null ? null : itemOf(m, seat.item);
+  return seat == null || from == null
+    ? say.swapLine(who)
+    : say.swapTo(who, from.name, seat.chair + 1);
+}
+
 export function partyOf(m: Seating, id: string | null): Party | null {
   const inTray = m.tray.find((p) => p.id === id);
   const seat = seatOfPick(id);

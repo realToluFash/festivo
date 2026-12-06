@@ -41,6 +41,7 @@ import {
   nextTableName,
   partyOf,
   seatOfPick,
+  isPickedChair,
   partySize,
   sameName,
   sectionOf,
@@ -317,9 +318,7 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
   const who = it?.chairs[chair]?.who;
-  const seat = seatOfPick(m.picked);
-  if (party == null || it == null || who == null) return m;
-  if (seat?.item === id && seat.chair === chair) return m;
+  if (party == null || it == null || who == null || isPickedChair(m, id, chair)) return m;
   const cleared = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
     chairs: one.chairs.map((c, i) => (i === chair ? { state: 'empty', who: null } : c)),
@@ -843,6 +842,7 @@ function tapChair(m: Seating, id: string, chair: number): Seating {
   const c = it?.chairs[chair];
   if (it == null || c == null) return m;
   if (m.picked != null) {
+    if (isPickedChair(m, id, chair)) return m;
     if (c.state === 'taken') return { ...m, pop: { kind: 'swap', id, chair }, lit: [id] };
     if (c.state === 'empty') return seatAt(m, id, chair);
     return m;
