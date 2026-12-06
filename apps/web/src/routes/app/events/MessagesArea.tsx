@@ -72,6 +72,7 @@ import {
   smsFailureLine,
   sortedGroups,
   untoldKeys,
+  whatsAppFailed,
 } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 import { Link, useLocation, useMatch, useNavigate } from 'react-router';
@@ -3888,11 +3889,13 @@ function ReachedLine({
       ? null
       : smsFailed(delivery)
         ? smsFailureWords(delivery.reason, delivery.code, t)
-        : delivery.state === 'not_sent'
-          ? notSentWords(delivery.channel, delivery.reason, t)
-          : byWhatsApp
-            ? null
-            : providerWords(delivery.state, delivery.code, t);
+        : whatsAppFailed(delivery)
+          ? null
+          : delivery.state === 'not_sent'
+            ? notSentWords(delivery.channel, delivery.reason, t)
+            : byWhatsApp
+              ? null
+              : providerWords(delivery.state, delivery.code, t);
   const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
@@ -3909,7 +3912,7 @@ function ReachedLine({
     <li>
       <DeliveryMark
         kind={
-          smsFailed(delivery)
+          smsFailed(delivery) || whatsAppFailed(delivery)
             ? 'bounced'
             : byWhatsApp && delivery.reason === 'opted_out'
               ? 'optout'
@@ -3924,7 +3927,7 @@ function ReachedLine({
   );
 }
 
-/** A line's bold words. A WhatsApp line, and each line of a send with a text, names its channel; a text or a WhatsApp message that bounced reads Failed (sc-3946, sc-110578). */
+/** A line's bold words. A WhatsApp line, and each line of a send with a text, names its channel; a text or a WhatsApp message that was tried and failed reads Failed (sc-3946, sc-110578, sc-132216). */
 function lineWords(
   delivery: GuestMessageDelivery,
   stated: string | null,
@@ -3939,7 +3942,7 @@ function lineWords(
 
 function stateKey(delivery: GuestMessageDelivery) {
   if (smsFailed(delivery)) return 'receipt.failed';
-  if (delivery.state === 'bounced' && delivery.channel === 'whatsapp') return 'stateFailed';
+  if (whatsAppFailed(delivery)) return 'stateFailed';
 
   return DELIVERY_STATE_KEY[delivery.state];
 }
