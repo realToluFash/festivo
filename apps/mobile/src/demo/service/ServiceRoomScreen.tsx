@@ -184,6 +184,7 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       </Text>
       {upright && r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
       {!upright && <RoomStrip r={r} />}
+      {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
     </View>
   );
   const views = (
@@ -231,8 +232,6 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
         return <Refused key="line" words={r.refused} quiet={inCard} />;
       case 'views':
         return views;
-      case 'notStarted':
-        return <NotStarted key="notStarted" />;
       case 'course':
         return upright ? (
           <HowItsGoingInRoom
@@ -297,7 +296,6 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
               ) : (
                 <>
                   {r.refused !== '' && <Refused words={r.refused} />}
-                  {!r.started && <NotStarted />}
                   <View style={styles.columns}>
                     <View style={[shared.grow, styles.stack]}>
                       {r.hasPlan && <Sections r={r} upright={false} />}
@@ -423,10 +421,7 @@ function RoomStrip({ r }: { r: Room }) {
     <View style={styles.strip} accessible accessibilityLabel={words} testID="room.strip">
       {r.strip === 'connected' && <View style={styles.dot} />}
       {r.strip === 'offline' && <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />}
-      {r.strip === 'refreshing' && <View style={styles.spinner} />}
-      {(r.strip === 'unreachable' || r.strip === 'notStarted') && (
-        <Glyph paths={WARN} ink={tokens.colorInk} side={16} />
-      )}
+      {r.strip === 'notStarted' && <Glyph paths={WARN} ink={tokens.colorInk} side={16} />}
       <Text
         size={14}
         weight={r.strip === 'connected' ? 'medium' : 'semibold'}
@@ -438,18 +433,26 @@ function RoomStrip({ r }: { r: Room }) {
   );
 }
 
-function NotStarted() {
+function NotStarted({ manage, online }: { manage: boolean; online: boolean }) {
   const [note, setNote] = useState('');
   return (
-    <View style={shared.card}>
-      <Text size={20} weight="bold" accessibilityRole="header">
-        Service hasn’t started
-      </Text>
-      <PrimaryButton
-        label="Start service"
-        onPress={() => setNote('Starting service and firing are sc-4009’s.')}
-        testID="room.start"
-      />
+    <View style={styles.bar} testID="room.notStarted">
+      <View style={styles.barLine}>
+        <View style={styles.phase} />
+        <Text size={16} weight="semibold" style={shared.grow}>
+          Service hasn’t started
+        </Text>
+      </View>
+      {manage && (
+        <View style={styles.barControls}>
+          <PrimaryButton
+            label="Start service"
+            off={!online}
+            onPress={() => setNote('Starting service and firing are sc-4009’s.')}
+            testID="room.start"
+          />
+        </View>
+      )}
       {note !== '' && (
         <Text size={14} style={shared.secondary}>
           {note}
@@ -1138,13 +1141,15 @@ const styles = StyleSheet.create({
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
-  spinner: {
+  bar: { gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
+  barLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
+  barControls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  phase: {
     width: 12,
     height: 12,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: tokens.colorTrack,
-    borderTopColor: tokens.colorAccent,
+    borderColor: tokens.colorInkSecondary,
   },
   loading: { gap: tokens.spaceMd },
   skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset },

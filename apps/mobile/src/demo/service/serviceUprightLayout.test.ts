@@ -77,18 +77,16 @@ describe('Service in one column', () => {
     expect(uprightOrder('plan', { ...room, manage: false })).not.toContain('alerts');
   });
 
-  it('shows Service hasn’t started before the room', () => {
+  it('keeps Service hasn’t started in the header, as sc-4009’s bar, with no block of its own', () => {
     expect(uprightOrder('going', { ...room, started: false })).toEqual([
       'header',
       'strip',
       'views',
-      'notStarted',
     ]);
     expect(uprightOrder('plan', { ...room, started: false })).toEqual([
       'header',
       'strip',
       'views',
-      'notStarted',
       'sections',
       'plan',
       'alerts',
@@ -161,12 +159,11 @@ describe('the phone keeps main’s Service', () => {
     ]);
   });
 
-  it('shows Service hasn’t started under the line, before the room', () => {
+  it('puts nothing between the line and the room before service starts', () => {
     expect(phoneOrder('list', { ...room, started: false, line: true })).toEqual([
       'header',
       'views',
       'line',
-      'notStarted',
       'sections',
       'list',
       'alerts',
