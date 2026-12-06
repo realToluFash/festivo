@@ -717,7 +717,7 @@
     "seating_print.no_section": "Sem zona",
     "seating_print.who-sits-where": "Quem fica onde",
     "seating_print.row_seat": "Fila {label}, lugar {n}",
-    "seating_print.seated_of": "{seated} de {coming} sentados",
+    "seating_print.seated_of": "{coming, plural, one {{seated} de {coming} sentado} many {{seated} de {coming} de sentados} other {{seated} de {coming} sentados}}",
     "seating_print.who_name": "Nome",
     "seating_print.who_where": "Onde",
     "seating_print.who_section": "Zona",

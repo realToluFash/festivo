@@ -717,7 +717,7 @@
     "seating_print.no_section": "Aucune zone",
     "seating_print.who-sits-where": "Qui est où",
     "seating_print.row_seat": "Rangée {label}, place {n}",
-    "seating_print.seated_of": "{seated} sur {coming} placés",
+    "seating_print.seated_of": "{coming, plural, one {{seated} sur {coming} placé} many {{seated} sur {coming} de placés} other {{seated} sur {coming} placés}}",
     "seating_print.who_name": "Nom",
     "seating_print.who_where": "Où",
     "seating_print.who_section": "Zone",
