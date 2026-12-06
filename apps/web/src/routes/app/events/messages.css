@@ -336,6 +336,11 @@
   justify-content: flex-end;
 }
 
+.mg-follow,
+.mg-stream-end {
+  display: contents;
+}
+
 .mg .mg-idle-line {
   margin: auto 0;
   text-align: center;
