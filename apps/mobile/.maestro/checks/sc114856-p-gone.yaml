@@ -1,0 +1,29 @@
+# sc-114856: a Service entry on an event deleted since: no longer exists, no link.
+# Needs: signed in as the owner of the Enterprise organisation whose log holds entry b510657b-e8da-4904-b9cf-0cb97da3aeb7.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/data-and-control/audit-log
+- extendedWaitUntil:
+    visible:
+      id: 'audit.filter.type'
+    timeout: 30000
+- tapOn:
+    id: 'audit.filter.type'
+- waitForAnimationToEnd
+- scrollUntilVisible:
+    element:
+      id: 'audit.menu.type.service'
+    timeout: 8000
+- tapOn:
+    id: 'audit.menu.type.service'
+- extendedWaitUntil:
+    visible:
+      id: 'audit.entry.b510657b-e8da-4904-b9cf-0cb97da3aeb7'
+    timeout: 30000
+- tapOn:
+    id: 'audit.entry.b510657b-e8da-4904-b9cf-0cb97da3aeb7'
+- extendedWaitUntil:
+    visible: '.*(no longer exists|ya no existe|n’existe plus|já não existe).*'
+    timeout: 15000
+- waitForAnimationToEnd
+- takeScreenshot: detail
