@@ -4,7 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional\Billing;
 
+use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Pricing\PublicPrices;
+use App\Domain\Billing\Tax\CountryTable;
+use App\Domain\Billing\Tax\PricesWithTax;
 use App\Enum\CataloguePart;
 use App\Integrations\Paddle\PaddleApi;
 use App\Integrations\Paddle\PaddleInvoices;
@@ -21,6 +25,7 @@ use Psl\Type;
 use Psl\Vec;
 use Psr\Cache\CacheItemPoolInterface;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\HttpClient\MockHttpClient;
 use Symfony\Component\HttpClient\Response\MockResponse;
@@ -135,14 +140,25 @@ final class PublicPricingTest extends ApiTestCase
     #[Test]
     public function aFailedPreviewIsAskedAgainAfterAMinuteNotByEveryVisitor(): void
     {
+        $clock = self::service(ClockInterface::class);
+        self::getContainer()->set(PublicPrices::class, new PublicPrices(
+            self::service(Catalogue::class),
+            self::service(CountryTable::class),
+            self::service(PricesWithTax::class),
+            new ArrayAdapter(3600, false, clock: $clock),
+            $clock,
+        ));
+
         $this->paddleFails = true;
         $this->pricing('GB');
-        $this->pricing('GB');
+        $this->paddleFails = false;
+        self::mockTime(new DateTimeImmutable('2027-01-31T09:00:59Z'));
+        self::assertSame(['name' => 'vat', 'shown' => 'plus'], $this->pricing('GB')['tax']);
         self::assertSame(['GB'], $this->previewed);
 
-        $this->paddleFails = false;
-        Type\instance_of(CacheItemPoolInterface::class)->coerce(self::getContainer()->get('cache.tax_previews'))->clear();
+        self::mockTime(new DateTimeImmutable('2027-01-31T09:01:01Z'));
         self::assertSame(['name' => 'vat', 'shown' => 'included'], $this->pricing('GB')['tax']);
+        self::assertSame(['GB', 'GB'], $this->previewed);
     }
 
     #[Test]
