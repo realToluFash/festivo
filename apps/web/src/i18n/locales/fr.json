@@ -9319,7 +9319,8 @@
       "onListEmail": "{{name}} figure déjà sur la liste, avec la même adresse e-mail.",
       "onListMobile": "{{name}} figure déjà sur la liste, avec le même numéro de mobile.",
       "gone": "{{name}} ne figure plus sur la liste : il n’y a personne à mettre à jour. Ajoutez cette ligne comme nouvel invité ou écartez-la.",
-      "refused": "Cette ligne a été refusée. Modifiez-la ici ou écartez-la."
+      "refused": "Cette ligne a été refusée. Modifiez-la ici ou écartez-la.",
+      "refusedUpdate": "This was not accepted when the guests were updated. Change it here, or drop the row."
     },
     "fix": {
       "useEmail": "Utiliser l’e-mail comme nom pour l’instant",

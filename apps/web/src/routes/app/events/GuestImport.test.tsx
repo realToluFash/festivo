@@ -675,6 +675,24 @@ describe('An import with nothing to create (sc-127304)', () => {
   });
 });
 
+function refusing(...violations: { propertyPath: string; message: string }[]): Answer {
+  return () =>
+    problem('validation_failed', 422, {
+      violations: violations.map((one) => ({ ...one, code: 'validation_failed' })),
+    });
+}
+
+async function decide(text: string, fix: string, updates: string[]): Promise<void> {
+  await choose('Guests.csv', text);
+  fireEvent.click(await screen.findByRole('button', { name: fix }));
+  await screen.findByRole('heading', { name: /rows? need a look/u });
+  for (const name of updates) {
+    fireEvent.click(within(rowOf(name)).getByRole('button', { name: 'Update their details' }));
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+  await screen.findByRole('heading', { name: 'Check it before anything is created' });
+}
+
 describe('A refused import says which verb was pressed (sc-128457)', () => {
   const CHIOMA = { ...EMEKA, id: 'g_chioma', fullName: 'Chioma Eze', mobile: '+447700900790' };
   const BOTH_ON_LIST = [
@@ -683,13 +701,6 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
     'Chioma Eze,+44 7700 900790',
   ].join('\n');
 
-  function refusing(...violations: { propertyPath: string; message: string }[]): Answer {
-    return () =>
-      problem('validation_failed', 422, {
-        violations: violations.map((one) => ({ ...one, code: 'validation_failed' })),
-      });
-  }
-
   function said(): string {
     return (
       screen
@@ -697,17 +708,6 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
         .map((one) => one.textContent ?? '')
         .find((text) => text.includes('not accepted')) ?? ''
     );
-  }
-
-  async function decide(text: string, fix: string, updates: string[]): Promise<void> {
-    await choose('Guests.csv', text);
-    fireEvent.click(await screen.findByRole('button', { name: fix }));
-    await screen.findByRole('heading', { name: /rows? need a look/u });
-    for (const name of updates) {
-      fireEvent.click(within(rowOf(name)).getByRole('button', { name: 'Update their details' }));
-    }
-    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
-    await screen.findByRole('heading', { name: 'Check it before anything is created' });
   }
 
   it('says nothing was updated when one row of an update is refused', async () => {
@@ -796,6 +796,69 @@ describe('A refused import says which verb was pressed (sc-128457)', () => {
 
     await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
     expect(said()).toBe('Row 2 was not accepted, so nothing was created. It is open in Fix rows.');
+  });
+});
+
+describe('A row refused on a value says the pressed button’s verb (sc-130913)', () => {
+  const sentence = (verb: string) =>
+    `This was not accepted when the guests were ${verb}. Change it here, or drop the row.`;
+  const refusedMobile = (row: number) =>
+    refusing({ propertyPath: `rows.${row}.mobile`, message: 'Not a mobile number.' });
+
+  it('says updated on a row of an update-only file refused on its mobile', async () => {
+    onImport({ 'POST /api/events/ev_1/guests/import': refusedMobile(2) });
+    await decide(['Name,Mobile', 'Emeka Obi,+44 7700 900789'].join('\n'), 'Next · fix 1 row', [
+      'Emeka Obi',
+    ]);
+    fireEvent.click(screen.getByRole('button', { name: 'Update 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+    expect(rowOf('Emeka Obi').textContent).toContain(sentence('updated'));
+  });
+
+  it('says created on a row of a create-only file refused on its mobile', async () => {
+    onImport({ 'POST /api/events/ev_1/guests/import': refusedMobile(2) });
+    await choose('Guests.csv', ['Name,Mobile', 'Adaeze Okafor,+44 7400 123456'].join('\n'));
+    fireEvent.click(await screen.findByRole('button', { name: /^Next/u }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Create 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 of 1 rows need a look' });
+    expect(rowOf('Adaeze Okafor').textContent).toContain(sentence('created'));
+  });
+
+  it('says created on a row decided as Update their details when Create was pressed', async () => {
+    onImport({ 'POST /api/events/ev_1/guests/import': refusedMobile(2) });
+    await decide(
+      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
+      'Next · fix 1 row',
+      ['Emeka Obi'],
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create 1 guest' }));
+
+    await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
+    expect(rowOf('Emeka Obi').textContent).toContain(sentence('created'));
+  });
+
+  it('takes the verb of the later press when the rows reopen again', async () => {
+    let presses = 0;
+    onImport({
+      'POST /api/events/ev_1/guests/import': (...args) =>
+        refusedMobile(++presses === 1 ? 3 : 2)(...args),
+    });
+    await decide(
+      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Adaeze Okafor,+44 7400 123456'].join('\n'),
+      'Next · fix 1 row',
+      ['Emeka Obi'],
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Create 1 guest' }));
+    await screen.findByRole('heading', { name: '1 of 2 rows need a look' });
+    expect(rowOf('Adaeze Okafor').textContent).toContain(sentence('created'));
+
+    fireEvent.click(within(rowOf('Adaeze Okafor')).getByRole('button', { name: 'Drop this row' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Next · check and create' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Update 1 guest' }));
+
+    await waitFor(() => expect(rowOf('Emeka Obi').textContent).toContain(sentence('updated')));
   });
 });
 
