@@ -187,12 +187,16 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   useEffect(() => () => reading.current?.abort(), []);
 
   useEffect(() => {
-    const row = refusedRow.current;
-    refusedRow.current = null;
-    const name =
-      row == null ? null : root.current?.querySelector<HTMLElement>(`[data-problem^="${row}:"] h3`);
-    (name ?? heading.current)?.focus();
+    if (refusedRow.current == null) heading.current?.focus();
   }, [step, file.kind, load.kind]);
+
+  useEffect(() => {
+    const row = refusedRow.current;
+    if (row == null || load.kind === 'loading') return;
+    refusedRow.current = null;
+    const name = root.current?.querySelector<HTMLElement>(`[data-problem^="${row}:"] h3`);
+    (name ?? heading.current)?.focus();
+  }, [load]);
 
   const analysis = useMemo<Analysis | null>(() => {
     if (source == null || load.kind !== 'ready') return null;
@@ -1038,7 +1042,7 @@ function useInFile() {
         first: detail.first,
         row: problem.row,
       });
-    if (problem.kind === 'onList')
+    if (problem.kind === 'onList' || problem.kind === 'gone')
       return [
         problem.inFile,
         detail.group == null ? '' : t('guestImport.inFileGroup', { name: detail.group }),
