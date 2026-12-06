@@ -202,7 +202,7 @@ final readonly class CueTextRun
         }
 
         try {
-            $hold = $this->usageMeter->reserve($number->getLink()->getEvent()->getOrganisation()->getId(), $this->cueTextUses->text($number->getChannel() ?? GuestChannel::Texts, $number->getCountryCode()));
+            $hold = $this->usageMeter->reserve($number->getLink()->getEvent()->getOrganisation()->getId(), $this->cueTextUses->text($number->getChannel() ?? GuestChannel::Texts, $number->getCountryCode()), untilDue: true);
         } catch (ReservationRefused|Unpriced) {
             return new CueText($number, $item, null);
         }

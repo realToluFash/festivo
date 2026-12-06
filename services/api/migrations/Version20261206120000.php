@@ -11,16 +11,25 @@ final class Version20261206120000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'When each usage reservation\'s message went to its channel, so the 24-hour release stops only messages not yet handed off (sc-127811).';
+        return 'When each usage reservation\'s 24 hours start and when its message went to its channel, so the 24-hour release stops only messages due and not yet handed off (sc-127811).';
     }
 
     public function up(Schema $schema): void
     {
+        $this->addSql('ALTER TABLE usage_reservations ADD due_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL');
         $this->addSql('ALTER TABLE usage_reservations ADD handed_off_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL');
+        $this->addSql(<<<'SQL'
+            UPDATE usage_reservations r
+            SET due_at = r.reserved_at
+            WHERE NOT EXISTS (
+                SELECT 1 FROM cue_texts t WHERE t.hold = r.id AND t.settled_at IS NULL
+            )
+            SQL);
     }
 
     public function down(Schema $schema): void
     {
         $this->addSql('ALTER TABLE usage_reservations DROP handed_off_at');
+        $this->addSql('ALTER TABLE usage_reservations DROP due_at');
     }
 }

@@ -59,7 +59,8 @@ final readonly class UsageMeter
     ) {
     }
 
-    public function reserve(Uuid $organisationId, MeteredUse $use): Hold
+    /** @param bool $untilDue a cue text's hold, which the 24-hour release does not take until fallsDue starts its 24 hours (sc-127811) */
+    public function reserve(Uuid $organisationId, MeteredUse $use, bool $untilDue = false): Hold
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisationId);
         $version = $this->catalogue->unitCosts();
@@ -71,7 +72,7 @@ final readonly class UsageMeter
         $organisation = $subscription->getOrganisation();
         $account = $subscription->getBillingAccount();
 
-        $reservation = $this->connection()->transactional(function () use ($organisation, $account, $version, $creditsPerUnit, $now, $period, $allowance, $use): UsageReservation {
+        $reservation = $this->connection()->transactional(function () use ($organisation, $account, $version, $creditsPerUnit, $now, $period, $allowance, $use, $untilDue): UsageReservation {
             $balance = $this->lockAccount($account->getId());
             [$includedUnits, $creditUnits, $credits] = self::split($use, $this->includedFree($organisation->getId(), $period->start, $use->kind, $allowance), $creditsPerUnit);
             $free = $balance['credit_balance'] - $balance['credits_held'];
@@ -93,6 +94,7 @@ final readonly class UsageMeter
                 $includedUnits,
                 $creditUnits,
                 $now,
+                $untilDue ? null : $now,
             );
             $this->entityManager->persist($reservation);
             $this->entityManager->flush();
@@ -269,6 +271,15 @@ final readonly class UsageMeter
         });
     }
 
+    /** A cue text's hold whose text is now due: its 24 hours start, and the 24-hour release takes it if it is not handed off by then. */
+    public function fallsDue(Uuid $reservationId): void
+    {
+        $this->connection()->executeStatement(
+            'UPDATE usage_reservations SET due_at = :now WHERE id = :id AND due_at IS NULL',
+            ['now' => $this->now()->format(self::DATETIME), 'id' => $reservationId->toRfc4122()],
+        );
+    }
+
     /** The hand-off did not go through and the message is to be tried again: its hold is back under the 24-hour release. */
     public function handBack(Uuid $reservationId): void
     {
@@ -292,7 +303,7 @@ final readonly class UsageMeter
                 SELECT id, handed_off_at IS NOT NULL AS handed_off
                 FROM usage_reservations
                 WHERE released_at IS NULL
-                  AND ((handed_off_at IS NULL AND reserved_at <= :unsent) OR handed_off_at <= :unreported)
+                  AND ((handed_off_at IS NULL AND due_at <= :unsent) OR handed_off_at <= :unreported)
                 ORDER BY reserved_at
                 SQL,
             ['unsent' => $unsent->format(self::DATETIME), 'unreported' => $unreported->format(self::DATETIME)],
@@ -311,15 +322,16 @@ final readonly class UsageMeter
     }
 
     /** Checked again under the lock: a hand-off since the read keeps a hold its 24 hours would have released. */
-    private function expire(Uuid $reservationId, ?DateTimeImmutable $handedOffBy, DateTimeImmutable $reservedBy): bool
+    private function expire(Uuid $reservationId, ?DateTimeImmutable $handedOffBy, DateTimeImmutable $dueBy): bool
     {
         $owner = $this->ownerOf($reservationId);
 
-        $released = $this->connection()->transactional(function () use ($owner, $reservationId, $handedOffBy, $reservedBy): bool {
+        $released = $this->connection()->transactional(function () use ($owner, $reservationId, $handedOffBy, $dueBy): bool {
             $reservation = $this->locked($owner, $reservationId);
             $handedOffAt = $reservation->getHandedOffAt();
+            $dueAt = $reservation->getDueAt();
             $due = null === $handedOffBy
-                ? null === $handedOffAt && $reservation->getReservedAt() <= $reservedBy
+                ? null === $handedOffAt && null !== $dueAt && $dueAt <= $dueBy
                 : null !== $handedOffAt && $handedOffAt <= $handedOffBy;
 
             if (null !== $reservation->getReleasedAt() || !$due) {
