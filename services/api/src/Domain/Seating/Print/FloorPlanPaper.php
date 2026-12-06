@@ -137,9 +137,9 @@ final readonly class FloorPlanPaper
         CSS;
 
     private const string MARKS_STYLE = <<<'CSS'
-        .marks { position: absolute; background-size: 100% 100%; }
+        .marks { position: absolute; background-size: 100% 100%; background-repeat: no-repeat; }
         .marked .label b, .marked .label > span { padding: 0 3pt; }
-        .space { position: absolute; box-sizing: border-box; border: 0.3mm solid transparent; border-radius: 17.5%; background: #fff; background-origin: border-box; background-size: 100% 100%; }
+        .space { position: absolute; box-sizing: border-box; border: 0.3mm solid transparent; border-radius: 17.5%; background: #fff; background-origin: border-box; background-size: 100% 100%; background-repeat: no-repeat; }
         .space.taken { background: #000; border-color: #000; }
         .space img { position: absolute; left: 12.5%; top: 12.5%; width: 75%; height: 75%; }
         .key.space { position: static; border-radius: 17.5%; border-color: transparent; background-origin: border-box, padding-box; background-size: 100% 100%, 75% 75%; background-position: 0 0, center; background-repeat: no-repeat; }
