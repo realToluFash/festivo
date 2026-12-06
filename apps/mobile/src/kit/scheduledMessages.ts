@@ -174,7 +174,7 @@ export function zoneShortName(moment: string, timeZone: string, language: string
   if (name === '') return null;
   const gmt = /^(GMT|UTC)(?:([+\-\u2212])(\d{1,2})(?::(\d{2}))?)?$/u.exec(name);
   if (gmt == null) return name;
-  const [, prefix, sign, hours = '0', minutes = '0'] = gmt;
+  const [, prefix = 'GMT', sign, hours = '0', minutes = '0'] = gmt;
   const offset = (sign === '+' ? 1 : -1) * (Number(hours) * 60 + Number(minutes));
   if (offset !== offsetMinutes(moment, timeZone)) return null;
   if (offset !== 0) return name;
