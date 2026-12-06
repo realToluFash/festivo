@@ -242,7 +242,12 @@ final readonly class NotificationScheduler
             'finished_at' => $now,
         ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
-        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery]), ...Vec\map($whatsApp, static fn (PlannedDelivery $delivery): array => [NotificationChannel::WhatsApp, $delivery])];
+        // The paid ones in one pass by guest, a text before a WhatsApp message, so their time-ordered ids keep the order they were priced and held in (sc-3932).
+        $paid = Vec\sort_by(
+            [...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery]), ...Vec\map($whatsApp, static fn (PlannedDelivery $delivery): array => [NotificationChannel::WhatsApp, $delivery])],
+            static fn (array $row): string => $row[1]->recipientId->toRfc4122() . (NotificationChannel::Sms === $row[0] ? '/0' : '/1'),
+        );
+        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...$paid];
 
         foreach ($rows as [$channel, $delivery]) {
             $this->connection->insert('notification_deliveries', [
