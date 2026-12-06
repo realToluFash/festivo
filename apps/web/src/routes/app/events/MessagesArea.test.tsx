@@ -3507,6 +3507,25 @@ describe('Messages while the event loads (sc-130910)', () => {
     expect(theBell().closest('.mg-list-top')).not.toBeNull();
   });
 
+  it('moves the bell into the list when narrowed while the event loads, and keeps it there', async () => {
+    const width = atOnePane(false);
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(theBell().closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+
+    width.narrow();
+
+    expect(document.querySelector('.mg.is-one:not(.is-open)')).not.toBeNull();
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+  });
+
   it('draws ‹ Messages and the bell over the card in one pane at its own address', async () => {
     atOnePane();
     onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
