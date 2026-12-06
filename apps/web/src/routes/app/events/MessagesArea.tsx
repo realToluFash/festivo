@@ -201,6 +201,13 @@ interface Desk {
   say: (words: string) => void;
 }
 
+function paneStart(pane: Pane): string | null {
+  if (pane.kind === 'message') return 'heading';
+  if (pane.kind !== 'compose') return null;
+
+  return pane.invite === true ? 'to-chip' : 'subject';
+}
+
 /** An event's Messages at a desk (sc-3942), as the web demo's B · Conversations draws it: the list, and the pane with the composer, a message, or who it reached. */
 export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const { t } = useTranslation();
@@ -259,6 +266,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const listBody = useRef<HTMLDivElement>(null);
   const listAt = useRef(0);
   const backFromCard = useRef(false);
+  const arrivedOn = useRef(paneStart(pane));
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -365,6 +373,13 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
     backFromCard.current = false;
     focusOpened();
   });
+
+  // Under 1024 the page's arrival finds the hidden list's title, so the pane Guests opened takes focus itself.
+  useEffect(() => {
+    const key = arrivedOn.current;
+    arrivedOn.current = null;
+    if (key != null && onePane) focus(key);
+  }, [focus, onePane]);
 
   useLayoutEffect(() => {
     if (onePane && !open && listBody.current != null) listBody.current.scrollTop = listAt.current;

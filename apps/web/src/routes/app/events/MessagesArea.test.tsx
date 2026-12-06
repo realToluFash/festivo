@@ -3566,13 +3566,17 @@ function onePaneOpen(): boolean {
 }
 
 describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
-  function withSent(): void {
+  function withSent(arriving: unknown = null): void {
     const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
-    onMessages({
-      'GET /api/events/ev_1/messages': () =>
-        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
-      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
-    });
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      },
+      {},
+      arriving,
+    );
   }
 
   it('is the list with nothing open, and no ‹ Messages', async () => {
@@ -3633,6 +3637,37 @@ describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' })),
     );
+  });
+
+  it.each([
+    [
+      'a conversation, on its heading',
+      { opensMessage: 'm_1' },
+      () => screen.findByRole('heading', { level: 2, name: /Dinner starts at seven/ }),
+    ],
+    [
+      'a message to guests, on its Subject',
+      { write: 'notReplied' },
+      () => screen.findByRole('textbox', { name: 'Subject' }),
+    ],
+    [
+      'an invitation, on its To chip',
+      { invite: 'notInvited' },
+      () =>
+        waitFor(() => {
+          const chip = document.querySelector<HTMLElement>('[data-focus="to-chip"]');
+          expect(chip).not.toBeNull();
+          return chip;
+        }),
+    ],
+  ])('puts focus in %s when Guests opens it under 1024 px', async (_case, arriving, start) => {
+    atOnePane();
+    withSent(arriving);
+
+    const target = await start();
+
+    await waitFor(() => expect(document.activeElement).toBe(target));
+    expect(onePaneOpen()).toBe(true);
   });
 
   it('opens Automatic messages in the pane, and ‹ Messages takes the address back to the list', async () => {
