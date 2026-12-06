@@ -132,6 +132,7 @@ import {
 import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
 import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
+import { isHeldState } from './messagesHeld.ts';
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -276,8 +277,10 @@ export function EventPage({
 }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const auto = automatic ? autoStateOf(params.get('state')) : null;
-  const raw = auto == null ? params.get('state') : autoInboxState(auto);
+  const asked = params.get('state');
+  const heldBeside = automatic && isHeldState(asked);
+  const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
+  const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
   useSwitcherStart();
   const noOrg = noOrgStateOf(raw);
@@ -301,7 +304,7 @@ export function EventPage({
 
   return (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') ? (auto ?? '') : ''}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
