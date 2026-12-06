@@ -948,6 +948,36 @@ describe('A row whose guest was deleted before Update reopens to decide (sc-1296
     ).toEqual(['Skip this row', 'Update their details', 'Drop this row']);
   });
 
+  it('reopens two rows refused at once, each as the reloaded list has it, with focus on the first', async () => {
+    const ADA = { ...CHIOMA, id: 'g_ada', fullName: 'Ada Okafor' };
+    onImport({
+      'GET /api/events/ev_1/guests': reloading([EMEKA, CHIOMA], [ADA]),
+      'POST /api/events/ev_1/guests/import': goneOnce(2, 3),
+    });
+    await updateAll(
+      ['Name,Mobile', 'Emeka Obi,+44 7700 900789', 'Chioma Eze,+44 7700 900790'].join('\n'),
+      'Next · fix 2 rows',
+      ['Emeka Obi', 'Chioma Eze'],
+      'Update 2 guests',
+    );
+
+    await waitFor(() =>
+      expect(
+        within(rowOf('Chioma Eze')).queryByText(
+          'Ada Okafor is already on the list, with the same mobile number.',
+        ),
+      ).not.toBeNull(),
+    );
+    expect(pressed('Still to decide')).toBe(true);
+    expect(within(rowOf('Chioma Eze')).getByText('Already on the list')).toBeTruthy();
+    expect(within(rowOf('Emeka Obi')).getByText('Not accepted')).toBeTruthy();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        within(rowOf('Emeka Obi')).getByRole('heading', { level: 3 }),
+      ),
+    );
+  });
+
   it('reopens only the refused row of a file that creates 1 and updates 2', async () => {
     onImport({
       'GET /api/events/ev_1/guests': reloading([EMEKA, CHIOMA], [CHIOMA]),
