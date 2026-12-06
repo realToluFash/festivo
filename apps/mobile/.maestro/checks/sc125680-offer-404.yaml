@@ -8,7 +8,8 @@ appId: host.exp.Exponent
 - tapOn: { id: 'events.card.step' }
 - extendedWaitUntil: { visible: { id: 'events.makeLive.confirm' }, timeout: 10000 }
 - tapOn: { id: 'events.makeLive.confirm' }
-- extendedWaitUntil: { visible: '({{t:eventLive.sendThem_one}}|{{t:eventLive.sendThem_other}})', timeout: 20000 }
+- extendedWaitUntil:
+    { visible: '({{t:eventLive.sendThem_one}}|{{t:eventLive.sendThem_other}})', timeout: 20000 }
 - waitForAnimationToEnd
 - takeScreenshot: offer-${LAYOUT}
 - runScript:
