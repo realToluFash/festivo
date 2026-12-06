@@ -4917,7 +4917,9 @@
     "openMenu": "Open the menu",
     "unlinked": "{{title}} is no longer linked to a course.",
     "unlinkedWhy": "Its course was removed from the menu. The item keeps its title and time.",
-    "dismiss": "Dismiss"
+    "dismiss": "Dismiss",
+    "notDismissedOffline": "Not dismissed. Check your connection and try again.",
+    "notDismissedRefused": "Not dismissed. Try again in a moment."
   },
   "runView": {
     "title": "Run of show",

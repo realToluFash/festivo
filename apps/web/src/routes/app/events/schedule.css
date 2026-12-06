@@ -904,6 +904,10 @@
   margin: 0;
 }
 
+.ro-not-dismissed {
+  margin: var(--spaceXs) 0 0;
+}
+
 .ro-panel .mn-panel-acts {
   width: 100%;
 }

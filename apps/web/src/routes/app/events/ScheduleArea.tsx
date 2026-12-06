@@ -10,7 +10,7 @@ import {
   asScheduleItem,
   realtimeTopic,
 } from '@soirely/api-client';
-import { eventDayOf, wallOfZoned, visibleLength } from '@soirely/domain';
+import { eventDayOf, neverReached, wallOfZoned, visibleLength } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { Fragment, type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -249,6 +249,7 @@ function ScheduleView({
   const [courses, setCourses] = useState<readonly MenuCourse[] | null>(null);
   const [courseOpen, setCourseOpen] = useState(false);
   const [moveTo, setMoveTo] = useState<string | null>(null);
+  const [notDismissed, setNotDismissed] = useState<NotDismissed | null>(null);
   const seesMenu = manage && canOn(event, 'menu.read');
   const focusAfter = useRef<string | null>(null);
   const land = useFocusOnceShown();
@@ -282,14 +283,21 @@ function ScheduleView({
   const shownPlace = picked != null && places.includes(picked) ? picked : (places[0] ?? main);
   const line = headingLine(schedule, day, reader, main, t);
 
+  if (
+    notDismissed != null &&
+    !items.some((one) => one.id === notDismissed.id && one.courseNotice)
+  ) {
+    setNotDismissed(null);
+  }
+
   async function dismiss(one: ScheduleItem) {
     const noticed = items.filter((each) => each.courseNotice).map((each) => each.id);
     const under = noticed[noticed.indexOf(one.id) + 1] ?? null;
     try {
       onSchedule((await api.dismissCourseNotice(event.id, one.id)).schedule);
       land(() => afterUnlinked(under));
-    } catch {
-      setFailed('save');
+    } catch (error) {
+      setNotDismissed({ id: one.id, why: neverReached(error) ? 'offline' : 'refused' });
     }
   }
 
@@ -623,6 +631,12 @@ function ScheduleView({
                     {t('schedule.unlinked', { title: one.title })}
                   </p>
                   <p className="desk-help">{t('schedule.unlinkedWhy')}</p>
+                  {notDismissed?.id === one.id && (
+                    <p className="desk-error ro-not-dismissed" role="alert">
+                      <Glyph name="alert" size={15} weight={2.2} />
+                      {t(NOT_DISMISSED[notDismissed.why])}
+                    </p>
+                  )}
                 </div>
                 <TextAction label={t('schedule.dismiss')} onClick={() => void dismiss(one)} />
               </div>
@@ -777,6 +791,16 @@ function ScheduleView({
     </div>
   );
 }
+
+interface NotDismissed {
+  id: string;
+  why: 'offline' | 'refused';
+}
+
+const NOT_DISMISSED = {
+  offline: 'schedule.notDismissedOffline',
+  refused: 'schedule.notDismissedRefused',
+} as const;
 
 /** The notice that was under a dismissed one, else what the tables open with: the place picker where it stands in for their names. */
 function afterUnlinked(under: string | null): HTMLElement | null {
