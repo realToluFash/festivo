@@ -12,7 +12,8 @@ import { type WeightName } from '../theme/fonts.ts';
 import {
   atAccessibilitySizes,
   type DrawnTitle,
-  fitWidest,
+  drawsBelowScale,
+  fitAsDrawn,
   lineStart,
   piecesIn,
   reportTitle,
@@ -113,7 +114,8 @@ export function useWholeWords(
   texts: readonly string[],
   look: WordsLook = {},
 ) {
-  const { width: windowWidth } = useWindowDimensions();
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const belowScale = drawsBelowScale(Platform.OS, fontScale);
   const words = look.breakAfterHyphens ? piecesIn(texts, Platform.OS) : wordsIn(texts);
   const given = look.room != null && look.room > 0 ? look.room : undefined;
   const inWindow = windowAt(windowWidth, useWindowFrame().width);
@@ -138,8 +140,13 @@ export function useWholeWords(
     inWindow,
     given,
   );
-  const fitted = slot > 0 && widths.length === words.length;
-  const drawn = fitted ? fitWidest(size, start, Math.max(...widths), slot) : start;
+  const atStart = belowScale
+    ? words.map((word) => measured[`at|${start}|${word}`]).filter((width) => width != null)
+    : widths;
+  const fitted = slot > 0 && widths.length === words.length && atStart.length === words.length;
+  const drawn = fitted
+    ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), slot)
+    : start;
 
   // Kept under its `wordsRoomKey`, the start, window and reported room, so it outlives a change of the texts.
   if (wrapped && (room?.key !== roomKey || room.width !== seen.width)) {
@@ -158,9 +165,27 @@ export function useWholeWords(
       }}
     />
   );
+  // Android draws the start smaller than it says, so the step down is taken from each piece at exactly the start (sc-131074).
+  const measureAtStart = belowScale && (
+    <MeasuredWords
+      words={words}
+      size={start}
+      weight={look.weight ?? 'regular'}
+      style={look.style ?? null}
+      allowFontScaling={false}
+      onWidth={(word, width) => {
+        setMeasured((current) => ({ ...current, [`at|${start}|${word}`]: width }));
+      }}
+    />
+  );
 
   return {
-    measure,
+    measure: (
+      <>
+        {measure}
+        {measureAtStart}
+      </>
+    ),
     drawnAtStart: drawn === start,
     maxFontSizeMultiplier: drawn / size,
     /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */

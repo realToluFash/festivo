@@ -1,4 +1,5 @@
-import { ApiError, type DoorCodeCard, refusalSaid } from '@soirely/api-client';
+import { ApiError, type DoorCodeCard, type DoorShift, refusalSaid } from '@soirely/api-client';
+import { withShift } from '@soirely/domain';
 import { type RefObject, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
@@ -20,6 +21,9 @@ import {
   makeLines,
   newCode,
   NO_LINES,
+  pickedLine,
+  placesLine,
+  shiftLine,
   wallOf,
 } from '../kit/doorCodes.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -41,6 +45,7 @@ export function MakeDoorCode({
   eventId,
   form: start,
   replaces,
+  shifts,
   clock,
   opener,
   onClose,
@@ -50,6 +55,8 @@ export function MakeDoorCode({
   eventId: string;
   form: MakeForm;
   replaces: string | null;
+  /** The shifts a code may name, by scheduled start (sc-234). */
+  shifts: readonly DoorShift[];
   clock: CodeClock;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
@@ -65,6 +72,7 @@ export function MakeDoorCode({
   const [answered, setAnswered] = useState(0);
   const [draft, setDraft] = useState<Ends | null>(null);
   const [picking, setPicking] = useState<Picking | null>(null);
+  const [shiftDraft, setShiftDraft] = useState<{ shift: DoorShift | null } | null>(null);
   const going = useRef(false);
   const capField = useRef<TextInputInstance>(null);
   const endsRow = useRef<ViewInstance>(null);
@@ -106,6 +114,12 @@ export function MakeDoorCode({
     setDraft(null);
   }
 
+  function closeShift(): void {
+    if (shiftDraft == null) return;
+    setForm((now) => withShift(now, shiftDraft.shift));
+    setShiftDraft(null);
+  }
+
   const take = (next: { date: string; time: string }) =>
     setDraft(earlierEnds(next.date, next.time, clock));
   const earlier = draft?.kind === 'earlier' ? draft : null;
@@ -121,8 +135,59 @@ export function MakeDoorCode({
       setPicking,
     );
   };
+  const shiftLayer: Layer | null =
+    shiftDraft == null
+      ? null
+      : {
+          layer: (
+            <RoleLayer closeLabel={t('doorCodes.close')} onClose={closeShift}>
+              <View style={styles.layerHead}>
+                <Text size={18} weight="bold" accessibilityRole="header" style={styles.grow}>
+                  {t('doorCodes.shift')}
+                </Text>
+                <DoneAction
+                  label={t('eventPeople.done')}
+                  onPress={closeShift}
+                  testID="door.make.shift.done"
+                />
+              </View>
+              <View accessibilityRole="radiogroup">
+                <RowList
+                  items={[
+                    { shift: null, title: t('doorCodes.noShift'), line: undefined },
+                    ...shifts.map((one) => ({
+                      shift: one,
+                      title: shiftLine(one, clock, t),
+                      line: placesLine(one, t),
+                    })),
+                  ].map(({ shift, title, line }) => {
+                    const on = (shiftDraft.shift?.id ?? null) === (shift?.id ?? null);
+
+                    return {
+                      key: shift?.id ?? 'none',
+                      row: (
+                        <Row
+                          title={title}
+                          line={line}
+                          accent={on}
+                          trail={<RadioMark on={on} />}
+                          onPress={() => setShiftDraft({ shift })}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: on }}
+                          testID={`door.make.shift.${shift?.id ?? 'none'}`}
+                        />
+                      ),
+                    };
+                  })}
+                />
+              </View>
+            </RoleLayer>
+          ),
+          onClose: closeShift,
+        };
   const over: Layer | null =
-    draft == null
+    shiftLayer ??
+    (draft == null
       ? null
       : {
           layer: (
@@ -212,7 +277,7 @@ export function MakeDoorCode({
             </>
           ),
           onClose: picking != null ? () => setPicking(null) : closeEnds,
-        };
+        });
 
   return (
     <FocusedScreen
@@ -245,25 +310,56 @@ export function MakeDoorCode({
         </View>
       )}
       <View>
-        <SectionHead title={t('doorCodes.theirRole')} />
-        <View accessibilityRole="radiogroup">
-          <RoleChoices<CodeChoice>
-            roles={CODE_CHOICES}
-            picked={form.role}
-            name={(role) => t(`eventPeople.role.${role}`)}
-            lines={{
-              can_view: t('eventPeople.roleMeans.can_view'),
-              can_check_in: t('eventPeople.roleMeans.can_check_in'),
-              can_work_floor: t('eventPeople.roleMeans.can_work_floor'),
-              can_work_pass: t('eventPeople.roleMeans.can_work_pass'),
-            }}
-            off={{ roles: ['can_edit'], line: t('doorCodes.noEdit') }}
-            onPick={(role) => {
-              if (role !== 'can_edit') setForm((now) => ({ ...now, role }));
-            }}
-            testID="door.make.role"
+        <SectionHead title={t('doorCodes.shift')} />
+        {shifts.length === 0 ? (
+          <Row
+            title={t('doorCodes.noShift')}
+            line={t('doorCodes.noShiftToOffer')}
+            off
+            onPress={() => undefined}
+            accessibilityLabel={`${t('doorCodes.shift')}. ${t('doorCodes.noShift')}. ${t('doorCodes.noShiftToOffer')}`}
+            testID="door.make.shift"
           />
-        </View>
+        ) : (
+          <Row
+            title={form.shift == null ? t('doorCodes.noShift') : pickedLine(form.shift, clock, t)}
+            line={t(form.shift == null ? 'doorCodes.noShiftLine' : 'doorCodes.shiftLine')}
+            trail={<Glyph name="down" size={18} ink={tokens.colorAccentText} weight={2.3} />}
+            onPress={() => setShiftDraft({ shift: form.shift })}
+            testID="door.make.shift"
+          />
+        )}
+      </View>
+      <View>
+        <SectionHead title={t('doorCodes.theirRole')} />
+        {form.shift == null ? (
+          <View accessibilityRole="radiogroup">
+            <RoleChoices<CodeChoice>
+              roles={CODE_CHOICES}
+              picked={form.role}
+              name={(role) => t(`eventPeople.role.${role}`)}
+              lines={{
+                can_view: t('eventPeople.roleMeans.can_view'),
+                can_check_in: t('eventPeople.roleMeans.can_check_in'),
+                can_work_floor: t('eventPeople.roleMeans.can_work_floor'),
+                can_work_pass: t('eventPeople.roleMeans.can_work_pass'),
+              }}
+              off={{ roles: ['can_edit'], line: t('doorCodes.noEdit') }}
+              onPick={(role) => {
+                if (role !== 'can_edit') setForm((now) => ({ ...now, role }));
+              }}
+              testID="door.make.role"
+            />
+          </View>
+        ) : (
+          <Row
+            title={t(`eventPeople.role.${form.role}`)}
+            line={t('doorCodes.shiftLock', { job: form.shift.job })}
+            lead={<Glyph name="lock" size={16} ink={tokens.colorInkSecondary} weight={2.3} />}
+            accessibilityLabel={`${t('doorCodes.theirRole')}: ${t(`eventPeople.role.${form.role}`)}. ${t('doorCodes.shiftLock', { job: form.shift.job })}`}
+            testID="door.make.role.set"
+          />
+        )}
       </View>
       <Field
         label={t('eventPeople.jobLabel')}

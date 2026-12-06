@@ -151,6 +151,24 @@ export function fitWidest(
   return Math.max(size, Math.floor((start * (slot - tracking)) / (widest - tracking)));
 }
 
+/** Whether Android draws a text of `size × scale` smaller than that: from Android 14 its font sizes above 100% grow large text less than small (its non-linear font scaling), and React Native draws the smaller of the two (sc-131074). */
+export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean {
+  return os === 'android' && fontScale > 1;
+}
+
+/** As `fitWidest`, for a text drawn smaller than its start: it keeps `start` while its widest piece fits as `drawn`; otherwise it steps down from that piece's width at exactly `start`, so the size it asks for is one the platform draws (sc-131074). */
+export function fitAsDrawn(
+  size: number,
+  start: number,
+  drawn: number,
+  atStart: number,
+  slot: number,
+): number {
+  if (drawn <= slot) return start;
+
+  return fitWidest(size, start, Math.max(drawn, atStart), slot);
+}
+
 /** A row's title draws on one line, and so may take no more, when its width laid out unbounded is no wider than its room (sc-94683). */
 export function titleOnOneLine(width: number, room: number): boolean {
   return room > 0 && width <= room;

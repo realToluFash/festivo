@@ -144,6 +144,8 @@ import {
   type SeatingNoteKind,
   type SeatingNotes,
   asAssignUndone,
+  asProposalAccepted,
+  type ProposalAccepted,
   asSeatingMoved,
   asTableAssigned,
   type AssignUndone,
@@ -822,6 +824,29 @@ export type DoorCodeRole = (typeof DOOR_CODE_ROLES)[number];
 export const DOOR_CODE_STATUSES = ['working', 'full', 'stopped', 'expired'] as const;
 export type DoorCodeStatus = (typeof DOOR_CODE_STATUSES)[number];
 
+export const JOB_LEVELS = [...DOOR_CODE_ROLES, 'can_run_floor'] as const;
+export type JobLevel = (typeof JOB_LEVELS)[number];
+export const DOOR_SHIFT_STATUSES = ['open', 'full', 'ended'] as const;
+export type DoorShiftStatus = (typeof DOOR_SHIFT_STATUSES)[number];
+
+/** A shift a door code names or may name (sc-234): its job's level now, its places, and whether a redeemer would join it. */
+export interface DoorShift {
+  id: string;
+  job: string;
+  level: JobLevel;
+  startsAt: string;
+  endsAt: string;
+  places: number;
+  taken: number;
+  status: DoorShiftStatus;
+}
+
+/** People's door codes, and the shifts Make a door code offers, by start. */
+export interface DoorCodeBoard {
+  codes: DoorCodeCard[];
+  shifts: DoorShift[];
+}
+
 /** A door code's card on People (sc-72), as DoorCodesController answers it. */
 export interface DoorCodeCard {
   id: string;
@@ -836,6 +861,7 @@ export interface DoorCodeCard {
   expiresAt: string;
   stoppedAt: string | null;
   createdAt: string;
+  shift: DoorShift | null;
 }
 
 export interface NewDoorCode {
@@ -843,6 +869,7 @@ export interface NewDoorCode {
   jobLabel: string | null;
   useCap: number;
   expiresAt: string;
+  shiftId?: string | null;
   /** Make a new code: this code stops in the same write and leaves the list. */
   replaces?: string;
 }
@@ -3322,18 +3349,24 @@ export class ApiClient {
     return { people, owners, admins, staffLinks: staffLinks as StaffLinkHolder[] };
   }
 
-  /** The event's door codes, newest first, for whoever may change its People (sc-72). */
-  async doorCodes(eventId: string): Promise<DoorCodeCard[]> {
-    const raw = await this.get<{ doorCodes?: unknown }>(
+  /** The event's door codes, newest first, and the shifts a new one may name, for whoever may change its People (sc-72, sc-234). */
+  async doorCodes(eventId: string): Promise<DoorCodeBoard> {
+    const raw = await this.get<{ doorCodes?: unknown; shifts?: unknown }>(
       `/api/events/${encodeURIComponent(eventId)}/door-codes`,
     );
     const cards = Array.isArray(raw.doorCodes) ? raw.doorCodes.map(asDoorCodeCard) : null;
+    const shifts = Array.isArray(raw.shifts) ? raw.shifts.map(asDoorShift) : null;
 
-    if (cards == null || !cards.every((card) => card != null)) {
+    if (
+      cards == null ||
+      shifts == null ||
+      !cards.every((card) => card != null) ||
+      !shifts.every((shift) => shift != null)
+    ) {
       throw new Error(DOOR_CODE_SHAPE);
     }
 
-    return cards as DoorCodeCard[];
+    return { codes: cards as DoorCodeCard[], shifts: shifts as DoorShift[] };
   }
 
   async makeDoorCode(eventId: string, code: NewDoorCode): Promise<DoorCodeCard> {
@@ -6650,6 +6683,43 @@ export class ApiClient {
     );
   }
 
+  /** Auto-seat by group (sc-4019): replaces the event's proposal and seats nobody. */
+  async proposeSeating(
+    eventId: string,
+  ): Promise<{ seating: Seating; proposed: { guests: number; tables: number; leftOver: number } }> {
+    const body = await this.post<{ seating?: unknown; proposed?: unknown }>(
+      `${this.seatingPath(eventId)}/auto-seat`,
+    );
+    const proposed = body?.proposed as Record<string, unknown> | undefined;
+    const count = (value: unknown) => (typeof value === 'number' ? value : 0);
+
+    return {
+      seating: this.seatingOf(body),
+      proposed: {
+        guests: count(proposed?.guests),
+        tables: count(proposed?.tables),
+        leftOver: count(proposed?.leftOver),
+      },
+    };
+  }
+
+  /** The tables named, or all of them: seated as proposed, `refused` naming those changed since. One table changed since is refused 409 `seating_proposal_changed`. */
+  async acceptProposal(eventId: string, tableIds: string[] | null): Promise<ProposalAccepted> {
+    return this.movedOf(
+      await this.post(`${this.seatingPath(eventId)}/auto-seat/accept`, { tableIds }),
+      asProposalAccepted,
+    );
+  }
+
+  /** The tables named, or the whole proposal. */
+  async discardProposal(eventId: string, tableIds: string[] | null): Promise<Seating> {
+    return this.seatingOf(
+      await this.post<{ seating?: unknown }>(`${this.seatingPath(eventId)}/auto-seat/discard`, {
+        tableIds,
+      }),
+    );
+  }
+
   /** Assign table's Undo: everyone whose old chair is still free goes back (sc-4025). */
   async undoAssignTable(eventId: string, moves: SeatingMove[]): Promise<AssignUndone> {
     return this.movedOf(
@@ -8015,9 +8085,12 @@ function asDoorCodeCard(raw: unknown): DoorCodeCard | null {
     expiresAt,
     stoppedAt,
     createdAt,
+    shift,
   } = raw as Record<string, unknown>;
+  const named = shift == null ? null : asDoorShift(shift);
 
   if (
+    (shift != null && named == null) ||
     !isString(id) ||
     !isString(code) ||
     !isString(link) ||
@@ -8044,7 +8117,37 @@ function asDoorCodeCard(raw: unknown): DoorCodeCard | null {
     expiresAt,
     stoppedAt: isString(stoppedAt) ? stoppedAt : null,
     createdAt,
+    shift: named,
   };
+}
+
+function asDoorShift(raw: unknown): DoorShift | null {
+  if (typeof raw !== 'object' || raw == null) return null;
+
+  const { id, job, level, startsAt, endsAt, places, taken, status } = raw as Record<
+    string,
+    unknown
+  >;
+
+  return isString(id) &&
+    isString(job) &&
+    (JOB_LEVELS as readonly unknown[]).includes(level) &&
+    isString(startsAt) &&
+    isString(endsAt) &&
+    typeof places === 'number' &&
+    typeof taken === 'number' &&
+    (DOOR_SHIFT_STATUSES as readonly unknown[]).includes(status)
+    ? {
+        id,
+        job,
+        level: level as JobLevel,
+        startsAt,
+        endsAt,
+        places,
+        taken,
+        status: status as DoorShiftStatus,
+      }
+    : null;
 }
 
 function asOpenedDoorCode(raw: unknown): OpenedDoorCode | null {

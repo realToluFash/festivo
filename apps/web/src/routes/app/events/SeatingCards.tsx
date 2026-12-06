@@ -16,6 +16,7 @@ import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts
 import { CardNotes, useNotes } from './SeatingNotes.tsx';
 import { Swatch } from './SeatingParts.tsx';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
+import { hasProposed } from './autoSeat.ts';
 
 export type SeatingView = 'plan' | 'tables' | 'list';
 
@@ -323,13 +324,20 @@ export function TablesView({
           const pressed = lit(item);
           const on = pressed || under?.id === item.one.id;
           const taken = takenAt(plan, item.one.id);
-          const name = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
+          const proposed = hasProposed(plan, item.one.id);
+          const counted = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
+          const name = proposed ? t('autoSeat.tableProposed', { name: counted }) : counted;
           const broken = notes?.byPlace.get(item.one.id) ?? [];
 
           return (
             <li key={item.one.id} className="st-card-slot" data-card={item.one.id}>
               <div
-                className={['st-card', on && 'is-lit', broken.length > 0 && 'snote-card-broken']
+                className={[
+                  'st-card',
+                  on && 'is-lit',
+                  proposed && 'is-proposed',
+                  broken.length > 0 && 'snote-card-broken',
+                ]
                   .filter(Boolean)
                   .join(' ')}
               >

@@ -104,6 +104,8 @@ interface Created {
 
 type HeadingRef = RefObject<HTMLHeadingElement | null>;
 
+type RefusedBy = Exclude<ImportVerb, 'nothing'>;
+
 const byHeading = (headings: readonly string[]) =>
   columnsOf({ headings, rows: [] }).filter((column) => column.how === 'heading').length;
 
@@ -138,6 +140,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<ReadonlyMap<number, ReadonlySet<string>>>(new Map());
   const [gone, setGone] = useState<ReadonlyMap<number, string>>(new Map());
+  const [refusedBy, setRefusedBy] = useState<RefusedBy>('create');
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [said, setSaid] = useState('');
@@ -352,6 +355,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
           setDecisions((was) => undecideRefused(analysis, was, rows));
         }
         setRefused(rows);
+        setRefusedBy(pressed === 'update' ? 'update' : 'create');
         setAttempt((was) => was + 1);
         setSaid(
           t(pressed === 'update' ? 'guestImport.reopenedUpdate' : 'guestImport.reopened', {
@@ -465,6 +469,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
               fine={plan.fates.size - new Set(analysis.problems.map((one) => one.row)).size}
               kept={reopened ? kept : null}
               decisions={decisions}
+              refusedBy={refusedBy}
               filter={filter}
               heading={heading}
               onFilter={setFilter}
@@ -895,6 +900,7 @@ function FixStep({
   fine,
   kept,
   decisions,
+  refusedBy,
   filter,
   heading,
   onFilter,
@@ -910,6 +916,7 @@ function FixStep({
   fine: number;
   kept: KeptImport | null;
   decisions: Decisions;
+  refusedBy: RefusedBy;
   filter: ImportFilter;
   heading: HeadingRef;
   onFilter: (filter: ImportFilter) => void;
@@ -977,6 +984,7 @@ function FixStep({
               problem={problem}
               done={decidedFix(problem, problems, decisions)}
               own={decisions[problem.id] != null}
+              refusedBy={refusedBy}
               onDecide={onDecide}
               onUndo={onUndo}
             />
@@ -1043,7 +1051,7 @@ function useInFile() {
   };
 }
 
-function useSentence() {
+function useSentence(refusedBy: RefusedBy) {
   const { t } = useTranslation();
   const region = (code: string | null | undefined) => {
     if (code == null) return null;
@@ -1114,6 +1122,12 @@ function useSentence() {
         );
       case 'gone':
         return t('guestImport.sentence.gone', { name: problem.name ?? t('guestImport.noName') });
+      case 'refused':
+        return t(
+          refusedBy === 'update'
+            ? 'guestImport.sentence.refusedUpdate'
+            : 'guestImport.sentence.refused',
+        );
       default:
         return t(`guestImport.sentence.${problem.kind}`);
     }
@@ -1124,18 +1138,20 @@ function ProblemRow({
   problem,
   done,
   own,
+  refusedBy,
   onDecide,
   onUndo,
 }: {
   problem: ImportProblem;
   done: ImportFix | null;
   own: boolean;
+  refusedBy: RefusedBy;
   onDecide: (id: string, key: string) => void;
   onUndo: (problem: ImportProblem) => void;
 }) {
   const { t } = useTranslation();
   const words = useFixWords();
-  const sentence = useSentence();
+  const sentence = useSentence(refusedBy);
   const inFile = useInFile();
 
   return (
