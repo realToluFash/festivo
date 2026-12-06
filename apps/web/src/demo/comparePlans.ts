@@ -245,6 +245,11 @@ export function buyerOf(currency: Currency, taxId: boolean): Buyer {
   return { tax: 'vat', rate: 0.2, withTax: !taxId };
 }
 
+/** An amount with the buyer's tax on it, to the cent, worked in whole cents and basis points so 249 at 7.5% is 267.68 and not a float's 267.67. */
+export function taxed(amount: number, buyer: Buyer): number {
+  return Math.round((amount * 100 * (10000 + Math.round(buyer.rate * 10000))) / 10000) / 100;
+}
+
 /** A price as this buyer pays it: with tax where the buyer's prices include it, else the price and the tax it is before. */
 export function priceText(
   amount: number,
@@ -255,8 +260,7 @@ export function priceText(
 ): string {
   const w = COMPARE_WORDS[lang];
   if (amount === 0) return money(0, currency, locale);
-  if (buyer.withTax)
-    return money(Math.round(amount * (1 + buyer.rate) * 100) / 100, currency, locale);
+  if (buyer.withTax) return money(taxed(amount, buyer), currency, locale);
 
   return w.plusTax(money(amount, currency, locale), w.taxNames[buyer.tax]);
 }

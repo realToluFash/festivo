@@ -50,6 +50,8 @@ final readonly class FloorPlanPaper
 {
     private const int CHAIR_CM = 44;
 
+    private const float KEY_MM = 3.2;
+
     private const int BESIDE_GAP_CM = 6;
 
     private const int BESIDE_HALF_CM = 14;
@@ -102,7 +104,7 @@ final readonly class FloorPlanPaper
     private const string CROSS = '<svg class="cross" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><title>%s</title><path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="#000" stroke-width="1.4" fill="none"/></svg>';
 
     private const string STYLE = <<<'CSS'
-        @page { size: %s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
+        @page { size: %1$s; margin: 30pt 36pt 20pt; @bottom-right { content: none; } }
         html { font-family: 'Instrument Sans', 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; font-size: 9pt; color: #000; background: #fff; }
         .noto { font-family: 'Noto Sans', 'Noto Sans Arabic', 'Noto Sans CJK SC', 'Noto Sans CJK JP', 'Noto Sans CJK KR', sans-serif; }
         body { margin: 0; }
@@ -132,16 +134,16 @@ final readonly class FloorPlanPaper
         .legend .sections { margin-top: 4pt; }
         .legend ul { list-style: none; margin: 0; padding: 0; }
         .legend li { display: inline-block; margin-right: 6mm; }
-        .key { display: inline-block; width: 3.2mm; height: 3.2mm; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; vertical-align: middle; margin-right: 1.5mm; box-sizing: border-box; }
+        .key { display: inline-block; width: %2$smm; height: %2$smm; border-radius: 50%%; border: 0.3mm solid #000; background: #fff; vertical-align: middle; margin-right: 1.5mm; box-sizing: border-box; }
         CSS;
 
     private const string MARKS_STYLE = <<<'CSS'
         .marks { position: absolute; background-size: 100% 100%; }
         .marked .label b, .marked .label > span { padding: 0 3pt; }
-        .space { position: absolute; box-sizing: border-box; border: 0.3mm dashed #000; border-radius: 35%; background: #fff; }
-        .space.taken { background: #000; border-style: solid; }
+        .space { position: absolute; box-sizing: border-box; border: 0.3mm solid transparent; border-radius: 35%; background: #fff; background-origin: border-box; background-size: 100% 100%; }
+        .space.taken { background: #000; border-color: #000; }
         .space img { position: absolute; left: 12.5%; top: 12.5%; width: 75%; height: 75%; }
-        .key.space { position: static; border-radius: 35%; border-style: dashed; background-size: 75% 75%; background-position: center; background-repeat: no-repeat; }
+        .key.space { position: static; border-radius: 35%; border-color: transparent; background-origin: border-box, padding-box; background-size: 100% 100%, 75% 75%; background-position: 0 0, center; background-repeat: no-repeat; }
         .chip { position: absolute; box-sizing: border-box; background: #fff; border: 0.75pt solid #000; border-radius: 3pt; font-size: 12pt; font-weight: 600; line-height: 13pt; padding-top: 1.5pt; text-align: center; white-space: nowrap; }
         .chip.exit { text-align: left; padding-left: 4pt; }
         .chip img { width: 13pt; height: 13pt; vertical-align: -2pt; margin-right: 4pt; }
@@ -277,7 +279,7 @@ final readonly class FloorPlanPaper
         if ($marked && !$overlapping) {
             $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
                 $marksAt($pt),
-                Vec\map($labels, static fn (Label $label): Box => $label->box($pt)),
+                Vec\map($labels, static fn (Label $label): Box => $label->words($pt)),
                 Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)),
                 $sheet,
                 spaces: Vec\map($spaces, static fn (Box $space): Box => $space->scaled($pt)),
@@ -345,7 +347,7 @@ final readonly class FloorPlanPaper
         $lines = Str\join(Vec\map(Vec\values($sections), static fn (array $section): string => '<li><svg class="dash" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 8 2"><title>' . self::e($section['name']) . '</title><line x1="0" y1="1" x2="8" y2="1" stroke="#000" stroke-width="0.35"' . ('' === $section['dash'] ? '' : ' stroke-dasharray="' . $section['dash'] . '"') . '/></svg>' . self::text($section['name']) . '</li>'), '');
         $legend = '<footer class="legend" style="bottom: ' . self::pt($legendBottom) . 'pt;' . (null === $keyed ? '' : ' right: ' . self::pt($keyed[2]->w + PlanKey::RIGHT + PlanKey::GAP <= self::KEY_LEGEND_NARROW ? self::KEY_LEGEND_NARROW - self::SIDE_PT : self::KEY_LEGEND_WIDE - self::SIDE_PT) . 'pt;') . '"><ul>'
             . Str\join(Vec\map(['taken', 'held', 'empty', 'unusable'], fn (string $state): string => '<li>' . $key($state) . self::text($this->word($state, $locale)) . '</li>'), '')
-            . ($hasSpaces ? '<li><span class="key space" style="' . self::drawn(Str\format(self::WHEELCHAIR, '#000')) . '"></span>' . self::text($this->word('wheelchair_space', $locale)) . '</li>' : '')
+            . ($hasSpaces ? '<li><span class="key space" style="' . self::drawn(SpaceEdge::svg(self::KEY_MM * self::PT), Str\format(self::WHEELCHAIR, '#000')) . '"></span>' . self::text($this->word('wheelchair_space', $locale)) . '</li>' : '')
             . '</ul><ul class="sections">' . $lines . '<li>' . self::text($proposed) . '</li></ul></footer>'
             . (null === $keyed ? '' : $this->keyTable($keyed[2], $paperW, $locale))
             . '<div class="foot"><span class="file">' . self::text($file) . '</span><span class="number">' . self::text($page) . '</span></div>';
@@ -354,7 +356,7 @@ final readonly class FloorPlanPaper
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s<div class="%s" style="%s">%s</div>%s%s</body></html>',
             self::e($locale),
             self::e($title . ' · ' . $event->getName()),
-            Str\format(self::STYLE, $paper->pageSize() . ($landscape ? ' landscape' : '')) . ($marked || null !== $keyed ? self::MARKS_STYLE : '') . (null === $keyed ? '' : self::KEY_STYLE),
+            Str\format(self::STYLE, $paper->pageSize() . ($landscape ? ' landscape' : ''), (string) self::KEY_MM) . ($marked || null !== $keyed ? self::MARKS_STYLE : '') . (null === $keyed ? '' : self::KEY_STYLE),
             $head,
             $marked ? 'room marked' : 'room',
             $room,
@@ -414,7 +416,7 @@ final readonly class FloorPlanPaper
     /** @param float $gapPt how far below $yCm the name starts, in points, whatever the scale */
     private static function labelOf(float $xCm, float $yCm, string $text, ?string $section, bool $beside, float $gapPt = 0.0): Label
     {
-        $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 6.0;
+        $wide = Math\maxva(InstrumentSans::width($text, self::LABEL_PT), null === $section ? 0.0 : InstrumentSans::width($section, self::LABEL_PT)) + 2 * Label::EDGE;
 
         return new Label($xCm, $yCm, $wide, self::LABEL_PT * 1.15 + (null === $section ? 0.0 : self::LABEL_PT * 1.15), $beside, $gapPt);
     }
@@ -552,7 +554,9 @@ final readonly class FloorPlanPaper
     {
         $box = self::box($halfW + $cx - self::CHAIR_CM / 2, $halfH + $cy - self::CHAIR_CM / 2, self::CHAIR_CM, self::CHAIR_CM, $scale);
 
-        return '<span class="space' . ($taken ? ' taken' : '') . '" style="' . $box . '"><img alt="' . self::e($this->word('wheelchair_space', $locale)) . '" src="data:image/svg+xml,' . \rawurlencode(Str\format(self::WHEELCHAIR, $taken ? '#fff' : '#000')) . '"></span>';
+        $edge = $taken ? '' : ' ' . self::drawn(SpaceEdge::svg(self::CHAIR_CM * $scale * self::PT));
+
+        return '<span class="space' . ($taken ? ' taken' : '') . '" style="' . $box . $edge . '"><img alt="' . self::e($this->word('wheelchair_space', $locale)) . '" src="data:image/svg+xml,' . \rawurlencode(Str\format(self::WHEELCHAIR, $taken ? '#fff' : '#000')) . '"></span>';
     }
 
     /** @param list<FeatureMark> $marks hatched in 0.6 pt lines 4 pt apart at 45° to the sheet whatever their turn */
@@ -882,9 +886,9 @@ final readonly class FloorPlanPaper
         return Str\format_number($value, 2);
     }
 
-    private static function drawn(string $svg): string
+    private static function drawn(string ...$svgs): string
     {
-        return "background-image: url('data:image/svg+xml," . \rawurlencode($svg) . "');";
+        return 'background-image: ' . Str\join(Vec\map($svgs, static fn (string $svg): string => "url('data:image/svg+xml," . \rawurlencode($svg) . "')"), ', ') . ';';
     }
 
     private static function e(string $text): string
