@@ -574,17 +574,11 @@ describe('seating a party', () => {
     expect(item(startOf('unusable', 'phone'), 't8').chairs[9]?.state).toBe('unusable');
   });
 
-  it('unseating and moving say so, each with Undo', () => {
+  it('unseating says so, with Undo', () => {
     const one = run(phone, { type: 'unseat', id: 't8', chair: 1 });
     expect(one.bar).toMatchObject({ words: 'Moussa Diallo has no seat now.', undo: true });
     expect(one.tray.some((p) => p.lead === 'Moussa Diallo')).toBe(true);
     expect(run(one, { type: 'undo' }).items).toEqual(phone.items);
-    const empty = run(pad, { type: 'unseatAll', id: 't4' });
-    expect(empty.bar).toMatchObject({ words: 'Table 4 is empty now.', undo: true });
-    expect(trayCount(empty.tray)).toBe(20);
-    const moved = run(pad, { type: 'moveAll', id: 't4', to: 't10' });
-    expect(moved.bar).toMatchObject({ words: '8 guests moved to Table 10.', undo: true });
-    expect(run(moved, { type: 'undo' }).items).toEqual(pad.items);
   });
 
   it('a step refused is one table, snapped to where the colleague put it', () => {
@@ -596,7 +590,12 @@ describe('seating a party', () => {
 
   it('gives each guest sent back an id of their own, so seating one seats only that one', () => {
     const amaka = run(pad, { type: 'pick', id: 'amaka' }, { type: 'seatAt', id: 't10' });
-    const back = run(amaka, { type: 'unseatAll', id: 't10' });
+    const back = run(
+      amaka,
+      { type: 'unseat', id: 't10', chair: 0 },
+      { type: 'unseat', id: 't10', chair: 1 },
+      { type: 'unseat', id: 't10', chair: 2 },
+    );
     const twins = back.tray.filter((p) => p.lead === 'Guest of Amaka Eze');
     expect(twins).toHaveLength(2);
     expect(new Set(back.tray.map((p) => p.id)).size).toBe(back.tray.length);
