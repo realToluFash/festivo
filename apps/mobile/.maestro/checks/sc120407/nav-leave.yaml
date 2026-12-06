@@ -6,6 +6,5 @@ appId: host.exp.Exponent
 - tapOn: { id: 'switcher.tile.${ORG_ID}' }
 - waitForAnimationToEnd: { timeout: 8000 }
 - openLink: ${METRO_URL}/--/settings/organisation
-- scrollUntilVisible:
-    { element: { id: 'organisation.ownership.leave' }, centerElement: true, timeout: 30000 }
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
 - waitForAnimationToEnd: { timeout: 4000 }

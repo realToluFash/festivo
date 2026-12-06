@@ -4,5 +4,5 @@ appId: host.exp.Exponent
 - openLink: ${METRO_URL}/--/settings/members
 - scrollUntilVisible: { element: { id: 'members.row.${MEMBER}' }, timeout: 20000 }
 - tapOn: { id: 'members.row.${MEMBER}' }
-- scrollUntilVisible: { element: { id: '${OPENER}' }, centerElement: true, timeout: 20000 }
+- scrollUntilVisible: { element: { id: '${OPENER}' }, timeout: 20000 }
 - waitForAnimationToEnd: { timeout: 4000 }
