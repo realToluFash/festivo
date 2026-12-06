@@ -205,7 +205,7 @@ export function ReachedView({
           {back}
         </button>
         <span className="today-grow" />
-        <MessagesBell />
+        <MessagesBell top />
       </div>
       <div className="mg-reached-body">
         <div role="status">
