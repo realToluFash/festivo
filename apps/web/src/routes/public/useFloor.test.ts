@@ -412,6 +412,7 @@ describe('useFloor', () => {
 
       expect(result.current.kept).toEqual([]);
       expect(result.current.notSent).toHaveLength(1);
+      expect(result.current.unsaved).toEqual(new Set(['uuid-refused']));
       expect(shownPlate(result)).toMatchObject({ stage: 'served' });
       vi.restoreAllMocks();
       unmount();

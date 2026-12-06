@@ -1,4 +1,4 @@
-import { type FloorTapStep, undoStanding } from '@soirely/api-client';
+import type { FloorTapStep } from '@soirely/api-client';
 import {
   type FloorGroup,
   type FloorGuest,
@@ -26,6 +26,7 @@ import {
   roomCourse,
   sectionsMoved,
   stageLeftBy,
+  undoStanding,
   listFormat,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -204,7 +205,7 @@ function Floor({ eventId }: { eventId: string }) {
   const [yours, setYours] = useState<{ ids: string[]; moved: string | null } | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
-  const undo = undoStanding(offered, floor.gone);
+  const undo = undoStanding(offered, floor.unsaved);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
 
   if (read != null) {

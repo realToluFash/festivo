@@ -215,14 +215,6 @@ export function goneAfter(gone: ReadonlySet<string>, sent: ServiceTapsSent): Rea
   ]);
 }
 
-/** A step's Undo while its kept tap stands: none once the server refused it or dropped it with a refused one. */
-export function undoStanding<U extends { tapKey: string }>(
-  undo: U | null,
-  gone: ReadonlySet<string>,
-): U | null {
-  return undo == null || gone.has(undo.tapKey) ? null : undo;
-}
-
 export interface SendServiceTapsOptions {
   wait?: (seconds: number) => Promise<void>;
   /** The view's freshness, told of each send and whether it was answered, so a send with no answer turns its strip (sc-106642). */

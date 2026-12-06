@@ -1337,6 +1337,112 @@ describe('A schedule item as a course (sc-3898)', () => {
     expect(sent.some(({ line }) => line.startsWith('DELETE'))).toBe(true);
   });
 
+  describe('where focus lands once a notice is dismissed (sc-128238)', () => {
+    const unlinked = (id: string, title: string, more: Record<string, unknown> = {}) =>
+      item(id, title, '2030-11-15T20:15:00+00:00', '2030-11-15', { courseNotice: true, ...more });
+    const ONE = unlinked('it_one', 'Starters out');
+    const TWO = unlinked('it_two', 'Mains go out');
+    const THREE = unlinked('it_three', 'Cake', { place: 'Garden' });
+
+    async function dismissing(shown: unknown[], gone: string, answer?: Answer) {
+      await onSchedule({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(shown) }),
+        [`DELETE /api/events/ev_1/schedule/items/${gone}/course-notice`]:
+          answer ??
+          (() =>
+            json({
+              schedule: schedule(
+                (shown as { id: string }[]).map((one) =>
+                  one.id === gone ? { ...one, courseNotice: false } : one,
+                ),
+              ),
+              itemId: gone,
+            })),
+      });
+      await screen.findAllByRole('button', { name: 'Dismiss' });
+    }
+
+    function dismissOn(title: string): HTMLElement {
+      const notice = screen
+        .getByText(`${title} is no longer linked to a course.`)
+        .closest('.ro-unlinked');
+      const button = within(notice as HTMLElement).getByRole('button', { name: 'Dismiss' });
+      button.focus();
+      fireEvent.click(button);
+      return button;
+    }
+
+    it('lands on the notice that was under it, read as its two lines, its Dismiss next', async () => {
+      await dismissing([ONE, TWO, THREE], 'it_two');
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe(
+          'Cake is no longer linked to a course.Its course was removed from the menu. The item keeps its title and time.',
+        ),
+      );
+      const landed = document.activeElement as HTMLElement;
+      expect(landed.hasAttribute('data-notice-landing')).toBe(true);
+      expect(landed.nextElementSibling?.textContent).toBe('Dismiss');
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+    });
+
+    it('lands on the first place’s name below the lowest, and leaves the one above', async () => {
+      await dismissing([ONE, TWO], 'it_two');
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Main' })),
+      );
+      expect(document.activeElement?.hasAttribute('data-notice-landing')).toBe(true);
+      expect(screen.getByText('Starters out is no longer linked to a course.')).toBeDefined();
+    });
+
+    it('lands on the place picker where it stands in for the place names', async () => {
+      Object.defineProperty(HTMLElement.prototype, 'checkVisibility', {
+        configurable: true,
+        value(this: HTMLElement) {
+          return this.id === 'ro-picker';
+        },
+      });
+      try {
+        await dismissing([ONE, PHOTOS, THREE], 'it_three');
+        dismissOn('Cake');
+
+        await waitFor(() =>
+          expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Place: / })),
+        );
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
+      }
+    });
+
+    it('lands on Nothing scheduled yet on a day with no items', async () => {
+      await dismissing([ONE], 'it_one');
+      fireEvent.click(screen.getAllByRole('tab')[1] as HTMLElement);
+      await screen.findByRole('heading', { name: 'Nothing scheduled yet' });
+      dismissOn('Starters out');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('heading', { name: 'Nothing scheduled yet' }),
+        ),
+      );
+    });
+
+    it('moves no focus while the dismissal is on its way, nor when it fails', async () => {
+      let answer: (response: Response) => void = () => undefined;
+      await dismissing([ONE, TWO], 'it_one', () => new Promise((resolve) => (answer = resolve)));
+      const button = dismissOn('Starters out');
+
+      expect(document.activeElement).toBe(button);
+      await act(async () => answer(problem('server_error', 500)));
+
+      expect(screen.getByText('Starters out is no longer linked to a course.')).toBeDefined();
+      expect(document.activeElement).toBe(button);
+    });
+  });
+
   it('shows no notice without run_of_show.manage', async () => {
     const notice = item('it_mains', 'Mains go out', '2030-11-15T20:15:00+00:00', '2030-11-15', {
       courseNotice: true,

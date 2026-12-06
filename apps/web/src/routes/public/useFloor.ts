@@ -62,7 +62,7 @@ export function useFloor(eventId: string) {
   const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
   const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const keptSender = useMemo(() => createKeptSender(), []);
   const readFloor = useMemo(
@@ -115,7 +115,7 @@ export function useFloor(eventId: string) {
     fresh.waiting(sent.left.length);
     if (sent.refused.length > 0)
       setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
-    if (sent.refused.length + sent.dropped.length > 0) setGone((was) => goneAfter(was, sent));
+    if (sent.refused.length + sent.dropped.length > 0) setUnsaved((was) => goneAfter(was, sent));
     if (sent.refetch) readAgain();
   }, [answers, fresh, readAgain, store]);
 
@@ -259,7 +259,7 @@ export function useFloor(eventId: string) {
     freshness,
     kept,
     notSent,
-    gone,
+    unsaved,
     dismissNotSent: () => setNotSent([]),
     tap,
     takeRequest,

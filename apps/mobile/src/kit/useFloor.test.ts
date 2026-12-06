@@ -395,6 +395,7 @@ describe('a tap the server accepted, with a read held open (sc-123009)', () => {
   const SEEN = 0;
   const KEPT = 2;
   const ANSWERED = 3;
+  const UNSAVED = 5;
   const shown = () => {
     const seen = held.states[SEEN] as { floor: FloorRead };
     const floor = withKeptTaps(
@@ -482,5 +483,15 @@ describe('a tap the server accepted, with a read held open (sc-123009)', () => {
     expect(held.states[ANSWERED]).toEqual([]);
     expect(held.states).toContainEqual([{ kind: 'undoExpired' }]);
     expect(shown()).toMatchObject({ stage: 'served' });
+  });
+
+  it('names a refused tap as never made, so the Undo offered for it goes', async () => {
+    held.follower?.onGap();
+    await settled();
+    held.answers = 'refused';
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.states[UNSAVED]).toEqual(new Set(['back']));
   });
 });

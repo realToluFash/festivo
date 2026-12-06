@@ -1,4 +1,4 @@
-import { type TapRefusal, createServiceFreshness } from '@soirely/domain';
+import { type TapRefusal, createServiceFreshness, undoStanding } from '@soirely/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './problem.ts';
@@ -11,7 +11,6 @@ import {
   keptServiceTap,
   memoryServiceTapStore,
   sendServiceTaps,
-  undoStanding,
 } from './serviceTapQueue.ts';
 
 const ERRORS = 'https://soirely.com/errors/';

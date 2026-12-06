@@ -16,8 +16,8 @@ final readonly class SpaceEdge
 
     public const float GAP = 1.5;
 
-    /** The corner's radius on the square's outer edge, as a share of its side: the same 35% the taken space's fill is rounded to. */
-    public const float RADIUS = 0.35;
+    /** The corner's radius on the square's outer edge, as a share of its side: the design's 17.5%, as the taken space's fill is rounded (sc-131914). */
+    public const float RADIUS = 0.175;
 
     private const int FEWEST = 4;
 

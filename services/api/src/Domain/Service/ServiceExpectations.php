@@ -53,9 +53,9 @@ final readonly class ServiceExpectations
 
         foreach ($now as $id => $plate) {
             $stage = $saw[$id] ?? null;
-            $onTray = null === $tray ? null !== $plate->getTray() : $plate->getTray() === $tray;
+            $onTray = null === $tray ? null : $plate->getTray() === $tray;
 
-            if ($stage !== $plate->getStage() || (null !== $tray && !$onTray)) {
+            if ($stage !== $plate->getStage() || false === $onTray) {
                 $changed[] = [
                     'plateId' => $id,
                     'guestId' => $plate->getGuest()->getId()->toRfc4122(),
