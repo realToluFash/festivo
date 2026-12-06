@@ -1,4 +1,10 @@
-import type { SeatingPlan, SeatingRow, SeatingTable, SingleSeat } from '@soirely/api-client';
+import type {
+  SeatingArrangement,
+  SeatingPlan,
+  SeatingRow,
+  SeatingTable,
+  SingleSeat,
+} from '@soirely/api-client';
 import { type FloorBox, type Footprint, floorBox, overlapping } from './seatingFloor.ts';
 import { rowExtent } from './seatingRows.ts';
 import { CHAIR_RADIUS_CM, isRoundShape, tableExtent } from './seatingTables.ts';
@@ -7,6 +13,16 @@ export type FloorItem =
   | { kind: 'table'; one: SeatingTable }
   | { kind: 'row'; one: SeatingRow }
   | { kind: 'seat'; one: SingleSeat };
+
+export function placementOf(item: FloorItem): SeatingArrangement {
+  return {
+    kind: item.kind,
+    id: item.one.id,
+    xCm: item.one.xCm,
+    yCm: item.one.yCm,
+    version: item.one.version,
+  };
+}
 
 export function floorItems(plan: SeatingPlan): FloorItem[] {
   return [

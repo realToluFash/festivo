@@ -11,6 +11,7 @@ import {
   footprintOf,
   insideRoom,
   numberFormat,
+  placementOf,
   readFloorPosition,
   readRoomSide,
   readTableSide,
@@ -71,16 +72,6 @@ export function readWhole(text: string): number | null {
   const typed = text.trim();
 
   return /^\d+$/u.test(typed) ? Number(typed) : null;
-}
-
-export function placementOf(item: FloorItem): SeatingArrangement {
-  return {
-    kind: item.kind,
-    id: item.one.id,
-    version: item.one.version,
-    xCm: item.one.xCm,
-    yCm: item.one.yCm,
-  };
 }
 
 export function withOne(item: FloorItem, change: Partial<SeatingTable>): FloorItem {

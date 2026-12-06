@@ -7,7 +7,14 @@ import {
 import { type FloorItem, isRoundShape } from '@soirely/domain';
 import { type TFunction } from 'i18next';
 
-export { type FloorItem, floorItems, footprintOf, overlappingIds, seatsOf } from '@soirely/domain';
+export {
+  type FloorItem,
+  floorItems,
+  footprintOf,
+  overlappingIds,
+  placementOf,
+  seatsOf,
+} from '@soirely/domain';
 
 export type ItemKind = Exclude<SeatingArrangement['kind'], 'feature'>;
 
@@ -85,15 +92,5 @@ export function withPlacements(
     rows: plan.rows.map(placed),
     singleSeats: plan.singleSeats.map(placed),
     features: plan.features.map(placed),
-  };
-}
-
-export function placementOf(item: FloorItem): Placement {
-  return {
-    kind: item.kind,
-    id: item.one.id,
-    xCm: item.one.xCm,
-    yCm: item.one.yCm,
-    version: item.one.version,
   };
 }
