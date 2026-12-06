@@ -82,9 +82,7 @@ final class UsageRaceTest extends FunctionalTestCase
     #[Test]
     public function theReleaseAndAHandOffRacingOnOneHoldLetExactlyOneOfThemHappen(): void
     {
-        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
-        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
-        $hold = Str\trim((string) \shell_exec(\escapeshellcmd('php ' . self::HAND_OFF . ' hold ' . $this->made['organisations'][0]) . ' 2>/dev/null'));
+        $hold = $this->holdOneSmsPastItsTwentyFourHours();
 
         $startAt = (string) (\microtime(true) + 15);
         $answers = Vec\map([self::startOn(self::HAND_OFF, 'hand-off', $startAt, $hold), self::startOn(self::HAND_OFF, 'release', $startAt)], self::answer(...));
@@ -93,8 +91,36 @@ final class UsageRaceTest extends FunctionalTestCase
         self::assertContains($answers, [['handed', 'kept'], ['stopped', 'released']]);
         self::assertSame(
             ['credit_balance' => 62, 'credits_held' => 'handed' === $answers[0] ? 62 : 0],
-            Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce(self::em()->getConnection()->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$this->made['accounts'][0]])),
+            Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce(self::em()->getConnection()->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$this->accountId()])),
         );
+    }
+
+    /** The race's own setup, with no hand-off beside it: the release takes the hold, so the race above has a release to lose. */
+    #[Test]
+    public function theReleaseRunAloneTakesTheHoldTheRaceIsOver(): void
+    {
+        $this->holdOneSmsPastItsTwentyFourHours();
+
+        self::assertSame('released', self::answer(self::startOn(self::HAND_OFF, 'release', (string) (\microtime(true) + 15))));
+        self::assertSame(
+            ['credit_balance' => 62, 'credits_held' => 0],
+            Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce(self::em()->getConnection()->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$this->accountId()])),
+        );
+    }
+
+    private function holdOneSmsPastItsTwentyFourHours(): string
+    {
+        $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
+        $this->made = Type\shape(['userId' => Type\string(), 'address' => Type\string(), 'organisations' => Type\vec(Type\string()), 'accounts' => Type\vec(Type\string())])->coerce(Json\decode((string) $out));
+
+        return Str\trim((string) \shell_exec(\escapeshellcmd('php ' . self::HAND_OFF . ' hold ' . $this->made['organisations'][0]) . ' 2>/dev/null'));
+    }
+
+    private function accountId(): string
+    {
+        self::assertNotNull($this->made);
+
+        return $this->made['accounts'][0];
     }
 
     /** @param array{0: resource, 1: array<int, resource>} $process */

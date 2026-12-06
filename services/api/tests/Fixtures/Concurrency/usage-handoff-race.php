@@ -33,7 +33,7 @@ $meter = Type\instance_of(UsageMeter::class)->coerce($container->get(UsageMeter:
 if ('hold' === $arguments[1]) {
     $hold = $meter->reserve(Uuid::fromString($arguments[2]), new MeteredUse(UsageKind::Sms, 1, 'NG'));
     Type\instance_of(Connection::class)->coerce($container->get('doctrine.dbal.default_connection'))->executeStatement(
-        "UPDATE usage_reservations SET reserved_at = reserved_at - INTERVAL '25 hours' WHERE id = ?",
+        "UPDATE usage_reservations SET reserved_at = reserved_at - INTERVAL '25 hours', due_at = due_at - INTERVAL '25 hours' WHERE id = ?",
         [$hold->reservationId->toRfc4122()],
     );
     IO\write($hold->reservationId->toRfc4122());
