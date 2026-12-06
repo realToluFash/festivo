@@ -386,7 +386,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
                 })
               : audienceWords({ audience: draftTo.kind, conditions: null }, t)
           } · ${t('eventMessages.notSentYet')}`,
-          when: whenWords(now.toISOString()),
+          when: whenWords(now.toISOString(), event.timeZone),
         }
       : null;
 
@@ -645,21 +645,24 @@ function sentWhen(at: string, timeZone: string): string {
   }).format(new Date(at));
 }
 
-function whenWords(at: string): string {
+/** A message's day and time in the event's zone, as the day line above it is (sc-125897). */
+function whenWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   }).format(new Date(at));
 }
 
-function timeWords(at: string): string {
+function timeWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   }).format(new Date(at));
 }
 
@@ -823,7 +826,7 @@ function Rows({
           ? t('eventMessages.sending')
           : t('eventMessages.reached', { count: message.reached, total: message.deliveries }),
       ].join(' · ');
-    const when = ended?.when ?? whenWords(message.sentAt);
+    const when = ended?.when ?? whenWords(message.sentAt, timeZone);
     const tag = ended?.tag ?? null;
 
     return (
@@ -862,7 +865,7 @@ function Rows({
         ? t('eventMessages.sending')
         : t('eventMessages.reached', { count: send.reached, total: send.deliveries }),
     ].join(' · ');
-    const when = whenWords(send.sentAt);
+    const when = whenWords(send.sentAt, timeZone);
 
     return (
       <li key={key}>
@@ -3072,6 +3075,7 @@ function MessagePane({
             eventId={desk.event.id}
             hosts={desk.event.hosts}
             greets={greets}
+            timeZone={desk.event.timeZone}
             countdown={counted === message.id ? countdown : null}
             onWho={() => onWho(message.id)}
           />
@@ -3204,6 +3208,7 @@ function InvitationSaid({
   eventId,
   hosts,
   greets,
+  timeZone,
   countdown,
   onWho,
 }: {
@@ -3211,6 +3216,7 @@ function InvitationSaid({
   eventId: string;
   hosts: readonly string[];
   greets: string | null;
+  timeZone: string;
   countdown: ReactNode;
   onWho: () => void;
 }) {
@@ -3218,7 +3224,7 @@ function InvitationSaid({
   const { reached, of } = reachedOf(message);
   const fromMakeLive = message.goes === 'now';
   const note = message.message.trim();
-  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt)}`;
+  const sentAt = `${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`;
   const guestId =
     message.deliveries.find((one) => one.state !== 'not_sent')?.guestId ??
     message.guestIds[0] ??
@@ -3248,7 +3254,7 @@ function InvitationSaid({
         {note !== '' && (
           <p className="mg-meta is-end">
             {counting ? (
-              <span className="mg-bit">{whenWords(message.sentAt)}</span>
+              <span className="mg-bit">{whenWords(message.sentAt, timeZone)}</span>
             ) : (
               <>
                 <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
@@ -3324,7 +3330,7 @@ function Said({
           </p>
         </div>
         <p className="mg-meta is-end">
-          <span className="mg-bit">{whenWords(message.sentAt)}</span>
+          <span className="mg-bit">{whenWords(message.sentAt, held.timeZone)}</span>
         </p>
         {countdown}
       </li>
@@ -3343,12 +3349,12 @@ function Said({
       <p className="mg-meta is-end">
         <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
         <span aria-hidden="true">·</span>
-        <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt)}`}</span>
+        <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
       </p>
       {message.audience === 'conditions' && !message.sending && (
         <p className="mg-goes">
           {t('eventMessages.workedOut', {
-            time: timeWords(message.sentAt),
+            time: timeWords(message.sentAt, held.timeZone),
             guests: t('eventMessages.guests', { count: of }),
           })}
         </p>
@@ -3557,7 +3563,12 @@ function ReachedPane({
                   <p className="mg-person-name">{name}</p>
                   <ul className="mg-person-lines">
                     {lines.map((delivery) => (
-                      <ReachedLine key={delivery.channel} delivery={delivery} texted={texted} />
+                      <ReachedLine
+                        key={delivery.channel}
+                        delivery={delivery}
+                        texted={texted}
+                        timeZone={desk.event.timeZone}
+                      />
                     ))}
                   </ul>
                 </div>
@@ -3571,7 +3582,15 @@ function ReachedPane({
 }
 
 /** One way a guest was told: its state, why, when, and the address it went to. */
-function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; texted: boolean }) {
+function ReachedLine({
+  delivery,
+  texted,
+  timeZone,
+}: {
+  delivery: GuestMessageDelivery;
+  texted: boolean;
+  timeZone: string;
+}) {
   const { t } = useTranslation();
   const waiting = delivery.state === 'queued' && delivery.held === 'credits';
   const late = delivery.state === 'not_sent' && delivery.reason === 'too_late';
@@ -3594,7 +3613,7 @@ function ReachedLine({ delivery, texted }: { delivery: GuestMessageDelivery; tex
   const untimed = byWhatsApp && (delivery.state === 'bounced' || delivery.state === 'not_sent');
   const lines = [
     why,
-    delivery.at == null || untimed ? null : whenWords(delivery.at),
+    delivery.at == null || untimed ? null : whenWords(delivery.at, timeZone),
     'address' in delivery && !byWhatsApp
       ? (delivery.address ??
         (delivery.reason === 'no_address'
@@ -3702,14 +3721,14 @@ function AutomaticSentPane({
             {t('eventMessages.loadFailed')}
           </p>
         ) : (
-          <SentReceipt send={send} />
+          <SentReceipt send={send} timeZone={event.timeZone} />
         )}
       </div>
     </div>
   );
 }
 
-function SentReceipt({ send }: { send: AutomaticSendDetails }) {
+function SentReceipt({ send, timeZone }: { send: AutomaticSendDetails; timeZone: string }) {
   const { t } = useTranslation();
   const groups = receiptGroups(send.deliveries);
   const of = groups.reduce((sum, one) => sum + one.guests.length, 0);
@@ -3749,7 +3768,7 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
             </h4>
             <ul className="mg-people">
               {guests.map((lines) => (
-                <SentTo key={lines[0]?.guestId} lines={lines} />
+                <SentTo key={lines[0]?.guestId} lines={lines} timeZone={timeZone} />
               ))}
             </ul>
           </section>
@@ -3760,7 +3779,7 @@ function SentReceipt({ send }: { send: AutomaticSendDetails }) {
 }
 
 /** One guest: a line for each way the send went to them, in the order it went (sc-112821). */
-function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
+function SentTo({ lines, timeZone }: { lines: readonly GuestMessageDelivery[]; timeZone: string }) {
   const name = lines[0]?.name ?? '';
 
   return (
@@ -3772,7 +3791,7 @@ function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
         <p className="mg-person-name">{name}</p>
         <ul className="mg-person-lines">
           {lines.map((delivery) => (
-            <SentLine key={delivery.channel} delivery={delivery} />
+            <SentLine key={delivery.channel} delivery={delivery} timeZone={timeZone} />
           ))}
         </ul>
       </div>
@@ -3781,7 +3800,7 @@ function SentTo({ lines }: { lines: readonly GuestMessageDelivery[] }) {
 }
 
 /** A channel's line: its state and why, or when it reached them; a text waiting for the morning, held for credits or too late says so as a manual text does (sc-3946). */
-function SentLine({ delivery }: { delivery: GuestMessageDelivery }) {
+function SentLine({ delivery, timeZone }: { delivery: GuestMessageDelivery; timeZone: string }) {
   const { t } = useTranslation();
   const channel = t(`eventMessages.${CHANNEL_KEY[delivery.channel]}`);
   const queued = delivery.state === 'queued';
@@ -3811,7 +3830,7 @@ function SentLine({ delivery }: { delivery: GuestMessageDelivery }) {
         : delivery.state === 'not_sent'
           ? notSentWords(delivery.channel, delivery.reason, t)
           : (providerWords(delivery.state, delivery.code, t) ??
-            (delivery.at == null || queued ? null : timeWords(delivery.at)));
+            (delivery.at == null || queued ? null : timeWords(delivery.at, timeZone)));
   const mark: Mark = failedText
     ? 'bounced'
     : delivery.state === 'not_sent'
