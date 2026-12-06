@@ -76,7 +76,6 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import { Tag } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
-import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { meshFor } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
@@ -85,6 +84,7 @@ import { canOn } from '../../../session.ts';
 import { AutomaticCard, AutomaticRow } from './AutomaticMessages.tsx';
 import { BellRow, PaneBell } from './MessagesBellRow.tsx';
 import { Bones, ListBones } from './MessagesBones.tsx';
+import { MessagesFrame } from './MessagesFrame.tsx';
 import { type CardLoad, automaticLine, remindersOf, shownOn } from './automaticMessages.ts';
 import {
   type Field,
@@ -242,7 +242,6 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [said, setSaid] = useState('');
   const { root, focus, shown } = useDeskFocus<HTMLDivElement>();
   const whyId = useId();
-  const titleId = useId();
   const cardWhyId = useId();
   const messagesAt = `/app/events/${encodeURIComponent(event.id)}/messages`;
   const automatic = useMatch('/app/events/:eventId/messages/automatic') != null;
@@ -251,7 +250,6 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const [asking, setAsking] = useState(false);
   const switching = useRef(false);
   const sent = useRef<Sent | null>(null);
-  const { layers, covered, setHost } = useDeskLayers();
 
   usePageTitle(pageTitle(t, [t('eventNav.messages'), event.name]));
 
@@ -398,210 +396,206 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
       : null;
 
   return (
-    <LayersContext value={layers}>
-      <div ref={root} className="desk ev desk-page ev-msgs">
-        <div className="mg" inert={covered}>
-          <section className="mg-list" aria-labelledby={titleId}>
-            <div className="mg-list-top">
-              <h1 id={titleId} className="mg-title" tabIndex={-1} data-focus="title">
-                {t('eventNav.messages')}
-              </h1>
-              {manage && (
-                <button
-                  type="button"
-                  className="mg-new"
-                  aria-describedby={desk.whyOff}
-                  onClick={startNew}
-                  {...offButton(closed != null)}
-                >
-                  <Glyph name="plus" size={18} weight={2.4} />
-                  {t('eventMessages.new')}
-                </button>
-              )}
+    <MessagesFrame
+      root={root}
+      actions={
+        manage && (
+          <button
+            type="button"
+            className="mg-new"
+            aria-describedby={desk.whyOff}
+            onClick={startNew}
+            {...offButton(closed != null)}
+          >
+            <Glyph name="plus" size={18} weight={2.4} />
+            {t('eventMessages.new')}
+          </button>
+        )
+      }
+      notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
+      list={
+        <>
+          <AutomaticRow
+            eventId={event.id}
+            line={automaticLine(card, t)}
+            on={automatic}
+            onOpen={() => {
+              setAsking(false);
+              focus('automatic');
+            }}
+          />
+          {list.kind === 'loading' ? (
+            <ListBones words={t('eventMessages.loading')} />
+          ) : list.kind === 'failed' ? (
+            <div className="mg-empty" role="alert">
+              <p>{t('eventMessages.loadFailed')}</p>
+              <button type="button" className="desk-text" onClick={reload}>
+                {t('eventMessages.tryAgain')}
+              </button>
             </div>
-            {closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
-            <div className="mg-list-body">
-              <AutomaticRow
-                eventId={event.id}
-                line={automaticLine(card, t)}
-                on={automatic}
-                onOpen={() => {
-                  setAsking(false);
-                  focus('automatic');
-                }}
-              />
-              {list.kind === 'loading' ? (
-                <ListBones words={t('eventMessages.loading')} />
-              ) : list.kind === 'failed' ? (
-                <div className="mg-empty" role="alert">
-                  <p>{t('eventMessages.loadFailed')}</p>
-                  <button type="button" className="desk-text" onClick={reload}>
-                    {t('eventMessages.tryAgain')}
-                  </button>
-                </div>
-              ) : nothing && draft == null ? (
-                <div className="mg-empty">
-                  <h2>{t('eventMessages.noneYet')}</h2>
-                  <p>{t('eventMessages.noneLine')}</p>
-                </div>
-              ) : (
-                <Rows
-                  eventId={event.id}
-                  timeZone={event.timeZone}
-                  conversations={conversations}
-                  automatic={list.automatic}
-                  draft={draft}
-                  onDraft={() => focus('body')}
-                  lit={lit}
-                  onOpen={(id) => {
-                    leaveCard();
-                    setPane({ kind: 'message', id });
-                    focus('heading');
-                  }}
-                  onSent={(row) => {
-                    leaveCard();
-                    setPane({ kind: 'sent', row });
-                    focus('heading');
-                  }}
-                />
-              )}
+          ) : nothing && draft == null ? (
+            <div className="mg-empty">
+              <h2>{t('eventMessages.noneYet')}</h2>
+              <p>{t('eventMessages.noneLine')}</p>
             </div>
-          </section>
-          <section className="mg-pane">
-            {automatic ? (
-              <AutomaticCard
-                eventId={event.id}
-                load={card}
-                manage={manage}
-                whyId={cardWhyId}
-                asking={asking}
-                onPress={pressReminders}
-                onKeep={() => {
-                  setAsking(false);
-                  focus('switch:reminders');
-                }}
-                onTurnOff={() => {
-                  setAsking(false);
-                  switchReminders(false);
-                }}
-                onAgain={again}
-              />
-            ) : pane.kind === 'compose' && pane.invite === true ? (
-              <InviteCompose
-                key="invite"
-                desk={desk}
-                first={pane}
-                onWho={setDraftTo}
-                onSent={(draft) => {
-                  sent.current = draft;
-                  say(t('eventMessages.sendingIn', { count: 10 }));
-                  setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
-                  again();
-                  focus('cancel');
-                }}
-              />
-            ) : pane.kind === 'compose' ? (
-              <ComposePane
-                key="compose"
-                desk={desk}
-                first={pane}
-                onWho={setDraftTo}
-                onBook={setDraftBook}
-                onSent={(draft) => {
-                  sent.current = draft;
-                  say(t('eventMessages.sendingIn', { count: 10 }));
-                  setPane({ kind: 'message', id: pane.follows?.id ?? draft.id });
-                  again();
-                  focus('cancel');
-                }}
-                onScheduled={(id, at) => {
-                  say(
-                    t('eventMessages.scheduledSaid', {
-                      date: formatEventDate(at, event.timeZone, currentLocale(), false),
-                      time: formatEventClock(at, event.timeZone, currentLocale()),
-                    }),
-                  );
-                  setPane({ kind: 'message', id: pane.follows?.id ?? id });
-                  again();
-                  focus('heading');
-                }}
-              />
-            ) : pane.kind === 'message' ? (
-              <MessagePane
-                key={pane.id}
-                desk={desk}
-                ids={
-                  conversations
-                    .find((one) => one.id === pane.id)
-                    ?.messages.map((one) => one.id) ?? [pane.id]
-                }
-                ask={ask}
-                greets={pane.greets ?? null}
-                onWho={(id) => {
-                  setPane({ kind: 'reached', id, of: pane.id });
-                  focus('heading');
-                }}
-                onCancelled={(message) => {
-                  const draft = sent.current?.id === message.id ? sent.current : null;
-                  sent.current = null;
-                  setPane({
-                    kind: 'compose',
-                    who: draft?.who ?? whoOf(message),
-                    openTo: false,
-                    body: draft?.body ?? message.message,
-                    subject: draft?.subject ?? message.subject ?? '',
-                    channels: draft?.channels ?? message.channels,
-                    follows: draft?.follows ?? null,
-                    cancelled: true,
-                    invite: draft?.invite ?? message.kind === 'invitation',
-                  });
-                  again();
-                  focus('body');
-                }}
-                onFollow={(who, body, count) => {
-                  setPane({
-                    kind: 'compose',
-                    who,
-                    openTo: false,
-                    body,
-                    follows: { id: pane.id, count },
-                  });
-                  focus('body');
-                }}
-              />
-            ) : pane.kind === 'sent' ? (
-              <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
-            ) : pane.kind === 'reached' ? (
-              <ReachedPane
-                key={pane.id}
-                desk={desk}
-                id={pane.id}
-                ask={ask}
-                onBack={() => {
-                  setPane({ kind: 'message', id: pane.of });
-                  focus('heading');
-                }}
-              />
-            ) : list.kind === 'loading' ? (
-              <Bones bubbles={4} />
-            ) : (
-              <Idle
-                desk={desk}
-                empty={nothing}
-                onWrite={(openTo, body) => {
-                  setPane({ kind: 'compose', who: { kind: 'all' }, openTo, body, follows: null });
-                  if (!openTo) focus('body');
-                }}
-              />
-            )}
-          </section>
-          <p className="desk-unseen" role="status">
-            {said}
-          </p>
-        </div>
-        <div ref={setHost} className="desk-layers" />
-      </div>
-    </LayersContext>
+          ) : (
+            <Rows
+              eventId={event.id}
+              timeZone={event.timeZone}
+              conversations={conversations}
+              automatic={list.automatic}
+              draft={draft}
+              onDraft={() => focus('body')}
+              lit={lit}
+              onOpen={(id) => {
+                leaveCard();
+                setPane({ kind: 'message', id });
+                focus('heading');
+              }}
+              onSent={(row) => {
+                leaveCard();
+                setPane({ kind: 'sent', row });
+                focus('heading');
+              }}
+            />
+          )}
+        </>
+      }
+      pane={
+        <>
+          {automatic ? (
+            <AutomaticCard
+              eventId={event.id}
+              load={card}
+              manage={manage}
+              whyId={cardWhyId}
+              asking={asking}
+              onPress={pressReminders}
+              onKeep={() => {
+                setAsking(false);
+                focus('switch:reminders');
+              }}
+              onTurnOff={() => {
+                setAsking(false);
+                switchReminders(false);
+              }}
+              onAgain={again}
+            />
+          ) : pane.kind === 'compose' && pane.invite === true ? (
+            <InviteCompose
+              key="invite"
+              desk={desk}
+              first={pane}
+              onWho={setDraftTo}
+              onSent={(draft) => {
+                sent.current = draft;
+                say(t('eventMessages.sendingIn', { count: 10 }));
+                setPane({ kind: 'message', id: draft.id, greets: draft.greets ?? null });
+                again();
+                focus('cancel');
+              }}
+            />
+          ) : pane.kind === 'compose' ? (
+            <ComposePane
+              key="compose"
+              desk={desk}
+              first={pane}
+              onWho={setDraftTo}
+              onBook={setDraftBook}
+              onSent={(draft) => {
+                sent.current = draft;
+                say(t('eventMessages.sendingIn', { count: 10 }));
+                setPane({ kind: 'message', id: pane.follows?.id ?? draft.id });
+                again();
+                focus('cancel');
+              }}
+              onScheduled={(id, at) => {
+                say(
+                  t('eventMessages.scheduledSaid', {
+                    date: formatEventDate(at, event.timeZone, currentLocale(), false),
+                    time: formatEventClock(at, event.timeZone, currentLocale()),
+                  }),
+                );
+                setPane({ kind: 'message', id: pane.follows?.id ?? id });
+                again();
+                focus('heading');
+              }}
+            />
+          ) : pane.kind === 'message' ? (
+            <MessagePane
+              key={pane.id}
+              desk={desk}
+              ids={
+                conversations.find((one) => one.id === pane.id)?.messages.map((one) => one.id) ?? [
+                  pane.id,
+                ]
+              }
+              ask={ask}
+              greets={pane.greets ?? null}
+              onWho={(id) => {
+                setPane({ kind: 'reached', id, of: pane.id });
+                focus('heading');
+              }}
+              onCancelled={(message) => {
+                const draft = sent.current?.id === message.id ? sent.current : null;
+                sent.current = null;
+                setPane({
+                  kind: 'compose',
+                  who: draft?.who ?? whoOf(message),
+                  openTo: false,
+                  body: draft?.body ?? message.message,
+                  subject: draft?.subject ?? message.subject ?? '',
+                  channels: draft?.channels ?? message.channels,
+                  follows: draft?.follows ?? null,
+                  cancelled: true,
+                  invite: draft?.invite ?? message.kind === 'invitation',
+                });
+                again();
+                focus('body');
+              }}
+              onFollow={(who, body, count) => {
+                setPane({
+                  kind: 'compose',
+                  who,
+                  openTo: false,
+                  body,
+                  follows: { id: pane.id, count },
+                });
+                focus('body');
+              }}
+            />
+          ) : pane.kind === 'sent' ? (
+            <AutomaticSentPane key={pane.row.id} event={event} row={pane.row} ask={ask} />
+          ) : pane.kind === 'reached' ? (
+            <ReachedPane
+              key={pane.id}
+              desk={desk}
+              id={pane.id}
+              ask={ask}
+              onBack={() => {
+                setPane({ kind: 'message', id: pane.of });
+                focus('heading');
+              }}
+            />
+          ) : list.kind === 'loading' ? (
+            <Bones bubbles={4} />
+          ) : (
+            <Idle
+              desk={desk}
+              empty={nothing}
+              onWrite={(openTo, body) => {
+                setPane({ kind: 'compose', who: { kind: 'all' }, openTo, body, follows: null });
+                if (!openTo) focus('body');
+              }}
+            />
+          )}
+        </>
+      }
+    >
+      <p className="desk-unseen" role="status">
+        {said}
+      </p>
+    </MessagesFrame>
   );
 }
 

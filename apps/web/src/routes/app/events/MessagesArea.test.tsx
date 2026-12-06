@@ -3293,10 +3293,13 @@ describe('Messages while its list loads (sc-130896)', () => {
 describe('Messages while the event loads (sc-130910)', () => {
   const EVENT_AT = 'GET /api/events/ev_1';
 
-  function held(): { answers: Record<string, Answer>; arrive: () => void } {
+  function held(event: Record<string, unknown> = {}): {
+    answers: Record<string, Answer>;
+    arrive: () => void;
+  } {
     let arrive = (): void => {};
     const waiting = new Promise<Response>((done) => {
-      arrive = () => done(json({ event: EVENT }));
+      arrive = () => done(json({ event: { ...EVENT, ...event } }));
     });
 
     return { answers: { [EVENT_AT]: () => waiting }, arrive };
@@ -3369,6 +3372,25 @@ describe('Messages while the event loads (sc-130910)', () => {
 
     await screen.findByText('Loading the event…');
     expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+  });
+
+  it('shows the loading panes to a member without messages.read, then refuses them', async () => {
+    const { answers, arrive } = held({
+      permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('messages.')),
+    });
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+
+    await act(async () => arrive());
+
+    expect(
+      await screen.findByRole('heading', { name: 'You do not have access to this' }),
+    ).toBeTruthy();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+    expect(screen.queryByText('Loading the event…')).toBeNull();
   });
 
   it('shows This event is not available for an event it cannot have', async () => {

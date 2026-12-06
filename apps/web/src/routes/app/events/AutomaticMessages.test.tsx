@@ -35,11 +35,11 @@ const MESSAGES = '/app/events/ev_1/messages';
 const CARD_PATH = 'GET /api/events/ev_1/automatic-messages';
 const SWITCH_PATH = 'PUT /api/events/ev_1/automatic-messages/reminders';
 const DRAFT = 'These are off while the event is a draft, and turn on when you publish it.';
+const VIEW_ONLY = 'Only someone who can change Messages can turn these on or off.';
 
 async function eventIn(): Promise<void> {
   await screen.findByRole('link', { name: /^Automatic messages/u });
 }
-const VIEW_ONLY = 'Only someone who can change Messages can turn these on or off.';
 
 type Row = {
   key: 'reminders';
