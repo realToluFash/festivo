@@ -399,6 +399,20 @@ describe('withRefusals', () => {
     expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
   });
 
+  it('shows a refused mobile from the first phone column alone, the one that was sent', () => {
+    const headings = ['Name', 'Mobile', 'Phone'];
+    const rows = [{ row: 2, cells: ['Bisi Adeyemi', '+44 7700 900456', '+44 20 7946 0000'] }];
+    const columns = columnsOf({ headings, rows });
+    const analysis = withRefusals(
+      analyse(rows, columns, CONTEXT),
+      new Map([[2, new Set(['mobile'])]]),
+      rows,
+      columns,
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+  });
+
   it('adds no second problem for a field the device already found wrong', () => {
     const analysis = refusedIn(
       [['Ada Obi', 'ada@', '', '', '', '', '']],

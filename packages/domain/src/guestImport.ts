@@ -1059,20 +1059,20 @@ export function goneGuests(
 }
 
 function inFileOf(row: SheetRow, columns: readonly ImportColumn[], field: string): string {
-  const cells = (meaning: ImportMeaning) => cellsOf(row, columns, meaning).join(', ');
+  const first = (meaning: ImportMeaning) => cellsOf(row, columns, meaning)[0] ?? '';
   switch (field) {
     case 'email':
-      return cells('email');
+      return first('email');
     case 'mobile':
-      return cells('phone');
+      return first('phone');
     case 'group':
-      return cells('group');
+      return first('group');
     case 'companions':
-      return cells('companions');
+      return first('companions');
     case 'needs':
-      return [cells('dietary'), cells('note')].filter((one) => one !== '').join(', ');
+      return [...cellsOf(row, columns, 'dietary'), ...cellsOf(row, columns, 'note')].join(', ');
     default:
-      return cells('name');
+      return shownName(first('name'));
   }
 }
 
