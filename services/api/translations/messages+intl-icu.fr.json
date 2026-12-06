@@ -861,6 +861,8 @@
     "answer_reminder.many.names": "Le nom des personnes qui vous accompagneront",
     "answer_reminder.many.meals": "Vos choix de plats, d’ici le {picksClose}",
     "answer_reminder.open": "Ouvrir votre invitation",
+    "answer_reminder.meals.button": "Choose your meals",
+    "answer_reminder.names.button": "Add their names",
     "answer_reminder.sms.reply": "{hosts} : {greeting}, pourrez-vous venir à {event} le {date} ? Merci de répondre avant le {replyBy} sur {link}",
     "answer_reminder.sms.not_sure": "{hosts} : {greeting}, votre réponse pour {event}, le {date}, reste à confirmer. Si vous le savez maintenant, merci de répondre avant le {replyBy} sur {link}",
     "answer_reminder.sms.not_sure_no_date": "{hosts} : {greeting}, votre réponse pour {event}, le {date}, reste à confirmer. Si vous le savez maintenant, merci de répondre sur {link}",

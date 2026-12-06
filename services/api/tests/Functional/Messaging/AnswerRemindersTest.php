@@ -190,13 +190,16 @@ final class AnswerRemindersTest extends ApiTestCase
         self::assertStringStartsWith(self::EVENT . ': please reply by ', $sent[0]['notification']->subject);
         self::assertStringContainsString('Dear Emeka Nwosu,', $sent[0]['notification']->body);
         self::assertStringContainsString('There is still time to reply to your invitation to ' . self::EVENT, $sent[0]['notification']->body);
-        self::assertStringContainsString('Open your invitation: ', $sent[0]['notification']->body);
+        self::assertMatchesRegularExpression("~Yes, I'll be there: \\S+\\?answer=coming\nSorry, I can't: \\S+\\?answer=notComing\nI'm not sure yet: \\S+\\?answer=maybe\n~", $sent[0]['notification']->body);
+        self::assertStringNotContainsString('Open your invitation', $sent[0]['notification']->body);
         self::assertSame('Ìrè Events via Soirely', $sent[0]['notification']->senderName);
 
         self::mockTime(new DateTimeImmutable('2030-10-29T09:00:00Z'));
         $this->work();
         self::assertSame('tolu@example.test', $this->toGuests()[1]['recipient']->emailAddress ?? null);
         self::assertSame('Still not sure about ' . self::EVENT . '?', $this->toGuests()[1]['notification']->subject);
+        self::assertMatchesRegularExpression("~Yes, I'll be there: \\S+\\?answer=coming\nSorry, I can't: \\S+\\?answer=notComing\n\n~", $this->toGuests()[1]['notification']->body);
+        self::assertStringNotContainsString("I'm not sure yet", $this->toGuests()[1]['notification']->body);
 
         $this->reply($emeka, 'coming');
         self::mockTime(new DateTimeImmutable('2030-10-31T09:00:00Z'));
