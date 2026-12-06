@@ -14,12 +14,12 @@ appId: host.exp.Exponent
     commands:
       - swipe:
           from:
-            id: 'audit.menu.type.messages'
+            id: 'audit.menu.type.Messages'
           direction: UP
           duration: 600
 - waitForAnimationToEnd
 - assertVisible:
-    id: 'audit.menu.type.audit_log'
+    id: 'audit.menu.type.Audit.log'
 - extendedWaitUntil:
     visible:
       id: 'sc114856.never'
