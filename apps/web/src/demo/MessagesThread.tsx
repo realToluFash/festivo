@@ -97,6 +97,7 @@ import { useStopWriting } from './MessagesStop.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
 import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { newestInView } from './newestInView.ts';
 
@@ -119,10 +120,7 @@ export function ConversationPane({
     return (
       <section className="mg-pane is-loading">
         <BellRow />
-        <span className="mg-bone-bubble is-right b1" aria-hidden="true" />
-        <span className="mg-bone-bubble b2" aria-hidden="true" />
-        <span className="mg-bone-bubble is-right b3" aria-hidden="true" />
-        <span className="mg-bone-bubble b4" aria-hidden="true" />
+        <BubbleBones />
       </section>
     );
 

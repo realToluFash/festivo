@@ -5,7 +5,9 @@ import type { NotSentReason } from '@soirely/api-client';
 import {
   bounceKey,
   closedOf,
+  conversationsOf,
   dayLineWords,
+  followUpBusy,
   messageDayAt,
   notSentKey,
   opensDay,
@@ -224,5 +226,36 @@ describe('the day line (sc-124596)', () => {
         'Europe/Lisbon',
       ),
     ).toEqual([true, false, true, true]);
+  });
+});
+
+describe('conversationsOf', () => {
+  const row = (id: string, follows: string | null = null) => ({ id, follows });
+
+  it('puts each follow-up under its first message in the order written, the latest conversation first', () => {
+    const newestFirst = [row('d', 'a'), row('c'), row('b', 'a'), row('a')];
+    const conversations = conversationsOf(newestFirst);
+
+    expect(conversations.map(({ id, messages }) => [id, messages.map((one) => one.id)])).toEqual([
+      ['a', ['a', 'b', 'd']],
+      ['c', ['c']],
+    ]);
+    expect(conversations[0]?.first.id).toBe('a');
+    expect(conversations[0]?.newest.id).toBe('d');
+    expect(conversations[1]?.newest.id).toBe('c');
+  });
+});
+
+describe('followUpBusy', () => {
+  const sent = { state: 'sent', sending: false };
+  const busy = (newest: { state: string; sending: boolean }, count = 2) =>
+    followUpBusy({ messages: Array.from({ length: count }), newest });
+
+  it('is true only while a follow-up is in its ten seconds or sending', () => {
+    expect(busy({ state: 'countdown', sending: false })).toBe(true);
+    expect(busy({ state: 'sent', sending: true })).toBe(true);
+    expect(busy(sent)).toBe(false);
+    expect(busy({ state: 'countdown', sending: false }, 1)).toBe(false);
+    expect(busy({ state: 'sent', sending: true }, 1)).toBe(false);
   });
 });

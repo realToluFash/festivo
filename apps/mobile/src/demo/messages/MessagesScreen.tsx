@@ -114,6 +114,8 @@ import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
+import { heldCounts, heldOf, heldOpens } from './Held.ts';
+import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage } from './AutomaticSent.tsx';
 import {
   AW,
@@ -274,6 +276,7 @@ export function MessagesScreen({
     if (autoStarted) dispatch({ type: 'back' });
   }, [autoStarted, dispatch]);
   const openAutomatic = () => {
+    setHeldOpen(false);
     from('row.automatic');
     if (m.open != null) dispatch({ type: 'back' });
     setAutoOpen(true);
@@ -282,6 +285,19 @@ export function MessagesScreen({
   const closeAutomatic = () => {
     setAutoOpen(false);
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
+  };
+  const heldList = heldOf(m.held);
+  const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const openHeld = () => {
+    from('row.held');
+    if (m.open != null) dispatch({ type: 'back' });
+    setAutoOpen(false);
+    setHeldOpen(true);
+    if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
+  const closeHeld = () => {
+    setHeldOpen(false);
+    setTimeout(() => moveScreenReaderFocus(refs.current['row.held'] ?? null), 350);
   };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
@@ -419,6 +435,7 @@ export function MessagesScreen({
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
   const open = (id: RowId) => {
+    setHeldOpen(false);
     setAutoOpen(false);
     from(`row.${rowName(id)}`);
     if (id.kind === 'guest' && id.key === 'unknown') {
@@ -636,6 +653,15 @@ export function MessagesScreen({
         selected: shell.layout === 'landscape' && autoOpen,
         onPress: openAutomatic,
       }}
+      held={
+        heldList.length === 0
+          ? null
+          : {
+              line: heldCounts(heldList),
+              selected: shell.layout === 'landscape' && heldOpen,
+              onPress: openHeld,
+            }
+      }
       onLoadAgain={() => dispatch({ type: 'loadAgain' })}
     />
   );
@@ -648,19 +674,26 @@ export function MessagesScreen({
       headRef={headRef}
     />
   );
-  const automaticPage = autoOpen && shell.layout !== 'landscape' && (
-    <AutomaticCard
-      s={automatic}
-      onChange={setAutomatic}
-      manage={!reading}
-      wide={false}
-      pushed
-      headRef={headRef}
-    />
+  const heldPage = heldOpen && shell.layout !== 'landscape' && (
+    <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
   );
-  const messagesBack = autoOpen
-    ? { label: AW.title, onPress: closeAutomatic }
-    : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
+  const pushedPage =
+    heldPage ||
+    (autoOpen && shell.layout !== 'landscape' && (
+      <AutomaticCard
+        s={automatic}
+        onChange={setAutomatic}
+        manage={!reading}
+        wide={false}
+        pushed
+        headRef={headRef}
+      />
+    ));
+  const messagesBack = heldOpen
+    ? { label: AW.title, onPress: closeHeld }
+    : autoOpen
+      ? { label: AW.title, onPress: closeAutomatic }
+      : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
   const focusPerson = (person: ReachPerson) =>
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
@@ -884,7 +917,7 @@ export function MessagesScreen({
     </>
   );
 
-  const phonePage = automaticPage || (autoSentOpen && autoSent(true));
+  const phonePage = pushedPage || (autoSentOpen && autoSent(true));
 
   if (phone)
     return (
@@ -959,6 +992,8 @@ export function MessagesScreen({
   let pane: ReactNode;
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
+  else if (heldOpen && landscape)
+    pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
   else if (autoOpen && landscape)
     pane = <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />;
   else if (m.open == null)
@@ -1003,8 +1038,8 @@ export function MessagesScreen({
       onArea={onArea}
       more={more}
       onMore={onMore}
-      fill={automaticPage === false}
-      back={automaticPage === false ? null : messagesBack}
+      fill={pushedPage === false}
+      back={pushedPage === false ? null : messagesBack}
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -1015,8 +1050,8 @@ export function MessagesScreen({
       }
       overlay={overlays}
     >
-      {automaticPage !== false && !m.forbidden ? (
-        automaticPage
+      {pushedPage !== false && !m.forbidden ? (
+        pushedPage
       ) : m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
           <Refusal />

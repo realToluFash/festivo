@@ -9296,6 +9296,7 @@
       "group": "Grupo",
       "twice": "Repetida en el archivo",
       "onList": "Ya está en la lista",
+      "gone": "No aceptada",
       "refused": "No aceptada"
     },
     "sentence": {
@@ -9317,7 +9318,8 @@
       "twiceMobile": "La fila {{row, number}} es la misma persona que la fila {{first, number}}: tienen el mismo número de móvil.",
       "onListEmail": "{{name}} ya está en la lista, con el mismo correo.",
       "onListMobile": "{{name}} ya está en la lista, con el mismo número de móvil.",
-      "refused": "No se aceptó esta fila al crear los invitados. Cámbiela aquí o descártela."
+      "gone": "{{name}} ya no está en la lista, así que no hay nadie a quien actualizar. Añada la fila como invitado nuevo o descártela.",
+      "refused": "No se aceptó esta fila. Cámbiela aquí o descártela."
     },
     "fix": {
       "useEmail": "Usar de momento el correo como nombre",
@@ -9340,6 +9342,7 @@
       "keepOne": "Dejar solo una",
       "skip": "Omitir esta fila",
       "update": "Actualizar sus datos",
+      "addNew": "Añadir como invitado nuevo",
       "needsEmpty": "Dejar vacío",
       "groupEmpty": "Dejar vacío",
       "drop": "Descartar esta fila"
@@ -9365,6 +9368,7 @@
       "keepOne": "Queda un solo invitado, el de la fila {{value, number}}, con los datos de ambas filas",
       "skip": "Omitida · ya está en la lista",
       "update": "Sus datos se actualizan con los del archivo",
+      "addNew": "Añadido como invitado nuevo, con los datos del archivo",
       "needsEmpty": "Necesidades alimentarias vacías",
       "groupEmpty": "Grupo vacío",
       "drop": "Descartada · no se crea"

@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
-import { cityTime, laterAllowed, wallIn } from '../../kit/scheduledMessages.ts';
+import { cityTime, laterAllowed, wallIn, zoneShortName } from '../../kit/scheduledMessages.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { type ZoneLine, useZoneCity } from '../../zoneCities.ts';
 import { AlertLine } from '../AlertLine.tsx';
@@ -18,9 +18,7 @@ import { laterParts } from './Unsent.tsx';
 /** "London time (GMT)": the event's zone as Later names it. */
 function zoneWords(line: ZoneLine, timeZone: string, at: string): string {
   const named = cityTime(line.t, line.city, timeZone, line.language);
-  const name = new Intl.DateTimeFormat(line.language, { timeZone, timeZoneName: 'short' })
-    .formatToParts(new Date(at))
-    .find((part) => part.type === 'timeZoneName')?.value;
+  const name = zoneShortName(at, timeZone, line.language);
 
   return name == null ? named : `${named} (${name})`;
 }

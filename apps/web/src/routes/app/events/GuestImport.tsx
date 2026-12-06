@@ -26,6 +26,7 @@ import {
   firstColumnMissing,
   fixId,
   fixesOf,
+  goneGuests,
   importCounts,
   importVerbOf,
   limitRefusalOf,
@@ -135,6 +136,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const [load, setLoad] = useState<ContextLoad>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
   const [refused, setRefused] = useState<ReadonlyMap<number, ReadonlySet<string>>>(new Map());
+  const [gone, setGone] = useState<ReadonlyMap<number, string>>(new Map());
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [said, setSaid] = useState('');
@@ -145,6 +147,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   const pending = useRef<{ key: string; sent: string } | null>(null);
   const root = useRef<HTMLDivElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
+  const refusedRow = useRef<number | null>(null);
   const reopened = kept != null && step !== 'created';
   const readOnly = useReadOnlyRefusal('import', () => heading.current?.focus());
 
@@ -180,14 +183,18 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
   useEffect(() => () => reading.current?.abort(), []);
 
   useEffect(() => {
-    heading.current?.focus();
+    const row = refusedRow.current;
+    refusedRow.current = null;
+    const name =
+      row == null ? null : root.current?.querySelector<HTMLElement>(`[data-problem^="${row}:"] h3`);
+    (name ?? heading.current)?.focus();
   }, [step, file.kind, load.kind]);
 
   const analysis = useMemo<Analysis | null>(() => {
     if (source == null || load.kind !== 'ready') return null;
 
-    return withRefusals(analyse(source.sheet.rows, columns, load.context), refused);
-  }, [source, columns, load, refused]);
+    return withRefusals(analyse(source.sheet.rows, columns, { ...load.context, gone }), refused);
+  }, [source, columns, load, refused, gone]);
   const plan = useMemo(
     () => (analysis == null ? null : planOf(analysis, decisions)),
     [analysis, decisions],
@@ -235,6 +242,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     setMatched(byHeading(sheet.headings));
     setDecisions({});
     setRefused(new Map());
+    setGone(new Map());
     setFilter('all');
     setFailed(false);
     setFile({ kind: 'drop' });
@@ -271,6 +279,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
     setColumns([]);
     setDecisions({});
     setRefused(new Map());
+    setGone(new Map());
     setFile({ kind: 'drop' });
     setStep('file');
   }
@@ -338,7 +347,11 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
           ? refusedRows(error.problem.violations ?? [])
           : new Map<number, Set<string>>();
       if (rows.size > 0) {
-        if (analysis != null) setDecisions((was) => undecideRefused(analysis, was, rows));
+        if (analysis != null) {
+          const guests = goneGuests(analysis, decisions, rows);
+          if (guests.size > 0) setGone((was) => new Map([...was, ...guests]));
+          setDecisions((was) => undecideRefused(analysis, was, rows));
+        }
         setRefused(rows);
         setAttempt((was) => was + 1);
         setSaid(
@@ -347,6 +360,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             rows: [...rows.keys()].join(', '),
           }),
         );
+        refusedRow.current = Math.min(...rows.keys());
         setStep('fix');
         setFilter('open');
         return;
@@ -1098,6 +1112,8 @@ function useSentence() {
             name: detail.listed,
           },
         );
+      case 'gone':
+        return t('guestImport.sentence.gone', { name: problem.name ?? t('guestImport.noName') });
       default:
         return t(`guestImport.sentence.${problem.kind}`);
     }

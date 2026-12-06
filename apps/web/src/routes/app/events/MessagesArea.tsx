@@ -37,12 +37,15 @@ import {
   hostsLine,
   MESSAGE_MAXIMUM,
   RECEIPT_GROUP_KEY,
+  type MessageConversation,
   type ReceiptGroup,
   SUBJECT_MAXIMUM,
   bounceKey,
   byGuest,
   closedOf,
+  conversationsOf,
   dayLineWords,
+  followUpBusy,
   listFormat,
   messageDayAt,
   messageSegments,
@@ -93,7 +96,6 @@ import {
   asCondition,
   audienceRefusal,
   audienceRefusalOf,
-  conversationsOf,
   fieldOfPath,
   firstRefused,
   invitationTo,
@@ -692,7 +694,7 @@ function titleOf(
     : shortTitle(plainWords(t, message.firstLine));
 }
 
-type Conversation = { id: string; messages: GuestMessageRow[] };
+type Conversation = MessageConversation<GuestMessageRow>;
 
 type EndedTag = { kind: 'notyet' | 'ended'; word: string };
 
@@ -806,7 +808,7 @@ function Rows({
     const on = conversation.id === lit;
     const title = titleOf(first, t);
     const ended = endedRow(message, audienceWords(first, t), timeZone, t);
-    const followUp = conversation.messages.length > 1 ? [t('eventMessages.followUp')] : [];
+    const followUp = followUpBusy(conversation) ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
       (message.state === 'countdown' && message.sendsAt != null
@@ -816,9 +818,7 @@ function Rows({
           ].join(' · ')
         : null) ??
       [
-        ...(conversation.messages.length > 1 && message.sending
-          ? [t('eventMessages.followUp')]
-          : []),
+        ...followUp,
         audienceWords(first, t),
         message.sentBy,
         ...channelsWords(message.channels, t),

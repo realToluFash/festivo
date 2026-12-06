@@ -1,3 +1,4 @@
+import type { GuestMessageChannel, GuestMessageCheck } from '@soirely/api-client';
 import { INSERTABLE_TOKENS, MESSAGE_MAXIMUM, SUBJECT_MAXIMUM, numberFormat } from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -34,6 +35,7 @@ import { Sheet } from '../Sheet.tsx';
 import { type Anchor, AnchoredMenu, Row, TextAction, anchorUnder } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { MeasuredWords } from '../Title.tsx';
+import { LetThemKnowBy, ReachLines } from './LetThemKnowBy.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 
@@ -95,14 +97,32 @@ function ToChip({
   ref,
   open = false,
   off = false,
+  locked = false,
 }: {
   text: string;
   onPress: () => void;
   ref?: Ref<ViewInstance> | undefined;
   open?: boolean;
   off?: boolean;
+  /** A follow-up's To, the first message's audience: a chip that does not open. */
+  locked?: boolean;
 }) {
   const { t } = useTranslation();
+
+  if (locked)
+    return (
+      <View
+        ref={ref}
+        style={styles.toChip}
+        accessible
+        accessibilityLabel={`${t('eventMessages.to')}, ${text}`}
+        testID="messages.to"
+      >
+        <Text size={14} weight="semibold" accessible={false} style={styles.accent}>
+          {text}
+        </Text>
+      </View>
+    );
 
   return (
     <Pressable
@@ -123,48 +143,73 @@ function ToChip({
   );
 }
 
-/** The To line. Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
+/** The To line, then Let them know by and what the ticks reach (sc-126757). Its picker is drawn by the page: on a phone the keys moving To in or out of the conversation remount this, and a sheet remounted as it opens leaves an invisible window over the screen (sc-32077). */
 export function ToHead({
   to,
   counts,
   picking,
   chipRef,
   onPicking,
+  channels,
+  onChannels,
+  reach,
+  locked = null,
 }: {
   to: ToChoice;
   picking: boolean;
   counts: Counts;
   chipRef: RefObject<ViewInstance | null>;
   onPicking: (picking: boolean) => void;
+  channels: readonly GuestMessageChannel[];
+  onChannels: (next: GuestMessageChannel[]) => void;
+  reach: GuestMessageCheck | null;
+  /** A follow-up's chip, which does not open: it goes to whom the first message went. */
+  locked?: string | null;
 }) {
   const { t } = useTranslation();
   const chip = useChip();
   const phone = useLayout().kind === 'phone';
 
-  return (
-    <View style={styles.headRow}>
-      <View style={styles.toWord}>
-        <Text size={14} weight="semibold" style={styles.secondary}>
-          {t('eventMessages.to')}
-        </Text>
-      </View>
-      <ToChip
-        ref={chipRef}
-        text={chip(to, counts)}
-        open={picking}
-        onPress={() => {
-          if (phone) putKeysAway();
-          onPicking(true);
-        }}
-      />
-      {counts[to] === 0 && (
-        <View style={styles.nobody} testID="messages.nobody">
-          <Glyph name="info" size={15} ink={INK2} weight={2.2} />
-          <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
-            {t('eventMessages.nobodyMatches')}
+  if (locked != null)
+    return (
+      <View style={styles.headRow}>
+        <View style={styles.toWord}>
+          <Text size={14} weight="semibold" style={styles.secondary}>
+            {t('eventMessages.to')}
           </Text>
         </View>
-      )}
+        <ToChip ref={chipRef} text={locked} locked onPress={() => undefined} />
+      </View>
+    );
+
+  return (
+    <View style={styles.head}>
+      <View style={styles.headRow}>
+        <View style={styles.toWord}>
+          <Text size={14} weight="semibold" style={styles.secondary}>
+            {t('eventMessages.to')}
+          </Text>
+        </View>
+        <ToChip
+          ref={chipRef}
+          text={chip(to, counts)}
+          open={picking}
+          onPress={() => {
+            if (phone) putKeysAway();
+            onPicking(true);
+          }}
+        />
+        {counts[to] === 0 && (
+          <View style={styles.nobody} testID="messages.nobody">
+            <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+            <Text size={14} weight="semibold" style={[styles.secondary, styles.shrink]}>
+              {t('eventMessages.nobodyMatches')}
+            </Text>
+          </View>
+        )}
+      </View>
+      <LetThemKnowBy channels={channels} onChange={onChannels} />
+      {reach != null && counts[to] !== 0 && <ReachLines check={reach} channels={channels} />}
     </View>
   );
 }
@@ -579,16 +624,21 @@ export function MiniComposer({
   to,
   reason,
   off: held = false,
+  placeholder: words,
+  locked = false,
   onOpen,
 }: {
   to: string;
   off?: boolean;
   reason: string | null;
+  /** Write a follow-up under a sent message; Write to your guests otherwise. */
+  placeholder?: string | undefined;
+  locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
   const { t } = useTranslation();
   const off = held || reason != null;
-  const placeholder = t('eventMessages.writeToGuests');
+  const placeholder = words ?? t('eventMessages.writeToGuests');
 
   return (
     <View style={styles.mini}>
@@ -597,7 +647,7 @@ export function MiniComposer({
         <Text size={13.5} weight="semibold" style={styles.secondary}>
           {t('eventMessages.to')}
         </Text>
-        <ToChip text={to} off={off} onPress={() => onOpen(true)} />
+        <ToChip text={to} off={off} locked={locked} onPress={() => onOpen(true)} />
       </View>
       <View style={styles.miniRow}>
         <Pressable
@@ -697,6 +747,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     backgroundColor: tokens.colorAccentTint,
   },
+  head: { gap: tokens.spaceSm },
   headRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   toWord: { minWidth: 24, minHeight: tokens.sizeHit, justifyContent: 'center' },
   nobody: {

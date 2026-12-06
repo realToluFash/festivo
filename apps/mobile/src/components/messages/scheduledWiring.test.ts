@@ -10,18 +10,20 @@ const scheduled = unsent.slice(unsent.indexOf("if (message.state === 'scheduled'
 const pausedPart = scheduled.slice(0, scheduled.indexOf("if (message.state === 'nobody_matched')"));
 
 describe('Send and Later in the app (sc-3963)', () => {
-  it('sends through the ten seconds, never at once', () => {
-    expect(page).toContain("{ ...inputOf(written), goes: 'countdown' }");
+  it('sends through the ten seconds, never at once, a Send without leaving its channels out', () => {
+    expect(page).toMatch(
+      /\{\s*\.\.\.inputOf\(written, follows\),\s*\.\.\.\(without\.length > 0 \? \{ without \} : \{\}\),\s*goes: 'countdown',?\s*\}/,
+    );
     expect(page).not.toMatch(/sendGuestMessage\(event\.id, inputOf\(written\)/);
   });
 
   it('schedules with Later at the time chosen, with no countdown', () => {
-    expect(page).toContain("{ ...inputOf(written), goes: 'later', at }");
+    expect(page).toContain("{ ...inputOf(written, follows), goes: 'later', at }");
   });
 
   it('keeps one key for a Schedule retried after a lost answer, never a fresh one per press', () => {
-    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at);');
-    expect(page).toMatch(/goes: 'later', at \}, key\.current\.key\)/);
+    expect(page).toContain('key.current = sendKey(key.current, written, randomUUID, at, follows);');
+    expect(page).toMatch(/goes: 'later', at \},\s*key\.current\.key,?\s*\)/);
     expect(page).not.toMatch(/sendGuestMessage\([^;]*randomUUID\(\)/);
   });
 
@@ -141,5 +143,31 @@ describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
 
     expect(twoPanes).toContain('styles.panes');
     expect(twoPanes).toContain('{whenItGoes}');
+  });
+});
+
+describe('a refused save (qa4, #130201)', () => {
+  const refused = page.slice(page.indexOf('const editRefused'), page.indexOf('const saveEdit'));
+  const saved = page.slice(page.indexOf('const saveEdit'));
+
+  it('puts the keys down so the alert shows above the box, then moves focus to it', () => {
+    expect(refused).toMatch(
+      /refused: refusal, busy: false \}\)\);\s*putKeysAway\(\);\s*setTimeout\(\(\) => moveScreenReaderFocus\(alertRef\.current\)/,
+    );
+    expect(saved).toMatch(
+      /editing\.refused != null\) \{\s*putKeysAway\(\);\s*moveScreenReaderFocus\(alertRef\.current\);/,
+    );
+  });
+});
+
+describe('the list of messages (qa4, #130209)', () => {
+  it('titles Done whenever it has a row, Scheduled or not', () => {
+    expect(page).toContain(
+      "const doneItems = listed.filter((one) => sectionOf(one) === 'done').map(itemOf);",
+    );
+    expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),");
+    expect(page).toMatch(
+      /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
+    );
   });
 });

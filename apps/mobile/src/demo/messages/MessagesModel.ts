@@ -90,6 +90,13 @@ import { sayNotice } from './NoticeWords.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
+import {
+  HELD_STATES,
+  type HeldAfterSend,
+  type HeldState,
+  heldAfterSendOf,
+  isHeldState,
+} from './Held.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
 import {
   REASON_STATES,
@@ -217,6 +224,7 @@ export const MESSAGES_STATES = [
   'checkNoTicks',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
+  ...HELD_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -423,6 +431,9 @@ export interface Messages {
   autoSentLoading?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
+  held?: HeldState;
+  heldAfterSend?: HeldAfterSend | undefined;
 }
 
 export function blankDraft(): Draft {
@@ -686,6 +697,12 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     return {
       ...scheduledStart({ ...SCHEDULED_AS.scheduledEdit, body: TYPED_EDIT }),
       refusedSave: refused,
+    };
+  if (isHeldState(state))
+    return {
+      ...(heldAfterSendOf(state) == null ? BASE : startOf('sent', wide)),
+      held: state,
+      heldAfterSend: heldAfterSendOf(state),
     };
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];

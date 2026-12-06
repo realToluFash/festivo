@@ -237,6 +237,7 @@ describe('a heading opening a page scrolls to (sc-126196)', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    Reflect.deleteProperty(document, 'getAnimations');
   });
 
   function headingBelowTheWindow(): void {
@@ -321,6 +322,28 @@ describe('a heading opening a page scrolls to (sc-126196)', () => {
     await screen.findByText('Row 0');
     expect(scrolled).not.toHaveBeenCalled();
     expect(heading.hasAttribute('data-arrival-landing')).toBe(false);
+  });
+
+  it('settles the heading again once the page has risen in, after it has loaded', async () => {
+    let risen = (): void => undefined;
+    const rise = {
+      effect: { target: document.body },
+      finished: new Promise<void>((done) => (risen = done)),
+    };
+    Object.defineProperty(document, 'getAnimations', { configurable: true, value: () => [rise] });
+    headingBelowTheWindow();
+    await openLoading();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+    scrolled.mockClear();
+    risen();
+    await waitFor(() => expect(scrolled).toHaveBeenCalledTimes(1));
+
+    scrolled.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Grow' }));
+    await screen.findByText('Row 0');
+    expect(scrolled).not.toHaveBeenCalled();
   });
 
   it('keeps holding the heading while the window itself is away, as in the developer tools', async () => {

@@ -649,7 +649,7 @@ export function replyParts(
   if (g.kind === 'maybe' && g.askAgain != null)
     return { word, detail: askTail(g.askAgain, locale) };
   if (g.kind === 'maybe' && replyBy != null)
-    return { word, detail: say.askedBy(dayWords(replyBy, locale)) };
+    return { word, detail: say.askedBy(dayWords(replyBy, locale, true)) };
   if (g.when == null) return { word, detail: null };
   const on = say.repliedOn(dayWords(g.when, locale));
   return { word, detail: g.via == null ? on : joined([on, say[g.via]]) };
@@ -658,9 +658,9 @@ export function replyParts(
 function askTail(ask: AskAgain, locale: string): string {
   switch (ask.kind) {
     case 'will':
-      return say.willBeAskedAgain(dayWords(ask.day, locale));
+      return say.willBeAskedAgain(dayWords(ask.day, locale, true));
     case 'asked':
-      return say.askedAgain(dayWords(ask.day, locale));
+      return say.askedAgain(dayWords(ask.day, locale, true));
     case 'wont':
       return say.wontBeAskedAgain;
   }

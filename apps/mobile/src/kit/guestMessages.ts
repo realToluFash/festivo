@@ -30,6 +30,7 @@ import {
 import type { TFunction } from 'i18next';
 
 import type { MarkKey } from '../components/MessageMarks.tsx';
+import { unsent } from './scheduledMessages.ts';
 
 export const TO_CHOICES = ['all', 'coming', 'notReplied'] as const;
 
@@ -45,18 +46,67 @@ export interface Written {
   to: ToChoice;
   subject: string;
   message: string;
+  /** What is ticked under Let them know by, in the order the chips show (sc-126757). */
+  channels: readonly GuestMessageChannel[];
 }
 
-export const BLANK: Written = { to: 'all', subject: '', message: '' };
+export const CHANNELS: readonly GuestMessageChannel[] = ['email', 'sms', 'whatsapp'];
 
-export function inputOf({ to, subject, message }: Written): GuestMessageInput {
+export const BLANK: Written = { to: 'all', subject: '', message: '', channels: ['email'] };
+
+export function audienceInput(to: ToChoice): Pick<GuestMessageInput, 'audience' | 'conditions'> {
+  return to === 'all'
+    ? { audience: 'all' as const }
+    : { audience: 'conditions' as const, conditions: [{ type: to }] };
+}
+
+/** A follow-up names the message it follows and no audience of its own: the API sends it to whom that message went (sc-3942). */
+export function inputOf(
+  { to, subject, message, channels }: Written,
+  follows: string | null = null,
+): GuestMessageInput {
   return {
-    ...(to === 'all'
-      ? { audience: 'all' as const }
-      : { audience: 'conditions' as const, conditions: [{ type: to }] }),
+    ...(follows != null ? { audience: 'all' as const, follows } : audienceInput(to)),
     subject: subject.trim() === '' ? null : subject,
     message,
+    channels: [...channels],
   };
+}
+
+/** A chip ticked or unticked, the rest kept, always in the chips' order. */
+export function toggled(
+  channels: readonly GuestMessageChannel[],
+  channel: GuestMessageChannel,
+): GuestMessageChannel[] {
+  const on = channels.includes(channel);
+
+  return CHANNELS.filter((one) => (one === channel ? !on : channels.includes(one)));
+}
+
+/** Whether the check's figures were worked out for what is ticked now; until they are, its Send waits (sc-126757). */
+export function countedFor(
+  counted: readonly GuestMessageChannel[],
+  ticked: readonly GuestMessageChannel[],
+): boolean {
+  return CHANNELS.every((one) => counted.includes(one) === ticked.includes(one));
+}
+
+/** Numbers each ask so only the last one's answer is kept: an answer to an earlier ask, or to one passed over since, is dropped. */
+export function latestAsks() {
+  let latest = 0;
+
+  return {
+    ask: () => ++latest,
+    passOver: () => {
+      latest += 1;
+    },
+    keeps: (asked: number) => asked === latest,
+  };
+}
+
+/** The answer held, while it is for what is asked now: none while nothing is asked or while it answers an earlier ask. */
+export function answerFor<T>(got: { key: string; answer: T } | null, key: string | null): T | null {
+  return key != null && got?.key === key ? got.answer : null;
 }
 
 /** The same key while what would be sent, and when, is the same, so a Send or Schedule repeated after a lost answer is one message; changed words or a changed time are a new one. */
@@ -70,8 +120,9 @@ export function sendKey(
   written: Written,
   mint: () => string,
   at: string | null = null,
+  follows: string | null = null,
 ): SendKey {
-  const of = JSON.stringify({ ...inputOf(written), at });
+  const of = JSON.stringify({ ...inputOf(written, follows), at });
 
   return was?.of === of ? was : { of, key: mint() };
 }
@@ -220,11 +271,16 @@ export function headLine(
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
 
-export function rowLine(t: TFunction, row: GuestMessageRow): string {
+/** A conversation's row line: who its first message went to, then how far its newest has got. */
+export function rowLine(
+  t: TFunction,
+  row: GuestMessageRow,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'> = row,
+): string {
   const counts = { count: row.reached, total: row.deliveries };
 
   return [
-    toWords(t, row),
+    toWords(t, first),
     row.sending ? t('eventMessages.reachedSoFar', counts) : t('eventMessages.reached', counts),
   ].join(' · ');
 }
@@ -285,9 +341,14 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
-  if (smsFailed(delivery)) return t('eventMessages.receipt.failed');
+  if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
+}
+
+/** A WhatsApp message that bounced reads Failed, with no time, code or number after it, as the web has it (sc-129828). */
+function whatsAppFailed(delivery: GuestMessageDelivery): boolean {
+  return delivery.channel === 'whatsapp' && delivery.state === 'bounced';
 }
 
 export const MARKS: Record<DeliveryState, MarkKey> = {
@@ -311,6 +372,7 @@ function markOf(delivery: GuestMessageDelivery): MarkKey {
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
+  if (whatsAppFailed(delivery)) return null;
   if (delivery.channel !== 'sms') {
     return delivery.state === 'not_sent'
       ? reasonWords(t, delivery.reason)
@@ -325,7 +387,7 @@ function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
 }
 
 function addressWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
-  if (!('address' in delivery)) return null;
+  if (!('address' in delivery) || delivery.channel === 'whatsapp') return null;
   if (delivery.address != null) return delivery.address;
 
   return delivery.channel === 'sms' || delivery.reason === 'no_address'
@@ -341,7 +403,7 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null || noPhone(delivery) ? null : when(delivery.at),
+    delivery.at == null || noPhone(delivery) || whatsAppFailed(delivery) ? null : when(delivery.at),
     addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
 }
@@ -359,7 +421,7 @@ export interface ReachPerson {
   lines: ReachLine[];
 }
 
-/** Who it reached, a person to a row and a line to each way they were told; once a message went by text, each line names its channel, "SMS · Delivered" (sc-105367). */
+/** Who it reached, a person to a row and a line to each way they were told; a WhatsApp line, and each line once a message went by text, names its channel, "SMS · Delivered" (sc-105367, sc-129828). */
 export function reachPeople(
   t: TFunction,
   deliveries: readonly GuestMessageDelivery[],
@@ -371,13 +433,17 @@ export function reachPeople(
     guestId: told[0]?.guestId ?? '',
     name: told[0]?.name ?? '',
     lines: told.map((delivery) => {
-      const channel = t(`eventMessages.${delivery.channel}`);
+      const channel = t(CHANNEL_WORD[delivery.channel]);
       const state = stateWords(t, delivery);
 
       return {
         channel: delivery.channel,
         mark: markOf(delivery),
-        word: noPhone(delivery) ? channel : named ? `${channel} · ${state}` : state,
+        word: noPhone(delivery)
+          ? channel
+          : named || delivery.channel === 'whatsapp'
+            ? `${channel} · ${state}`
+            : state,
         details: deliveryLines(t, delivery, when),
       };
     }),
@@ -388,4 +454,36 @@ export function cantBeTold(check: GuestMessageCheck, t: TFunction): string[] {
   return check.cantBeTold.map((one) =>
     [one.name, ...untoldKeys(one).map((key) => t(`eventMessages.${key}`))].join(' · '),
   );
+}
+
+export type FollowFoot = 'none' | 'readOnly' | 'off' | 'on';
+
+/** What sits at an opened conversation's foot: nothing until its first message has gone, sc-3957's line for a member who only reads, else Write a follow-up, off while the newest message is in its ten seconds. */
+export function followFoot(
+  first: Pick<GuestMessageSummary, 'state'>,
+  newest: Pick<GuestMessageSummary, 'state'>,
+  manages: boolean,
+): FollowFoot {
+  if (unsent(first.state)) return 'none';
+  if (!manages) return first.state === 'countdown' ? 'none' : 'readOnly';
+
+  return newest.state === 'countdown' ? 'off' : 'on';
+}
+
+/** The locked To of a follow-up: the first message's audience and how many it went to. */
+export function followChip(
+  t: TFunction,
+  first: Pick<GuestMessageSummary, 'audience' | 'conditions'>,
+  people: number,
+  locale: string,
+): string {
+  const only = first.conditions?.length === 1 ? first.conditions[0]?.type : undefined;
+  const audience =
+    first.audience === 'all'
+      ? t('eventMessages.allGuests')
+      : first.audience === 'conditions' && (only === 'coming' || only === 'notReplied')
+        ? t(TO_WORD[only])
+        : toWords(t, first);
+
+  return `${audience} · ${numberFormat(locale).format(people)}`;
 }

@@ -249,6 +249,7 @@ export type ProblemKind =
   | 'group'
   | 'twice'
   | 'onList'
+  | 'gone'
   | 'refused';
 
 export type FixOutcome = 'create' | 'drop' | 'skip' | 'update' | 'merge';
@@ -319,6 +320,8 @@ export interface ImportContext {
   guests: readonly ListedGuest[];
   /** The country a number with no code is most likely from when no number in the file names one. */
   homeCountry: string | null;
+  /** Rows the API refused because the guest they updated was deleted, each with that guest's id (sc-129650). */
+  gone?: ReadonlyMap<number, string>;
 }
 
 const NAME_SHOWN = 36;
@@ -679,6 +682,8 @@ export function analyse(
 ): Analysis {
   const phones = rows.map((row) => readPhone(cellsOf(row, columns, 'phone')[0] ?? ''));
   const common = mostCommonCountry(phones) ?? phoneCountry(context.homeCountry);
+  const goneIds = new Set(context.gone?.values());
+  const guests = context.guests.filter((guest) => !goneIds.has(guest.id));
   const byEmail = new Map<string, number>();
   const byMobile = new Map<string, number>();
   const drafts: Draft[] = [];
@@ -903,7 +908,7 @@ export function analyse(
     const phoneCell = (cellsOf(row, columns, 'phone')[0] ?? '').trim();
     const email = (draft.email ?? '').toLowerCase();
     const mobile = draft.mobile?.number ?? '';
-    const listed = context.guests.find(
+    const listed = guests.find(
       (guest) =>
         (email !== '' && guest.email != null && guest.email.toLowerCase() === email) ||
         (mobile !== '' && guest.mobile === mobile),
@@ -925,6 +930,13 @@ export function analyse(
           { key: 'skip', outcome: 'skip' },
           { key: 'update', outcome: 'update', patch: { update: listed.id } },
         ],
+      });
+    } else if (context.gone?.has(row.row) === true) {
+      found.push({
+        kind: 'gone',
+        detail: {},
+        inFile: [emailCell.trim(), phoneCell].filter((one) => one !== '').join(' · '),
+        fixes: [{ key: 'addNew', outcome: 'create' }],
       });
     } else if (firstByEmail != null || firstByMobile != null) {
       const first = firstByEmail ?? firstByMobile ?? row.row;
@@ -962,6 +974,7 @@ const FIELD_OF_KIND: Readonly<Record<ProblemKind, string | null>> = {
   group: 'group',
   twice: null,
   onList: null,
+  gone: null,
   refused: null,
 };
 
@@ -1015,13 +1028,32 @@ export function undecideRefused(
   const reopened = new Set(
     analysis.problems
       .filter((one) => {
+        const fields = refused.get(one.row);
+        if (one.kind === 'onList') return fields?.has('update') === true;
         const field = FIELD_OF_KIND[one.kind];
-        return field != null && refused.get(one.row)?.has(field) === true;
+        return field != null && fields?.has(field) === true;
       })
       .map((one) => one.id),
   );
 
   return Object.fromEntries(Object.entries(decisions).filter(([id]) => !reopened.has(id)));
+}
+
+/** The guest each row refused with `update` was updating, so the reloaded list never matches the row to them again. */
+export function goneGuests(
+  analysis: Analysis,
+  decisions: Decisions,
+  refused: ReadonlyMap<number, ReadonlySet<string>>,
+): Map<number, string> {
+  const gone = new Map<number, string>();
+
+  for (const problem of analysis.problems) {
+    if (problem.kind !== 'onList' || refused.get(problem.row)?.has('update') !== true) continue;
+    const id = decidedFix(problem, analysis.problems, decisions)?.patch?.update;
+    if (id != null) gone.set(problem.row, id);
+  }
+
+  return gone;
 }
 
 function inFileOf(draft: Draft, field: string): string {

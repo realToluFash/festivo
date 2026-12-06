@@ -132,6 +132,7 @@ import {
 import { TELL_ON_MESSAGES, isTellState } from './messagesTellStates.ts';
 import { MessagesPage } from './Messages.tsx';
 import { AUTO_DRAFTS, type AutoStateName, autoStateOf } from './automaticMessages.ts';
+import { isHeldState } from './messagesHeld.ts';
 
 /** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
 function autoInboxState(auto: AutoStateName): string | null {
@@ -160,6 +161,8 @@ import type { Tell } from '../components/SettingsParts.tsx';
 import { linkStart, switchTo, useSwitcherStart, useWhere } from './switcher.ts';
 import { Switched } from './OrgSwitcher.tsx';
 import { EventLoading, EventUnavailable } from './EventLinkStates.tsx';
+import { MessagesEventLoad } from './MessagesEventLoad.tsx';
+import { eventLoadOf } from './messagesEventLoad.ts';
 import {
   type LinkState,
   type Load,
@@ -276,8 +279,10 @@ export function EventPage({
 }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  const auto = automatic ? autoStateOf(params.get('state')) : null;
-  const raw = auto == null ? params.get('state') : autoInboxState(auto);
+  const asked = params.get('state');
+  const heldBeside = automatic && isHeldState(asked);
+  const auto = automatic ? autoStateOf(heldBeside ? null : asked) : null;
+  const raw = auto == null || heldBeside ? asked : autoInboxState(auto);
   const tabStart = params.get('tab');
   useSwitcherStart();
   const noOrg = noOrgStateOf(raw);
@@ -299,9 +304,9 @@ export function EventPage({
 
   if (noOrg != null && id === DOOR_EVENT_ID) return <NoOrgEvent key={noOrg} state={noOrg} />;
 
-  return (
+  const page = (
     <EventAt
-      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') ? (auto ?? '') : ''}|${tabStart ?? ''}`}
+      key={`${id ?? ''}|${raw ?? ''}|${messages}|${params.has('state') && !heldBeside ? (auto ?? '') : ''}|${tabStart ?? ''}`}
       id={id}
       raw={raw}
       keptStart={tabStartOf(raw, tabStart)}
@@ -311,6 +316,21 @@ export function EventPage({
       auto={auto}
     />
   );
+  const eventLoad = messages ? eventLoadOf(params.get('event')) : null;
+
+  if (eventLoad != null && id != null)
+    return (
+      <MessagesEventLoad
+        key={`${id}|${eventLoad}|${automatic}`}
+        id={id}
+        state={eventLoad}
+        automatic={automatic}
+      >
+        {page}
+      </MessagesEventLoad>
+    );
+
+  return page;
 }
 
 /** /demo/events/:id?link= for an event's link opened while working in Ire Events: the account moves only once the event has loaded (sc-80863). */

@@ -11,11 +11,16 @@ import { describe, expect, it } from 'vitest';
 
 import {
   BLANK,
+  answerFor,
   cantBeTold,
+  countedFor,
   deliveryLines,
   firstOver,
+  followChip,
+  followFoot,
   headLine,
   inputOf,
+  latestAsks,
   messageTitle,
   missedBy,
   reachPeople,
@@ -24,6 +29,7 @@ import {
   sendKey,
   sendProblem,
   toWords,
+  toggled,
 } from './guestMessages.ts';
 
 const t = ((key: string, values: Record<string, unknown> = {}) =>
@@ -47,7 +53,12 @@ describe('what To sends (sc-32077)', () => {
   it('sends All guests, and each other choice as the web’s condition', () => {
     const written = { ...BLANK, message: 'Hello' };
 
-    expect(inputOf(written)).toEqual({ audience: 'all', subject: null, message: 'Hello' });
+    expect(inputOf(written)).toEqual({
+      audience: 'all',
+      subject: null,
+      message: 'Hello',
+      channels: ['email'],
+    });
     expect(inputOf({ ...written, to: 'coming' })).toMatchObject({
       audience: 'conditions',
       conditions: [{ type: 'coming' }],
@@ -172,8 +183,43 @@ describe('the head of an opened message (sc-117928)', () => {
     expect(head({ channels: [...channels] })).toBe(line);
   });
 
-  it('writes a message in the app with no channels, so the API sends it by email alone', () => {
-    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('channels');
+  it('opens with Email ticked and sends what is ticked, nothing ticked included', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' }).channels).toEqual(['email']);
+    expect(inputOf({ ...BLANK, message: 'Hello', channels: [] }).channels).toEqual([]);
+  });
+
+  it('keeps the chips in their order whatever order they are ticked in', () => {
+    expect(toggled(toggled(['email'], 'whatsapp'), 'sms')).toEqual(['email', 'sms', 'whatsapp']);
+    expect(toggled(['email', 'sms'], 'email')).toEqual(['sms']);
+  });
+
+  it('holds Send in the check until its figures are for the channels ticked now', () => {
+    expect(countedFor(['email'], ['email'])).toBe(true);
+    expect(countedFor(['email'], ['email', 'sms'])).toBe(false);
+    expect(countedFor(['email', 'sms'], ['email'])).toBe(false);
+    expect(countedFor([], [])).toBe(true);
+  });
+
+  it('keeps only the last ask’s answer when ticks come faster than the answers', () => {
+    const asks = latestAsks();
+    const first = asks.ask();
+    const second = asks.ask();
+
+    expect(asks.keeps(first)).toBe(false);
+    expect(asks.keeps(second)).toBe(true);
+
+    asks.passOver();
+
+    expect(asks.keeps(second)).toBe(false);
+  });
+
+  it('shows the figures under the chips only while they answer the ticks now', () => {
+    const got = { key: 'email,sms', answer: 39 };
+
+    expect(answerFor(got, 'email,sms')).toBe(39);
+    expect(answerFor(got, 'email,sms,whatsapp')).toBeNull();
+    expect(answerFor(got, null)).toBeNull();
+    expect(answerFor(null, 'email,sms')).toBeNull();
   });
 
   it('counts one guest as 1, many in the reader’s language, and the ten seconds by the check', () => {
@@ -442,6 +488,59 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
   });
 });
 
+describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
+  const whatsApp = {
+    guestId: 'g1',
+    name: 'Chidi Okonkwo',
+    channel: 'whatsapp' as const,
+    state: 'sent' as const,
+    reason: null,
+    code: null,
+    at: '18:20',
+    address: '+44 7700 900123',
+  };
+  const linesOf = (deliveries: GuestMessageDelivery[]) =>
+    reachPeople(t, deliveries, String).flatMap((person) =>
+      person.lines.map((line) => [line.mark, line.word, ...line.details]),
+    );
+
+  it.each([
+    ['sent', 'sent', 'eventMessages.stateSent'],
+    ['delivered', 'delivered', 'eventMessages.stateDelivered'],
+    ['read', 'delivered', 'eventMessages.stateRead'],
+  ] as const)(
+    'a WhatsApp message %s names its channel and keeps its time, with no number',
+    (state, mark, word) => {
+      expect(linesOf([{ ...whatsApp, state }])).toEqual([
+        [mark, `eventMessages.whatsApp · ${word}`, '18:20'],
+      ]);
+    },
+  );
+
+  it('a WhatsApp message that bounced reads Failed beside the bounced cross, with no time, code or number', () => {
+    expect(linesOf([{ ...whatsApp, state: 'bounced', code: '131026', at: '18:25' }])).toEqual([
+      ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+    ]);
+  });
+
+  it('an email that bounced beside it still reads Bounced, its reason and its time', () => {
+    const email = {
+      guestId: 'g1',
+      name: 'Chidi Okonkwo',
+      channel: 'email' as const,
+      state: 'bounced' as const,
+      reason: null,
+      code: '5.1.1',
+      at: '18:21',
+    };
+
+    expect(linesOf([email, { ...whatsApp, state: 'bounced', at: null }])).toEqual([
+      ['bounced', 'eventMessages.stateBounced', 'eventMessages.doesntExist (5.1.1)', '18:21'],
+      ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+    ]);
+  });
+});
+
 describe('when a row went, short as the demo has it, so Not reached keeps its line (sc-32077, on qa3’s #112452)', () => {
   const now = new Date(Date.UTC(2026, 10, 30, 15, 0));
   const at = (day: number, hour: number) =>
@@ -500,5 +599,104 @@ describe('who the check can’t tell, by the channels ticked (sc-114844, on qa4�
       'Ada Obi · eventMessages.hasNotAgreedWhatsApp',
       'Bea Cruz · eventMessages.noPhone · eventMessages.smsIsOff',
     ]);
+  });
+});
+
+describe('a follow-up under a message sent to guests (sc-129290)', () => {
+  const first: GuestMessageRow = {
+    id: 'm1',
+    kind: 'message',
+    subject: 'Parking',
+    firstLine: 'Parking is behind the hall',
+    audience: 'all',
+    conditions: null,
+    channels: ['email'],
+    sentBy: 'Amina',
+    sentAt: '2026-11-29T09:00:00Z',
+    reached: 4,
+    deliveries: 7,
+    sending: false,
+    follows: null,
+    state: 'sent',
+    goes: 'countdown',
+    goesAt: null,
+    sendsAt: null,
+    wentAt: '2026-11-29T09:00:10Z',
+    people: 7,
+    paused: false,
+    tooLateAfterHours: 48,
+    cancelledBy: null,
+    reason: null,
+    endedAt: null,
+    version: 1,
+  };
+  const followUp: GuestMessageRow = {
+    ...first,
+    id: 'm2',
+    subject: null,
+    firstLine: 'The gate opens at six',
+    audience: 'chosen',
+    follows: 'm1',
+    sentAt: '2026-11-30T09:00:00Z',
+    reached: 2,
+  };
+
+  it('names the message it follows and no audience of its own, so it goes to whom that one went and not to a guest added since', () => {
+    const input = inputOf(
+      { to: 'coming', subject: '', message: 'The gate opens at six', channels: ['email'] },
+      'm1',
+    );
+
+    expect(input).toEqual({
+      audience: 'all',
+      follows: 'm1',
+      subject: null,
+      message: 'The gate opens at six',
+      channels: ['email'],
+    });
+    expect(input).not.toHaveProperty('conditions');
+    expect(input).not.toHaveProperty('guestIds');
+  });
+
+  it('keeps a new message free of follows', () => {
+    expect(inputOf({ ...BLANK, message: 'Hello' })).not.toHaveProperty('follows');
+  });
+
+  it('takes a fresh key for the same words written as a follow-up', () => {
+    const written = { ...BLANK, message: 'Hello' };
+    const alone = sendKey(null, written, () => 'a');
+
+    expect(sendKey(alone, written, () => 'b', null, 'm1').key).toBe('b');
+  });
+
+  it('reads a sent follow-up’s row as any sent row: the first message’s audience, the follow-up’s own reach', () => {
+    expect(rowLine(t, followUp, first)).toBe('eventMessages.toAll · eventMessages.reached 2 7');
+  });
+
+  it('turns Write a follow-up off while the newest message is in its ten seconds, on as they end', () => {
+    expect(followFoot(first, { state: 'countdown' }, true)).toBe('off');
+    expect(followFoot({ state: 'countdown' }, { state: 'countdown' }, true)).toBe('off');
+    expect(followFoot(first, { state: 'sent' }, true)).toBe('on');
+    expect(followFoot(first, first, true)).toBe('on');
+  });
+
+  it.each(['scheduled', 'cancelled', 'too_late', 'nobody_matched'] as const)(
+    'has none under a message that has not gone: %s',
+    (state) => {
+      expect(followFoot({ state }, { state }, true)).toBe('none');
+      expect(followFoot({ state }, { state }, false)).toBe('none');
+    },
+  );
+
+  it('gives a member who only reads sc-3957’s line at a sent message’s foot', () => {
+    expect(followFoot(first, first, false)).toBe('readOnly');
+    expect(followFoot(first, { state: 'countdown' }, false)).toBe('readOnly');
+  });
+
+  it('locks To to the first message’s audience and how many it went to', () => {
+    expect(followChip(t, first, 7, 'en')).toBe('eventMessages.allGuests · 7');
+    expect(
+      followChip(t, { audience: 'conditions', conditions: [{ type: 'notReplied' }] }, 1, 'en'),
+    ).toBe('eventMessages.hasntReplied · 1');
   });
 });

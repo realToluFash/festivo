@@ -13,6 +13,7 @@ import {
 import { useNavigate, useSearchParams } from 'react-router';
 
 import { KeptHere } from './KeptOffline.tsx';
+import { ListBones } from './MessagesBones.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
 import type { SampleEvent } from './events.ts';
@@ -65,6 +66,8 @@ import { offButton } from '../offButton.ts';
 import { Tag } from '../components/SettingsParts.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { AutomaticPane } from './AutomaticMessages.tsx';
+import { HeldPane, HeldRow } from './MessagesHeld.tsx';
+import { heldOf, heldOpenOf, isHeldState } from './messagesHeld.ts';
 import {
   AW,
   type AutoState,
@@ -294,7 +297,9 @@ function Messages({
     setAutoOpen(auto != null);
   }
   const [notLoaded, setNotLoaded] = useState(state === 'notLoaded');
-  const lit = autoOpen ? null : litOf(inbox);
+  const held = heldOf(state);
+  const [heldOn, setHeldOn] = useState(() => auto == null && heldOpenOf(state));
+  const lit = autoOpen || heldOn ? null : litOf(inbox);
 
   const say = useCallback((words: string) => {
     window.setTimeout(() => setSaid(''), 0);
@@ -378,10 +383,12 @@ function Messages({
   }, [sendingAnswer, act]);
 
   function leaveCard(id: ConvoId | null): void {
+    setHeldOn(false);
     if (!autoOpen) return;
     setAutoOpen(false);
     if (auto == null) return;
-    navigate(state == null || id == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
+    if (id == null) navigate(isHeldState(state) ? `${MESSAGES_AT}?state=${state}` : MESSAGES_AT);
+    else navigate(state == null ? MESSAGES_AT : `${MESSAGES_AT}?state=${state}&c=${id}`);
   }
 
   function openRow(id: ConvoId, toHeading: boolean): void {
@@ -534,13 +541,26 @@ function Messages({
               on={autoOpen}
               mesh={mesh}
               onOpen={() => {
+                setHeldOn(false);
                 setAutoOpen(true);
                 focus('automatic');
                 if (auto == null) navigate(automaticAt(state));
               }}
             />
+            {held.length > 0 && (
+              <HeldRow
+                list={held}
+                on={heldOn}
+                mesh={mesh}
+                onOpen={() => {
+                  leaveCard(null);
+                  setHeldOn(true);
+                  focus('heading');
+                }}
+              />
+            )}
             {inbox.loading ? (
-              <Loading />
+              <ListBones words={MW.loading} />
             ) : notLoaded ? (
               <div className="mg-empty" role="alert">
                 <p>{MW.loadFailed}</p>
@@ -638,6 +658,10 @@ function Messages({
               whyOff={to.manage ? null : NO_SWITCH}
             />
           </section>
+        ) : heldOn ? (
+          <section className="mg-pane">
+            <HeldPane list={held} state={state} />
+          </section>
         ) : (
           <ConversationPane state={state} onDone={markDone} />
         )}
@@ -680,6 +704,7 @@ const CARD_FOR: Partial<Record<MessagesState, AutoStateName>> = {
 };
 
 function automaticAt(state: MessagesState | null): string {
+  if (isHeldState(state)) return `${MESSAGES_AT}/automatic?state=${state}`;
   const card = state == null ? undefined : CARD_FOR[state];
 
   return card == null ? `${MESSAGES_AT}/automatic` : `${MESSAGES_AT}/automatic?state=${card}`;
@@ -726,25 +751,6 @@ function AutomaticRow({
         </a>
       </li>
     </ul>
-  );
-}
-
-function Loading() {
-  return (
-    <div className="mg-loading" role="status">
-      <p>{MW.loading}</p>
-      <ul aria-hidden="true">
-        {[1, 2, 3, 4, 5, 6].map((one) => (
-          <li key={one} className={`mg-bones b${one}`}>
-            <span className="mg-bone-face" />
-            <span className="mg-bone-words">
-              <span className="mg-bone-title" />
-              <span className="mg-bone-line" />
-            </span>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 
