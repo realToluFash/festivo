@@ -157,6 +157,39 @@ final class GroupSeatPlannerTest extends TestCase
     }
 
     #[Test]
+    public function aTogetherNoteDoesNotCostTheGroupAnExtraTableWhenTheGroupsTablesAreFull(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed']), AutoSeatFloor::table('t3', 4)];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family'), AutoSeatFloor::party('tola', 2, group: 'family', together: ['zed']), AutoSeatFloor::party('ada', 2, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't3', 't3'], [$where['obi'], $where['tola'], $where['ada']]);
+    }
+
+    #[Test]
+    public function theGroupsFirstPartyTakesItsPartnersTableOnlyWhenTheRestStillFitsAsTightly(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family', together: ['zed']), AutoSeatFloor::party('tola', 1, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t1', 't1'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
+    public function theGroupsFirstPartyTakesItsPartnersTableWhenItCostsNoExtraTable(): void
+    {
+        $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 6, free: [2, 3, 4, 5, 6], seated: ['zed'])];
+        $family = [AutoSeatFloor::party('obi', 3, group: 'family', together: ['zed']), AutoSeatFloor::party('tola', 1, group: 'family')];
+
+        $where = self::tableOf(GroupSeatPlanner::propose($tables, $family)['placed']);
+
+        self::assertSame(['t2', 't2'], [$where['obi'], $where['tola']]);
+    }
+
+    #[Test]
     public function aTogetherNoteBeatsAnotherLoosePartysTableThatHasRoom(): void
     {
         $tables = [AutoSeatFloor::table('t1', 4), AutoSeatFloor::table('t2', 4, free: [2, 3, 4], seated: ['zed'])];
