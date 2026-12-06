@@ -170,7 +170,6 @@ import {
   ensureLanCertificate,
   lanCaDir,
   lanPushValues,
-  pushService,
   savedLanPush,
   lanProxy,
   lanAddress,
@@ -5450,7 +5449,16 @@ describe('the lan stack push file', () => {
     expect(qaConfig(1, undefined, { push: lanPushValues(file) }).overrides).not.toHaveProperty(
       'EXPO_PUSH_API_BASE',
     );
-    expect(pushService(none)).toMatch(/mock/);
-    expect(pushService(lanPushValues(file))).toBe('https://exp.host');
+  });
+
+  it('loads the file into the lan config, and leaves a tester stack alone', () => {
+    const read = () => 'EXPO_PUSH_API_BASE=https://exp.host\nEAS_PROJECT_ID=x';
+    const lan = configFor(LAN, '/lan', read);
+    expect(lan.overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(lan.app.EAS_PROJECT_ID).toBe('x');
+    const missing = () => {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    };
+    expect(configFor(2, '/qa2', missing).overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
   });
 });

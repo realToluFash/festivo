@@ -1307,10 +1307,6 @@ export function savedLanPush(file = lanPushFile(), read = readFileSync) {
   }
 }
 
-export function pushService(push) {
-  return push?.EXPO_PUSH_API_BASE ?? 'the mock, http://smocker:8080/expo';
-}
-
 export function configFor(tester, root = null, read = readFileSync) {
   const plain = qaConfig(tester);
   if (!plain.simulated) {
@@ -1776,8 +1772,10 @@ QA environment, tester ${CONFIG.tester} — ${root}
   Smocker      ${CONFIG.urls.smocker}
   Postgres     docker compose exec postgres psql -U soirely -d soirely   (from the worktree)`);
   if (!CONFIG.simulated) {
-    const push = savedLanPush();
-    console.log(`  Push         ${pushService(push)}${push ? `   (from ${lanPushFile()})` : ''}`);
+    const pushBase = CONFIG.overrides.EXPO_PUSH_API_BASE;
+    console.log(
+      `  Push         ${pushBase ? `${pushBase}   (from ${lanPushFile()})` : 'the mock, Smocker'}`,
+    );
     console.log(
       `  CA           ${ca}   (each phone and Mac trusts it once: qa-tester skill, A plan for a person)`,
     );
