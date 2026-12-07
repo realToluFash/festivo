@@ -352,7 +352,13 @@ describe('Calibration (sc-96)', () => {
               {
                 currency: 'GBP',
                 categories: [
-                  { category: 'flowers', planned: '2100.00', actual: '2226.00', events: 2 },
+                  {
+                    category: 'flowers',
+                    planned: '2100.00',
+                    actual: '2226.00',
+                    variance: { amount: '126.00', percent: '6.0' },
+                    events: 2,
+                  },
                 ],
                 vendors: [
                   {

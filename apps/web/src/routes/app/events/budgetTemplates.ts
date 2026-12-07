@@ -147,17 +147,17 @@ export function learnedRow(
   currency: string,
   locale: string,
 ): { line: string; value: string } {
-  const planned = Number(learned.planned);
-  const gap = Number(learned.actual) - planned;
+  const { variance } = learned;
+  const gap = Number(variance.amount);
   const share =
-    planned === 0
+    variance.percent == null
       ? ''
       : numberFormat(locale, {
           style: 'percent',
           minimumFractionDigits: 1,
           maximumFractionDigits: 1,
-        }).format(Math.abs(gap) / planned);
-  const amount = wholeMoney(String(Math.abs(gap)), currency, locale);
+        }).format(Math.abs(Number(variance.percent)) / 100);
+  const amount = wholeMoney(variance.amount.replace(/^-/, ''), currency, locale);
 
   return {
     line: t('budgetTemplates.plannedPaid', {

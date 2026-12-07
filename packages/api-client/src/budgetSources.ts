@@ -67,10 +67,17 @@ export interface SourcePreview {
   lines: SourceLine[];
 }
 
+/** Paid less planned, worked by the server; `percent` is null on a plan of 0. */
+export interface CalibrationVariance {
+  amount: string;
+  percent: string | null;
+}
+
 export interface CalibrationCategory {
   category: VendorCategory;
   planned: string;
   actual: string;
+  variance: CalibrationVariance;
   events: number;
 }
 
@@ -220,6 +227,7 @@ export function asCalibration(value: unknown): Calibration {
         currency: text(one.currency),
         categories: list(one.categories).flatMap((row) => {
           const category = known(VENDOR_CATEGORIES, record(row).category);
+          const variance = record(record(row).variance);
 
           return category == null
             ? []
@@ -228,6 +236,10 @@ export function asCalibration(value: unknown): Calibration {
                   category,
                   planned: text(record(row).planned) || '0',
                   actual: text(record(row).actual) || '0',
+                  variance: {
+                    amount: text(variance.amount) || '0',
+                    percent: textOrNull(variance.percent),
+                  },
                   events: whole(record(row).events),
                 },
               ];

@@ -7,9 +7,11 @@ namespace App\Domain\Budget\Http;
 use App\Domain\Budget\Model\BudgetSource;
 use App\Domain\Budget\Model\CalibrationFigures;
 use App\Domain\Budget\Model\SourceLine;
+use App\Domain\Budget\Model\Variance;
 use App\Entity\Event;
 use App\Enum\EventType;
 use App\Locale\Money;
+use BcMath\Number;
 use Closure;
 use DateTimeZone;
 use Psl\Vec;
@@ -80,17 +82,22 @@ final readonly class BudgetSourcesSerialiser
         ];
     }
 
-    /** @return array{currencies: list<array{currency: string, categories: list<array{category: string, planned: string, actual: string, events: int}>, vendors: list<array{id: string, name: string, paid: list<array{amount: string, currency: string}>, events: int}>}>} */
+    /** @return array{currencies: list<array{currency: string, categories: list<array{category: string, planned: string, actual: string, variance: array{amount: string, percent: ?string}, events: int}>, vendors: list<array{id: string, name: string, paid: list<array{amount: string, currency: string}>, events: int}>}>} */
     public function calibration(CalibrationFigures ...$figures): array
     {
         return ['currencies' => Vec\map($figures, static fn (CalibrationFigures $one): array => [
             'currency' => $one->currency,
-            'categories' => Vec\map($one->categories, static fn (array $row): array => [
-                'category' => $row['category']->value,
-                'planned' => Money::written($row['plannedMinor'], $one->currency),
-                'actual' => Money::written($row['actualMinor'], $one->currency),
-                'events' => $row['events'],
-            ]),
+            'categories' => Vec\map($one->categories, static function (array $row) use ($one): array {
+                $variance = Variance::between(new Number($row['plannedMinor']), new Number($row['actualMinor']));
+
+                return [
+                    'category' => $row['category']->value,
+                    'planned' => Money::written($row['plannedMinor'], $one->currency),
+                    'actual' => Money::written($row['actualMinor'], $one->currency),
+                    'variance' => ['amount' => Money::written($variance->amountMinor, $one->currency), 'percent' => null === $variance->percent ? null : (string) $variance->percent],
+                    'events' => $row['events'],
+                ];
+            }),
             'vendors' => Vec\map($one->vendors, static function (array $row): array {
                 $paid = [];
 

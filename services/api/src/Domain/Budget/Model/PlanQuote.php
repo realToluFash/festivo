@@ -44,21 +44,9 @@ final readonly class PlanQuote
         return [] === $this->lines;
     }
 
-    /** Committed less planned, only where the quote covers a line and every one is priced: otherwise there is none, never 0 (pm, 31 Oct). */
-    public function varianceMinor(): ?Number
+    /** Committed against planned, only where the quote covers a line and every one is priced: otherwise there is none, never 0 (pm, 31 Oct). */
+    public function variance(): ?Variance
     {
-        return $this->coversNoLine() || 0 < $this->figures->notPriced ? null : $this->figures->committedMinor->sub($this->figures->plannedMinor);
-    }
-
-    /** The variance as a percentage of the plan, to one place; a plan of 0 has none, never an infinity. */
-    public function variancePercent(): ?Number
-    {
-        $variance = $this->varianceMinor();
-
-        if (null === $variance || 0 === $this->figures->plannedMinor->compare(0)) {
-            return null;
-        }
-
-        return $variance->mul(100)->div($this->figures->plannedMinor, 10)->round(1);
+        return $this->coversNoLine() || 0 < $this->figures->notPriced ? null : Variance::between($this->figures->plannedMinor, $this->figures->committedMinor);
     }
 }

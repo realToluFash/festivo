@@ -52,11 +52,53 @@ describe('the sample-size caveat', () => {
 
   it('is in every Calibration figure', () => {
     expect(
-      learnedRow(t, { category: 'flowers', planned: '2100', actual: '2226', events: 2 }, 'GBP', EN),
+      learnedRow(
+        t,
+        {
+          category: 'flowers',
+          planned: '2100.00',
+          actual: '2226.00',
+          variance: { amount: '126.00', percent: '6.0' },
+          events: 2,
+        },
+        'GBP',
+        EN,
+      ),
     ).toEqual({
       line: 'Planned £2,100 · paid £2,226 · From 2 events, so not a pattern yet.',
       value: '£126 over, 6.0%',
     });
+  });
+
+  it("shows the server's variance as it is, never one worked in the browser", () => {
+    expect(
+      learnedRow(
+        t,
+        {
+          category: 'flowers',
+          planned: '200.00',
+          actual: '212.10',
+          variance: { amount: '12.10', percent: '6.1' },
+          events: 3,
+        },
+        'GBP',
+        EN,
+      ).value,
+    ).toBe('£12 over, 6.1%');
+    expect(
+      learnedRow(
+        t,
+        {
+          category: 'flowers',
+          planned: '200.00',
+          actual: '187.90',
+          variance: { amount: '-12.10', percent: '-6.1' },
+          events: 3,
+        },
+        'GBP',
+        EN,
+      ).value,
+    ).toBe('£12 under, 6.1%');
   });
 });
 

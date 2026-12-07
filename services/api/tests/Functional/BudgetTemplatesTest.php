@@ -370,7 +370,7 @@ final class BudgetTemplatesTest extends ApiTestCase
 
         self::assertSame(['currencies' => [[
             'currency' => 'GBP',
-            'categories' => [['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'events' => 1]],
+            'categories' => [['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'variance' => ['amount' => '20.00', 'percent' => '13.3'], 'events' => 1]],
             'vendors' => [
                 ['name' => 'Bloom & Co', 'paid' => [['amount' => '500.00', 'currency' => 'GBP']], 'events' => 1],
                 ['name' => 'Savour Kitchen', 'paid' => [['amount' => '170.00', 'currency' => 'GBP']], 'events' => 1],
@@ -406,8 +406,8 @@ final class BudgetTemplatesTest extends ApiTestCase
         $figures = self::byCurrency($this->calibration());
 
         self::assertSame(['EUR', 'GBP'], Vec\sort(Vec\keys($figures)));
-        self::assertSame([['category' => 'catering', 'planned' => '100.00', 'actual' => '120.00', 'events' => 1]], $figures['EUR']['categories']);
-        self::assertSame([['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'events' => 1]], $figures['GBP']['categories']);
+        self::assertSame([['category' => 'catering', 'planned' => '100.00', 'actual' => '120.00', 'variance' => ['amount' => '20.00', 'percent' => '20.0'], 'events' => 1]], $figures['EUR']['categories']);
+        self::assertSame([['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'variance' => ['amount' => '20.00', 'percent' => '13.3'], 'events' => 1]], $figures['GBP']['categories']);
         self::assertSame([['Doces', [['amount' => '120.00', 'currency' => 'EUR']]]], Vec\map($figures['EUR']['vendors'], static fn (array $vendor): array => [$vendor['name'], $vendor['paid']]));
     }
 
@@ -425,7 +425,7 @@ final class BudgetTemplatesTest extends ApiTestCase
 
         $figures = self::byCurrency($this->calibration());
 
-        self::assertSame([['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'events' => 1]], $figures['GBP']['categories']);
+        self::assertSame([['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'variance' => ['amount' => '20.00', 'percent' => '13.3'], 'events' => 1]], $figures['GBP']['categories']);
         self::assertSame(['Bloom & Co', 'Savour Kitchen'], Vec\map($figures['GBP']['vendors'], static fn (array $vendor): mixed => $vendor['name']));
     }
 
@@ -443,9 +443,9 @@ final class BudgetTemplatesTest extends ApiTestCase
 
         $figures = self::byCurrency($this->calibration($lead));
 
-        self::assertSame([['category' => 'catering', 'planned' => '200.00', 'actual' => '230.00', 'events' => 1]], $figures['GBP']['categories']);
+        self::assertSame([['category' => 'catering', 'planned' => '200.00', 'actual' => '230.00', 'variance' => ['amount' => '30.00', 'percent' => '15.0'], 'events' => 1]], $figures['GBP']['categories']);
         self::assertSame(['Crumbs'], Vec\map($figures['GBP']['vendors'], static fn (array $vendor): mixed => $vendor['name']));
-        self::assertSame([['category' => 'catering', 'planned' => '350.00', 'actual' => '400.00', 'events' => 2]], self::byCurrency($this->calibration())['GBP']['categories']);
+        self::assertSame([['category' => 'catering', 'planned' => '350.00', 'actual' => '400.00', 'variance' => ['amount' => '50.00', 'percent' => '14.3'], 'events' => 2]], self::byCurrency($this->calibration())['GBP']['categories']);
     }
 
     /** @return array<string, array{categories: list<array<string, mixed>>, vendors: list<array<string, mixed>>}> */
