@@ -62,7 +62,7 @@ describe('a Scheduled message while its event is paused', () => {
   it('on a phone, puts Editing. on the box alone, the paused line out of the stream (qa4, #129149)', () => {
     expect(pausedPart).toContain('!held.phone && <EditingLine');
     expect(page).toMatch(
-      /phone && editing\.refused == null && shown != null && \(\s*<EditingLine message=\{shown\} timeZone=\{event\.timeZone\} overBox \/>/,
+      /phone && editing\.refused == null && edited != null && \(\s*<EditingLine message=\{asShown\(edited\)\} timeZone=\{event\.timeZone\} overBox \/>/,
     );
   });
 
@@ -115,10 +115,11 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
 describe('a Scheduled message that goes or ends while Edit is open', () => {
   it('stays on screen as Edit opened it, so the refused save shows over the box until Reload (qa4, #129149)', () => {
     expect(page).toContain(
-      "const shown = editingOpen && message.state !== 'scheduled' ? editing.was : message;",
+      "editing?.id === one.id && one.state !== 'scheduled' ? editing.was : one;",
     );
-    expect(page).toMatch(/version: shown\.version,\s*was: shown,/);
-    expect(page).toMatch(/unsent\(shown\.state\)[\s\S]*?<Unsent\s*message=\{shown\}/);
+    expect(page).toContain('const shown = message == null ? null : asShown(message);');
+    expect(page).toMatch(/version: one\.version,\s*was: one,/);
+    expect(page).toMatch(/unsent\(shown\.state\)[\s\S]*?<UnsentHere message=\{shown\}/);
   });
 });
 
@@ -142,7 +143,8 @@ describe('Past too few credits in the app (sc-114844)', () => {
   });
 
   it('sends a Send without on Send now’s check through the ten seconds, leaving the channel out', () => {
-    expect(page).toContain('onWithout: (without) => goNow(shown.id, without)');
+    expect(page).toContain('onWithout: (without) => kit.onGo(message.id, without)');
+    expect(page).toContain('onGo: goNow,');
     expect(page).toContain('.sendGuestMessageNow(event.id, id, without)');
   });
 
@@ -161,7 +163,7 @@ describe('Later’s sheet on every layout (sc-3963, #120020)', () => {
     expect(page.match(/\{whenItGoes\}/g)).toHaveLength(3);
     const panes = page.slice(
       page.indexOf("const landscape = kind === 'tabletLandscape';"),
-      page.indexOf('function SectionTitle('),
+      page.indexOf('interface UnsentKit'),
     );
     const twoPanes = panes.slice(panes.lastIndexOf('return ('));
 
@@ -192,6 +194,50 @@ describe('the list of messages (qa4, #130209)', () => {
     expect(page).toContain("...listed.filter((one) => sectionOf(one) === 'sending').map(itemOf),");
     expect(page).toMatch(
       /\{doneItems\.length > 0 && \(\s*<>\s*<SectionTitle word=\{t\('eventMessages\.doneHeading'\)\} \/>/,
+    );
+  });
+});
+
+describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () => {
+  const here = page.slice(
+    page.indexOf('function UnsentHere('),
+    page.indexOf('function SectionTitle('),
+  );
+
+  it('draws under its follow line as a first message does, with its own lines and actions', () => {
+    expect(page).toContain('{followUps.map(asShown).map((one, index) => (');
+    expect(page).toMatch(
+      /<FollowLine count=\{one\.people \?\? followPeople\} \/>[\s\S]*?unsent\(one\.state\) \? \(\s*<UnsentHere message=\{one\} kit=\{unsentKit\} \/>/,
+    );
+  });
+
+  it('edits, sends now and checks that message, not the conversation’s first', () => {
+    expect(here).toContain('kit.editing?.id === message.id');
+    expect(here).toContain('onEdit: () => kit.onEdit(message)');
+    expect(here).toContain('onSendNow: () => kit.onSendNow(message.id)');
+    expect(here).toContain('{sendNow?.id === message.id &&');
+    expect(here).toContain('onGo={() => kit.onGo(message.id)}');
+    expect(page).toContain('(followUps.find((one) => one.id === editing.id) ?? null)');
+    expect(page).toMatch(/subject: edited\.subject,\s*message: edited\.message,/);
+  });
+});
+
+describe('focus after Send now is stopped (pm, 7 Dec, on dev2’s #134916)', () => {
+  it('goes to that message’s own Send now after Keep scheduled and after Cancel in the ten seconds', () => {
+    expect(page).toContain('onChange={() => kit.onKeep(message.id)}');
+    expect(page).toMatch(
+      /const keepScheduled = \(id: string\) => \{\s*setSendNow\(null\);\s*setNowFocus\(id\);/,
+    );
+    expect(page).toMatch(
+      /if \(message\?\.goes === 'later'\) \{\s*readOut\(t\('eventMessages\.cancelledSaid'\)\);\s*setNowFocus\(id\);/,
+    );
+    expect(page).toContain('focusNow: kit.nowFocus === message.id,');
+  });
+
+  it('moves focus to the Send now of the row it names, once the row shows it', () => {
+    expect(unsent).toMatch(/moveScreenReaderFocus\(nowRef\.current\);\s*onFocused\(\);/);
+    expect(scheduled).toMatch(
+      /<TextAction\s*ref=\{nowRef\}\s*label=\{t\('eventMessages\.sendNow'\)\}/,
     );
   });
 });
