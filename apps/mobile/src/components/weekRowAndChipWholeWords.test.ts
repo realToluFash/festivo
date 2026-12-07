@@ -27,9 +27,7 @@ describe('labels sized by their words, on a narrow Android phone at its largest 
     const chip = between(source('SettingsHome.tsx'), 'styles.roleChip', '</Glass>');
 
     expect(chip).toMatch(/<RoleChipWords\s+line=\{t\('settings\.personRole', role\)\}/su);
-    expect(chip).toMatch(
-      /room=\{wholePixelRoom\(words - 2 \* CHIP_PADDING, PixelRatio\.get\(\)\)\}/su,
-    );
+    expect(chip).toMatch(/room=\{chipRoom\(words, Platform\.OS, PixelRatio\.get\(\)\)\}/su);
   });
 });
 
