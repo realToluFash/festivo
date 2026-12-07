@@ -1,0 +1,28 @@
+# sc-116514 regression: Address suggestions picked with the keys up.
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible:
+    { element: { id: 'eventForm.venue.address' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- inputText: 'Hoxton'
+- extendedWaitUntil: { visible: { id: 'eventForm.venue.suggestion.Hoxton Square' }, timeout: 15000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=suggestions
+- swipe: { start: '50%,45%', end: '50%,25%', duration: 600 }
+- waitForAnimationToEnd
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=scrolled
+- tapOn: { id: 'eventForm.venue.suggestion.Hoxton Square' }
+- extendedWaitUntil:
+    { visible: { text: 'Hoxton Square.*', id: 'eventForm.venue.address' }, timeout: 8000 }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=picked
