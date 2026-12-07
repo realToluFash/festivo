@@ -1,4 +1,4 @@
-# sc-126439 (iPad on its side, scrolling the left pane): Floor of ${EV}, ${TABLE} freshly opened with a plate On its way: Send back with Not right, its Undo band, then Undo. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV, TABLE.
+# sc-126439 (iPad on its side, scrolling the left pane): Floor of ${EV}, ${TABLE} freshly opened with a Served plate: Send back with Not right, its Undo band, then Undo. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV, TABLE.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}

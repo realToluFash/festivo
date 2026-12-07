@@ -1,4 +1,4 @@
-# sc-126439 (iPad on its side, scrolling the left pane): Next of ${EV} at the device's text size, freshly opened: before Start the tray, with its Undo band, after Undo, and Start again then the band timing out at 2 minutes. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV.
+# sc-126439 (iPad on its side, scrolling the left pane): Next of ${EV} at the device's text size, freshly opened: before Start the tray, with its Undo band and after Undo. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -13,7 +13,6 @@ appId: host.exp.Exponent
 - swipe: { start: '15%, 70%', end: '15%, 50%', duration: 700 }
 - assertVisible: { id: 'next.start' }
 - waitForAnimationToEnd
-- assertVisible: { id: 'next.start' }
 - takeScreenshot: a-fresh
 - tapOn: { id: 'next.start' }
 - extendedWaitUntil: { visible: { id: 'floor.undo' }, timeout: 20000 }
