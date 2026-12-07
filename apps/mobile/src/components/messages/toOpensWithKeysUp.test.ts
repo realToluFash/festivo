@@ -19,7 +19,7 @@ describe('To pressed with the keys up on a phone (sc-32077, on qa3’s #110088 a
       composer.indexOf('export function ToPicker('),
     );
     expect(head).not.toContain('<ToPicker');
-    expect(messages).toContain('open={picks && !gone}');
+    expect(messages).toContain('open={picks}');
   });
 
   it('puts the keys down before the sheet opens', () => {

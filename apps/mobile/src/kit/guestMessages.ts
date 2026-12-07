@@ -164,6 +164,39 @@ export function sendProblem(error: unknown): SendProblem {
   };
 }
 
+/** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
+export interface Going {
+  notSent: string | null;
+}
+
+export const WAITING: Going = { notSent: null };
+
+/** The check greyed: a press waits on Soirely's answer. */
+export function answering(going: Going | undefined): boolean {
+  return going?.notSent === null;
+}
+
+/** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
+export function refusalWords(
+  problem: Extract<SendProblem, { kind: 'refused' }>,
+  t: TFunction,
+): string {
+  return problem.line == null
+    ? (problem.said ?? t('eventMessages.failRefused'))
+    : t(`eventMessages.${problem.line}`);
+}
+
+/** A Send to {count} people that failed (sc-134695): the check stays with its line under its buttons, except where nobody matches or a field is refused, which keep their own answer. */
+export type SendFailed =
+  { kind: 'notSent'; words: string } | Extract<SendProblem, { kind: 'nobody' | 'fields' }>;
+
+export function sendFailed(problem: SendProblem, t: TFunction): SendFailed {
+  if (problem.kind === 'lost') return { kind: 'notSent', words: t('eventMessages.sendOffline') };
+  if (problem.kind === 'refused') return { kind: 'notSent', words: refusalWords(problem, t) };
+
+  return problem;
+}
+
 export type OverField = 'subject' | 'message';
 
 export function firstOver(written: Written): OverField | null {

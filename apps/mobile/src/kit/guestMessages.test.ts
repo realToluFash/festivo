@@ -27,8 +27,11 @@ import {
   reachPeople,
   rowLine,
   rowWhen,
+  sendFailed,
   sendKey,
   sendProblem,
+  answering,
+  WAITING,
   toWords,
   toggled,
 } from './guestMessages.ts';
@@ -120,6 +123,41 @@ describe('a refused check or Send (sc-32077)', () => {
     expect(sendProblem(refusal(404))).toMatchObject({ line: 'failDeleted' });
     expect(sendProblem(refusal(409))).toMatchObject({ line: null, said: 'Said by the API' });
     expect(sendProblem(refusal(500))).toMatchObject({ line: 'failRefused' });
+  });
+});
+
+describe('a Send to {count} people that fails keeps the check (sc-134695)', () => {
+  const said = (error: unknown) => sendFailed(sendProblem(error), t);
+
+  it('greys the check only while the press waits on Soirely', () => {
+    expect(answering(WAITING)).toBe(true);
+    expect(answering({ notSent: 'eventMessages.sendOffline' })).toBe(false);
+    expect(answering(undefined)).toBe(false);
+  });
+
+  it('says Not sent. Check your connection when the press never reaches Soirely', () => {
+    expect(said(new NotReached())).toEqual({ kind: 'notSent', words: 'eventMessages.sendOffline' });
+  });
+
+  it('says the refusals the app words, Soirely’s own conflict, and Try again in a moment for the rest', () => {
+    expect(said(refusal(403))).toEqual({ kind: 'notSent', words: 'eventMessages.failRole' });
+    expect(said(refusal(404))).toEqual({ kind: 'notSent', words: 'eventMessages.failDeleted' });
+    expect(said(refusal(409))).toEqual({ kind: 'notSent', words: 'Said by the API' });
+    expect(said(refusal(500))).toEqual({ kind: 'notSent', words: 'eventMessages.failRefused' });
+  });
+
+  it('keeps today’s answer for nobody matching and for a refused subject or message', () => {
+    expect(said(refusal(422, [{ propertyPath: 'audience', code: 'no_guests' }]))).toEqual({
+      kind: 'nobody',
+    });
+    expect(said(refusal(422, [{ propertyPath: 'message' }]))).toMatchObject({ kind: 'fields' });
+  });
+
+  it('sends a press repeated with nothing changed under the same key, so the message goes once', () => {
+    const written = { ...BLANK, message: 'Parking is at the back' };
+    const first = sendKey(null, written, () => 'first');
+
+    expect(sendKey(first, { ...written }, () => 'second').key).toBe('first');
   });
 });
 
