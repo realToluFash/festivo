@@ -20,7 +20,7 @@ use Psl\Dict;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
-/** The rate that actually applied (sc-96, Decided 18 Oct), never splitting a quote's payments across its lines. A concluded event's guests, seating and shifts stand still, so the quantity it resolves to now is the one it had when it concluded. */
+/** The rate that actually applied (sc-96, Decided 18 Oct), never splitting a quote's payments across its lines. What was paid is divided by the quantity sc-83's resolver gives now (Decided 7 Dec), so a change to a concluded event's guests or seating moves its actual rates. */
 final readonly class ActualRates
 {
     public function __construct(
