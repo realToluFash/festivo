@@ -105,7 +105,8 @@ function TrySmsOpen({
           size={14}
           weight="semibold"
           accessible={false}
-          style={[styles.lineText, styles.figures]}
+          wholeLines={1.4}
+          style={styles.figures}
         >
           {trying.count}
         </Text>
@@ -113,7 +114,8 @@ function TrySmsOpen({
           size={14}
           weight="medium"
           accessible={false}
-          style={[styles.secondary, styles.lineText, styles.figures]}
+          wholeLines={1.4}
+          style={[styles.secondary, styles.figures]}
         >
           {trying.uses}
         </Text>
@@ -126,7 +128,8 @@ function TrySmsOpen({
               size={14}
               weight="semibold"
               accessible={false}
-              style={[styles.grow, styles.lineText]}
+              wholeLines={1.4}
+              style={styles.grow}
             >
               {trying.quiet}
             </Text>
@@ -138,14 +141,15 @@ function TrySmsOpen({
               <DeliveryMark mark="sending" side={15} />
             </View>
             <View style={styles.grow}>
-              <Text size={14} weight="semibold" accessible={false} style={styles.lineText}>
+              <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
                 {trying.waits}
               </Text>
               <Text
                 size={14}
                 weight="medium"
                 accessible={false}
-                style={[styles.secondary, styles.lineText]}
+                wholeLines={1.4}
+                style={styles.secondary}
               >
                 {W.creditsNotInApp}
               </Text>
@@ -213,7 +217,7 @@ function Person({
                 <DeliveryMark mark={line.mark} side={15} />
               </View>
               <View style={styles.lineWords}>
-                <Text size={14} weight="semibold" accessible={false} style={styles.lineText}>
+                <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
                   {line.word}
                 </Text>
                 {line.reason != null && (
@@ -221,7 +225,8 @@ function Person({
                     size={14}
                     weight="medium"
                     accessible={false}
-                    style={[styles.secondary, styles.lineText]}
+                    wholeLines={1.4}
+                    style={styles.secondary}
                   >
                     {`· ${line.reason}`}
                   </Text>
@@ -241,14 +246,15 @@ function Person({
               <DeliveryMark mark="notsent" side={15} />
             </View>
             <View style={styles.grow}>
-              <Text size={14} weight="semibold" accessible={false} style={styles.lineText}>
+              <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
                 {W.updatedNotSent}
               </Text>
               <Text
                 size={14}
                 weight="medium"
                 accessible={false}
-                style={[styles.secondary, styles.lineText]}
+                wholeLines={1.4}
+                style={styles.secondary}
               >
                 {person.updated}
               </Text>
@@ -369,7 +375,7 @@ export function WhoReached({
         {head}
         {view.status != null && (
           <ReadOut words={view.status} style={styles.status}>
-            <Text size={14} weight="medium" style={styles.lineText}>
+            <Text size={14} weight="medium" wholeLines={1.4}>
               {view.status}
             </Text>
           </ReadOut>
@@ -386,7 +392,8 @@ export function WhoReached({
           <Text
             size={14}
             weight="medium"
-            style={[styles.secondary, styles.lineText, styles.figures]}
+            wholeLines={1.4}
+            style={[styles.secondary, styles.figures]}
           >
             {view.line}
           </Text>
@@ -417,7 +424,7 @@ export function WhoReached({
           </View>
           {view.empty != null && (
             <View style={styles.empty}>
-              <Text size={15} weight="medium" style={[styles.secondary, styles.lineText]}>
+              <Text size={15} weight="medium" wholeLines={1.4} style={styles.secondary}>
                 {view.empty}
               </Text>
               {view.filterOn !== 'notReached' && (
@@ -553,7 +560,6 @@ const styles = StyleSheet.create({
   scroll: { gap: tokens.spaceXl, paddingBottom: tokens.space3xl },
   sum: { gap: tokens.spaceSm },
   big: { lineHeight: 22 * 1.2 },
-  lineText: { lineHeight: 14 * 1.4 },
   headRow: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
