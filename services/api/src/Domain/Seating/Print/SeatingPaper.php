@@ -65,13 +65,15 @@ final readonly class SeatingPaper
         .empty-page { margin: 0; padding-top: 20pt; font-size: 16pt; font-weight: 600; }
         CSS;
 
-    /** Who sits where spaced as the paperWho states draw it (sc-5031): its head rides in the table's head, so a page after the first is page 1 again however many lines the head takes. */
+    /** Who sits where spaced as the paperWho states draw it (sc-5031): an unseen copy of the head in the table's head keeps its room on every page, page 1's tagged head is laid over it and the margin's running copy over it after that, so later pages are page 1 again however many lines the head takes. */
     private const string WHO_STYLE = <<<'CSS'
-        @page { margin-top: 30pt; @top-center { content: none; } }
+        @page { margin-top: 30pt; }
         html { font-weight: 500; }
-        h1 { font-weight: 700; letter-spacing: -0.01em; }
+        h1, .head .title { font-size: 20pt; line-height: 1.2; margin: 0; font-weight: 700; letter-spacing: -0.01em; }
         .head p { font-weight: 500; }
-        .head.first { margin-bottom: 8pt; }
+        .head.first, .head.room { margin-bottom: 8pt; }
+        .head.over { position: absolute; top: 0; left: 0; right: 0; }
+        .head.room { visibility: hidden; }
         .head .as-of strong { display: block; font-weight: 700; }
         table.who { table-layout: fixed; line-height: 1.5; }
         .who th, .who td { padding: 1pt 8pt 1pt 0; border-bottom: 0.5pt solid #808080; font-weight: 500; overflow-wrap: anywhere; }
@@ -172,8 +174,9 @@ final readonly class SeatingPaper
         $lines = null === $plan ? [] : $this->whoSitsWhere->lines($plan, $locale);
         $people = $this->numbers->of($event)['people'];
         $count = $this->word('seated_of', $locale, ['seated' => $people['comingAndSeated'], 'coming' => $people['coming']]);
-        $head = $this->head($event, 'first', $title, $made, $locale, $count);
-        $body = [] === $lines ? $head . $this->emptyPage('nobody', $locale) : $this->whoTable($head, $lines, $locale);
+        $body = [] === $lines
+            ? $this->head($event, 'first', $title, $made, $locale, $count) . $this->emptyPage('nobody', $locale)
+            : $this->head($event, 'again', $title, $made, $locale, $count) . $this->head($event, 'over', $title, $made, $locale, $count) . $this->whoTable($this->head($event, 'room', $title, $made, $locale, $count), $lines, $locale);
 
         return $this->document(
             $event,
@@ -264,12 +267,13 @@ final readonly class SeatingPaper
         return $guest->getFullName() ?? $this->translator->trans('seating.companion_of', ['name' => $guest->getHost()?->getFullName() ?? ''], 'messages', $locale);
     }
 
-    /** @param 'first'|'again' $copy twice over: WeasyPrint leaves a running element out of the tags, so page 1's head stays in the flow, where its h1 is read */
+    /** @param 'first'|'over'|'again'|'room' $copy WeasyPrint leaves a running element out of the tags, so page 1's head stays in the body, where its h1 is read once; the room's copy is never drawn, so it is no heading */
     private function head(Event $event, string $copy, string $title, string $made, string $locale, ?string $count = null): string
     {
         $text = InstrumentSans::html(...);
+        $heading = 'room' === $copy ? '<p class="title">' . $text($title) . '</p>' : '<h1>' . $text($title) . '</h1>';
 
-        return '<header class="head ' . $copy . '"><div><h1>' . $text($title) . '</h1><p>' . $text($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . $text($made) . (null === $count ? '' : '<strong>' . $text($count) . '</strong>') . '</p></header>';
+        return '<header class="head ' . $copy . '"><div>' . $heading . '<p>' . $text($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . $text($made) . (null === $count ? '' : '<strong>' . $text($count) . '</strong>') . '</p></header>';
     }
 
     /** Repeated in every page's bottom margin: in the flow, it could end up alone on a last page. */

@@ -1569,6 +1569,7 @@ final class SeatingPrintTest extends ApiTestCase
             }
             self::assertStringContainsString('Guest 89', $pages[$count - 1], $paper . ': the last name reaches the last page');
             $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
+            $this->assertOneHeadInTheTags($pdf, $paper);
             $flat = Regex\replace($this->pdftotextRaw($pdf), '~\s+~', ' ');
             self::assertStringContainsString($long, Str\replace($flat, ' Table 1 ', ' '), $paper . ': the long name whole, wrapped in its own column beside where its person sits');
             $this->assertPdfUa($pdf, 'who sits where on ' . $paper);
@@ -1593,6 +1594,7 @@ final class SeatingPrintTest extends ApiTestCase
             $at = static fn (string $text): float => (Iter\first(Vec\filter($first, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
             self::assertGreaterThan($at('Wedding') + 10, $at('Lagos'), $paper . ': the event\'s line wraps under the title');
             $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
+            $this->assertOneHeadInTheTags($pdf, $paper);
             $this->assertPdfUa($pdf, 'who sits where with a head that wraps, on ' . $paper);
         }
     }
@@ -2543,6 +2545,21 @@ final class SeatingPrintTest extends ApiTestCase
         } finally {
             Filesystem\delete_file($file);
         }
+    }
+
+    private function assertOneHeadInTheTags(string $pdf, string $paper): void
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            $tags = Shell\execute('pdfinfo', ['-struct-text', $file]);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+
+        self::assertCount(1, Regex\every_match($tags, '~^\s*H1\b~m') ?? [], $paper . ': the title is tagged once, not on every page: ' . $tags);
+        self::assertCount(1, Regex\every_match($tags, '~Who sits where~') ?? [], $paper . ': the head is read once: ' . $tags);
     }
 
     private function assertColumnHeadUnderTheHeadOnEveryPage(string $pdf, string $paper): void
