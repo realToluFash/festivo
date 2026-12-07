@@ -36,7 +36,7 @@ final class AnthropicAssistantTest extends TestCase
 
     public static function setUpBeforeClass(): void
     {
-        self::$port = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicToolUse/replay.php');
+        self::$port = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicAnswers/replay.php');
     }
 
     public static function tearDownAfterClass(): void
