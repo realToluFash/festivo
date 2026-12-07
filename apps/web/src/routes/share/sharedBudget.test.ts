@@ -146,6 +146,33 @@ describe('what a share shows (sc-94)', () => {
     expect(view.blocks[1]?.rows.map((row) => row.line)).toEqual(['all of it', 'half']);
   });
 
+  it('words a whole, an uneven, a fixed and a rest part without naming anybody else', () => {
+    const part = { confirmed: '100.00', potential: '100.00' };
+    const view = sharedView(
+      t,
+      share({
+        scope: 'payer',
+        payer: 'Mr and Mrs Obi',
+        perHead: null,
+        lines: [],
+        covers: [
+          { label: 'Cake', notPriced: false, part, how: 'percent', percent: '100.00' },
+          { label: 'Band', notPriced: false, part, how: 'percent', percent: '33.50' },
+          { label: 'Venue', notPriced: false, part, how: 'fixed', percent: null },
+          { label: 'Dinner', notPriced: false, part, how: 'rest', percent: null },
+        ],
+      }),
+      EN,
+    );
+
+    expect(view.blocks.at(-1)?.rows.map((row) => row.line)).toEqual([
+      'all of it',
+      '33.5% of it',
+      'a fixed amount',
+      'what is left',
+    ]);
+  });
+
   it('names one category and counts what is not priced in it', () => {
     const view = sharedView(
       t,

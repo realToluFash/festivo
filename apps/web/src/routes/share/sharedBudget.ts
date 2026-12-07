@@ -70,8 +70,10 @@ function lineRow(t: TFunction, share: SharedBudget, line: SharedLine, locale: st
 }
 
 function coverLine(t: TFunction, cover: SharedCover, locale: string): string | null {
-  if (cover.how === 'one') return t('sharedBudget.coversAll');
-  if (cover.how !== 'percent' || cover.percent == null) return null;
+  if (cover.how === 'fixed') return t('sharedBudget.coversFixed');
+  if (cover.how === 'rest') return t('sharedBudget.coversRest');
+  if (cover.how === 'one' || Number(cover.percent) === 100) return t('sharedBudget.coversAll');
+  if (cover.percent == null) return null;
   if (Number(cover.percent) === 50) return t('sharedBudget.coversHalf');
 
   return t('sharedBudget.coversPercent', {

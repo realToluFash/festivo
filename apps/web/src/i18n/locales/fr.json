@@ -9828,6 +9828,8 @@
     "goneLine": "Il a peut-être été révoqué ou a expiré. Demandez-en un nouveau à la personne qui vous l’a envoyé.",
     "coversAll": "en totalité",
     "coversHalf": "la moitié",
-    "coversPercent": "{{percent}} du total"
+    "coversPercent": "{{percent}} du total",
+    "coversFixed": "a fixed amount",
+    "coversRest": "what is left"
   }
 }

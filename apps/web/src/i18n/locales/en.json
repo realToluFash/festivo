@@ -9238,6 +9238,8 @@
     "goneLine": "It may have been revoked or have ended. Ask the person who sent it for a new one.",
     "coversAll": "all of it",
     "coversHalf": "half",
-    "coversPercent": "{{percent}} of it"
+    "coversPercent": "{{percent}} of it",
+    "coversFixed": "a fixed amount",
+    "coversRest": "what is left"
   }
 }

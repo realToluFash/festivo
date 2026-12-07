@@ -151,14 +151,15 @@ final readonly class SharedBudgetSerialiser
         $shares = PayerShares::of($range, $this->payerRepository->findOnEvent($event), $this->payerPartRepository->findOnEvent($event), $payments ?? []);
         $share = Iter\search($shares->payers, static fn (PayerShare $one): bool => $one->payer === $payer) ?? new PayerShare($payer);
         $still = static fn (Number $end): Number => $end->compare($share->paidMinor) > 0 ? $end->sub($share->paidMinor) : new Number(0);
-        $engagements = Vec\filter_nulls(Vec\map($share->covers, static fn (SplitPiece $piece) => $piece->line->cost->line->getAgreedIn()));
+        $covers = Vec\filter($share->covers, static fn (SplitPiece $piece): bool => $piece->rest || PayerSplit::Percent !== $piece->line->split || 0 !== $piece->value);
+        $engagements = Vec\filter_nulls(Vec\map($covers, static fn (SplitPiece $piece) => $piece->line->cost->line->getAgreedIn()));
 
         return [
             ...$read,
             'payer' => $payer->getName(),
             'total' => $pair($share->confirmedMinor, $share->potentialMinor),
-            'notPriced' => Iter\count(Vec\filter($share->covers, static fn (SplitPiece $piece): bool => $piece->line->isNotPriced())),
-            'covers' => Vec\map($share->covers, static fn (SplitPiece $piece): array => [
+            'notPriced' => Iter\count(Vec\filter($covers, static fn (SplitPiece $piece): bool => $piece->line->isNotPriced())),
+            'covers' => Vec\map($covers, static fn (SplitPiece $piece): array => [
                 'label' => $piece->line->cost->line->getLabel(),
                 'notPriced' => $piece->line->isNotPriced(),
                 'part' => $pair($piece->confirmedMinor, $piece->potentialMinor),

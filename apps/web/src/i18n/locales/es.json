@@ -9828,6 +9828,8 @@
     "goneLine": "Puede que se haya revocado o que haya caducado. Pida uno nuevo a quien se lo envió.",
     "coversAll": "todo",
     "coversHalf": "la mitad",
-    "coversPercent": "{{percent}} del total"
+    "coversPercent": "{{percent}} del total",
+    "coversFixed": "a fixed amount",
+    "coversRest": "what is left"
   }
 }
