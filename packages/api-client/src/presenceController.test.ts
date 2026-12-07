@@ -77,7 +77,9 @@ async function settle(): Promise<void> {
   for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
 }
 
-function wired(options: { editor?: boolean; chooseFails?: () => boolean } = {}) {
+function wired(
+  options: { editor?: boolean; chooseFails?: () => boolean; chosen?: OwnChoice | null } = {},
+) {
   const time = fakeTime();
   let state: PresenceState = NOBODY_ELSE;
   const sent: (OwnChoice | null)[] = [];
@@ -101,6 +103,7 @@ function wired(options: { editor?: boolean; chooseFails?: () => boolean } = {}) 
     update: (change) => {
       state = change(state);
     },
+    chosen: options.chosen ?? null,
     now: time.now,
   });
   const line = { listing: [] as unknown[], listFails: false, lists: 0, reconnects: 0 };
@@ -261,6 +264,33 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
 
     plan.time.advance(WATCH_MS);
     expect(plan.line.reconnects).toBe(1);
+  });
+
+  it('replaces a line that never opens once silent for SILENT_MS', () => {
+    const plan = wired();
+    plan.controller.start();
+    let replaced = 0;
+    plan.time.advance(SILENT_MS);
+    plan.controller.connecting(() => {
+      replaced += 1;
+    });
+
+    plan.time.advance(SILENT_MS);
+    expect(replaced).toBe(0);
+
+    plan.time.advance(WATCH_MS);
+    expect(replaced).toBe(1);
+  });
+
+  it('tells the choice of the controller it replaces once its line opens', async () => {
+    const was = wired({ editor: false });
+    was.controller.tell(TABLE);
+
+    const plan = wired({ chosen: was.controller.chosen() });
+    plan.controller.start();
+    await plan.open();
+
+    expect(plan.sent).toEqual([TABLE]);
   });
 
   it('reads who arrives, who beats and who chooses, ignoring your own', async () => {

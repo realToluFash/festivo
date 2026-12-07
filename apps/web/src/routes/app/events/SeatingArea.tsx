@@ -297,6 +297,7 @@ function useLiveSeating(
 
       source?.close();
       source = new EventSource(url);
+      presence.current?.connecting(dropped);
       const opened = source;
       source.onopen = () => {
         presence.current?.opened({
@@ -382,12 +383,14 @@ function usePresence(event: OrganisationEvent) {
   });
 
   const controller = useRef<PresenceController | null>(null);
+  const kept = useRef<{ eventId: string; chosen: OwnChoice | null } | null>(null);
 
   useEffect(() => {
     const made = presenceController({
       eventId: event.id,
       me,
       editor,
+      chosen: kept.current?.eventId === event.id ? kept.current.chosen : null,
       choose: (chosen) => api.chooseOnPlan(event.id, chosen),
       sayHere: () => api.sayHereOnPlan(event.id),
       say: (key, name) => words.current(`seating.${key}`, { name }),
@@ -398,6 +401,7 @@ function usePresence(event: OrganisationEvent) {
     const stop = made.start();
     return () => {
       stop();
+      kept.current = { eventId: event.id, chosen: made.chosen() };
       if (controller.current === made) controller.current = null;
     };
   }, [event.id, me, editor]);

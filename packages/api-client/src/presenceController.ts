@@ -58,6 +58,8 @@ export interface PresenceWiring {
   say: SayPresence;
   timers: PresenceTimers;
   update: (change: (was: PresenceState) => PresenceState) => void;
+  /** The choice the controller this one replaces held, told again once the line opens. */
+  chosen?: OwnChoice | null;
   now?: () => number;
 }
 
@@ -65,8 +67,11 @@ export interface PresenceWiring {
 export interface PresenceController {
   /** Tells colleagues your choice once per change; a viewer's goes nowhere. */
   tell: (chosen: OwnChoice | null) => void;
+  chosen: () => OwnChoice | null;
   /** Beats and watches until the returned stop, which leaves the plan. */
   start: () => () => void;
+  /** A line is being made: one that never opens is replaced with `reconnect` once silent for SILENT_MS. */
+  connecting: (reconnect: () => void) => void;
   opened: (line: PresenceLine) => void;
   /** False for anything that is not presence, for the client to read itself. */
   heard: (raw: unknown) => boolean;
@@ -84,10 +89,11 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   const { me, editor, say, timers, update } = wiring;
   const now = wiring.now ?? Date.now;
   const topic = realtimeTopic('EventSeating', wiring.eventId);
-  let mine: OwnChoice | null = null;
+  let mine: OwnChoice | null = wiring.chosen ?? null;
   let told = 'null';
   let running = false;
   let line: PresenceLine | null = null;
+  let reconnect: (() => void) | null = null;
   let opening = 0;
   let heardAt = now();
   let watchedAt = now();
@@ -146,7 +152,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       update((was) => woke(was, at));
       return;
     }
-    if (line != null && at - heardAt > SILENT_MS) line.reconnect();
+    if (reconnect != null && at - heardAt > SILENT_MS) reconnect();
     update((was) => quieted(was, at, me, say));
   };
 
@@ -155,6 +161,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
     running = false;
     opening += 1;
     line = null;
+    reconnect = null;
     stopListing();
     stops.forEach((each) => each());
     stops = [];
@@ -164,6 +171,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
 
   return {
     tell: (chosen) => send(chosen, false),
+    chosen: () => mine,
     start: () => {
       if (!running) {
         running = true;
@@ -173,10 +181,16 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       }
       return stop;
     },
+    connecting: (replace) => {
+      if (!running) return;
+      reconnect = replace;
+      heardAt = now();
+    },
     opened: (opened) => {
       if (!running) return;
       opening += 1;
       line = opened;
+      reconnect = opened.reconnect;
       heardAt = now();
       sayHere();
       list();
@@ -185,6 +199,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       if (!running) return;
       opening += 1;
       line = null;
+      reconnect = null;
       stopListing();
       markLost();
     },
@@ -194,12 +209,13 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
       if (!running) return tab != null || asPlanBeat(raw) != null || asColleagueChoice(raw) != null;
       if (tab != null) {
         update((was) => changed(was, tab, me, say, now()));
-        if (!tab.active)
-          stops.push(
-            timers.after(LEAVING_HOLD_MS, () =>
-              update((was) => departed(was, tab.subscriber, me, say)),
-            ),
-          );
+        if (!tab.active) {
+          const hold = timers.after(LEAVING_HOLD_MS, () => {
+            stops = stops.filter((each) => each !== hold);
+            update((was) => departed(was, tab.subscriber, me, say));
+          });
+          stops.push(hold);
+        }
         if (tab.active && tab.userId !== me) tellAgain();
         return true;
       }

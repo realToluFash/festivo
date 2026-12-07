@@ -59,6 +59,7 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
   const [presence, setPresence] = useState<PresenceState>(NOBODY_ELSE);
   const words = useRef(t);
   const controller = useRef<PresenceController | null>(null);
+  const kept = useRef<{ eventId: string; chosen: OwnChoice | null } | null>(null);
 
   useEffect(() => {
     words.current = t;
@@ -69,6 +70,7 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
       eventId,
       me,
       editor,
+      chosen: kept.current?.eventId === eventId ? kept.current.chosen : null,
       choose: (chosen) => api.chooseOnPlan(eventId, chosen),
       sayHere: () => api.sayHereOnPlan(eventId),
       say: (key, name) => words.current(`seating.${key}`, { name }),
@@ -77,6 +79,7 @@ export function usePlanPresence(eventId: string, editor: boolean): PlanPresence 
     });
     controller.current = made;
     return () => {
+      kept.current = { eventId, chosen: made.chosen() };
       if (controller.current === made) controller.current = null;
     };
   }, [eventId, editor, me]);
