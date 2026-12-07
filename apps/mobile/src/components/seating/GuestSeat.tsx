@@ -67,13 +67,7 @@ export function GuestSeat({
           manages ? (
             <TextAction
               label={t(row == null ? 'seating.seatGuest' : 'seating.change')}
-              onPress={() =>
-                onSeating(
-                  seat == null
-                    ? { kind: 'pick', guestId }
-                    : { kind: 'chair', placeId: seat.id, seat: seat.seat },
-                )
-              }
+              onPress={() => onSeating({ guestId, seated: seat != null })}
               testID={row == null ? 'guest.seat.seat' : 'guest.seat.change'}
             />
           ) : undefined
