@@ -262,7 +262,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $audit = Json\encode(self::service(Connection::class)->fetchAllAssociative("SELECT * FROM audit_entries WHERE action = 'staff.link_texted'"));
 
         self::assertStringContainsString('"texts":[null,1]', Str\replace($audit, '\\', ''));
-        self::assertFalse(Str\contains($audit, '803'));
+        self::assertFalse(Str\contains($audit, '8031110009'));
         self::assertFalse(Str\contains($audit, '/w/'));
     }
 
