@@ -151,6 +151,19 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCueCodeTextedToNigeriaGoesFromTheEventsAccountUnderSoirelysId(): void
+    {
+        self::getContainer()->set(PhoneCodeChannels::class, new PhoneCodeChannels(true, 'NG'));
+
+        $this->sendCode($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        $sent = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertCount(1, $sent);
+        self::assertSame([self::NIGERIAN, TextPayer::Organisation, 'Soirely'], [$sent[0]['to'], $sent[0]['payer'], $sent[0]['from']], 'sc-556');
+    }
+
+    #[Test]
     public function inAnSmsOnlyCountryTheCodeAndTheTextsGoBySmsWithinThreeParts(): void
     {
         $token = $this->tokenFor('Tunde');

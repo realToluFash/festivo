@@ -24,14 +24,28 @@ final readonly class SmsSenders
     /** @param string $to E.164 */
     public function to(string $to): SmsFrom
     {
+        $id = $this->alphanumericId($to);
+
+        return null === $id ? new SmsFrom($this->number, true) : new SmsFrom($id, false);
+    }
+
+    /**
+     * The id a country requires of every account that texts it (sc-556), whichever account sends.
+     *
+     * @param string $to E.164
+     *
+     * @return ?non-empty-string
+     */
+    public function alphanumericId(string $to): ?string
+    {
         foreach (Vec\filter(Str\split($this->alphanumericIds, ',')) as $pair) {
             [$code, $id] = [...Vec\map(Str\split($pair, '=', 2), Str\trim(...)), ''];
 
             if ('' !== $code && '' !== $id && Str\starts_with($to, '+' . $code)) {
-                return new SmsFrom($id, false);
+                return $id;
             }
         }
 
-        return new SmsFrom($this->number, true);
+        return null;
     }
 }

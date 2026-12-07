@@ -50,7 +50,7 @@ final class VerifyPhoneTest extends ApiTestCase
         self::assertSame(VerificationChallenge::RESEND_COOLDOWN_SECONDS, $body['cooldownSeconds']);
         self::assertCount(1, $this->texts());
         self::assertSame('+2348035550142', $this->texts()[0]['to']);
-        self::assertSame(TextPayer::Soirely, $this->texts()[0]['payer'], 'from the codes account (sc-556)');
+        self::assertSame([TextPayer::Soirely, 'Soirely'], [$this->texts()[0]['payer'], $this->texts()[0]['from']], "from the codes account, under Nigeria's registered id (sc-556)");
 
         $verified = $this->call('POST', '/api/auth/verify/phone', ['code' => $this->codeTo('+2348035550142')]);
 
@@ -114,7 +114,7 @@ final class VerifyPhoneTest extends ApiTestCase
 
         self::assertSame(200, $this->statusCode(), Json\encode($body));
         self::assertTrue($body['verificationNeeded']);
-        self::assertSame('+233244123456', $this->texts()[1]['to']);
+        self::assertSame(['+233244123456', TextPayer::Soirely, null], [$this->texts()[1]['to'], $this->texts()[1]['payer'], $this->texts()[1]['from']], "outside Nigeria, from the codes account's own number (sc-556)");
         self::assertSame(['+2348035550142' => 'primary, verified', '+233244123456' => 'pending'], $this->phones());
         self::assertTrue($this->call('GET', '/api/auth/me')['verified'], 'the current number still counts');
 
