@@ -250,6 +250,12 @@ export function useBriefing({
         typeof target === 'string'
           ? await api.checkBriefingTexts(event.id, target)
           : await api.checkBriefingTextAgain(event.id, target.id);
+      if (costs.people === 0) {
+        focus(againId(target));
+        setChecking(null);
+        reload();
+        return;
+      }
       setChecking({ target, costs, failed: false });
     } catch (error) {
       if (isConcluded(error)) {

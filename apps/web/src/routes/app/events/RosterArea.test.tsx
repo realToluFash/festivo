@@ -1230,6 +1230,29 @@ describe('The briefing on the Roster (sc-3917)', () => {
     expect(within(rowOf('Bayo Ojo')).getAllByText('Held: no credits').length).toBeGreaterThan(0);
   });
 
+  it('opens no check when nobody is left to text, and reads the roster again (sc-95657)', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': plan([entry('st_1', 'Amaka Eze', ON)]),
+      'POST /api/events/ev_1/briefing/texts/check': () =>
+        json({
+          people: 0,
+          noMobile: 0,
+          stopped: 0,
+          messages: 0,
+          credits: { used: 0, after: 100 },
+          waitForCredits: 0,
+          quiet: null,
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send the briefing to 1' }));
+
+    const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1/staff').length;
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(screen.queryByRole('dialog', { name: 'Check it before it goes' })).toBeNull();
+  });
+
   it('copies a person’s link from the briefing, then marks it as sent', async () => {
     signedIn();
     const writeText = vi.fn(() => Promise.resolve());

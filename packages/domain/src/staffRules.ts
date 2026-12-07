@@ -79,7 +79,7 @@ function textable(one: BriefingRow): boolean {
   );
 }
 
-/** Who Send the briefing to {n} (`unsent`) or Send to {n} changed (`changed`) texts, as the API counts them (sc-95657). */
+/** Who Send the briefing to {n} (`unsent`) or Send to {n} changed (`changed`) texts, as the API counts them (sc-95657), but for a person whose link has closed, whom only the check leaves out. */
 export function briefingDue<T extends BriefingRow>(
   people: readonly T[],
   scope: 'unsent' | 'changed',
