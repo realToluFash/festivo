@@ -451,6 +451,10 @@ describe('the stack a person tests on', () => {
         expect(issuers).toContain(`${address('OIDC_PORT')}/${provider}`);
         expect(issuers).toContain(`http://oidc:8080/${provider}`);
       }
+      // Android's account chooser signs in with the real Google on every QA stack (sc-554).
+      expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toEqual(
+        expect.arrayContaining(['https://accounts.google.com', 'accounts.google.com']),
+      );
 
       expect(urls.api).toBe(address('API_PORT'));
       expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(address('STORAGE_PORT'));
@@ -468,7 +472,7 @@ describe('the stack a person tests on', () => {
       expect(Object.values(overrides).join(' ')).not.toContain('localhost');
       expect(browser.api).toBe(qaConfig(tester).urls.api);
       expect(overrides.OAUTH_GOOGLE_ISSUERS).toBe(
-        `http://127.0.0.1:${qaConfig(tester).ports.OIDC_PORT}/google,http://oidc:8080/google`,
+        `http://127.0.0.1:${qaConfig(tester).ports.OIDC_PORT}/google,http://oidc:8080/google,https://accounts.google.com,accounts.google.com`,
       );
     }
   });
