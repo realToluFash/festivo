@@ -104,6 +104,15 @@ describe('A Cancel that did not stop the message (sc-134174)', () => {
     expect(next.outs.map((out) => out.notCancelled)).toEqual([undefined, undefined, undefined]);
   });
 
+  it('takes the line away when a Tell guests message is sent', () => {
+    const went = seedOf('notCancelledWent');
+    const out = { ...went.outs.at(-1)!, notCancelled: undefined };
+    const next = changed(went, { kind: 'tellSent', untold: [], out });
+
+    expect(next.outs).toHaveLength(went.outs.length + 1);
+    expect(next.outs.some((one) => one.notCancelled != null)).toBe(false);
+  });
+
   it('never puts the line on the list’s row', () => {
     for (const { key } of NOT_CANCELLED_STATES)
       expect(rowWords(seedOf(key))).not.toContain('Not cancelled');

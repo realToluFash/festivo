@@ -4253,7 +4253,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         untold: change.untold,
         toldAs: null,
-        outs: change.out == null ? inbox.outs : [...inbox.outs, change.out],
+        outs: change.out == null ? inbox.outs : [...unsaid(inbox.outs), change.out],
       };
     case 'match':
       return { ...inbox, matched: change.name };
