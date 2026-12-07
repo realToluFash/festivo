@@ -21,6 +21,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
 import { currentLocale } from './i18n/index.ts';
+import { forgetAllFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
@@ -309,6 +310,7 @@ export function endedHere(): void {
 function forget(): void {
   void takeDownRunOfShowCards().catch(() => undefined);
   void forgetDoor();
+  void forgetAllFigures();
   ended = true;
   loading = null;
   set(SIGNED_OUT);

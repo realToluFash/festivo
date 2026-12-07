@@ -1,0 +1,135 @@
+import { ApiError, realtimeTopic } from '@soirely/api-client';
+import { neverReached } from '@soirely/domain';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
+
+import { api } from '../api.ts';
+import { followTopic } from '../followTopic.ts';
+import { type BudgetFigures, forgetFigures, keepFigures, keptFigures } from './budgetStore.ts';
+
+export type BudgetSeen =
+  | { kind: 'loading' }
+  /** No figures ever received here, and no connection: no figures and no zeros. */
+  | { kind: 'never' }
+  /** Soirely answered with an error before any figures arrived. */
+  | { kind: 'failed' }
+  /** 403: the event page shows no budget, and nothing of it stays here. */
+  | { kind: 'refused' }
+  | {
+      kind: 'shown';
+      figures: BudgetFigures;
+      /** Received since the line last opened: only then is it Live, and Mark paid offered. */
+      live: boolean;
+      /** A fetch is out to bring figures that are not live up to date. */
+      getting: boolean;
+    };
+
+/** The topics the web's Budget follows: lines, quotes and schedules, and the headcount and arrivals that move the range. */
+const topicsOf = (eventId: string) => [
+  realtimeTopic('EventBudget', eventId),
+  realtimeTopic('EventHeadcount', eventId),
+  realtimeTopic('EventQuotes', eventId),
+  realtimeTopic('EventCheckIn', eventId),
+];
+
+/** The Budget tab's figures (sc-93): the last ones kept on the device first, then the whole budget fetched again at every gap, never the updates missed replayed. */
+export function useBudget(eventId: string): {
+  seen: BudgetSeen;
+  retry: () => void;
+  /** A figure the server answered a write with, kept as the rest are. */
+  answered: (change: (figures: BudgetFigures) => BudgetFigures) => void;
+} {
+  const [seen, setSeen] = useState<BudgetSeen>({ kind: 'loading' });
+  const asked = useRef(0);
+
+  const fetchAll = useCallback(() => {
+    const mine = ++asked.current;
+
+    Promise.all([api.budget(eventId), api.againstPlan(eventId), api.quotes(eventId)]).then(
+      ([budget, plan, quotes]) => {
+        if (mine !== asked.current) return;
+        const figures = { budget, plan, quotes, at: new Date().toISOString() };
+        void keepFigures(eventId, figures);
+        setSeen({ kind: 'shown', figures, live: true, getting: false });
+      },
+      (error: unknown) => {
+        if (mine !== asked.current) return;
+        if (
+          error instanceof ApiError &&
+          (error.problem.status === 403 || error.problem.status === 404)
+        ) {
+          void forgetFigures(eventId);
+          setSeen({ kind: 'refused' });
+          return;
+        }
+        setSeen((was) =>
+          was.kind === 'shown'
+            ? { ...was, live: false, getting: false }
+            : { kind: neverReached(error) ? 'never' : 'failed' },
+        );
+      },
+    );
+  }, [eventId]);
+
+  const read = useCallback(() => {
+    setSeen((was) =>
+      was.kind === 'shown'
+        ? was.live
+          ? was
+          : { ...was, getting: true }
+        : was.kind === 'refused'
+          ? was
+          : { kind: 'loading' },
+    );
+    fetchAll();
+  }, [fetchAll]);
+
+  useEffect(() => {
+    let mounted = true;
+    void keptFigures(eventId).then((kept) => {
+      if (!mounted || kept == null) return;
+      setSeen((was) =>
+        was.kind === 'loading' || was.kind === 'never'
+          ? { kind: 'shown', figures: kept, live: false, getting: was.kind === 'loading' }
+          : was,
+      );
+    });
+    fetchAll();
+
+    const line = followTopic(topicsOf(eventId), {
+      subscribe: () => api.budgetSubscription(eventId),
+      onGap: read,
+      onDrop: () =>
+        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was)),
+      onData: (data) => {
+        if (data != null) read();
+      },
+    });
+    const away = AppState.addEventListener('change', (next) => {
+      if (next === 'background')
+        setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was));
+      if (next === 'active') read();
+    });
+
+    return () => {
+      mounted = false;
+      asked.current += 1;
+      line.stop();
+      away.remove();
+    };
+  }, [eventId, fetchAll, read]);
+
+  const answered = useCallback(
+    (change: (figures: BudgetFigures) => BudgetFigures) =>
+      setSeen((was) => {
+        if (was.kind !== 'shown') return was;
+        const figures = change(was.figures);
+        void keepFigures(eventId, figures);
+
+        return { ...was, figures };
+      }),
+    [eventId],
+  );
+
+  return { seen, retry: read, answered };
+}
