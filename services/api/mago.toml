@@ -432,9 +432,11 @@ permit = [
 # Stations give each course's items, as the menu lists them, the place that dishes them (sc-3910).
 # A change to a briefed person's shifts is told to them through messaging (sc-4333).
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
+# A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\Organisation\\MembershipDirectory",
     "@layer:native",
     "@layer:external",

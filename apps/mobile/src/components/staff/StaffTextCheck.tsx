@@ -1,0 +1,173 @@
+import type { StaffTextCheck as Check } from '@soirely/api-client';
+import type { RefObject } from 'react';
+import { useTranslation } from 'react-i18next';
+import { StyleSheet, View, type ViewInstance } from 'react-native';
+
+import { type CheckLine, checkLines } from '../../kit/staffText.ts';
+import { tokens } from '../../theme/tokens.ts';
+import { PrimaryButton, QuietButton } from '../Buttons.tsx';
+import { Glyph } from '../Glyph.tsx';
+import { AskOwner } from '../messages/WaysPast.tsx';
+import { Sheet, SheetActions } from '../Sheet.tsx';
+import { Text } from '../Text.tsx';
+
+/** sc-3931's check before Text the link or Text links to {n}: the confirm keeps the opener's label, with Cancel beside it. */
+export function StaffTextCheck({
+  check,
+  one,
+  title,
+  goLabel,
+  open,
+  opener,
+  phone,
+  sending,
+  failed,
+  billing,
+  event,
+  onGo,
+  onCancel,
+  testID,
+}: {
+  check: Check | null;
+  /** Text the link, to one person: no line on what each gets, and the balance after beside what it uses. */
+  one: boolean;
+  title: string;
+  goLabel: string;
+  open: boolean;
+  opener: RefObject<ViewInstance | null>;
+  phone: boolean;
+  sending: boolean;
+  failed: boolean;
+  billing: boolean;
+  event: { id: string; organisationId: string } | null;
+  onGo: () => void;
+  onCancel: () => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+  const lines = check == null ? [] : checkLines(t, check, one);
+  const waits = check != null && check.waitForCredits > 0;
+
+  const line = ({ kind, words }: CheckLine) =>
+    kind === 'waits' ? (
+      <View key={kind} style={styles.note} testID={`${testID}.waits`}>
+        <Glyph name="clock" size={one ? 18 : 16} ink={tokens.colorAttentionText} />
+        <Text size={15} weight="semibold" style={[styles.attention, styles.shrink]}>
+          {words}
+        </Text>
+      </View>
+    ) : (
+      <Text
+        key={kind}
+        size={one && kind === 'uses' ? tokens.typeBodyPhone.size : 15}
+        weight={!one && kind === 'uses' ? 'semibold' : 'regular'}
+        style={kind === 'after' || kind === 'quiet' ? styles.secondary : null}
+        testID={`${testID}.${kind}`}
+      >
+        {words}
+      </Text>
+    );
+  const quiet = lines.find(({ kind }) => kind === 'quiet');
+  const ways = !waits ? null : billing || event == null ? (
+    <Text size={15} style={styles.secondary} testID={`${testID}.notInApp`}>
+      {t('eventMessages.creditsNotInApp')}
+    </Text>
+  ) : (
+    <AskOwner event={event} testID={testID} />
+  );
+
+  const go = (
+    <PrimaryButton
+      label={goLabel}
+      busy={sending}
+      onPress={onGo}
+      paired={!phone}
+      testID={`${testID}.go`}
+    />
+  );
+  const cancel = (
+    <QuietButton
+      label={t('staffText.cancel')}
+      onPress={onCancel}
+      off={sending}
+      inset={!phone}
+      testID={`${testID}.cancel`}
+    />
+  );
+
+  return (
+    <Sheet
+      open={open && check != null}
+      onClose={onCancel}
+      scrimLabel={t('staffText.cancel')}
+      held={sending}
+      opener={opener}
+      docked
+      testID={testID}
+    >
+      <View style={styles.check}>
+        <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+          {title}
+        </Text>
+        {!one && <Text size={tokens.typeBodyPhone.size}>{t('staffText.checkLine')}</Text>}
+        {check != null && !one && (check.noMobile > 0 || check.stopped > 0) && (
+          <View style={styles.skips} testID={`${testID}.skips`}>
+            {check.noMobile > 0 && (
+              <Text size={15} style={styles.secondary}>
+                {t('staffText.noMobileCount', { count: check.noMobile })}
+              </Text>
+            )}
+            {check.stopped > 0 && (
+              <Text size={15} style={styles.secondary}>
+                {t('staffText.stoppedCount', { count: check.stopped })}
+              </Text>
+            )}
+          </View>
+        )}
+        <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
+          {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
+          {ways}
+          {quiet != null && line(quiet)}
+        </View>
+        {failed && (
+          <View style={styles.note} accessibilityRole="alert" testID={`${testID}.failed`}>
+            <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />
+            <Text size={16} weight="semibold" style={[styles.broken, styles.shrink]}>
+              {t('staffLink.notIssued')}
+            </Text>
+          </View>
+        )}
+        <SheetActions>
+          {phone ? (
+            <>
+              {go}
+              {cancel}
+            </>
+          ) : (
+            <>
+              {cancel}
+              {go}
+            </>
+          )}
+        </SheetActions>
+      </View>
+    </Sheet>
+  );
+}
+
+const styles = StyleSheet.create({
+  check: { flexShrink: 1, gap: tokens.spaceLg, padding: tokens.space3xl },
+  skips: { gap: tokens.spaceXs },
+  cost: { gap: tokens.spaceSm },
+  credits: {
+    gap: tokens.spaceXs,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorInset,
+  },
+  note: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
+  secondary: { color: tokens.colorInkSecondary },
+  attention: { color: tokens.colorAttentionText },
+  broken: { color: tokens.colorBrokenText },
+  shrink: { flexShrink: 1 },
+});

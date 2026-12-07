@@ -52,6 +52,25 @@ export function YourMessagesFromText() {
   );
 }
 
+/** /your-messages/staff#token (sc-77904): a staff text's stop link, the text link's page with the Text messages row alone, since it names a number and an organisation, not a guest. */
+export function YourMessagesFromStaffText() {
+  const { hash } = useLocation();
+  const token = hash.replace(/^#/, '');
+
+  return (
+    <GuestShell token={null}>
+      <YourMessagesPage
+        key={token}
+        entry={{ staffTextsToken: token }}
+        from="texts"
+        channels={TEXTS_ONLY}
+      />
+    </GuestShell>
+  );
+}
+
+const TEXTS_ONLY: readonly MessageChannel[] = ['texts'];
+
 /** /i/:token/messages: the same page from the guest's page, its switches alone, Back to the page as it was. */
 export function YourMessagesFromPage() {
   const guestToken = useOutletContext<string>();
@@ -62,11 +81,20 @@ export function YourMessagesFromPage() {
 function hasToken(entry: YourMessagesKey): boolean {
   if ('token' in entry) return entry.token !== '';
   if ('textsToken' in entry) return entry.textsToken !== '';
+  if ('staffTextsToken' in entry) return entry.staffTextsToken !== '';
 
   return entry.guestToken !== '';
 }
 
-function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From }) {
+function YourMessagesPage({
+  entry,
+  from,
+  channels = MESSAGE_CHANNELS,
+}: {
+  entry: YourMessagesKey;
+  from: From;
+  channels?: readonly MessageChannel[];
+}) {
   const { t } = useTranslation();
   const [standing, setStanding] = useState<Standing | 'broken' | null>(
     hasToken(entry) ? null : 'broken',
@@ -221,7 +249,7 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
             {t('yourMessages.failed')}
           </Notice>
         ) : standing == null ? (
-          <Shapes />
+          <Shapes channels={channels} />
         ) : (
           <>
             <p className="gp-sub">{t('yourMessages.intro', words)}</p>
@@ -283,7 +311,7 @@ function YourMessagesPage({ entry, from }: { entry: YourMessagesKey; from: From 
               </div>
             )}
             <div className="gp-yours-rows" role="group" aria-labelledby="gp-yours-h">
-              {MESSAGE_CHANNELS.map((channel) => (
+              {channels.map((channel) => (
                 <Row
                   key={channel}
                   channel={channel}
@@ -416,13 +444,13 @@ function Row({
 }
 
 /** Loading: the title at once; the rest waits, since the intro and the footnote name the organisation the page has not read yet. */
-function Shapes() {
+function Shapes({ channels }: { channels: readonly MessageChannel[] }) {
   return (
     <>
       <span className="gp-skel gp-yours-skel is-intro" />
       <span className="gp-skel gp-yours-skel is-intro-end" />
       <div className="gp-yours-rows" role="group" aria-labelledby="gp-yours-h" aria-busy="true">
-        {MESSAGE_CHANNELS.map((channel) => (
+        {channels.map((channel) => (
           <div key={channel} className="gp-yours-row is-waiting">
             <span className="gp-skel gp-yours-skel is-name" />
             <span className="gp-skel gp-yours-skel is-switch" />

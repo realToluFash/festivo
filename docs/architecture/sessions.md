@@ -144,7 +144,8 @@ Two things to know before changing it:
   `storage-init` puts a CORS rule on the private bucket allowing `PUT` with `Content-Type`
   from `CORS_WEB_ORIGIN` alone, never `*`. A deployed store needs the same rule on its
   private bucket, for that deployment's web origin, or every cover upload fails its
-  preflight.
+  preflight: in production, `deploy/storage/buckets.sh` puts it there
+  (`docs/ops/storage-credentials.md`).
 
 `Strict-Transport-Security` is deliberately absent. TLS terminates upstream, so it belongs
 on the terminator where its `max-age` sits beside the certificate it depends on.

@@ -814,7 +814,7 @@ function afterUnlinked(under: string | null): HTMLElement | null {
 
   const picker = document.getElementById('ro-picker');
   if (picker != null && (picker.checkVisibility?.() ?? picker.getClientRects().length > 0)) {
-    return picker;
+    return landOnNotice(picker);
   }
 
   const heading = document.getElementById('ro-place-0') ?? document.getElementById('ro-empty');
