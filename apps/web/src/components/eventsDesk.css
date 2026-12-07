@@ -89,8 +89,12 @@
   font: var(--deskLine);
 }
 
-/* sc-133431: a link from another organisation moved the account; the notice sits above the area's head. */
+/* sc-133431: a link from another organisation moved the account; the notice sits under the area's crumb, as on Overview. */
 .ev-moved {
   flex: none;
   margin-bottom: var(--spaceXl);
+}
+
+.st > .ev-moved {
+  margin: var(--spaceMd) var(--spaceLg) 0 24px;
 }

@@ -180,17 +180,38 @@ describe("an event's link from another of the account's organisations (sc-80863)
 });
 
 describe("a link to an area of an event in another of the account's organisations (sc-133431)", () => {
-  it.each(['guests', 'messages', 'people', 'budget', 'messages/automatic', 'staff/roster'])(
-    'moves the account into it from /%s and opens that area, saying so',
+  it.each([
+    ['guests', 'Guests'],
+    ['people', 'People'],
+    ['budget', 'Budget'],
+    ['staff/roster', 'Staff'],
+  ])(
+    'moves the account into it from /%s and opens %s, saying so under its crumb',
+    async (area, name) => {
+      signedIn();
+      answering(() => json({ event: event('org_2') }));
+      openLink(`/app/events/ev_1/${area}`);
+
+      const notice = await screen.findByText('Now working in Casa Lumen Eventos.');
+      expect(notice.closest('[role="status"]')).toBeTruthy();
+      const here = document.querySelector('.ev-crumb [aria-current="page"]');
+      expect(here?.textContent).toBe(name);
+      expect(here?.compareDocumentPosition(notice)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+      expect(workingIn()).toBe('org_2');
+      expect(screen.queryByText('This event is not available')).toBeNull();
+    },
+  );
+
+  it.each(['messages', 'messages/automatic'])(
+    'moves the account into it from /%s and opens Messages, saying so',
     async (area) => {
       signedIn();
       answering(() => json({ event: event('org_2') }));
       openLink(`/app/events/ev_1/${area}`);
 
-      expect(await screen.findByText('Now working in Casa Lumen Eventos.')).toBeTruthy();
-      expect(
-        screen.getByText('Now working in Casa Lumen Eventos.').closest('[role="status"]'),
-      ).toBeTruthy();
+      const notice = await screen.findByText('Now working in Casa Lumen Eventos.');
+      expect(notice.closest('[role="status"]')).toBeTruthy();
+      expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
       expect(workingIn()).toBe('org_2');
       expect(screen.queryByText('This event is not available')).toBeNull();
     },

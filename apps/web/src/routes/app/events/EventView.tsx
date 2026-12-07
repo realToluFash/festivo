@@ -52,6 +52,7 @@ import { Forbidden } from '../Forbidden.tsx';
 import { typeLabel } from './eventTypes.ts';
 import { AllDates, type Beside } from './Timeline.tsx';
 import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
+import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
 import { useGoneEvent, useShowEvent } from './EventNav.tsx';
@@ -223,6 +224,7 @@ function Withheld() {
   return (
     <div className="event-page">
       <EventCrumb name={null} />
+      <MovedHere />
       <NotFound />
     </div>
   );
@@ -347,21 +349,16 @@ function EventOf({
   if (page === 'messages' && load.kind === 'loading') return <MessagesWaiting />;
 
   const switched = moved == null ? null : <Switched name={moved.name} />;
-  const shown = (area: ReactNode) =>
-    switched == null ? (
-      area
-    ) : (
-      <>
-        <div className="ev-moved">{switched}</div>
-        {area}
-      </>
-    );
+  const shown = (area: ReactNode) => <MovedNotice value={switched}>{area}</MovedNotice>;
 
   if (page === 'messages' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.messages) ? (
       <MessagesArea event={load.event} moved={switched} />
     ) : (
-      shown(<Forbidden />)
+      <>
+        {switched != null && <div className="ev-moved">{switched}</div>}
+        <Forbidden />
+      </>
     );
 
   if (page === 'service' && load.kind === 'loaded')

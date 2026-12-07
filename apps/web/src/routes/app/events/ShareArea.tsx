@@ -46,6 +46,7 @@ import {
   titleOf,
   zoneCity,
 } from './shareArea.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -370,6 +371,7 @@ function Frame({
           </nav>
           {bell}
         </div>
+        <MovedHere />
         {children}
       </div>
     </div>

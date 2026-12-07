@@ -121,6 +121,7 @@ import { ShareArea } from './ShareArea.tsx';
 import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -408,41 +409,44 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const tell = (words: string) => setTold(words);
 
   const crumb = (
-    <div className="ev-crumb-row">
-      <nav className="ev-crumb" aria-label={t('budget.crumb')}>
-        <ol>
-          <li className="ev-crumb-part">
-            <Link to="/app/events">{t('budget.events')}</Link>
-          </li>
-          <li className="ev-crumb-part">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-              {event.name}
-            </Link>
-          </li>
-          {sub == null ? (
-            <li className="ev-crumb-part" aria-current="page">
-              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-              <span className="ev-crumb-name">{t('budget.title')}</span>
+    <>
+      <div className="ev-crumb-row">
+        <nav className="ev-crumb" aria-label={t('budget.crumb')}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/app/events">{t('budget.events')}</Link>
             </li>
-          ) : (
-            <>
-              <li className="ev-crumb-part">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <Link className="ev-crumb-name" to={home}>
-                  {t('budget.title')}
-                </Link>
-              </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
+                {event.name}
+              </Link>
+            </li>
+            {sub == null ? (
               <li className="ev-crumb-part" aria-current="page">
                 <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <span className="ev-crumb-name">{sub}</span>
+                <span className="ev-crumb-name">{t('budget.title')}</span>
               </li>
-            </>
-          )}
-        </ol>
-      </nav>
-      {desk.bell}
-    </div>
+            ) : (
+              <>
+                <li className="ev-crumb-part">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <Link className="ev-crumb-name" to={home}>
+                    {t('budget.title')}
+                  </Link>
+                </li>
+                <li className="ev-crumb-part" aria-current="page">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <span className="ev-crumb-name">{sub}</span>
+                </li>
+              </>
+            )}
+          </ol>
+        </nav>
+        {desk.bell}
+      </div>
+      <MovedHere />
+    </>
   );
 
   const openAdd = () => {

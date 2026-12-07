@@ -73,6 +73,7 @@ import {
 import { Amount, Block, CoverCard, Rows } from './QuoteParts.tsx';
 import { budgetPath, payersPath } from './quotesArea.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -271,6 +272,7 @@ export function PayersArea({ event }: { event: OrganisationEvent }) {
                 </nav>
                 {desk.bell}
               </div>
+              <MovedHere />
               {body}
             </div>
             {dialog}
