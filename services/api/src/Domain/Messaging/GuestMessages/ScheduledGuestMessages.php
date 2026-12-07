@@ -16,6 +16,7 @@ use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
 use DateInterval;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Json;
@@ -56,6 +57,30 @@ final readonly class ScheduledGuestMessages
         });
     }
 
+    /** The host's page shows the countdown (sc-134137): the ten seconds run from now, never past the time it was already due. */
+    public function startCountdown(Event $event, GuestMessage $message): DateTimeImmutable
+    {
+        return $this->connection->transactional(function () use ($event, $message): DateTimeImmutable {
+            $state = $this->locked($event, $message);
+            $due = $state['due'];
+
+            if (null === $due || GuestMessageDue::COUNTDOWN !== $due['type']) {
+                throw $this->refused($state['refusal']);
+            }
+
+            $dueAt = new DateTimeImmutable(Type\string()->coerce($this->connection->fetchOne('SELECT due_at FROM scheduled_notifications WHERE id = :id', ['id' => $due['id']])), new DateTimeZone('UTC'));
+            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN));
+
+            if ($at >= $dueAt) {
+                return $dueAt;
+            }
+
+            $this->moveDue($due['id'], GuestMessageDue::COUNTDOWN, $at);
+
+            return $at;
+        });
+    }
+
     public function cancel(Event $event, GuestMessage $message, User $by): void
     {
         $this->connection->transactional(function () use ($event, $message, $by): void {
@@ -79,7 +104,7 @@ final readonly class ScheduledGuestMessages
     {
         return $this->connection->transactional(function () use ($event, $message, $dropped): DateTimeImmutable {
             $due = $this->waiting($event, $message);
-            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN));
+            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN_UNSHOWN));
             $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped WHERE id = :id', [
                 'dropped' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
                 'id' => $message->getId()->toRfc4122(),

@@ -27,8 +27,11 @@ import {
   heldListLine,
   numberFormat,
   overLimits,
+  holdCountdown,
   roleHolds,
   serverClock,
+  countdownDeadline,
+  countdownReads,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -101,7 +104,6 @@ import {
   laterFirst,
   rowMoment,
   saveRefusalOf,
-  secondsLeft,
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
@@ -411,9 +413,11 @@ export function EventMessages({
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   const counting = useServerNowAt(
     countdownEdges(
-      rows.flatMap((row) =>
-        row.state === 'countdown' && row.sendsAt != null ? [row.sendsAt] : [],
-      ),
+      rows.flatMap((row) => {
+        const until = row.state === 'countdown' ? countdownDeadline(row) : null;
+
+        return until == null ? [] : [until];
+      }),
     ),
   );
   // A follow-up opens its conversation, at the first message.
@@ -637,13 +641,13 @@ export function EventMessages({
   // When the ten seconds end the API sends it, and the page reads it again to show it going.
   const countdownEnds =
     newestFollow?.state === 'countdown'
-      ? newestFollow.sendsAt
+      ? countdownDeadline(newestFollow)
       : pendingFollow != null
-        ? pendingFollow.sendsAt
+        ? countdownDeadline(pendingFollow)
         : detail?.id === openId && detail?.state === 'countdown'
-          ? detail.sendsAt
+          ? countdownDeadline(detail)
           : sent?.id === openId
-            ? (sent?.sendsAt ?? null)
+            ? countdownDeadline(sent)
             : null;
 
   useEffect(() => {
@@ -882,7 +886,7 @@ export function EventMessages({
             else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
           }
         },
-        () => undefined,
+        () => holdCountdown({ id, sendsAt: null }, null),
       )
       .finally(() => {
         stopping.current = false;
@@ -1358,7 +1362,7 @@ export function EventMessages({
                       ? row.sendsAt == null
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', {
-                            count: secondsLeft(row.sendsAt, counting.getTime()),
+                            count: countdownReads(row, counting.getTime(), { lowest: 1 }),
                           })
                       : rowLine(t, row, first)
                   }`,
@@ -1615,8 +1619,9 @@ export function EventMessages({
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
           <CountdownLine
-            key={sent.sendsAt}
-            sendsAt={sent.sendsAt}
+            key={sent.id}
+            eventId={event.id}
+            message={sent}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(null, sent.id)}
           />
@@ -1830,8 +1835,9 @@ export function EventMessages({
                   line={laterParts(one.sentAt, event.timeZone).time}
                 />
                 <CountdownLine
-                  key={one.sendsAt}
-                  sendsAt={one.sendsAt}
+                  key={one.id}
+                  eventId={event.id}
+                  message={one}
                   cancelRef={cancelRef}
                   onCancel={() => stopCountdown(one, one.id)}
                 />
@@ -1868,8 +1874,9 @@ export function EventMessages({
                 <SendingLine words={t('eventMessages.sending')} />
               ) : (
                 <CountdownLine
-                  key={pendingFollow.sendsAt}
-                  sendsAt={pendingFollow.sendsAt}
+                  key={pendingFollow.id}
+                  eventId={event.id}
+                  message={pendingFollow}
                   cancelRef={cancelRef}
                   onCancel={() => stopCountdown(null, pendingFollow.id)}
                 />
@@ -2059,8 +2066,9 @@ export function EventMessages({
             line={laterParts(shown.sentAt, event.timeZone).time}
           />
           <CountdownLine
-            key={shown.sendsAt}
-            sendsAt={shown.sendsAt}
+            key={shown.id}
+            eventId={event.id}
+            message={shown}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(shown, shown.id)}
           />

@@ -1,4 +1,5 @@
 import { ApiError } from '@soirely/api-client';
+import { countdownLeft } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -13,7 +14,6 @@ import {
   laterWhen,
   rowMoment,
   saveRefusalOf,
-  secondsLeft,
   unsent,
   wallIn,
   zoneShortName,
@@ -26,18 +26,6 @@ describe('the ten seconds (sc-3963)', () => {
   const sendsAt = '2026-12-01T09:00:10Z';
   const at = (iso: string) => Date.parse(iso);
 
-  it('starts at 10 and counts down by the second', () => {
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:00Z'))).toBe(10);
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:00.400Z'))).toBe(10);
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:01Z'))).toBe(9);
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:09.500Z'))).toBe(1);
-  });
-
-  it('never shows 0 or more than 10, whatever the clocks say', () => {
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:12Z'))).toBe(1);
-    expect(secondsLeft(sendsAt, at('2026-12-01T08:59:50Z'))).toBe(10);
-  });
-
   it('gives a list row a moment for each second the countdown shows', () => {
     const edges = countdownEdges([sendsAt]);
 
@@ -45,7 +33,7 @@ describe('the ten seconds (sc-3963)', () => {
     expect(Math.min(...edges)).toBe(at('2026-12-01T09:00:01Z'));
     expect(Math.max(...edges)).toBe(at('2026-12-01T09:00:09Z'));
     for (const edge of edges)
-      expect(secondsLeft(sendsAt, edge - 1)).not.toBe(secondsLeft(sendsAt, edge));
+      expect(countdownLeft(sendsAt, edge - 1, 1)).not.toBe(countdownLeft(sendsAt, edge, 1));
   });
 });
 
