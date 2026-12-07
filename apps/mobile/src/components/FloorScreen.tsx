@@ -1462,7 +1462,13 @@ function SendBackSheet({
   );
 
   return (
-    <View style={styles.sheet} testID="floor.sendBack.sheet">
+    <SheetScrollView
+      holdsHeading
+      style={styles.sheetScroll}
+      contentContainerStyle={styles.sheet}
+      bounces={false}
+      testID="floor.sendBack.sheet"
+    >
       <View style={styles.header}>
         <Text size={22} weight="bold" accessibilityRole="header">
           {t('service.floor.sendBackTitle', { items: itemsInSentence(sending.plate, t) })}
@@ -1514,7 +1520,7 @@ function SendBackSheet({
           </>
         )}
       </SheetActions>
-    </View>
+    </SheetScrollView>
   );
 }
 
