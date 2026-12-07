@@ -6,8 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
-import { MeasuredWords } from '../../components/Title.tsx';
-import { wordsIn } from '../../layout/textSize.ts';
+import { useDrawnWidths } from '../../components/Title.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { NavBar } from '../DemoScreen.tsx';
@@ -187,17 +186,23 @@ function GuestTiles({
     },
   ] as const;
   const starts = tileStarts(scale, cap);
-  const names = useWidths(
+  const names = useDrawnWidths(
     shown.map((one) => one.name),
     starts.name,
+    starts.name,
+    { weight: 'semibold', allowFontScaling: false },
   );
-  const lines = useWidths(
+  const lines = useDrawnWidths(
     shown.map((one) => one.line),
     starts.line,
+    starts.line,
+    { weight: 'medium', style: styles.figures, allowFontScaling: false },
   );
-  const counted = useWidths(
+  const counted = useDrawnWidths(
     shown.map((one) => one.figure),
     starts.figure,
+    starts.figure,
+    { weight: 'bold', style: styles.figures, allowFontScaling: false },
   );
   const tiles = shown.map((one) => ({
     ...one,
@@ -219,29 +224,9 @@ function GuestTiles({
 
   return (
     <View>
-      <MeasuredWords
-        words={names.words}
-        size={starts.name}
-        weight="semibold"
-        allowFontScaling={false}
-        onWidth={names.onWidth}
-      />
-      <MeasuredWords
-        words={lines.words}
-        size={starts.line}
-        weight="medium"
-        allowFontScaling={false}
-        style={styles.figures}
-        onWidth={lines.onWidth}
-      />
-      <MeasuredWords
-        words={counted.words}
-        size={starts.figure}
-        weight="bold"
-        allowFontScaling={false}
-        style={styles.figures}
-        onWidth={counted.onWidth}
-      />
+      {names.measure}
+      {lines.measure}
+      {counted.measure}
       <View style={[styles.tiles, stacked && styles.tilesStacked]} testID="demo.tilesSize.tiles">
         {tiles.map((one) => {
           const on = chosen === one.id;
@@ -309,23 +294,6 @@ function GuestTiles({
       </View>
     </View>
   );
-}
-
-/** Each word of `texts` measured hidden at `start`, and a text's widest word there. */
-function useWidths(texts: readonly string[], start: number) {
-  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
-  const words = wordsIn(texts);
-  const at = (word: string) => measured[`${start}|${word}`];
-
-  return {
-    words,
-    onWidth: (word: string, width: number) => {
-      const key = `${start}|${word}`;
-      setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
-    },
-    ready: words.every((word) => at(word) != null),
-    widest: (text: string) => Math.max(0, ...wordsIn([text]).map((word) => at(word) ?? 0)),
-  };
 }
 
 const styles = StyleSheet.create({
