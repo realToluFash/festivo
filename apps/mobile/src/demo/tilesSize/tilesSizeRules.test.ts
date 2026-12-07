@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { frameTitleCap } from '../frameTitleCap.ts';
@@ -34,6 +37,13 @@ describe('Events’ guest tiles on a 320dp phone at Android’s largest sizes (s
 
     expect(tilesStacked(2, ROOM, [fitting, respostas])).toBe(true);
     expect(tilesStacked(1.8, ROOM, [figure, fitting])).toBe(true);
+  });
+
+  it('measures its labels through the hook Events measures with', () => {
+    const screen = readFileSync(join(import.meta.dirname, 'TilesSizeScreen.tsx'), 'utf8');
+
+    expect(screen.match(/useDrawnWidths\(/gu)).toHaveLength(3);
+    expect(screen).not.toMatch(/\bwordsIn\b|\buseWidths\b/u);
   });
 
   it('draws each label at its start where its widest word fits', () => {

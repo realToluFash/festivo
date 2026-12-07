@@ -1483,6 +1483,7 @@ describe('A schedule item as a course (sc-3898)', () => {
       expect(line.textContent).toBe('Not dismissed. Check your connection and try again.');
       expect(noticeOf('Starters out')?.contains(line)).toBe(true);
       expect(line.closest('.ro-unlinked-words')).not.toBeNull();
+      expect(noticeOf('Starters out')?.getAttribute('aria-atomic')).toBe('false');
       expect(document.activeElement).toBe(button);
       expect(screen.queryByText(/^Not saved/)).toBeNull();
     });
