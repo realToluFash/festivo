@@ -1,11 +1,13 @@
-import type { StaffBriefing, StaffEntry } from '@soirely/api-client';
+import type { BriefingTextScope, StaffBriefing, StaffEntry } from '@soirely/api-client';
 import type { Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
+import { briefingDue } from '@soirely/domain';
+
 import { BRIEFING_STATES, BRIEFING_WORDS, tallyOf } from '../../kit/staffBriefing.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { QuietButton, SecondaryButton } from '../Buttons.tsx';
+import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { ShapeMark } from '../StatusMark.tsx';
 import { Text } from '../Text.tsx';
@@ -53,14 +55,18 @@ export function BriefWord({
   );
 }
 
-/** The Briefing card above the roster (sc-95654), as /demo/events/evt-wed-4?area=staff draws it: the tally counted from the rows, Copy link, Edit the rules (House rules with staff.read only) and Preview as. Sending by text is sc-95657's. */
+/** The Briefing card above the roster (sc-95654), as /demo/events/evt-wed-4?area=staff draws it: the tally counted from the rows, Send the briefing to {n} and Send to {n} changed (sc-95657), Copy link, Edit the rules (House rules with staff.read only) and Preview as. */
 export function BriefingCard({
   people,
   acts,
   manages,
   openCopy,
+  openSend,
+  sending,
   openRules,
   openPreview,
+  openSendRef,
+  openChangedRef,
   openCopyRef,
   openRulesRef,
   openPreviewRef,
@@ -71,14 +77,21 @@ export function BriefingCard({
   /** staff.manage, finished or not: only a person without it reads the lock. */
   manages: boolean;
   openCopy: () => void;
+  openSend: (scope: BriefingTextScope) => void;
+  /** The scope whose check is loading. */
+  sending: BriefingTextScope | null;
   openRules: () => void;
   openPreview: (() => void) | null;
+  openSendRef: Ref<ViewInstance>;
+  openChangedRef: Ref<ViewInstance>;
   openCopyRef: Ref<ViewInstance>;
   openRulesRef: Ref<ViewInstance>;
   openPreviewRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
   const tally = tallyOf(people);
+  const unsent = briefingDue(people, 'unsent').length;
+  const changed = briefingDue(people, 'changed').length;
 
   return (
     <View style={styles.card} testID="briefing.card">
@@ -115,6 +128,26 @@ export function BriefingCard({
       </View>
       {acts && (
         <View style={styles.acts}>
+          {unsent > 0 && (
+            <PrimaryButton
+              ref={openSendRef}
+              label={t('briefing.sendAll', { count: unsent })}
+              onPress={() => openSend('unsent')}
+              busy={sending === 'unsent'}
+              paired
+              testID="briefing.send"
+            />
+          )}
+          {changed > 0 && (
+            <SecondaryButton
+              ref={openChangedRef}
+              label={t('briefing.sendChanged', { count: changed })}
+              onPress={() => openSend('changed')}
+              off={sending === 'changed'}
+              paired
+              testID="briefing.changed"
+            />
+          )}
           <SecondaryButton
             ref={openCopyRef}
             label={t('staffLink.copy')}

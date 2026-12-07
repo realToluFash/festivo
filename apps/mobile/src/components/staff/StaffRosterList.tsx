@@ -1,8 +1,12 @@
 import {
+  ApiError,
+  type BriefingTextScope,
   type StaffEntry,
   type StaffTextCheck as TextCheck,
+  type StaffTextResult,
   realtimeTopic,
 } from '@soirely/api-client';
+import type { TFunction } from 'i18next';
 import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +17,7 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
-import { noticeClock, noticeLines, roleHolds } from '@soirely/domain';
+import { noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
 import { briefingDock } from '../../layout/briefingDock.ts';
@@ -104,6 +108,16 @@ export function StaffRosterList({
   const [bulkCheck, setBulkCheck] = useState<TextCheck | null>(null);
   const [bulkBusy, setBulkBusy] = useState<'check' | 'text' | null>(null);
   const [bulkFailed, setBulkFailed] = useState(false);
+  const sendOpener = useRef<ViewInstance | null>(null);
+  const changedOpener = useRef<ViewInstance | null>(null);
+  const againOpener = useRef<ViewInstance | null>(null);
+  const againButtons = useRef(new Map<string, ViewInstance>());
+  const [brief, setBrief] = useState<{
+    scope: BriefingTextScope | StaffEntry;
+    check: TextCheck | null;
+  } | null>(null);
+  const [briefBusy, setBriefBusy] = useState<'check' | 'text' | null>(null);
+  const [briefFailed, setBriefFailed] = useState(false);
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
@@ -200,6 +214,66 @@ export function StaffRosterList({
       readOut(t('staffLink.notIssued'));
     } finally {
       setBulkBusy(null);
+    }
+  }
+
+  async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
+    if (briefBusy != null) return;
+    if (typeof scope !== 'string') againOpener.current = againButtons.current.get(scope.id) ?? null;
+    setBriefBusy('check');
+    setBrief({ scope, check: null });
+    try {
+      const check =
+        typeof scope === 'string'
+          ? await api.checkBriefingTexts(eventId, scope)
+          : await api.checkBriefingTextAgain(eventId, scope.id);
+      setBriefFailed(false);
+      if (check.people > 0) setBrief({ scope, check });
+      else {
+        setBrief(null);
+        read();
+      }
+    } catch (error) {
+      setBrief(null);
+      said(t(concluded(error) ? 'eventEnd.alreadyOver' : 'briefing.costFailed'));
+      read();
+    } finally {
+      setBriefBusy(null);
+    }
+  }
+
+  async function sendBrief(): Promise<void> {
+    if (brief == null || briefBusy != null) return;
+    setBriefBusy('text');
+    setBriefFailed(false);
+    try {
+      const { scope } = brief;
+      let result: StaffTextResult;
+      if (typeof scope === 'string') {
+        const answer = await api.sendBriefingTexts(eventId, scope);
+        ++ticket.current;
+        held.current = answer.staff;
+        setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+        result = answer.result;
+      } else {
+        const answer = await api.sendBriefingTextAgain(eventId, scope.id);
+        took(answer.staff);
+        result = answer.result;
+      }
+      setBrief(null);
+      const lines = briefLines(t, result);
+      if (lines.length > 0) said(lines.join(' '));
+    } catch (error) {
+      if (concluded(error)) {
+        setBrief(null);
+        said(t('eventEnd.alreadyOver'));
+        read();
+        return;
+      }
+      setBriefFailed(true);
+      readOut(t('briefing.sendFailed'));
+    } finally {
+      setBriefBusy(null);
     }
   }
 
@@ -341,6 +415,20 @@ export function StaffRosterList({
                   />
                   {changed && offersCopy(entry, acts, copying) && (
                     <View style={styles.rowActs}>
+                      {sendsAgain(entry) && (
+                        <SecondaryButton
+                          ref={(view: ViewInstance | null) => {
+                            if (view == null) againButtons.current.delete(entry.id);
+                            else againButtons.current.set(entry.id, view);
+                          }}
+                          label={t('briefing.sendAgain')}
+                          accessibilityLabel={t('briefing.sendAgainFor', { name: entry.fullName })}
+                          onPress={() => void askBrief(entry)}
+                          off={briefBusy != null}
+                          paired
+                          testID={`staff.briefing.${entry.id}.again`}
+                        />
+                      )}
                       <CopyActs
                         one={entry}
                         state={copying}
@@ -447,6 +535,10 @@ export function StaffRosterList({
       acts={acts}
       manages={manages}
       openCopy={() => setSide({ kind: 'copy' })}
+      openSend={(scope) => void askBrief(scope)}
+      sending={briefBusy === 'check' && typeof brief?.scope === 'string' ? brief.scope : null}
+      openSendRef={sendOpener}
+      openChangedRef={changedOpener}
       openRules={() => setSide({ kind: 'rules', editing: false })}
       openPreview={
         seen.staff.length === 0
@@ -478,6 +570,42 @@ export function StaffRosterList({
       />
     );
 
+  const briefCheck = (
+    <StaffTextCheck
+      check={brief?.check ?? null}
+      one={false}
+      title={t('briefing.checkTitle')}
+      goLabel={
+        brief != null && typeof brief.scope !== 'string'
+          ? t('briefing.sendAgain')
+          : t(brief?.scope === 'changed' ? 'briefing.sendChanged' : 'briefing.sendAll', {
+              count: brief?.check?.people ?? 0,
+            })
+      }
+      open={brief?.check != null}
+      opener={
+        brief != null && typeof brief.scope !== 'string'
+          ? againOpener
+          : brief?.scope === 'changed'
+            ? changedOpener
+            : sendOpener
+      }
+      phone={!briefs}
+      sending={briefBusy === 'text'}
+      failed={briefFailed}
+      failedLine={t('briefing.sendFailed')}
+      checkLine={t('briefing.people', { count: brief?.check?.people ?? 0 })}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      event={organisation == null ? null : { id: eventId, organisationId: organisation.id }}
+      onGo={() => void sendBrief()}
+      onCancel={() => {
+        setBrief(null);
+        setBriefFailed(false);
+      }}
+      testID="briefing.check"
+    />
+  );
+
   return (
     <View style={styles.page}>
       {card}
@@ -485,6 +613,7 @@ export function StaffRosterList({
       {entries}
       {roster}
       {textCheck}
+      {briefCheck}
       <Sheet
         open={side != null}
         onClose={closeSide}
@@ -510,6 +639,18 @@ export function StaffRosterList({
       </Sheet>
     </View>
   );
+}
+
+function concluded(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'event_concluded';
+}
+
+/** The briefing send's result read out: who it went to, then each who was passed by, held or waits (sc-95657). */
+function briefLines(t: TFunction, result: StaffTextResult): string[] {
+  return [
+    ...(result.sending > 0 ? [t('briefing.sentTo', { count: result.sending })] : []),
+    ...resultLines(t, { ...result, sending: 0 }),
+  ];
 }
 
 /** A person who marked a shift Can't make it (sc-112423): under the name, its slash and the word in the attention tint; a screen reader hears it beside the name. */

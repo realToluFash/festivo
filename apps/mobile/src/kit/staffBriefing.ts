@@ -32,6 +32,9 @@ export function countLine(text: string, t: TFunction): { words: string; limit: b
 /** Why there is nothing to send, where one applies: no shift first, then no number. */
 export function noteOf(one: StaffEntry, t: TFunction): string | null {
   const note = briefingNote(one);
+  if (note === 'stopped') return t('staffText.stopped');
+  if (note === 'held') return t('staffText.held');
+  if (note === 'waits') return t('staffText.waits', { time: one.linkText?.until ?? '' });
 
   return note == null ? null : t(`briefing.${note}`);
 }

@@ -22,6 +22,8 @@ export function StaffTextCheck({
   phone,
   sending,
   failed,
+  failedLine,
+  checkLine,
   billing,
   event,
   onGo,
@@ -38,6 +40,9 @@ export function StaffTextCheck({
   phone: boolean;
   sending: boolean;
   failed: boolean;
+  /** The briefing's own words (sc-95657), where the link's do not fit. */
+  failedLine?: string;
+  checkLine?: string;
   billing: boolean;
   event: { id: string; organisationId: string } | null;
   onGo: () => void;
@@ -109,7 +114,9 @@ export function StaffTextCheck({
         <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
           {title}
         </Text>
-        {!one && <Text size={tokens.typeBodyPhone.size}>{t('staffText.checkLine')}</Text>}
+        {!one && (
+          <Text size={tokens.typeBodyPhone.size}>{checkLine ?? t('staffText.checkLine')}</Text>
+        )}
         {check != null && !one && (check.noMobile > 0 || check.stopped > 0) && (
           <View style={styles.skips} testID={`${testID}.skips`}>
             {check.noMobile > 0 && (
@@ -133,7 +140,7 @@ export function StaffTextCheck({
           <View style={styles.note} accessibilityRole="alert" testID={`${testID}.failed`}>
             <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />
             <Text size={16} weight="semibold" style={[styles.broken, styles.shrink]}>
-              {t('staffLink.notIssued')}
+              {failedLine ?? t('staffLink.notIssued')}
             </Text>
           </View>
         )}
