@@ -62,6 +62,7 @@ import {
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
+import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
 import { Heading } from '../../src/steps/Lines.tsx';
 import { SAMPLE } from '../../src/demo/samples.ts';
 import { SEARCH_BOARDS } from '../../src/demo/search/searchRules.ts';
@@ -3343,6 +3344,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'A two-factor sign-in ran out, email kept',
         href: '/demo/welcome?signIn=timedOut',
       },
+      ...GOOGLE_BOARDS,
     ],
   },
   {
