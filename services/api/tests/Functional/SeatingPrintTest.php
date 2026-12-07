@@ -111,6 +111,7 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertLessThan(Str\search($html, 'Ada Obi') ?? 0, Str\search($html, 'Tunde Bello') ?? \PHP_INT_MAX, 'chair 1 before chair 2');
         self::assertStringContainsString('2/10', $html);
         self::assertStringContainsString('<tr class="quiet"><th class="chair" scope="row">3</th><td><span>Empty</span></td></tr>', $html);
+        self::assertStringContainsString('.quiet td span { display: inline-block; max-width: 100%; transform: skewX(-14deg); }', $html, 'no italic in Instrument Sans, so the word is slanted');
         self::assertStringContainsString('As of Wednesday 11 November, 16:05', $html);
         self::assertStringContainsString("filename*=utf-8''" . \rawurlencode('Owambe – Table lists.pdf'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
     }
