@@ -41,6 +41,7 @@ import {
   taxLineShows,
 } from './pricing.ts';
 import '../routes/public/pricing.css';
+import './pricingLoading.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
@@ -258,7 +259,14 @@ function Plans({
           {w.loading}
         </p>
         {PLANS.map((plan) => (
-          <LoadingPlan key={plan} />
+          <LoadingPlan
+            key={plan}
+            plan={plan}
+            lang={lang}
+            dateLocale={dateLocale}
+            country={country}
+            today={state.today ?? SAMPLE_TODAY}
+          />
         ))}
       </div>
     );
@@ -419,23 +427,132 @@ function Plan({
   );
 }
 
-/** The plan's shape while the catalogue loads: a bar the height of each price line, the button and each row. */
-function LoadingPlan() {
+/** The countries whose prices show before tax, with the tax named, as the AC names them: the price's form the page knows before the prices arrive. */
+const TAX_ADDED_IN: Readonly<Record<string, string>> = { US: 'sales_tax', CA: 'gst' };
+const GAP = '\u00a0';
+
+/** Words the plan will show, drawn as grey bars of their own size, so each line wraps and stands as it will. */
+function Bar({ text = GAP, className = '' }: { text?: string; className?: string }) {
+  return <span className={`pr-ghost ${className}`}>{text}</span>;
+}
+
+/** A price line's words as bars, its amount a bar of an amount's width. */
+function BarWritten({ text, amountClass }: { text: string; amountClass: string }) {
+  const [before = '', ...after] = text.split(AMOUNT);
+  const rest = after.join('');
+
   return (
-    <div className="pr-plan pr-plan-loading" aria-hidden="true">
-      <span className="pr-bar pr-bar-name" />
+    <>
+      {before !== '' && <Bar text={before} />}
+      <Bar className={amountClass} />
+      {rest !== '' && <Bar text={rest} />}
+    </>
+  );
+}
+
+/** The plan while the catalogue loads: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
+function LoadingPlan({
+  plan,
+  lang,
+  dateLocale,
+  country,
+  today,
+}: {
+  plan: PlanKey;
+  lang: PricingLang;
+  dateLocale: string;
+  country: string;
+  today: number;
+}) {
+  const t = i18next.getFixedT(lang);
+  const w = PRICING_WORDS[lang];
+  const enterprise = plan === 'enterprise';
+  const plus = enterprise ? TAX_ADDED_IN[country] : undefined;
+  const frame =
+    plus == null
+      ? AMOUNT
+      : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
+  const month = t(`${COMPARE}.perMonth`, { price: frame });
+  const year = t(`${COMPARE}.orYear`, { price: frame });
+
+  return (
+    <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
+      <p className="pr-plan-name">
+        <Bar text={t(`planAndBilling.planName.${plan}`)} />
+      </p>
       <div className="pr-price">
-        <span className="pr-bar pr-bar-month" />
-        <span className="pr-bar pr-bar-line" />
+        <p className="pr-month">
+          <BarWritten text={month} amountClass="pr-amount pr-ghost-amount" />
+        </p>
+        {enterprise && (
+          <>
+            <p className="pr-year">
+              <BarWritten text={year} amountClass="pr-ghost-year" />
+            </p>
+            <p className="pr-contract">
+              <Bar text={t(`${COMPARE}.soldByContract`)} />
+            </p>
+            {plus == null && (
+              <p className="pr-tax">
+                <Bar className="pr-ghost-tax" />
+              </p>
+            )}
+          </>
+        )}
       </div>
-      <span className="pr-bar pr-bar-go" />
-      <div className="pr-rows">
-        {[...LIMIT_ORDER, ...FEATURE_ORDER].map((key) => (
+      {enterprise && offerShows(country, today) && (
+        <div className="pr-offer">
+          <p className="pr-offer-title">
+            <Bar text={w.offerTitle(percentOff(numberTag(lang)))} />
+          </p>
+          <div className="pr-offer-price">
+            <p>
+              <BarWritten text={month} amountClass="pr-ghost-year" />
+            </p>
+            <p>
+              <BarWritten text={year} amountClass="pr-ghost-year" />
+            </p>
+          </div>
+          <p>
+            <Bar text={w.offerTerm(lastStartDate(dateLocale))} />
+          </p>
+        </div>
+      )}
+      {enterprise ? (
+        <div className="pr-talk">
+          <span className="pr-bar pr-bar-go" />
+          <p className="pr-support">
+            <Bar text={SUPPORT} />
+          </p>
+        </div>
+      ) : (
+        <span className="pr-bar pr-bar-go" />
+      )}
+      <dl className="pr-rows">
+        {LIMIT_ORDER.map((key) => (
           <div key={key} className="pr-row">
-            <span className="pr-bar pr-bar-row" />
+            <dt>
+              <Bar text={t(`${COMPARE}.limits.${LIMIT_KEYS[key]}`)} />
+            </dt>
+            <dd>
+              <Bar className="pr-ghost-limit" />
+            </dd>
           </div>
         ))}
-      </div>
+        {FEATURE_ORDER.map((feature) => (
+          <div key={feature} className="pr-row">
+            <dt>
+              <Bar text={t(`${COMPARE}.features.${feature}`)} />
+            </dt>
+            <dd>
+              <span className="pr-mark">
+                <span className="pr-ghost pr-ghost-glyph" />
+                <Bar className="pr-ghost-feature" />
+              </span>
+            </dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 }
