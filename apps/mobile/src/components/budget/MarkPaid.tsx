@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { DuePayment } from '@soirely/api-client';
-import { moneyLanguage, numberFormat } from '@soirely/domain';
+import { minorMoney, moneyLanguage, numberFormat } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { dayOf, dayWords, minorMoney } from '../../kit/budgetView.ts';
+import { dayOf, dayWords } from '../../kit/budgetView.ts';
 import {
   type MarkDraft,
   type MarkProblems,

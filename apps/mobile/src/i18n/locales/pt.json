@@ -5463,7 +5463,7 @@
     }
   },
   "eventBudget": {
-    "live": "Live",
+    "liveMark": "Live",
     "loading": "Loading the budget…",
     "neverLoaded": "No connection. The budget needs a connection to load the first time, then stays readable without one.",
     "failed": "The budget did not load.",
@@ -5581,12 +5581,13 @@
     "staffLine_one": "{{hours}} staff hour · from Staff rates",
     "staffLine_other": "{{hours}} staff hours · from Staff rates",
     "staffLine_many": "{{hours}} staff hours · from Staff rates",
-    "liveNews": {
+    "live": {
       "same": "so the total is the same",
       "up": "so the settled total went up by {{amount}}",
       "down": "so the settled total went down by {{amount}}",
       "added": "{{name}} was added, {{change}}.",
       "addedNoPrice": "{{name}} was added with no price yet, {{change}}.",
+      "putBack": "{{name}} was put back, {{change}}.",
       "removed": "{{name}} was removed, {{change}}.",
       "priced": "{{name}} was priced at {{rate}}, {{change}}.",
       "changed": "{{name}} was changed, {{change}}.",

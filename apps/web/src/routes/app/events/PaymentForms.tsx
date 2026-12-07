@@ -4,7 +4,7 @@ import {
   type EventQuotes,
   type ScheduledPayment,
 } from '@soirely/api-client';
-import { moneyLanguage } from '@soirely/domain';
+import { type PaymentRefusal, moneyLanguage, paymentRefusal } from '@soirely/domain';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -35,19 +35,6 @@ import {
   todayIn,
 } from './quotesArea.ts';
 
-type Refused = 'paid' | 'cancelled' | 'currency' | 'plan';
-
-/** A refusal that no field can fix: the form gives way to it, with only Close. */
-function refusedOf(error: unknown): Refused | null {
-  if (!(error instanceof ApiError)) return null;
-  if (error.is('payment_already_paid')) return 'paid';
-  if (error.is('payment_cancelled')) return 'cancelled';
-  if (error.is('plan_required')) return 'plan';
-  if (error.fieldErrors()['currency'] != null) return 'currency';
-
-  return null;
-}
-
 /** Mark paid, 540: the amount scheduled and today to start, either corrected; a different amount says by how much. */
 export function MarkPaidDialog({
   eventId,
@@ -77,7 +64,7 @@ export function MarkPaidDialog({
     draftToMark(payment, language, currency, today),
   );
   const [problems, setProblems] = useState<MarkProblems>({});
-  const [refused, setRefused] = useState<{ kind: Refused; words: string } | null>(null);
+  const [refused, setRefused] = useState<{ kind: PaymentRefusal; words: string } | null>(null);
   const [top, setTop] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [told, setTold] = useState('');
@@ -115,7 +102,7 @@ export function MarkPaidDialog({
       });
     } catch (error) {
       setBusy(false);
-      const kind = refusedOf(error);
+      const kind = paymentRefusal(error instanceof ApiError ? error : null);
       if (kind != null) {
         setRefused({ kind, words: refusedWords(kind, error) });
         return;
@@ -133,7 +120,7 @@ export function MarkPaidDialog({
     onSaved(t('quotes.markedPaid', { amount: money(amount), day: longDay(draft.paidOn, locale) }));
   }
 
-  function refusedWords(kind: Refused, error: unknown): string {
+  function refusedWords(kind: PaymentRefusal, error: unknown): string {
     switch (kind) {
       case 'paid': {
         const by = payment.paid?.by?.name;

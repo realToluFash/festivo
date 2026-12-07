@@ -6,6 +6,7 @@ import type {
   EventQuote,
   EventQuotes,
 } from '@soirely/api-client';
+import { lineState, minorMoney, rowLine, wholeMoney } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -13,16 +14,13 @@ import en from '../i18n/locales/en.json';
 import {
   cardPayment,
   cardSentence,
-  costLine,
+  budgetWords,
   dueSoonestFirst,
-  lineState,
-  minorMoney,
   notScheduled,
   planRows,
   rangeWords,
   todayIn,
   vendorsGate,
-  wholeMoney,
 } from './budgetView.ts';
 
 const i18n = createInstance();
@@ -100,7 +98,7 @@ describe('a cost line (sc-85, 31 Oct, sc-75696)', () => {
     const one = line({ rate: null, notPriced: true, cost: { confirmed: '0', potential: '0' } });
 
     expect(lineState(one)).toBe('notPriced');
-    expect(costLine(t, one, 'en-GB')).toBe('No price yet');
+    expect(rowLine(budgetWords(t), one, 'en-GB')).toBe('No price yet');
   });
 
   it('reads its amount for a fee at 0 the API counts as priced', () => {
@@ -114,11 +112,15 @@ describe('a cost line (sc-85, 31 Oct, sc-75696)', () => {
     });
 
     expect(lineState(one)).toBe('nothingYet');
-    expect(costLine(t, one, 'en-GB')).toBe('£68.00 a head · Nothing yet · Nobody has said yes yet');
+    expect(rowLine(budgetWords(t), one, 'en-GB')).toBe(
+      '£68.00 a head · Nothing yet · Nobody has said yes yet',
+    );
   });
 
   it('says its rate, quantity and where the quantity comes from', () => {
-    expect(costLine(t, line(), 'en-GB')).toBe('£68.00 a head × 96 · said yes, from the guest list');
+    expect(rowLine(budgetWords(t), line(), 'en-GB')).toBe(
+      '£68.00 a head × 96 · said yes, from the guest list',
+    );
   });
 });
 

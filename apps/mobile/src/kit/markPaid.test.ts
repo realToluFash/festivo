@@ -1,4 +1,5 @@
 import { ApiError } from '@soirely/api-client';
+import { paymentRefusal } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -7,7 +8,6 @@ import {
   differenceWords,
   failureWords,
   markProblems,
-  refusalOf,
   refusalWords,
   sentAmount,
 } from './markPaid.ts';
@@ -79,14 +79,14 @@ describe('the five refusals, in sc-88’s words', () => {
   it('already paid, in the server’s words naming who', () => {
     const error = refused('payment_already_paid', 409, [], 'Ana has already marked this paid.');
 
-    expect(refusalOf(error)).toBe('paid');
+    expect(paymentRefusal(error)).toBe('paid');
     expect(refusalWords(t, 'paid', error, 'British pounds')).toBe(
       'Ana has already marked this paid.',
     );
   });
 
   it('cancelled', () => {
-    expect(refusalOf(refused('payment_cancelled', 409))).toBe('cancelled');
+    expect(paymentRefusal(refused('payment_cancelled', 409))).toBe('cancelled');
   });
 
   it('another currency', () => {
@@ -94,22 +94,23 @@ describe('the five refusals, in sc-88’s words', () => {
       { propertyPath: 'currency', message: 'Wrong.', code: 'payment_currency' },
     ]);
 
-    expect(refusalOf(error)).toBe('currency');
+    expect(paymentRefusal(error)).toBe('currency');
     expect(refusalWords(t, 'currency', error, 'British pounds')).toBe(
       'Enter the amount in British pounds, the currency this event uses.',
     );
   });
 
-  it('a date in the future, when the device’s clock is ahead of the server’s', () => {
+  it('keeps the form, in the server’s words, for a date in the future when the device’s clock is ahead, as the web does', () => {
     const error = refused('validation_failed', 422, [
       { propertyPath: 'paidOn', message: 'Ahead.', code: 'payment_date_in_future' },
     ]);
 
-    expect(refusalOf(error)).toBe('future');
+    expect(paymentRefusal(error)).toBeNull();
+    expect(failureWords(t, error)).toBe('Ahead.');
   });
 
   it('not on the plan', () => {
-    expect(refusalOf(refused('plan_required', 403))).toBe('plan');
+    expect(paymentRefusal(refused('plan_required', 403))).toBe('plan');
     expect(refusalWords(t, 'plan', null, '')).toBe(
       'Payments cannot be marked paid on this organisation’s plan, so nothing has changed.',
     );
@@ -120,7 +121,7 @@ describe('the five refusals, in sc-88’s words', () => {
       { propertyPath: 'paidOn', message: 'Paid before the quote.', code: 'other' },
     ]);
 
-    expect(refusalOf(before)).toBeNull();
+    expect(paymentRefusal(before)).toBeNull();
     expect(failureWords(t, before)).toBe('Paid before the quote.');
     expect(failureWords(t, new Error('offline'))).toMatch(/^Not saved\./u);
   });

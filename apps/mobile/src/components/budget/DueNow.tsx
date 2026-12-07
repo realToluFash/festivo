@@ -1,12 +1,13 @@
-import type { DuePayment, EventQuotes } from '@soirely/api-client';
+import { ApiError, type DuePayment, type EventQuotes } from '@soirely/api-client';
+import { minorMoney, paymentRefusal } from '@soirely/domain';
 import { type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
-import { dayWords, minorMoney } from '../../kit/budgetView.ts';
+import { dayWords } from '../../kit/budgetView.ts';
 import { dueNowSettled, dueNowState } from '../../kit/dueNow.ts';
-import { failureWords, refusalOf, refusalWords } from '../../kit/markPaid.ts';
+import { failureWords, refusalWords } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton } from '../Buttons.tsx';
@@ -104,7 +105,7 @@ function Opened({
       },
       (error: unknown) => {
         setBusy(null);
-        const refusal = refusalOf(error);
+        const refusal = paymentRefusal(error instanceof ApiError ? error : null);
         setRefused((was) => ({
           ...was,
           [payment.id]:
@@ -127,7 +128,7 @@ function Opened({
         saved(payment, sent);
       },
       (error: unknown) => {
-        const refusal = refusalOf(error);
+        const refusal = paymentRefusal(error instanceof ApiError ? error : null);
         if (refusal == null) {
           setForm({ payment, phase: 'form', refusal: failureWords(t, error) });
           return;

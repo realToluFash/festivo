@@ -1,82 +1,16 @@
 import {
   type AgainstPlan,
-  type BudgetLine,
   type DuePayment,
   type EventBudget,
   type EventQuotes,
-  VENDOR_CATEGORIES,
-  type VendorCategory,
-  linePrice,
 } from '@soirely/api-client';
-import { minorDigits, numberFormat } from '@soirely/domain';
+import { type Translate, minorDigits, minorMoney, wholeMoney } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-/** A line the API counts as waiting for a price is Not priced; a priced line counting 0 is Nothing yet. The two never share a word (sc-85, 31 Oct). */
-export type LineState = 'priced' | 'notPriced' | 'nothingYet';
-
-export function lineState(line: BudgetLine): LineState {
-  if (line.basis !== 'per_staff_hour' && line.notPriced) return 'notPriced';
-
-  return line.quantity.count === 0 ? 'nothingYet' : 'priced';
-}
-
-export function wholeMoney(amount: string, currency: string, locale: string): string {
-  return numberFormat(locale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: 0,
-    maximumFractionDigits: 0,
-  }).format(Number(amount));
-}
-
-export function minorMoney(amount: string, currency: string, locale: string): string {
-  const digits = minorDigits(currency);
-
-  return numberFormat(locale, {
-    style: 'currency',
-    currency,
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-  }).format(Number(amount));
-}
-
-export function categoriesOf(lines: readonly BudgetLine[]): VendorCategory[] {
-  return VENDOR_CATEGORIES.filter((category) => lines.some((one) => one.category === category));
-}
-
-export function costLine(t: TFunction, line: BudgetLine, locale: string): string {
-  const state = lineState(line);
-  const price = linePrice(line);
-  const money = price == null ? null : minorMoney(price, line.currency, locale);
-  const rate =
-    money == null
-      ? null
-      : line.basis === 'fixed'
-        ? money
-        : t(`eventBudget.unit.${line.basis}`, { rate: money });
-
-  if (state === 'notPriced') return t('eventBudget.noPriceYet');
-  if (state === 'nothingYet')
-    return [
-      rate,
-      t('eventBudget.nothingYet'),
-      t(`eventBudget.reason.${line.quantity.reason ?? 'none'}`, {
-        defaultValue: t('eventBudget.reason.none'),
-      }),
-    ]
-      .filter((one) => one != null)
-      .join(' · ');
-  if (line.basis === 'fixed') return t('eventBudget.source.fixed');
-
-  const count = numberFormat(locale).format(line.quantity.count);
-
-  return line.basis === 'per_staff_hour'
-    ? t('eventBudget.staffLine', { count: line.quantity.count, hours: count })
-    : t('eventBudget.quantityLine', {
-        rate: rate ?? '',
-        quantity: count,
-        source: t(`eventBudget.source.${line.quantity.source}`),
-      });
+/** The app's `t` for the budget rules `@soirely/domain` holds, which name their words without the `eventBudget.` before them. */
+export function budgetWords(t: TFunction): Translate {
+  return (key: string, values: Record<string, string | number> = {}) =>
+    t(`eventBudget.${key}`, values);
 }
 
 export function dueSoonestFirst(due: readonly DuePayment[]): DuePayment[] {

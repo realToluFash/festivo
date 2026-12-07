@@ -1,5 +1,19 @@
-import type { BudgetLine, DuePayment, OrganisationEvent } from '@soirely/api-client';
-import type { EventPhase } from '@soirely/domain';
+import {
+  ApiError,
+  type BudgetLine,
+  type DuePayment,
+  type OrganisationEvent,
+  VENDOR_CATEGORIES,
+} from '@soirely/api-client';
+import {
+  type EventPhase,
+  categoriesOf,
+  lineState,
+  liveWords,
+  minorMoney,
+  paymentRefusal,
+  rowLine,
+} from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -8,25 +22,22 @@ import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
-import { type Moved, liveWords, movedOf } from '../../kit/budgetLive.ts';
+import { type Moved, movedOf } from '../../kit/budgetLive.ts';
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import {
   type VendorsGate,
+  budgetWords,
   cardPayment,
   cardSentence,
-  categoriesOf,
-  costLine,
   dayWords,
   dueSoonestFirst,
-  lineState,
-  minorMoney,
   planRows,
   rangeWords,
   todayIn,
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
-import { failureWords, refusalOf, refusalWords } from '../../kit/markPaid.ts';
+import { failureWords, refusalWords } from '../../kit/markPaid.ts';
 import { type BudgetSeen, useBudget } from '../../kit/useBudget.ts';
 import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -125,6 +136,8 @@ export function EventBudget({
   const changed = seen.kind === 'shown' ? seen.figures : null;
   const rows = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const from = useRef('card');
+  /** Every line shown here, so one back from the web's Undo reads as put back, not added. */
+  const [known] = useState(() => new Set<string>());
   const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
     () => ({
       get current() {
@@ -144,10 +157,12 @@ export function EventBudget({
 
   // A change saved elsewhere: what moved washes, and one line names it, read out as it arrives (Decided, 7 Dec 2026).
   if (change != null && changed != null && change.seq !== news?.seq) {
+    for (const line of change.was.budget.lines) known.add(line.id);
     const moved = movedOf(change.was, changed);
-    const words = liveWords(t, change.was.budget, changed.budget, locale);
+    const words = liveWords(budgetWords(t), change.was.budget, changed.budget, locale, known);
     setNews({ seq: change.seq, moved, words: words ?? news?.words ?? null, said: words != null });
   }
+  for (const line of changed?.budget.lines ?? []) known.add(line.id);
   useEffect(() => {
     if (news?.said === true && news.words != null) readOut(news.words);
   }, [news]);
@@ -183,7 +198,7 @@ export function EventBudget({
         retry();
       },
       (error: unknown) => {
-        const refusal = refusalOf(error);
+        const refusal = paymentRefusal(error instanceof ApiError ? error : null);
         if (refusal == null) {
           setOpened({ payment, phase: 'form', refusal: failureWords(t, error) });
           return;
@@ -241,7 +256,7 @@ export function EventBudget({
         >
           {t('eventNav.budget')}
         </BodyTitle>
-        {seen.kind === 'shown' && seen.live && <LiveMark word={t('eventBudget.live')} />}
+        {seen.kind === 'shown' && seen.live && <LiveMark word={t('eventBudget.liveMark')} />}
       </View>
       {phone && (
         <Text size={15} weight="medium" style={styles.secondary}>
@@ -727,7 +742,7 @@ function Costs({
 
   return (
     <Section title={t('eventBudget.costs')}>
-      {categoriesOf(lines).map((category) => (
+      {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => (
         <View key={category}>
           <CapsHead title={t(`eventBudget.category.${category}`)} />
           <RowList
@@ -770,7 +785,7 @@ function CostRow({ line, locale }: { line: BudgetLine; locale: string }) {
   return (
     <MoneyRow
       title={line.label}
-      line={costLine(t, line, locale)}
+      line={rowLine(budgetWords(t), line, locale)}
       value={
         state === 'priced'
           ? settled

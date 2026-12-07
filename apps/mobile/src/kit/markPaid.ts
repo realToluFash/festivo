@@ -1,12 +1,15 @@
 import { ApiError, type DuePayment } from '@soirely/api-client';
-import { type MoneyLanguage, minorDigits, readAmount, typedAmount } from '@soirely/domain';
+import {
+  type MoneyLanguage,
+  type PaymentRefusal,
+  minorDigits,
+  minorMoney,
+  readAmount,
+  typedAmount,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { minorMoney } from './budgetView.ts';
-
 export const REFERENCE_MAXIMUM = 100;
-
-export type Refusal = 'paid' | 'cancelled' | 'currency' | 'future' | 'plan';
 
 export interface MarkDraft {
   amount: string;
@@ -75,18 +78,6 @@ export function differenceWords(
   return t(gap > 0 ? 'eventBudget.mark.more' : 'eventBudget.mark.less', { amount });
 }
 
-/** A refusal no field can fix: the form gives way to it, with only Close. A date in the future is the server's too, in case the device's clock is ahead. */
-export function refusalOf(error: unknown): Refusal | null {
-  if (!(error instanceof ApiError)) return null;
-  if (error.is('payment_already_paid')) return 'paid';
-  if (error.is('payment_cancelled')) return 'cancelled';
-  if (error.is('plan_required')) return 'plan';
-  if (error.fieldErrors()['currency'] != null) return 'currency';
-  if (error.violated('payment_date_in_future')) return 'future';
-
-  return null;
-}
-
 /** Anything else keeps what was typed: the server's own words for a field, else the connection. */
 export function failureWords(t: TFunction, error: unknown): string {
   const said =
@@ -97,7 +88,7 @@ export function failureWords(t: TFunction, error: unknown): string {
 
 export function refusalWords(
   t: TFunction,
-  refusal: Refusal,
+  refusal: PaymentRefusal,
   error: unknown,
   currencyName: string,
 ): string {
@@ -109,7 +100,6 @@ export function refusalWords(
   if (refusal === 'cancelled') return t('eventBudget.mark.cancelled');
   if (refusal === 'currency')
     return t('eventBudget.mark.wrongCurrency', { currency: currencyName });
-  if (refusal === 'future') return t('eventBudget.mark.dateAhead');
 
   return t('eventBudget.mark.noEntitlement');
 }

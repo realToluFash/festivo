@@ -5,15 +5,17 @@ import type {
   EventBudget,
   EventQuotes,
 } from '@soirely/api-client';
+import { liveWords } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { liveWords, movedOf } from './budgetLive.ts';
+import { movedOf } from './budgetLive.ts';
 import type { BudgetFigures } from './budgetStore.ts';
+import { budgetWords } from './budgetView.ts';
 
 const i18n = createInstance();
-const t = i18n.t.bind(i18n);
+const t = budgetWords(i18n.t.bind(i18n));
 
 beforeAll(async () => {
   await i18n.init({
@@ -116,6 +118,14 @@ describe('the live line (sc-93, Decided 7 Dec 2026): the web’s sentence, namin
     expect(
       liveWords(t, budget({ lines: [line({ notPriced: true, rate: null })] }), budget(), 'en-GB'),
     ).toBe('Dinner was priced at £68.00 a head, so the total is the same.');
+  });
+
+  it('says a cost the web’s Undo put back was put back, never added (decided 19 Nov)', () => {
+    const was = budget({ confirmed: '0.00', lines: [] });
+
+    expect(liveWords(t, was, budget(), 'en-GB', new Set(['dinner']))).toBe(
+      'Dinner was put back, so the settled total went up by £6,528.',
+    );
   });
 
   it('says the guest counts moved', () => {
