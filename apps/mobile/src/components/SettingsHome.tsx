@@ -1,6 +1,13 @@
 import { initials } from '@soirely/domain';
 import { type ReactNode, useContext, useState } from 'react';
-import { PixelRatio, Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  PixelRatio,
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import type { SettingsSection } from '../kit/appNav.ts';
@@ -9,8 +16,8 @@ import { type Choice, inUse } from '../kit/personalisation.ts';
 import { schemeOf } from '../kit/schemes.ts';
 import { schemeAtLaunch, tokens } from '../theme/tokens.ts';
 import { breakableEmail } from '../kit/addressBreaks.ts';
-import { ROLE_CHIP } from '../layout/roleChip.ts';
-import { lineStart, wholePixelRoom } from '../layout/textSize.ts';
+import { CHIP_PADDING, ROLE_CHIP, chipRoom } from '../layout/roleChip.ts';
+import { lineStart } from '../layout/textSize.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { CARD_PIECES, Confetti, Cover } from './Cover.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -39,8 +46,6 @@ export interface SettingsRow {
 }
 
 export type ListedSection = Exclude<SettingsSection, 'account'>;
-
-const CHIP_PADDING = 11;
 
 /** How far the Tint reaches past the open card on its side, as a lit row's does. */
 const LIT_PAST = tokens.spaceMd;
@@ -158,7 +163,7 @@ export function PersonCard({
               <RoleChipWords
                 line={t('settings.personRole', role)}
                 start={lineStart(ROLE_CHIP, fontScale, cap ?? Infinity, Infinity)}
-                room={wholePixelRoom(words - 2 * CHIP_PADDING, PixelRatio.get())}
+                room={chipRoom(words, Platform.OS, PixelRatio.get())}
                 testID="settings.account.role"
               />
             </Glass>

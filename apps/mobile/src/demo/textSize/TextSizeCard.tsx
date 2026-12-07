@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { PixelRatio, StyleSheet, View } from 'react-native';
+import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { CARD_PIECES, Confetti, Cover } from '../../components/Cover.tsx';
@@ -8,13 +8,11 @@ import { RoleChipWords } from '../../components/RoleChipWords.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Glass } from '../../components/TodayCover.tsx';
 import { breakableEmail } from '../../kit/addressBreaks.ts';
-import { ROLE_CHIP } from '../../layout/roleChip.ts';
-import { wholePixelRoom } from '../../layout/textSize.ts';
+import { CHIP_PADDING, ROLE_CHIP, chipRoom } from '../../layout/roleChip.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { cardTileShown } from './textSizeRules.ts';
 
 const CARD = { height: 148, avatar: 60, name: 22, mail: 15, radius: 26 } as const;
-const CHIP_PADDING = 11;
 
 /** The Settings card on a phone as proposed: the tile gives way at the accessibility sizes, the email breaks after its @, the chip grows and keeps its words by sc-126524's rule. */
 export function TextSizeCard({
@@ -87,7 +85,7 @@ export function TextSizeCard({
             line={role}
             start={ROLE_CHIP * scale}
             testID="demo.textSize.role"
-            room={wholePixelRoom(words - 2 * CHIP_PADDING, PixelRatio.get())}
+            room={chipRoom(words, Platform.OS, PixelRatio.get())}
           />
         </Glass>
       </View>

@@ -1,6 +1,7 @@
 import { StyleSheet, View } from 'react-native';
 
 import { CHIP_SPACE, chipPieces, chipSize } from '../layout/roleChip.ts';
+import { wholeLineHeight } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Text } from './Text.tsx';
 import { useMeasuredAt } from './Title.tsx';
@@ -40,6 +41,7 @@ export function RoleChipWords({
             accessible={false}
             style={[
               styles.white,
+              { lineHeight: wholeLineHeight(size, size) },
               spaced[at] && { marginRight: size * CHIP_SPACE },
               ((atStart[at] ?? 0) * size) / start > room && styles.breaks,
             ]}

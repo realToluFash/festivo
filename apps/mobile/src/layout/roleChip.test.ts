@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { chipPieces, chipSize } from './roleChip.ts';
+import { CHIP_PADDING, chipPieces, chipRoom, chipSize } from './roleChip.ts';
 
 const UNBROKEN = 'Oluwaseunfunmilayoadeyemiokonkwocelebrationslondon';
 
@@ -44,5 +44,15 @@ describe('the Settings card’s chip keeps each word by sc-126524’s rule (sc-1
   it('never draws under the default 13', () => {
     expect(chipSize(13, 400, 200)).toBe(13);
     expect(chipSize(23.4, 900, 200)).toBe(13);
+  });
+});
+
+describe('the chip’s room is cut to whole pixels only where Android rounds (sc-134573)', () => {
+  it('takes the card’s words less its padding on an iPhone', () => {
+    expect(chipRoom(200.4, 'ios', 3)).toBe(200.4 - 2 * CHIP_PADDING);
+  });
+
+  it('cuts it to whole pixels, less one, on Android', () => {
+    expect(chipRoom(200.4, 'android', 3)).toBe(Math.floor((200.4 - 2 * CHIP_PADDING) * 3 - 1) / 3);
   });
 });
