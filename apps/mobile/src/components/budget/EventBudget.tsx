@@ -13,6 +13,7 @@ import {
   minorMoney,
   paymentRefusal,
   rowLine,
+  wallDay,
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -33,7 +34,6 @@ import {
   dueSoonestFirst,
   planRows,
   rangeWords,
-  todayIn,
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
@@ -177,7 +177,7 @@ export function EventBudget({
   const figures = seen.kind === 'shown' ? seen.figures : null;
   const currency = figures?.quotes.currency ?? '';
   const timeZone = figures?.quotes.timeZone || event.timeZone || 'UTC';
-  const today = todayIn(timeZone, now);
+  const today = wallDay(now, timeZone);
   const can =
     seen.kind === 'shown' &&
     seen.live &&
@@ -497,7 +497,7 @@ function BudgetCard({
   const says = !marks.can
     ? null
     : next != null
-      ? cardSentence(t, next, budget.currency, locale, todayIn(quotes.timeZone || 'UTC', now))
+      ? cardSentence(t, next, budget.currency, locale, wallDay(now, quotes.timeZone || 'UTC'))
       : early && budget.notPriced > 0
         ? t('eventBudget.card.notPriced', { count: budget.notPriced })
         : null;

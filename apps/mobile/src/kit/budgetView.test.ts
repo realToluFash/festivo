@@ -19,7 +19,6 @@ import {
   notScheduled,
   planRows,
   rangeWords,
-  todayIn,
   vendorsGate,
 } from './budgetView.ts';
 
@@ -168,13 +167,6 @@ describe('what is due', () => {
     expect(cardSentence(t, due({ dueOn: '2026-12-10' }), 'GBP', 'en-GB', today)).toBe(
       'Bloom & Wild’s Deposit, £840, is due Thu 10 Dec.',
     );
-  });
-
-  it('reads today in the event’s time zone', () => {
-    const lateInLondon = new Date('2026-12-07T23:30:00Z');
-
-    expect(todayIn('Europe/London', lateInLondon)).toBe('2026-12-07');
-    expect(todayIn('Asia/Tokyo', lateInLondon)).toBe('2026-12-08');
   });
 });
 
