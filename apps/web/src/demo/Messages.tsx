@@ -137,6 +137,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'check':
       return 'check';
     case 'countdown':
+    case 'notCancelledOffline':
+    case 'notCancelledRetry':
+    case 'notCancelledNew':
+    case 'notCancelledSendNow':
       return 'cancel';
     case 'failed':
       return 'try';

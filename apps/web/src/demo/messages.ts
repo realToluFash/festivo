@@ -100,6 +100,15 @@ import type { DemoLink } from './settings.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
+import {
+  LEFT_AT_OPEN,
+  NOT_CANCELLED_GROUP,
+  NOT_CANCELLED_STATES,
+  type NotCancelled,
+  atZero,
+  isNotCancelledState,
+  notCancelledOf,
+} from './messagesNotCancelled.ts';
 
 /** Messaging B · Conversations (page e36, board/messaging-b-spec.md): the sample and the inbox's rules; the words are in messagesWords.ts. */
 export { MW };
@@ -254,6 +263,7 @@ export const MESSAGE_STATES = [
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
   ...HELD_STATES,
+  ...NOT_CANCELLED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -293,7 +303,8 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         one.key !== 'notLoaded' &&
         !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
         !isBellState(one.key) &&
-        !isHeldState(one.key),
+        !isHeldState(one.key) &&
+        !isNotCancelledState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -359,6 +370,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Waiting for credits (sc-3932)',
     states: HELD_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: NOT_CANCELLED_GROUP,
+    states: NOT_CANCELLED_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
   },
 ];
 
@@ -2478,6 +2496,8 @@ export interface Out {
   invite?: InviteOut;
   change?: ChangeOut;
   heldAfterSend?: HeldAfterSend;
+  /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
+  notCancelled?: NotCancelled | undefined;
 }
 
 export interface ChangeOut {
@@ -3342,6 +3362,7 @@ export function seedOf(state: MessagesState | null): Inbox {
       }
 
       if (isRefusalState(state)) return refusedSeed(base, state);
+      if (isNotCancelledState(state)) return notCancelledSeed(base, state);
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -3908,6 +3929,58 @@ function restage(inbox: Inbox, from: Stage, next: (out: Out) => Out): Inbox {
   return { ...inbox, outs: inbox.outs.map((out, index) => (index === at ? next(out) : out)) };
 }
 
+/** A new send takes the earlier message's Not cancelled. line away (sc-134174). */
+function unsaid(outs: readonly Out[]): Out[] {
+  return outs.map((out) => (out.notCancelled == null ? out : { ...out, notCancelled: undefined }));
+}
+
+/** sc-134174's states: the follow-up, New, or a Scheduled row's Send now, its Cancel refused, counting at 7 or gone. */
+function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[0]): Inbox {
+  const { line, counting, of } = notCancelledOf(state);
+  const stage: Stage = counting ? 'countdown' : 'sent';
+  const left = counting ? LEFT_AT_OPEN : 0;
+
+  switch (of) {
+    case 'followUp':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: 'new' },
+        outs: [
+          outOf('sent', { seen: 41 }),
+          outOf(stage, {
+            subject: '',
+            body: [{ kind: 'text', text: FOLLOW_UP }],
+            at: '10:05',
+            left,
+            notCancelled: line,
+          }),
+        ],
+      };
+    case 'new':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: 'new' },
+        outs: [outOf(stage, { left, notCancelled: line })],
+      };
+    case 'sendNow':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: SCHEDULED.id },
+        outs: [
+          outOf(stage, {
+            thread: SCHEDULED.id,
+            subject: SCHEDULED.subject,
+            body: SCHEDULED.body,
+            to: SCHEDULED.to,
+            ticks: SCHEDULED.ticks,
+            left,
+            notCancelled: line,
+          }),
+        ],
+      };
+  }
+}
+
 function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
   return {
     thread: draft.thread,
@@ -4025,7 +4098,10 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...inbox,
-        outs: [...inbox.outs, draft.invite == null ? going(draft) : invitationOut(draft, inbox)],
+        outs: [
+          ...unsaid(inbox.outs),
+          draft.invite == null ? going(draft) : invitationOut(draft, inbox),
+        ],
         draft: null,
         cancelled: false,
         pane: { kind: 'convo', id: draft.thread },
@@ -4033,7 +4109,9 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     }
     case 'tick':
       return restage(inbox, 'countdown', (out) =>
-        out.left <= 1 ? { ...out, stage: 'sending', left: 0 } : { ...out, left: out.left - 1 },
+        out.left <= 1
+          ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+          : { ...out, left: out.left - 1 },
       );
     case 'cancel': {
       const at = lastAt(inbox.outs, 'countdown');
@@ -4212,7 +4290,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...inbox,
-        outs: [...inbox.outs, going({ ...sched, thread: sched.id })],
+        outs: [...unsaid(inbox.outs), going({ ...sched, thread: sched.id })],
         pane: { kind: 'convo', id: sched.id },
       };
     }
