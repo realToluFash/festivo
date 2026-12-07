@@ -185,7 +185,7 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
               <button
                 type="button"
                 className="desk-text"
-                data-focus="send-now"
+                data-focus={`send-now-${message.id}`}
                 onClick={() => held.onSendNow(message)}
               >
                 {t('eventMessages.sendNow')}
@@ -389,13 +389,13 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
       if (key.key !== 'Escape' || key.defaultPrevented) return;
       key.preventDefault();
       latest.current.onKeep();
-      latest.current.focus('send-now');
+      latest.current.focus(`send-now-${message.id}`);
     };
 
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, []);
+  }, [message.id]);
 
   function go(without: GuestMessageChannel[] = []): void {
     if (going) return;
@@ -495,7 +495,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
           className="desk-text"
           onClick={() => {
             onKeep();
-            focus('send-now');
+            focus(`send-now-${message.id}`);
           }}
         >
           {t('eventMessages.keepScheduled')}
