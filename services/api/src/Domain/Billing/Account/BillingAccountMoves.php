@@ -505,6 +505,7 @@ final readonly class BillingAccountMoves
     {
         return match (true) {
             $joining->getBillingAccount()->getId()->equals($account->getId()), null !== $this->moveRepository->findOf($joining) => ErrorCode::AlreadyOnAccount,
+            Iter\count($this->paidFor($joining->getBillingAccount())) > 1 && !$this->othersStay($joining) => ErrorCode::AlreadyOnAccount,
             $this->contracts->covers($joining) => ErrorCode::OnContract,
             default => null,
         };

@@ -263,6 +263,23 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function anOrganisationCannotJoinAnotherAccountOnceEveryoneElseOnItsAccountPaysSeparately(): void
+    {
+        $this->joined();
+        $lagos = $this->found('Lagos Supper Club', 'US', 'America/New_York');
+        $this->paying($lagos, '2026-12-20T09:00:00Z');
+        $this->withMethod($lagos);
+
+        $this->paySeparately($this->ire, $this->ire);
+        self::assertResponseIsSuccessful();
+        $before = [$this->accountOf($this->acme), $this->history($this->acme)];
+
+        $this->join($lagos, $this->acme);
+        self::assertSame([409, 'already_on_account'], $this->refusal(), 'its account would be left paying for nobody and close onto Ìrè');
+        self::assertSame($before, [$this->accountOf($this->acme), $this->history($this->acme)]);
+    }
+
+    #[Test]
     public function keepForAnOrganisationThatNeverLeftThisAccountIsNotFound(): void
     {
         $ngozi = $this->account('ngozi@lagos.club');
