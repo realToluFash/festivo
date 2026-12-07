@@ -26,6 +26,8 @@
     "event_host_required": "El evento necesita al menos un anfitrión.",
     "event_call_off_first": "Este evento no se puede eliminar hasta que haya terminado.",
     "budget_line_currency_changed": "La moneda del evento ha cambiado desde que se quitó este coste.",
+    "budget_has_costs": "This budget already has costs, so nothing was brought across. A budget starts from an earlier one only while it has none.",
+    "budget_has_no_costs": "This budget has no costs yet, so there is nothing to save as a template.",
     "vendor_already_quoted": "Ese proveedor ya tiene una cotización en este evento, así que esta cotización no se ha guardado. Para dar un precio nuevo, revise esa cotización.",
     "quote_unchanged": "Cambie el importe o la fecha de la cotización para revisarla. Para cambiar cualquier otra cosa, corrija la cotización.",
     "payments_already_scheduled": "Se han añadido pagos al calendario de este proveedor mientras rellenaba el formulario, así que no se ha guardado ninguno de los suyos. Revise los pagos que tiene ahora el calendario antes de añadir más.",
