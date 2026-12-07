@@ -10,9 +10,13 @@ use App\Enum\PlanFeature;
 use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Math;
+use Psr\Log\LogLevel;
 use RuntimeException;
+use Symfony\Component\HttpKernel\Attribute\WithLogLevel;
 use Throwable;
 
+/** An answer we chose, not an accident: JsonExceptionListener writes the `error` line a 5xx deserves, so the framework's own line stays out of the alerts (sc-80876). */
+#[WithLogLevel(LogLevel::INFO)]
 class ApiException extends RuntimeException
 {
     /**
