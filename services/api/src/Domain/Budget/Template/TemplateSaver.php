@@ -37,11 +37,11 @@ final readonly class TemplateSaver
         $organisation = $event->getOrganisation();
 
         if ('' === $name) {
-            throw $this->refused('validation.budget_template_name_required');
+            throw $this->nameRefusal('validation.budget_template_name_required');
         }
 
         if (VisibleText::tooLong($name, BudgetTemplate::NAME_MAXIMUM)) {
-            throw $this->refused('validation.budget_template_name_too_long', ['{max}' => (string) BudgetTemplate::NAME_MAXIMUM]);
+            throw $this->nameRefusal('validation.budget_template_name_too_long', ['{max}' => (string) BudgetTemplate::NAME_MAXIMUM]);
         }
 
         $lines = $this->budgetLineRepository->findOnEvent($event);
@@ -51,7 +51,7 @@ final readonly class TemplateSaver
         }
 
         if ($this->templateRepository->nameTaken($organisation, $name)) {
-            throw $this->refused('validation.budget_template_name_taken');
+            throw $this->nameRefusal('validation.budget_template_name_taken');
         }
 
         $charges = $this->budgetSources->seesMargin($event, $by) ? $this->budgetSources->charges($event) : static fn (BudgetLine $line): array => [null, null];
@@ -69,14 +69,14 @@ final readonly class TemplateSaver
                 $this->entityManager->flush();
             });
         } catch (UniqueConstraintViolationException) {
-            throw $this->refused('validation.budget_template_name_taken');
+            throw $this->nameRefusal('validation.budget_template_name_taken');
         }
 
         return $template;
     }
 
     /** @param array<string, string> $parameters */
-    private function refused(string $key, array $parameters = []): ApiException
+    private function nameRefusal(string $key, array $parameters = []): ApiException
     {
         return ApiException::validation([[
             'propertyPath' => 'name',
