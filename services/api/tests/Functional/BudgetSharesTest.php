@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Deletion\Restorer;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\BudgetLine;
@@ -15,6 +16,7 @@ use App\Entity\ScheduledPayment;
 use App\Entity\User;
 use App\Entity\Vendor;
 use App\Entity\VendorEngagement;
+use App\Enum\DeletedKind;
 use App\Enum\ErrorCode;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
@@ -34,12 +36,12 @@ use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
-use stdClass;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\RateLimiter\Storage\InMemoryStorage;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use stdClass;
 
 final class BudgetSharesTest extends ApiTestCase
 {
@@ -266,6 +268,25 @@ final class BudgetSharesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aDeletedEventsLinkGivesTheNeverMadeAnswerAndOpensAgainOnRestore(): void
+    {
+        [, $token] = $this->create(['scope' => 'whole']);
+        $this->open('ZZZZZZZZZZZZZZZZZZZZZZ');
+        $never = [$this->statusCode(), $this->answer()];
+
+        $this->as($this->owner, 'DELETE', '/api/events/' . $this->eventId);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::em()->clear();
+        $this->open($token);
+        self::assertSame($never, [$this->statusCode(), $this->answer()]);
+
+        self::service(Restorer::class)->restore(DeletedKind::Event, Uuid::fromString($this->eventId), 'Adaeze from support');
+        self::em()->clear();
+        $this->open($token);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    #[Test]
     public function aPayersLinkShowsTheirShareAndNobodyElses(): void
     {
         $dinner = $this->addCost('Dinner', '1000', 'catering');
@@ -372,15 +393,23 @@ final class BudgetSharesTest extends ApiTestCase
         $this->paid($venue, 31111, 0);
         [, $whole] = $this->create(['scope' => 'whole']);
         [, $category] = $this->create(['scope' => 'category', 'category' => 'venue']);
+        $mum = $this->addPayer('Mum');
+        $dad = $this->addPayer('Dad');
+        $this->as($this->owner, 'PUT', $this->payers('splits'), ['lineIds' => [$venue], 'split' => ['mode' => 'percent', 'shares' => [
+            ['payerId' => $mum, 'percent' => '50.00'],
+            ['payerId' => $dad, 'percent' => '50.00'],
+        ]]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        [, $payer] = $this->create(['scope' => 'payer', 'payerId' => $mum]);
         $line = self::em()->find(BudgetLine::class, Uuid::fromString($venue)) ?? self::fail('no line');
         $line->chargeWithMarkup(200);
         self::em()->flush();
 
-        foreach ([$whole, $category] as $token) {
+        foreach ([[$whole, '1481.47'], [$category, '1481.47'], [$payer, '740.74']] as [$token, $total]) {
             $share = $this->share($token);
             $body = Json\encode($share);
 
-            self::assertSame(['confirmed' => '1481.47', 'potential' => '1481.47'], $share['total'], $body);
+            self::assertSame(['confirmed' => $total, 'potential' => $total], $share['total'], $body);
             self::assertNull($share['payments']);
             self::assertStringNotContainsString('1234.56', $body);
             self::assertStringNotContainsString('246.91', $body);

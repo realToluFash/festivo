@@ -37,6 +37,14 @@ final class BudgetShareLinkRepository extends ServiceEntityRepository implements
 
     public function findOneByTokenHash(string $tokenHash): ?BudgetShareLink
     {
-        return $this->findOneBy(['tokenHash' => $tokenHash]);
+        /** @var ?BudgetShareLink */
+        return $this->createQueryBuilder('l')
+            ->innerJoin('l.event', 'e')
+            ->addSelect('e')
+            ->where('l.tokenHash = :tokenHash')
+            ->andWhere('e.deletedAt IS NULL')
+            ->setParameter('tokenHash', $tokenHash)
+            ->getQuery()
+            ->getOneOrNullResult();
     }
 }
