@@ -237,9 +237,21 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
 
     const paid = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
     expect(paid).toContain('Client total');
-    expect(paid).toContain('Margin after payments£4,856 to £5,522');
-    expect(paid).toContain('19.2% to 18.9%');
+    expect(paid).toContain('Margin after payments£4,296 to £4,962');
+    expect(paid).toContain('17.0% to 16.9%');
     expect(screen.getByText('Below cost: margin -£100.00.')).toBeTruthy();
+    const rows = screen.getByText('Took £360 out of the margin: £9,000 against £8,640 planned');
+    expect(rows.closest('li')?.textContent).toContain('Counted at its quote, £9,000');
+    expect(
+      screen.getByText('Took £350 out of the margin: £1,200 against £850 planned'),
+    ).toBeTruthy();
+    expect(screen.getByText('Added £100 to the margin: £800 against £900 planned')).toBeTruthy();
+    expect(screen.getByText('Took £300 out of the margin: it covers no planned cost')).toBeTruthy();
+    const unknown = screen.getByText(
+      'Not known · 1 cost not priced yet · £1,000 counted against the margin',
+    );
+    expect(unknown.closest('li')?.textContent).toContain('Counted at its quote, £1,000');
+    expect(unknown.closest('li')?.textContent).not.toContain('Took');
     cleanup();
     await open(at('margin_before_paid'));
     const card = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
