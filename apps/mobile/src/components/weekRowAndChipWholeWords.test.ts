@@ -23,10 +23,13 @@ describe('labels sized by their words, on a narrow Android phone at its largest 
     );
   });
 
-  it("draws Settings' role chip with whole words", () => {
+  it("draws Settings' role chip a piece at a time, in the room its words have (sc-134573)", () => {
     const chip = between(source('SettingsHome.tsx'), 'styles.roleChip', '</Glass>');
 
-    expect(chip).toMatch(/<CappedWholeWords[^>]*>\s+\{t\('settings\.personRole', role\)\}/su);
+    expect(chip).toMatch(/<RoleChipWords\s+line=\{t\('settings\.personRole', role\)\}/su);
+    expect(chip).toMatch(
+      /room=\{wholePixelRoom\(words - 2 \* CHIP_PADDING, PixelRatio\.get\(\)\)\}/su,
+    );
   });
 });
 
