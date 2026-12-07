@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\Sms\StaffStopLinks;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\Text\StaffLinkTextWording;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -17,6 +20,7 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
@@ -350,16 +354,16 @@ final class StaffLinkTextTest extends ApiTestCase
         $link = 'https://soirely.test/w/' . Str\repeat('x', 22);
         $event = Str\repeat('Owambe at the lagoon ', 8);
 
-        self::assertSame('Your staff link for Owambe from Ire Events: ' . $link, $wording->text('Owambe', 'Ire Events', $link, '+2348031110009', 'en', false));
+        self::assertSame('Your staff link for Owambe from Ire Events: ' . $link, $wording->text('Owambe', 'Ire Events', $link, '+2348031110009', 'en', false, null));
 
-        $text = $wording->text($event, 'Ire Events', $link, '+2348031110009', 'en', false);
+        $text = $wording->text($event, 'Ire Events', $link, '+2348031110009', 'en', false, null);
         self::assertSame(1, SmsSegmentCounter::count($text)->parts, $text);
         self::assertStringStartsWith('Your staff link for Owambe at the lagoon', $text);
         self::assertStringContainsString('... from Ire Events: ', $text);
         self::assertStringEndsWith($link, $text);
 
         $long = $link . Str\repeat('y', 95);
-        self::assertSame('Your staff link: ' . $long, $wording->text($event, Str\repeat('Events ', 40), $long, '+2348031110009', 'en', false), 'not one character of the organisation fits beside this link');
+        self::assertSame('Your staff link: ' . $long, $wording->text($event, Str\repeat('Events ', 40), $long, '+2348031110009', 'en', false, null), 'not one character of the organisation fits beside this link');
     }
 
     #[Test]
@@ -367,7 +371,7 @@ final class StaffLinkTextTest extends ApiTestCase
     {
         $link = 'https://soirely.test/w/' . Str\repeat('x', 22);
 
-        self::assertSame('Your staff link: ' . $link, self::service(StaffLinkTextWording::class)->text('Owambe', 'Ìrè Events', $link, '+2348031110009', 'en', false), 'Ì makes the text Unicode, 70 characters, where neither name fits');
+        self::assertSame('Your staff link: ' . $link, self::service(StaffLinkTextWording::class)->text('Owambe', 'Ìrè Events', $link, '+2348031110009', 'en', false, null), 'Ì makes the text Unicode, 70 characters, where neither name fits');
     }
 
     #[Test]
@@ -376,7 +380,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $link = 'https://soirely.test/w/' . Str\repeat('x', 22);
         $event = 'Casamento da Joana e do Rui na Quinta do Lago em Sintra com jantar e baile ate de madrugada para toda a familia';
 
-        $text = self::service(StaffLinkTextWording::class)->text($event, 'Festas Lisboa', $link, '+351912345678', 'pt', false);
+        $text = self::service(StaffLinkTextWording::class)->text($event, 'Festas Lisboa', $link, '+351912345678', 'pt', false, null);
 
         self::assertSame(1, SmsSegmentCounter::count($text)->parts, $text);
         self::assertMatchesRegularExpression('#Casamento da Joana[^.]*\.\.\. #', $text);
@@ -412,6 +416,85 @@ final class StaffLinkTextTest extends ApiTestCase
 
         self::assertStringContainsString("\n", $sent[0]['body']);
         self::assertStringNotContainsString("\n", $sent[1]['body']);
+    }
+
+    #[Test]
+    public function aFirstTextToANigerianNumberEndsOnThePersonsOwnStopLinkThatOutlivesTheirLink(): void
+    {
+        $this->text($this->ada);
+        $this->work();
+        $body = $this->sent()[0]['body'];
+        $line = Str\after_last($body, "\n") ?? self::fail($body);
+
+        self::assertStringStartsWith('Stop texts: ', $line);
+        self::assertStringContainsString(StaffStopLinks::PAGE, $line);
+        self::assertStringNotContainsString(StaffLinkIssuer::PATH, $line, 'never the staff link');
+        self::assertLessThanOrEqual(3, SmsSegmentCounter::count($body)->parts, $body);
+        $token = Str\after_last($line, '#') ?? self::fail($line);
+
+        $standing = ['organisation' => 'Ìrè Events', 'channels' => ['texts' => ['onRecord' => true, 'on' => true]]];
+        self::assertSame($standing, $this->yours('POST', ['staffTextsToken' => $token]));
+        self::assertSame($standing, $this->yours('POST', ['staffTextsToken' => $token]), 'opened twice');
+        self::assertSame(0, $this->suppressions(), 'opening the link changes nothing');
+
+        $this->report(0, 'undelivered');
+        $stopped = ['organisation' => 'Ìrè Events', 'channels' => ['texts' => ['onRecord' => true, 'on' => false]]];
+        self::assertSame($stopped, $this->yours('PUT', ['staffTextsToken' => $token, 'channel' => 'texts', 'on' => false]));
+        self::assertTrue($this->row($this->ada)['textsStopped']);
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+        self::assertSame([0, 1], [$result['sending'], $result['stopped']], 'Text links to {n} leaves the person out');
+
+        self::assertSame($standing, $this->yours('PUT', ['staffTextsToken' => $token, 'channel' => 'texts', 'on' => true]), 'Undo');
+        self::assertFalse($this->row($this->ada)['textsStopped']);
+
+        $this->yours('PUT', ['staffTextsToken' => $token, 'channel' => 'email', 'on' => false]);
+        self::assertSame(422, $this->statusCode(), 'the link names a number, not a guest');
+
+        $this->as($this->owner, 'POST', $this->linkPath($this->ada) . '/replace');
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        $this->as($this->owner, 'PUT', $this->path($this->ada), ['fullName' => 'Ada Obi', 'mobile' => ['countryCode' => 'NG', 'number' => '0803 111 0019']]);
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-08T10:00:00Z');
+
+        self::assertSame($stopped, $this->yours('PUT', ['staffTextsToken' => $token, 'channel' => 'texts', 'on' => false]), 'after Replace link, the window and a new number');
+        self::assertFalse($this->row($this->ada)['textsStopped'], 'it stops the number the text went to, not the new one');
+        self::assertSame(['+2348031110009'], Vec\keys(self::service(GuestSuppressions::class)->among($this->organisation->getId(), GuestChannel::Texts, ['+2348031110009', '+2348031110019'])));
+
+        $this->at('2027-03-02T10:00:00Z');
+        $this->as($this->owner, 'DELETE', $this->path($this->ada));
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame($stopped, $this->yours('POST', ['staffTextsToken' => $token]), 'after the person is removed');
+
+        $this->yours('POST', ['staffTextsToken' => Str\slice($token, 0, 43) . ('A' === Str\slice($token, 43) ? 'B' : 'A')]);
+        self::assertSame(404, $this->statusCode(), 'a tampered token');
+    }
+
+    #[Test]
+    public function aNumberThatTakesRepliesGetsNoStopLink(): void
+    {
+        $grace = $this->person('Grace Okon', '07400 123456', 'GB');
+        $this->text($grace);
+        $this->work();
+
+        self::assertStringEndsWith("\nReply STOP to opt out.", $this->sent()[0]['body']);
+        self::assertSame(0, Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM staff_stop_links')));
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function yours(string $method, array $body): array
+    {
+        $this->client->request($method, '/api/your-messages', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'], content: Json\encode($body));
+
+        return $this->last();
+    }
+
+    private function suppressions(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT count(*) FROM guest_suppressions'));
     }
 
     /** @return array<string, mixed> */

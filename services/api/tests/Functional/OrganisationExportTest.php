@@ -157,6 +157,7 @@ final class OrganisationExportTest extends ApiTestCase
         'support_grants' => "Soirely's own records",
         'text_stops' => "Soirely's own records",
         'text_stop_lifts' => 'a keyed hash only, in no export',
+        'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",

@@ -12,6 +12,7 @@ use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\Sms\FirstTexts;
 use App\Domain\Messaging\Sms\SmsSenders;
+use App\Domain\Messaging\Sms\StaffStopLinks;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Entity\StaffLinkText;
 use App\Enum\NotificationAudienceKind;
@@ -40,6 +41,7 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         private StaffLinkTextOutcomes $staffLinkTextOutcomes,
         private FirstTexts $firstTexts,
         private SmsSenders $smsSenders,
+        private StaffStopLinks $staffStopLinks,
     ) {
     }
 
@@ -133,10 +135,12 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         $number = $recipient->emailAddress ?? throw new LogicException('A text needs a number.');
         $organisation = $event->getOrganisation();
         $first = $this->firstTexts->isFirst($organisation->getId(), $number, self::NAME, $text->getId()->toRfc4122(), $entry->getId());
-        $body = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $this->staffLinkIssuer->issue($entry), $number, $recipient->locale, $first);
+        $from = $this->smsSenders->to($number);
+        $stopLink = $first && !$from->takesReplies ? $this->staffStopLinks->url($organisation->getId(), $number) : null;
+        $body = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $this->staffLinkIssuer->issue($entry), $number, $recipient->locale, $first, $stopLink);
         $this->entityManager->flush();
 
-        return new RenderedNotification('', $body, senderName: $this->smsSenders->to($number)->sender);
+        return new RenderedNotification('', $body, senderName: $from->sender);
     }
 
     public function releaseAt(array $payload, string $number, DateTimeImmutable $now): ?DateTimeImmutable

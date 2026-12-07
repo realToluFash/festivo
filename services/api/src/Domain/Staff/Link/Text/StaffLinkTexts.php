@@ -12,6 +12,7 @@ use App\Domain\Messaging\Model\Trigger;
 use App\Domain\Messaging\Sms\FirstTexts;
 use App\Domain\Messaging\Sms\SmsMeteredUse;
 use App\Domain\Messaging\Sms\SmsSegmentCounter;
+use App\Domain\Messaging\Sms\StaffStopLinks;
 use App\Domain\Staff\Link\StaffLinkIssuer;
 use App\Domain\Staff\Link\StaffLinks;
 use App\Domain\Staff\Link\Text\Model\StaffTextCheck;
@@ -237,7 +238,7 @@ final readonly class StaffLinkTexts
         $organisation = $event->getOrganisation();
         $first = $this->firstTexts->isFirst($organisation->getId(), $number, StaffLinkTextNotice::NAME, null, $entry->getId());
         $link = $this->webOrigin . StaffLinkIssuer::PATH . Str\repeat('x', self::TOKEN_LENGTH);
-        $text = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $link, $number, $organisation->getLocale(), $first);
+        $text = $this->staffLinkTextWording->text($event->getName(), $organisation->getName(), $link, $number, $organisation->getLocale(), $first, StaffStopLinks::standIn($this->webOrigin));
 
         return SmsMeteredUse::of($number, SmsSegmentCounter::count($text)->parts);
     }

@@ -13,7 +13,7 @@ use Psl\Type;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * The text of a person's own link (sc-77904): one segment, judged on the assembled text with the names in. The first of the event's, the organisation's and the bare wording that fits, the event's name shortened to the most characters that fit before the text falls back from it, then the organisation's. The link is never cut. A first text ends on sc-3946's STOP line, inside the one segment when it fits there, else as the second part.
+ * The text of a person's own link (sc-77904): one segment, judged on the assembled text with the names in. The first of the event's, the organisation's and the bare wording that fits, the event's name shortened to the most characters that fit before the text falls back from it, then the organisation's. The link is never cut. A first text ends on sc-3946's stop line, inside the one segment when it fits there, else after it: the STOP line as a second part, or the stop link's line, which may make it three.
  */
 final readonly class StaffLinkTextWording
 {
@@ -35,10 +35,11 @@ final readonly class StaffLinkTextWording
     ) {
     }
 
-    public function text(string $event, string $organisation, string $link, string $number, string $locale, bool $first): string
+    /** @param ?string $stopLink the person's own stop link, used where the sender takes no reply: never the staff link, which cannot stop texts */
+    public function text(string $event, string $organisation, string $link, string $number, string $locale, bool $first, ?string $stopLink): string
     {
         $from = $this->smsSenders->to($number);
-        $ended = fn (string $text): string => $this->smsNoticeText->ended($text, $locale, $from, $first, $link);
+        $ended = fn (string $text): string => $this->smsNoticeText->ended($text, $locale, $from, $first, $stopLink);
 
         return $this->fitted($event, $organisation, $link, $locale, $ended)
             ?? $ended($this->fitted($event, $organisation, $link, $locale, static fn (string $text): string => $text) ?? $this->words(self::BARE, [], $link, $locale));
