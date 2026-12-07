@@ -863,10 +863,10 @@ final readonly class FloorPlanPaper
         return Str\split(Regex\replace($text, self::BREAKS, "\n"), "\n");
     }
 
-    /** How wide the legend and the foot set the text, in millimetres: Instrument Sans's SemiBold advances, a little over their Medium. */
+    /** How wide the legend and the foot set the text at 500, in millimetres. */
     private static function set(string $text): float
     {
-        return InstrumentSans::width($text, self::LEGEND_TYPE_PT) * self::PT_MM;
+        return InstrumentSans::medium($text, self::LEGEND_TYPE_PT) * self::PT_MM;
     }
 
     /** A little over Instrument Sans's average advance, in millimetres; an East Asian wide character counts twice. */

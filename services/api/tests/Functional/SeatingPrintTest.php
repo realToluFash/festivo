@@ -522,6 +522,23 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aLegendThatChromiumSetsOnItsTwoLinesTakesNoHeightFromTheRoom(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: 'fr');
+        $short = $this->roomHeight(self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html'));
+
+        foreach (['Ẹbí ìyàwó', 'Ọ̀rẹ́ ọkọ'] as $name) {
+            $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => $name]);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: 'fr');
+
+        self::assertEqualsWithDelta($short, $this->roomHeight(self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html')), 0.01, 'the sections and the proposed note end 28 pt short of the sheet\'s edge in French (sc-127977)');
+    }
+
+    #[Test]
     public function aTablesOwnLabelStartsBelowItsLowestChair(): void
     {
         $this->startPlan();
