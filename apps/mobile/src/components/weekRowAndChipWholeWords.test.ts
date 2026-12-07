@@ -29,3 +29,13 @@ describe('labels sized by their words, on a narrow Android phone at its largest 
     expect(chip).toMatch(/<CappedWholeWords[^>]*>\s+\{t\('settings\.personRole', role\)\}/su);
   });
 });
+
+describe("a label's words measured whole, whatever width its caller draws it at (sc-131075)", () => {
+  it('measures each word at its own width, never at the width the row title gives its text', () => {
+    const title = source('Title.tsx');
+
+    expect(source('TodayParts.tsx')).toMatch(/style=\{\{ width: room \}\}/u);
+    expect(title).toMatch(/style=\{\[look\.style, styles\.word\]\}/u);
+    expect(title).toMatch(/\n {2}word: \{[^}]*\bwidth: 'auto'[^}]*\},/u);
+  });
+});
