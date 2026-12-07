@@ -1,6 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Fragment, type RefObject, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -62,12 +69,41 @@ import {
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
 import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
 import { GOING_ORDER } from './serviceUprightLayout.ts';
+import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  TAB_WORDS,
+  type TabLanguage,
+  tabLanguageOf,
+  undoScale,
+  undoSizeOf,
+} from '../undoDock/undoDockRules.ts';
 
+/** ?size= stands in for the device's text size on the title and the tabs, ?lang=fr for their words (sc-126439, sc-135108). */
 export function HowItsGoingRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; size?: string; lang?: string }>();
   const state = serviceStateOf(params.state);
+  const size = undoSizeOf(params.size);
+  const language = tabLanguageOf(params.lang);
 
-  return <ServiceLead key={state} start={state} />;
+  return (
+    <ServiceLead
+      key={`${state}:${size}:${language}`}
+      start={state}
+      size={size}
+      language={language}
+    />
+  );
+}
+
+function titleWord(tab: TabId, language: TabLanguage): string {
+  return tab === 'team' ? 'Team' : TAB_WORDS[language][tab];
+}
+
+function serviceTabs(tabs: readonly TabId[]): ServiceTab[] | null {
+  const service = tabs.filter((t): t is ServiceTab => t !== 'team');
+
+  return service.length === tabs.length ? service : null;
 }
 
 const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
@@ -125,8 +161,19 @@ export function HowItsGoingInRoom({
   );
 }
 
-function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
+function ServiceLead({
+  start,
+  size,
+  language,
+}: {
+  start: ReturnType<typeof serviceStateOf>;
+  size: ReturnType<typeof undoSizeOf>;
+  language: TabLanguage;
+}) {
   const insets = useSafeAreaInsets();
+  const { fontScale } = useWindowDimensions();
+  const scale = undoScale(size, fontScale);
+  const [titleRoom, setTitleRoom] = useState(0);
   const kind = useLayout().kind;
   const wide = kind === 'tabletLandscape';
   const upright = kind === 'tabletPortrait';
@@ -159,6 +206,7 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const fitTabs = serviceTabs(tabs);
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -173,16 +221,13 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
             Back
           </Text>
         </Pressable>
-        <View style={styles.header}>
-          <Text size={30} weight="bold" accessibilityRole="header">
-            {shown === 'service'
-              ? 'Service'
-              : shown === 'next'
-                ? 'Next'
-                : shown === 'floor'
-                  ? 'Floor'
-                  : 'Team'}
-          </Text>
+        <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
+          <WholeTitle
+            words={titleWord(shown, language)}
+            scale={scale}
+            room={titleRoom}
+            testID="service.title"
+          />
           <Text size={15} weight="medium" style={shared.secondary}>
             {s.started ? `Mains · ${EVENT}` : EVENT}
           </Text>
@@ -289,12 +334,23 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
           )}
         </DemoOnly>
       </ScrollView>
-      <TabBar
-        tabs={tabs}
-        current={shown}
-        onPick={setTab}
-        bottom={Math.max(insets.bottom, tokens.spaceSm)}
-      />
+      {fitTabs != null && shown !== 'team' ? (
+        <FitTabBar
+          tabs={fitTabs}
+          current={shown}
+          onPick={setTab}
+          bottom={Math.max(insets.bottom, tokens.spaceSm)}
+          scale={scale}
+          language={language}
+        />
+      ) : (
+        <TabBar
+          tabs={tabs}
+          current={shown}
+          onPick={setTab}
+          bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        />
+      )}
       <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
       <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
     </View>
