@@ -17,7 +17,6 @@ use App\Domain\Guest\GuestRules;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
-use App\Domain\Menu\Listener\KitchenChangeListener;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -64,7 +63,6 @@ final readonly class GuestImporter
         private AfterResponse $afterResponse,
         private GuestImports $guestImports,
         private BulkInserter $bulkInserter,
-        private KitchenChangeListener $kitchenChangeListener,
     ) {
     }
 
@@ -188,7 +186,7 @@ final readonly class GuestImporter
                         ->toRfc4122();
                 }
 
-                $this->letGo($event);
+                $this->letGo();
             }
 
             $this->auditor->record(
@@ -261,10 +259,9 @@ final readonly class GuestImporter
     }
 
     /** Writes what is held so far, the new people, their needs and the audit entries many rows to a statement, so a file at the row limit is answered in time (sc-134129); then lets go of them, so it fits in a request's memory. The event, the host and the groups stay held. */
-    private function letGo(Event $event): void
+    private function letGo(): void
     {
         $this->bulkInserter->insertHeld([Guest::class, GuestNeed::class, AuditEntry::class]);
-        $this->kitchenChangeListener->mark($event);
         $held = $this->entityManager->getUnitOfWork()->getIdentityMap();
 
         foreach ([Guest::class, GuestNeed::class, AuditEntry::class] as $class) {
