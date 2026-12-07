@@ -93,7 +93,7 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
     expect(page).toMatch(
-      /step: \{ kind: 'sending', people, without \},\s*line: null,\s*cancelled: false,/,
+      /step: \{ \.\.\.was\.step, going: WAITING \}, line: null, cancelled: false \}/,
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });
@@ -217,6 +217,7 @@ describe('a Scheduled follow-up in the app (pm, 7 Dec, on qa3’s #135881)', () 
     expect(here).toContain('onSendNow: () => kit.onSendNow(message.id)');
     expect(here).toContain('{sendNow?.id === message.id &&');
     expect(here).toContain('onGo={() => kit.onGo(message.id)}');
+    expect(here).toContain('going={sendNow.going}');
     expect(page).toContain('(followUps.find((one) => one.id === editing.id) ?? null)');
     expect(page).toMatch(/subject: edited\.subject,\s*message: edited\.message,/);
   });
@@ -226,7 +227,7 @@ describe('focus after Send now is stopped (pm, 7 Dec, on dev2’s #134916)', () 
   it('goes to that message’s own Send now after Keep scheduled and after Cancel in the ten seconds', () => {
     expect(page).toContain('onChange={() => kit.onKeep(message.id)}');
     expect(page).toMatch(
-      /const keepScheduled = \(id: string\) => \{\s*setSendNow\(null\);\s*setNowFocus\(id\);/,
+      /const keepScheduled = \(id: string\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*setNowFocus\(id\);/,
     );
     expect(page).toMatch(
       /if \(message\?\.goes === 'later'\) \{\s*readOut\(t\('eventMessages\.cancelledSaid'\)\);\s*setNowFocus\(id\);/,

@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
 import {
   PixelRatio,
   Platform,
@@ -285,6 +293,15 @@ export function WholeWords({
       </Text>
     </>
   );
+}
+
+/** A text at its size × the text size, its words wrapping whole, hidden until fitted to `room` (sc-92315). */
+export function ScaledWords({
+  size,
+  scale,
+  ...rest
+}: Omit<ComponentProps<typeof WholeWords>, 'start' | 'breakAfterHyphens'> & { scale: number }) {
+  return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
 }
 
 /** Grows with the text up to a title's cap, and no larger than `under` when given, then steps down rather than break a word, never below `size` (sc-67338). */
