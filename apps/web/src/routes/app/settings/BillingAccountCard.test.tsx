@@ -334,10 +334,12 @@ describe('On this account (sc-3944)', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Add an organisation' }));
     fireEvent.click(await screen.findByRole('button', { name: /Oduduwa Weddings/u }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Add Oduduwa Weddings' }));
+    const add = await screen.findByRole('button', { name: 'Add Oduduwa Weddings' });
+    add.focus();
+    fireEvent.click(add);
 
     expect(await screen.findByText(words)).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   });
 
   it('cancels a join with no question', async () => {

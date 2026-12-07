@@ -76,7 +76,7 @@ describe('a Scheduled message while its event is paused', () => {
 describe('the ten seconds on the message (qa4, #129149)', () => {
   it('keeps the time under the bubble while it counts down', () => {
     expect(page).toMatch(
-      /<Bubble\s*subject=\{shown\.subject\}\s*message=\{shown\.message\}\s*line=\{laterParts\(shown\.sentAt, event\.timeZone\)\.time\}\s*\/>\s*<CountdownLine/,
+      /<Bubble\s*subject=\{shown\.subject\}\s*message=\{shown\.message\}\s*line=\{laterParts\(shown\.sentAt, event\.timeZone\)\.time\}\s*\/>\s*<CountingOn/,
     );
   });
 
@@ -93,7 +93,7 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
     expect(page).toMatch(
-      /step: \{ kind: 'sending', people, without \},\s*line: null,\s*cancelled: false,/,
+      /step: \{ \.\.\.was\.step, going: WAITING \}, line: null, cancelled: false \}/,
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });

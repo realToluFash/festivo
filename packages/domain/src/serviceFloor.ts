@@ -110,7 +110,8 @@ export interface ServiceCourseRead {
 /** Each table's wait and Behind, each section's Behind, and the floor lead's alerts, as the API works them out (sc-4026). */
 export interface RoomWaitsRead {
   tables: { key: string; wait: number | null; behind: boolean }[];
-  sections: { id: string; behind: boolean }[];
+  /** Tables in no section are one section, with no id. */
+  sections: { id: string | null; behind: boolean }[];
   /** The wait in minutes from which a table with nothing on its way is Behind. */
   behindAfter: number;
   /** Null without service.manage; newest first. */
@@ -122,7 +123,8 @@ export type RoomAlertRead =
       kind: 'behind';
       id: string;
       table: string;
-      section: { id: string; name: string };
+      /** Null for the tables in no section. */
+      section: { id: string; name: string } | null;
       wait: number;
       since: string;
     }
