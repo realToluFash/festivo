@@ -1140,6 +1140,35 @@ describe('Messages at a desk (sc-3942)', () => {
       vi.useRealTimers();
     });
 
+    it('says It went once, not again when Sending… turns to who it reached', async () => {
+      const reads = { state: 'countdown', sendsAt: soon() } as {
+        state: 'countdown' | 'sent';
+        sendsAt: string;
+      };
+      const press = sendNew([offline], reads);
+      fireEvent.click(await press());
+      await screen.findByText(OFFLINE);
+
+      vi.useFakeTimers({ toFake: ['Date'], shouldAdvanceTime: true });
+      vi.setSystemTime(Date.now() + 21_000);
+      const went = await screen.findByText(WENT);
+      const status = went.closest('[role="status"]') as HTMLElement;
+      const emptied: string[] = [];
+      const watch = new MutationObserver(() => {
+        if ((status.textContent ?? '') === '') emptied.push('emptied');
+      });
+      watch.observe(status, { childList: true, subtree: true, characterData: true });
+      reads.state = 'sent';
+
+      await screen.findByRole('button', { name: 'Who it reached' }, { timeout: 4_000 });
+      watch.disconnect();
+      vi.useRealTimers();
+
+      expect(status.isConnected).toBe(true);
+      expect(status.textContent).toBe(WENT);
+      expect(emptied).toEqual([]);
+    });
+
     it('shows the cancelled line when a Cancel with no answer had stopped it after all', async () => {
       const reads = { state: 'countdown', sendsAt: soon() } as {
         state: 'countdown' | 'gone';

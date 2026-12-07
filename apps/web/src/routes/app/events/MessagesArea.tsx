@@ -3609,28 +3609,20 @@ function InvitationSaid({
           </p>
         )}
         {countdown}
-        {counting && <NotCancelledLine missed={missed} />}
-        {!counting &&
-          (message.sending ? (
-            <>
-              <SendingReceipt message={message} onWho={onWho} />
-              <NotCancelledLine missed={missed} />
-            </>
-          ) : (
-            <>
-              <NotCancelledLine missed={missed} />
-              <div className="mg-receipt">
-                <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-                <p className="mg-receipt-words">
-                  {t('eventMessages.reached', { count: reached, total: of })}
-                </p>
-                <button type="button" className="desk-text mg-who" onClick={onWho}>
-                  {t('eventMessages.whoItReached')}
-                  <Glyph name="chevron" size={15} weight={2.4} />
-                </button>
-              </div>
-            </>
-          ))}
+        {!counting && message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        <NotCancelledLine missed={missed} />
+        {!counting && !message.sending && (
+          <div className="mg-receipt">
+            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+            <p className="mg-receipt-words">
+              {t('eventMessages.reached', { count: reached, total: of })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={onWho}>
+              {t('eventMessages.whoItReached')}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
+        )}
       </li>
       {!counting && !message.sending && (
         <li className="mg-system">
@@ -3763,25 +3755,19 @@ function Said({
             })}
           </p>
         )}
-        {message.sending ? (
-          <>
-            <SendingReceipt message={message} onWho={onWho} />
-            <NotCancelledLine missed={missed} />
-          </>
-        ) : (
-          <>
-            <NotCancelledLine missed={missed} />
-            <div className="mg-receipt">
-              <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-              <p className="mg-receipt-words">
-                {t('eventMessages.reached', { count: reached, total: of })}
-              </p>
-              <button type="button" className="desk-text mg-who" onClick={onWho}>
-                {t('eventMessages.whoItReached')}
-                <Glyph name="chevron" size={15} weight={2.4} />
-              </button>
-            </div>
-          </>
+        {message.sending && <SendingReceipt message={message} onWho={onWho} />}
+        <NotCancelledLine missed={missed} />
+        {!message.sending && (
+          <div className="mg-receipt">
+            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+            <p className="mg-receipt-words">
+              {t('eventMessages.reached', { count: reached, total: of })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={onWho}>
+              {t('eventMessages.whoItReached')}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
         )}
       </li>
       {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
