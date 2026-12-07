@@ -51,6 +51,7 @@ import { removalLine } from './notices.ts';
 import { StationSelect } from './StationsArea.tsx';
 import { stationGroups } from './stationWords.ts';
 import { type StaffTimes, clockWords, rangeWords, shiftBreaks, staffTimes } from './staffTimes.ts';
+import { MovedHere } from './MovedHere.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { DESK_WIDTH, useMatches } from '../../../phoneWidth.ts';
 import '../../../components/SettingsParts.css';
@@ -171,6 +172,7 @@ export function StaffRefused({ event }: { event: OrganisationEvent }) {
     <div className="desk ev desk-page ev-page gs mn sn rs">
       <div className="ev-wide mn-page">
         <EventCrumb name={event.name} />
+        <MovedHere />
         <div className="rs-refused" role="alert">
           <Glyph name="lock" size={28} weight={2} />
           <p className="rs-empty-title">{t('briefing.refused')}</p>
@@ -253,6 +255,7 @@ export function RosterArea({
             </nav>
             {desk.bell}
           </div>
+          <MovedHere />
           <header className="gs-top">
             <div className="mn-head">
               <h1 className="gs-title">{t('roster.title')}</h1>

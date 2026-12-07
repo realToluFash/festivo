@@ -1264,7 +1264,6 @@ function CheckBody({
             </div>
           )}
           {costs.quiet > 0 && <p className="rs-check-hint">{BW.quiet(costs.quiet, QUIET_ENDS)}</p>}
-          <p className="rs-check-hint">{BW.usage}</p>
           {failed && (
             <p className="rs-missed" role="alert">
               <Glyph name="alert" size={15} weight={2.2} />

@@ -185,7 +185,7 @@ export function Unsent({ message, held }: { message: GuestMessageDetails; held: 
               <button
                 type="button"
                 className="desk-text"
-                data-focus="send-now"
+                data-focus={`send-now-${message.id}`}
                 onClick={() => held.onSendNow(message)}
               >
                 {t('eventMessages.sendNow')}
@@ -402,13 +402,13 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
       key.preventDefault();
       if (waiting.current) return;
       latest.current.onKeep();
-      latest.current.focus('send-now');
+      latest.current.focus(`send-now-${message.id}`);
     };
 
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, []);
+  }, [message.id]);
 
   /** A press that did not reach Soirely, or that it refused, keeps the check with its line (sc-134137); one it answered as gone, cancelled or too late closes it. */
   function go(without: GuestMessageChannel[] = []): void {
@@ -520,7 +520,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
           {...offButton(going)}
           onClick={() => {
             onKeep();
-            focus('send-now');
+            focus(`send-now-${message.id}`);
           }}
         >
           {t('eventMessages.keepScheduled')}

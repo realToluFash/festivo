@@ -868,6 +868,23 @@
   margin-top: 3px;
 }
 
+.mg-not-cancelled {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  max-width: min(86%, 500px);
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.mg-not-cancelled svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--colorAttention);
+}
+
 .mg-goes {
   max-width: min(86%, 500px);
   color: var(--colorInkSecondary);
@@ -1719,6 +1736,10 @@
   gap: var(--spaceSm);
   min-height: 0;
   overflow-y: auto;
+}
+
+.mg-reached-said:empty {
+  margin-bottom: calc(-1 * var(--spaceSm));
 }
 
 .mg-reached-sum {

@@ -208,7 +208,7 @@ export function ReachedView({
         <MessagesBell top />
       </div>
       <div className="mg-reached-body">
-        <div role="status">
+        <div className="mg-reached-said" role="status">
           {status != null && (
             <p className="mg-status">
               <Glyph name="info" size={15} weight={2.2} />

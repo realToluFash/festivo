@@ -114,6 +114,7 @@ import { useSignedIn } from '../../signedIn.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { BellRow, PaneBell } from '../BellButton.tsx';
+import { type Switched, SwitchedNotice } from '../SwitchedNotice.tsx';
 import { bodyEdges } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
@@ -248,6 +249,7 @@ export function EventMessages({
   onReplyBy,
   opens,
   offline = null,
+  moved = null,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
@@ -259,6 +261,8 @@ export function EventMessages({
   onReplyBy?: ((opener: RefObject<ViewInstance | null>) => void) | undefined;
   /** The conversation it opens on, from the toast after Make live's Send them (sc-3971). */
   opens?: string | undefined;
+  /** Now working in ‹name›. once a link from another organisation moved the account here, until the person moves on (sc-133431). */
+  moved?: Switched | null;
 }) {
   const { t } = useTranslation();
   const { organisation } = useSignedIn();
@@ -279,6 +283,12 @@ export function EventMessages({
   const [open, setOpen] = useState<Open | null>(() =>
     opens == null ? null : { kind: 'message', id: opens },
   );
+  const showing =
+    open == null ? 'list' : open.kind === 'message' ? `message:${open.id}` : open.kind;
+  const [landedOn] = useState(showing);
+  const [movedOn, setMovedOn] = useState(false);
+  if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
+  const notice = moved == null || movedOn ? null : <SwitchedNotice said={moved} />;
   const [draft, setDraft] = useState<Draft | null>(null);
   const [counts, setCounts] = useState<Counts>(NO_COUNTS);
   const [detail, setDetail] = useState<GuestMessageDetails | null>(null);
@@ -1414,40 +1424,55 @@ export function EventMessages({
     gap: tokens.spaceMd,
     labelled: !phone,
   });
+  const besideBell = kind === 'tabletLandscape' && notice != null;
+  const titleRow = (
+    <View style={styles.titleRow}>
+      <View style={styles.grow} onLayout={newLabel.onSlot}>
+        {newLabel.measure}
+        <BodyTitle size={titleSize} accessibilityRole="header" ref={titleRef} style={pageTitle}>
+          {t('eventNav.messages')}
+        </BodyTitle>
+      </View>
+      {!phone && manages && newLabel.wide && (
+        <Pill
+          label={t('eventMessages.new')}
+          glyph="plus"
+          height={tokens.sizeHit}
+          full={false}
+          kind={closed == null ? 'primary' : 'off'}
+          accessibilityLabel={newName}
+          onPress={() => startNew()}
+          testID="messages.new"
+        />
+      )}
+      {!phone && manages && !newLabel.wide && (
+        <TopPrimary
+          label={t('eventMessages.new')}
+          wide={false}
+          off={closed != null}
+          accessibilityLabel={newName}
+          onPress={() => startNew()}
+          testID="messages.new"
+        />
+      )}
+      {!besideBell && <PaneBell />}
+    </View>
+  );
   const listColumn = (
     <View style={styles.list}>
-      <View style={styles.titleRow}>
-        <View style={styles.grow} onLayout={newLabel.onSlot}>
-          {newLabel.measure}
-          <BodyTitle size={titleSize} accessibilityRole="header" ref={titleRef} style={pageTitle}>
-            {t('eventNav.messages')}
-          </BodyTitle>
+      {besideBell ? (
+        <View style={styles.bellBeside}>
+          <View style={styles.besideBell}>
+            {notice}
+            {titleRow}
+          </View>
+          <PaneBell />
         </View>
-        {!phone && manages && newLabel.wide && (
-          <Pill
-            label={t('eventMessages.new')}
-            glyph="plus"
-            height={tokens.sizeHit}
-            full={false}
-            kind={closed == null ? 'primary' : 'off'}
-            accessibilityLabel={newName}
-            onPress={() => startNew()}
-            testID="messages.new"
-          />
-        )}
-        {!phone && manages && !newLabel.wide && (
-          <TopPrimary
-            label={t('eventMessages.new')}
-            wide={false}
-            off={closed != null}
-            accessibilityLabel={newName}
-            onPress={() => startNew()}
-            testID="messages.new"
-          />
-        )}
-        <PaneBell />
-      </View>
+      ) : (
+        titleRow
+      )}
       {!phone && manages && closedWords != null && <WhyNot words={closedWords} />}
+      {phone && notice}
       <View style={styles.bleed}>
         <RowList
           gutter={10}
@@ -1567,6 +1592,7 @@ export function EventMessages({
         <View style={styles.bellRow}>
           <BellRow />
         </View>
+        {notice != null && <View style={styles.across}>{notice}</View>}
         <View style={styles.refusal} testID="messages.forbidden">
           <Text size={22} weight="bold" accessibilityRole="header" style={styles.middle}>
             {t('forbidden.title')}
@@ -2364,6 +2390,7 @@ export function EventMessages({
     <Screen edges={bodyEdges(kind)} scroll={false} contentStyle={styles.bare}>
       {insertMenu}
       {whenItGoes}
+      {kind === 'tabletPortrait' && notice != null && <View style={styles.across}>{notice}</View>}
       <View style={[styles.panes, !landscape && styles.panesUp]}>
         <ScrollView
           style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -2784,6 +2811,9 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimSheet,
   },
   bellRow: { paddingHorizontal: tokens.spaceXxl },
+  across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
+  bellBeside: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  besideBell: { flex: 1, minWidth: 0, gap: tokens.spaceMd },
   underBar: { paddingTop: tokens.spaceLg },
   refusal: {
     flex: 1,
