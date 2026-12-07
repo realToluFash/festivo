@@ -30,6 +30,13 @@ final readonly class BulkInserter
     /** @param list<class-string> $classes in the order they are written: a row comes after what it points to */
     public function insertHeld(array $classes): void
     {
+        foreach ($classes as $class) {
+            $metadata = $this->entityManager->getClassMetadata($class);
+            if ($metadata->isVersioned || !$metadata->isInheritanceTypeNone() || [] !== $metadata->embeddedClasses || $metadata->idGenerator->isPostInsertGenerator()) {
+                throw new LogicException(Str\format('%s has a version, an inheritance, an embeddable or an id the database makes, which BulkInserter does not write.', $class));
+            }
+        }
+
         $unitOfWork = $this->entityManager->getUnitOfWork();
         $held = Vec\values($unitOfWork->getScheduledEntityInsertions());
         $taken = Dict\from_keys($classes, static fn (string $class): array => Vec\filter(
@@ -58,10 +65,6 @@ final readonly class BulkInserter
      */
     private function insert(ClassMetadata $metadata, array $entities): void
     {
-        if ($metadata->isVersioned || !$metadata->isInheritanceTypeNone() || [] !== $metadata->embeddedClasses || $metadata->idGenerator->isPostInsertGenerator()) {
-            throw new LogicException(Str\format('%s has a version, an inheritance, an embeddable or an id the database makes, which BulkInserter does not write.', $metadata->getName()));
-        }
-
         $columns = [
             ...Vec\map(
                 Vec\filter(Vec\values($metadata->fieldMappings), static fn ($field): bool => true !== $field->notInsertable),
