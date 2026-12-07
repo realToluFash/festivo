@@ -1,5 +1,12 @@
 import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
-import { formatEventClock, formatEventDate, serverClock } from '@soirely/domain';
+import {
+  type Counting,
+  countdownShows,
+  formatEventClock,
+  formatEventDate,
+  holdCountdown,
+  serverClock,
+} from '@soirely/domain';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -10,8 +17,8 @@ import { currentLocale } from '../../i18n/index.ts';
 import {
   REFUSAL_KEY,
   type SaveRefusal,
+  countdownReads,
   laterWhen,
-  secondsLeft,
 } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useZoneCity } from '../../zoneCities.ts';
@@ -39,36 +46,54 @@ export function laterParts(at: string, timeZone: string): { date: string; time: 
   };
 }
 
-/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. Leaving the page does not stop it; the API sends it when they end. */
+/** The ten seconds on the message: a ring that sweeps (it steps with Reduce Motion), the second, and Cancel. They run from when it shows, which tells Soirely so, and a Cancel holds it until Soirely answers (sc-134137). Leaving the page does not stop it; the API sends it when they end. */
 export function CountdownLine({
-  sendsAt,
+  eventId,
+  message,
   onCancel,
   cancelRef,
 }: {
-  sendsAt: string;
+  eventId: string;
+  message: Counting;
   onCancel: () => void;
   cancelRef?: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
   const reduced = useReducedMotion();
-  const [seconds, setSeconds] = useState(() => secondsLeft(sendsAt, serverClock.now().getTime()));
+  const [seconds, setSeconds] = useState(() => {
+    countdownShows(message);
+
+    return countdownReads(message, serverClock.now().getTime());
+  });
   const [left] = useState(() => new Animated.Value(seconds / 10));
   const round = 2 * Math.PI * 12;
+  const counting = useRef(message);
+  const { id } = message;
+
+  useEffect(() => {
+    counting.current = message;
+  });
+
+  useEffect(() => {
+    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+  }, [eventId, id]);
 
   useEffect(() => {
     const timer = setInterval(
-      () => setSeconds(secondsLeft(sendsAt, serverClock.now().getTime())),
+      () => setSeconds(countdownReads(counting.current, serverClock.now().getTime())),
       TICK_MS,
     );
 
     return () => clearInterval(timer);
-  }, [sendsAt]);
+  }, []);
 
   useEffect(() => {
     readOut(
-      t('eventMessages.sendingIn', { count: secondsLeft(sendsAt, serverClock.now().getTime()) }),
+      t('eventMessages.sendingIn', {
+        count: countdownReads(counting.current, serverClock.now().getTime()),
+      }),
     );
-  }, [sendsAt, t]);
+  }, [id, t]);
 
   useEffect(() => {
     if (reduced) {
@@ -133,7 +158,10 @@ export function CountdownLine({
         ref={cancelRef}
         label={t('eventMessages.cancel')}
         renderMark={(ink) => <MessageGlyph name="undo" size={17} ink={ink} weight={2.3} />}
-        onPress={onCancel}
+        onPress={() => {
+          holdCountdown(message, seconds);
+          onCancel();
+        }}
         testID="messages.countdown.cancel"
       />
     </View>

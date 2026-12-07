@@ -1,4 +1,5 @@
 import { ApiError } from '@soirely/api-client';
+import { countdownShows, holdCountdown } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -8,6 +9,7 @@ import {
   audienceOf,
   cityTime,
   countdownEdges,
+  countdownReads,
   laterAllowed,
   laterFirst,
   laterWhen,
@@ -21,6 +23,34 @@ import {
 
 const refused = (status: number, problem: Record<string, unknown>) =>
   new ApiError({ type: 'about:blank', title: 'Refused', status, ...problem });
+
+describe('a slow answer keeps the ten seconds (sc-134137)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('reads 10 when the countdown shows, however late the answer came, and counts from there', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-01T09:00:04Z') });
+    const message = { id: 'm_late', sendsAt: '2026-12-01T09:00:20Z' };
+
+    countdownShows(message);
+
+    expect(countdownReads(message, Date.parse('2026-12-01T09:00:04Z'))).toBe(10);
+    expect(countdownReads(message, Date.parse('2026-12-01T09:00:13.500Z'))).toBe(1);
+  });
+
+  it('holds while a Cancel is on its way, and carries on from the time left when it fails', () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-01T10:00:00Z') });
+    const message = { id: 'm_held', sendsAt: '2026-12-01T10:00:20Z' };
+    countdownShows(message);
+
+    holdCountdown(message, 1);
+    expect(countdownReads(message, Date.parse('2026-12-01T10:00:12Z'))).toBe(1);
+
+    holdCountdown(message, null);
+    expect(countdownReads(message, Date.parse('2026-12-01T10:00:06Z'))).toBe(4);
+  });
+});
 
 describe('the ten seconds (sc-3963)', () => {
   const sendsAt = '2026-12-01T09:00:10Z';

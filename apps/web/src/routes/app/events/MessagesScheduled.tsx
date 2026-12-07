@@ -351,17 +351,29 @@ function RefusedSave({ refusal, onReload }: { refusal: SaveRefusal; onReload: ()
   );
 }
 
+/** A Send to {count} people that did not go: its line under the check's buttons, read out over whatever was being said (sc-134137). */
+export function NotSentLine({ words }: { words: string }) {
+  return (
+    <p className="desk-error mg-not-sent" role="alert">
+      <Glyph name="alert" size={15} weight={2.2} />
+      {words}
+    </p>
+  );
+}
+
 /** Send now: the check set to now, worked out from the message as it stands, and on into the ten seconds. */
 function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: Held }) {
   const { t } = useTranslation();
   const [check, setCheck] = useState<GuestMessageCheck | null>(null);
   const [going, setGoing] = useState(false);
+  const [notSent, setNotSent] = useState<string | null>(null);
   const sentenceId = useId();
   const latest = useRef(held);
   useEffect(() => {
     latest.current = held;
   });
   const { eventId, onKeep, focus, changed } = held;
+  const waiting = useRef(false);
 
   useEffect(() => {
     let current = true;
@@ -388,6 +400,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     const keys = (key: globalThis.KeyboardEvent) => {
       if (key.key !== 'Escape' || key.defaultPrevented) return;
       key.preventDefault();
+      if (waiting.current) return;
       latest.current.onKeep();
       latest.current.focus('send-now');
     };
@@ -397,17 +410,28 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
     return () => document.removeEventListener('keydown', keys);
   }, []);
 
+  /** A press that did not reach Soirely, or that it refused, keeps the check with its line (sc-134137); one it answered as gone, cancelled or too late closes it. */
   function go(without: GuestMessageChannel[] = []): void {
-    if (going) return;
+    if (waiting.current) return;
+    waiting.current = true;
     setGoing(true);
-    api
-      .sendGuestMessageNow(eventId, message.id, without)
-      .then(() => focus('cancel'))
-      .catch(() => undefined)
-      .finally(() => {
+    setNotSent(null);
+    api.sendGuestMessageNow(eventId, message.id, without).then(
+      () => {
         onKeep();
         changed();
-      });
+        focus('cancel');
+      },
+      (error: unknown) => {
+        waiting.current = false;
+        setGoing(false);
+        if (!(error instanceof ApiError)) return setNotSent(t('eventMessages.failOffline'));
+        if (error.status >= 500 || error.status === 429)
+          return setNotSent(t('eventMessages.failRefused'));
+        onKeep();
+        changed();
+      },
+    );
   }
 
   if (check == null)
@@ -493,6 +517,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
         <button
           type="button"
           className="desk-text"
+          {...offButton(going)}
           onClick={() => {
             onKeep();
             focus('send-now');
@@ -501,6 +526,7 @@ function SendNowCheck({ message, held }: { message: GuestMessageDetails; held: H
           {t('eventMessages.keepScheduled')}
         </button>
       </div>
+      {notSent != null && <NotSentLine words={notSent} />}
     </div>
   );
 }

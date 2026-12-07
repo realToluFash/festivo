@@ -266,6 +266,18 @@ final readonly class GuestMessagesController
         ], Response::HTTP_ACCEPTED);
     }
 
+    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone or been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_start', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function startCountdown(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $at = $this->scheduledGuestMessages->startCountdown($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
+    }
+
     /** Cancel in the ten seconds (sc-3963): nothing is sent, and a Scheduled message's Send now waits for its time again. 409 once it has gone. */
     #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_stop', methods: ['DELETE'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]

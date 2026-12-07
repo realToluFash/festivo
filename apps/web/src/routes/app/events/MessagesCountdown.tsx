@@ -1,15 +1,12 @@
-import { serverClock } from '@soirely/domain';
+import { type Counting, countdownDeadline, countdownShows, serverClock } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
+import { api } from '../../../api.ts';
+import { countdownReads, SECONDS } from './messagesCountdown.ts';
 
 const RING = 2 * Math.PI * 12.5;
-const SECONDS = 10;
-
-export function secondsLeft(sendsAt: string, now: Date): number {
-  return Math.min(SECONDS, Math.max(0, Math.ceil((Date.parse(sendsAt) - now.getTime()) / 1000)));
-}
 
 /** The server's time, ticking while `ticking` holds: a list row's "Sending in 8…" follows its message's ten seconds. */
 export function useNow(ticking: boolean): Date {
@@ -25,32 +22,45 @@ export function useNow(ticking: boolean): Date {
   return now;
 }
 
-/** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. */
+/** The ten seconds on the message (sc-3963, the demo's Countdown): 5 and 0 are said by the page, 10 by Send. They run from when it shows, which tells Soirely so (sc-134137). */
 export function Countdown({
-  sendsAt,
+  eventId,
+  message,
   say,
   onShown,
   onCancel,
   onOver,
 }: {
-  sendsAt: string;
+  eventId: string;
+  message: Counting;
   say: (words: string) => void;
   onShown: () => void;
   onCancel: () => void;
-  onOver: () => void;
+  onOver: (until: string | null) => void;
 }) {
   const { t } = useTranslation();
-  const [left, setLeft] = useState(() => secondsLeft(sendsAt, serverClock.now()));
+  const [left, setLeft] = useState(() => {
+    countdownShows(message);
+
+    return countdownReads(message, serverClock.now());
+  });
   const said = useRef(left);
   const over = useRef(onOver);
   const cancel = useRef(onCancel);
+  const counting = useRef(message);
+  const { id } = message;
 
   useEffect(() => {
     over.current = onOver;
     cancel.current = onCancel;
+    counting.current = message;
   });
 
   useEffect(onShown, [onShown]);
+
+  useEffect(() => {
+    api.startGuestMessageCountdown(eventId, id).catch(() => undefined);
+  }, [eventId, id]);
 
   useEffect(() => {
     const keys = (key: KeyboardEvent) => {
@@ -64,15 +74,18 @@ export function Countdown({
   }, []);
 
   useEffect(() => {
-    const id = window.setInterval(() => setLeft(secondsLeft(sendsAt, serverClock.now())), 250);
+    const timer = window.setInterval(
+      () => setLeft(countdownReads(counting.current, serverClock.now())),
+      250,
+    );
 
-    return () => window.clearInterval(id);
-  }, [sendsAt]);
+    return () => window.clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (left <= 5 && said.current > 5) say(t('eventMessages.sendingIn', { count: 5 }));
     said.current = left;
-    if (left === 0) over.current();
+    if (left === 0) over.current(countdownDeadline(counting.current));
   }, [left, say, t]);
 
   return (
