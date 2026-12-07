@@ -294,7 +294,7 @@ export function NewComposer({
         <TextField
           {...focus}
           ref={subjectRef}
-          editable={!held}
+          submitting={held}
           wrong={subjectOver}
           value={draft.subject}
           onChangeText={onSubject}
@@ -318,7 +318,7 @@ export function NewComposer({
         wrong={bodyOver}
         text={draft.body}
         fieldRef={bodyRef}
-        editable={!held}
+        submitting={held}
         onText={onBody}
         onCaret={onCaret}
         placeholder={W.writeToGuests}
