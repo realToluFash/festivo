@@ -58,7 +58,6 @@ export interface PresenceWiring {
   say: SayPresence;
   timers: PresenceTimers;
   update: (change: (was: PresenceState) => PresenceState) => void;
-  /** The choice the controller this one replaces held, told again once the line opens. */
   chosen?: OwnChoice | null;
   now?: () => number;
 }
