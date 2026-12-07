@@ -988,6 +988,14 @@ const STATES = {
     unlinkedFailed('Dismiss with no connection: the notice stays and says so', 'offline'),
   dismissRefused: () =>
     unlinkedFailed('Dismiss refused by the server: the notice stays and says so', 'refused'),
+  dismissRefusedAgain: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss again: it is refused again, a new line that is read again, then goes through',
+        'refused',
+      ),
+      failsNext: ['refused'],
+    }),
   dismissFails: () =>
     start({
       ...unlinkedFailed(
@@ -1143,6 +1151,7 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         [
           'dismissOffline',
           'dismissRefused',
+          'dismissRefusedAgain',
           'dismissFails',
           'dismissTwo',
           'dismissTwoFailed',

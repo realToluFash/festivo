@@ -428,6 +428,18 @@ describe('Course on the item form (sc-3898)', () => {
     expect(document.activeElement).toBe(dinnerDismiss);
   });
 
+  it('reads a repeat failure with the same reason as a new line (sc-134826)', SLOW, async () => {
+    await open('dismissRefusedAgain');
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    const firstLine = within(mains).getByRole('alert');
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    const repeatLine = within(mains).getByRole('alert');
+    expect(repeatLine.textContent).toBe(firstLine.textContent);
+    expect(repeatLine).not.toBe(firstLine);
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+  });
+
   it(
     'gives a notice pressed again one line, with the latest reason, and leaves the other (sc-134826)',
     SLOW,
