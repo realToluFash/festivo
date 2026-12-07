@@ -304,6 +304,7 @@ export function RequestsPart({
                 room?.manage !== false && (
                   <RequestButtons
                     request={request}
+                    line={lines[request.id]}
                     phone={phone}
                     onTake={() => onTake(request)}
                     onDone={() => onDone(request)}
@@ -428,6 +429,7 @@ function OpenChip({ count }: { count: number }) {
 /** A card's buttons, as the API allows them: the first is the primary unless it is Decline. */
 function RequestButtons({
   request,
+  line,
   phone,
   onTake,
   onDone,
@@ -435,6 +437,7 @@ function RequestButtons({
   declineRef,
 }: {
   request: GuestRequestRead;
+  line: RequestLine | undefined;
   phone: boolean;
   onTake: () => void;
   onDone: () => void;
@@ -442,7 +445,7 @@ function RequestButtons({
   declineRef: (node: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
-  const actions = requestActions(request);
+  const actions = requestActions(request, line === 'stage' || line === 'flag' ? line : null);
   if (actions.length === 0) return null;
   const press: Record<RequestAction, () => void> = {
     take: onTake,
