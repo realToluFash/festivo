@@ -131,7 +131,7 @@ final readonly class PayersSerialiser
         };
     }
 
-    private static function percent(int $hundredths): string
+    public static function percent(int $hundredths): string
     {
         return Str\format('%d.%02d', Math\div($hundredths, 100), $hundredths % 100);
     }

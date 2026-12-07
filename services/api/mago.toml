@@ -166,10 +166,13 @@ domain_budget = [
     "App\\Domain\\Budget\\Controller\\**",
     "App\\Domain\\Budget\\Model\\**",
     "App\\Domain\\Budget\\Reminder\\**",
+    "App\\Domain\\Budget\\Share\\**",
     "App\\Domain\\Budget\\Http\\AgainstPlanSerialiser",
     "App\\Domain\\Budget\\Http\\BudgetSerialiser",
     "App\\Domain\\Budget\\Http\\PayersSerialiser",
     "App\\Domain\\Budget\\Http\\QuoteSerialiser",
+    "App\\Domain\\Budget\\Http\\SharedBudgetSerialiser",
+    "App\\Domain\\Budget\\Http\\ShareLinksSerialiser",
     "App\\Domain\\Budget\\Http\\StaffRatesSerialiser",
     "App\\Domain\\Budget\\Http\\VendorDirectory",
     "App\\Domain\\Budget\\Http\\VendorDirectoryProvider",
@@ -523,6 +526,20 @@ permit = [
     "@layer:repository",
     "@layer:audit",
     "@layer:realtime",
+    "@layer:locale",
+]
+
+# A budget share (sc-94) never reaches MarginSerialiser, the one way internal cost and
+# margin leave the server: it is built from client prices alone.
+[[guard.perimeter.rules]]
+namespace = "App\\Domain\\Budget\\Share\\"
+permit = [
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "@layer:domain_budget",
+    "@layer:domain_user",
+    "@layer:repository",
     "@layer:locale",
 ]
 

@@ -689,5 +689,12 @@
     "cue_texts.link_codes_spent": "Demasiados códigos para esta ligação. Peça uma nova à organização.",
     "cue_texts.no_credits": "Hoje não é possível enviar avisos. Mantenha este ecrã aberto.",
     "cue_texts.cannot_move": "Os seus avisos não podem passar para este número.",
-    "cue_texts.too_close": "A sua próxima indicação está demasiado perto para um aviso."
+    "cue_texts.too_close": "A sua próxima indicação está demasiado perto para um aviso.",
+    "validation.share_scope_required": "Choose what the link shows.",
+    "validation.share_category_required": "Choose a category.",
+    "validation.share_payer_required": "Choose a payer.",
+    "validation.share_payer_gone": "That payer is no longer on this event. Choose another.",
+    "validation.share_ends_on_after_today": "Choose a date after today, or leave it empty.",
+    "validation.share_passphrase_too_short": "Make the passphrase at least {min} characters long, or leave it empty.",
+    "validation.share_passphrase_too_long": "Shorten the passphrase to {max} characters or fewer."
 }
