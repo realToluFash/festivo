@@ -15,6 +15,7 @@ use App\Enum\ErrorCode;
 use App\Enum\TableShape;
 use App\Http\Exception\ApiException;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
 use Psl\Iter;
 use Psl\Str;
@@ -102,8 +103,37 @@ final class PrintReferencesTest extends TestCase
         self::assertSame($name, Str\join($lines, ''));
         self::assertContains('Fernández-', Vec\map($lines, static fn (string $line): string => Str\trim($line)));
         foreach ($lines as $line) {
-            self::assertLessThanOrEqual($most, InstrumentSans::width(Str\trim($line), 7.5) * 1.06, $line);
+            self::assertLessThanOrEqual($most, InstrumentSans::medium(Str\trim($line), 7.5), $line);
         }
+    }
+
+    #[Test]
+    #[TestWith([8.0])]
+    #[TestWith([7.5])]
+    #[TestWith([7.0])]
+    public function aKeyNameBreaksWhereItPrintsInMediumWithNothingAddedOnTop(float $px): void
+    {
+        $most = 6 * $px;
+
+        self::assertSame(['Bridesmaids'], PlanKey::wrapWhole('Bridesmaids', $most, $px), 'no wider than 6 em in Medium, so not broken inside the word');
+        self::assertSame(['Ẹbí Ọláṣẹ̀ṣẹ̀'], PlanKey::wrapWhole('Ẹbí Ọláṣẹ̀ṣẹ̀', $most, $px), 'ẹ, ọ and ṣ at Noto Sans Medium\'s widths');
+        self::assertSame(['Ẹgbẹ́ aláṣọ'], PlanKey::wrapWhole('Ẹgbẹ́ aláṣọ', $most, $px));
+        self::assertSame(['Ọ̀rẹ́ ọkọ ', 'ìyàwó'], PlanKey::wrapWhole('Ọ̀rẹ́ ọkọ ìyàwó', $most, $px));
+        self::assertSame(['Adeyemi-', 'Okonkwo'], PlanKey::wrapWhole('Adeyemi-Okonkwo', $most, $px));
+        self::assertSame(['家人桌'], PlanKey::wrapWhole('家人桌', $most, $px));
+    }
+
+    #[Test]
+    public function theNameColumnIsAsWideAsItsLongestLineInMediumAndAScriptNeitherFaceCoversKeepsItsOldMeasureWithoutTheSixPercent(): void
+    {
+        $items = [$this->table('a', 'Bridesmaids'), $this->table('b', 'Ọ̀rẹ́ ọkọ ìyàwó'), $this->table('c', '家人桌')];
+        $refs = ItemReferences::of($items, 'en');
+
+        $key = PlanKey::of($items, $refs, 8.0, 595.28, 841.89, 60.0, [], 'No section', 'Tables, rows and seats', 'en');
+
+        self::assertEqualsWithDelta(InstrumentSans::medium('Bridesmaids', 8.0), $key->nameW, 1e-9);
+        self::assertEqualsWithDelta(3 * 8.0, InstrumentSans::medium('家人桌', 8.0), 1e-9, 'a whole em each, nothing on top');
+        self::assertEqualsWithDelta(0.75 * 8.0, InstrumentSans::medium('ب', 8.0), 1e-9);
     }
 
     #[Test]
