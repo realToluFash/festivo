@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
+use App\Entity\BudgetShareLink;
 use App\Entity\CalendarFeed;
 use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
@@ -96,6 +97,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
+        BudgetShareLink::class . '::createdBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
         CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
