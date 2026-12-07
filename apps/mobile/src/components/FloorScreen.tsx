@@ -731,8 +731,14 @@ export function Moved({ line, testID }: { line: string; testID: string }) {
   );
 }
 
-/** sc-4028's strip, shared by every tab inside the service. */
-export function Strip({ freshness }: { freshness: Freshness }) {
+/** sc-4028's strip, shared by every tab inside the service. `marksNotStarted`: Service's strip draws Not started yet with the warning mark, as the room's demo does (sc-4026); Floor's has none. */
+export function Strip({
+  freshness,
+  marksNotStarted = false,
+}: {
+  freshness: Freshness;
+  marksNotStarted?: boolean;
+}) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
@@ -742,6 +748,9 @@ export function Strip({ freshness }: { freshness: Freshness }) {
       {freshness.state === 'connected' && <View style={styles.live} {...hidden} />}
       {freshness.state === 'noConnection' && (
         <Glyph name="wifiOff" size={16} ink={tokens.colorInk} />
+      )}
+      {marksNotStarted && freshness.state === 'notStarted' && (
+        <Glyph name="warn" size={16} ink={tokens.colorInk} />
       )}
       <Text
         size={14}

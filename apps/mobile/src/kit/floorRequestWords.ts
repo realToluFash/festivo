@@ -12,6 +12,8 @@ import {
   openRequestsAt,
   openSlotsAt,
   ownerLine,
+  type RequestAction,
+  requestActions,
   routeLine,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -118,6 +120,14 @@ export function withoutNotClosed(lines: Record<string, RequestLine>): Record<str
   const kept = Object.entries(lines).filter(([, line]) => line !== 'notClosed');
 
   return kept.length === Object.keys(lines).length ? lines : Object.fromEntries(kept);
+}
+
+/** A card's buttons: a Done refused as stage or flag leaves Decline only, as a plate read blocked does, on the panel and on Floor (sc-4026). */
+export function cardActions(
+  request: GuestRequestRead,
+  line: RequestLine | undefined,
+): RequestAction[] {
+  return requestActions(request, line === 'stage' || line === 'flag' ? line : null);
 }
 
 /** A refused close that keeps its card and line: one somebody else closed first. A 409 on a request this person had already closed is their own earlier press landing late (sc-105569). */

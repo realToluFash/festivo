@@ -357,7 +357,7 @@ function Room({
         <Text size={15} weight="medium" style={styles.secondary}>
           {event}
         </Text>
-        <Strip freshness={freshness} />
+        <Strip freshness={freshness} marksNotStarted />
         <Bar
           room={room}
           online={online}
@@ -692,12 +692,14 @@ function Bar({
       )}
       {controls.fire && steps.length > 0 && (
         <View style={styles.thresholds}>
-          <QuietButton
-            label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
-            accessibilityLabel={t('service.run.thresholds')}
-            onPress={onThresholds}
-            testID="service.thresholds"
-          />
+          <View style={styles.start}>
+            <QuietButton
+              label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
+              accessibilityLabel={t('service.run.thresholds')}
+              onPress={onThresholds}
+              testID="service.thresholds"
+            />
+          </View>
           {thresholdsOpen && refusal}
           {thresholdsOpen &&
             steps.map((one) => {
@@ -1199,6 +1201,7 @@ const styles = StyleSheet.create({
   number: { fontVariant: ['tabular-nums'] },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   thresholds: { gap: tokens.spaceSm },
+  start: { alignSelf: 'flex-start' },
   stepRow: {
     flexDirection: 'row',
     alignItems: 'center',

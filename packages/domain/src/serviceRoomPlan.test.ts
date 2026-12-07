@@ -116,6 +116,24 @@ describe('roomSections', () => {
 
     expect(sections.map((one) => one.behind)).toEqual([false, true, false]);
   });
+
+  it('is Behind on No section while the API says a table in no section is', () => {
+    const room = {
+      tables: [{ key: 'Table 12', wait: 22, behind: true }],
+      sections: [{ id: null, behind: true }],
+      behindAfter: 20,
+      alerts: [],
+    };
+    const tables = [...OUT_OF_ORDER, table('Table 12', null, 'toServe')];
+    const sections = roomSections(floor(tables, room), 'en');
+
+    expect(sections.map((one) => [one.id, one.behind])).toEqual([
+      ['A', false],
+      ['B', false],
+      ['C', false],
+      ['', true],
+    ]);
+  });
 });
 
 describe('Behind on the plan and on Floor', () => {
