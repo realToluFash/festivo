@@ -81,6 +81,7 @@ import {
   wholeMoney,
 } from './budgetArea.ts';
 import {
+  AfterPaymentsBlock,
   MarginCard,
   MarginCosts,
   MarkupBlock,
@@ -786,6 +787,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   </div>
                   <div className="ev-right">
                     <MarkupBlock margin={margin} onOpen={setMarkupOpening} />
+                    <AfterPaymentsBlock margin={margin} />
                   </div>
                 </div>
               )}

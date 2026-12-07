@@ -6323,7 +6323,14 @@
       "markupNumber": "Enter the markup as a number, like {{example}}.",
       "markupDecimals_one": "Enter a markup with at most {{places}} decimal place.",
       "markupDecimals_other": "Enter a markup with at most {{places}} decimal places.",
-      "markupHigh": "Enter a markup of {{max}} or less."
+      "markupHigh": "Enter a markup of {{max}} or less.",
+      "after": {
+        "title": "Margin after payments",
+        "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
+        "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
+        "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
+        "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
+      }
     }
   },
   "payers": {

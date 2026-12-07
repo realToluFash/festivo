@@ -6651,7 +6651,14 @@
       "markupDecimals_one": "Saisissez une majoration avec {{places}} décimale au maximum.",
       "markupDecimals_many": "Saisissez une majoration avec {{places}} de décimales au maximum.",
       "markupDecimals_other": "Saisissez une majoration avec {{places}} décimales au maximum.",
-      "markupHigh": "Saisissez une majoration de {{max}} maximum."
+      "markupHigh": "Saisissez une majoration de {{max}} maximum.",
+      "after": {
+        "title": "Margin after payments",
+        "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
+        "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
+        "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
+        "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
+      }
     }
   },
   "payers": {

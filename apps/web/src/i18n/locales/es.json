@@ -6651,7 +6651,14 @@
       "markupDecimals_one": "Escriba un recargo con {{places}} decimal como máximo.",
       "markupDecimals_many": "Escriba un recargo con {{places}} de decimales como máximo.",
       "markupDecimals_other": "Escriba un recargo con {{places}} decimales como máximo.",
-      "markupHigh": "Escriba un recargo de {{max}} o menos."
+      "markupHigh": "Escriba un recargo de {{max}} o menos.",
+      "after": {
+        "title": "Margin after payments",
+        "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
+        "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
+        "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
+        "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
+      }
     }
   },
   "payers": {

@@ -23,14 +23,18 @@ import {
   wholeMoney,
 } from './budgetArea.ts';
 import {
+  afterPaymentsWords,
+  afterShareRange,
   markupProblem,
   markupProblemWords,
   marginOfTyped,
   percentWords,
   rowWords,
+  saysAfterPayments,
   sentMarkup,
   shareRange,
   shareWords,
+  tookFromMargin,
   wholeRange,
 } from './budgetMargin.ts';
 import { MoneyField } from './BudgetParts.tsx';
@@ -66,6 +70,15 @@ export function MarginCard({
       figure: range(margin.total.margin),
       sub: shareRange(t, margin.total, locale),
     },
+    ...(margin.afterPayments == null
+      ? []
+      : [
+          {
+            label: t('budget.margin.after.title'),
+            figure: range(margin.afterPayments.margin),
+            sub: afterShareRange(t, margin.afterPayments.share, locale),
+          },
+        ]),
   ];
 
   return (
@@ -406,6 +419,38 @@ export function MarkupBlock({
                 <Chevron />
               </button>
             )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+/** Each quote that took from the margin or added to it, in sc-89's grouping; nothing before a payment is marked paid (sc-31468). */
+export function AfterPaymentsBlock({ margin }: { margin: BudgetMargin }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const locale = dateLocale();
+  const quotes = margin.afterPayments?.quotes.filter(saysAfterPayments) ?? [];
+  if (quotes.length === 0) return null;
+
+  return (
+    <section className="desk-block bt-block" aria-labelledby={id}>
+      <Head title={<span id={id}>{t('budget.margin.after.title')}</span>} />
+      <ul className="desk-rows bt-rows">
+        {quotes.map((quote) => (
+          <li key={quote.id}>
+            <div className="desk-row bt-row">
+              {tookFromMargin(quote) && (
+                <span className="bt-lead">
+                  <Glyph name="arrowDown" size={16} weight={2.6} />
+                </span>
+              )}
+              <RowWords
+                title={quote.vendor.name}
+                lines={afterPaymentsWords(t, quote, margin.currency, locale)}
+              />
+            </div>
           </li>
         ))}
       </ul>
