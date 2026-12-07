@@ -13,6 +13,7 @@ use App\Entity\CueTextCode;
 use App\Entity\CueTextNumber;
 use App\Entity\TextableContact;
 use App\Enum\GuestChannel;
+use App\Enum\TextPayer;
 use App\Enum\UsageKind;
 use App\Repository\CueTextCodeRepository;
 use Closure;
@@ -95,6 +96,11 @@ final readonly class CueCodeCharges implements PhoneCodeTextGateInterface, Numbe
         } else {
             $code->heldOnSms($hold->reservationId, $use->quantity);
         }
+    }
+
+    public function payer(TextableContact $phone): TextPayer
+    {
+        return $phone instanceof CueTextNumber ? TextPayer::Organisation : TextPayer::Soirely;
     }
 
     public function statusCallback(TextableContact $phone): ?string

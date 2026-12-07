@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   type Floor,
+  LONG_DISH,
+  POUNDED_YAM,
   type Place,
   READY_NOW,
   REASONS,
@@ -15,9 +17,11 @@ import {
   floorSeed,
   floorStateOf,
   flaggedOpen,
+  floorDishOf,
   groupsOf,
   guestName,
   heldLine,
+  withDish,
   inOrder,
   loseConnection,
   mayWrite,
@@ -416,4 +420,16 @@ it('opens on the state in the link, and on yours otherwise', () => {
   expect(floorStateOf('undo')).toBe('undo');
   expect(floorStateOf('nonsense')).toBe('yours');
   expect(floorStateOf(undefined)).toBe('yours');
+});
+
+describe('the dish renamed (sc-135108)', () => {
+  it('serves Pounded yam at Table 2, renamed with ?dish=long', () => {
+    const yam = (f: Floor) => at(f, 'Table 2').seats.find((g) => g.name === 'Yemi Cole')?.dish;
+    const f = floorSeed('table');
+
+    expect(yam(f)).toBe(POUNDED_YAM);
+    expect(withDish(f, floorDishOf(undefined))).toBe(f);
+    expect(yam(withDish(f, floorDishOf('long')))).toBe(LONG_DISH);
+    expect(yam(f)).toBe(POUNDED_YAM);
+  });
 });

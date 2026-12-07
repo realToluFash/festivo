@@ -23,6 +23,7 @@ use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TextPayer;
 use App\Repository\TwoFactorFactorRepository;
 use App\Repository\TwoFactorRecoveryRepository;
 use App\Tests\ApiTestCase;
@@ -832,6 +833,7 @@ final class TwoFactorRecoveryTest extends ApiTestCase
     private function textedCode(): string
     {
         $text = Iter\last(self::service(RecordingTextMessageSender::class)->sent) ?? self::fail('nothing was texted');
+        self::assertSame(TextPayer::Soirely, $text['payer'], 'from the codes account (sc-556)');
 
         return Regex\first_match($text['body'], '/(\d{6})/')[1] ?? self::fail('the text carries no code');
     }

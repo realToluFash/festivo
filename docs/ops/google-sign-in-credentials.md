@@ -16,16 +16,17 @@ If its permission list is found to reach wider, replace it with a custom role ho
 
 ## The clients
 
-| Client             | Registered with                                                                                                                                           | Its id goes in                                                                                 |
-| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| Production web     | the production web origin's callback, and no other                                                                                                        | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS` |
-| Production iOS     | bundle id `com.soirely.app`                                                                                                                               | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS`                     |
-| Production Android | package `com.soirely.app` and the SHA-1 of every key that signs an installed build: the EAS keystore and, once the app is on Play, Play's app signing key | `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID` at build, **not** the API                               |
-| Testing web        | no redirect URIs                                                                                                                                          | the repository; it is only the audience Android's token carries                                |
-| Testing Android    | `com.soirely.app` and the dev/QA signing SHA-1 only                                                                                                       | the repository and the development and QA stacks                                               |
+| Client             | Registered with                                                                                                                                           | Its id goes in                                                                                                                              |
+| ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| Production web     | the production web origin's callback, and no other                                                                                                        | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS`; `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` at build |
+| Production iOS     | bundle id `com.soirely.app`                                                                                                                               | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS`                                                                  |
+| Production Android | package `com.soirely.app` and the SHA-1 of every key that signs an installed build: the EAS keystore and, once the app is on Play, Play's app signing key | nowhere: Google matches it by package and certificate; the build carries the web id instead                                                 |
+| Testing web        | no redirect URIs                                                                                                                                          | the repository (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_IDS`); it is only the audience Android's token carries             |
+| Testing Android    | `com.soirely.app` and the dev/QA signing SHA-1 only                                                                                                       | nowhere, as production's Android client                                                                                                     |
 
 - `OAUTH_GOOGLE_CLIENT_IDS` lists the web and iOS ids only (token contract, #1109). Never an
-  Android id.
+  Android id. Android asks Credential Manager for a token whose audience is the web client, so
+  its build carries the web id (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`), not its own.
 - Only a web client has a secret, `OAUTH_GOOGLE_WEB_CLIENT_SECRET`. Production's goes from
   Google straight into the production secret store: not the repository, a build, a log, a
   comment or a ticket. The testing web client's secret is kept nowhere.
@@ -37,10 +38,6 @@ If its permission list is found to reach wider, replace it with a custom role ho
   Play-installed phone while EAS and internal builds keep working. When the app first goes on
   Play, copy the app signing certificate's SHA-1 (Play Console, Test and release, App
   integrity) onto the production Android client, and smoke-test a Play-installed build.
-- The build env names above (`EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID`,
-  `EXPO_PUBLIC_GOOGLE_ANDROID_CLIENT_ID`) are the target: `apps/mobile/app.config.ts` on main
-  still reads one `EXPO_PUBLIC_GOOGLE_CLIENT_ID`. The developer's PR must keep these names or
-  update this file in the same PR.
 
 ## The consent screen
 
