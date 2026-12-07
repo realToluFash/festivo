@@ -93,7 +93,6 @@ interface News {
   seq: number;
   moved: Moved;
   words: string | null;
-  /** The words are this change's own, not kept from an earlier one. */
   said: boolean;
 }
 

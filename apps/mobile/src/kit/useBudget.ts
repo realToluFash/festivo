@@ -22,7 +22,6 @@ export type BudgetSeen =
       live: boolean;
       /** A fetch is out to bring figures that are not live up to date. */
       getting: boolean;
-      /** The figures a change saved elsewhere replaced while the line was open: what to wash and say. */
       change?: { was: BudgetFigures; seq: number } | undefined;
     };
 
