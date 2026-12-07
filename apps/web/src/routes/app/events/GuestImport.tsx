@@ -73,6 +73,7 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn } from '../../../session.ts';
 import { writingToGuests } from './messagesArea.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import './guests.css';
@@ -418,6 +419,7 @@ export function GuestImport({ event }: { event: OrganisationEvent }) {
             </nav>
             {desk.bell}
           </div>
+          <MovedHere />
           <StepBar step={step} plan={step === 'file' ? null : plan} />
           <p className="visually-hidden" role="status">
             {said}

@@ -114,6 +114,16 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
+    # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
+    App\Integrations\Sentry\SentryHandler:
+        arguments:
+            $dsn: '%env(SENTRY_DSN)%'
+            $environment: '%env(SENTRY_ENVIRONMENT)%'
+            $container: '%env(SENTRY_CONTAINER)%'
+    App\Integrations\Sentry\SendWindow:
+        arguments:
+            $directory: '%kernel.project_dir%/var/sentry-sent'
+
     # One adapter behind the port; in development it reaches the SMS mock.
     App\Integrations\Twilio\TwilioTextMessageSender:
         arguments:

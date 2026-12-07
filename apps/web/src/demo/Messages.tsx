@@ -38,6 +38,7 @@ import {
   isNew,
   outReach,
   outsIn,
+  cancelledFocus,
   draftOf,
   filled,
   isGuest,
@@ -140,6 +141,10 @@ function firstFocus(state: MessagesState | null): string | null {
     case 'check':
       return 'check';
     case 'countdown':
+    case 'notCancelledOffline':
+    case 'notCancelledRetry':
+    case 'notCancelledNew':
+    case 'notCancelledSendNow':
       return 'cancel';
     case 'failed':
       return 'try';
@@ -369,16 +374,20 @@ function Messages({
 
   const holding = counting?.holding === true;
 
+  const onCancelled = useEffectEvent(() => {
+    const next = cancelledFocus(inbox);
+
+    act({ kind: 'cancel' });
+    focus(next);
+  });
+
   useEffect(() => {
     if (!holding) return;
 
-    const timer = window.setTimeout(() => {
-      act({ kind: 'cancel' });
-      focus('body');
-    }, ANSWER_MS);
+    const timer = window.setTimeout(() => onCancelled(), ANSWER_MS);
 
     return () => window.clearTimeout(timer);
-  }, [holding, act, focus]);
+  }, [holding]);
 
   const waiting = inbox.draft?.going === 'waiting';
 
