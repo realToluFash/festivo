@@ -1,0 +1,9 @@
+# sc-60716: ${EV}'s Seating on a tablet, on the Floor plan, for the presence row under the title.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating.roomSurface'
+    timeout: 30000
+- takeScreenshot: floor
