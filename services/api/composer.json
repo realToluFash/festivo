@@ -41,6 +41,7 @@
         "symfony/mailer": "7.4.*",
         "symfony/mercure-bundle": "^0.6.0",
         "symfony/monolog-bundle": "^4.1",
+        "symfony/postmark-mailer": "7.4.*",
         "symfony/rate-limiter": "7.4.*",
         "symfony/runtime": "7.4.*",
         "symfony/security-bundle": "7.4.*",
