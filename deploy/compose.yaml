@@ -24,6 +24,8 @@ x-api-environment: &api-environment
   # alone: the mail webhook's IP ranges are checked against it (sc-4332).
   SYMFONY_TRUSTED_PROXIES: 172.30.0.2
   SERVER_NAME: ':80'
+  # What each critical line's Sentry event names as its environment (sc-86645).
+  SENTRY_ENVIRONMENT: ${API_HOST:?}
 
 x-api-volumes: &api-volumes
   - ../locales.json:/locales.json:ro
@@ -32,7 +34,7 @@ x-api-volumes: &api-volumes
   - ../guest-language.json:/guest-language.json:ro
   - ./secrets/jwt:/app/config/jwt:ro
 
-# The JSON lines on stderr are what the log shipper reads; capped so they cannot fill the disk.
+# Every line stays here, capped so it cannot fill the disk, whatever Sentry and the log shipper do.
 x-logging: &logging
   driver: json-file
   options:
@@ -133,7 +135,9 @@ services:
       target: prod
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: api
     volumes: *api-volumes
     depends_on:
       postgres:
@@ -154,7 +158,9 @@ services:
   notification-worker:
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: notification-worker
     volumes: *api-volumes
     command:
       - sh
@@ -185,7 +191,9 @@ services:
   service-heartbeat:
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: service-heartbeat
     volumes: *api-volumes
     command:
       - sh
@@ -216,7 +224,9 @@ services:
   scheduler:
     image: soirely-api:${DEPLOY_SHA:?}
     env_file: ${DEPLOY_ENV_FILE:-.env}
-    environment: *api-environment
+    environment:
+      <<: *api-environment
+      SENTRY_CONTAINER: scheduler
     volumes: *api-volumes
     command: ['supercronic', '-json', '/app/config/crontab']
     # The FrankenPHP image's own check probes :2019, which supercronic never opens.
@@ -242,6 +252,8 @@ services:
       PGUSER: ${POSTGRES_USER:?}
       PGPASSWORD: ${POSTGRES_PASSWORD:?}
       PGDATABASE: ${POSTGRES_DB:?}
+      SENTRY_DSN: ${SENTRY_DSN:?}
+      SENTRY_ENVIRONMENT: ${API_HOST:?}
     depends_on:
       postgres:
         condition: service_healthy
@@ -261,6 +273,36 @@ services:
       - mailpit-data:/data
     logging: *logging
     restart: unless-stopped
+
+  # Off until the owner turns Axiom on (AXIOM_ENABLED=true, the "axiom" profile deploy.sh
+  # turns on): every line the API's containers and the backup write, to AXIOM_URL.
+  log-shipper:
+    profiles: [axiom]
+    image: timberio/vector:0.54.0-alpine
+    environment:
+      AXIOM_URL: ${AXIOM_URL:-}
+      AXIOM_TOKEN: ${AXIOM_TOKEN:-}
+      SHIPPER_ENVIRONMENT: ${API_HOST:?}
+    volumes:
+      - ./log-shipper/vector.yaml:/etc/vector/vector.yaml:ro
+      # Read-only to the files, not to the API: Vector lists containers and follows their logs.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - log-shipper-data:/var/lib/vector
+    logging: *logging
+    restart: unless-stopped
+
+  # To prove the log shipper on a QA server without Axiom: records what it is sent
+  # (deploy/README.md, "Proving the shipper"). Started by hand, never by deploy.sh.
+  axiom-stand-in:
+    profiles: [axiom-stand-in]
+    image: python:3.13-alpine
+    command: ['python', '/stand-in.py']
+    environment:
+      AXIOM_TOKEN: ${AXIOM_TOKEN:-}
+    volumes:
+      - ./log-shipper/stand-in.py:/stand-in.py:ro
+      - axiom-stand-in-data:/records
+    logging: *logging
 
   web:
     build:
@@ -307,3 +349,5 @@ volumes:
   caddy-data:
   caddy-config:
   mailpit-data:
+  log-shipper-data:
+  axiom-stand-in-data:

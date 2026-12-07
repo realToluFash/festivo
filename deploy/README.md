@@ -126,23 +126,98 @@ The local stack is untouched: with none of these set, the script uses `localhost
 
 ## Alerts on
 
-**Waiting on the owner.** The API writes each line below at `critical` to its JSON log
-on stderr, which Docker keeps (50 MB × 5 per container). Nothing ships those logs
-anywhere yet: the destination is Axiom Cloud, EU Central 1 as the organisation's default
-edge, up to $25/month (bm's memo, sc-1612 #1685), and that spend waits on the owner's
-approval. Once approved, ops creates the organisation, adds the shipper here, and
-proves each alert with a forced failure on a non-production environment
-(sc-86645). Until then this section is the list the alerts are made from.
+**Every `critical` line goes to Sentry**, on its EU region (Frankfurt, `de.sentry.io`),
+which emails the owner an alert for each kind of line (sc-86645). Every container still
+writes each line to stderr, where Docker keeps it (50 MB × 5 per container): if Sentry is
+down or its month is used up, Docker's log has every line.
 
-| Story    | The line's message                                                                                                                                                                                                                                                                           | Alert                        |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
-| sc-117   | `The revoked-session list is unreachable; ended sessions last until their access tokens expire` (`RevokedSessions::UNREACHABLE`), once per failed check                                                                                                                                      | on every line                |
-| sc-4332  | `Email bounces are at …` / `Email complaints are at …`, from the hourly `app:mail:check-rates` (over 2% bounces or 0.08% complaints in 24 hours)                                                                                                                                             | on every line                |
-| sc-104   | `Notifications have stopped: …`, `Notifications are behind: …`, `Notifications are failing: …`, from `app:notifications:check` every minute                                                                                                                                                  | on every line                |
-| sc-45470 | `Meta refused a WhatsApp message for the account's payment (131042).`                                                                                                                                                                                                                        | one alert for a run of lines |
-| sc-46367 | `WhatsAppSubsidy::CAP_REACHED`, with the month and its USD total in its context, once in a month                                                                                                                                                                                             | on the line                  |
-| sc-30204 | `The database backup of <date> failed: …`, `The database backup of <date> is … bytes, less than half of the previous one (…)`, `No database backup for <date> is in the bucket by 06:00 UTC` and `No database backup could be found for <date> by 06:00 UTC: …`, from the `backup` container | on every line                |
-| sc-80876 | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`, `…: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                | one alert for a run of lines |
+- **Who sends.** The API's production log sends each `critical` line from `api`,
+  `notification-worker`, `service-heartbeat` and `scheduler`
+  (`App\Integrations\Sentry\SentryHandler`); `deploy/backup/lib.sh` sends the backup's.
+  Lines below `critical` stay in Docker's log only. A local stack has no `SENTRY_DSN` and
+  sends nothing.
+- **What Sentry receives.** The line's message, its context, the environment (`API_HOST`),
+  the container (the `container` tag) and the time. Nothing about the request it came
+  from, no user, and no traces or profiles.
+- **One kind, one issue.** Lines that differ only in their figures, dates, times and ids
+  are one kind: `Notifications are behind: 12 waiting, …` and `… 40 waiting, …` are one
+  issue in Sentry, `Notifications are behind: …` and `Notifications have stopped: …` two.
+- **At most one event of a kind every 10 minutes from each container.** The rest stay in
+  Docker's log, so one flood cannot use up the month or silence another kind. One kind
+  from one container, written nonstop for a month, sends 4,320 events; the Developer
+  plan's 5,000 are shared by every kind, container and environment, so **ops reads
+  Sentry's usage page each month**.
+- **Sentry not answering** delays the request that writes the line by at most 0.4 s.
+- **The plan.** The organisation is on the free Developer plan, within USD 30 a month.
+  On a paid plan its pay-as-you-go budget is USD 0. Seer and every other paid add-on stay
+  off. Its one user is the owner's alert address (sc-86645).
+
+**How each kind alerts.** The first email comes within 5 minutes of the first line. While
+lines of that kind keep coming, it repeats at most once an hour, or once a day for the two
+kinds marked so below, which last until a person pays or raises a limit. A kind that has
+had no email for its interval emails again within 5 minutes of its next line. Ops sets
+this as two issue alert rules, each emailing the organisation's user: _daily_, for issues
+whose message is one of the two daily lines, with the action interval at one day; _hourly_,
+for every other issue, at one hour. Both fire on any event of the issue.
+
+| Story    | The line's message                                                                                                                                                                                                                                                                           | Alert                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------- |
+| sc-117   | `The revoked-session list is unreachable; ended sessions last until their access tokens expire` (`RevokedSessions::UNREACHABLE`), on every signed-in request while Redis is down                                                                                                             | within 5 minutes, then hourly |
+| sc-4332  | `Email bounces are at …` / `Email complaints are at …`, from the hourly `app:mail:check-rates` (over 2% bounces or 0.08% complaints in 24 hours)                                                                                                                                             | within 5 minutes, then hourly |
+| sc-104   | `Notifications have stopped: …`, `Notifications are behind: …`, `Notifications are failing: …`, from `app:notifications:check` every minute                                                                                                                                                  | within 5 minutes, then hourly |
+| sc-45470 | `Meta refused a WhatsApp message for the account's payment (131042).`                                                                                                                                                                                                                        | within 5 minutes, then daily  |
+| sc-46367 | `WhatsAppSubsidy::CAP_REACHED`, with the month and its USD total in its context, once in a month                                                                                                                                                                                             | within 5 minutes, then hourly |
+| sc-30204 | `The database backup of <date> failed: …`, `The database backup of <date> is … bytes, less than half of the previous one (…)`, `No database backup for <date> is in the bucket by 06:00 UTC` and `No database backup could be found for <date> by 06:00 UTC: …`, from the `backup` container | within 5 minutes, then hourly |
+| sc-80876 | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`                                                                                                                                                                                                    | within 5 minutes, then daily  |
+| sc-80876 | `Anthropic refused an assistant request: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                                                                      | within 5 minutes, then hourly |
+| —        | every other `critical` line, such as `Billing reconciliation: …` and `An organisation's storage is above twice its included amount: …`                                                                                                                                                       | within 5 minutes, then hourly |
+
+### The whole log, to Axiom
+
+**Off.** `AXIOM_ENABLED=false` in every environment today: nothing is shipped, and Docker's
+log is the only copy of the lines below `critical`. Turned on, the `log-shipper` container
+(Vector, `deploy/log-shipper/vector.yaml`) sends every line that `api`,
+`notification-worker`, `service-heartbeat`, `scheduler` and `backup` write, at every level,
+to `AXIOM_URL` with `AXIOM_TOKEN`. It reads them through the Docker socket, mounted
+read-only, which still lets it ask Docker anything: it runs only while Axiom is on.
+
+To turn it on, once the owner approves the spend and a professional has signed off
+Axiom's processor terms:
+
+1. Create the Axiom organisation with **EU Central 1** as its default edge, then a dataset
+   named `soirely` and an API token that may ingest into it.
+2. In `deploy/.env`: `AXIOM_ENABLED=true`, `AXIOM_TOKEN=<the token>`, and `AXIOM_URL` left
+   at `https://eu-central-1.aws.edge.axiom.co/v1/ingest/soirely`.
+3. `deploy/deploy.sh <sha>`. The pre-flight refuses `true` without a token, and the deploy
+   starts the shipper.
+4. Force a `critical` line (stop `redis` and make one signed-in request, then start it)
+   and find it in the dataset in Axiom.
+
+Setting `AXIOM_ENABLED=false` and deploying again removes the shipper.
+
+#### Proving the shipper
+
+On a QA server, without Axiom, against the stand-in that records what it is sent:
+
+```sh
+c=(docker compose --project-directory deploy --env-file deploy/.env -f deploy/compose.yaml)
+# deploy/.env: AXIOM_ENABLED=true, AXIOM_TOKEN=<any value>, AXIOM_URL=http://axiom-stand-in:8080/v1/ingest/soirely
+"${c[@]}" --profile axiom-stand-in up -d axiom-stand-in
+DEPLOY_SHA=<deployed sha> "${c[@]}" --profile axiom up -d log-shipper
+start=$(date -u +%FT%TZ)
+# five minutes or more, forcing a critical line from api on the way; then, a minute later:
+end=$(date -u -d '-1 minute' +%FT%TZ)
+for s in api notification-worker service-heartbeat scheduler backup; do
+  DEPLOY_SHA=<deployed sha> "${c[@]}" logs --no-log-prefix --since "$start" --until "$end" "$s" \
+    | "${c[@]}" --profile axiom-stand-in exec -T axiom-stand-in python /stand-in.py check "$s"
+done
+```
+
+Each `check` prints the lines the record lacks and `<container>: N of N lines received; 0
+without the token`, and exits non-zero otherwise. `backup` writes nothing between its nightly runs,
+so run `"${c[@]}" restart backup` within the window: supercronic's start lines are its lines.
+Then set `AXIOM_ENABLED=false` again, deploy, and `"${c[@]}" --profile axiom-stand-in rm
+--stop --force axiom-stand-in`.
 
 ## Backups
 
@@ -241,8 +316,8 @@ Each line of sc-1612, ticked on the first deploy:
       comes back, and a slow request on any other route ends at 60 s.
 - [ ] The "nobody can confirm this" screen names this environment's `SUPPORT_EMAIL`.
 - [ ] A test webhook from the mail provider is recorded.
-- [ ] Each alert above fires on a forced failure in a non-production environment
-      (sc-86645, which waits on the owner's approval of the log destination).
+- [x] Each alert above fires on a forced failure in a non-production environment
+      (sc-86645, each result recorded on the story).
 - [ ] `deploy/storage/buckets.sh` has made the private and the public bucket, `api-user.sh` the
       API's user, and `budget.sh` the spend alarm, each printing its settings back
       (`docs/ops/storage-credentials.md`).
