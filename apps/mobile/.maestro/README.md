@@ -230,6 +230,13 @@ Then `change=pause` (through the domain, written in the database), `suspend`, `r
 with the same `org`. Before each check `batch/reset.yaml` deletes what the last one joined, so
 Access paused never outlives its check. sc-28178's checks are the example.
 
+A check that needs a colleague with the seating plan open asks
+`ASK: /colleague?event=<id>&to=here` once the plan is on screen. The harness makes a second account
+(kept in `.qa/qa-colleague.json`) an administrator in the event's organisation, opens its hub line on
+the plan and says it is here every five seconds, so the plan shows its chip. `to=gone` closes the line
+and takes the membership away; the check asks it in its `onFlowComplete`, and the batch asks it again
+when it ends. sc133063-tablet-on-plan is the example.
+
 sc-95859's day sheet checks need an account no fresh `qa-account.mjs` gives: a QA Organisation
 with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
 `POST /api/orgs/{org}/events`. On a fresh account the long day's sheet has one row and never

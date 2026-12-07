@@ -100,6 +100,8 @@ import {
   runBudgetMs,
   startHelper,
   membershipChanges,
+  colleagueOnPlan,
+  COLLEAGUE_BEAT_MS,
   keptOwner,
   madeAccount,
   domainPause,
@@ -2873,6 +2875,93 @@ describe('landscapeRotation', () => {
   });
 });
 
+describe('colleagueOnPlan', () => {
+  const event = '0b0e6f43-6c8a-4a43-9d8f-3a2f1c1e7a10';
+  const org = '7f1d2c3b-4a5e-4f60-8a71-92b3c4d5e6f7';
+  const double = ({ already = false } = {}) => {
+    const asked = [];
+    let members = already ? [{ id: 'm-colleague', user: { email: 'col@qa.test' } }] : [];
+    const member = async (path, { method = 'POST', body } = {}) => {
+      asked.push(`member ${method} ${path}`);
+      if (path === `/api/events/${event}`) return { event: { organisationId: org } };
+      if (path === `/api/orgs/${org}/members` && method === 'GET') return { members };
+      if (path.endsWith('/roles'))
+        return {
+          roles: [
+            { id: 'r-viewer', seededAs: 'viewer' },
+            { id: 'r-admin', seededAs: 'administrator' },
+          ],
+        };
+      if (path.endsWith('/members/invite')) {
+        expect(body).toEqual({ email: 'col@qa.test', roleId: 'r-admin' });
+        return { invitation: { id: 'inv-1' } };
+      }
+      if (method === 'DELETE') members = [];
+      return {};
+    };
+    const session = async (path) => {
+      asked.push(`colleague ${path}`);
+      if (path === '/api/invitations/inv-1/accept')
+        members = [{ id: 'm-colleague', user: { email: 'col@qa.test' } }];
+      return path.endsWith('/subscriptions') ? { token: 'hub-token' } : {};
+    };
+    const lines = [];
+    const beats = [];
+    const colleague = colleagueOnPlan({
+      member,
+      colleague: async () => ({ email: 'col@qa.test', session }),
+      hub: 'http://hub.test/.well-known/mercure',
+      open: (url, token) => {
+        const line = { url, token, open: true };
+        lines.push(line);
+        return () => (line.open = false);
+      },
+      every: (ms, tick) => {
+        const beat = { ms, tick, running: true };
+        beats.push(beat);
+        return () => (beat.running = false);
+      },
+    });
+    return { colleague, asked, lines, beats };
+  };
+
+  it('makes the colleague a member, opens their line on the plan and beats until gone', async () => {
+    const { colleague, asked, lines, beats } = double();
+    expect(await colleague.here(event)).toEqual({ colleague: 'col@qa.test' });
+    expect(asked).toContain(`member POST /api/orgs/${org}/members/invite`);
+    expect(asked).toContain('colleague /api/invitations/inv-1/accept');
+    expect(lines).toEqual([
+      {
+        url: `http://hub.test/.well-known/mercure?topic=${encodeURIComponent(`events/${event}/seating`)}`,
+        token: 'hub-token',
+        open: true,
+      },
+    ]);
+    expect(asked.filter((line) => line.endsWith('/seating-plan/here'))).toHaveLength(1);
+    expect(beats.map(({ ms, running }) => [ms, running])).toEqual([[COLLEAGUE_BEAT_MS, true]]);
+
+    expect(await colleague.gone()).toEqual({ colleague: 'gone' });
+    expect(lines[0].open).toBe(false);
+    expect(beats[0].running).toBe(false);
+    expect(asked).toContain(`member DELETE /api/orgs/${org}/members/m-colleague`);
+  });
+
+  it('invites no one already a member, and gone with nobody here does nothing', async () => {
+    const { colleague, asked } = double({ already: true });
+    expect(await colleague.gone()).toEqual({ colleague: 'gone' });
+    expect(asked).toEqual([]);
+    await colleague.here(event);
+    expect(asked.some((line) => line.includes('/members/invite'))).toBe(false);
+  });
+
+  it('refuses an event that is not an id', async () => {
+    const { colleague } = double();
+    await expect(colleague.here('../auth')).rejects.toThrow(
+      'on whose plan? /colleague?event=<id> gave ../auth',
+    );
+  });
+});
+
 describe('the batch helper', () => {
   const helperFor = async (container, open, options = {}) => {
     const { control, ran } = dockerDouble(container);
@@ -3071,6 +3160,25 @@ describe('the batch helper', () => {
       expect(await ask('/schedule?event=..%2Fauth')).toEqual({
         error: 'whose schedule? /schedule?event=<id> gave ../auth',
       });
+    } finally {
+      server.close();
+    }
+  });
+
+  it('puts a colleague on a plan and takes them off, with the API up', async () => {
+    const said = [];
+    const colleague = {
+      here: async (event) => said.push(`here ${event}`) && { colleague: 'col@qa.test' },
+      gone: async () => said.push('gone') && { colleague: 'gone' },
+    };
+    const { server, ask } = await helperFor('running', undefined, { colleague });
+    try {
+      expect(await ask('/colleague?event=e-1&to=here')).toEqual({ colleague: 'col@qa.test' });
+      expect(await ask('/colleague?to=gone')).toEqual({ colleague: 'gone' });
+      expect(await ask('/colleague?to=away')).toEqual({
+        error: 'no colleague change away: here, gone',
+      });
+      expect(said).toEqual(['here e-1', 'gone']);
     } finally {
       server.close();
     }

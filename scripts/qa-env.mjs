@@ -3975,6 +3975,74 @@ export function serviceStatement({ change, event, course = '', table = '' }) {
   }[change];
 }
 
+// A colleague with the seating plan open (sc-133063): a second account, made a member of the
+// event's organisation, holds a hub line on the plan's topic, which the hub lists, and says it is
+// here every beat. `gone` closes the line and takes the membership away again.
+export const COLLEAGUE_BEAT_MS = 5_000;
+
+export function colleagueOnPlan({ member, colleague, hub, open, every }) {
+  let held = null;
+  const leave = async () => {
+    if (held === null) return;
+    const { stop, org, email } = held;
+    held = null;
+    stop();
+    const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+    const mine = members.find((m) => m.user.email === email)?.id;
+    if (mine) await member(`/api/orgs/${org}/members/${mine}`, { method: 'DELETE' });
+  };
+  return {
+    here: async (event) => {
+      if (!UUID.test(event)) throw new Error(`on whose plan? /colleague?event=<id> gave ${event}`);
+      await leave();
+      const {
+        event: { organisationId: org },
+      } = await member(`/api/events/${event}`, { method: 'GET' });
+      const { email, session } = await colleague();
+      const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+      if (!members.some((m) => m.user.email === email)) {
+        const { roles } = await member(`/api/orgs/${org}/roles`, { method: 'GET' });
+        const roleId = roles.find((r) => r.seededAs === 'administrator').id;
+        const { invitation } = await member(`/api/orgs/${org}/members/invite`, {
+          body: { email, roleId },
+        });
+        await session(`/api/invitations/${invitation.id}/accept`, {});
+      }
+      const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
+      const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
+      const beat = () =>
+        session(`/api/events/${event}/seating-plan/here`, {}).catch(() => undefined);
+      await beat();
+      const stopBeating = every(COLLEAGUE_BEAT_MS, beat);
+      held = {
+        org,
+        email,
+        stop: () => {
+          stopBeating();
+          close();
+        },
+      };
+      return { colleague: email };
+    },
+    gone: async () => {
+      await leave();
+      return { colleague: 'gone' };
+    },
+  };
+}
+
+// The hub's answer is read and dropped: the line only has to stay open to be listed.
+function openHubLine(url, token) {
+  const stop = new AbortController();
+  fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal })
+    .then(async (response) => {
+      const reader = response.body?.getReader();
+      while (reader && !(await reader.read()).done);
+    })
+    .catch(() => undefined);
+  return () => stop.abort();
+}
+
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
 export function membershipChanges({ email, member, ownerOf, sql, alone }) {
@@ -4407,6 +4475,7 @@ export function startHelper({
   device,
   onAndroid,
   changeMembership,
+  colleague,
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
@@ -4511,6 +4580,19 @@ export function startHelper({
         return reply(
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
+        );
+      }
+      if (url.pathname === '/colleague') {
+        if (!colleague) throw new Error('this batch puts no colleague on a plan');
+        const to = url.searchParams.get('to');
+        if (to !== 'here' && to !== 'gone')
+          throw new Error(`no colleague change ${to}: here, gone`);
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        return reply(
+          200,
+          to === 'here'
+            ? await colleague.here(url.searchParams.get('event') ?? '')
+            : await colleague.gone(),
         );
       }
       if (url.pathname === '/service') {
@@ -4697,6 +4779,21 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  let colleagueAccount = null;
+  const colleague = colleagueOnPlan({
+    member,
+    colleague: () =>
+      (colleagueAccount ??= accountColleague(root).catch((error) => {
+        colleagueAccount = null;
+        throw error;
+      })),
+    hub: CONFIG.urls.mercure,
+    open: openHubLine,
+    every: (ms, tick) => {
+      const id = setInterval(tick, ms);
+      return () => clearInterval(id);
+    },
+  });
   // The setup a check just finished holds a key of its own, and a sign-in and a disable each
   // spend a step of it, so each waits for the step after the last.
   const turnTwoFactorOff = async (key) => {
@@ -4726,6 +4823,7 @@ async function batch(args) {
     device,
     onAndroid,
     changeMembership,
+    colleague,
     readSchedule: (event) => member(`/api/events/${event}/schedule`, { method: 'GET' }),
     out,
   });
@@ -4804,6 +4902,9 @@ async function batch(args) {
     await apiState
       .move('up')
       .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await colleague
+      .gone()
+      .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
@@ -5030,6 +5131,14 @@ async function organisationOwner(root, { fresh }) {
     register: () => founder(root, 'QA Owner'),
   });
   return apiSession(email, password, null);
+}
+
+async function accountColleague(root) {
+  const { email, password } = await keptAccount(root, 'qa-colleague.json', {
+    signIn: (account) => signIn(account.email, account.password, null),
+    register: () => founder(root, 'QA Colleague'),
+  });
+  return { email, session: apiSession(email, password, null) };
 }
 
 // One a failed batch left in an organisation is alone no longer, so another is registered.
