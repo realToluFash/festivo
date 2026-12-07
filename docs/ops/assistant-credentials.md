@@ -1,0 +1,92 @@
+# Assistant credentials
+
+The runbook for the Anthropic key the assistant calls in production (sc-80876). The local
+and QA stacks and the test suite run `ASSISTANT_PROVIDER=scripted`, which calls nothing, and
+never hold a real key.
+
+## The account
+
+An Anthropic organisation owned by the company, never a personal account. The owner is its
+only administrator until the public release, which needs a second one (sc-127742); the owner
+says on sc-80876 when the second is added.
+
+A workspace for production only, holding one API key that only the production API uses. Any
+other environment that calls the real provider has its own workspace and its own key, and
+never borrows production's.
+
+## The variables
+
+| Variable               | Who makes it | Who may rotate it | Where it lives                                       |
+| ---------------------- | ------------ | ----------------- | ---------------------------------------------------- |
+| `ASSISTANT_API_KEY`    | owner        | owner             | the production secret store, and nowhere else        |
+| `ASSISTANT_PROVIDER`   | ops          | –                 | `anthropic` in `deploy/.env`                         |
+| `ASSISTANT_MODEL`      | ops          | –                 | `deploy/.env`, set explicitly: `claude-opus-5-5`     |
+| `ASSISTANT_EFFORT`     | ops          | –                 | `deploy/.env`, set explicitly: `medium`              |
+| `ASSISTANT_MAX_TOKENS` | ops          | –                 | `deploy/.env`, set explicitly: `16000`               |
+| `ASSISTANT_ENABLED`    | ops          | –                 | `deploy/.env`: `true`, or `false` if counsel says no |
+
+All six are listed in `deploy/env.example`. The owner hands the key to ops for the secret
+store. It never goes into the repository, an image, a web or app bundle, a log, a comment or
+a ticket; name it by variable only. With `ASSISTANT_ENABLED=false` or no key, the API answers
+`503 assistant_unavailable` and calls nothing.
+
+**The key was made on:** not yet. The owner writes the date here when it is.
+
+## Rotating the key
+
+A new key goes live before the old one is revoked, so no request finds no key.
+
+1. In Anthropic's console, in the production workspace, the owner creates a new key.
+2. Ops replaces `ASSISTANT_API_KEY` in the production secret store and deploys the API.
+3. Ask the assistant a question on an event in production, and see the answer in the
+   production workspace's usage under the new key.
+4. Only then, the owner revokes the old key in the console.
+5. The owner writes the new key's date above.
+
+Rotate at once when the key is known or suspected to have leaked, and when anyone who held it
+leaves.
+
+## The spend limit
+
+The production workspace has a **monthly spend limit of USD 1,500**, and the owner is emailed
+when the month's spend passes **USD 750**.
+
+**The rule for changing it.** Each month the owner reads the previous month's spend on the
+production workspace's **Cost** page in Anthropic's console, and sets the limit to three
+times that, never below USD 1,500, with the email at half the limit. The console figure is
+the one the limit is enforced against; Soirely's own `assistant_interactions` log does not
+count cached prompt tokens, so it runs under the bill once a client sends tools (sc-80924).
+
+The owner writes each month's reading here, dated:
+
+| Date | Previous month's spend (USD) | New limit (USD) | Email at (USD) |
+| ---- | ---------------------------- | --------------- | -------------- |
+|      |                              | 1,500           | 750            |
+
+**At the limit** Anthropic refuses every request until the month ends or the limit is
+raised. The API answers `503 assistant_unavailable`, the switched-off answer, never
+`assistant_busy`, and writes one `critical` line,
+`Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`
+(the alert is listed in `deploy/README.md`). Raising the limit in the console brings the
+assistant back at once; nothing needs deploying.
+
+## The data terms
+
+Under Anthropic's Commercial Terms, Anthropic may not train its models on what the API sends
+and receives. Anthropic deletes API requests and responses from its systems within 30 days,
+unless a zero-data-retention agreement says otherwise, the law requires longer, or a request
+is flagged under its Usage Policy, when it may be kept for up to 2 years. Requests are
+processed under Anthropic's Data Processing Addendum, outside Nigeria; whether that is lawful
+under the NDPA 2023, ss. 41–43, is counsel's answer on sc-80876. If counsel says no,
+production keeps `ASSISTANT_ENABLED=false`.
+
+Sources: <https://www.anthropic.com/legal/commercial-terms>,
+<https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-your-organizations-data>.
+
+## Smoke test after the first deploy
+
+1. As an organiser, ask the assistant a question on an event. The answer is the model's own,
+   not one of `ScriptedAssistant`'s canned replies, and the owner sees the request in the
+   production workspace's usage in the console.
+2. The key's value is in none of: the repository (`git grep`), the API image
+   (`docker run --rm <image> grep -r` over `/app`), the web bundle, the app bundle.
