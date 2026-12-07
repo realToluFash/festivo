@@ -5215,7 +5215,7 @@
     "closedDraft": "Este evento é um rascunho. Publique-o para escrever aos seus convidados.",
     "closedEnded": "Este evento terminou há mais de 30 dias, por isso já não pode escrever aos seus convidados.",
     "failRefused": "Não enviado. Tente novamente daqui a pouco.",
-    "sendOffline": "Not sent. Check your connection and try again.",
+    "sendOffline": "Não enviado. Verifique a ligação e tente novamente.",
     "failRole": "Nada foi enviado. A sua função não inclui a permissão necessária.",
     "failDeleted": "Nada foi enviado. Este evento não está disponível.",
     "nobodyMatches": "Ninguém cumpre as condições",

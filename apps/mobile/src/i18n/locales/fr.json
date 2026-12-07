@@ -5215,7 +5215,7 @@
     "closedDraft": "Cet événement est un brouillon. Publiez-le pour écrire à vos invités.",
     "closedEnded": "Cet événement s’est terminé il y a plus de 30 jours : vous ne pouvez plus écrire à ses invités.",
     "failRefused": "Non envoyé. Réessayez dans un instant.",
-    "sendOffline": "Not sent. Check your connection and try again.",
+    "sendOffline": "Non envoyé. Vérifiez votre connexion et réessayez.",
     "failRole": "Rien n’a été envoyé. Votre rôle ne comprend pas l’autorisation nécessaire.",
     "failDeleted": "Rien n’a été envoyé. Cet événement n’est pas disponible.",
     "nobodyMatches": "Personne ne remplit les conditions",
