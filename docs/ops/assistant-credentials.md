@@ -70,6 +70,16 @@ raised. The API answers `503 assistant_unavailable`, the switched-off answer, ne
 (the alert is listed in `deploy/README.md`). Raising the limit in the console brings the
 assistant back at once; nothing needs deploying.
 
+**The tier's cap comes first if it is lower.** Anthropic also caps each organisation's
+monthly spend by its usage tier (Start USD 500, Build USD 1,000, per
+<https://platform.claude.com/docs/en/api/rate-limits>). The organisation must be on a tier
+whose cap is above the workspace limit, or the workspace limit never fires. Every rise of
+the workspace limit checks the tier in the console's **Limits** page first. If the tier's
+cap is reached anyway, the API answers the same `503 assistant_unavailable` and writes the
+`critical` line
+`Anthropic refused an assistant request: the organisation's monthly usage cap for its tier is reached.`
+The fix is a higher tier, not a higher workspace limit.
+
 ## The data terms
 
 Under Anthropic's Commercial Terms, Anthropic may not train its models on what the API sends

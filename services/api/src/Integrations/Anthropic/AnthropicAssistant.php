@@ -48,7 +48,11 @@ final readonly class AnthropicAssistant implements AssistantInterface
 {
     public const string SPEND_LIMIT_REACHED = 'Anthropic refused an assistant request: the workspace\'s monthly spend limit is reached.';
 
+    public const string TIER_LIMIT_REACHED = 'Anthropic refused an assistant request: the organisation\'s monthly usage cap for its tier is reached.';
+
     private const string SPEND_LIMIT_ERROR = 'You have reached your specified workspace API usage limits';
+
+    private const string TIER_LIMIT_CODE = 'enforced_spend_limit_reached';
 
     private Effort $effort;
 
@@ -107,8 +111,10 @@ final readonly class AnthropicAssistant implements AssistantInterface
 
     private function translated(APIException $e): AssistantSwitchedOff|AssistantUnavailable|AssistantFailed
     {
-        if ($this->isSpendLimit($e)) {
-            $this->logger->critical(self::SPEND_LIMIT_REACHED);
+        $spendLimit = $this->spendLimit($e);
+
+        if (null !== $spendLimit) {
+            $this->logger->critical($spendLimit);
 
             return new AssistantSwitchedOff('The assistant is not available.', 0, $e);
         }
@@ -122,21 +128,28 @@ final readonly class AnthropicAssistant implements AssistantInterface
         return new AssistantFailed('The assistant provider rejected the request.', 0, $e);
     }
 
-    private function isSpendLimit(APIException $e): bool
+    private function spendLimit(APIException $e): ?string
     {
         if (!$e instanceof BadRequestException && !$e instanceof RateLimitException) {
-            return false;
+            return null;
         }
 
-        $error = Type\shape(['error' => Type\shape(['message' => Type\string()], allowUnknownFields: true)], allowUnknownFields: true);
+        $error = Type\shape(['error' => Type\shape([
+            'message' => Type\string(),
+            'details' => Type\optional(Type\shape(['error_code' => Type\optional(Type\string())], allowUnknownFields: true)),
+        ], allowUnknownFields: true)], allowUnknownFields: true);
 
         try {
-            $message = Json\typed((string) $e->response?->getBody(), $error)['error']['message'];
+            $refusal = Json\typed((string) $e->response?->getBody(), $error)['error'];
         } catch (Json\Exception\DecodeException) {
-            return false;
+            return null;
         }
 
-        return Str\starts_with($message, self::SPEND_LIMIT_ERROR);
+        return match (true) {
+            self::TIER_LIMIT_CODE === ($refusal['details']['error_code'] ?? null) => self::TIER_LIMIT_REACHED,
+            Str\starts_with($refusal['message'], self::SPEND_LIMIT_ERROR) => self::SPEND_LIMIT_REACHED,
+            default => null,
+        };
     }
 
     private function answer(Message $response): Answer
