@@ -18,6 +18,6 @@ onFlowComplete:
       ASK: /colleague?event=${EV}&to=here
 - extendedWaitUntil:
     visible:
-      id: 'seating.people'
+      id: 'seating.person.${output.helper.userId}'
     timeout: 20000
 - takeScreenshot: on-plan

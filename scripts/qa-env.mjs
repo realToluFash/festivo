@@ -4022,7 +4022,8 @@ export function colleagueOnPlan({ member, colleague, hub, open, every }) {
           close();
         },
       };
-      return { colleague: email };
+      const { id: userId } = await session('/api/auth/me', { method: 'GET' });
+      return { colleague: email, userId };
     },
     gone: async () => {
       await leave();

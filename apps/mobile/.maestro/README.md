@@ -233,7 +233,8 @@ Access paused never outlives its check. sc-28178's checks are the example.
 A check that needs a colleague with the seating plan open asks
 `ASK: /colleague?event=<id>&to=here` once the plan is on screen. The harness makes a second account
 (kept in `.qa/qa-colleague.json`) an administrator in the event's organisation, opens its hub line on
-the plan and says it is here every five seconds, so the plan shows its chip. `to=gone` closes the line
+the plan and says it is here every five seconds, so the plan shows its chip, and answers its id
+(`output.helper.userId`, the chip's `seating.person.<id>`). `to=gone` closes the line
 and takes the membership away; the check asks it in its `onFlowComplete`, and the batch asks it again
 when it ends. sc133063-tablet-on-plan is the example.
 

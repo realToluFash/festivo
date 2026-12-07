@@ -2903,6 +2903,7 @@ describe('colleagueOnPlan', () => {
       asked.push(`colleague ${path}`);
       if (path === '/api/invitations/inv-1/accept')
         members = [{ id: 'm-colleague', user: { email: 'col@qa.test' } }];
+      if (path === '/api/auth/me') return { id: 'u-colleague' };
       return path.endsWith('/subscriptions') ? { token: 'hub-token' } : {};
     };
     const lines = [];
@@ -2927,7 +2928,10 @@ describe('colleagueOnPlan', () => {
 
   it('makes the colleague a member, opens their line on the plan and beats until gone', async () => {
     const { colleague, asked, lines, beats } = double();
-    expect(await colleague.here(event)).toEqual({ colleague: 'col@qa.test' });
+    expect(await colleague.here(event)).toEqual({
+      colleague: 'col@qa.test',
+      userId: 'u-colleague',
+    });
     expect(asked).toContain(`member POST /api/orgs/${org}/members/invite`);
     expect(asked).toContain('colleague /api/invitations/inv-1/accept');
     expect(lines).toEqual([
