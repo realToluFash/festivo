@@ -77,7 +77,7 @@ export function sentShare(draft: ShareDraft): ShareLinkTyped {
 
 export function serverProblems(
   t: TFunction,
-  violations: readonly { propertyPath: string }[],
+  violations: readonly { propertyPath: string; message: string }[],
 ): ShareProblems {
   const problems: ShareProblems = {};
 
@@ -85,8 +85,7 @@ export function serverProblems(
     if (one.propertyPath === 'category') problems.category = t('shareLinks.noCategory');
     if (one.propertyPath === 'payerId') problems.payerId = t('shareLinks.noPayer');
     if (one.propertyPath === 'endsOn') problems.endsOn = t('shareLinks.pastDate');
-    if (one.propertyPath === 'passphrase')
-      problems.passphrase = t('shareLinks.shortPassphrase', { count: SHARE_PASSPHRASE_FEWEST });
+    if (one.propertyPath === 'passphrase') problems.passphrase = one.message;
   }
 
   return problems;

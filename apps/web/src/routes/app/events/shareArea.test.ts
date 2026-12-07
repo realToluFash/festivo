@@ -8,6 +8,7 @@ import {
   blankFor,
   linkLine,
   sentShare,
+  serverProblems,
   shareProblems,
   shareUrl,
   titleInSentence,
@@ -70,6 +71,14 @@ describe('Create a link’s checks (sc-94, decided 17 Oct)', () => {
     expect(
       sentShare({ scope: 'whole', category: 'flowers', payerId: 'p1', endsOn: '', passphrase: '' }),
     ).toEqual({ scope: 'whole', category: null, payerId: null, endsOn: null, passphrase: null });
+  });
+
+  it('shows the server’s own words when it refuses a passphrase', () => {
+    const tooLong = 'Shorten the passphrase to 64 characters or fewer.';
+
+    expect(serverProblems(t, [{ propertyPath: 'passphrase', message: tooLong }]).passphrase).toBe(
+      tooLong,
+    );
   });
 
   it('opens on one payer’s share, the first payer chosen, while there is a payer', () => {
