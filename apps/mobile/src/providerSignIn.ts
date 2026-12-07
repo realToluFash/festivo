@@ -10,6 +10,7 @@ import {
   base64Url,
   codeFromCallback,
   exchangeCode,
+  googleIosRedirectUri,
   hex,
 } from '@soirely/api-client';
 import {
@@ -21,6 +22,7 @@ import { CryptoDigestAlgorithm, digest, getRandomBytes } from 'expo-crypto';
 import { openAuthSessionAsync } from 'expo-web-browser';
 import { Platform } from 'react-native';
 
+import { googleCredential } from '../modules/google-credential/index.ts';
 import { api } from './api.ts';
 import { appleSheetClosed } from './appleSheet.ts';
 import { config } from './config.ts';
@@ -54,9 +56,19 @@ interface Ran {
   name?: string;
 }
 
+/** Google's iOS client comes back only on its own id reversed; the sandbox's on the app's scheme. */
+function browserRedirectUri(provider: Provider): string {
+  const googleIos =
+    provider === 'google' && Platform.OS === 'ios'
+      ? googleIosRedirectUri(config.google.clientId)
+      : null;
+
+  return googleIos ?? `soirely://oauth/${provider}`;
+}
+
 /** The system browser with the code flow and PKCE, the code redeemed here as a native client may. */
 async function inBrowser(provider: Provider, reauthenticate = false): Promise<Ran> {
-  const redirectUri = `soirely://oauth/${provider}`;
+  const redirectUri = browserRedirectUri(provider);
   const state = random();
   const nonce = random();
   const codeVerifier = random();
@@ -145,8 +157,25 @@ async function appleOnAndroid(appLink: string): Promise<Ran> {
   return { attempt: { handle: outcome.handle, codeVerifier, nonce } };
 }
 
-/** On iOS Apple is the system sheet, as App Store review expects; elsewhere both run in the browser. */
+/** Google's own account chooser over the app (Credential Manager), the token bound to a nonce every time. */
+async function googleChooser(serverClientId: string): Promise<Ran> {
+  if (googleCredential == null) throw new ProviderFailed('a build without the Google chooser');
+
+  const nonce = random();
+  const result = await googleCredential.signIn(serverClientId, hex(await sha256(nonce)));
+
+  if (result.outcome === 'dismissed') throw new ProviderCancelled();
+  if (result.outcome === 'failed') throw new ProviderFailed(result.reason);
+
+  return { attempt: { idToken: result.idToken, nonce } };
+}
+
+/** On iOS Apple is the system sheet, as App Store review expects; on Android Google is its chooser; elsewhere both run in the browser. */
 async function run(provider: Provider, reauthenticate = false): Promise<Ran> {
+  if (provider === 'google' && Platform.OS === 'android' && config.google.serverClientId != null) {
+    return googleChooser(config.google.serverClientId);
+  }
+
   if (provider === 'apple' && Platform.OS === 'ios' && (await isAvailableAsync())) {
     return appleSheet();
   }
