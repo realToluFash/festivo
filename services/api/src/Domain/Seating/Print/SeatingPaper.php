@@ -79,7 +79,7 @@ final readonly class SeatingPaper
         .who th, .who td { padding: 1pt 8pt 1pt 0; border-bottom: 0.5pt solid #808080; font-weight: 500; overflow-wrap: anywhere; }
         .who tr { break-inside: avoid; }
         .who thead th { padding-bottom: 4pt; border-bottom: 1pt solid #000; font-weight: 700; }
-        .who thead td { padding: 0; border-bottom: 0; }
+        .who thead td { padding: 0; border-bottom: 0; overflow-wrap: normal; }
         .who .name { width: 52%; }
         .who .section { width: 22%; padding-right: 0; }
         .who tbody .section { color: #333; }

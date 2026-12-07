@@ -1600,6 +1600,25 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aWordTooLongForTheHeadKeepsTheColumnHeadWhereAnOrdinaryHeadPutsIt(): void
+    {
+        $this->startPlan();
+        $this->sit($this->guest('Guest 01'), $this->addTable(12), 1);
+        self::service(ScriptedRenderMaker::class)->real();
+        $gap = function (): float {
+            $first = $this->pageWords($this->pdf('who-sits-where'))[0] ?? self::fail('no page');
+            $name = (Iter\first(Vec\filter($first, static fn (array $word): bool => 'Name' === $word['text'])) ?? self::fail('no Name'))['yMin'];
+
+            return $name - Math\max(Vec\map(Vec\filter($first, static fn (array $word): bool => $word['yMin'] < $name), static fn (array $word): float => $word['yMax']));
+        };
+        $ordinary = $gap();
+        self::service(Connection::class)->executeStatement('UPDATE events SET venue_name = :venue WHERE id = :id', ['venue' => Str\repeat('Eko', 60), 'id' => $this->eventId]);
+        self::em()->clear();
+
+        self::assertEqualsWithDelta($ordinary, $gap(), 0.5, 'the unseen copy of the head lays the long word out as the drawn head does, so the column head sits as far under the drawn head as it does under an ordinary one');
+    }
+
+    #[Test]
     public function whoSitsWhereHasEveryNameAsTypedAndNothingPrivate(): void
     {
         $this->startPlan();
