@@ -12,7 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from '../../components/Sheet.tsx';
+import {
+  SHEET_GRABBER_STRIP,
+  Sheet,
+  SheetActions,
+  SheetScrollView,
+} from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -802,7 +807,13 @@ function SendBackSheet({
     />
   );
   return (
-    <View style={styles.sheet} testID="floor.sendBack.sheet">
+    <SheetScrollView
+      holdsHeading
+      style={styles.sheetScroll}
+      contentContainerStyle={styles.sheet}
+      bounces={false}
+      testID="floor.sendBack.sheet"
+    >
       <View style={styles.header}>
         <Text size={22} weight="bold" accessibilityRole="header">
           {what.title}
@@ -851,7 +862,7 @@ function SendBackSheet({
           </>
         )}
       </SheetActions>
-    </View>
+    </SheetScrollView>
   );
 }
 
@@ -1021,6 +1032,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
   },
   undoShown: { backgroundColor: tokens.colorInset },
+  sheetScroll: { flexShrink: 1 },
   sheet: {
     gap: tokens.spaceLg,
     paddingTop: 27 - SHEET_GRABBER_STRIP,
