@@ -109,7 +109,6 @@ export const BW = {
       '{n} WhatsApp messages will wait for credits.',
     ),
   noMobileCount: (m: number) => plural(m, '1 has no mobile number.', '{n} have no mobile number.'),
-  usage: '[Shows as Staff briefing in usage.]',
   notInApp: 'Credits cannot be added in the app.',
   askOwner: 'Ask an owner',
   working: '[Working out the cost…]',
