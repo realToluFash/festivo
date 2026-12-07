@@ -73,6 +73,30 @@ export function answerOf(
   return { kind: 'reread' };
 }
 
+export type ClockTap = { clock: ShiftClockCard; line: ClockLine; at: number };
+
+/** A recorded tap reads the night again, so a stale band clears; an offline one keeps its card as the retry; a refusal drops the tap for the night as read again. */
+export function afterAnswer(
+  answer: ClockAnswer,
+  at: number,
+): { tap: ClockTap | null; reread: boolean } {
+  if (answer.kind === 'reread') return { tap: null, reread: true };
+
+  return { tap: { clock: answer.clock, line: answer.line, at }, reread: answer.kind === 'shown' };
+}
+
+/** The tapped card while its tap is newer than the night read at `readAt`, the night's otherwise; the tap's line stays while the card is in the phase it was said in. */
+export function shownClock(
+  night: ShiftClockCard | null,
+  tap: ClockTap | null,
+  readAt: number,
+): { clock: ShiftClockCard; line: ClockLine } | null {
+  const clock = tap != null && tap.at > readAt ? tap.clock : night;
+  if (clock == null) return null;
+
+  return { clock, line: tap != null && tap.clock.phase === clock.phase ? tap.line : null };
+}
+
 /** A recorded tap's words for a screen reader: the line the card now heads with. */
 export function recordedWords(
   t: TFunction,
