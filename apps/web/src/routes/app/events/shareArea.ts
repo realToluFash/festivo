@@ -111,7 +111,11 @@ export function titleInSentence(
   t: TFunction,
   link: Pick<ShareLink, 'scope' | 'category' | 'payer'>,
 ): string {
-  return link.scope === 'whole' ? t('shareLinks.scopeWholeInSentence') : titleOf(t, link);
+  if (link.scope === 'whole') return t('shareLinks.scopeWholeInSentence');
+  if (link.scope === 'payer' && link.payer != null)
+    return t('shareLinks.payersShareInSentence', { name: link.payer.name });
+
+  return titleOf(t, link);
 }
 
 export function shortDay(day: string, locale: string): string {

@@ -10,6 +10,7 @@ import {
   sentShare,
   shareProblems,
   shareUrl,
+  titleInSentence,
   titleOf,
   zoneCity,
 } from './shareArea.ts';
@@ -124,6 +125,14 @@ describe('a link’s row (Budget-A-Share 1)', () => {
       'Flowers',
     );
     expect(titleOf(t, link({ scope: 'whole', payer: null }))).toBe('The whole budget');
+  });
+
+  it('names a payer’s share in lower case inside the revoke question', () => {
+    const fr = i18next.getFixedT('fr');
+
+    expect(titleOf(fr, link())).toBe('Part de Mr and Mrs Obi');
+    expect(titleInSentence(fr, link())).toBe('part de Mr and Mrs Obi');
+    expect(titleInSentence(t, link({ scope: 'whole', payer: null }))).toBe('the whole budget');
   });
 });
 

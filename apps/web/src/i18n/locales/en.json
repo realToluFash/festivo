@@ -9172,6 +9172,7 @@
     "scopeCategory": "One category",
     "scopePayer": "One payer’s share",
     "payersShare": "{{name}}’s share",
+    "payersShareInSentence": "{{name}}’s share",
     "payerGone": "A removed payer’s share",
     "category": "Category",
     "chooseCategory": "Choose a category",

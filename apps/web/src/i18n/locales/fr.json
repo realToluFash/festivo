@@ -9760,6 +9760,7 @@
     "scopeCategory": "Une catégorie",
     "scopePayer": "La part d’un payeur",
     "payersShare": "Part de {{name}}",
+    "payersShareInSentence": "part de {{name}}",
     "payerGone": "Part d’un payeur retiré",
     "category": "Catégorie",
     "chooseCategory": "Choisir une catégorie",
