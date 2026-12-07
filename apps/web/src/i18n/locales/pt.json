@@ -9875,7 +9875,7 @@
     "coversAll": "tudo",
     "coversHalf": "metade",
     "coversPercent": "{{percent}} do total",
-    "coversFixed": "a fixed amount",
-    "coversRest": "what is left"
+    "coversFixed": "um valor fixo",
+    "coversRest": "o que resta"
   }
 }
