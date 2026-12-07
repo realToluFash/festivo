@@ -14,6 +14,8 @@ const POLL_MS = 3000;
 /** Credits' card (sc-3934) with Add credits and its packs for billing.manage (sc-3932), as the web demo's /demo/settings/plan-and-billing draws them. */
 export function CreditsCard({
   organisationId,
+  organisation,
+  sharedBy,
   credits,
   manages,
   locale,
@@ -21,6 +23,9 @@ export function CreditsCard({
   onNotOpened,
 }: {
   organisationId: string;
+  organisation: string;
+  /** How many organisations the billing account pays for (sc-3944); with more than one the included line names this one. */
+  sharedBy: number;
   credits: BillingCredits;
   manages: boolean;
   locale: string;
@@ -132,7 +137,12 @@ export function CreditsCard({
         {t('planAndBilling.balance', { count: credits.balance })}
       </p>
       <p className="desk-line">
-        {t('planAndBilling.eachPeriod', { count: credits.includedEachPeriod })}
+        {sharedBy > 1
+          ? t('planAndBilling.account.includes', {
+              organisation,
+              count: credits.includedEachPeriod,
+            })
+          : t('planAndBilling.eachPeriod', { count: credits.includedEachPeriod })}
       </p>
       {rise != null && (
         <div className="pb-rise">

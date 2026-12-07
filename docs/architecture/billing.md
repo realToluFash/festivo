@@ -318,3 +318,33 @@ limits" (memo sc-3928 #4131). Two lines above changed with them, and one rule is
   attempt forward to when it was held, so the worker, which takes the oldest attempt first,
   sends them in that order. `GET /api/events/{event}/messages/waiting` lists an event's, and a
   send's answer counts what it held (`held`: texts, WhatsApp messages and guests).
+
+## Built, sc-3944: one account pays for several organisations
+
+- **A move waits for the renewal.** Add an organisation and Pay separately write a
+  `billing_account_moves` row (one per subscription): the kind (`join`, `leave`), the account it
+  joins or leaves, the organisation it was chosen from (the side that asked) and `due_at`, the
+  subscription's renewal. `App\Domain\Billing\Account\BillingAccountMoves` is the one writer;
+  `/api/orgs/{id}/billing/account/…` reads and changes it, and `app:billing:carry-out-moves`,
+  every minute after the ended months of included credits lapse, carries out what is due.
+- **Joining** needs billing.manage on both sides and refuses a contract, an organisation already on
+  or joining an account, and an account with no payment method or an open payment. On Free (or
+  with no renewal) it joins at once. A paid subscription is moved at the provider when chosen —
+  customer, address, business and currency, the account's currency at that currency's list price,
+  `do_not_bill` — so the renewal is its first charge on the new account; a cancelled join moves it
+  back. A past-due or read-only one waits (`due_at` null) until it is paid, then is moved at the
+  provider and falls due at its next renewal. A provider's invoice for a join due by now is listed
+  on the joining account even before the move is carried out.
+- **Carried out**, the subscription changes account through `SubscriptionChanger::moveToAccount`
+  (a `billing_account` history line), its open months of included credits go with it as `moved`
+  ledger lines, and an account left paying for nobody closes (`closed_at`), its free credits
+  carried to the joined account as one `moved` line on each side, never as money.
+- **Pay separately** works from billing.manage in the leaving organisation or in any organisation on
+  the account, and schedules sc-3935's downgrade to Free at the renewal (unless one was already
+  scheduled); at the renewal the organisation gets a billing account of its own, as founding one
+  makes it, and no credits move. Keep it on this account removes the move and undoes that
+  downgrade, for billing.manage on the side that asked only.
+- Each choice and each move is audited in the moving organisation and the one it was chosen from,
+  and each choice emails every owner on the account (`mail.billing_account`). A subscription
+  invoice records its organisation (`invoices.organisation_id`), named on a list that holds
+  several organisations' invoices. Entitlements still read only the organisation's own plan.

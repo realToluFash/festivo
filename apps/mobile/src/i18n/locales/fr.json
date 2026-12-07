@@ -4403,7 +4403,7 @@
       "behind": "En retard",
       "request": "Demande",
       "noPlan": "Aucun plan de salle pour ce lieu",
-      "noPlanLine": "Tables show here once they’re added to the event’s seating plan.",
+      "noPlanLine": "Les tables s’afficheront ici dès qu’elles seront ajoutées au plan de table de l’événement.",
       "showList": "Afficher la liste",
       "key": {
         "title": "Légende",
@@ -5277,7 +5277,7 @@
     "smsIsOff": "SMS désactivés",
     "heldForCredits": "Retenu : en attente de crédits",
     "notSentTooLate": "Non envoyé : trop tard",
-    "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
+    "notSentStoppedAfterADay": "Non envoyé : arrêté après 24 heures",
     "waitingUntil": "En attente jusqu’à {{time}}, heure locale de la personne",
     "stoppedTexts": "A arrêté les SMS",
     "smsNumberNotInUse": "Numéro non attribué ({{code}})",

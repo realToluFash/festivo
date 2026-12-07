@@ -20,6 +20,7 @@ use App\Enum\UsageKind;
 use App\Http\Access\Policy\InOrganisation;
 use App\Repository\EventRepository;
 use App\Repository\SubscriptionRepository;
+use Psl\Iter;
 use Psl\Math;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -129,6 +130,8 @@ final readonly class PlanAndBillingController
             // Never below 0 on any screen (owner, 5 Dec, sc-3932 #127562); a late settle from before sc-127811 is not shown as a debt.
             'balance' => Math\maxva(0, $subscription->getBillingAccount()->getCreditBalance()),
             'currency' => $subscription->getBillingAccount()->getCurrency(),
+            // With two or more, the page says the balance is the account's, and the included line names this organisation's own (sc-3944).
+            'organisations' => Iter\count($this->subscriptionRepository->findOn($subscription->getBillingAccount())),
             'packs' => $this->creditPacks->offered($subscription),
             'includedEachPeriod' => $this->entitlements->of($id)->terms->limit(CatalogueLimit::Credits)->allowance->amount ?? 0,
             'rise' => null === $upcoming || [] === $rises ? null : [

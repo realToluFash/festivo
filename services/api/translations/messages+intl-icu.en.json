@@ -915,5 +915,17 @@
     "limits.plan_ask": "Too many requests to the owners. Try again {hour, plural, other {at {time}}}.",
     "audit.what.organisation.contract_set_up": "Put {target} on an Enterprise contract",
     "cue_texts.text": "{host}: {name}, {title} at {place} is on at about {time}. Your cues: {link}",
-    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}"
+    "cue_texts.text_no_place": "{host}: {name}, {title} is on at about {time}. Your cues: {link}",
+    "audit.what.organisation.billing_join_chosen": "Chose to have {target} join a shared billing account",
+    "audit.what.organisation.billing_account_join_chosen": "Chose to have another organisation join {target}’s billing account",
+    "audit.what.organisation.billing_join_cancelled": "Cancelled {target} joining a shared billing account",
+    "audit.what.organisation.billing_account_join_cancelled": "Cancelled another organisation joining {target}’s billing account",
+    "audit.what.organisation.billing_joined": "{target} joined a shared billing account at its renewal",
+    "audit.what.organisation.billing_account_joined": "Another organisation joined {target}’s billing account at its renewal",
+    "audit.what.organisation.billing_leave_chosen": "Chose to have {target} pay separately",
+    "audit.what.organisation.billing_account_leave_chosen": "Chose to have another organisation pay separately from {target}’s billing account",
+    "audit.what.organisation.billing_leave_withdrawn": "Kept {target} on its shared billing account",
+    "audit.what.organisation.billing_account_leave_withdrawn": "Kept another organisation on {target}’s billing account",
+    "audit.what.organisation.billing_left": "{target} started paying separately at its renewal",
+    "audit.what.organisation.billing_account_left": "Another organisation started paying separately from {target}’s billing account at its renewal"
 }

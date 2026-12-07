@@ -202,5 +202,14 @@
     "request_not_taken": "Alguém já assumiu este pedido, ou é um momento especial, que ninguém assume.",
     "request_not_closed": "Alguém já fechou este pedido.",
     "dish_not_for_guest": "Uma indicação registada para este convidado exclui esse prato.",
-    "staff_shift_started": "Este turno já começou."
+    "staff_shift_started": "Este turno já começou.",
+    "billing_manage_required": "Precisa de gerir a faturação em ambas as organizações para fazer isto.",
+    "already_on_account": "Esta organização já está numa conta de faturação ou a juntar-se a uma.",
+    "on_contract": "Uma organização paga por fatura ao abrigo de um contrato não pode partilhar uma conta de faturação.",
+    "no_payment_method": "Adicione um método de pagamento para pagar aqui por outras organizações.",
+    "open_payment": "Liquide o pagamento pendente desta conta para adicionar uma organização.",
+    "nothing_waiting": "Esta organização não se está a juntar a esta conta.",
+    "only_organisation": "Esta é a única organização nesta conta, por isso não tem outra da qual pagar separadamente.",
+    "already_staying": "Esta organização já fica nesta conta.",
+    "paid_separately": "Esta organização já paga separadamente."
 }

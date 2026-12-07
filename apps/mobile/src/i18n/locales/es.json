@@ -4403,7 +4403,7 @@
       "behind": "Con retraso",
       "request": "Petición",
       "noPlan": "Este espacio no tiene plano de sala",
-      "noPlanLine": "Tables show here once they’re added to the event’s seating plan.",
+      "noPlanLine": "Las mesas aparecerán aquí cuando se añadan al plano de mesas del evento.",
       "showList": "Ver la lista",
       "key": {
         "title": "Leyenda",
@@ -5277,7 +5277,7 @@
     "smsIsOff": "SMS desactivado",
     "heldForCredits": "Retenido: a la espera de créditos",
     "notSentTooLate": "No enviado: demasiado tarde",
-    "notSentStoppedAfterADay": "Not sent: stopped after 24 hours",
+    "notSentStoppedAfterADay": "No enviado: se detuvo tras 24 horas",
     "waitingUntil": "En espera hasta las {{time}}, hora local de esa persona",
     "stoppedTexts": "Ha dejado de recibir SMS",
     "smsNumberNotInUse": "Número no asignado ({{code}})",
