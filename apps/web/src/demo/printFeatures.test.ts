@@ -40,6 +40,7 @@ import {
   scaleBar,
   segmentsOf,
   spacePillar,
+  SECTION_PITCH,
   spacedRoom,
   spacesOf,
   textWidth,
@@ -644,7 +645,6 @@ describe('a feature’s name never hides a wheelchair space (sc-126585)', () => 
 });
 
 describe('sc-5032’s floor sheet prints named in the demo and the build (pm #133593)', () => {
-  const MM = 72 / 25.4;
   const SLACK = 3;
 
   function buildTouches(plan: Plan, size: readonly [number, number]): boolean {
@@ -653,12 +653,12 @@ describe('sc-5032’s floor sheet prints named in the demo and the build (pm #13
 
     return labelsOf(plan, fit).some((label, at) => {
       if (plan.items[at]!.kind === 'single' || plan.items[at]!.kind === 'row') return false;
-      const top = label.box.y0 - 2 + 1.6 * MM;
+      const top = label.box.y0;
       const ink = {
         x0: label.box.x0 - 3,
         x1: label.box.x1 + 3,
         y0: top + SLACK,
-        y1: top + (label.section ? 2 : 1) * 13.8 - SLACK,
+        y1: top + (label.section ? 2 : 1) * SECTION_PITCH - SLACK,
       };
 
       return solids.some((solid, other) => other !== at && hits(ink, solid));

@@ -71,6 +71,10 @@ export function textWidth(text: string, px = 12): number {
   return em * px;
 }
 
+/** The build's spacing, which stands (pm, sc-126590 'Decided, 6 Dec 2026'): a name 1.6 mm under its chairs, a section's line 13.8 pt under it. */
+export const NAME_GAP = (1.6 / 25.4) * 72;
+export const SECTION_PITCH = 13.8;
+
 export interface Label {
   id: string;
   text: string;
@@ -98,10 +102,11 @@ export function labelsOf(plan: Plan, fit: Fit): Label[] {
               2 +
               50) *
               fit.s +
-            9;
+            7 +
+            NAME_GAP;
     const x = single ? cx + 8 : cx;
     const y = cy + below;
-    const section = item.sec ? { text: sectionName(plan, item), y: y + 13 } : undefined;
+    const section = item.sec ? { text: sectionName(plan, item), y: y + SECTION_PITCH } : undefined;
     const wide = Math.max(textWidth(text), section ? textWidth(section.text) : 0);
     const x0 = single ? x : x - wide / 2;
 
@@ -807,11 +812,20 @@ export function overrun(chips: readonly Chip[], fit: Fit): number {
   );
 }
 
+/** The build's wall, which a keyed plan's move keeps on the paper as it does a name (KeyedSheet::over). */
+const WALL_PT = 3;
+
 /** sc-111738: beside a key the plan moves away from the side a margin name runs over, and draws smaller only by what still does not fit; drawing smaller never frees a name the references hem in, so it stops there. */
 function besideKey(fit: Fit, chips: readonly Chip[], roomW: number): Fit | null {
-  const left = Math.max(...chips.map((one) => PRINTABLE - (one.x - one.w / 2)));
-  const right = Math.max(...chips.map((one) => one.x + one.w / 2 - rightOf(fit)));
   const wide = roomW * fit.s;
+  const left = Math.max(
+    PRINTABLE - (fit.ox - WALL_PT),
+    ...chips.map((one) => PRINTABLE - (one.x - one.w / 2)),
+  );
+  const right = Math.max(
+    fit.ox + wide + WALL_PT - rightOf(fit),
+    ...chips.map((one) => one.x + one.w / 2 - rightOf(fit)),
+  );
 
   if (left <= 0 && right <= 0) return null;
   if (left + right < 0) {
