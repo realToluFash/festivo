@@ -132,6 +132,7 @@ export function stackConfig(
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
+    OAUTH_GOOGLE_RETURN_URI: `${urls.api}/api/auth/oauth/google/return`,
     DEFAULT_URI: urls.api,
     SSO_SERVICE_ORIGIN: urls.api,
     SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
