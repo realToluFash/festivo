@@ -2481,7 +2481,7 @@ describe('Messages by SMS (sc-3946)', () => {
     const texts = {
       ...SENT,
       channels: ['sms'],
-      sending: true,
+      sending: false,
       deliveries: [
         {
           guestId: 'g_held',
@@ -2524,6 +2524,10 @@ describe('Messages by SMS (sc-3946)', () => {
     fireEvent.click(
       (await screen.findAllByRole('button', { name: /Dinner starts at seven/ }))[0] as HTMLElement,
     );
+    const senders = await screen.findByText(/^1 SMS message is waiting for credits\./);
+    expect(senders.closest('li')?.className).toBe('mg-system');
+    expect(senders.closest('li')?.querySelector('svg')).not.toBeNull();
+    expect(screen.queryByText(/Sending…/)).toBeNull();
     fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
 
     expect((await screen.findByText('Held Hana')).closest('li')?.textContent).toContain(

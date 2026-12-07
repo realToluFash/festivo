@@ -3616,49 +3616,51 @@ function Said({
     );
 
   return (
-    <li className="mg-said is-host">
-      <div className="mg-bubble is-host is-sent">
-        {message.subject != null && message.subject.trim() !== '' && (
-          <p className="mg-subject-line">{message.subject}</p>
-        )}
-        <p>
-          <MessageWords wire={message.message} />
-        </p>
-      </div>
-      <p className="mg-meta is-end">
-        <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
-        <span aria-hidden="true">·</span>
-        <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
-      </p>
-      {message.audience === 'conditions' && !message.sending && (
-        <p className="mg-goes">
-          {t('eventMessages.workedOut', {
-            time: timeWords(message.sentAt, held.timeZone),
-            guests: t('eventMessages.guests', { count: of }),
-          })}
-        </p>
-      )}
-      {message.sending ? (
-        <SendingReceipt message={message} onWho={onWho} />
-      ) : (
-        <div className="mg-receipt">
-          <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-          <p className="mg-receipt-words">
-            {t('eventMessages.reached', { count: reached, total: of })}
+    <>
+      <li className="mg-said is-host">
+        <div className="mg-bubble is-host is-sent">
+          {message.subject != null && message.subject.trim() !== '' && (
+            <p className="mg-subject-line">{message.subject}</p>
+          )}
+          <p>
+            <MessageWords wire={message.message} />
           </p>
-          <button type="button" className="desk-text mg-who" onClick={onWho}>
-            {t('eventMessages.whoItReached')}
-            <Glyph name="chevron" size={15} weight={2.4} />
-          </button>
         </div>
-      )}
-      {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
-        <p key={line} className="mg-held-sent">
-          <Glyph name="clock" size={15} weight={2.1} />
-          {line}
+        <p className="mg-meta is-end">
+          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span aria-hidden="true">·</span>
+          <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
         </p>
+        {message.audience === 'conditions' && !message.sending && (
+          <p className="mg-goes">
+            {t('eventMessages.workedOut', {
+              time: timeWords(message.sentAt, held.timeZone),
+              guests: t('eventMessages.guests', { count: of }),
+            })}
+          </p>
+        )}
+        {message.sending ? (
+          <SendingReceipt message={message} onWho={onWho} />
+        ) : (
+          <div className="mg-receipt">
+            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+            <p className="mg-receipt-words">
+              {t('eventMessages.reached', { count: reached, total: of })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={onWho}>
+              {t('eventMessages.whoItReached')}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
+        )}
+      </li>
+      {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
+        <li key={line} className="mg-system">
+          <Glyph name="clock" size={15} weight={2.1} />
+          <p>{line}</p>
+        </li>
       ))}
-    </li>
+    </>
   );
 }
 
