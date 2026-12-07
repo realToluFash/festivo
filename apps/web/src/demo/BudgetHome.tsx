@@ -1526,7 +1526,7 @@ function MarginBlocks({
               title="Harbour Boats"
               lead={<DashedMark />}
               lines={[
-                `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 quoted`,
+                `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
                 'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
               ]}
             />

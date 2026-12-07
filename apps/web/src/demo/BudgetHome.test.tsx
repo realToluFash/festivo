@@ -247,7 +247,9 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
     ).toBeTruthy();
     expect(screen.getByText('Added £100 to the margin: £800 against £900 planned')).toBeTruthy();
     expect(screen.getByText('Took £300 out of the margin: it covers no planned cost')).toBeTruthy();
-    const unknown = screen.getByText('Not known · 1 cost not priced yet · £1,000 quoted');
+    const unknown = screen.getByText(
+      'Not known · 1 cost not priced yet · £1,000 counted against the margin',
+    );
     expect(unknown.closest('li')?.textContent).toContain('Counted at its quote, £1,000');
     expect(unknown.closest('li')?.textContent).not.toContain('Took');
     cleanup();
