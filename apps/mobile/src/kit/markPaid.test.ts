@@ -1,17 +1,10 @@
 import { ApiError } from '@soirely/api-client';
-import { paymentRefusal } from '@soirely/domain';
+import { markProblems, paymentRefusal, sentAmount } from '@soirely/domain';
 import { createInstance } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import {
-  differenceWords,
-  failureWords,
-  markProblems,
-  refusalWords,
-  sentAmount,
-  undoFailure,
-} from './markPaid.ts';
+import { differenceWords, failureWords, markWords, refusalWords, undoFailure } from './markPaid.ts';
 
 const i18n = createInstance();
 const t = i18n.t.bind(i18n);
@@ -46,23 +39,33 @@ const at = { language: 'en' as const, currency: 'GBP', today: '2026-12-07' };
 describe('Mark paid, before anything is sent (sc-88)', () => {
   it('takes an amount above 0 at the currency’s decimals, today or earlier, and a short reference', () => {
     expect(
-      markProblems(t, { amount: '840.00', paidOn: '2026-12-07', reference: 'INV-1' }, at),
+      markProblems(
+        markWords(t),
+        { amount: '840.00', paidOn: '2026-12-07', reference: 'INV-1' },
+        at,
+      ),
     ).toEqual({});
     expect(sentAmount('1,240.50', 'en', 'GBP')).toBe('1240.50');
   });
 
-  it('refuses 0, a date ahead and a reference over 100', () => {
+  it('refuses 0, a date ahead and a reference over 100, in the app’s words', () => {
     const problems = markProblems(
-      t,
+      markWords(t),
       { amount: '0', paidOn: '2026-12-08', reference: 'x'.repeat(101) },
       at,
     );
 
     expect(problems).toEqual({
-      amount: 'Enter an amount above 0, like 3,500.50.',
+      amount: 'Enter the amount as a number above 0, like 3,500.50.',
       paidOn: 'The date paid cannot be in the future. Choose today or an earlier date.',
       reference: 'Shorten the reference to 100 characters or fewer.',
     });
+  });
+
+  it('refuses a blank date paid, as the web does', () => {
+    expect(markProblems(markWords(t), { amount: '840.00', paidOn: '', reference: '' }, at)).toEqual(
+      { paidOn: 'Enter the date it was paid.' },
+    );
   });
 
   it('says by how much a different amount differs', () => {

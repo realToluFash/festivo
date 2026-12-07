@@ -1,65 +1,17 @@
-import { ApiError, type DuePayment } from '@soirely/api-client';
+import { ApiError } from '@soirely/api-client';
 import {
-  type MoneyLanguage,
   type PaymentRefusal,
+  type Translate,
   minorDigits,
   minorMoney,
   paymentRefusal,
-  readAmount,
-  typedAmount,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-export const REFERENCE_MAXIMUM = 100;
-
-export interface MarkDraft {
-  amount: string;
-  paidOn: string;
-  reference: string;
-}
-
-export interface MarkProblems {
-  amount?: string;
-  paidOn?: string;
-  reference?: string;
-}
-
-export function draftOf(
-  payment: DuePayment,
-  language: MoneyLanguage,
-  currency: string,
-  today: string,
-): MarkDraft {
-  return { amount: typedAmount(payment.amount, language, currency), paidOn: today, reference: '' };
-}
-
-/** sc-88's checks before anything is sent: an amount above 0 at the currency's decimals, a date no later than today, a reference of 100 at most. */
-export function markProblems(
-  t: TFunction,
-  draft: MarkDraft,
-  { language, currency, today }: { language: MoneyLanguage; currency: string; today: string },
-): MarkProblems {
-  const problems: MarkProblems = {};
-  const amount = sentAmount(draft.amount, language, currency);
-  if (amount == null)
-    problems.amount = t('eventBudget.mark.amountWrong', {
-      example: typedAmount(minorDigits(currency) === 0 ? '3500' : '3500.50', language, currency),
-    });
-  if (draft.paidOn > today) problems.paidOn = t('eventBudget.mark.dateAhead');
-  if ([...draft.reference.trim()].length > REFERENCE_MAXIMUM)
-    problems.reference = t('eventBudget.mark.referenceLong', { count: REFERENCE_MAXIMUM });
-
-  return problems;
-}
-
-export function sentAmount(
-  typed: string,
-  language: MoneyLanguage,
-  currency: string,
-): string | null {
-  const read = readAmount(typed, language, currency);
-
-  return read == null || Number(read) <= 0 ? null : read;
+/** The app's `t` for the Mark paid checks `@soirely/domain` holds, which name their words without the `eventBudget.mark.` before them. */
+export function markWords(t: TFunction): Translate {
+  return (key: string, values: Record<string, string | number> = {}) =>
+    t(`eventBudget.mark.${key}`, values);
 }
 
 /** A different amount says by how much, and that nothing absorbs it (sc-88). */

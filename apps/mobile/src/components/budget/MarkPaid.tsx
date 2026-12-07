@@ -1,6 +1,15 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { DuePayment } from '@soirely/api-client';
-import { minorMoney, moneyLanguage, numberFormat } from '@soirely/domain';
+import {
+  type MarkDraft,
+  type MarkProblems,
+  draftToMark,
+  markProblems,
+  minorMoney,
+  moneyLanguage,
+  numberFormat,
+  sentAmount,
+} from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -14,14 +23,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { dayOf, dayWords } from '../../kit/budgetView.ts';
-import {
-  type MarkDraft,
-  type MarkProblems,
-  differenceWords,
-  draftOf,
-  markProblems,
-  sentAmount,
-} from '../../kit/markPaid.ts';
+import { differenceWords, markWords } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton } from '../Buttons.tsx';
@@ -65,7 +67,9 @@ export interface MarkCommon {
 export function useMarkForm(payment: DuePayment, { currency, today, locale, onMark }: MarkCommon) {
   const { t } = useTranslation();
   const language = moneyLanguage(locale);
-  const [draft, setDraft] = useState<MarkDraft>(() => draftOf(payment, language, currency, today));
+  const [draft, setDraft] = useState<MarkDraft>(() =>
+    draftToMark(payment, language, currency, today),
+  );
   const [problems, setProblems] = useState<MarkProblems>({});
   const amountRef = useRef<TextInputInstance>(null);
   const referenceRef = useRef<TextInputInstance>(null);
@@ -80,7 +84,7 @@ export function useMarkForm(payment: DuePayment, { currency, today, locale, onMa
     });
   };
   const submit = () => {
-    const found = markProblems(t, draft, at);
+    const found = markProblems(markWords(t), draft, at);
     setProblems(found);
     if (found.amount != null) focusChecked(amountRef);
     else if (found.reference != null) focusChecked(referenceRef);

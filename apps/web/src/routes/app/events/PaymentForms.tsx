@@ -4,7 +4,16 @@ import {
   type EventQuotes,
   type ScheduledPayment,
 } from '@soirely/api-client';
-import { type PaymentRefusal, moneyLanguage, paymentRefusal } from '@soirely/domain';
+import {
+  type PaymentRefusal,
+  moneyLanguage,
+  paymentRefusal,
+  type MarkDraft,
+  type MarkProblems,
+  draftToMark,
+  markProblems,
+  sentAmount,
+} from '@soirely/domain';
 import { useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -17,20 +26,16 @@ import { Amount, BudgetRow, Rows } from './QuoteParts.tsx';
 import {
   type MadeDraft,
   type MadeProblems,
-  type MarkDraft,
-  type MarkProblems,
-  draftToMark,
   focusFirstWrong,
   keptOf,
   longDay,
   madeInset,
   madeProblems,
-  markProblems,
   paidDifference,
   paidRefusedAt,
+  quoteWords,
   reasonProblem,
   refusalWords,
-  sentAmount,
   shortDay,
   todayIn,
 } from './quotesArea.ts';
@@ -77,12 +82,12 @@ export function MarkPaidDialog({
   const set = (change: Partial<MarkDraft>) => {
     const next = { ...draft, ...change };
     setDraft(next);
-    setProblems(keptOf(problems, markProblems(t, next, at)));
+    setProblems(keptOf(problems, markProblems(quoteWords(t), next, at)));
   };
 
   async function save(): Promise<void> {
     if (busy) return;
-    const found = markProblems(t, draft, at);
+    const found = markProblems(quoteWords(t), draft, at);
     const wrong = Object.keys(found).length;
     setProblems(found);
     setTop(null);
@@ -474,7 +479,7 @@ export function MadeDialog({
         {chosen != null && (
           <MadeInsetRows
             quote={chosen}
-            amount={markProblems(t, draft, at).amount == null ? typed : null}
+            amount={markProblems(quoteWords(t), draft, at).amount == null ? typed : null}
             currency={currency}
             locale={locale}
           />
