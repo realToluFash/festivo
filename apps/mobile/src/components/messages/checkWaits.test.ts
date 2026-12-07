@@ -1,0 +1,62 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+import { describe, expect, it } from 'vitest';
+
+const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
+const page = read('EventMessages.tsx');
+const thread = read('Thread.tsx');
+const card = thread.slice(
+  thread.indexOf('export function CheckCard('),
+  thread.indexOf('function Line('),
+);
+const between = (start: string, end: string) =>
+  page.slice(page.indexOf(start), page.indexOf(end, page.indexOf(start)));
+const send = between('const send = (written: Written', '/** Cancel in the ten seconds');
+const goNow = between('const goNow = (id: string', 'const keepScheduled');
+
+describe('the check while Soirely answers Send to {count} people (sc-134695)', () => {
+  it('greys Send, Later…, Change it or Keep it scheduled, the ticks and the way past too few credits', () => {
+    expect(card).toContain('const waiting = answering(going);');
+    expect(card).toContain('disabled={busy || waiting}');
+    expect(card).toContain('accessibilityState={{ disabled: busy || waiting, busy }}');
+    expect(card.match(/off=\{waiting\}/g)).toHaveLength(4);
+  });
+
+  it('keeps the check open, greyed, with no bubble and no Sending… before the countdown', () => {
+    expect(send).toContain('step: { ...was.step, going: WAITING }');
+    expect(page).not.toMatch(/kind: 'sending'|kind: 'lost'|<LostSend/);
+    expect(goNow).toContain('goingNow(WAITING);');
+  });
+
+  it('does nothing on a press, a tick, a typed word or Change it while the press waits', () => {
+    expect(send).toContain('if (draft == null || waits(draft.step)) return;');
+    expect(goNow).toContain('if (sendNow?.id !== id || answering(sendNow.going)) return;');
+    expect(page).toContain('if (draft != null && waits(draft.step)) return;');
+    expect(page).toContain('if (waits(was.step)) return was;');
+    expect(
+      page.match(/waits\(was\.step\) \? was : \{ \.\.\.was, step: \{ kind: 'write' \} \}/g),
+    ).toHaveLength(2);
+  });
+
+  it('keeps the check with its line under the buttons when the press fails, no countdown', () => {
+    expect(send).toContain("if (failed.kind === 'notSent') going({ notSent: failed.words });");
+    expect(goNow).toMatch(
+      /if \(failed\.kind === 'notSent'\) \{\s*goingNow\(\{ notSent: failed\.words \}\);\s*return;/,
+    );
+    expect(card).toMatch(
+      /<\/View>\s*\{notSent != null && \(\s*<ReadOutAlertLine key=\{notSent\} text=\{notSent\} testID="messages\.check\.notSent" \/>/,
+    );
+  });
+
+  it('sends a press repeated after a failure with nothing changed under the same key, so it goes once', () => {
+    expect(send).toContain(
+      'key.current = sendKey(key.current, written, randomUUID, null, follows);',
+    );
+  });
+
+  it('clears the line on Change it, on Keep it scheduled and on a new check', () => {
+    expect(page).toContain('const keepScheduled = () => {\n    setSendNow(null);');
+    expect(page).toMatch(/step: \{ kind: 'check', check: found, channels: written\.channels \}/);
+  });
+});
