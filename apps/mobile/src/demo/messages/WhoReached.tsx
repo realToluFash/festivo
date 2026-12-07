@@ -202,7 +202,7 @@ function Person({
     <View style={styles.person} ref={refFor(`person.${person.key}`)}>
       <Avatar initials={person.initials} side={40} tone={4} />
       <View style={styles.grow}>
-        <Text size={16} weight="semibold" accessibilityRole="header" style={styles.name}>
+        <Text size={16} weight="semibold" accessibilityRole="header" wholeLines={1.3}>
           {person.name}
         </Text>
         <View style={styles.lines}>
@@ -385,7 +385,8 @@ export function WhoReached({
             size={22}
             weight="bold"
             accessibilityRole="header"
-            style={[styles.big, styles.figures]}
+            wholeLines={1.2}
+            style={styles.figures}
           >
             {view.title}
           </Text>
@@ -446,7 +447,12 @@ export function WhoReached({
                 </View>
               ))}
               {group.more != null && (
-                <Text size={13.5} weight="medium" style={[styles.secondary, styles.more]}>
+                <Text
+                  size={13.5}
+                  weight="medium"
+                  wholeLines={1.45}
+                  style={[styles.secondary, styles.more]}
+                >
                   {group.more}
                 </Text>
               )}
@@ -516,7 +522,7 @@ export function ContactEdit({
       opener={opener}
       testID="messages.fix"
     >
-      <Text size={17} weight="bold" style={styles.who}>
+      <Text size={17} weight="bold" wholeLines={1.3}>
         {name}
       </Text>
       <EventField
@@ -559,7 +565,6 @@ const styles = StyleSheet.create({
   figures: { fontVariant: ['tabular-nums'] },
   scroll: { gap: tokens.spaceXl, paddingBottom: tokens.space3xl },
   sum: { gap: tokens.spaceSm },
-  big: { lineHeight: 22 * 1.2 },
   headRow: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
@@ -572,7 +577,6 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceLg,
   },
-  name: { lineHeight: 16 * 1.3 },
   lines: { gap: tokens.spaceXxs, marginTop: tokens.spaceXs },
   reachLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   markAt: { paddingTop: tokens.spaceHair },
@@ -617,12 +621,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: tokens.colorBorder,
   },
-  more: { paddingLeft: 52, lineHeight: 13.5 * 1.45 },
+  more: { paddingLeft: 52 },
   status: {
     paddingVertical: tokens.spaceMd,
     paddingHorizontal: tokens.spaceLg,
     borderRadius: 14,
     backgroundColor: tokens.colorInset,
   },
-  who: { lineHeight: 17 * 1.3 },
 });
