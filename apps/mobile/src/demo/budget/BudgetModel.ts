@@ -48,6 +48,7 @@ export const BUDGET_STATES = [
   'not_live',
   'reconnecting',
   'never_loaded',
+  'not_updated',
   'no_lines',
   'nothing_due',
   'mark_paid_open',
@@ -107,6 +108,7 @@ export const DUE_NOW_STATES = [
   'due_failed',
   'due_offline',
   'due_reconnecting',
+  'due_not_updated',
 ] as const;
 
 export const BUDGET_DEMO_STATES = [...BUDGET_STATES, ...PAYERS_STATES, ...DUE_NOW_STATES] as const;
@@ -631,7 +633,7 @@ export interface DueNowSheet {
 
 export interface BudgetModel {
   figures: 'loading' | 'shown' | 'never';
-  link: 'live' | 'offline' | 'reconnecting';
+  link: 'live' | 'offline' | 'reconnecting' | 'failed' | 'retrying';
   wash: Washing | null;
   showLive: boolean;
   lines: readonly Line[];
@@ -822,6 +824,8 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, link: 'reconnecting' };
     case 'never_loaded':
       return { ...base, figures: 'never', link: 'offline' };
+    case 'not_updated':
+      return { ...base, link: 'failed' };
     case 'no_lines':
       return { ...base, costs: false, payers: 'none' };
     case 'mark_paid_open':
@@ -923,9 +927,15 @@ export function startOf(state: BudgetState | null, removed: string): BudgetModel
       return { ...base, dueNow: sheet(REMINDER.payments, { load: 'failed' }) };
     case 'due_offline':
     case 'due_reconnecting':
+    case 'due_not_updated':
       return {
         ...base,
-        link: state === 'due_offline' ? 'offline' : 'reconnecting',
+        link:
+          state === 'due_offline'
+            ? 'offline'
+            : state === 'due_reconnecting'
+              ? 'reconnecting'
+              : 'failed',
         ledger: paidBy(base.ledger, bloom, 'Folake Adeyemi', TODAY, amountDue(bloom)),
         dueNow: sheet(REMINDER.payments, { marked: [bloom] }),
       };
@@ -1029,6 +1039,7 @@ export type BudgetAction =
   | { type: 'duePaid'; id: string; reader: string; words: string }
   | { type: 'dueUndo'; id: string; words: string }
   | { type: 'reconnected' }
+  | { type: 'retry' }
   | { type: 'dueLoaded' }
   | { type: 'dueRetry' }
   | { type: 'washed' }
@@ -1140,6 +1151,8 @@ export function reduce(m: BudgetModel, action: BudgetAction): BudgetModel {
           };
     case 'reconnected':
       return { ...m, link: 'live', showLive: true };
+    case 'retry':
+      return m.link === 'failed' ? { ...m, link: 'retrying' } : m;
     case 'dueLoaded':
       return m.dueNow == null ? m : { ...m, dueNow: { ...m.dueNow, load: undefined } };
     case 'dueRetry':

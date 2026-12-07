@@ -36,6 +36,7 @@ import {
   MoneyRow,
   PageTitle,
   RingMark,
+  StaleNotice,
   Strip,
 } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
@@ -80,15 +81,16 @@ export interface PayersProps {
   onPayer: (key: PayerKey) => void;
   onSend: (key: PayerKey) => void;
   onWashed: () => void;
+  onRetry: () => void;
 }
 
 /** sc-30200 on the iPhone: the payers' card, a row per payer with its link's state, read only. */
-export function PayersList({ m, event, locale, onPayer, onWashed }: PayersProps) {
+export function PayersList({ m, event, locale, onPayer, onWashed, onRetry }: PayersProps) {
   const list = m.payerList;
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const range = rangeOf(totals, (pence) => whole(pence, locale));
-  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} />;
+  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
   if (m.payers === 'noCosts')
     return (
@@ -107,7 +109,7 @@ export function PayersList({ m, event, locale, onPayer, onWashed }: PayersProps)
   return (
     <>
       <PayersTitle m={m} />
-      <PayersNotices m={m} />
+      <PayersNotices m={m} onRetry={onRetry} />
       {m.removed != null && <InfoLine text={say.removed(m.removed)} />}
       <PayersCard
         event={event}
@@ -158,18 +160,17 @@ function PayersTitle({ m }: { m: BudgetModel }) {
 }
 
 /** Not live and coming back, then what changed on the web: sc-93's strip and lines, on this view too. */
-function PayersNotices({ m }: { m: BudgetModel }) {
+function PayersNotices({ m, onRetry }: { m: BudgetModel; onRetry: () => void }) {
   return (
     <>
-      {m.link !== 'live' && <Strip words={say.asOf(AS_OF.time, AS_OF.minutes)} />}
-      {m.link === 'reconnecting' && <InfoLine text={W.reconnecting} glyph="refresh" status />}
+      <StaleNotice link={m.link} of="figures" onRetry={onRetry} />
       {m.news != null && <LiveLine words={m.news} />}
     </>
   );
 }
 
 /** Loading, never loaded, no payers, and no payers with no costs either: no figures and no zeros (sc-30200). */
-function PayersFirst({ m }: { m: BudgetModel }) {
+function PayersFirst({ m, onRetry }: { m: BudgetModel; onRetry: () => void }) {
   if (m.figures === 'loading')
     return (
       <>
@@ -189,7 +190,7 @@ function PayersFirst({ m }: { m: BudgetModel }) {
   return (
     <>
       <PayersTitle m={m} />
-      <PayersNotices m={m} />
+      <PayersNotices m={m} onRetry={onRetry} />
       {!m.costs && <Line text={W.noCostsLine} />}
       <Line text={W.noPayersLine} size={16} />
     </>
@@ -347,14 +348,14 @@ export function SendAction({
 }
 
 /** The iPad: what has a payer and what has none, then a card per payer in two columns, Send in each card's foot. */
-export function PayersPad({ m, locale, onSend, onWashed }: PayersProps) {
+export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps) {
   const { layout } = useShell();
   const big = useAccessibilitySizes();
   const list = m.payerList;
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const gap = layout === 'landscape' ? tokens.space5xl : tokens.space3xl;
-  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} />;
+  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
   if (m.payers !== 'shown')
     return (
@@ -368,7 +369,7 @@ export function PayersPad({ m, locale, onSend, onWashed }: PayersProps) {
     <>
       <PayersTitle m={m} />
       {m.removed != null && <InfoLine text={say.removed(m.removed)} />}
-      <PayersNotices m={m} />
+      <PayersNotices m={m} onRetry={onRetry} />
       <RowList
         items={[
           {

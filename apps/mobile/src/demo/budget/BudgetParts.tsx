@@ -4,14 +4,14 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { ShapeMark } from '../../components/Summary.tsx';
+import { ShapeMark, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../events/EventFrame.tsx';
-import type { CeilingState } from './BudgetModel.ts';
-import { say } from './BudgetWords.ts';
+import { AS_OF, type BudgetModel, type CeilingState } from './BudgetModel.ts';
+import { W, say } from './BudgetWords.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -300,6 +300,40 @@ export function Strip({ words }: { words: string }) {
         {words}
       </Text>
     </View>
+  );
+}
+
+/** Not current: the strip says why and since when; after a server error, with Try again (sc-93). */
+export function StaleNotice({
+  link,
+  of,
+  onRetry,
+}: {
+  link: BudgetModel['link'];
+  of: 'figures' | 'payments';
+  onRetry: () => void;
+}) {
+  if (link === 'live') return null;
+  const failed = link === 'failed' || link === 'retrying';
+  const words =
+    of === 'figures'
+      ? (failed ? say.notUpdated : say.asOf)(AS_OF.time, AS_OF.minutes)
+      : (failed ? say.paymentsNotUpdated : say.paymentsAsOf)(AS_OF.time, AS_OF.minutes);
+
+  return (
+    <>
+      <Strip words={words} />
+      {link === 'failed' && (
+        <TextAction label={W.tryAgain} onPress={onRetry} testID={`budget.${of}.tryAgain`} />
+      )}
+      {(link === 'reconnecting' || link === 'retrying') && (
+        <InfoLine
+          text={of === 'figures' ? W.reconnecting : W.reconnectingPayments}
+          glyph="refresh"
+          status
+        />
+      )}
+    </>
   );
 }
 

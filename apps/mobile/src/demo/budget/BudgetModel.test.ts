@@ -342,6 +342,32 @@ describe('Mark paid (sc-88): the form, sending, marked with Undo, refused', () =
       'live',
     );
   });
+
+  it('keeps the figures after a server error, and Try again gets them before Mark paid returns', () => {
+    const failed = startOf('not_updated', REMOVED_PAYER);
+    expect(failed).toMatchObject({ figures: 'shown', link: 'failed' });
+    expect(canMark(failed)).toBe(false);
+    expect(say.notUpdated('09:32', 4)).toBe(
+      'The budget did not update. Figures as of 09:32, 4 minutes ago.',
+    );
+
+    const retrying = reduce(failed, { type: 'retry' });
+    expect(retrying.link).toBe('retrying');
+    expect(canMark(retrying)).toBe(false);
+    expect(reduce(startOf('not_live', REMOVED_PAYER), { type: 'retry' }).link).toBe('offline');
+
+    const back = reduce(retrying, { type: 'reconnected' });
+    expect(back.link).toBe('live');
+    expect(canMark(back)).toBe(true);
+  });
+
+  it('locks Due now after a server error until its payments are current', () => {
+    const due = startOf('due_not_updated', REMOVED_PAYER);
+    expect(due.link).toBe('failed');
+    expect(due.dueNow != null && dueNowLocked(due.dueNow, due.link)).toBe(true);
+    const back = reduce(reduce(due, { type: 'retry' }), { type: 'reconnected' });
+    expect(back.dueNow != null && dueNowLocked(back.dueNow, back.link)).toBe(false);
+  });
 });
 
 describe('Due now (sc-1331): one tap each, no total', () => {
@@ -843,6 +869,9 @@ const SPEC_STATES = [
   'due_failed',
   'due_offline',
   'due_reconnecting',
+  // sc-93 #136134, 7 Dec: figures on screen, and Soirely answers a refresh with an error.
+  'not_updated',
+  'due_not_updated',
 ] as const;
 
 describe('every state the spec names has a link on the demo home', () => {
