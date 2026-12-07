@@ -446,10 +446,13 @@ export function SeatingRoomSurface({
 
     return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
   });
-  const pillsAt = pills.map((one) => ({
-    ...one,
-    at: clearPlace(one.places, PILL_WIDTH, PILL_HEIGHT, wordBoxes),
-  }));
+  const taken = [...wordBoxes];
+  const pillsAt = pills.map((one) => {
+    const at = clearPlace(one.places, PILL_WIDTH, PILL_HEIGHT, taken);
+    taken.push({ ...at, w: PILL_WIDTH, h: PILL_HEIGHT });
+
+    return { ...one, at };
+  });
   const chosenRow = shownRows.find((row) => row.id === chosen);
   const handles = arranging && chosenRow != null ? handlePoints(chosenRow.item, v) : [];
   const lines = [];
