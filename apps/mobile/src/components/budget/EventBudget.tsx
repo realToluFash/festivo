@@ -37,7 +37,7 @@ import {
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
-import { failureWords, refusalWords } from '../../kit/markPaid.ts';
+import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import { type BudgetSeen, useBudget } from '../../kit/useBudget.ts';
 import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -86,6 +86,8 @@ interface Marked {
   payment: DuePayment;
   amount: string;
   paidOn: string;
+  /** The last Undo did not go through: why, in place of the saved line. */
+  failed?: string | undefined;
 }
 
 /** Mark paid and its Undo, offered only with vendors, budget.manage and figures that are live. */
@@ -116,15 +118,18 @@ export function EventBudget({
   kind,
   now,
   titleRef,
+  onEventStale,
 }: {
   event: OrganisationEvent;
   phase: EventPhase | null;
   kind: LayoutKind;
   now: Date;
   titleRef: RefObject<TextHandle | null>;
+  /** The budget refused this person: the event is read again, and the page then shows no Budget. */
+  onEventStale: () => void;
 }) {
   const { t } = useTranslation();
-  const { seen, retry } = useBudget(event.id);
+  const { seen, retry } = useBudget(event);
   const locale = dateLocale();
   const phone = kind === 'phone';
   const shown = sidebarCardOf(event, phase);
@@ -146,6 +151,11 @@ export function EventBudget({
     }),
     [],
   );
+
+  const refused = seen.kind === 'refused';
+  useEffect(() => {
+    if (refused) onEventStale();
+  }, [refused, onEventStale]);
 
   // The saved line and its Undo stay until the person leaves the tab or the app goes to the background; no timer (WCAG 2.2 SC 2.2.1).
   useEffect(() => {
@@ -229,9 +239,14 @@ export function EventBudget({
           );
           retry();
         },
-        () => {
-          setMarked((was) => was.filter((one) => one.payment.id !== payment.id));
-          retry();
+        (error: unknown) => {
+          const name =
+            new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
+          const failed = undoFailure(t, error, name);
+          setMarked((was) =>
+            was.map((one) => (one.payment.id === payment.id ? { ...one, failed } : one)),
+          );
+          readOut(failed);
         },
       );
     },
@@ -359,11 +374,12 @@ function Body({
       />
     );
 
-  const { figures, live, getting } = seen;
+  const { figures, live, getting, failed = false } = seen;
   const gate = vendorsGate(figures.plan, figures.quotes);
   const notices = (
     <>
-      {!live && (
+      {failed && <InfoLine text={t('eventBudget.failed')} status />}
+      {!live && !failed && (
         <Strip
           words={t('eventBudget.asOf', {
             time: asOfTime(new Date(figures.at), event.timeZone, locale),
@@ -646,10 +662,13 @@ function DueRow({
     return (
       <MoneyRow
         title={payment.vendor}
-        line={t('eventBudget.mark.saved', {
-          amount: minorMoney(marked.amount, currency, locale),
-          day: dayWords(marked.paidOn, locale, true),
-        })}
+        line={
+          marked.failed ??
+          t('eventBudget.mark.saved', {
+            amount: minorMoney(marked.amount, currency, locale),
+            day: dayWords(marked.paidOn, locale, true),
+          })
+        }
         lead={<ShapeMark kind="yes" side={22} ink={tokens.colorInkOnDark} />}
         lit
         action={

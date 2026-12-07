@@ -10,6 +10,7 @@ import {
   markProblems,
   refusalWords,
   sentAmount,
+  undoFailure,
 } from './markPaid.ts';
 
 const i18n = createInstance();
@@ -124,5 +125,14 @@ describe('the five refusals, in sc-88’s words', () => {
     expect(paymentRefusal(before)).toBeNull();
     expect(failureWords(t, before)).toBe('Paid before the quote.');
     expect(failureWords(t, new Error('offline'))).toMatch(/^Not saved\./u);
+  });
+});
+
+describe('an Undo that did not go through (sc-93)', () => {
+  it('says so on its row, in the connection’s words or the refusal’s', () => {
+    expect(undoFailure(t, new Error('offline'), 'British pounds')).toMatch(/^Not saved\./u);
+    expect(undoFailure(t, refused('plan_required', 403), 'British pounds')).toBe(
+      'Payments cannot be marked paid on this organisation’s plan, so nothing has changed.',
+    );
   });
 });

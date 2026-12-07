@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
+  ApiError,
   type AgainstPlan,
   type EventBudget,
   type EventQuotes,
@@ -20,8 +21,14 @@ export interface BudgetFigures {
 const PREFIX = 'budget.figures.';
 const keyOf = (eventId: string) => `${PREFIX}${eventId}`;
 
-export async function keepFigures(eventId: string, figures: BudgetFigures): Promise<void> {
-  await AsyncStorage.setItem(keyOf(eventId), JSON.stringify(figures)).catch(() => {});
+export async function keepFigures(
+  eventId: string,
+  organisationId: string,
+  figures: BudgetFigures,
+): Promise<void> {
+  await AsyncStorage.setItem(keyOf(eventId), JSON.stringify({ ...figures, organisationId })).catch(
+    () => {},
+  );
 }
 
 export async function keptFigures(eventId: string): Promise<BudgetFigures | null> {
@@ -54,4 +61,52 @@ export async function forgetAllFigures(): Promise<void> {
   const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
   const kept = keys.filter((key) => key.startsWith(PREFIX));
   if (kept.length > 0) await AsyncStorage.multiRemove(kept).catch(() => {});
+}
+
+interface Reader {
+  id: string;
+  permissions: readonly string[];
+}
+
+/** At each read of the person's organisations: the figures of an event they can no longer read go, whether or not its page is opened again. */
+export async function pruneFigures(
+  organisations: readonly Reader[],
+  readEvent: (eventId: string) => Promise<Pick<Reader, 'permissions'>>,
+): Promise<void> {
+  const keys = await AsyncStorage.getAllKeys().catch(() => [] as readonly string[]);
+  await Promise.all(
+    keys
+      .filter((key) => key.startsWith(PREFIX))
+      .map(async (key) => {
+        const eventId = key.slice(PREFIX.length);
+        if (!(await stillRead(eventId, organisations, readEvent))) await forgetFigures(eventId);
+      }),
+  );
+}
+
+async function stillRead(
+  eventId: string,
+  organisations: readonly Reader[],
+  readEvent: (eventId: string) => Promise<Pick<Reader, 'permissions'>>,
+): Promise<boolean> {
+  const raw = await AsyncStorage.getItem(keyOf(eventId)).catch(() => null);
+  let organisationId: unknown = null;
+  try {
+    organisationId = (JSON.parse(raw ?? 'null') as { organisationId?: unknown } | null)
+      ?.organisationId;
+  } catch {
+    return false;
+  }
+  const membership = organisations.find((one) => one.id === organisationId);
+  if (membership == null) return false;
+  if (membership.permissions.includes('budget.read')) return true;
+
+  return readEvent(eventId).then(
+    (event) => event.permissions.includes('budget.read'),
+    (error: unknown) =>
+      !(
+        error instanceof ApiError &&
+        (error.problem.status === 403 || error.problem.status === 404)
+      ),
+  );
 }

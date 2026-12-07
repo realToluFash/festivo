@@ -689,6 +689,7 @@ export function EventScreen({
           kind={kind}
           now={now}
           titleRef={title}
+          onEventStale={reload}
         />
       ) : seating && event != null ? (
         <EventSeating

@@ -22,6 +22,8 @@ export type BudgetSeen =
       live: boolean;
       /** A fetch is out to bring figures that are not live up to date. */
       getting: boolean;
+      /** Soirely answered the last fetch with an error: the connection is not to blame, so no strip says it is. */
+      failed?: boolean;
       change?: { was: BudgetFigures; seq: number } | undefined;
     };
 
@@ -34,7 +36,13 @@ const topicsOf = (eventId: string) => [
 ];
 
 /** The Budget tab's figures (sc-93): the last ones kept on the device first, then the whole budget fetched again at every gap, never the updates missed replayed. */
-export function useBudget(eventId: string): {
+export function useBudget({
+  id: eventId,
+  organisationId,
+}: {
+  id: string;
+  organisationId: string;
+}): {
   seen: BudgetSeen;
   retry: () => void;
   /** A figure the server answered a write with, kept as the rest are. */
@@ -52,12 +60,13 @@ export function useBudget(eventId: string): {
         ([budget, plan, quotes]) => {
           if (mine !== asked.current) return;
           const figures = { budget, plan, quotes, at: new Date().toISOString() };
-          void keepFigures(eventId, figures);
+          void keepFigures(eventId, organisationId, figures);
           setSeen((was) => ({
             kind: 'shown',
             figures,
             live: true,
             getting: false,
+            failed: false,
             change:
               news && was.kind === 'shown' && was.live
                 ? { was: was.figures, seq: ++changes.current }
@@ -74,15 +83,16 @@ export function useBudget(eventId: string): {
             setSeen({ kind: 'refused' });
             return;
           }
+          const never = neverReached(error);
           setSeen((was) =>
             was.kind === 'shown'
-              ? { ...was, live: false, getting: false }
-              : { kind: neverReached(error) ? 'never' : 'failed' },
+              ? { ...was, live: false, getting: false, failed: !never }
+              : { kind: never ? 'never' : 'failed' },
           );
         },
       );
     },
-    [eventId],
+    [eventId, organisationId],
   );
 
   const read = useCallback(
@@ -141,11 +151,11 @@ export function useBudget(eventId: string): {
       setSeen((was) => {
         if (was.kind !== 'shown') return was;
         const figures = change(was.figures);
-        void keepFigures(eventId, figures);
+        void keepFigures(eventId, organisationId, figures);
 
         return { ...was, figures };
       }),
-    [eventId],
+    [eventId, organisationId],
   );
 
   const retry = useCallback(() => read(), [read]);

@@ -21,7 +21,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
 import { currentLocale } from './i18n/index.ts';
-import { forgetAllFigures } from './kit/budgetStore.ts';
+import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
@@ -145,6 +145,7 @@ export async function rereadOrganisations(): Promise<void> {
   )
     return;
 
+  pruneKeptBudgets(read.organisations);
   const kept = read.organisations.find((membership) => membership.id === state.organisation?.id);
 
   // The organisation being worked in is gone from the list: what a relaunch would open in its place (sc-28178).
@@ -170,6 +171,11 @@ export async function rereadOrganisations(): Promise<void> {
       : (read.paused.find((paused) => paused.id === state.pausedIn?.id) ?? state.pausedIn);
 
   set({ ...state, organisations: read.organisations, organisation, pausedIn });
+}
+
+/** A budget kept for reading with no connection goes from the device as soon as an organisations read shows the person can no longer read it (sc-93). */
+function pruneKeptBudgets(organisations: readonly Membership[]): void {
+  void pruneFigures(organisations, (eventId) => api.event(eventId));
 }
 
 i18next.on('languageChanged', () => void rereadOrganisations());
@@ -205,6 +211,7 @@ function load(): Promise<boolean> {
       const pausedIn = choosePaused(paused, id, organisations.length);
       set({ ...state, account, organisations, organisation, pausedIn, invitations });
       void rememberWorkingIn(account.id, organisation, pausedIn, id);
+      pruneKeptBudgets(organisations);
       if (!device) void registerAppPush().catch(() => {});
       // The account's language, followed at launch while this read was on its way (sc-9267).
       if (currentLocale() !== askedIn) void rereadOrganisations();

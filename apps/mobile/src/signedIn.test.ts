@@ -1,4 +1,4 @@
-import type { InvitationPreview } from '@soirely/api-client';
+import { ApiError, type InvitationPreview } from '@soirely/api-client';
 import { rememberedEntry } from '@soirely/domain';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   myInvitations: vi.fn(async (): Promise<InvitationPreview[]> => []),
   acceptInvitation: vi.fn(),
   declineInvitation: vi.fn(),
+  event: vi.fn(),
 }));
 const router = vi.hoisted(() => ({ replace: vi.fn() }));
 const shown = vi.hoisted(() => ({ language: 'en' }));
@@ -837,5 +838,64 @@ describe('a phone shared by several accounts (sc-86373)', () => {
     await signsIn('usr_x', [beta], [pausedAlpha]);
     const paused = useSignedIn();
     expect(paused.pausedIn?.id).toBe('org_a');
+  });
+});
+
+describe('a budget kept for reading with no connection (sc-93)', () => {
+  const keptFor = (organisationId: string) => {
+    storage.getAllKeys.mockResolvedValue(['budget.figures.evt_9', 'soirely.organisation']);
+    storage.getItem.mockImplementation((async (key: string) =>
+      key === 'budget.figures.evt_9' ? JSON.stringify({ organisationId }) : null) as never);
+  };
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    api.me.mockResolvedValue(account);
+    api.organisationsWithPaused.mockResolvedValue({ organisations: [organisation], paused: [] });
+    await reloadSignedIn();
+    await settle();
+    vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    storage.getAllKeys.mockResolvedValue([]);
+    storage.getItem.mockImplementation(async () => null);
+  });
+
+  it('goes at launch when its organisation is no longer the person’s', async () => {
+    keptFor('org_gone');
+    await reloadSignedIn();
+    await settle();
+
+    expect(storage.removeItem).toHaveBeenCalledWith('budget.figures.evt_9');
+  });
+
+  it('goes at the next organisations read once the person can no longer read the event, its page never opened again', async () => {
+    keptFor('org_1');
+    api.organisationsWithPaused.mockResolvedValue({
+      organisations: [{ ...organisation, permissions: ['events.read'] }],
+      paused: [],
+    });
+    api.event.mockRejectedValue(
+      new ApiError({ type: 'about:blank', title: 'Not found', status: 404 }),
+    );
+    await rereadOrganisations();
+    await settle();
+
+    expect(api.event).toHaveBeenCalledWith('evt_9');
+    expect(storage.removeItem).toHaveBeenCalledWith('budget.figures.evt_9');
+  });
+
+  it('stays while the person still reads the event', async () => {
+    keptFor('org_1');
+    api.organisationsWithPaused.mockResolvedValue({
+      organisations: [{ ...organisation, permissions: ['events.read'] }],
+      paused: [],
+    });
+    api.event.mockResolvedValue({ permissions: ['budget.read'] });
+    await rereadOrganisations();
+    await settle();
+
+    expect(storage.removeItem).not.toHaveBeenCalledWith('budget.figures.evt_9');
   });
 });

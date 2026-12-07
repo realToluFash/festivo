@@ -7,7 +7,7 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { api } from '../../api.ts';
 import { dayWords } from '../../kit/budgetView.ts';
 import { dueNowSettled, dueNowState } from '../../kit/dueNow.ts';
-import { failureWords, refusalWords } from '../../kit/markPaid.ts';
+import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton } from '../Buttons.tsx';
@@ -57,6 +57,8 @@ export function DueNow({
 
 interface Mark {
   amount: string;
+  /** The last Undo did not go through: why, in place of the marked line. */
+  failed?: string;
 }
 
 function Opened({
@@ -157,7 +159,14 @@ function Opened({
         );
         retry();
       },
-      () => retry(),
+      (error: unknown) => {
+        const failed = undoFailure(t, error, displayName());
+        setMarked((was) => {
+          const mark = was[payment.id];
+          return mark == null ? was : { ...was, [payment.id]: { ...mark, failed } };
+        });
+        readOut(failed);
+      },
     );
   };
 
@@ -420,7 +429,10 @@ function DueNowRow({
     return (
       <MoneyRow
         title={payment.vendor}
-        line={t('eventBudget.dueNow.marked', { amount: minorMoney(mark.amount, currency, locale) })}
+        line={
+          mark.failed ??
+          t('eventBudget.dueNow.marked', { amount: minorMoney(mark.amount, currency, locale) })
+        }
         lead={<ShapeMark kind="yes" side={22} ink={tokens.colorInkOnDark} />}
         lit
         action={

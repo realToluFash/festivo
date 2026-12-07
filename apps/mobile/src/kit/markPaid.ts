@@ -4,6 +4,7 @@ import {
   type PaymentRefusal,
   minorDigits,
   minorMoney,
+  paymentRefusal,
   readAmount,
   typedAmount,
 } from '@soirely/domain';
@@ -102,4 +103,11 @@ export function refusalWords(
     return t('eventBudget.mark.wrongCurrency', { currency: currencyName });
 
   return t('eventBudget.mark.noEntitlement');
+}
+
+/** An Undo that did not go through says so on its row, which keeps its Undo; a quiet failure reads as if it worked. */
+export function undoFailure(t: TFunction, error: unknown, currencyName: string): string {
+  const refusal = paymentRefusal(error instanceof ApiError ? error : null);
+
+  return refusal == null ? failureWords(t, error) : refusalWords(t, refusal, error, currencyName);
 }
