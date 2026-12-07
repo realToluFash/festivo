@@ -2115,7 +2115,7 @@ describe('Past too few credits (sc-114844)', () => {
     );
   });
 
-  it('puts every channel back in the box on Cancel after a Send without from Send now', async () => {
+  it('leaves the message Scheduled in its row on Cancel after Send now, focus on its Send now', async () => {
     signedInTo = MEMBER;
     const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
     let now: Record<string, unknown> = scheduled;
@@ -2148,11 +2148,14 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() => expect(document.activeElement).toBe(cancel));
     fireEvent.click(cancel);
 
-    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
-    for (const ticked of ['SMS', 'WhatsApp'])
-      expect(screen.getByRole('checkbox', { name: ticked }).getAttribute('aria-checked')).toBe(
-        'true',
-      );
+    const sendNow = await screen.findByRole('button', { name: 'Send now' });
+    await waitFor(() => expect(document.activeElement).toBe(sendNow));
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByText(/^Goes /)).toBeTruthy();
+    expect(
+      screen.queryByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   });
 
   it('shows no way past while nothing waits for credits', async () => {
