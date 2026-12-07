@@ -30,9 +30,10 @@ ids are fixed, because the API names the stream on every email (`MailStream`):
 
 Each stream keeps its own suppression list, so a spam complaint about a notice or an
 invitation never stops that person's sign-in codes. There is no broadcast stream (sc-557,
-"Decided, 5 Dec (pm, on ops's #127875)"). The server's default `outbound` stream is left
-unused: an email that reaches it means a stream name in the API no longer matches the
-server.
+"Decided, 5 Dec (pm, on ops's #127875)"). Every email names its stream, so the server's
+default `outbound` stream stays empty. A stream id the server does not have is refused
+(Postmark error 1235, "message stream not found"), never sent on `outbound`: a mismatched
+id shows up as refused sends in the notification worker's log and in Failed deliveries.
 
 On each of the three streams, add one webhook to `https://<API_HOST>/api/webhooks/mail`,
 with basic auth from `MAIL_WEBHOOK_SECRET`, and the Delivery, Bounce and Spam Complaint
