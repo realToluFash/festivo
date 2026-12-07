@@ -370,6 +370,18 @@ final class BillingAccountMovesTest extends ApiTestCase
     }
 
     #[Test]
+    public function addIsOfferedOnlyToSomeoneWhoManagesBillingHereEvenWhenTheyManageItElsewhereOnTheAccount(): void
+    {
+        $this->joined();
+        $reader = $this->member($this->ire, 'reader@ire.events', SeededRole::Admin);
+        $this->enrol($this->acme, $reader, SeededRole::Owner);
+        $this->signIn($reader);
+
+        self::assertSame('none', $this->card($this->ire)[0], 'billing.read here, billing.manage only in Acme');
+        self::assertSame('add', $this->card($this->acme)[0]);
+    }
+
+    #[Test]
     public function anInvoiceListForSeveralOrganisationsNamesEachSubscriptionsOrganisation(): void
     {
         $this->joined();

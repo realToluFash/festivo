@@ -882,6 +882,17 @@ function AskBox(props: AskProps) {
     }
   }, [leads]);
 
+  const offers = go != null;
+  const offered = useRef(offers);
+
+  useEffect(() => {
+    const gone = offered.current && !offers;
+    offered.current = offers;
+    if (gone && !titled && !(box.current?.contains(document.activeElement) ?? true)) {
+      keepButton.current?.focus();
+    }
+  }, [offers, titled]);
+
   return (
     <>
       <div className="dialog-scrim is-over" aria-hidden="true" />
