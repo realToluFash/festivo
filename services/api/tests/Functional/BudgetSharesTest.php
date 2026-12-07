@@ -297,16 +297,32 @@ final class BudgetSharesTest extends ApiTestCase
             ['payerId' => $dad, 'percent' => '40.00'],
         ]]]);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $flowers = $this->addCost('Flowers', '200', 'flowers');
+        $this->paid($flowers, 5000, 15000);
+        $this->as($this->owner, 'PUT', $this->payers('splits'), ['lineIds' => [$flowers], 'split' => ['mode' => 'percent', 'shares' => [
+            ['payerId' => $mum, 'percent' => '100.00'],
+            ['payerId' => $dad, 'percent' => '0.00'],
+        ]]]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         [, $token] = $this->create(['scope' => 'payer', 'payerId' => $mum]);
+        [, $dadsToken] = $this->create(['scope' => 'payer', 'payerId' => $dad]);
 
         $share = $this->share($token);
 
         self::assertSame('Mum', $share['payer']);
-        self::assertSame(['confirmed' => '600.00', 'potential' => '600.00'], $share['total']);
-        self::assertSame([['label' => 'Dinner', 'notPriced' => false, 'part' => ['confirmed' => '600.00', 'potential' => '600.00'], 'how' => 'percent', 'percent' => '60.00']], $share['covers']);
+        self::assertSame(['confirmed' => '800.00', 'potential' => '800.00'], $share['total']);
+        self::assertSame([
+            ['label' => 'Dinner', 'notPriced' => false, 'part' => ['confirmed' => '600.00', 'potential' => '600.00'], 'how' => 'percent', 'percent' => '60.00'],
+            ['label' => 'Flowers', 'notPriced' => false, 'part' => ['confirmed' => '200.00', 'potential' => '200.00'], 'how' => 'percent', 'percent' => '100.00'],
+        ], $share['covers']);
         self::assertSame([], $share['lines']);
         self::assertStringNotContainsString('Dad', Json\encode($share));
         self::assertStringNotContainsString('400.00', Json\encode($share));
+
+        $dads = $this->share($dadsToken);
+
+        self::assertSame([['label' => 'Dinner', 'notPriced' => false, 'part' => ['confirmed' => '400.00', 'potential' => '400.00'], 'how' => 'percent', 'percent' => '40.00']], $dads['covers']);
+        self::assertSame(['recorded' => false, 'paid' => '0.00', 'still' => ['confirmed' => '400.00', 'potential' => '400.00'], 'next' => null], $dads['payments']);
     }
 
     #[Test]

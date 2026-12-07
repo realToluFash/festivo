@@ -151,7 +151,7 @@ final readonly class SharedBudgetSerialiser
         $shares = PayerShares::of($range, $this->payerRepository->findOnEvent($event), $this->payerPartRepository->findOnEvent($event), $payments ?? []);
         $share = Iter\search($shares->payers, static fn (PayerShare $one): bool => $one->payer === $payer) ?? new PayerShare($payer);
         $still = static fn (Number $end): Number => $end->compare($share->paidMinor) > 0 ? $end->sub($share->paidMinor) : new Number(0);
-        $covers = Vec\filter($share->covers, static fn (SplitPiece $piece): bool => $piece->rest || PayerSplit::Percent !== $piece->line->split || 0 !== $piece->value);
+        $covers = $share->covers;
         $engagements = Vec\filter_nulls(Vec\map($covers, static fn (SplitPiece $piece) => $piece->line->cost->line->getAgreedIn()));
 
         return [
