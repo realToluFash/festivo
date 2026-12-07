@@ -16,7 +16,6 @@ import {
   missingRequestFields,
   openRequestsAt,
   panelRequests,
-  requestActions,
   takeAttempt,
   typedWithin,
   visibleLength,
@@ -34,6 +33,7 @@ import {
 import { dateLocale } from '../i18n/index.ts';
 import { flagWords } from '../kit/flagWords.ts';
 import {
+  cardActions,
   type RequestLine,
   closedWords,
   dishLines,
@@ -304,7 +304,7 @@ export function RequestsPart({
                 room?.manage !== false && (
                   <RequestButtons
                     request={request}
-                    line={lines[request.id]}
+                    actions={cardActions(request, lines[request.id])}
                     phone={phone}
                     onTake={() => onTake(request)}
                     onDone={() => onDone(request)}
@@ -429,7 +429,7 @@ function OpenChip({ count }: { count: number }) {
 /** A card's buttons, as the API allows them: the first is the primary unless it is Decline. */
 function RequestButtons({
   request,
-  line,
+  actions,
   phone,
   onTake,
   onDone,
@@ -437,7 +437,7 @@ function RequestButtons({
   declineRef,
 }: {
   request: GuestRequestRead;
-  line: RequestLine | undefined;
+  actions: RequestAction[];
   phone: boolean;
   onTake: () => void;
   onDone: () => void;
@@ -445,7 +445,6 @@ function RequestButtons({
   declineRef: (node: ViewInstance | null) => void;
 }) {
   const { t } = useTranslation();
-  const actions = requestActions(request, line === 'stage' || line === 'flag' ? line : null);
   if (actions.length === 0) return null;
   const press: Record<RequestAction, () => void> = {
     take: onTake,
