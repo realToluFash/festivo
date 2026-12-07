@@ -9,13 +9,14 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\Mapping\ClassMetadata;
 use Doctrine\ORM\Mapping\JoinColumnMapping;
 use Doctrine\ORM\Mapping\ToOneOwningSideMapping;
+use LogicException;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Math;
 use Psl\Str;
 use Psl\Vec;
 
-/** Many rows to a statement, where one INSERT a row is too many round trips (sc-134129). No Doctrine listener hears of them: the caller tells any that should. */
+/** Many rows to a statement, where one INSERT a row is too many round trips (sc-134129). No Doctrine listener hears of them. */
 final readonly class BulkInserter
 {
     /** PostgreSQL's limit on a statement's parameters. */
@@ -57,6 +58,10 @@ final readonly class BulkInserter
      */
     private function insert(ClassMetadata $metadata, array $entities): void
     {
+        if ($metadata->isVersioned || !$metadata->isInheritanceTypeNone() || [] !== $metadata->embeddedClasses || $metadata->idGenerator->isPostInsertGenerator()) {
+            throw new LogicException(Str\format('%s has a version, an inheritance, an embeddable or an id the database makes, which BulkInserter does not write.', $metadata->getName()));
+        }
+
         $columns = [
             ...Vec\map(
                 Vec\filter(Vec\values($metadata->fieldMappings), static fn ($field): bool => true !== $field->notInsertable),
