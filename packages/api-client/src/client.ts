@@ -616,7 +616,7 @@ export interface LinkedProvider {
   email: string | null;
 }
 
-/** A provider sign-in run while signed in: an app's ID token, the web's code, or Android's Apple handle. */
+/** A provider sign-in run while signed in: an app's ID token, the web's code, or the handle Android's App Link brought. */
 export type ProviderSignInAttempt =
   | { idToken: string; nonce: string }
   | { code: string; codeVerifier: string; redirectUri: string; nonce: string }
@@ -1810,9 +1810,13 @@ export class ApiClient {
     );
   }
 
-  /** Android starts Apple here, so the API can tell Apple's form_post for the app from the web's. */
-  async startAppleAttempt(state: string, codeChallenge: string): Promise<void> {
-    await this.post('/api/auth/oauth/apple/attempts', { state, codeChallenge });
+  /** Android starts a run in Custom Tabs here, so the provider's answer to the API goes back to the app. */
+  async startProviderAttempt(
+    provider: Provider,
+    state: string,
+    codeChallenge: string,
+  ): Promise<{ redirectUri: string }> {
+    return this.post(`/api/auth/oauth/${provider}/attempts`, { state, codeChallenge });
   }
 
   /** The App Link's one-time handle, with the verifier that started the attempt. */
@@ -1822,7 +1826,7 @@ export class ApiClient {
     codeVerifier: string;
     nonce: string;
   }): Promise<SignInOutcome> {
-    return this.signedIn('/api/auth/oauth/apple/handle', attempt, 'AppleAppController');
+    return this.signedIn('/api/auth/oauth/apple/handle', attempt, 'ProviderAppController');
   }
 
   /** The web's way in: its code and PKCE verifier, which only the API can redeem, with the secret it holds. */

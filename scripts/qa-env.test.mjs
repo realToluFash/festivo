@@ -224,6 +224,9 @@ import {
 
 // A port left at its development default is two stacks fighting over it, and a
 // missing project name is the QA reset dropping the developer's database.
+// Google's testing web client lists each stack's return on localhost, which it takes and 127.0.0.1 it may not (sc-135116).
+const GOOGLE_LISTS_LOCALHOST = 'OAUTH_GOOGLE_RETURN_URI';
+
 describe('the QA .env', () => {
   const example = readFileSync(new URL('../.env.example', import.meta.url), 'utf8');
   const rendered = renderQaEnv(example);
@@ -257,6 +260,7 @@ describe('the QA .env', () => {
     const developmentPorts = [...example.matchAll(/^[A-Z_]+_PORT=(\d+)/gm)].map(([, p]) => p);
 
     for (const [key, list] of Object.entries(values)) {
+      if (key === GOOGLE_LISTS_LOCALHOST) continue;
       for (const value of list.split(/[ ,]/)) {
         if (
           !/^https?:\/\//.test(value) ||
@@ -460,7 +464,7 @@ describe('the stack a person tests on', () => {
       expect(overrides.STORAGE_PUBLIC_ENDPOINT).toBe(address('STORAGE_PORT'));
       expect(overrides.OAUTH_APPLE_RETURN_URI).toMatch(new RegExp(`^${address('API_PORT')}/`));
       expect(overrides.OAUTH_GOOGLE_RETURN_URI).toBe(
-        `${address('API_PORT')}/api/auth/oauth/google/return`,
+        `http://localhost:${ports.API_PORT}/api/auth/oauth/google/return`,
       );
       expect(overrides.DEFAULT_URI).toBe(address('API_PORT'));
       expect(overrides.CORS_EXPO_WEB_ORIGIN).toBe(address('METRO_PORT'));
@@ -471,7 +475,8 @@ describe('the stack a person tests on', () => {
 
   it('changes nothing for a stack with no browser host', () => {
     for (const tester of TESTERS) {
-      const { overrides, browser } = qaConfig(tester);
+      const { [GOOGLE_LISTS_LOCALHOST]: _google, ...overrides } = qaConfig(tester).overrides;
+      const { browser } = qaConfig(tester);
       expect(Object.values(overrides).join(' ')).not.toContain('localhost');
       expect(browser.api).toBe(qaConfig(tester).urls.api);
       expect(overrides.OAUTH_GOOGLE_ISSUERS).toBe(

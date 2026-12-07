@@ -5,7 +5,7 @@ import {
   type SignedIn,
   ProviderCancelled,
   ProviderFailed,
-  appleAppLinkOutcome,
+  appLinkOutcome,
   authorizationUrl,
   base64Url,
   codeFromCallback,
@@ -123,34 +123,34 @@ async function appleSheet(): Promise<Ran> {
   return { attempt: { idToken: credential.identityToken, nonce }, name };
 }
 
-/** Android: Apple answers the API by form_post, and a one-time handle returns by App Link, in Custom Tabs. */
-async function appleOnAndroid(appLink: string): Promise<Ran> {
-  const redirectUri = `${config.apiBaseUrl}/api/auth/oauth/apple/return`;
+/** Android in Custom Tabs: the provider answers the API's own return, and a one-time handle comes back by App Link. */
+async function throughTheApi(
+  provider: Provider,
+  appLink: string,
+  client: { authorizeUrl: string; clientId: string },
+  ask: { scope?: string; extra: Record<string, string> },
+): Promise<Ran> {
   const state = random();
   const nonce = random();
   const codeVerifier = random();
   const codeChallenge = base64Url(await sha256(codeVerifier));
 
-  await api.startAppleAttempt(state, codeChallenge);
+  const { redirectUri } = await api.startProviderAttempt(provider, state, codeChallenge);
 
   const result = await openAuthSessionAsync(
-    authorizationUrl(
-      { ...config.apple, clientId: config.apple.servicesId },
-      {
-        redirectUri,
-        state,
-        nonceHash: hex(await sha256(nonce)),
-        codeChallenge,
-        scope: 'openid name email',
-        extra: { response_mode: 'form_post' },
-      },
-    ),
+    authorizationUrl(client, {
+      redirectUri,
+      state,
+      nonceHash: hex(await sha256(nonce)),
+      codeChallenge,
+      ...ask,
+    }),
     appLink,
   );
 
   if (result.type !== 'success') throw new ProviderCancelled();
 
-  const outcome = appleAppLinkOutcome(result.url);
+  const outcome = appLinkOutcome(result.url);
   if (outcome == null) throw new ProviderFailed('the App Link carried no handle');
   if ('cancelled' in outcome) throw new ProviderCancelled();
 
@@ -186,7 +186,27 @@ async function run(provider: Provider, reauthenticate = false): Promise<Ran> {
   }
 
   if (provider === 'apple' && Platform.OS === 'android' && config.apple.appLink != null) {
-    return appleOnAndroid(config.apple.appLink);
+    return throughTheApi(
+      'apple',
+      config.apple.appLink,
+      { authorizeUrl: config.apple.authorizeUrl, clientId: config.apple.servicesId },
+      { scope: 'openid name email', extra: { response_mode: 'form_post' } },
+    );
+  }
+
+  // Credential Manager cannot ask Google to sign in again, and Google refuses the app's scheme (sc-135116).
+  if (
+    provider === 'google' &&
+    Platform.OS === 'android' &&
+    reauthenticate &&
+    config.google.serverClientId != null
+  ) {
+    return throughTheApi(
+      'google',
+      config.google.appLink,
+      { authorizeUrl: config.google.webAuthorizeUrl, clientId: config.google.serverClientId },
+      { extra: { prompt: 'login', max_age: '0' } },
+    );
   }
 
   return inBrowser(provider, reauthenticate);

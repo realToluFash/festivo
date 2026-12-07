@@ -30,7 +30,8 @@ final readonly class ProviderAppController
     }
 
     #[Route('/api/auth/oauth/{provider}/attempts', name: 'auth_oauth_provider_attempt', requirements: ['provider' => 'google|apple'], methods: ['POST'])]
-    public function start(Request $request, string $provider): Response
+    /** The redirect URI the app sends the provider is the API's, so it is the one the code is redeemed with. */
+    public function start(Request $request, string $provider): JsonResponse
     {
         $limit = $this->providerAppAttemptLimiter->create($request->getClientIp())->consume();
 
@@ -39,9 +40,10 @@ final readonly class ProviderAppController
         }
 
         $body = Input::body($request, Type\shape(['state' => Type\string(), 'codeChallenge' => Type\string()]));
-        $this->providerAppReturn->start(IdentityProvider::from($provider), $body['state'], $body['codeChallenge']);
+        $identityProvider = IdentityProvider::from($provider);
+        $this->providerAppReturn->start($identityProvider, $body['state'], $body['codeChallenge']);
 
-        return new Response(null, Response::HTTP_NO_CONTENT);
+        return new JsonResponse(['redirectUri' => $this->providerAppReturn->returnUri($identityProvider)], Response::HTTP_CREATED);
     }
 
     #[Route('/api/auth/oauth/apple/handle', name: 'auth_oauth_apple_handle', methods: ['POST'])]

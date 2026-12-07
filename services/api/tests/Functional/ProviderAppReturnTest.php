@@ -266,7 +266,8 @@ final class ProviderAppReturnTest extends ApiTestCase
             'state' => $state,
             'codeChallenge' => Str\trim_right(Str\replace_every(\base64_encode(\hash('sha256', self::VERIFIER, true)), ['+' => '-', '/' => '_']), '='),
         ]));
-        self::assertSame(204, $this->statusCode());
+        self::assertSame(201, $this->statusCode());
+        self::assertSame('apple' === $provider ? self::RETURN_URI : self::GOOGLE_RETURN_URI, $this->last()['redirectUri'] ?? null);
     }
 
     private function returned(string $state, ?string $appleUser = null): string

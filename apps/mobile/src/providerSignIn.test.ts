@@ -16,6 +16,7 @@ const native = vi.hoisted(() => ({
     | undefined,
 }));
 const signInWithProvider = vi.fn();
+const startProviderAttempt = vi.fn();
 const openAuthSessionAsync = vi.fn();
 
 vi.mock('react-native', () => ({ Platform: platform }));
@@ -36,11 +37,13 @@ vi.mock('./config.ts', () => ({
       get serverClientId() {
         return google.serverClientId;
       },
+      webAuthorizeUrl: 'https://accounts.google.test/auth',
+      appLink: 'soirely://oauth/google/app',
     },
     apple: {},
   },
 }));
-vi.mock('./api.ts', () => ({ api: { signInWithProvider } }));
+vi.mock('./api.ts', () => ({ api: { signInWithProvider, startProviderAttempt } }));
 vi.mock('./appleSheet.ts', () => ({ appleSheetClosed: () => false }));
 vi.mock('expo-apple-authentication', () => ({}));
 vi.mock('expo-web-browser', () => ({ openAuthSessionAsync }));
@@ -131,16 +134,88 @@ describe('Google on Android, through its own account chooser (sc-554)', () => {
     await expect(confirmWithProvider('google')).resolves.toMatchObject({ idToken: 'google-token' });
     expect(openAuthSessionAsync).not.toHaveBeenCalled();
   });
+});
 
-  it('confirms it is you in the browser, asking Google to sign in again, never through the chooser', async () => {
+describe("Confirm it's you with Google on Android, answered at the API's return (sc-135116)", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    platform.OS = 'android';
+    google.serverClientId = 'web-1.apps.googleusercontent.com';
+    native.googleCredential = { signIn: chooser };
+    startProviderAttempt.mockResolvedValue({
+      redirectUri: 'http://localhost:43080/api/auth/oauth/google/return',
+    });
+  });
+
+  it("asks the real Google with the web client, to answer the API and come back by the App Link, never the app's scheme", async () => {
     openAuthSessionAsync.mockResolvedValue({ type: 'cancel' });
 
     await expect(confirmWithProvider('google', true)).rejects.toBeInstanceOf(ProviderCancelled);
 
-    const url = new URL(String(openAuthSessionAsync.mock.calls[0]?.[0]));
+    const [asked, returnTo] = openAuthSessionAsync.mock.calls[0] ?? [];
+    const url = new URL(String(asked));
+    const [provider, state, challenge] = startProviderAttempt.mock.calls[0] ?? [];
+    expect(`${url.origin}${url.pathname}`).toBe('https://accounts.google.test/auth');
+    expect(url.searchParams.get('client_id')).toBe('web-1.apps.googleusercontent.com');
+    expect(url.searchParams.get('redirect_uri')).toBe(
+      'http://localhost:43080/api/auth/oauth/google/return',
+    );
+    expect([
+      provider,
+      url.searchParams.get('state'),
+      url.searchParams.get('code_challenge'),
+    ]).toEqual(['google', state, challenge]);
+    expect(returnTo).toBe('soirely://oauth/google/app');
     expect(chooser).not.toHaveBeenCalled();
-    expect(url.searchParams.get('prompt')).toBe('login');
-    expect(url.searchParams.get('max_age')).toBe('0');
+    expect([url.searchParams.get('prompt'), url.searchParams.get('max_age')]).toEqual([
+      'login',
+      '0',
+    ]);
+  });
+
+  it("hands over the App Link's handle with the verifier that started it", async () => {
+    openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: 'soirely://oauth/google/app?handle=abc123',
+    });
+
+    const attempt = await confirmWithProvider('google', true);
+
+    const challenge = String(startProviderAttempt.mock.calls[0]?.[2]);
+    expect(attempt).toMatchObject({ handle: 'abc123' });
+    expect('codeVerifier' in attempt && attempt.codeVerifier).toEqual(expect.any(String));
+    expect(
+      createHash('sha256')
+        .update('codeVerifier' in attempt ? attempt.codeVerifier : '')
+        .digest('base64url'),
+    ).toBe(challenge);
+  });
+
+  it("closes with no notice on Google's Cancel", async () => {
+    openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: 'soirely://oauth/google/app?error=cancelled',
+    });
+
+    await expect(confirmWithProvider('google', true)).rejects.toBeInstanceOf(ProviderCancelled);
+  });
+
+  it('fails when the attempt had expired at the API', async () => {
+    openAuthSessionAsync.mockResolvedValue({
+      type: 'success',
+      url: 'soirely://oauth/google/app?error=expired',
+    });
+
+    await expect(confirmWithProvider('google', true)).rejects.toBeInstanceOf(ProviderFailed);
+  });
+
+  it('keeps the browser and the sandbox when no web client is configured', async () => {
+    google.serverClientId = undefined;
+    openAuthSessionAsync.mockResolvedValue({ type: 'cancel' });
+
+    await expect(confirmWithProvider('google', true)).rejects.toBeInstanceOf(ProviderCancelled);
+    expect(startProviderAttempt).not.toHaveBeenCalled();
+    expect(openAuthSessionAsync).toHaveBeenCalledWith(expect.any(String), 'soirely://oauth/google');
   });
 });
 

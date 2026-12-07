@@ -18,10 +18,10 @@ If its permission list is found to reach wider, replace it with a custom role ho
 
 | Client             | Registered with                                                                                                                                           | Its id goes in                                                                                                                              |
 | ------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| Production web     | the production web origin's callback, and no other                                                                                                        | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS`; `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` at build |
+| Production web     | the production web origin's callback, and `https://<production API origin>/api/auth/oauth/google/return` once that origin is fixed                        | web `SOIRELY_GOOGLE_CLIENT_ID`; API `OAUTH_GOOGLE_WEB_CLIENT_ID` and `OAUTH_GOOGLE_CLIENT_IDS`; `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` at build |
 | Production iOS     | bundle id `com.soirely.app`                                                                                                                               | `EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID` at build; API `OAUTH_GOOGLE_CLIENT_IDS`                                                                  |
 | Production Android | package `com.soirely.app` and the SHA-1 of every key that signs an installed build: the EAS keystore and, once the app is on Play, Play's app signing key | nowhere: Google matches it by package and certificate; the build carries the web id instead                                                 |
-| Testing web        | no redirect URIs                                                                                                                                          | the repository (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_IDS`); it is only the audience Android's token carries             |
+| Testing web        | `http://localhost:<API_PORT>/api/auth/oauth/google/return` on ports 8080, 48080, 33080, 43080, 18080, 28080, 38080, 13180 and 13280; none for `lan`       | the repository (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`, `OAUTH_GOOGLE_CLIENT_IDS`, `OAUTH_GOOGLE_APP_CLIENT_ID`)                                |
 | Testing Android    | `com.soirely.app` and the dev/QA signing SHA-1 only                                                                                                       | nowhere, as production's Android client                                                                                                     |
 
 - `OAUTH_GOOGLE_CLIENT_IDS` lists the web and iOS ids only (token contract, #1109). Never an
@@ -29,7 +29,12 @@ If its permission list is found to reach wider, replace it with a custom role ho
   its build carries the web id (`EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID`), not its own.
 - Only a web client has a secret, `OAUTH_GOOGLE_WEB_CLIENT_SECRET`. Production's goes from
   Google straight into the production secret store: not the repository, a build, a log, a
-  comment or a ticket. The testing web client's secret is kept nowhere.
+  comment or a ticket. The testing web client's secret is in the developers' and QA stacks'
+  environment only, as `OAUTH_GOOGLE_WEB_CLIENT_SECRET`, because Android's Confirm it's you
+  redeems its code there (sc-135116). The sandbox takes any secret, so the web keeps working.
+- Android's Confirm it's you redeems with `OAUTH_GOOGLE_APP_CLIENT_ID` at
+  `OAUTH_GOOGLE_APP_TOKEN_URI`: production's web id and Google's token endpoint in
+  production, and the testing web id on the developers' and QA stacks.
 - Production accepts only production's clients. The testing clients never reach production,
   and no production client lists a localhost or testing redirect.
 - The release keystore's SHA-1 never goes on a testing client.
