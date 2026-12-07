@@ -819,7 +819,7 @@
     "sms.notice": "{hosts}: uma nova mensagem sobre {event}. Leia-a aqui: {link}",
     "sms.reply_to_stop": "Responda STOP para deixar de receber SMS.",
     "sms.stop_link": "Deixar de receber SMS: {link}",
-    "staff.link_text.with_event": "O seu acesso de equipa para {event}, de {organisation}: {link}",
+    "staff.link_text.with_event": "O seu acesso de equipa para {event} (de {organisation}): {link}",
     "staff.link_text.with_organisation": "O seu acesso de equipa de {organisation}: {link}",
     "staff.link_text.bare": "O seu acesso de equipa: {link}",
     "invitation.email.subject": "{event}: um convite de {hosts}",
