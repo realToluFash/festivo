@@ -9875,7 +9875,7 @@
     "coversAll": "en totalité",
     "coversHalf": "la moitié",
     "coversPercent": "{{percent}} du total",
-    "coversFixed": "a fixed amount",
-    "coversRest": "what is left"
+    "coversFixed": "un montant fixe",
+    "coversRest": "le reste"
   }
 }
