@@ -428,6 +428,23 @@ final class ScheduledMessagesTest extends ApiTestCase
         self::assertSame(0, $this->deliveryCount());
     }
 
+    /** sc-134174: a second Cancel of Send now whose first reached Soirely and lost its answer is answered yes, never as sent. */
+    #[Test]
+    public function aSecondCancelOfSendNowIsAnsweredAsTheFirst(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hi', 'goes' => 'later', 'at' => self::LATER]);
+        $path = $this->messages() . '/' . $this->id($sent);
+        $this->as($this->owner, 'POST', $path . '/send-now');
+        $this->as($this->owner, 'DELETE', $path . '/countdown');
+
+        $again = $this->as($this->owner, 'DELETE', $path . '/countdown');
+
+        self::assertSame(204, $this->statusCode(), Json\encode($again));
+        self::assertSame(['scheduled', self::LATER], [$this->shown($this->id($sent))['state'], $this->shown($this->id($sent))['goesAt']]);
+        self::assertSame(0, $this->deliveryCount());
+    }
+
     /** sc-114844: a Send without on Send now's check leaves the channel out, and Cancel in the ten seconds puts it back. */
     #[Test]
     public function sendNowWithoutAChannelLeavesItOutAndCancelPutsItBack(): void
