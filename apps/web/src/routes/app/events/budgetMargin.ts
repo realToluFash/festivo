@@ -184,7 +184,11 @@ export function afterPaymentsWords(
 
   if (quote.notPriced > 0) {
     words.push(
-      t('budget.margin.after.notKnown', { count: quote.notPriced, cost: whole(quote.cost) }),
+      [
+        t('againstPlan.notKnown'),
+        t('budget.notPricedCount', { count: quote.notPriced }),
+        t('budget.margin.after.countedAgainst', { cost: whole(quote.cost) }),
+      ].join(' · '),
     );
   } else if (quote.difference != null) {
     const amount = whole(quote.difference.replace(/^-/u, ''));

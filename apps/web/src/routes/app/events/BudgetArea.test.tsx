@@ -1207,7 +1207,9 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
     expect(
       within(block).getByText('Took £300 out of the margin: it covers no planned cost'),
     ).toBeTruthy();
-    const unknown = within(block).getByText('Not known · 1 cost not priced yet · £1,200 quoted');
+    const unknown = within(block).getByText(
+      'Not known · 1 cost not priced yet · £1,200 counted against the margin',
+    );
     expect(unknown.closest('li')?.textContent).not.toContain('Took');
     const mark = (name: string) => {
       const row = within(block).getByText(name).closest('li');
