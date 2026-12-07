@@ -23,6 +23,7 @@ import {
   wholeMoney,
 } from './budgetArea.ts';
 import {
+  afterPaymentsMark,
   afterPaymentsWords,
   afterShareRange,
   markupProblem,
@@ -34,7 +35,6 @@ import {
   sentMarkup,
   shareRange,
   shareWords,
-  tookFromMargin,
   wholeRange,
 } from './budgetMargin.ts';
 import { MoneyField } from './BudgetParts.tsx';
@@ -441,11 +441,7 @@ export function AfterPaymentsBlock({ margin }: { margin: BudgetMargin }) {
         {quotes.map((quote) => (
           <li key={quote.id}>
             <div className="desk-row bt-row">
-              {tookFromMargin(quote) && (
-                <span className="bt-lead">
-                  <Glyph name="arrowDown" size={16} weight={2.6} />
-                </span>
-              )}
+              <AfterPaymentsMark mark={afterPaymentsMark(quote)} />
               <RowWords
                 title={quote.vendor.name}
                 lines={afterPaymentsWords(t, quote, margin.currency, locale)}
@@ -455,6 +451,20 @@ export function AfterPaymentsBlock({ margin }: { margin: BudgetMargin }) {
         ))}
       </ul>
     </section>
+  );
+}
+
+function AfterPaymentsMark({ mark }: { mark: ReturnType<typeof afterPaymentsMark> }) {
+  if (mark == null) return null;
+
+  return (
+    <span className="bt-lead">
+      {mark === 'notKnown' ? (
+        <span className="bt-dashed" aria-hidden="true" />
+      ) : (
+        <Glyph name={mark === 'took' ? 'arrowDown' : 'arrowUp'} size={16} weight={2.6} />
+      )}
+    </span>
   );
 }
 

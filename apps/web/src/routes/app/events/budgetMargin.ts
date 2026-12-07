@@ -159,13 +159,17 @@ export function afterShareRange(
   return low === high ? low : t('budget.range', { low, high });
 }
 
-/** A quote with something to say: a difference against its plan, or counted at its quote (sc-31468). */
+/** A quote with something to say: a difference against its plan, a line not priced yet, or counted at its quote (sc-31468). */
 export function saysAfterPayments(quote: QuoteDifference): boolean {
-  return quote.difference != null || quote.countedAtQuote;
+  return quote.difference != null || quote.notPriced > 0 || quote.countedAtQuote;
 }
 
-export function tookFromMargin(quote: QuoteDifference): boolean {
-  return quote.difference != null && !quote.difference.startsWith('-');
+/** The row's mark: down for a quote that took from the margin, up for one that added to it, dashed where the difference is not known, none where it equals the plan. */
+export function afterPaymentsMark(quote: QuoteDifference): 'took' | 'added' | 'notKnown' | null {
+  if (quote.notPriced > 0) return 'notKnown';
+  if (quote.difference == null) return null;
+
+  return quote.difference.startsWith('-') ? 'added' : 'took';
 }
 
 /** In whole units, as Where it came from is (sc-31468, Picked 7 Nov). */
@@ -178,9 +182,13 @@ export function afterPaymentsWords(
   const whole = (amount: string) => wholeMoney(amount, currency, locale);
   const words: string[] = [];
 
-  if (quote.difference != null) {
+  if (quote.notPriced > 0) {
+    words.push(
+      t('budget.margin.after.notKnown', { count: quote.notPriced, cost: whole(quote.cost) }),
+    );
+  } else if (quote.difference != null) {
     const amount = whole(quote.difference.replace(/^-/u, ''));
-    const took = tookFromMargin(quote);
+    const took = afterPaymentsMark(quote) === 'took';
     words.push(
       quote.planned == null
         ? t('budget.margin.after.tookAll', { amount })

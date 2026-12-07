@@ -28,7 +28,7 @@ export interface ChargedLine extends MarginFigures {
   price: string | null;
 }
 
-/** One current quote against its lines' settled planned Cost (sc-31468): `difference` null where it equals the plan, `planned` null over no line, `category` null for a quote across categories or over no line. */
+/** One current quote against its lines' settled planned Cost (sc-31468): `difference` null where it equals the plan or one of its lines is not priced yet (`notPriced` above 0), `planned` null over no line, `category` null for a quote across categories or over no line. */
 export interface QuoteDifference {
   id: string;
   vendor: { id: string; name: string };
@@ -38,6 +38,7 @@ export interface QuoteDifference {
   cost: string;
   planned: string | null;
   difference: string | null;
+  notPriced: number;
   countedAtQuote: boolean;
 }
 
@@ -120,6 +121,7 @@ function asQuoteDifference(value: unknown): QuoteDifference | null {
     cost: textOrNull(one.cost) ?? '0',
     planned: textOrNull(one.planned),
     difference: textOrNull(one.difference),
+    notPriced: typeof one.notPriced === 'number' ? one.notPriced : 0,
     countedAtQuote: one.countedAtQuote === true,
   };
 }

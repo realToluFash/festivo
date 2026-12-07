@@ -6329,6 +6329,8 @@
         "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
         "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
         "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
+        "notKnown_one": "Not known · {{count, number}} cost not priced yet · {{cost}} quoted",
+        "notKnown_other": "Not known · {{count, number}} costs not priced yet · {{cost}} quoted",
         "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
       }
     }

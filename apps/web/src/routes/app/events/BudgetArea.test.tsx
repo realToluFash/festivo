@@ -1129,6 +1129,7 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
       cost: '1000.00',
       planned: '1000.00',
       difference: null,
+      notPriced: 0,
       countedAtQuote: false,
       ...fields,
     });
@@ -1160,6 +1161,24 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
                   countedAtQuote: true,
                 }),
                 quote({ id: 'q3', vendor: { id: 'v3', name: 'Glow Lighting' } }),
+                quote({
+                  id: 'q4',
+                  vendor: { id: 'v4', name: 'Delta Frames' },
+                  quoted: '300.00',
+                  scheduled: '300.00',
+                  cost: '300.00',
+                  planned: null,
+                  difference: '300.00',
+                  category: null,
+                }),
+                quote({
+                  id: 'q5',
+                  vendor: { id: 'v5', name: 'Harbour Boats' },
+                  scheduled: '1200.00',
+                  cost: '1200.00',
+                  planned: '400.00',
+                  notPriced: 1,
+                }),
               ],
             },
           }),
@@ -1185,6 +1204,20 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
       ),
     ).toBeTruthy();
     expect(within(block).queryByText('Glow Lighting')).toBeNull();
+    expect(
+      within(block).getByText('Took £300 out of the margin: it covers no planned cost'),
+    ).toBeTruthy();
+    const unknown = within(block).getByText('Not known · 1 cost not priced yet · £1,200 quoted');
+    expect(unknown.closest('li')?.textContent).not.toContain('Took');
+    const mark = (name: string) => {
+      const row = within(block).getByText(name).closest('li');
+      if (row?.querySelector('.bt-dashed') != null) return 'dashed';
+      return row?.querySelector('.bt-lead path')?.getAttribute('d') ?? null;
+    };
+    expect(mark('Bloom & Co')).toBe('M12 5v14');
+    expect(mark('Savour Kitchen')).toBe('M12 19V5');
+    expect(mark('Delta Frames')).toBe('M12 5v14');
+    expect(mark('Harbour Boats')).toBe('dashed');
   });
 
   it('shows no Margin after payments before any payment is paid (sc-31468)', async () => {
