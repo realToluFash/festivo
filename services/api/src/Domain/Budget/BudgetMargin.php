@@ -8,9 +8,11 @@ use App\Domain\Budget\Model\LineCharge;
 use App\Domain\Budget\Model\LineCost;
 use App\Domain\Budget\Model\MarginFigures;
 use App\Entity\BudgetMarkup;
+use App\Entity\BudgetTemplateMarkup;
 use App\Enum\ChargeSource;
 use App\Enum\CostCategory;
 use BcMath\Number;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use RoundingMode;
@@ -34,20 +36,8 @@ final readonly class BudgetMargin
     /** @param list<BudgetMarkup> $markups */
     public static function of(BudgetRange $range, array $markups): self
     {
-        $event = null;
-        $byCategory = [];
-
-        foreach ($markups as $markup) {
-            $category = $markup->getCategory();
-
-            if (null === $category) {
-                $event = $markup->getMarkupTenths();
-            } else {
-                $byCategory[$category->value] = $markup->getMarkupTenths();
-            }
-        }
-
-        $lines = Vec\map($range->lines, static fn (LineCost $cost): LineCharge => self::charge($cost, $byCategory[$cost->line->getCategory()->value] ?? null, $event));
+        $tenths = self::markups(...$markups);
+        $lines = Vec\map($range->lines, static fn (LineCost $cost): LineCharge => self::charge($cost, $tenths));
         $categories = [];
 
         foreach (CostCategory::cases() as $category) {
@@ -61,21 +51,49 @@ final readonly class BudgetMargin
         return new self(self::sum($lines), $categories, $lines);
     }
 
-    private static function charge(LineCost $cost, ?int $category, ?int $event): LineCharge
+    /** @return array<string, int> each markup's tenths by its category's value, the event's under '' */
+    public static function markups(BudgetMarkup|BudgetTemplateMarkup ...$markups): array
     {
-        $price = $cost->line->getClientPriceMinor();
+        return Dict\from_entries(Vec\map(
+            $markups,
+            static fn (BudgetMarkup|BudgetTemplateMarkup $markup): array => [$markup->getCategory()->value ?? '', $markup->getMarkupTenths()],
+        ));
+    }
 
-        if (null !== $price) {
-            return new LineCharge($cost, new MarginFigures(new Number($price), new Number($price), $cost->confirmedMinor, $cost->potentialMinor), ChargeSource::Price, null);
-        }
-
-        $own = $cost->line->getMarkupTenths();
-        [$source, $tenths] = match (true) {
-            null !== $own => [ChargeSource::Line, $own],
-            null !== $category => [ChargeSource::Category, $category],
-            null !== $event => [ChargeSource::Event, $event],
+    /**
+     * Where a line's charge comes from: a client price of its own, then its own markup, its category's, the event's.
+     *
+     * @param array<string, int> $markups as `markups` gives them
+     *
+     * @return array{0: ChargeSource, 1: ?int} the source, and the markup in tenths, null for a price of its own
+     */
+    public static function sourceOf(?int $clientPriceMinor, ?int $ownTenths, CostCategory $category, array $markups): array
+    {
+        return match (true) {
+            null !== $clientPriceMinor => [ChargeSource::Price, null],
+            null !== $ownTenths => [ChargeSource::Line, $ownTenths],
+            isset($markups[$category->value]) => [ChargeSource::Category, $markups[$category->value]],
+            isset($markups['']) => [ChargeSource::Event, $markups['']],
             default => [ChargeSource::None, 0],
         };
+    }
+
+    public static function markedUp(int|Number $minor, int $tenths): Number
+    {
+        return ($minor instanceof Number ? $minor : new Number($minor))->mul(self::TENTHS_IN_WHOLE + $tenths)->div(self::TENTHS_IN_WHOLE, 3)->round(0, RoundingMode::HalfAwayFromZero);
+    }
+
+    /** @param array<string, int> $markups */
+    private static function charge(LineCost $cost, array $markups): LineCharge
+    {
+        $price = $cost->line->getClientPriceMinor();
+        [$source, $tenths] = self::sourceOf($price, $cost->line->getMarkupTenths(), $cost->line->getCategory(), $markups);
+
+        if (null !== $price) {
+            return new LineCharge($cost, new MarginFigures(new Number($price), new Number($price), $cost->confirmedMinor, $cost->potentialMinor), $source, null);
+        }
+
+        $tenths ??= 0;
 
         return new LineCharge(
             $cost,
@@ -83,11 +101,6 @@ final readonly class BudgetMargin
             $source,
             $tenths,
         );
-    }
-
-    private static function markedUp(Number $minor, int $tenths): Number
-    {
-        return $minor->mul(self::TENTHS_IN_WHOLE + $tenths)->div(self::TENTHS_IN_WHOLE, 3)->round(0, RoundingMode::HalfAwayFromZero);
     }
 
     /** @param list<LineCharge> $lines */
