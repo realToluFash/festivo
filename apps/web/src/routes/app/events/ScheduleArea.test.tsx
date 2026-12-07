@@ -1583,7 +1583,8 @@ describe('A schedule item as a course (sc-3898)', () => {
     it('replaces only the pressed notice’s line on a repeat failure, as a new line', async () => {
       let why: Answer = REFUSED;
       await failing([ONE, TWO], {
-        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': () => why(),
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': (body, init) =>
+          why(body, init),
         'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
       });
       dismissOn('Mains go out');
