@@ -21,6 +21,8 @@ import {
   edgePillar,
   featureBox,
   floorFit,
+  furnitureOf,
+  hits,
   grown,
   hasMarks,
   hemmedPillar,
@@ -38,6 +40,7 @@ import {
   scaleBar,
   segmentsOf,
   spacePillar,
+  spacedRoom,
   spacesOf,
   textWidth,
   turnedOval,
@@ -45,6 +48,7 @@ import {
   widePlan,
   withSpaces,
 } from './printFeatures.ts';
+import { sheetLayout } from './printKey.ts';
 import { CHAIR_R, type Plan, isTable, samplePlan } from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
@@ -636,5 +640,45 @@ describe('a feature’s name never hides a wheelchair space (sc-126585)', () => 
     };
 
     for (const size of [A4, LETTER]) expect(pillarOf(plain, size).where).toBe('beside');
+  });
+});
+
+describe('sc-5032’s floor sheet prints named in the demo and the build (pm #133593)', () => {
+  const MM = 72 / 25.4;
+  const SLACK = 3;
+
+  function buildTouches(plan: Plan, size: readonly [number, number]): boolean {
+    const fit = printLayout(plan, size).fit;
+    const solids = furnitureOf(plan, fit);
+
+    return labelsOf(plan, fit).some((label, at) => {
+      if (plan.items[at]!.kind === 'single' || plan.items[at]!.kind === 'row') return false;
+      const top = label.box.y0 - 2 + 1.6 * MM;
+      const ink = {
+        x0: label.box.x0 - 3,
+        x1: label.box.x1 + 3,
+        y0: top + SLACK,
+        y1: top + (label.section ? 2 : 1) * 13.8 - SLACK,
+      };
+
+      return solids.some((solid, other) => other !== at && hits(ink, solid));
+    });
+  }
+
+  it('keeps every name clear of the next row at the build’s spacing, which the sample room does not', () => {
+    for (const size of [A4, LETTER]) {
+      expect(buildTouches(samplePlan(), size)).toBe(true);
+      expect(buildTouches(spacedRoom(), size)).toBe(false);
+      expect(sheetLayout(spacedRoom(), size).key).toBeNull();
+    }
+  });
+
+  it('keeps every named features sheet named in the build too', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER])
+        if (sheetLayout(make(), size).key === null)
+          expect(`${name} ${size.join('x')} ${buildTouches(make(), size)}`).toBe(
+            `${name} ${size.join('x')} false`,
+          );
   });
 });
