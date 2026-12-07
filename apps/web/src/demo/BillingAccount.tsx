@@ -24,7 +24,7 @@ import {
 } from './billingAccount.ts';
 import { A_WORDS } from './planBillingA.ts';
 import '../components/orgMenu.css';
-import './billingAccount.css';
+import '../routes/app/settings/billingAccount.css';
 
 const LOAD_MS = 900;
 const ANSWER_MS = 1200;

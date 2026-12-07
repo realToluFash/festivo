@@ -253,6 +253,20 @@ describe('a tablet planner on the seating plan (sc-60716)', () => {
     expect(held.sent).toEqual([TABLE, TABLE]);
   });
 
+  it('keeps its choice when its role changes mid-session, and tells it once the line opens', async () => {
+    unmount();
+    editor = false;
+    render();
+    await open();
+    shown.tell(TABLE);
+
+    editor = true;
+    render();
+    await open();
+
+    expect(held.sent).toEqual([TABLE]);
+  });
+
   it('sends a choice whose send failed again at the next beat', async () => {
     vi.useFakeTimers();
     unmount();

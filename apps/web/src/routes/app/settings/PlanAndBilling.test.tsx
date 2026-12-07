@@ -110,7 +110,8 @@ type Answers = Partial<
     | 'contract'
     | 'pdf'
     | 'credit-packs'
-    | 'credit-pack',
+    | 'credit-pack'
+    | 'account/organisations',
     () => Response
   >
 >;
@@ -131,6 +132,22 @@ function answering(answers: Answers = {}) {
     pdf: () => json({ url: 'https://paddle.example/invoice.pdf' }),
     'credit-packs': () => json({ checkout: { transactionId: 'txn_02' } }, 201),
     'credit-pack': () => json({ transactionId: 'txn_02', credits: 1000, status: 'waiting' }),
+    'account/organisations': () =>
+      json({
+        currency: 'USD',
+        timeZone: 'UTC',
+        add: 'none',
+        organisations: [
+          {
+            id: 'o1',
+            name: 'Ìrè Events',
+            plan: 'enterprise',
+            here: true,
+            line: null,
+            action: null,
+          },
+        ],
+      }),
     ...answers,
   };
 
@@ -188,6 +205,64 @@ describe('Plan and billing (sc-3934)', () => {
     expect(screen.getByText('2,140 credits')).toBeTruthy();
     expect(screen.getByText('3,000 credits included each period')).toBeTruthy();
     expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
+  });
+
+  it('says the credits and the payment method are the account’s, shared by its organisations (sc-3944)', async () => {
+    signedIn();
+    answering({
+      credits: () => json({ ...CREDITS, organisations: 3 }),
+      'billing-account': () => json({ ...ACCOUNT, organisations: 3 }),
+      'account/organisations': () =>
+        json({
+          currency: 'USD',
+          timeZone: 'UTC',
+          add: 'none',
+          organisations: [
+            {
+              id: 'o1',
+              name: 'Ìrè Events',
+              plan: 'enterprise',
+              here: true,
+              line: null,
+              action: null,
+            },
+            {
+              id: 'o2',
+              name: 'Acme Events',
+              plan: 'enterprise',
+              here: false,
+              line: null,
+              action: null,
+            },
+            {
+              id: 'o3',
+              name: 'Lagos Supper Club',
+              plan: 'free',
+              here: false,
+              line: null,
+              action: null,
+            },
+          ],
+        }),
+    });
+    open();
+
+    const credits = await screen.findByRole('region', { name: 'Credits' });
+    expect(
+      await within(credits).findByText('This account’s, shared by the 3 organisations on it'),
+    ).toBeTruthy();
+    expect(
+      within(credits).getByText(`${membership().name} includes 3,000 credits each month`),
+    ).toBeTruthy();
+    const method = screen.getByRole('region', { name: 'Payment method' });
+    expect(
+      within(method).getByText('This account’s, shared by the 3 organisations on it'),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(
+        '3 organisations share this account’s payment method and credits, all in USD.',
+      ),
+    ).toBeTruthy();
   });
 
   it('where plans are not sold, says so, offers Talk to us for Change plan and needs no payment method (sc-3940)', async () => {
