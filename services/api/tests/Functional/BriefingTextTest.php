@@ -20,10 +20,12 @@ use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\TextingBetweenListener;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
+use Doctrine\ORM\Events;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\Attributes\TestWith;
@@ -227,6 +229,24 @@ final class BriefingTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function aTextQueuedBetweenTheCountAndTheLockIsNotQueuedAgain(): void
+    {
+        $bola = $this->onShift('Bola Ige', '0803 111 0011');
+        $between = new TextingBetweenListener([$this->ada, $bola]);
+        self::em()->getEventManager()->addEventListener([Events::postFlush], $between);
+
+        $result = $this->send('unsent');
+        self::em()->getEventManager()->removeEventListener([Events::postFlush], $between);
+
+        self::assertSame(1, $between->queued, 'the other press reached the second person after the count');
+        self::assertSame(1, $result['sending']);
+        self::assertSame(
+            [1, 1],
+            Vec\map([$this->ada, $bola], static fn (string $id): int => Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT COUNT(*) FROM staff_link_texts WHERE staff_member_id = ?', [$id]))),
+        );
+    }
+
+    #[Test]
     public function sendToNChangedAndSendAgainTextOnlyTheChangedAndTakeBackAWaitingChangeMessage(): void
     {
         $bola = $this->onShift('Bola Ige', '0803 111 0011');
@@ -291,6 +311,25 @@ final class BriefingTextTest extends ApiTestCase
         self::assertSame([], $this->sent());
         self::assertSame(100000, $this->credits());
         self::assertSame('too_late', self::service(Connection::class)->fetchOne('SELECT state FROM staff_link_texts'), 'Not sent: too late');
+        self::assertSame('none', $this->row($this->ada)['briefing']);
+    }
+
+    #[Test]
+    #[TestWith(['held'])]
+    #[TestWith(['waits'])]
+    public function onceTheEventEndsAHeldOrWaitingBriefingTextLeavesNoNoteBeforeTheWorkerRuns(string $how): void
+    {
+        if ('held' === $how) {
+            $this->setCredits(0);
+        } else {
+            $this->at('2027-03-05T21:30:00Z');
+        }
+
+        self::assertSame(1, $this->send('unsent')[$how]);
+        self::assertSame($how, Type\shape(['state' => Type\string()], true)->coerce($this->row($this->ada)['linkText'])['state']);
+        self::service(Connection::class)->executeStatement("UPDATE events SET status = 'ended' WHERE id = :id", ['id' => $this->eventId]);
+
+        self::assertNull($this->row($this->ada)['linkText']);
         self::assertSame('none', $this->row($this->ada)['briefing']);
     }
 

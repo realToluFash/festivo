@@ -6,6 +6,7 @@ namespace App\Domain\Staff\Link\Text;
 
 use App\Entity\Event;
 use App\Entity\StaffMember;
+use App\Enum\EventPhase;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationHold;
 use App\Enum\StaffLinkTextState;
@@ -17,7 +18,7 @@ use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
-/** What a row says about the person's last text (sc-77904), under the Link column, or under the briefing for a `briefing` text (sc-95657): Sending text… until Twilio reports it sent, held for credits, waiting until 09:00 their time, or not delivered and when. `sentAt` is when their last text Twilio reported sent moved the row, so a Link sent at that instant reads Sent by rather than Marked as sent by. */
+/** What a row says about the person's last text (sc-77904), under the Link column, or under the briefing for a `briefing` text (sc-95657): Sending text… until Twilio reports it sent, held for credits, waiting until 09:00 their time, or not delivered and when; once the event is Finished a held or waiting briefing text says nothing, since it will never go. `sentAt` is when their last text Twilio reported sent moved the row, so a Link sent at that instant reads Sent by rather than Marked as sent by. */
 final readonly class StaffLinkTextStates
 {
     public function __construct(
@@ -29,7 +30,12 @@ final readonly class StaffLinkTextStates
     /** @return array<string, array{text: ?array{state: 'sending'|'held'|'waits', until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}> by the entry's id */
     public function ofEvent(Event $event): array
     {
-        return $this->latest('m.event_id = :scope', ['scope' => $event->getId()->toRfc4122()], [], $event->getTimeZone());
+        $latest = $this->latest('m.event_id = :scope', ['scope' => $event->getId()->toRfc4122()], [], $event->getTimeZone());
+        if (EventPhase::Finished !== EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $this->clock->now())) {
+            return $latest;
+        }
+
+        return Dict\map($latest, static fn (array $one): array => null !== $one['text'] && $one['text']['briefing'] && 'sending' !== $one['text']['state'] ? [...$one, 'text' => null] : $one);
     }
 
     public function pending(StaffMember $entry): bool
