@@ -382,6 +382,18 @@ describe('the ten seconds', () => {
     expect(ticks(waiting, 2).draft?.going).toBeUndefined();
   });
 
+  it('hold the subject and message while Soirely answers (sc-134695)', () => {
+    const waiting = startOf('checkWaiting', false);
+    const typed = reduce(reduce(waiting, { type: 'subject', text: 'Other' }), {
+      type: 'body',
+      text: 'Other words',
+    });
+    expect(typed.draft).toEqual(waiting.draft);
+
+    const failed = startOf('checkOffline', false);
+    expect(reduce(failed, { type: 'body', text: 'Other words' }).draft?.body).toBe('Other words');
+  });
+
   it.each(['checkOffline', 'checkRefused'] as const)(
     'keep the check on %s with no countdown; Send again waits for the answer',
     (state) => {
