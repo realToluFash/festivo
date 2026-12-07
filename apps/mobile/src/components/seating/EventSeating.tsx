@@ -8,7 +8,7 @@ import type {
 } from '@soirely/api-client';
 import { ApiError } from '@soirely/api-client';
 import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -106,11 +106,14 @@ export function EventSeating({
   titleRef,
   opens,
   onOpened,
+  switched = null,
 }: {
   event: OrganisationEvent;
   titleRef: RefObject<TextHandle | null>;
   opens: SeatingOpens | null;
   onOpened: () => void;
+  /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
+  switched?: ReactNode;
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
@@ -771,6 +774,7 @@ export function EventSeating({
             {event.name}
           </Text>
         </View>
+        {switched}
         {body}
         {bar != null && <View style={styles.barSpace} />}
       </Screen>

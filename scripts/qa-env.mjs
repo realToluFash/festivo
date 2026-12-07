@@ -127,7 +127,7 @@ export function stackConfig(
     MERCURE_PUBLIC_URL: browser.mercure,
     MERCURE_CORS_ORIGINS: `${urls.web} ${PLAIN}:${ports.METRO_PORT}`,
     STORAGE_PUBLIC_ENDPOINT: `${HOST}:${ports.STORAGE_PORT}`,
-    OAUTH_GOOGLE_ISSUERS: issuers('google'),
+    OAUTH_GOOGLE_ISSUERS: issuers('google', 'https://accounts.google.com', 'accounts.google.com'),
     OAUTH_APPLE_ISSUERS: issuers('apple', 'https://appleid.apple.com'),
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,

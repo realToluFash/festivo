@@ -255,9 +255,29 @@ import {
 import { type CueLink, type CuePage, asCueLinks, asCuePage } from './cues.ts';
 import { type RoomScreen, type ScreenLink, asRoomScreen, asScreenLinks } from './screens.ts';
 import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
+import {
+  type BudgetSourceKind,
+  type BudgetSources,
+  type Calibration,
+  type SourcePreview,
+  asBudgetSources,
+  asCalibration,
+  asSourcePreview,
+} from './budgetSources.ts';
 import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
+import {
+  type ShareLink,
+  type ShareLinkMade,
+  type ShareLinkTyped,
+  type ShareLinks,
+  type ShareOpening,
+  asShareLink,
+  asShareLinkMade,
+  asShareLinks,
+  asShareOpening,
+} from './budgetShares.ts';
 import {
   type EventPayers,
   type Payer,
@@ -4864,6 +4884,15 @@ export class ApiClient {
     );
   }
 
+  /** The countdown is on the host's screen (sc-134137): the ten seconds run from now, never past the time it was due; answers when it now goes. 409 once it has gone, 404 once it has been cancelled. */
+  async startGuestMessageCountdown(eventId: string, messageId: string): Promise<string> {
+    const body = await this.post<{ sendsAt: string }>(
+      `${this.messagesPath(eventId)}/${encodeURIComponent(messageId)}/countdown`,
+    );
+
+    return body.sendsAt;
+  }
+
   /** Cancel in the ten seconds (sc-3963): nothing goes; 409 once it has. */
   async stopGuestMessageCountdown(eventId: string, messageId: string): Promise<void> {
     await this.delete<unknown>(
@@ -4885,7 +4914,7 @@ export class ApiClient {
     );
   }
 
-  /** Send now on a Scheduled message: into its ten seconds, which end at the time answered. */
+  /** Send now on a Scheduled message: into its ten seconds, which start when its countdown shows, and it goes by the time answered all the same. */
   /** `without` is a Send without on its check (sc-114844): ticked paid channels left out, put back if the ten seconds are cancelled. */
   async sendGuestMessageNow(
     eventId: string,
@@ -6202,6 +6231,40 @@ export class ApiClient {
     return asAgainstPlan(await this.get<unknown>(`${this.budgetPath(eventId)}/against-plan`));
   }
 
+  /** What this budget may start from (sc-96): the event's type first. 403 without budget.manage. */
+  async budgetSources(eventId: string): Promise<BudgetSources> {
+    return asBudgetSources(await this.get<unknown>(`${this.budgetPath(eventId)}/sources`));
+  }
+
+  /** One source's costs as they would come across; 404 for one the caller cannot read. */
+  async budgetSource(
+    eventId: string,
+    kind: BudgetSourceKind,
+    sourceId: string,
+  ): Promise<SourcePreview> {
+    const read = asSourcePreview(
+      await this.get<unknown>(`${this.budgetPath(eventId)}/sources/${kind}/${sourceId}`),
+    );
+    if (read == null) throw new Error('The source came back in a shape this client cannot read.');
+
+    return read;
+  }
+
+  /** 409 `budget_has_costs` once the budget has a cost; nothing is added then. */
+  async startBudgetFrom(eventId: string, kind: BudgetSourceKind, sourceId: string): Promise<void> {
+    await this.post<unknown>(`${this.budgetPath(eventId)}/sources/${kind}/${sourceId}/start`);
+  }
+
+  /** `name` refused `validation_failed` when blank, over 80 characters or taken ignoring case. */
+  async saveBudgetTemplate(eventId: string, name: string): Promise<void> {
+    await this.post<unknown>(`${this.budgetPath(eventId)}/templates`, { name });
+  }
+
+  /** Concluded events' planned against paid, one set per currency; 403 `plan_required` without `vendors`. */
+  async calibration(eventId: string): Promise<Calibration> {
+    return asCalibration(await this.get<unknown>(`${this.budgetPath(eventId)}/calibration`));
+  }
+
   /** Refused `validation_failed` beside each field at once, `basis` for a second staff-time line. */
   async addBudgetLine(eventId: string, typed: BudgetLineTyped): Promise<void> {
     await this.post<unknown>(`${this.budgetPath(eventId)}/lines`, typed);
@@ -6256,6 +6319,43 @@ export class ApiClient {
   /** Back on their job's rate. */
   async removeOwnRate(eventId: string, memberId: string): Promise<StaffRates> {
     return asStaffRates(await this.delete<unknown>(this.ownRatePath(eventId, memberId)));
+  }
+
+  /** The event's share links (sc-94); 403 without budget.manage, 404 off the event. */
+  async shareLinks(eventId: string): Promise<ShareLinks> {
+    return asShareLinks(await this.get<unknown>(`${this.budgetPath(eventId)}/share-links`));
+  }
+
+  /** 422 naming `category`, `payerId`, `endsOn` or `passphrase`; the token comes back this once. */
+  async createShareLink(eventId: string, typed: ShareLinkTyped): Promise<ShareLinkMade> {
+    return asShareLinkMade(
+      await this.post<unknown>(`${this.budgetPath(eventId)}/share-links`, typed),
+    );
+  }
+
+  /** Revoked at once; revoking one already revoked answers as it stands. */
+  async revokeShareLink(eventId: string, linkId: string): Promise<ShareLink> {
+    const body = await this.delete<{ link?: unknown }>(
+      `${this.budgetPath(eventId)}/share-links/${encodeURIComponent(linkId)}`,
+    );
+
+    return asShareLink(body.link);
+  }
+
+  /** Signed out: the token is a credential, so it travels in the body. 404 for every link that opens nothing, 429 with Retry-After once locked. */
+  async openShare(
+    token: string,
+    passphrase: string | null,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<ShareOpening> {
+    return asShareOpening(
+      await this.post<unknown>(
+        '/api/budget-shares/page',
+        passphrase == null ? { token } : { token, passphrase },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+      (raw) => asEventCover(raw) ?? null,
+    );
   }
 
   /** Who is paying (sc-91): each payer's share, Paid and Still to come, and every cost with its split; 403 without budget.read. */

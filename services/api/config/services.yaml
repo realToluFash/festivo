@@ -114,14 +114,34 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
-    # One adapter behind the port; in development it reaches the SMS mock.
-    App\Integrations\Twilio\TwilioTextMessageSender:
+    # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
+    App\Integrations\Sentry\SentryHandler:
+        arguments:
+            $dsn: '%env(SENTRY_DSN)%'
+            $environment: '%env(SENTRY_ENVIRONMENT)%'
+            $container: '%env(SENTRY_CONTAINER)%'
+    App\Integrations\Sentry\SendWindow:
+        arguments:
+            $directory: '%kernel.project_dir%/var/sentry-sent'
+
+    # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
+    # In development both reach the SMS mock, whose history shows each request under its account.
+    sms.soirely:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
-            $accountSid: '%env(SMS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_AUTH_TOKEN)%'
-            $from: '%env(SMS_FROM)%'
-    App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Integrations\Twilio\TwilioTextMessageSender'
+            $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
+            $authToken: '%env(SMS_CODES_AUTH_TOKEN)%'
+            $from: '%env(SMS_CODES_FROM)%'
+    sms.organisation:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
+        arguments:
+            $apiBase: '%env(SMS_API_BASE)%'
+            $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
+            $authToken: '%env(SMS_EVENTS_AUTH_TOKEN)%'
+            $from: '%env(SMS_EVENTS_FROM)%'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
     # Push's two providers (sc-3980), each given the notification worker's per-call limit.
     App\Integrations\WebPush\VapidWebPush:
@@ -583,14 +603,23 @@ when@test:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
 
-        # No test sends a text; what would have been sent is kept for the test to read.
+        # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
         App\Tests\Double\AnsweringTextMessageSender:
             public: true
             arguments:
                 $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Tests\Double\AnsweringTextMessageSender'
+        sms.soirely:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Soirely
+        sms.organisation:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Organisation
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'

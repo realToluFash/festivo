@@ -116,6 +116,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noSubject: ['no subject', 'Named by its first line, shortened'],
   followUp: ['a follow-up', 'Under the first message, to the same 96'],
+  notCancelledOffline: [
+    'a follow-up, Cancel refused offline',
+    'Not cancelled. Check your connection and try again.',
+  ],
+  notCancelledRetry: [
+    'a follow-up, Cancel refused for another reason',
+    'Not cancelled. Try again in a moment.',
+  ],
+  notCancelledWent: [
+    'a follow-up that went before its Cancel reached Soirely',
+    'Not cancelled. It went before your Cancel reached Soirely.',
+  ],
   tellPlace: ['tell guests, a new place', 'The venue is now Rosewood London'],
   added: [
     'after Add an email address',

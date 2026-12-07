@@ -24,7 +24,7 @@ import {
   windowAt,
   wordsIn,
   wordsRoomKey,
-  wholeLineHeight,
+  wholeWordsDrawing,
   wholePixelRoom,
   wordsSlot,
 } from '../layout/textSize.ts';
@@ -212,6 +212,8 @@ export function useWholeWords(
     />
   );
 
+  const draw = wholeWordsDrawing(Platform.OS, fontScale, size, drawn, start, look.line);
+
   return {
     measure: (
       <>
@@ -220,11 +222,14 @@ export function useWholeWords(
       </>
     ),
     drawnAtStart: drawn === start,
+    drawn,
+    /** The props to draw the text with: its size, its scaling and its line height (sc-131078). */
+    draw,
     maxFontSizeMultiplier: drawn / size,
     /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */
     pending: look.room !== undefined && !fitted,
     // A box rounded a fraction short of its last line has iOS draw that line's words clipped on the line above (sc-69816).
-    lineHeight: wholeLineHeight(size, drawn, look.line),
+    lineHeight: draw.lineHeight,
     /** The width each of the texts has, whatever the texts say, until its container reports another. */
     room: setReported,
     /** The width a text drawn at the start was laid out at, its room if it wrapped. */
@@ -257,6 +262,7 @@ export function WholeWords({
     breakAfterHyphens,
     line,
   });
+  const { lineHeight, ...draw } = words.draw;
   const drawnSize = words.maxFontSizeMultiplier * size;
 
   useEffect(() => onDrawn?.(drawnSize), [onDrawn, drawnSize]);
@@ -268,9 +274,8 @@ export function WholeWords({
         {...rest}
         // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
         key={drawnSize}
-        size={size}
-        maxFontSizeMultiplier={words.maxFontSizeMultiplier}
-        style={[{ lineHeight: words.lineHeight }, rest.style, words.pending && styles.pending]}
+        {...draw}
+        style={[{ lineHeight }, rest.style, words.pending && styles.pending]}
         onLayout={(event) => {
           onLayout?.(event);
           if (words.drawnAtStart) words.seen(event.nativeEvent.layout.width);
@@ -399,8 +404,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     opacity: 0,
   },
-  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693).
-  word: { flex: 0, alignSelf: 'flex-start' },
+  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693); a caller's width, as This week's row title gives its text, would make every word as wide as the room, and none would step down (sc-131075).
+  word: { flex: 0, alignSelf: 'flex-start', width: 'auto' },
   pending: { opacity: 0 },
   // Grows across a row and stretches down a column, where flex 1 would leave it no height.
   words: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

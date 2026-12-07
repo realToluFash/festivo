@@ -691,14 +691,14 @@ export interface ScheduleStart {
   courseOpen: boolean;
   moveTo: string | null;
   unlinked: string[];
-  notDismissed: NotDismissed | null;
-  failsNext: DismissFailure | null;
+  notDismissed: NotDismissed[];
+  failsNext: DismissFailure[];
 }
 
 /** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
 export type DismissFailure = 'offline' | 'refused';
 
-/** The notice whose Dismiss failed, and why: its line shows under that notice only. */
+/** A notice whose Dismiss failed, and why: its line shows under that notice only, until it ends (sc-134826). */
 export interface NotDismissed {
   title: string;
   why: DismissFailure;
@@ -738,13 +738,25 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     courseOpen: false,
     moveTo: null,
     unlinked: [],
-    notDismissed: null,
-    failsNext: null,
+    notDismissed: [],
+    failsNext: [],
     ...over,
   };
 }
 
 const speeches = (): Item => sampleItems().find((one) => one.id === 'speeches') as Item;
+
+/** sc-3898's notices for Dinner and Mains go out, both courses gone from the menu. */
+function twoUnlinked(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
+  return start({
+    items: linkedItems().map((one) =>
+      one.id === 'mains' || one.id === 'dinner' ? { ...one, course: null } : one,
+    ),
+    courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
+    unlinked: ['Dinner', 'Mains go out'],
+    ...over,
+  });
+}
 
 /** sc-3898's notice for Mains go out, its Dismiss just failed (sc-128276). */
 function unlinkedFailed(name: string, why: DismissFailure): ScheduleStart {
@@ -753,7 +765,7 @@ function unlinkedFailed(name: string, why: DismissFailure): ScheduleStart {
     items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
     courses: sampleCourses().filter((one) => one.id !== 'k2'),
     unlinked: ['Mains go out'],
-    notDismissed: { title: 'Mains go out', why },
+    notDismissed: [{ title: 'Mains go out', why }],
     focus: 'dismiss',
   });
 }
@@ -976,26 +988,44 @@ const STATES = {
     unlinkedFailed('Dismiss with no connection: the notice stays and says so', 'offline'),
   dismissRefused: () =>
     unlinkedFailed('Dismiss refused by the server: the notice stays and says so', 'refused'),
+  dismissRefusedAgain: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss again: it is refused again, a new line that is read again, then goes through',
+        'refused',
+      ),
+      failsNext: ['refused'],
+    }),
   dismissFails: () =>
     start({
       ...unlinkedFailed(
         'Press Dismiss: it fails once with no connection, then goes through',
         'offline',
       ),
-      notDismissed: null,
-      failsNext: 'offline',
+      notDismissed: [],
+      failsNext: ['offline'],
       focus: null,
     }),
   dismissTwo: () =>
-    start({
+    twoUnlinked({
       name: 'Two notices: the line only under the one whose Dismiss failed',
-      items: linkedItems().map((one) =>
-        one.id === 'mains' || one.id === 'dinner' ? { ...one, course: null } : one,
-      ),
-      courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
-      unlinked: ['Dinner', 'Mains go out'],
-      notDismissed: { title: 'Dinner', why: 'offline' },
+      notDismissed: [{ title: 'Dinner', why: 'offline' }],
       focus: 'dismiss',
+    }),
+  dismissTwoFailed: () =>
+    twoUnlinked({
+      name: 'Two notices, both Dismiss failed: each keeps its own line (press Mains go out’s Dismiss: it fails with no connection, then goes through)',
+      notDismissed: [
+        { title: 'Mains go out', why: 'refused' },
+        { title: 'Dinner', why: 'offline' },
+      ],
+      failsNext: ['offline'],
+      focus: 'dismiss',
+    }),
+  dismissTwoFails: () =>
+    twoUnlinked({
+      name: 'Press Dismiss on Mains go out (refused), then on Dinner (no connection): each keeps its own line, then presses go through',
+      failsNext: ['refused', 'offline'],
     }),
   dismissFormOpen: () =>
     start({
@@ -1121,14 +1151,21 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         [
           'dismissOffline',
           'dismissRefused',
+          'dismissRefusedAgain',
           'dismissFails',
           'dismissTwo',
+          'dismissTwoFailed',
+          'dismissTwoFails',
           'dismissFormOpen',
         ] as const
       ).map(link),
       {
         to: scheduleAt('dismissOffline'),
         name: 'Dismiss failed at 320 CSS px: the line wraps under the notice (narrow the window)',
+      },
+      {
+        to: scheduleAt('dismissTwoFailed'),
+        name: 'Both Dismiss failed at 320 CSS px: each line wraps under its own notice (narrow the window)',
       },
       { to: scheduleAt('courseLongFr', 'locale=fr-FR'), name: STATES.courseLongFr().name },
       { to: scheduleAt('courseLongPt', 'locale=pt-BR'), name: STATES.courseLongPt().name },

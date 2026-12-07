@@ -4,6 +4,7 @@ import { Link } from 'react-router';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { EventCrumb } from './EventOverview.tsx';
+import { MovedHere } from './MovedHere.tsx';
 import './budget.css';
 
 /** Without budget.read, as the Budget's demo draws it (sc-85, sc-101): the event's name, then Not available, and no word of what is withheld. */
@@ -19,6 +20,7 @@ export function BudgetWithheld({ event }: { event: OrganisationEvent }) {
           event: `/app/events/${encodeURIComponent(event.id)}`,
         }}
       />
+      <MovedHere />
       <div className="bt-gone ev">
         <h1 className="bt-title" tabIndex={-1}>
           {t('eventPage.notFound')}

@@ -2391,8 +2391,7 @@ textarea.mg-field::placeholder {
   text-decoration: none;
 }
 
-.mg .mg-held-line,
-.mg .mg-held-sent {
+.mg .mg-held-line {
   display: flex;
   align-items: flex-start;
   gap: 7px;
@@ -2401,8 +2400,7 @@ textarea.mg-field::placeholder {
   font: 500 14px/1.4 var(--fontFamily);
 }
 
-.mg-held-line .mg-mark,
-.mg-held-sent svg {
+.mg-held-line .mg-mark {
   flex: none;
   margin-top: 3px;
 }

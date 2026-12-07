@@ -426,6 +426,14 @@ export function againstPlanPath(eventId: string): string {
   return `${budgetPath(eventId)}/plan`;
 }
 
+export function startFromPath(eventId: string): string {
+  return `${budgetPath(eventId)}/start`;
+}
+
+export function calibrationPath(eventId: string): string {
+  return `${budgetPath(eventId)}/calibration`;
+}
+
 export function staffRatesPath(eventId: string): string {
   return `${budgetPath(eventId)}/staff-rates`;
 }
@@ -440,6 +448,9 @@ export type BudgetView =
   | { kind: 'payers' }
   | { kind: 'staffRates' }
   | { kind: 'plan' }
+  | { kind: 'start' }
+  | { kind: 'calibration' }
+  | { kind: 'share' }
   | { kind: 'vendor'; vendorId: string }
   | { kind: 'unknown' };
 
@@ -450,6 +461,9 @@ export function budgetView(rest: string): BudgetView {
   if (parts.length === 1 && parts[0] === 'payers') return { kind: 'payers' };
   if (parts.length === 1 && parts[0] === 'staff-rates') return { kind: 'staffRates' };
   if (parts.length === 1 && parts[0] === 'plan') return { kind: 'plan' };
+  if (parts.length === 1 && parts[0] === 'start') return { kind: 'start' };
+  if (parts.length === 1 && parts[0] === 'calibration') return { kind: 'calibration' };
+  if (parts.length === 1 && parts[0] === 'share') return { kind: 'share' };
   if (parts.length === 2 && parts[0] === 'vendors' && parts[1] != null)
     return { kind: 'vendor', vendorId: parts[1] };
 
