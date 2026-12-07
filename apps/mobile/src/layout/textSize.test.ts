@@ -10,6 +10,7 @@ import {
   drawnLine,
   drawnSize,
   drawsBelowScale,
+  cutRoom,
   fitAsDrawn,
   wholePixelRoom,
   besideGlyph,
@@ -289,6 +290,45 @@ describe('wholePixelRoom, Notificações on a 320 dp Android phone at 200% (sc-1
 
   it('leaves an unknown room unknown', () => {
     expect(wholePixelRoom(0, 3.375)).toBe(0);
+  });
+});
+
+describe('cutRoom, Notificações drawn on two lines on Android at 200% (sc-131074)', () => {
+  const cut = [
+    { text: 'Notificaçõe', width: 176.3 },
+    { text: 's', width: 14.1 },
+  ];
+
+  it('gives the widest line when a line ends inside a word', () => {
+    expect(cutRoom(cut, 'android')).toBe(176.3);
+    expect(cutRoom(cut, 'ios')).toBe(176.3);
+  });
+
+  it('steps a word the lines cut down below its start, though its measured width fit', () => {
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(200.2, 3.375))).toBe(32);
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(176.3, 3.375))).toBeLessThan(32);
+  });
+
+  it('is null when every line ends between words', () => {
+    expect(
+      cutRoom(
+        [
+          { text: 'Push e e-mail, para cada ', width: 190 },
+          { text: 'tipo de notificação', width: 150 },
+        ],
+        'android',
+      ),
+    ).toBeNull();
+    expect(cutRoom([{ text: 'Notificações', width: 190 }], 'android')).toBeNull();
+  });
+
+  it('counts a break after a hyphen as a cut on Android only, where the whole word is sized', () => {
+    const hyphen = [
+      { text: 'Palavra-', width: 120 },
+      { text: 'passe', width: 80 },
+    ];
+    expect(cutRoom(hyphen, 'android')).toBe(120);
+    expect(cutRoom(hyphen, 'ios')).toBeNull();
   });
 });
 

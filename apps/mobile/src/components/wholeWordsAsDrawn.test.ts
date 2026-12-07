@@ -36,8 +36,17 @@ describe('whole words on Android, which draws the start smaller than it says (sc
 
   it('fits the pieces on Android in the whole pixels its text layout gives them', () => {
     expect(title).toMatch(
-      /const fitsIn = Platform\.OS === 'android' \? wholePixelRoom\(slot, PixelRatio\.get\(\)\) : slot;/u,
+      /const fitsIn = Platform\.OS === 'android' \? wholePixelRoom\(proven, PixelRatio\.get\(\)\) : proven;/u,
     );
+  });
+
+  it('narrows the room to the lines a drawn text cut a word in, and WholeWords reads its lines back', () => {
+    expect(title).toMatch(
+      /const proven = cut\?\.key === seenKey \? Math\.min\(slot, cut\.width\) : slot;/u,
+    );
+    expect(title).toMatch(/const width = cutRoom\(lines, Platform\.OS\);/u);
+    const body = title.slice(title.indexOf('export function WholeWords('));
+    expect(body).toMatch(/words\.lines\(event\.nativeEvent\.lines\);/u);
   });
 });
 
