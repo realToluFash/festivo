@@ -5503,6 +5503,7 @@
     "readOnly": "Quotes and payment schedules are read-only because this organisation’s plan no longer includes them. Nothing has been removed.",
     "notPricedCount_one": "{{count, number}} cost not priced yet",
     "notPricedCount_other": "{{count, number}} costs not priced yet",
+    "notPricedCount_many": "{{count, number}} costs not priced yet",
     "range": "{{low}} to {{high}}",
     "rangeLine": "The lower figure is settled; the upper is if everybody still to answer says yes.",
     "card": {
@@ -5510,10 +5511,12 @@
       "dueTomorrow": "{{vendor}}’s {{what}}, {{amount}}, is due tomorrow, {{date}}.",
       "dueOn": "{{vendor}}’s {{what}}, {{amount}}, is due {{date}}.",
       "notPriced_one": "{{count, number}} cost not priced yet.",
-      "notPriced_other": "{{count, number}} costs not priced yet."
+      "notPriced_other": "{{count, number}} costs not priced yet.",
+      "notPriced_many": "{{count, number}} costs not priced yet."
     },
     "coming_one": "{{count, number}} coming",
     "coming_other": "{{count, number}} coming",
+    "coming_many": "{{count, number}} coming",
     "noFigure": "No figure yet",
     "perHeadSettled": "Per head, settled",
     "perHeadIfAll": "Per head, if all come",
@@ -5531,8 +5534,10 @@
       "quoted": "What the vendors quoted",
       "markedPaid_one": "{{count, number}} payment marked paid",
       "markedPaid_other": "{{count, number}} payments marked paid",
+      "markedPaid_many": "{{count, number}} payments marked paid",
       "scheduled_one": "{{count, number}} payment scheduled",
       "scheduled_other": "{{count, number}} payments scheduled",
+      "scheduled_many": "{{count, number}} payments scheduled",
       "notScheduled": "{{amount}} of the quotes is not scheduled yet"
     },
     "costs": "Costs",
@@ -5574,7 +5579,8 @@
     },
     "quantityLine": "{{rate}} × {{quantity}} · {{source}}",
     "staffLine_one": "{{hours}} staff hour · from Staff rates",
-    "staffLine_other": "{{hours}} staff hours · from Staff rates"
+    "staffLine_other": "{{hours}} staff hours · from Staff rates",
+    "staffLine_many": "{{hours}} staff hours · from Staff rates"
   },
   "sso": {
     "title": "Início de sessão único",

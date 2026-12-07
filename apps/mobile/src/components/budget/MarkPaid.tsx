@@ -1,6 +1,6 @@
 import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import type { DuePayment } from '@soirely/api-client';
-import { moneyLanguage } from '@soirely/domain';
+import { moneyLanguage, numberFormat } from '@soirely/domain';
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -112,7 +112,7 @@ function MarkFields({ open, hook, common }: { open: MarkOpen; hook: FormHook; co
   );
   const [symbolWidth, setSymbolWidth] = useState(PREFIX_SYMBOL);
   const symbol =
-    new Intl.NumberFormat(locale, { style: 'currency', currency })
+    numberFormat(locale, { style: 'currency', currency })
       .formatToParts(0)
       .find((part) => part.type === 'currency')?.value ?? currency;
 
