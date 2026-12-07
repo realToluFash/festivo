@@ -21,7 +21,7 @@ appId: host.exp.Exponent
 - tapOn: { id: 'seating\.stopPlacing' }
 - tapOn: { id: 'seating\.tab\.seat' }
 - waitForAnimationToEnd
-- assertVisible: { id: 'seating\.tab\.seat' }
+- extendedWaitUntil: { visible: { id: 'seating\.tray' }, timeout: 10000 }
 - takeScreenshot: seat-tab
 - tapOn: { id: 'seating\.view\.tables' }
 - waitForAnimationToEnd

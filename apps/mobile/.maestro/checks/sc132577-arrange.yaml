@@ -1,4 +1,4 @@
-# sc-132577: ${EV}'s Seating on a tablet in ${ORIENT}: ${TABLE} chosen for Arrange, its fields, a refused seat count and a blank name. Vars: METRO_URL, EV, TABLE, ORIENT.
+# sc-132577: ${EV}'s Seating on a tablet in ${ORIENT}: ${TABLE} chosen for Arrange, its fields, a refused seat count and a blank name. Vars: METRO_URL, EV, TABLE (a table, not a row), ORIENT.
 appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
@@ -14,14 +14,28 @@ appId: host.exp.Exponent
 - inputText: '0'
 - pressKey: Enter
 - waitForAnimationToEnd
-- assertVisible: { id: 'seating\.field\.seats' }
+- assertVisible: '(?:Enter a number of seats|Indique un número de asientos|Indiquez un nombre de places|Indique um número de lugares).*'
 - takeScreenshot: seats-refused
-- hideKeyboard
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { point: '97%,97%' }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
 - scrollUntilVisible: { element: { id: 'seating\.field\.name' }, direction: UP, timeout: 5000 }
 - tapOn: { id: 'seating\.field\.name' }
 - eraseText: 60
 - pressKey: Enter
 - waitForAnimationToEnd
-- assertVisible: { id: 'seating\.field\.name' }
+- assertVisible: '{{t:seating.tableBlank}}'
 - takeScreenshot: name-blank
-- hideKeyboard
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { point: '97%,97%' }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard

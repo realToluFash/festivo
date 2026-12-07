@@ -12,6 +12,13 @@ appId: host.exp.Exponent
 - takeScreenshot: start-form
 - tapOn: { id: 'seating\.start\.go' }
 - waitForAnimationToEnd
-- assertVisible: { id: 'seating\.start\.width' }
+- assertVisible: '{{t:seating.enterWidth}}'
 - takeScreenshot: start-refused
-- hideKeyboard
+- runFlow:
+    when: { platform: iOS }
+    commands:
+      - tapOn: { point: '97%,97%' }
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
