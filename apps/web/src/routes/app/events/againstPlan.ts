@@ -216,7 +216,7 @@ function quoteRow(
   };
 }
 
-/** One row per category in sc-82's order, as the API returns them; a quote's figures are never split. */
+/** One row per category in sc-82's order; it speaks for its quote only when that quote is the whole category. */
 export function categoryRows(
   t: TFunction,
   plan: AgainstPlanComparison,
@@ -237,7 +237,7 @@ export function categoryRows(
     if (quote == null)
       return { ...base, vendorId: null, facts: [{ words: t('againstPlan.noQuote') }] };
 
-    if (others.length > 0)
+    if (others.length > 0 || row.lines.length > 0)
       return {
         ...base,
         vendorId: null,
