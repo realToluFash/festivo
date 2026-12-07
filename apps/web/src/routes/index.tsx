@@ -51,6 +51,7 @@ import { Invitation } from './guest/Invitation.tsx';
 import {
   YourMessagesFromEmail,
   YourMessagesFromPage,
+  YourMessagesFromStaffText,
   YourMessagesFromText,
 } from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
@@ -176,6 +177,7 @@ export const routes = [
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
       { path: '/your-messages/texts', element: <YourMessagesFromText /> },
+      { path: '/your-messages/staff', element: <YourMessagesFromStaffText /> },
       {
         path: '/app',
         element: <AppLayout pages={appPages} />,
