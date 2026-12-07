@@ -495,7 +495,7 @@ export function EventScreen({
   const guests = area === 'guests' && event != null;
   const menu = area === 'menu' && event != null;
   const messages = area === 'messages' && event != null;
-  const seating = area === 'seating' && event != null && phone && !noSeating;
+  const seating = area === 'seating' && event != null && !noSeating;
   const refreshing =
     opened.refreshing || (guests && guestsOffline.refreshing) ? (
       <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
