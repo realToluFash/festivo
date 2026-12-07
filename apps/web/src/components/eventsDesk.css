@@ -88,3 +88,9 @@
   color: var(--colorInkSecondary);
   font: var(--deskLine);
 }
+
+/* sc-133431: a link from another organisation moved the account; the notice sits above the area's head. */
+.ev-moved {
+  flex: none;
+  margin-bottom: var(--spaceXl);
+}

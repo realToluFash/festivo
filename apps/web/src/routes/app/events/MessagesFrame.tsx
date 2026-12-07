@@ -15,6 +15,7 @@ export function MessagesFrame({
   onBack,
   actions,
   notice,
+  moved = null,
   list,
   pane,
   children,
@@ -26,6 +27,8 @@ export function MessagesFrame({
   onBack?: (() => void) | undefined;
   actions?: ReactNode;
   notice?: ReactNode;
+  /** Now working in ‹name›. across both panes, or under the title where one pane shows (sc-133431). */
+  moved?: ReactNode;
   list: ReactNode;
   pane: ReactNode;
   children?: ReactNode;
@@ -37,6 +40,7 @@ export function MessagesFrame({
 
   return (
     <LayersContext value={layers}>
+      {moved != null && !onePane && <div className="ev-moved">{moved}</div>}
       <div ref={root} className="desk ev desk-page ev-msgs">
         <div
           className={onePane ? (open ? 'mg is-one is-open' : 'mg is-one') : 'mg'}
@@ -52,6 +56,7 @@ export function MessagesFrame({
               {onePane && !open && <PaneBell top />}
             </div>
             {notice}
+            {onePane && moved}
             <div ref={listBody} className="mg-list-body">
               {list}
             </div>
