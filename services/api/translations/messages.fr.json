@@ -690,13 +690,13 @@
     "cue_texts.no_credits": "Impossible d’envoyer des messages aujourd’hui. Gardez cet écran ouvert.",
     "cue_texts.cannot_move": "Vos messages ne peuvent pas passer sur ce numéro.",
     "cue_texts.too_close": "Votre prochaine consigne est trop proche pour un message.",
-    "billing.account.billing_manage_required": "Only someone who manages billing in the organisations concerned can do this. Nothing has changed.",
-    "billing.account.already_on_account": "This organisation is already on or joining a billing account. Nothing has changed.",
-    "billing.account.on_contract": "An organisation paid by invoice under a contract can’t share a billing account. Nothing has changed.",
-    "billing.account.no_payment_method": "Add a payment method to pay for other organisations here. Nothing has changed.",
-    "billing.account.open_payment": "Settle this account’s open payment to add an organisation. Nothing has changed.",
-    "billing.account.nothing_waiting": "This organisation isn’t joining this account. Nothing has changed.",
-    "billing.account.only_organisation": "This is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed.",
-    "billing.account.already_staying": "This organisation is already staying on this account. Nothing has changed.",
-    "billing.account.paid_separately": "This organisation already pays separately. To pay for it here again, use Add an organisation. Nothing has changed."
+    "billing.account.billing_manage_required": "Seule une personne qui gère la facturation dans les organisations concernées peut le faire. Rien n’a été modifié.",
+    "billing.account.already_on_account": "Cette organisation est déjà sur un compte de facturation, ou sur le point de le rejoindre. Rien n’a été modifié.",
+    "billing.account.on_contract": "Une organisation payée sur facture dans le cadre d’un contrat ne peut pas partager un compte de facturation. Rien n’a été modifié.",
+    "billing.account.no_payment_method": "Ajoutez un moyen de paiement pour payer ici d’autres organisations. Rien n’a été modifié.",
+    "billing.account.open_payment": "Réglez le paiement en attente de ce compte pour ajouter une organisation. Rien n’a été modifié.",
+    "billing.account.nothing_waiting": "Cette organisation ne va pas rejoindre ce compte. Rien n’a été modifié.",
+    "billing.account.only_organisation": "Cette organisation est désormais la seule de ce compte : il n’y en a pas d’autre dont elle puisse se séparer pour payer. Rien n’a été modifié.",
+    "billing.account.already_staying": "Cette organisation va déjà rester sur ce compte. Rien n’a été modifié.",
+    "billing.account.paid_separately": "Cette organisation paie déjà séparément. Pour la faire payer de nouveau ici, utilisez Ajouter une organisation. Rien n’a été modifié."
 }
