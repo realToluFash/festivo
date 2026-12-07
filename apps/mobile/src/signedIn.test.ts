@@ -130,6 +130,24 @@ describe('"Sign out" on the Settings list and the "This device" row', () => {
     expect(storage.multiRemove).toHaveBeenCalledWith(['door.list.evt_1', 'door.waiting.evt_1']);
   });
 
+  it("leaves no event's budget figures for the next person on this device (sc-93)", async () => {
+    storage.getAllKeys.mockResolvedValue([
+      'budget.figures.evt_1',
+      'budget.figures.evt_2',
+      'soirely.organisation',
+    ]);
+
+    signOutHere();
+    await settle();
+    storage.getAllKeys.mockResolvedValue([]);
+
+    expect(storage.multiRemove).toHaveBeenCalledWith([
+      'budget.figures.evt_1',
+      'budget.figures.evt_2',
+    ]);
+    expect(storage.multiRemove.mock.calls.flat(2)).not.toContain('soirely.organisation');
+  });
+
   it('opens welcome with no "You were signed out" banner', async () => {
     signOutHere();
     await settle();
