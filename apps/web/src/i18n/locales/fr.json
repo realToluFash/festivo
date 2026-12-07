@@ -6691,12 +6691,12 @@
       "markupDecimals_other": "Saisissez une majoration avec {{places}} décimales au maximum.",
       "markupHigh": "Saisissez une majoration de {{max}} maximum.",
       "after": {
-        "title": "Margin after payments",
-        "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
-        "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
-        "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
-        "countedAgainst": "{{cost}} counted against the margin",
-        "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
+        "title": "Marge après paiements",
+        "took": "Marge réduite de {{amount}} : {{cost}} face au prévu ({{planned}})",
+        "added": "Marge augmentée de {{amount}} : {{cost}} face au prévu ({{planned}})",
+        "tookAll": "Marge réduite de {{amount}} : ce devis ne couvre aucun coût prévu",
+        "countedAgainst": "imputé sur la marge : {{cost}}",
+        "counted": "Compté au montant du devis, {{quoted}}, car l’échéancier n’atteint que {{scheduled}}. Si le montant final est inférieur, révisez le devis."
       }
     }
   },
