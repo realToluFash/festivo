@@ -672,4 +672,13 @@ describe('sc-5032’s floor sheet prints named in the demo and the build (pm #13
       expect(sheetLayout(spacedRoom(), size).key).toBeNull();
     }
   });
+
+  it('keeps every named features sheet named in the build too', () => {
+    for (const [name, make] of Object.entries(PLANS))
+      for (const size of [A4, LETTER])
+        if (sheetLayout(make(), size).key === null)
+          expect(`${name} ${size.join('x')} ${buildTouches(make(), size)}`).toBe(
+            `${name} ${size.join('x')} false`,
+          );
+  });
 });

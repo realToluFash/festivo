@@ -1070,7 +1070,7 @@ function round(id: string, name: string, x: number, y: number, taken: number): I
 }
 
 const DENSE_ROOM: Room = { name: 'Grand ballroom', w: 7800, l: 4900 };
-const DENSE_PITCH = { x: 600, y: 440, left: 300, top: 640 } as const;
+const DENSE_PITCH = { x: 600, y: 462, left: 300, top: 585 } as const;
 
 function feature(
   id: string,
