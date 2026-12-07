@@ -1,0 +1,13 @@
+# sc-133063: ${EV}'s Seating on a tablet, on the Floor plan, with a colleague at a desk: their chip shows.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil:
+    visible:
+      id: 'seating.roomSurface'
+    timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'seating.people'
+    timeout: 10000
+- takeScreenshot: on-plan
