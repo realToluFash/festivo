@@ -4997,6 +4997,8 @@
     "people_many": "{{count, number}} people",
     "people_other": "{{count, number}} people",
     "costFailed": "The cost did not load, so nothing was sent.",
+    "working": "Working out the cost…",
+    "tryAgain": "Try again",
     "sentTo_one": "Sent to {{count, number}}.",
     "sentTo_many": "Sent to {{count, number}}.",
     "sentTo_other": "Sent to {{count, number}}.",

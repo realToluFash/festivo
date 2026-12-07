@@ -118,6 +118,7 @@ export function StaffRosterList({
   } | null>(null);
   const [briefBusy, setBriefBusy] = useState<'check' | 'text' | null>(null);
   const [briefFailed, setBriefFailed] = useState(false);
+  const [costFailed, setCostFailed] = useState(false);
   const [briefResult, setBriefResult] = useState<{ lines: string[]; held: string[] } | null>(null);
 
   const read = useCallback(() => {
@@ -223,6 +224,7 @@ export function StaffRosterList({
     setBriefResult(null);
     if (typeof scope !== 'string') againOpener.current = againButtons.current.get(scope.id) ?? null;
     setBriefBusy('check');
+    setCostFailed(false);
     setBrief({ scope, check: null });
     try {
       const check =
@@ -236,9 +238,13 @@ export function StaffRosterList({
         read();
       }
     } catch (error) {
-      setBrief(null);
-      said(t(concluded(error) ? 'eventEnd.alreadyOver' : 'briefing.costFailed'));
-      read();
+      if (concluded(error)) {
+        setBrief(null);
+        said(t('eventEnd.alreadyOver'));
+        read();
+        return;
+      }
+      setCostFailed(true);
     } finally {
       setBriefBusy(null);
     }
@@ -613,7 +619,16 @@ export function StaffRosterList({
               count: brief?.check?.people ?? 0,
             })
       }
-      open={brief?.check != null}
+      open={brief != null}
+      countsStopped={false}
+      cost={{
+        failed: costFailed,
+        working: t('briefing.working'),
+        failedLine: t('briefing.costFailed'),
+        onRetry: () => {
+          if (brief != null) void askBrief(brief.scope);
+        },
+      }}
       opener={
         brief != null && typeof brief.scope !== 'string'
           ? againOpener
@@ -632,6 +647,7 @@ export function StaffRosterList({
       onCancel={() => {
         setBrief(null);
         setBriefFailed(false);
+        setCostFailed(false);
       }}
       testID="briefing.check"
     />

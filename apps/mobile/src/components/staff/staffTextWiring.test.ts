@@ -108,3 +108,24 @@ describe('the check (sc-3931)', () => {
     expect(check).toContain("t('eventMessages.creditsNotInApp')");
   });
 });
+
+describe('the briefing’s check on the tablet (sc-95657)', () => {
+  it('opens as its check starts, working out the cost, and keeps open with Try again if the cost fails', () => {
+    const asked = roster.slice(
+      roster.indexOf('async function askBrief('),
+      roster.indexOf('async function sendBrief('),
+    );
+    const caught = asked.slice(asked.indexOf('} catch'), asked.indexOf('} finally'));
+    expect(roster).toContain('open={brief != null}');
+    expect(roster).toContain("working: t('briefing.working')");
+    expect(caught).toContain('setCostFailed(true)');
+    expect(caught.slice(caught.indexOf('return;'))).not.toContain('setBrief(null)');
+    expect(check).toContain('open={open && (check != null || cost != null)}');
+    expect(check).toContain('onPress={cost.onRetry}');
+  });
+
+  it('counts no stopped numbers before sending', () => {
+    expect(roster).toContain('countsStopped={false}');
+    expect(check).toContain('skipLines(t, check, countsStopped)');
+  });
+});

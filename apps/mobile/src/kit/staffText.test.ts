@@ -13,6 +13,7 @@ import {
   resultLines,
   rowLinkWord,
   showsStopped,
+  skipLines,
   textNote,
 } from './staffText.ts';
 
@@ -87,9 +88,7 @@ describe('Text the link (sc-77904)', () => {
 
   it('is gone while a text is sending, held or waiting, and Stopped texts takes its place', () => {
     for (const state of ['sending', 'held', 'waits'] as const)
-      expect(
-        offersText(entry({ linkText: { state, until: null, briefing: false } }), true, false),
-      ).toBe(false);
+      expect(offersText(entry({ linkText: { state, until: null } }), true, false)).toBe(false);
     const stopped = entry({ textsStopped: true });
     expect(offersText(stopped, true, false)).toBe(false);
     expect(showsStopped(stopped, true)).toBe(true);
@@ -105,7 +104,7 @@ describe('Text the link (sc-77904)', () => {
   it('leaves Copy, Share, Mark as sent and Replace link as they were', () => {
     const copied = entry({
       link: 'copied',
-      linkText: { state: 'held', until: null, briefing: false },
+      linkText: { state: 'held', until: null },
     });
     expect(acts(copied, true)).toBe(true);
     expect(offersMarkSent(copied, true, false)).toBe(true);
@@ -124,7 +123,7 @@ describe('Text links to {n}', () => {
       entry({ id: 'e', link: 'opened' }),
       entry({ id: 'f', mobile: null, link: 'no_mobile' }),
       entry({ id: 'g', textsStopped: true }),
-      entry({ id: 'h', linkText: { state: 'waits', until: '09:00', briefing: false } }),
+      entry({ id: 'h', linkText: { state: 'waits', until: '09:00' } }),
       entry({ id: 'i', contactsErased: true, link: 'erased' }),
     ];
 
@@ -143,28 +142,13 @@ describe('the lines a text adds', () => {
   it('reads each row’s sub-line after its link word', () => {
     const word = 'No link yet';
     expect(
-      rowLinkWord(
-        t,
-        word,
-        entry({ linkText: { state: 'sending', until: null, briefing: false } }),
-        'en-GB',
-      ),
+      rowLinkWord(t, word, entry({ linkText: { state: 'sending', until: null } }), 'en-GB'),
     ).toBe('No link yet · Sending text…');
+    expect(rowLinkWord(t, word, entry({ linkText: { state: 'held', until: null } }), 'en-GB')).toBe(
+      'No link yet · Text held: no credits',
+    );
     expect(
-      rowLinkWord(
-        t,
-        word,
-        entry({ linkText: { state: 'held', until: null, briefing: false } }),
-        'en-GB',
-      ),
-    ).toBe('No link yet · Text held: no credits');
-    expect(
-      rowLinkWord(
-        t,
-        word,
-        entry({ linkText: { state: 'waits', until: '09:00', briefing: false } }),
-        'en-GB',
-      ),
+      rowLinkWord(t, word, entry({ linkText: { state: 'waits', until: '09:00' } }), 'en-GB'),
     ).toBe('No link yet · Text waits until 09:00, their time');
     expect(
       rowLinkWord(t, word, entry({ linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00' }), 'en-GB'),
@@ -188,10 +172,9 @@ describe('the lines a text adds', () => {
   });
 
   it('puts the link screen’s note by kind, for its mark', () => {
-    expect(
-      textNote(t, entry({ linkText: { state: 'sending', until: null, briefing: false } }), 'en-GB')
-        ?.kind,
-    ).toBe('sending');
+    expect(textNote(t, entry({ linkText: { state: 'sending', until: null } }), 'en-GB')?.kind).toBe(
+      'sending',
+    );
     expect(
       textNote(t, entry({ linkTextNotDeliveredAt: '2030-11-14T19:12:00+01:00' }), 'en-GB')?.kind,
     ).toBe('notDelivered');
@@ -241,6 +224,16 @@ describe('the check before sending (sc-3931)', () => {
     ]);
     expect(t('staffText.checkMany', { count: 5 })).toBe('Text links to 5 people?');
     expect(t('staffText.checkMany', { count: 1 })).toBe('Text links to 1 person?');
+  });
+
+  it('counts the stopped numbers for the links, and never for the briefing (sc-95657)', () => {
+    const skipped = check({ people: 4, noMobile: 1, stopped: 2 });
+    expect(skipLines(t, skipped, true)).toEqual([
+      '1 has no mobile number.',
+      '2 have stopped texts.',
+    ]);
+    expect(skipLines(t, skipped, false)).toEqual(['1 has no mobile number.']);
+    expect(skipLines(t, check({ people: 4, stopped: 2 }), false)).toEqual([]);
   });
 
   it('says the one quiet text waits until the morning', () => {
