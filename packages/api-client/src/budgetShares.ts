@@ -83,6 +83,7 @@ export interface SharedBudget {
   sharedBy: string;
   updatedAt: string;
   heads: { coming: number; ifAllCome: number; stillToAnswer: number };
+  days: number;
   total: SharePair;
   notPriced: number;
   perHead: { confirmed: string | null; potential: string | null } | null;
@@ -236,6 +237,7 @@ export function asSharedBudget(
       ifAllCome: whole(heads.ifAllCome),
       stillToAnswer: whole(heads.stillToAnswer),
     },
+    days: whole(body.days),
     total: asPair(body.total),
     notPriced: whole(body.notPriced),
     perHead:

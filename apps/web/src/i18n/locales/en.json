@@ -9381,6 +9381,8 @@
     "whatItCovers": "What it covers",
     "whatItIsMadeOf": "What it is made of",
     "forEachGuest": "for each guest who says yes",
+    "forEachDay_one": "for the {{count, number}} day",
+    "forEachDay_other": "for each of the {{count, number}} days",
     "nothingYet": "Nothing yet",
     "notPriced": "Not priced yet",
     "print": "Print",

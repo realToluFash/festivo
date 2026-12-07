@@ -399,6 +399,7 @@ final class BudgetSharesTest extends ApiTestCase
 
         self::assertSame(['confirmed' => '1000.00', 'potential' => '1000.00'], $share['total']);
         self::assertSame('Bloom Events', $share['sharedBy']);
+        self::assertSame(2, $share['days']);
         self::assertSame(['recorded' => true, 'paid' => '250.00', 'still' => ['confirmed' => '500.00', 'potential' => '500.00'], 'next' => ['amount' => '500.00', 'vendor' => 'The Landmark', 'dueOn' => '2027-05-01']], $share['payments']);
     }
 
