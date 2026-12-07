@@ -29,7 +29,7 @@ import {
   TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
-import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
+import { DockedUndo, FitTabBar, WholeText, useFoot } from '../undoDock/UndoDock.tsx';
 import {
   type ServiceTab,
   type TabLanguage,
@@ -39,6 +39,12 @@ import {
   undoScale,
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
+import {
+  seatLabelIn,
+  seatNumberSize,
+  seatWordIn,
+  seatsTitleIn,
+} from '../undoDock/wholeWordsRules.ts';
 import {
   EVENT,
   type Floor,
@@ -57,6 +63,7 @@ import {
   dismissNotSent,
   flaggedLine,
   flaggedOpen,
+  floorDishOf,
   floorSeed,
   floorStateOf,
   groupsOf,
@@ -85,6 +92,7 @@ import {
   undo,
   wordOf,
   wordSaid,
+  withDish,
   cancelSendBack,
 } from './FloorModel.ts';
 
@@ -93,31 +101,36 @@ const CHEVRON_RIGHT = ['m9 6 6 6-6 6'];
 const CHEVRON_LEFT = ['m15 6-6 6 6 6'];
 const CHECK = ['m5 12 5 5 9-10'];
 
+const OWED_INSET = tokens.spaceMd + 2;
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439). */
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line, the tabs and a table's seats, ?lang=fr for their words (sc-126439, sc-135108). ?dish=long renames Pounded yam to a word too wide for its row. */
 export function FloorRoute() {
   const params = useLocalSearchParams<{
     state?: string;
     from?: string;
     size?: string;
     lang?: string;
+    dish?: string;
   }>();
   const state = floorStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
+  const dish = floorDishOf(params.dish);
 
   return (
     <FloorDemo
-      key={`${state}:${params.from ?? ''}:${size}:${language}`}
+      key={`${state}:${params.from ?? ''}:${size}:${language}:${dish}`}
       start={state}
       back={wayBackOf(params.from)}
       size={size}
       language={language}
       manage={params.size != null}
+      dish={dish}
     />
   );
 }
@@ -128,12 +141,14 @@ function FloorDemo({
   size,
   language,
   manage,
+  dish,
 }: {
   start: ReturnType<typeof floorStateOf>;
   back: string | null;
   size: UndoSize;
   language: TabLanguage;
   manage: boolean;
+  dish: string;
 }) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
@@ -144,7 +159,7 @@ function FloorDemo({
   const docked = undoDocks(scale);
   const [room, setRoom] = useState(0);
   const { foot, onBand } = useFoot();
-  const [f, setF] = useState<Floor>(() => floorSeed(start));
+  const [f, setF] = useState<Floor>(() => withDish(floorSeed(start), dish));
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
   const shown = shownPlace(f);
@@ -220,6 +235,8 @@ function FloorDemo({
                   headingRef={headingRef}
                   openerRef={openerRef}
                   docked={docked}
+                  scale={scale}
+                  language={language}
                 />
                 {footSpace}
               </ScrollView>
@@ -532,6 +549,8 @@ function TableView({
   headingRef,
   openerRef,
   docked,
+  scale,
+  language,
 }: {
   f: Floor;
   p: Place;
@@ -541,6 +560,8 @@ function TableView({
   headingRef: React.RefObject<ViewInstance | null>;
   openerRef: React.RefObject<ViewInstance | null>;
   docked: boolean;
+  scale: number;
+  language: TabLanguage;
 }) {
   const flagged = flaggedOpen(p);
   const names = namesShown(f, p);
@@ -612,10 +633,20 @@ function TableView({
           ))}
         </Part>
       )}
-      <Part title="Seats">
+      <Part title={seatsTitleIn(language)}>
         <View style={styles.seats}>
           {p.seats.map((g) => (
-            <Seat key={g.seat} f={f} p={p} g={g} setF={setF} phone={phone} openerRef={openerRef} />
+            <Seat
+              key={g.seat}
+              f={f}
+              p={p}
+              g={g}
+              setF={setF}
+              phone={phone}
+              openerRef={openerRef}
+              scale={scale}
+              language={language}
+            />
           ))}
         </View>
       </Part>
@@ -635,6 +666,8 @@ function Seat({
   setF,
   phone,
   openerRef,
+  scale,
+  language,
 }: {
   f: Floor;
   p: Place;
@@ -642,7 +675,10 @@ function Seat({
   setF: (f: Floor) => void;
   phone: boolean;
   openerRef: React.RefObject<ViewInstance | null>;
+  scale: number;
+  language: TabLanguage;
 }) {
+  const [room, setRoom] = useState(0);
   const can = mayWrite(f, p);
   const buttonsRef = useRef(new Map<string, ViewInstance | null>());
   const press = (key: string, owedAt: number | null) => {
@@ -654,40 +690,45 @@ function Seat({
   return (
     <View style={styles.seat} testID={`floor.seat.${g.seat}`}>
       <View style={styles.badge} {...hidden}>
-        <Text size={15} weight="bold" accessible={false}>
+        <Text
+          size={seatNumberSize(scale)}
+          weight="bold"
+          allowFontScaling={false}
+          accessible={false}
+        >
           {String(g.seat)}
         </Text>
       </View>
-      <View style={[shared.grow, styles.seatText]}>
+      <View
+        style={[shared.grow, styles.seatText]}
+        onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
+      >
         <View style={shared.wrap}>
-          <Text size={16} weight="bold">
-            {guestName(f, p, g)}
-          </Text>
+          <WholeText
+            words={named && g.name != null ? g.name : seatLabelIn(g.seat, language)}
+            size={16}
+            scale={scale}
+            room={room}
+            weight="bold"
+          />
           {named && (
-            <Text size={14} weight="medium" style={shared.secondary}>
-              {`Seat ${g.seat}`}
-            </Text>
+            <WholeText
+              words={seatLabelIn(g.seat, language)}
+              size={14}
+              scale={scale}
+              room={room}
+              weight="medium"
+              style={shared.secondary}
+            />
           )}
         </View>
         {g.flags.map((fl) => (
           <FlagLine key={fl} flag={fl} />
         ))}
         {g.dish != null && (
-          <Text size={15} weight="medium">
-            {g.dish}
-          </Text>
+          <WholeText words={g.dish} size={15} scale={scale} room={room} weight="medium" />
         )}
-        {g.kept ? (
-          <View style={shared.wrap}>
-            <Shape word={seatWord(g)} />
-            <Text size={14} weight="semibold">
-              {seatWord(g)}
-            </Text>
-            <Chip word="Waiting to send" paths={SEND} tone="outline" />
-          </View>
-        ) : (
-          <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
-        )}
+        <SeatWordLine word={seatWord(g)} scale={scale} language={language} kept={g.kept} />
         {h != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={shared.secondary}>
@@ -737,16 +778,14 @@ function Seat({
         )}
         {g.owed.map((o, i) => (
           <View key={`${String(o.id)}.${String(i)}`} style={styles.owed}>
-            <Text size={14} weight="medium">
-              {owedLine(p, o)}
-            </Text>
-            <View style={shared.wrap}>
-              <Shape word={o.stage} />
-              <Text size={14} weight="semibold">
-                {o.stage}
-              </Text>
-              {o.kept && <Chip word="Waiting to send" paths={SEND} tone="outline" />}
-            </View>
+            <WholeText
+              words={owedLine(p, o)}
+              size={14}
+              scale={scale}
+              room={Math.max(0, room - OWED_INSET)}
+              weight="medium"
+            />
+            <SeatWordLine word={o.stage} scale={scale} language={language} kept={o.kept} />
             {canSendBackOwed(f, p, o) && (
               <View style={styles.start}>
                 <SecondaryButton
@@ -762,6 +801,40 @@ function Seat({
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** A seat's stage: its shape, then its word at the text size, each word whole on as many lines as it needs (sc-135108). */
+function SeatWordLine({
+  word,
+  scale,
+  language,
+  kept,
+}: {
+  word: string;
+  scale: number;
+  language: TabLanguage;
+  kept: boolean;
+}) {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={shared.wrap}>
+      <Shape word={word} />
+      <View
+        style={kept ? styles.keptWord : shared.grow}
+        onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
+      >
+        <WholeText
+          words={seatWordIn(word, language)}
+          size={14}
+          scale={scale}
+          room={room}
+          weight="semibold"
+        />
+      </View>
+      {kept && <Chip word="Waiting to send" paths={SEND} tone="outline" />}
     </View>
   );
 }
@@ -973,6 +1046,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   seatText: { gap: tokens.spaceXs },
+  keptWord: { flexShrink: 1, minWidth: 0 },
   held: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
