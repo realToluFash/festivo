@@ -13,6 +13,7 @@ export * from './handover.ts';
 export * from './oauth.ts';
 export * from './proofRefusal.ts';
 export * from './refusal.ts';
+export * from './cancelRefusal.ts';
 export * from './searchFailure.ts';
 export * from './topics.ts';
 export * from './seating.ts';
