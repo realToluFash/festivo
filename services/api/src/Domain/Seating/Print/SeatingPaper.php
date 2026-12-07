@@ -61,7 +61,7 @@ final readonly class SeatingPaper
         th, td { padding: 0; text-align: left; vertical-align: top; font-weight: 400; }
         th.chair { width: 22pt; padding-right: 12pt; text-align: right; }
         th.seat { width: 90pt; padding-right: 12pt; overflow-wrap: anywhere; }
-        .quiet td { font-style: italic; }
+        .quiet td span { display: inline-block; max-width: 100%%; transform: skewX(-14deg); }
         .empty-page { margin: 0; padding-top: 20pt; font-size: 16pt; font-weight: 600; }
         CSS;
 
@@ -319,7 +319,11 @@ final readonly class SeatingPaper
     /** @param array{number: int, state: string, name: ?string} $chair */
     private function line(string $kind, string $heading, array $chair, string $locale): string
     {
-        return '<tr' . ('taken' === $chair['state'] ? '' : ' class="quiet"') . '><th class="' . $kind . '" scope="row">' . InstrumentSans::html($heading) . '</th><td>' . InstrumentSans::html($chair['name'] ?? $this->word($chair['state'], $locale)) . '</td></tr>';
+        $text = InstrumentSans::html($chair['name'] ?? $this->word($chair['state'], $locale));
+
+        return 'taken' === $chair['state']
+            ? '<tr><th class="' . $kind . '" scope="row">' . InstrumentSans::html($heading) . '</th><td>' . $text . '</td></tr>'
+            : '<tr class="quiet"><th class="' . $kind . '" scope="row">' . InstrumentSans::html($heading) . '</th><td><span>' . $text . '</span></td></tr>';
     }
 
     /** @param list<Place> $tables */
