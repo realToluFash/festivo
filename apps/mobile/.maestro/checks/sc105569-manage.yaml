@@ -1,4 +1,4 @@
-# sc-105569: as service.manage (MGR) on a fresh table ${NAME} for ${EV}: the buttons per card, Done on a request somebody else took, then Done and Decline refused with No connection (API stopped). L names the layout.
+# sc-105569: as service.manage (MGR) on a fresh table ${NAME} for ${EV}: the buttons per card, Done on a request somebody else took, then Done and Decline refused with the offline line, "Needs a connection to take, finish or decline a request" (API stopped). L names the layout.
 appId: host.exp.Exponent
 onFlowComplete:
   - runScript:
