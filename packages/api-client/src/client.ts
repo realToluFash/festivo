@@ -256,6 +256,17 @@ import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
 import {
+  type ShareLink,
+  type ShareLinkMade,
+  type ShareLinkTyped,
+  type ShareLinks,
+  type ShareOpening,
+  asShareLink,
+  asShareLinkMade,
+  asShareLinks,
+  asShareOpening,
+} from './budgetShares.ts';
+import {
   type EventPayers,
   type Payer,
   type PayerTyped,
@@ -6198,6 +6209,43 @@ export class ApiClient {
   /** Back on their job's rate. */
   async removeOwnRate(eventId: string, memberId: string): Promise<StaffRates> {
     return asStaffRates(await this.delete<unknown>(this.ownRatePath(eventId, memberId)));
+  }
+
+  /** The event's share links (sc-94); 403 without budget.manage, 404 off the event. */
+  async shareLinks(eventId: string): Promise<ShareLinks> {
+    return asShareLinks(await this.get<unknown>(`${this.budgetPath(eventId)}/share-links`));
+  }
+
+  /** 422 naming `category`, `payerId`, `endsOn` or `passphrase`; the token comes back this once. */
+  async createShareLink(eventId: string, typed: ShareLinkTyped): Promise<ShareLinkMade> {
+    return asShareLinkMade(
+      await this.post<unknown>(`${this.budgetPath(eventId)}/share-links`, typed),
+    );
+  }
+
+  /** Revoked at once; revoking one already revoked answers as it stands. */
+  async revokeShareLink(eventId: string, linkId: string): Promise<ShareLink> {
+    const body = await this.delete<{ link?: unknown }>(
+      `${this.budgetPath(eventId)}/share-links/${encodeURIComponent(linkId)}`,
+    );
+
+    return asShareLink(body.link);
+  }
+
+  /** Signed out: the token is a credential, so it travels in the body. 404 for every link that opens nothing, 429 with Retry-After once locked. */
+  async openShare(
+    token: string,
+    passphrase: string | null,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<ShareOpening> {
+    return asShareOpening(
+      await this.post<unknown>(
+        '/api/budget-shares/page',
+        passphrase == null ? { token } : { token, passphrase },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+      (raw) => asEventCover(raw) ?? null,
+    );
   }
 
   /** Who is paying (sc-91): each payer's share, Paid and Still to come, and every cost with its split; 403 without budget.read. */

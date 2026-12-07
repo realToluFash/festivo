@@ -2729,7 +2729,7 @@ function Cover({
 }
 
 /** Its description is its text alternative; one without is decorative (WCAG 2.2 §1.1.1). */
-function Photo({ cover, onFail }: { cover: EventCover; onFail: () => void }) {
+export function Photo({ cover, onFail }: { cover: EventCover; onFail: () => void }) {
   const image = useRef<HTMLImageElement>(null);
   const { position } = cover;
 
