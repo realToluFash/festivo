@@ -5215,7 +5215,7 @@
     "closedDraft": "Este evento es un borrador. Publíquelo para escribir a sus invitados.",
     "closedEnded": "Este evento terminó hace más de 30 días, así que ya no puede escribir a sus invitados.",
     "failRefused": "No enviado. Inténtelo de nuevo en un momento.",
-    "sendOffline": "Not sent. Check your connection and try again.",
+    "sendOffline": "No enviado. Compruebe la conexión e inténtelo de nuevo.",
     "failRole": "No se ha enviado nada. Su rol no incluye el permiso necesario.",
     "failDeleted": "No se ha enviado nada. Este evento no está disponible.",
     "nobodyMatches": "Nadie cumple las condiciones",
