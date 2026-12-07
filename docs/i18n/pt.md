@@ -1034,3 +1034,5 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 - **6 dez. 2026. «{seated} de {coming} sentados» concorda com o total** (sc-131789, `seating_print.seated_of`): `one` «sentado», `many` «de sentados», `other` «sentados», como `summarySeated`.
 - **6 Dez 2026. Sentar por grupos sem ninguém colocado** (sc-133202 para sc-132917, `web:autoSeat.nobodyPlaced`). «Não foi possível sentar ninguém.», com «sentar» como em «por sentar».
 - **6 dez. 2026. O resumo diário dos convidados: mensagens à espera de créditos** (sc-132784 para sc-80896, `api:guestReplies.email.waitingForCredits|waitingForCreditsNote`). «À espera de créditos», como `eventMessages.held.waitingForCredits`; a nota diz que as mensagens seguirão quando forem adicionados créditos.
+
+- **7 dez. 2026. Uma conta de faturação para várias organizações** (sc-133587 para sc-3944, `web:planAndBilling.account.*`, `billing.account.*`, `emails+intl-icu:billingAccount.*`, `audit.what.organisation.billing_*`). «Conta de faturação», «pagar em separado», «juntar-se», «renovação». A organização é feminina («a pode manter»). Os recusos acabam em «Nada foi alterado.»

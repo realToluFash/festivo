@@ -697,13 +697,13 @@
     "validation.share_ends_on_after_today": "Escolha uma data posterior a hoje, ou deixe-a vazia.",
     "validation.share_passphrase_too_short": "Escreva uma frase-passe com pelo menos {min} caracteres, ou deixe-a vazia.",
     "validation.share_passphrase_too_long": "Encurte a frase-passe para {max} caracteres ou menos.",
-    "billing.account.billing_manage_required": "Only someone who manages billing in the organisations concerned can do this. Nothing has changed.",
-    "billing.account.already_on_account": "This organisation is already on or joining a billing account. Nothing has changed.",
-    "billing.account.on_contract": "An organisation paid by invoice under a contract can’t share a billing account. Nothing has changed.",
-    "billing.account.no_payment_method": "Add a payment method to pay for other organisations here. Nothing has changed.",
-    "billing.account.open_payment": "Settle this account’s open payment to add an organisation. Nothing has changed.",
-    "billing.account.nothing_waiting": "This organisation isn’t joining this account. Nothing has changed.",
-    "billing.account.only_organisation": "This is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed.",
-    "billing.account.already_staying": "This organisation is already staying on this account. Nothing has changed.",
-    "billing.account.paid_separately": "This organisation already pays separately. To pay for it here again, use Add an organisation. Nothing has changed."
+    "billing.account.billing_manage_required": "Só quem gere a faturação nas organizações em causa o pode fazer. Nada foi alterado.",
+    "billing.account.already_on_account": "Esta organização já está numa conta de faturação ou prestes a juntar-se a uma. Nada foi alterado.",
+    "billing.account.on_contract": "Uma organização que paga por fatura ao abrigo de um contrato não pode partilhar uma conta de faturação. Nada foi alterado.",
+    "billing.account.no_payment_method": "Adicione um método de pagamento para pagar aqui outras organizações. Nada foi alterado.",
+    "billing.account.open_payment": "Regularize o pagamento em aberto desta conta para adicionar uma organização. Nada foi alterado.",
+    "billing.account.nothing_waiting": "Esta organização não se vai juntar a esta conta. Nada foi alterado.",
+    "billing.account.only_organisation": "Esta é agora a única organização desta conta, por isso não há outra de que se separar para pagar. Nada foi alterado.",
+    "billing.account.already_staying": "Esta organização já vai continuar nesta conta. Nada foi alterado.",
+    "billing.account.paid_separately": "Esta organização já paga em separado. Para voltar a pagar por ela aqui, use Adicionar uma organização. Nada foi alterado."
 }
