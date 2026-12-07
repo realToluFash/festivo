@@ -1238,10 +1238,14 @@ export function reduce(m: Messages, action: Action): Messages {
       return rest;
     }
     case 'channel':
-      return withDraft(m, (draft) => ({
-        ...draft,
-        channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
-      }));
+      return withDraft(m, (draft) =>
+        answering(draft)
+          ? draft
+          : {
+              ...draft,
+              channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
+            },
+      );
     case 'subject':
       return withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
     case 'body':

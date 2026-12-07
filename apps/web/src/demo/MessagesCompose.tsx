@@ -320,10 +320,12 @@ export function TickChip({
   word,
   on,
   onToggle,
+  off = false,
 }: {
   word: string;
   on: boolean;
   onToggle: () => void;
+  off?: boolean;
 }) {
   return (
     <button
@@ -331,6 +333,7 @@ export function TickChip({
       role="checkbox"
       aria-checked={on}
       className={on ? 'mg-tick is-on' : 'mg-tick'}
+      {...offButton(off)}
       onClick={onToggle}
     >
       {on && <Glyph name="tick" size={15} weight={2.8} />}
@@ -671,7 +674,13 @@ export function CheckCard({
       {listing ? (
         <SeeAll check={check} onBack={() => seeAll(false)} />
       ) : (
-        <CheckBody draft={draft} check={check} waits={waits} onSeeAll={() => seeAll(true)} />
+        <CheckBody
+          draft={draft}
+          check={check}
+          waits={waits}
+          waiting={waiting}
+          onSeeAll={() => seeAll(true)}
+        />
       )}
       <div className="mg-check-acts">
         <button
@@ -749,11 +758,13 @@ function CheckBody({
   draft,
   check,
   waits,
+  waiting,
   onSeeAll,
 }: {
   draft: Draft;
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
+  waiting: boolean;
   onSeeAll: () => void;
 }) {
   const { act } = useInbox();
@@ -769,6 +780,7 @@ function CheckBody({
             key={channel}
             word={channelWord(channel)}
             on={draft.ticks[channel]}
+            off={waiting}
             onToggle={() =>
               act({
                 kind: 'draft',
@@ -812,7 +824,7 @@ function CheckBody({
       )}
       {check.credits != null && <p className="mg-credits">{check.credits}</p>}
       <SmsWait line={check.wait} />
-      {waits != null && <WaitBlock waits={waits} />}
+      {waits != null && <WaitBlock waits={waits} off={waiting} />}
     </>
   );
 }

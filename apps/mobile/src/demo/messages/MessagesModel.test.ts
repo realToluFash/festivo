@@ -394,6 +394,13 @@ describe('the ten seconds', () => {
     },
   );
 
+  it('keep the ticks as they were while Soirely answers', () => {
+    const pressed = reduce(startOf('check', false), { type: 'confirm' });
+    const channels = pressed.draft?.channels;
+    expect(reduce(pressed, { type: 'channel', key: 'sms' }).draft?.channels).toEqual(channels);
+    expect(reduce(pressed, { type: 'channel', key: 'email' }).draft?.channels).toEqual(channels);
+  });
+
   it.each(['checkOffline', 'checkRefused'] as const)(
     'drop the not-sent line from %s once the check closes',
     (state) => {

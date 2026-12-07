@@ -107,6 +107,22 @@ describe('the check with too few credits at a desk (sc-3963)', () => {
     );
   });
 
+  it('keeps the way past and the ticks still while Soirely answers (sc-134137)', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const card = await check('checkWaitsSms');
+
+    fireEvent.click(within(card).getByRole('button', { name: 'Send to 96 people' }));
+    const without = within(card).getByRole('button', { name: 'Send without SMS' });
+    const sms = within(card).getByRole('checkbox', { name: 'SMS' });
+    expect(without.getAttribute('aria-disabled')).toBe('true');
+    expect(sms.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(without);
+    fireEvent.click(sms);
+    expect(sms.getAttribute('aria-checked')).toBe('true');
+    expect(within(card).getByText('31 SMS messages will wait for credits.')).toBeDefined();
+  });
+
   it('opens sendWithout on the ten seconds, told by email only', SLOW, async () => {
     await messages('sendWithout');
 

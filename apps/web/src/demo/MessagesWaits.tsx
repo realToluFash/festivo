@@ -10,7 +10,7 @@ import './messagesWaits.css';
 const ASKING_MS = 600;
 
 /** The check's too-few-credits part (sc-3963): what goes either way, what waits, and the ways past. */
-export function WaitBlock({ waits }: { waits: Waits }) {
+export function WaitBlock({ waits, off = false }: { waits: Waits; off?: boolean }) {
   const { act, tell, to } = useInbox();
   const billing = billingOf(to.state);
   const way = waits.way;
@@ -34,6 +34,7 @@ export function WaitBlock({ waits }: { waits: Waits }) {
           <button
             type="button"
             className="button mg-waits-without"
+            {...offButton(off)}
             onClick={() => {
               act({ kind: 'draft', draft: { ticks: way.ticks } });
               act({ kind: 'press' });

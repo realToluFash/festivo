@@ -172,6 +172,7 @@ export function CheckCard({
               channel={key}
               on={draft.channels[key]}
               onPress={() => onChannel(key)}
+              off={answering}
               testID={`messages.check.${key}`}
             />
           ))}
@@ -222,6 +223,7 @@ export function CheckCard({
           view={waiting}
           waits={waits ?? OWNER}
           onWithout={(drops) => onWithout?.(drops)}
+          off={answering}
         />
       )}
       {quiet != null && (
