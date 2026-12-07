@@ -243,5 +243,9 @@ Each line of sc-1612, ticked on the first deploy:
 - [ ] A test webhook from the mail provider is recorded.
 - [ ] Each alert above fires on a forced failure in a non-production environment
       (sc-86645, which waits on the owner's approval of the log destination).
+- [ ] `deploy/storage/buckets.sh` has made the private and the public bucket, `api-user.sh` the
+      API's user, and `budget.sh` the spend alarm, each printing its settings back
+      (`docs/ops/storage-credentials.md`).
+- [ ] The storage smoke test in `docs/ops/storage-credentials.md` passes.
 - [ ] `deploy/backup/bucket.sh` has made the backup bucket, and its settings print back as above.
 - [ ] After the first night, `docker compose -p soirely logs backup` shows the backup and the 06:00 check finding it.
