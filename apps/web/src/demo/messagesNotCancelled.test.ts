@@ -49,6 +49,15 @@ describe('A Cancel that did not stop the message (sc-134174)', () => {
     expect(after.draft?.body).toEqual([{ kind: 'text', text: FOLLOW_UP }]);
   });
 
+  it('takes the line away at the second Cancel’s press, while the countdown holds for the answer', () => {
+    const held = changed(seedOf('notCancelledOffline'), { kind: 'hold' });
+    const last = held.outs.at(-1);
+
+    expect(last).toMatchObject({ stage: 'countdown', left: 7, holding: true });
+    expect(last?.notCancelled).toBeUndefined();
+    expect(changed(held, { kind: 'cancel' }).cancelled).toBe(true);
+  });
+
   it('puts a Scheduled row’s message back to Scheduled on a second Cancel', () => {
     const after = changed(seedOf('notCancelledSendNow'), { kind: 'cancel' });
 
@@ -102,6 +111,18 @@ describe('A Cancel that did not stop the message (sc-134174)', () => {
 
     expect(next.outs).toHaveLength(3);
     expect(next.outs.map((out) => out.notCancelled)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('takes the line away at the next Send’s press, before Soirely answers', () => {
+    const went = seedOf('notCancelledWent');
+    const writing = changed(went, {
+      kind: 'compose',
+      draft: { ...draftOf(went.outs[0]!.to, 'check', true, 'new'), subject: '' },
+    });
+    const pressed = changed(writing, { kind: 'press' });
+
+    expect(pressed.draft?.going).toBe('waiting');
+    expect(pressed.outs.some((out) => out.notCancelled != null)).toBe(false);
   });
 
   it('takes the line away when a Tell guests message is sent', () => {

@@ -4151,7 +4151,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
     case 'press':
       return inbox.draft == null
         ? inbox
-        : { ...inbox, draft: { ...inbox.draft, going: 'waiting' } };
+        : { ...inbox, outs: unsaid(inbox.outs), draft: { ...inbox.draft, going: 'waiting' } };
     case 'tick':
       return restage(inbox, 'countdown', (out) =>
         out.holding === true
