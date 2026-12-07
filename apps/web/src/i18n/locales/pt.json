@@ -6691,12 +6691,12 @@
       "markupDecimals_other": "Introduza um acréscimo com {{places}} casas decimais no máximo.",
       "markupHigh": "Introduza um acréscimo de {{max}} ou menos.",
       "after": {
-        "title": "Margin after payments",
-        "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
-        "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
-        "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
-        "countedAgainst": "{{cost}} counted against the margin",
-        "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
+        "title": "Margem após pagamentos",
+        "took": "Retirou {{amount}} à margem: {{cost}} face ao previsto ({{planned}})",
+        "added": "Somou {{amount}} à margem: {{cost}} face ao previsto ({{planned}})",
+        "tookAll": "Retirou {{amount}} à margem: a cotação não abrange nenhum custo previsto",
+        "countedAgainst": "descontado da margem: {{cost}}",
+        "counted": "Conta-se o valor da cotação, {{quoted}}, porque os pagamentos agendados só somam {{scheduled}}. Se o valor final for inferior, reveja a cotação."
       }
     }
   },

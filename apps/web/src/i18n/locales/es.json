@@ -6691,12 +6691,12 @@
       "markupDecimals_other": "Escriba un recargo con {{places}} decimales como máximo.",
       "markupHigh": "Escriba un recargo de {{max}} o menos.",
       "after": {
-        "title": "Margin after payments",
-        "took": "Took {{amount}} out of the margin: {{cost}} against {{planned}} planned",
-        "added": "Added {{amount}} to the margin: {{cost}} against {{planned}} planned",
-        "tookAll": "Took {{amount}} out of the margin: it covers no planned cost",
-        "countedAgainst": "{{cost}} counted against the margin",
-        "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
+        "title": "Margen tras los pagos",
+        "took": "Ha restado {{amount}} al margen: {{cost}} frente a lo previsto ({{planned}})",
+        "added": "Ha sumado {{amount}} al margen: {{cost}} frente a lo previsto ({{planned}})",
+        "tookAll": "Ha restado {{amount}} al margen: la cotización no cubre ningún coste previsto",
+        "countedAgainst": "descontado del margen: {{cost}}",
+        "counted": "Se cuenta el importe cotizado, {{quoted}}, porque los pagos programados solo suman {{scheduled}}. Si la cifra final es menor, revise la cotización."
       }
     }
   },
