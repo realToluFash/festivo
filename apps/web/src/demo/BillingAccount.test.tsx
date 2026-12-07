@@ -20,10 +20,10 @@ const tested = config();
 const FIRST_LOAD = { timeout: 15000 };
 const AT = '/demo/settings/plan-and-billing';
 
-async function billing(query: string) {
+async function billing(query: string, heading = 'Plan and billing') {
   const router = createMemoryRouter(routes, { initialEntries: [`${AT}${query}`] });
   render(<RouterProvider router={router} />);
-  await screen.findByRole('heading', { level: 1, name: 'Plan and billing' }, FIRST_LOAD);
+  await screen.findByRole('heading', { level: 1, name: heading }, FIRST_LOAD);
 }
 
 const card = (name: string) =>
@@ -182,6 +182,15 @@ describe('On this account (sc-3944): the card', () => {
     expect(within(ask).getByText('Enterprise at EUR 2,290 a year')).toBeDefined();
     expect(within(ask).getByText('Enterprise at USD 2,490 a year')).toBeDefined();
     expect(within(ask).getByText('From Feb 1, 2027')).toBeDefined();
+  });
+
+  it('asks the same yearly question in French, a year and never a month', async () => {
+    await billing('?state=ba-ask-yearly-currency&lang=fr', 'Forfait et facturation');
+
+    const ask = screen.getByRole('alertdialog', { name: 'Ajouter Casa do Porto à ce compte ?' });
+    expect(within(ask).getByText(/^Entreprise à EUR 2\s290 par an$/u)).toBeDefined();
+    expect(within(ask).getByText(/^Entreprise à USD 2\s490 par an$/u)).toBeDefined();
+    expect(within(ask).queryByText(/par mois/u)).toBeNull();
   });
 
   it('adds an organisation from the list, and its row arrives with its date', async () => {
