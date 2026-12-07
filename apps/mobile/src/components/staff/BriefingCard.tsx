@@ -1,5 +1,5 @@
 import type { BriefingTextScope, StaffBriefing, StaffEntry } from '@soirely/api-client';
-import type { Ref } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -65,6 +65,8 @@ export function BriefingCard({
   sending,
   openRules,
   openPreview,
+  result,
+  onDismiss,
   openSendRef,
   openChangedRef,
   openCopyRef,
@@ -82,6 +84,9 @@ export function BriefingCard({
   sending: BriefingTextScope | null;
   openRules: () => void;
   openPreview: (() => void) | null;
+  /** A send's result, and who it held for credits, each with their own Copy link. */
+  result: { lines: string[]; held: ReactNode } | null;
+  onDismiss: () => void;
   openSendRef: Ref<ViewInstance>;
   openChangedRef: Ref<ViewInstance>;
   openCopyRef: Ref<ViewInstance>;
@@ -173,6 +178,22 @@ export function BriefingCard({
           />
         )}
       </View>
+      {result != null && (
+        <View style={styles.result} testID="briefing.result">
+          <View style={styles.word}>
+            <Glyph name="tick" size={18} ink={tokens.colorAccentText} />
+            <Text size={15} weight="semibold" style={styles.shrink}>
+              {result.lines.join(' ')}
+            </Text>
+          </View>
+          {result.held}
+          <QuietButton
+            label={t('briefing.dismiss')}
+            onPress={onDismiss}
+            testID="briefing.result.dismiss"
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -199,6 +220,12 @@ const styles = StyleSheet.create({
   tallyOne: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   word: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   acts: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceMd },
+  result: {
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    backgroundColor: tokens.colorInset,
+  },
   ring: {
     alignItems: 'center',
     justifyContent: 'center',

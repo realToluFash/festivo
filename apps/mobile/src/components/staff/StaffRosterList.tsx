@@ -118,6 +118,7 @@ export function StaffRosterList({
   } | null>(null);
   const [briefBusy, setBriefBusy] = useState<'check' | 'text' | null>(null);
   const [briefFailed, setBriefFailed] = useState(false);
+  const [briefResult, setBriefResult] = useState<{ lines: string[]; held: string[] } | null>(null);
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
@@ -219,6 +220,7 @@ export function StaffRosterList({
 
   async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
     if (briefBusy != null) return;
+    setBriefResult(null);
     if (typeof scope !== 'string') againOpener.current = againButtons.current.get(scope.id) ?? null;
     setBriefBusy('check');
     setBrief({ scope, check: null });
@@ -249,19 +251,23 @@ export function StaffRosterList({
     try {
       const { scope } = brief;
       let result: StaffTextResult;
+      let heldIds: string[];
       if (typeof scope === 'string') {
         const answer = await api.sendBriefingTexts(eventId, scope);
         ++ticket.current;
         held.current = answer.staff;
         setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
         result = answer.result;
+        heldIds = answer.heldPeople.map(({ id }) => id);
       } else {
         const answer = await api.sendBriefingTextAgain(eventId, scope.id);
         took(answer.staff);
         result = answer.result;
+        heldIds = answer.heldPeople.map(({ id }) => id);
       }
       setBrief(null);
       const lines = briefLines(t, result);
+      setBriefResult({ lines, held: heldIds });
       if (lines.length > 0) said(lines.join(' '));
     } catch (error) {
       if (concluded(error)) {
@@ -539,6 +545,31 @@ export function StaffRosterList({
       sending={briefBusy === 'check' && typeof brief?.scope === 'string' ? brief.scope : null}
       openSendRef={sendOpener}
       openChangedRef={changedOpener}
+      result={
+        briefResult == null
+          ? null
+          : {
+              lines: briefResult.lines,
+              held: seen.staff
+                .filter((one) => briefResult.held.includes(one.id))
+                .map((one) => (
+                  <View key={one.id} style={styles.rowActs} testID={`briefing.result.${one.id}`}>
+                    <Text size={15} weight="semibold">
+                      {one.fullName}
+                    </Text>
+                    {offersCopy(one, acts, copying) && (
+                      <CopyActs
+                        one={one}
+                        state={copying}
+                        copyTestID={`briefing.result.${one.id}.copy`}
+                        markTestID={`briefing.result.${one.id}.mark`}
+                      />
+                    )}
+                  </View>
+                )),
+            }
+      }
+      onDismiss={() => setBriefResult(null)}
       openRules={() => setSide({ kind: 'rules', editing: false })}
       openPreview={
         seen.staff.length === 0

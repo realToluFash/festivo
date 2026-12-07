@@ -4991,6 +4991,7 @@
     "sendChanged_other": "Send to {{count, number}} changed",
     "checkTitle": "Check it before it goes",
     "sendAgain": "Send again",
+    "dismiss": "Dismiss",
     "sendAgainFor": "Send again for the briefing: {{name}}",
     "people_one": "{{count, number}} person",
     "people_many": "{{count, number}} people",
