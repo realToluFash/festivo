@@ -23,10 +23,7 @@ use Psl\Type;
 use SensitiveParameter;
 use Throwable;
 
-/**
- * SP-initiated SAML 2.0 sign-on against an organisation's provider (sc-107455). Every XML and signature check is
- * onelogin/php-saml's, in strict mode; the checks it leaves optional are made required here.
- */
+/** SAML 2.0 sign-on (sc-107455): every XML and signature check is php-saml's, in strict mode. */
 final readonly class SamlExchange implements SamlSignOnInterface
 {
     private const string MS_EMAIL = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/emailaddress';
@@ -34,7 +31,6 @@ final readonly class SamlExchange implements SamlSignOnInterface
     private const string MS_GIVEN_NAME = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/givenname';
     private const string MS_SURNAME = 'http://schemas.xmlsoap.org/ws/2005/05/identity/claims/surname';
 
-    /** The check each of the library's refusals stands for, in the audit. */
     private const array CHECKS = [
         ValidationError::WRONG_INRESPONSETO => 'in_response_to',
         ValidationError::ASSERTION_TOO_EARLY => 'time',
@@ -87,7 +83,6 @@ final readonly class SamlExchange implements SamlSignOnInterface
             return SamlOutcome::providerSaid('' !== $said ? $said : Str\after_last($status['code'], ':') ?? $status['code']);
         }
 
-        // Started at the provider: there is no sign-in of Soirely's for it to answer.
         if ('' === $response->document->documentElement?->getAttribute('InResponseTo')) {
             return SamlOutcome::refusedBy('unsolicited');
         }
@@ -150,12 +145,7 @@ final readonly class SamlExchange implements SamlSignOnInterface
         return \is_string($value) && '' !== Str\trim($value) ? Str\trim($value) : null;
     }
 
-    /**
-     * The library compares the Destination and Recipient with the address it believes it was reached at, which it
-     * reads from $_SERVER; behind a proxy, and in a worker, that is not the Reply URL. It is told the Reply URL instead.
-     *
-     * @param callable(): bool $check
-     */
+    /** @param callable(): bool $check run as if reached at the Reply URL, which php-saml would otherwise read from $_SERVER */
     private function receivedAtReplyUrl(SsoProvider $provider, callable $check): bool
     {
         $reply = \parse_url($this->serviceUrls->samlReplyUrl($provider->getOrganisation()));

@@ -36,7 +36,6 @@ final class TestIdentityProvider
     ) {
     }
 
-    /** One key pair per name for the whole run: making one is slow. */
     public static function named(string $name): self
     {
         if (!isset(self::$made[$name])) {
@@ -70,41 +69,31 @@ final class TestIdentityProvider
             XML;
     }
 
-    /**
-     * A response that passes every check; each key of $over changes one thing.
-     *
-     * @param array{
-     *     inResponseTo?: ?string, destination?: string, recipient?: string, audience?: ?string,
-     *     notBefore?: DateTimeImmutable, notOnOrAfter?: DateTimeImmutable,
-     *     nameId?: string, nameIdFormat?: string, attributes?: array<string, string>,
-     *     signedBy?: ?self, wrapped?: bool,
-     * } $over
-     */
+    /** @param array<string, mixed> $over a response that passes every check, but for each key named here */
     public function response(string $replyUrl, string $audience, array $over = []): string
     {
         $now = new Clock()->now();
-        $inResponseTo = Iter\contains_key($over, 'inResponseTo') ? $over['inResponseTo'] : null;
-        $signedBy = Iter\contains_key($over, 'signedBy') ? $over['signedBy'] : $this;
+        $inResponseTo = Type\nullable(Type\string())->coerce($over['inResponseTo'] ?? null);
+        $signedBy = Iter\contains_key($over, 'signedBy') ? Type\nullable(Type\instance_of(self::class))->coerce($over['signedBy']) : $this;
         $assertion = $this->assertion([
             'inResponseTo' => $inResponseTo,
-            'recipient' => $over['recipient'] ?? $replyUrl,
-            'audience' => Iter\contains_key($over, 'audience') ? $over['audience'] : $audience,
-            'notBefore' => $over['notBefore'] ?? $now->modify('-1 minute'),
-            'notOnOrAfter' => $over['notOnOrAfter'] ?? $now->modify('+5 minutes'),
-            'nameId' => $over['nameId'] ?? 'tunde@ire.events',
-            'nameIdFormat' => $over['nameIdFormat'] ?? 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress',
-            'attributes' => $over['attributes'] ?? ['displayName' => 'Tunde Bakare'],
+            'recipient' => Type\string()->coerce($over['recipient'] ?? $replyUrl),
+            'audience' => Iter\contains_key($over, 'audience') ? Type\nullable(Type\string())->coerce($over['audience']) : $audience,
+            'notBefore' => Type\instance_of(DateTimeImmutable::class)->coerce($over['notBefore'] ?? $now->modify('-1 minute')),
+            'notOnOrAfter' => Type\instance_of(DateTimeImmutable::class)->coerce($over['notOnOrAfter'] ?? $now->modify('+5 minutes')),
+            'nameId' => Type\string()->coerce($over['nameId'] ?? 'tunde@ire.events'),
+            'nameIdFormat' => Type\string()->coerce($over['nameIdFormat'] ?? 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress'),
+            'attributes' => Type\dict(Type\string(), Type\string())->coerce($over['attributes'] ?? ['displayName' => 'Tunde Bakare']),
         ], $signedBy);
 
         if ($over['wrapped'] ?? false) {
-            // The signed assertion is tucked away and an unsigned one, saying somebody else, is put where it is read.
             $unsigned = $this->assertion(['inResponseTo' => $inResponseTo, 'recipient' => $replyUrl, 'audience' => $audience, 'notBefore' => $now->modify('-1 minute'), 'notOnOrAfter' => $now->modify('+5 minutes'), 'nameId' => 'ada@ire.events', 'nameIdFormat' => 'urn:oasis:names:tc:SAML:1.1:nameid-format:emailAddress', 'attributes' => []], null);
             $assertion = '<samlp:Extensions>' . $assertion . '</samlp:Extensions>' . $this->success() . $unsigned;
         } else {
             $assertion = $this->success() . $assertion;
         }
 
-        return \base64_encode($this->envelope($over['destination'] ?? $replyUrl, $inResponseTo, $assertion));
+        return \base64_encode($this->envelope(Type\string()->coerce($over['destination'] ?? $replyUrl), $inResponseTo, $assertion));
     }
 
     /** The provider refusing, with its own words. */
@@ -181,7 +170,7 @@ final class TestIdentityProvider
         return null === $signedBy ? $xml : $signedBy->sign($xml);
     }
 
-    /** Enveloped, exclusive C14N, RSA-SHA256, placed after the Issuer as the schema has it. */
+    /** After the Issuer, where the schema puts it. */
     private function sign(string $xml): string
     {
         $document = new DOMDocument();

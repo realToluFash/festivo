@@ -25,10 +25,7 @@ import { RadioMark } from './RadioMark.tsx';
 import { Line, RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
-/**
- * Pick SAML 2.0 or OpenID Connect, then its fields (sc-610, sc-107455), as the app demo's single sign-on draws the form.
- * A SAML provider's metadata comes by its URL: the app has no file picker yet.
- */
+/** Pick SAML 2.0 or OpenID Connect, then its fields; SAML metadata by URL only, as the app has no file picker yet. */
 export function SingleSignOnForm({
   ours,
   organisation,

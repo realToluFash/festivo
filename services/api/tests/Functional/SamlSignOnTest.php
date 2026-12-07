@@ -227,19 +227,9 @@ final class SamlSignOnTest extends ApiTestCase
     }
 
     /**
-     * @param array{
-     *     inResponseTo?: ?string, destination?: string, recipient?: string, audience?: ?string,
-     *     notBefore?: DateTimeImmutable, notOnOrAfter?: DateTimeImmutable,
-     *     nameId?: string, nameIdFormat?: string, attributes?: array<string, string>,
-     *     signedBy?: ?TestIdentityProvider, wrapped?: bool,
-     * } $over
+     * @param array<string, mixed> $over
      *
-     * @return array{string, string, array{
-     *     inResponseTo?: ?string, destination?: string, recipient?: string, audience?: ?string,
-     *     notBefore?: DateTimeImmutable, notOnOrAfter?: DateTimeImmutable,
-     *     nameId?: string, nameIdFormat?: string, attributes?: array<string, string>,
-     *     signedBy?: ?TestIdentityProvider, wrapped?: bool,
-     * }}
+     * @return array{string, string, array<string, mixed>}
      */
     private function addressedTo(Organisation $organisation, array $over): array
     {
