@@ -141,6 +141,7 @@ external = [
     "PHPUnit\\**",
     "Psl\\**",
     "Psr\\**",
+    "Sentry\\**",
     "Symfony\\**",
 ]
 
@@ -683,6 +684,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_or
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\SingleSignOn\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
+
+# Critical lines on to Sentry (sc-86645). A log handler: it sees nothing of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\Sentry\\"
+permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Nominatim\\"
