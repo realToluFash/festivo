@@ -11,13 +11,8 @@ appId: host.exp.Exponent
     id: 'messages.row.${MSG}'
 - extendedWaitUntil:
     visible:
-      id: 'messages.thread.*'
-    timeout: 15000
-    optional: true
+      text: '.*waiting for credits.*'
+    timeout: 20000
 - waitForAnimationToEnd
 - takeScreenshot: held-sent
-- extendedWaitUntil:
-    visible:
-      text: '.*waiting for credits.*'
-    timeout: 8000
 - takeScreenshot: held-sent-line
