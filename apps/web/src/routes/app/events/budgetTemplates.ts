@@ -100,15 +100,16 @@ export function previewLine(t: TFunction, preview: SourcePreview, own: string): 
 }
 
 function charge(t: TFunction, line: SourceLine, own: string, locale: string): string | null {
-  if (line.price != null)
-    return t('budgetTemplates.chargedPrice', { price: minorMoney(line.price, own, locale) });
-  if (line.markup == null || line.rate == null) return null;
-  const percent = Number(line.markup);
+  const { charge } = line;
+  if (charge == null) return null;
+  if (charge.price != null)
+    return t('budgetTemplates.chargedPrice', { price: minorMoney(charge.price, own, locale) });
+  if (charge.markup == null || charge.charged == null) return null;
+  const percent = Number(charge.markup);
   if (percent === 0) return t('budgetTemplates.atCost');
-  const charged = ((Number(line.rate) * (100 + percent)) / 100).toFixed(2);
 
   return t('budgetTemplates.chargedAt', {
-    price: rateText(t, line.basis, charged, own, locale),
+    price: rateText(t, line.basis, charge.charged, own, locale),
     percent: numberFormat(locale, { maximumFractionDigits: 1 }).format(percent),
   });
 }

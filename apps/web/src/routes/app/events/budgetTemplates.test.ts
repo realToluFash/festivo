@@ -35,8 +35,7 @@ function line(fields: Partial<SourceLine> = {}): SourceLine {
     planned: '48.00',
     actual: false,
     fallback: null,
-    markup: null,
-    price: null,
+    charge: null,
     ...fields,
   };
 }
@@ -99,12 +98,27 @@ describe('a cost as it comes across', () => {
 
   it('shows a charge only when one came across', () => {
     expect(lineSays(t, line({ actual: false }), LISBON, 'EUR', EN)).toBe('Per head');
-    expect(lineSays(t, line({ rate: '64.00', markup: '20' }), LISBON, 'EUR', EN)).toBe(
-      'Per head · Charged at €76.80 a head · 20% markup',
-    );
-    expect(lineSays(t, line({ markup: '0' }), LISBON, 'EUR', EN)).toBe(
-      'Per head · At cost, chosen',
-    );
+    expect(
+      lineSays(
+        t,
+        line({
+          rate: '40.12',
+          charge: { source: 'category', markup: '12.5', price: null, charged: '45.14' },
+        }),
+        LISBON,
+        'EUR',
+        EN,
+      ),
+    ).toBe('Per head · Charged at €45.14 a head · 12.5% markup');
+    expect(
+      lineSays(
+        t,
+        line({ charge: { source: 'event', markup: '0', price: null, charged: '51.00' } }),
+        LISBON,
+        'EUR',
+        EN,
+      ),
+    ).toBe('Per head · At cost, chosen');
   });
 });
 

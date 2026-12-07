@@ -245,25 +245,91 @@ final class BudgetTemplatesTest extends ApiTestCase
     }
 
     #[Test]
-    public function clientPricesAndMarkupsComeAcrossOnlyWithMarginAndBudgetMargin(): void
+    public function aChargeIsPreviewedAsTheMarginPageWorksItOutAndMarkupsComeAcrossAsMarkups(): void
+    {
+        $this->plan(Plan::Enterprise);
+        $source = $this->newEvent('Summer wedding', 'wedding', '2027-06-12');
+        $this->line($source, 'Venue hire', 'venue', 'fixed', amount: '2000');
+        $this->line($source, 'Dinner', 'catering', 'per_head', rate: '40.12');
+        $cake = $this->line($source, 'Cake', 'catering', 'fixed', amount: '150');
+        $this->as($this->owner, 'PUT', $this->budget($source) . '/markup', ['markup' => '25']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as($this->owner, 'PUT', $this->budget($source) . '/markups/catering', ['markup' => '12.5']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->as($this->owner, 'PUT', $this->budget($source) . '/lines/' . $cake . '/charge', ['price' => '180', 'currency' => 'GBP']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+
+        $charges = [
+            ['source' => 'event', 'markup' => '25', 'price' => null, 'charged' => '2500.00'],
+            ['source' => 'category', 'markup' => '12.5', 'price' => null, 'charged' => '45.14'],
+            ['source' => 'price', 'markup' => null, 'price' => '180.00', 'charged' => '180.00'],
+        ];
+        self::assertSame($charges, Vec\map(self::lines($this->preview('event', $source)), static fn (array $line): mixed => $line['charge']));
+
+        $this->start('event', $source);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $margin = $this->margin($this->target);
+        self::assertSame(['event' => '25', 'categories' => ['catering' => '12.5']], $margin['markups']);
+        self::assertSame([['event', null], ['category', null], ['price', '180.00']], Vec\map($margin['lines'], static fn (array $line): array => [$line['source'], $line['price']]));
+
+        $template = $this->saveTemplate($source, 'Wedding, marked up');
+        self::assertSame($charges, Vec\map(self::lines($this->preview('template', $template)), static fn (array $line): mixed => $line['charge']));
+        $winter = $this->newEvent('Winter wedding', 'wedding', '2027-12-12');
+        $this->start('template', $template, $winter);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame(['event' => '25', 'categories' => ['catering' => '12.5']], $this->margin($winter)['markups']);
+    }
+
+    #[Test]
+    public function withoutMarginOrBudgetMarginNoChargeComesAcrossOrIsCopied(): void
     {
         $this->plan(Plan::Enterprise);
         $source = $this->newEvent('Summer wedding', 'wedding', '2027-06-12');
         $this->line($source, 'Venue hire', 'venue', 'fixed', amount: '2000');
         $this->as($this->owner, 'PUT', $this->budget($source) . '/markup', ['markup' => '25']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
-
-        self::assertSame([['25', null]], Vec\map(self::lines($this->preview('event', $source)), static fn (array $line): array => [$line['markup'], $line['price']]));
+        $template = $this->saveTemplate($source, 'Wedding, marked up');
 
         $this->plan(Plan::Free);
 
-        self::assertSame([[null, null]], Vec\map(self::lines($this->preview('event', $source)), static fn (array $line): array => [$line['markup'], $line['price']]));
+        self::assertSame([null], Vec\map(self::lines($this->preview('event', $source)), static fn (array $line): mixed => $line['charge']));
+        self::assertSame([null], Vec\map(self::lines($this->preview('template', $template)), static fn (array $line): mixed => $line['charge']));
         $this->start('event', $source);
         self::assertSame(200, $this->statusCode());
         $this->plan(Plan::Enterprise);
-        $margin = $this->as($this->owner, 'GET', $this->budget($this->target) . '/margin');
-        self::assertSame(200, $this->statusCode(), Json\encode($margin));
-        self::assertSame(['none'], Vec\map(Type\vec(Type\shape(['source' => Type\string()], true))->coerce($margin['lines'] ?? null), static fn (array $line): string => $line['source']));
+        $margin = $this->margin($this->target);
+        self::assertSame(['event' => null, 'categories' => []], $margin['markups']);
+        self::assertSame(['none'], Vec\map($margin['lines'], static fn (array $line): string => $line['source']));
+    }
+
+    #[Test]
+    public function aPerHeadCostComesAcrossAtWhatWasPaidPerAcceptedGuestAndAtItsPlannedRateWithNoGuests(): void
+    {
+        $source = $this->newEvent('Adeyemi wedding', 'wedding', '2027-06-12');
+        $this->live($source);
+        foreach (['Ada', 'Bisi', 'Chidi'] as $name) {
+            $this->answer($source, $this->guest($source, $name), 'coming');
+        }
+
+        $dinner = $this->line($source, 'Dinner', 'catering', 'per_head', rate: '48');
+        $savour = $this->quote($source, $this->vendor('Savour Kitchen', 'catering'), '154', [$dinner]);
+        $this->paid($source, $this->payment($source, $savour, '154'), '154');
+        $empty = $this->newEvent('Garden party', 'wedding', '2027-06-20');
+        $canapes = $this->line($empty, 'Canapés', 'catering', 'per_head', rate: '12');
+        $bites = $this->quote($empty, $this->vendor('Bites', 'catering'), '100', [$canapes]);
+        $this->paid($empty, $this->payment($empty, $bites, '100'), '100');
+        $this->conclude($source);
+        $this->conclude($empty);
+
+        self::assertSame(
+            [['Dinner', '51.33', '48.00', true, null]],
+            Vec\map(self::lines($this->preview('event', $source)), static fn (array $line): array => [$line['label'], $line['rate'], $line['planned'], $line['actual'], $line['fallback']]),
+        );
+        self::assertSame(
+            [['Canapés', '12.00', '12.00', false, 'no_quantity']],
+            Vec\map(self::lines($this->preview('event', $empty)), static fn (array $line): array => [$line['label'], $line['rate'], $line['planned'], $line['actual'], $line['fallback']]),
+        );
+        self::assertSame(['Dinner' => '51.33'], self::amounts($this->start('event', $source)));
     }
 
     #[Test]
@@ -325,6 +391,112 @@ final class BudgetTemplatesTest extends ApiTestCase
         self::assertSame(['currencies' => []], $this->calibration());
     }
 
+    #[Test]
+    public function calibrationKeepsEachCurrencyApartAndLeavesOutCancelledPayments(): void
+    {
+        $this->concludedWedding();
+        $lisbon = $this->newEvent('Lisbon wedding', 'wedding', '2027-05-15', 'EUR');
+        $cake = $this->line($lisbon, 'Cake', 'catering', 'fixed', amount: '100', currency: 'EUR');
+        $doces = $this->quote($lisbon, $this->vendor('Doces', 'catering'), '170', [$cake], 'EUR');
+        $this->paid($lisbon, $this->payment($lisbon, $doces, '120', 'EUR'), '120', 'EUR');
+        $this->as($this->owner, 'POST', $this->budget($lisbon) . '/payments/' . $this->payment($lisbon, $doces, '50', 'EUR', 'Balance') . '/cancellation', ['reason' => 'Not owed']);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->conclude($lisbon);
+
+        $figures = self::byCurrency($this->calibration());
+
+        self::assertSame(['EUR', 'GBP'], Vec\sort(Vec\keys($figures)));
+        self::assertSame([['category' => 'catering', 'planned' => '100.00', 'actual' => '120.00', 'events' => 1]], $figures['EUR']['categories']);
+        self::assertSame([['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'events' => 1]], $figures['GBP']['categories']);
+        self::assertSame([['Doces', [['amount' => '120.00', 'currency' => 'EUR']]]], Vec\map($figures['EUR']['vendors'], static fn (array $vendor): array => [$vendor['name'], $vendor['paid']]));
+    }
+
+    #[Test]
+    public function calibrationNeverCountsAnotherOrganisationsEventsEvenForTheirOwner(): void
+    {
+        $this->concludedWedding();
+        $other = self::service(OrganisationFounder::class)->found(self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), 'Bloom Abroad', 'GB', 'Europe/London');
+        self::em()->flush();
+        $abroad = $this->newEvent('Paris wedding', 'wedding', '2027-06-20', in: $other->getId()->toRfc4122());
+        $cake = $this->line($abroad, 'Cake', 'catering', 'fixed', amount: '900');
+        $quote = $this->quote($abroad, $this->vendor('Pâtisserie', 'catering', $other->getId()->toRfc4122()), '990', [$cake]);
+        $this->paid($abroad, $this->payment($abroad, $quote, '990'), '990');
+        $this->conclude($abroad);
+
+        $figures = self::byCurrency($this->calibration());
+
+        self::assertSame([['category' => 'catering', 'planned' => '150.00', 'actual' => '170.00', 'events' => 1]], $figures['GBP']['categories']);
+        self::assertSame(['Bloom & Co', 'Savour Kitchen'], Vec\map($figures['GBP']['vendors'], static fn (array $vendor): mixed => $vendor['name']));
+    }
+
+    #[Test]
+    public function aLeadsCalibrationCountsOnlyTheEventsTheyLead(): void
+    {
+        $this->concludedWedding();
+        $led = $this->newEvent('Led wedding', 'wedding', '2027-07-03');
+        $cake = $this->line($led, 'Cake', 'catering', 'fixed', amount: '200');
+        $quote = $this->quote($led, $this->vendor('Crumbs', 'catering'), '230', [$cake]);
+        $this->paid($led, $this->payment($led, $quote, '230'), '230');
+        $this->conclude($led);
+        $lead = $this->member('lead@bloom.events', 'Lee Ade', EventRole::Lead);
+        self::onEvent($lead, $led, EventRole::Lead);
+
+        $figures = self::byCurrency($this->calibration($lead));
+
+        self::assertSame([['category' => 'catering', 'planned' => '200.00', 'actual' => '230.00', 'events' => 1]], $figures['GBP']['categories']);
+        self::assertSame(['Crumbs'], Vec\map($figures['GBP']['vendors'], static fn (array $vendor): mixed => $vendor['name']));
+        self::assertSame([['category' => 'catering', 'planned' => '350.00', 'actual' => '400.00', 'events' => 2]], self::byCurrency($this->calibration())['GBP']['categories']);
+    }
+
+    /** @return array<string, array{categories: list<array<string, mixed>>, vendors: list<array<string, mixed>>}> */
+    private static function byCurrency(mixed $read): array
+    {
+        $figures = [];
+
+        foreach (Type\shape(['currencies' => Type\vec(Type\shape(['currency' => Type\string(), 'categories' => Type\vec(Type\dict(Type\string(), Type\mixed())), 'vendors' => Type\vec(Type\dict(Type\string(), Type\mixed()))]))])->coerce($read)['currencies'] as $one) {
+            $figures[$one['currency']] = ['categories' => $one['categories'], 'vendors' => $one['vendors']];
+        }
+
+        return $figures;
+    }
+
+    /** @return array{markups: array{event: ?string, categories: array<string, string>}, lines: list<array{source: string, price: ?string}>} */
+    private function margin(string $eventId): array
+    {
+        $read = $this->as($this->owner, 'GET', $this->budget($eventId) . '/margin');
+        self::assertSame(200, $this->statusCode(), Json\encode($read));
+        $shape = Type\shape([
+            'markups' => Type\shape(['event' => Type\nullable(Type\string()), 'categories' => Type\dict(Type\string(), Type\string())]),
+            'lines' => Type\vec(Type\shape(['source' => Type\string(), 'price' => Type\nullable(Type\string())], true)),
+        ], true)->coerce($read);
+
+        return ['markups' => $shape['markups'], 'lines' => Vec\map($shape['lines'], static fn (array $line): array => ['source' => $line['source'], 'price' => $line['price']])];
+    }
+
+    private function live(string $eventId): void
+    {
+        self::em()->getConnection()->executeStatement('UPDATE events SET hosts = :hosts WHERE id = :id', ['hosts' => '["Ada and Obi"]', 'id' => $eventId]);
+        $this->as($this->owner, 'POST', '/api/events/' . $eventId . '/make-live');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
+    private function guest(string $eventId, string $name): string
+    {
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $eventId . '/guests', ['fullName' => $name, 'companions' => []]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+
+        return Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+    }
+
+    private function answer(string $eventId, string $guest, string $answer): void
+    {
+        $body = $this->as($this->owner, 'GET', '/api/events/' . $eventId . '/guests/' . $guest . '/link');
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+        $token = Str\after(Type\string()->coerce($body['url'] ?? null), '/i/') ?? self::fail('no token');
+        $this->client->request('POST', '/api/guest-links/reply', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'], content: Json\encode(['token' => $token, 'answer' => $answer]));
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+    }
+
     private function concludedWedding(): string
     {
         $source = $this->newEvent('Summer wedding', 'wedding', '2027-06-12');
@@ -361,7 +533,7 @@ final class BudgetTemplatesTest extends ApiTestCase
         ]))], true)->coerce($read)['groups'];
     }
 
-    /** @return list<array{label: string, basis: string, rate: ?string, planned: ?string, actual: bool, fallback: ?string, markup: ?string, price: ?string, ...}> */
+    /** @return list<array{label: string, basis: string, rate: ?string, planned: ?string, actual: bool, fallback: ?string, charge: ?array{source: string, markup: ?string, price: ?string, charged: ?string}, ...}> */
     private static function lines(mixed $read): array
     {
         return Type\shape(['lines' => Type\vec(Type\shape([
@@ -371,8 +543,7 @@ final class BudgetTemplatesTest extends ApiTestCase
             'planned' => Type\nullable(Type\string()),
             'actual' => Type\bool(),
             'fallback' => Type\nullable(Type\string()),
-            'markup' => Type\nullable(Type\string()),
-            'price' => Type\nullable(Type\string()),
+            'charge' => Type\nullable(Type\shape(['source' => Type\string(), 'markup' => Type\nullable(Type\string()), 'price' => Type\nullable(Type\string()), 'charged' => Type\nullable(Type\string())])),
         ], true))], true)->coerce($read)['lines'];
     }
 
@@ -431,15 +602,15 @@ final class BudgetTemplatesTest extends ApiTestCase
     }
 
     /** @return array<string, mixed> */
-    private function start(string $kind, string $id): array
+    private function start(string $kind, string $id, ?string $into = null): array
     {
-        return $this->as($this->owner, 'POST', $this->budget($this->target) . '/sources/' . $kind . '/' . $id . '/start');
+        return $this->as($this->owner, 'POST', $this->budget($into ?? $this->target) . '/sources/' . $kind . '/' . $id . '/start');
     }
 
     /** @return array<string, mixed> */
-    private function calibration(): array
+    private function calibration(?User $as = null): array
     {
-        $read = $this->as($this->owner, 'GET', $this->budget($this->target) . '/calibration');
+        $read = $this->as($as ?? $this->owner, 'GET', $this->budget($this->target) . '/calibration');
         self::assertSame(200, $this->statusCode(), Json\encode($read));
 
         return $read;
@@ -462,34 +633,35 @@ final class BudgetTemplatesTest extends ApiTestCase
         return Type\shape(['line' => Type\shape(['id' => Type\string()], true)], true)->coerce($answer)['line']['id'];
     }
 
-    private function vendor(string $name, string $category): string
+    private function vendor(string $name, string $category, ?string $in = null): string
     {
-        $answer = $this->as($this->owner, 'POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/vendors', ['name' => $name, 'category' => $category]);
+        $answer = $this->as($this->owner, 'POST', '/api/orgs/' . ($in ?? $this->organisation->getId()->toRfc4122()) . '/vendors', ['name' => $name, 'category' => $category]);
         self::assertSame(201, $this->statusCode(), Json\encode($answer));
 
         return Type\shape(['id' => Type\string()], true)->coerce($answer['vendor'] ?? null)['id'];
     }
 
     /** @param list<string> $lineIds */
-    private function quote(string $eventId, string $vendorId, string $amount, array $lineIds): string
+    private function quote(string $eventId, string $vendorId, string $amount, array $lineIds, string $currency = 'GBP'): string
     {
-        $answer = $this->as($this->owner, 'POST', $this->budget($eventId) . '/quotes', ['vendorId' => $vendorId, 'covers' => 'Everything agreed', 'amount' => $amount, 'currency' => 'GBP', 'quotedOn' => '2027-02-20', 'lineIds' => $lineIds]);
+        $answer = $this->as($this->owner, 'POST', $this->budget($eventId) . '/quotes', ['vendorId' => $vendorId, 'covers' => 'Everything agreed', 'amount' => $amount, 'currency' => $currency, 'quotedOn' => '2027-02-20', 'lineIds' => $lineIds]);
         self::assertSame(201, $this->statusCode(), Json\encode($answer));
 
         return Type\shape(['quote' => Type\shape(['id' => Type\string()], true)], true)->coerce($answer)['quote']['id'];
     }
 
-    private function payment(string $eventId, string $quoteId, string $amount): string
+    private function payment(string $eventId, string $quoteId, string $amount, string $currency = 'GBP', string $description = 'Deposit'): string
     {
-        $answer = $this->as($this->owner, 'POST', $this->budget($eventId) . '/quotes/' . $quoteId . '/payments', ['description' => 'Deposit', 'amount' => $amount, 'currency' => 'GBP', 'dueOn' => '2027-03-10']);
+        $answer = $this->as($this->owner, 'POST', $this->budget($eventId) . '/quotes/' . $quoteId . '/payments', ['description' => $description, 'amount' => $amount, 'currency' => $currency, 'dueOn' => '2027-03-10']);
         self::assertSame(201, $this->statusCode(), Json\encode($answer));
+        $payments = Type\shape(['quote' => Type\shape(['payments' => Type\vec(Type\shape(['id' => Type\string(), 'description' => Type\string()], true))], true)], true)->coerce($answer)['quote']['payments'];
 
-        return Type\shape(['quote' => Type\shape(['payments' => Type\vec(Type\shape(['id' => Type\string()], true))], true)], true)->coerce($answer)['quote']['payments'][0]['id'];
+        return (Iter\search($payments, static fn (array $payment): bool => $payment['description'] === $description) ?? self::fail('no payment'))['id'];
     }
 
-    private function paid(string $eventId, string $paymentId, string $amount): void
+    private function paid(string $eventId, string $paymentId, string $amount, string $currency = 'GBP'): void
     {
-        $this->as($this->owner, 'POST', $this->budget($eventId) . '/payments/' . $paymentId . '/paid', ['amount' => $amount, 'currency' => 'GBP', 'paidOn' => '2027-03-01']);
+        $this->as($this->owner, 'POST', $this->budget($eventId) . '/payments/' . $paymentId . '/paid', ['amount' => $amount, 'currency' => $currency, 'paidOn' => '2027-03-01']);
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
     }
 
@@ -511,9 +683,9 @@ final class BudgetTemplatesTest extends ApiTestCase
         self::em()->flush();
     }
 
-    private function newEvent(string $name, string $type, string $on, string $currency = 'GBP'): string
+    private function newEvent(string $name, string $type, string $on, string $currency = 'GBP', ?string $in = null): string
     {
-        $body = $this->as($this->owner, 'POST', '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/events', [
+        $body = $this->as($this->owner, 'POST', '/api/orgs/' . ($in ?? $this->organisation->getId()->toRfc4122()) . '/events', [
             'name' => $name,
             'type' => $type,
             'startsAt' => $on . 'T14:00',

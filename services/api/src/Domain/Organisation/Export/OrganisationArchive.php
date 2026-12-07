@@ -457,6 +457,13 @@ final readonly class OrganisationArchive
              WHERE t.organisation_id = :organisation
              ORDER BY LOWER(t.name), t.id, l.id
             SQL,
+        'budget_template_markups' => <<<'SQL'
+            SELECT m.id, m.template_id, m.category, m.markup_tenths
+              FROM budget_template_markups m
+              JOIN budget_templates t ON t.id = m.template_id
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id, m.category NULLS FIRST
+            SQL,
         'single_sign_on' => <<<'SQL'
             SELECT CASE p.standing WHEN 'current' THEN 'newest_saved' ELSE 'still_signing_people_in' END AS which,
                    p.name, p.protocol, p.saved_at, p.switched_on_at,

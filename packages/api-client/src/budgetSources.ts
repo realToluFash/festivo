@@ -40,7 +40,15 @@ export type SourceFallback =
   | 'no_quantity'
   | 'other_currency';
 
-/** A cost as it would come across: `rate` in the new event's currency, `planned` the source's planned rate where `actual`. */
+/** What a cost is charged at, worked out by the server as the Margin page works it out: `charged` is the rate marked up, or the line's own price. */
+export interface SourceCharge {
+  source: 'line' | 'category' | 'event' | 'price';
+  markup: string | null;
+  price: string | null;
+  charged: string | null;
+}
+
+/** A cost as it would come across: `rate` in the new event's currency, `planned` the source's planned rate where `actual`; `charge` only for a reader who may see margin. */
 export interface SourceLine {
   label: string;
   category: VendorCategory;
@@ -49,8 +57,7 @@ export interface SourceLine {
   planned: string | null;
   actual: boolean;
   fallback: SourceFallback | null;
-  markup: string | null;
-  price: string | null;
+  charge: SourceCharge | null;
 }
 
 /** `concluded` is null for a template, and without `vendors`, where every cost comes at its planned rate. */
@@ -169,9 +176,25 @@ function asSourceLine(value: unknown): SourceLine | null {
     planned: textOrNull(one.planned),
     actual: one.actual === true,
     fallback: known(FALLBACKS, one.fallback),
-    markup: textOrNull(one.markup),
-    price: textOrNull(one.price),
+    charge: asCharge(one.charge),
   };
+}
+
+const CHARGE_SOURCES: readonly SourceCharge['source'][] = ['line', 'category', 'event', 'price'];
+
+function asCharge(value: unknown): SourceCharge | null {
+  if (value == null) return null;
+  const one = record(value);
+  const source = known(CHARGE_SOURCES, one.source);
+
+  return source == null
+    ? null
+    : {
+        source,
+        markup: textOrNull(one.markup),
+        price: textOrNull(one.price),
+        charged: textOrNull(one.charged),
+      };
 }
 
 export function asSourcePreview(value: unknown): SourcePreview | null {

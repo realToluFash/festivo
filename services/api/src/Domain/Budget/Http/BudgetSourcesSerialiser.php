@@ -4,20 +4,21 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Http;
 
-use App\Domain\Budget\MarginRules;
 use App\Domain\Budget\Model\BudgetSource;
 use App\Domain\Budget\Model\CalibrationFigures;
 use App\Domain\Budget\Model\SourceLine;
 use App\Entity\Event;
 use App\Enum\EventType;
 use App\Locale\Money;
+use Closure;
 use DateTimeZone;
 use Psl\Vec;
 
 /**
  * @phpstan-type Source array{kind: string, id: string, name: string, type: string, startsOn: ?string, city: ?string, costs: int, currency: string}
  * @phpstan-type Group array{kind: string, sources: list<Source>}
- * @phpstan-type Line array{label: string, category: string, basis: string, rate: ?string, planned: ?string, actual: bool, fallback: ?string, markup: ?string, price: ?string}
+ * @phpstan-type Charge array{source: string, markup: ?string, price: ?string, charged: ?string}
+ * @phpstan-type Line array{label: string, category: string, basis: string, rate: ?string, planned: ?string, actual: bool, fallback: ?string, charge: ?Charge}
  */
 final readonly class BudgetSourcesSerialiser
 {
@@ -53,8 +54,12 @@ final readonly class BudgetSourcesSerialiser
         return ['typed' => $typed, 'groups' => $shown];
     }
 
-    /** @return array{source: Source, concluded: ?bool, lines: list<Line>} */
-    public function preview(BudgetSource $source, ?bool $concluded, Event $into, SourceLine ...$lines): array
+    /**
+     * @param (Closure(SourceLine, string): ?Charge)|null $charge what a line is charged at, written by MarginSerialiser alone (sc-92); null for a reader who may not see margin
+     *
+     * @return array{source: Source, concluded: ?bool, lines: list<Line>}
+     */
+    public function preview(BudgetSource $source, ?bool $concluded, Event $into, ?Closure $charge, SourceLine ...$lines): array
     {
         $currency = $into->getCurrency();
         $money = static fn (?int $minor): ?string => null === $minor ? null : Money::written($minor, $currency);
@@ -70,8 +75,7 @@ final readonly class BudgetSourcesSerialiser
                 'planned' => $money($line->plannedRateMinor),
                 'actual' => $line->actual,
                 'fallback' => $line->fallback,
-                'markup' => null === $line->markupTenths ? null : MarginRules::written($line->markupTenths),
-                'price' => $money($line->clientPriceMinor),
+                'charge' => null === $charge ? null : $charge($line, $currency),
             ]),
         ];
     }

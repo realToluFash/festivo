@@ -9,9 +9,11 @@ use App\Domain\Budget\BudgetRange;
 use App\Domain\Budget\MarginRules;
 use App\Domain\Budget\Model\LineCharge;
 use App\Domain\Budget\Model\MarginFigures;
+use App\Domain\Budget\Model\SourceLine;
 use App\Domain\Budget\QuantityResolver;
 use App\Entity\BudgetMarkup;
 use App\Entity\Event;
+use App\Enum\ChargeSource;
 use App\Enum\CostCategory;
 use App\Locale\Money;
 use App\Repository\BudgetLineRepository;
@@ -27,6 +29,7 @@ use Psl\Vec;
  * @phpstan-type Shares array{confirmed: ?string, potential: ?string}
  * @phpstan-type Figures array{client: Pair, cost: Pair, margin: Pair, share: Shares}
  * @phpstan-type ChargedLine array{id: string, label: string, category: string, basis: string, source: string, markup: ?string, price: ?string, client: Pair, cost: Pair, margin: Pair, share: Shares}
+ * @phpstan-type SourceCharge array{source: string, markup: ?string, price: ?string, charged: ?string}
  * @phpstan-type Margin array{currency: string, markups: array{event: ?string, categories: array<string, string>}, total: Figures, categories: array<string, Figures>, lines: list<ChargedLine>}
  */
 final readonly class MarginSerialiser
@@ -77,6 +80,31 @@ final readonly class MarginSerialiser
                     ...self::figures($charge->figures, $currency),
                 ];
             }),
+        ];
+    }
+
+    /**
+     * What a cost Start from would bring across is charged at (sc-96), by BudgetMargin's precedence and rounding: a rate marked up, or a price of its own; null where nothing is charged.
+     *
+     * @return SourceCharge|null
+     */
+    public static function sourceCharge(SourceLine $line, string $currency): ?array
+    {
+        if (null === $line->chargeSource || ChargeSource::None === $line->chargeSource) {
+            return null;
+        }
+
+        $charged = match (true) {
+            null !== $line->clientPriceMinor => $line->clientPriceMinor,
+            null === $line->rateMinor || null === $line->chargeTenths => null,
+            default => BudgetMargin::markedUp($line->rateMinor, $line->chargeTenths),
+        };
+
+        return [
+            'source' => $line->chargeSource->value,
+            'markup' => null === $line->chargeTenths ? null : MarginRules::written($line->chargeTenths),
+            'price' => null === $line->clientPriceMinor ? null : Money::written($line->clientPriceMinor, $currency),
+            'charged' => null === $charged ? null : Money::written($charged, $currency),
         ];
     }
 

@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Template;
 
+use App\Domain\Budget\BudgetMargin;
 use App\Domain\Budget\Model\BudgetSource;
 use App\Domain\Budget\Model\LineActual;
 use App\Domain\Budget\Model\SourceLine;
 use App\Entity\BudgetLine;
-use App\Entity\BudgetMarkup;
 use App\Entity\BudgetTemplate;
 use App\Entity\BudgetTemplateLine;
 use App\Entity\Event;
@@ -22,9 +22,9 @@ use App\Http\Exception\ApiException;
 use App\Repository\BudgetLineRepository;
 use App\Repository\BudgetMarkupRepository;
 use App\Repository\BudgetTemplateLineRepository;
+use App\Repository\BudgetTemplateMarkupRepository;
 use App\Repository\BudgetTemplateRepository;
 use App\Repository\EventRepository;
-use Psl\Dict;
 use Psl\Iter;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
@@ -36,6 +36,7 @@ final readonly class BudgetSources
         private BudgetLineRepository $budgetLineRepository,
         private BudgetTemplateRepository $templateRepository,
         private BudgetTemplateLineRepository $templateLineRepository,
+        private BudgetTemplateMarkupRepository $templateMarkupRepository,
         private BudgetMarkupRepository $markupRepository,
         private EventRepository $eventRepository,
         private ActualRates $actualRates,
@@ -108,22 +109,13 @@ final readonly class BudgetSources
     public function lines(BudgetSource $source, Event $into, bool $margin): array
     {
         $same = $source->currency === $into->getCurrency();
-        $margin = $margin && $same;
+        $markups = $margin && $same ? $this->markups($source) : null;
 
         if (null !== $source->template) {
-            return Vec\map($this->templateLineRepository->findOf($source->template), static fn (BudgetTemplateLine $line): SourceLine => self::line(
-                $line,
-                $line->getPriceMinor(),
-                null,
-                null,
-                $same,
-                $margin ? [$line->getMarkupTenths(), $line->getClientPriceMinor()] : [null, null],
-            ));
+            return Vec\map($this->templateLineRepository->findOf($source->template), static fn (BudgetTemplateLine $line): SourceLine => self::line($line, $line->getPriceMinor(), null, null, $same, $markups));
         }
 
         $event = $source->event ?? throw ApiException::notFound('access.not_found');
-        $charges = $margin ? $this->charges($event) : null;
-
         $actuals = $this->withActuals($event)
             ? $this->actualRates->of($event)
             : Vec\map($this->budgetLineRepository->findOnEvent($event), static fn (BudgetLine $line): LineActual => new LineActual($line, 0, null, null));
@@ -134,21 +126,18 @@ final readonly class BudgetSources
             $actual->actualRateMinor(),
             $actual->fallback,
             $same,
-            null === $charges ? [null, null] : $charges($actual->line),
+            $markups,
         ));
     }
 
-    /** @return callable(BudgetLine): array{0: ?int, 1: ?int} each line's charge: a client price of its own, or its markup, its category's or the event's */
-    public function charges(Event $event): callable
+    /** @return array<string, int> the source's markups for the whole budget and by category, as BudgetMargin keys them */
+    public function markups(BudgetSource $source): array
     {
-        $markups = Dict\from_entries(Vec\map(
-            $this->markupRepository->findOnEvent($event),
-            static fn (BudgetMarkup $markup): array => [$markup->getCategory()?->value ?? '', $markup->getMarkupTenths()],
-        ));
+        if (null !== $source->template) {
+            return BudgetMargin::markups(...$this->templateMarkupRepository->findOf($source->template));
+        }
 
-        return static fn (BudgetLine $line): array => null !== $line->getClientPriceMinor()
-            ? [null, $line->getClientPriceMinor()]
-            : [$line->getMarkupTenths() ?? $markups[$line->getCategory()->value] ?? $markups[''] ?? null, null];
+        return null === $source->event ? [] : BudgetMargin::markups(...$this->markupRepository->findOnEvent($source->event));
     }
 
     /** @param list<Uuid>|null $readable */
@@ -161,17 +150,21 @@ final readonly class BudgetSources
             && $this->budgetLineRepository->anyOnEvent($found);
     }
 
-    /** @param array{0: ?int, 1: ?int} $charge the markup, or the client price */
-    private static function line(BudgetLine|BudgetTemplateLine $line, ?int $planned, ?int $actual, ?string $fallback, bool $same, array $charge): SourceLine
+    /** @param array<string, int>|null $markups null for a reader who may not see margin, or a source in another currency */
+    private static function line(BudgetLine|BudgetTemplateLine $line, ?int $planned, ?int $actual, ?string $fallback, bool $same, ?array $markups): SourceLine
     {
+        [$own, $price, $source, $tenths] = null === $markups
+            ? [null, null, null, null]
+            : [$line->getMarkupTenths(), $line->getClientPriceMinor(), ...BudgetMargin::sourceOf($line->getClientPriceMinor(), $line->getMarkupTenths(), $line->getCategory(), $markups)];
+
         if (CostBasis::PerStaffHour === $line->getBasis()) {
-            return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), null, null, false, $same ? $fallback : null, $charge[0], $charge[1]);
+            return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), null, null, false, $same ? $fallback : null, $own, $price, $source, $tenths);
         }
 
         if (!$same) {
             return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), 0, null, false, SourceLine::OTHER_CURRENCY);
         }
 
-        return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), $actual ?? $planned, $planned, null !== $actual, $fallback, $charge[0], $charge[1]);
+        return new SourceLine($line->getLabel(), $line->getCategory(), $line->getBasis(), $actual ?? $planned, $planned, null !== $actual, $fallback, $own, $price, $source, $tenths);
     }
 }

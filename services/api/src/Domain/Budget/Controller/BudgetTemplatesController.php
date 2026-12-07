@@ -6,6 +6,7 @@ namespace App\Domain\Budget\Controller;
 
 use App\Domain\Budget\Http\BudgetSerialiser;
 use App\Domain\Budget\Http\BudgetSourcesSerialiser;
+use App\Domain\Budget\Http\MarginSerialiser;
 use App\Domain\Budget\Template\ActualRates;
 use App\Domain\Budget\Template\BudgetSources;
 use App\Domain\Budget\Template\Calibration;
@@ -61,11 +62,12 @@ final readonly class BudgetTemplatesController
         $event = $this->event($eventId);
         $user = $this->user();
         $source = $this->budgetSources->find($event, $user, $kind, $sourceId);
-        $lines = $this->budgetSources->lines($source, $event, $this->budgetSources->seesMargin($event, $user));
+        $margin = $this->budgetSources->seesMargin($event, $user);
+        $lines = $this->budgetSources->lines($source, $event, $margin);
 
         $concluded = null === $source->event || !$this->budgetSources->withActuals($event) ? null : $this->actualRates->concluded($source->event);
 
-        return new JsonResponse($this->serialiser->preview($source, $concluded, $event, ...$lines));
+        return new JsonResponse($this->serialiser->preview($source, $concluded, $event, $margin ? MarginSerialiser::sourceCharge(...) : null, ...$lines));
     }
 
     /** Refused 409 `budget_has_costs` once the budget has a cost: a source never adds to lines already there. Answers the budget as it now stands. */

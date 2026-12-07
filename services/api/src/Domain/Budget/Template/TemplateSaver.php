@@ -4,15 +4,16 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Template;
 
-use App\Entity\BudgetLine;
 use App\Entity\BudgetTemplate;
 use App\Entity\BudgetTemplateLine;
+use App\Entity\BudgetTemplateMarkup;
 use App\Entity\Event;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Http\Exception\ApiException;
 use App\Locale\VisibleText;
 use App\Repository\BudgetLineRepository;
+use App\Repository\BudgetMarkupRepository;
 use App\Repository\BudgetTemplateRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,6 +26,7 @@ final readonly class TemplateSaver
     public function __construct(
         private EntityManagerInterface $entityManager,
         private BudgetLineRepository $budgetLineRepository,
+        private BudgetMarkupRepository $markupRepository,
         private BudgetTemplateRepository $templateRepository,
         private BudgetSources $budgetSources,
         private TranslatorInterface $translator,
@@ -54,16 +56,28 @@ final readonly class TemplateSaver
             throw $this->nameRefusal('validation.budget_template_name_taken');
         }
 
-        $charges = $this->budgetSources->seesMargin($event, $by) ? $this->budgetSources->charges($event) : static fn (BudgetLine $line): array => [null, null];
+        $margin = $this->budgetSources->seesMargin($event, $by);
+        $markups = $margin ? $this->markupRepository->findOnEvent($event) : [];
         $template = new BudgetTemplate($organisation, $name, $event->getType(), $event->getCurrency());
 
         try {
-            $this->entityManager->wrapInTransaction(function () use ($template, $lines, $charges): void {
+            $this->entityManager->wrapInTransaction(function () use ($template, $lines, $markups, $margin): void {
                 $this->entityManager->persist($template);
 
                 foreach ($lines as $line) {
-                    [$markup, $price] = $charges($line);
-                    $this->entityManager->persist(new BudgetTemplateLine($template, $line->getLabel(), $line->getCategory(), $line->getBasis(), $line->getPriceMinor(), $markup, $price));
+                    $this->entityManager->persist(new BudgetTemplateLine(
+                        $template,
+                        $line->getLabel(),
+                        $line->getCategory(),
+                        $line->getBasis(),
+                        $line->getPriceMinor(),
+                        $margin ? $line->getMarkupTenths() : null,
+                        $margin ? $line->getClientPriceMinor() : null,
+                    ));
+                }
+
+                foreach ($markups as $markup) {
+                    $this->entityManager->persist(new BudgetTemplateMarkup($template, $markup->getCategory(), $markup->getMarkupTenths()));
                 }
 
                 $this->entityManager->flush();
