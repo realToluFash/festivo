@@ -60,12 +60,12 @@ final readonly class StaffLinkTextWording
         $event = PlainPunctuation::of($event);
         $organisation = PlainPunctuation::of($organisation);
 
-        $withEvent = $this->longest($event, fn (string $name): string => $words(self::WITH_EVENT, ['event' => $name, 'organisation' => $organisation]), $fits);
+        $withEvent = $this->longest($event, static fn (string $name): string => $words(self::WITH_EVENT, ['event' => $name, 'organisation' => $organisation]), $fits);
         if (null !== $withEvent) {
             return $ended($withEvent);
         }
 
-        $withOrganisation = $this->longest($organisation, fn (string $name): string => $words(self::WITH_ORGANISATION, ['organisation' => $name]), $fits);
+        $withOrganisation = $this->longest($organisation, static fn (string $name): string => $words(self::WITH_ORGANISATION, ['organisation' => $name]), $fits);
         if (null !== $withOrganisation) {
             return $ended($withOrganisation);
         }
