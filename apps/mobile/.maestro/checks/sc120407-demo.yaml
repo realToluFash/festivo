@@ -1,0 +1,62 @@
+# sc-120407: the app's Design demo, each state the story names, one shot each.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveChecking&as=member
+- scrollUntilVisible: { element: { id: 'organisation.ownership.leave' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { text: 'Checking what you lead…' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-checking'
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveLoadFailed&as=member
+- extendedWaitUntil: { visible: { id: 'organisation.leave.stay' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-failed'
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveNoWork&as=member
+- extendedWaitUntil: { visible: { id: 'organisation.leave.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-nowork'
+- openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveOne&as=member
+- extendedWaitUntil: { visible: { text: 'You lead 1 event.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=leave-one'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=removeChecking
+- scrollUntilVisible: { element: { id: 'members.remove' }, timeout: 30000 }
+- extendedWaitUntil: { visible: { text: 'Checking what .* leads…' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-checking'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=handoverLoadFailed
+- extendedWaitUntil: { visible: { id: 'members.remove.keep' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-failed'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=removingNoWork
+- extendedWaitUntil: { visible: { id: 'members.remove.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-nowork'
+- openLink: ${METRO_URL}/--/demo/settings/members?state=handoverOne
+- extendedWaitUntil: { visible: { text: '.* leads 1 event.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: '/shot?name=remove-one'

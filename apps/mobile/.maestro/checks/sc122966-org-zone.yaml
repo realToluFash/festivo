@@ -1,0 +1,22 @@
+# sc-122966: in Portuguese, Organisation General's time zone picker: rows and search by the pt_PT city (Nova Iorque), the English city (New York) and Teerão.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/organisation
+- extendedWaitUntil: { visible: { id: 'organisation.edit' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: app-org-general
+- tapOn: { id: 'organisation.edit' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone' }, timeout: 15000 }
+- takeScreenshot: app-org-edit
+- tapOn: { id: 'organisation.timezone' }
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.search' }, timeout: 15000 }
+- tapOn: { id: 'organisation.timezone.search' }
+- inputText: 'New York'
+- extendedWaitUntil: { visible: { id: 'organisation.timezone.America/New_York' }, timeout: 15000 }
+- takeScreenshot: app-org-new-york
+- eraseText: 60
+- inputText: 'Nova Iorque'
+- waitForAnimationToEnd
+- assertVisible: { id: 'organisation.timezone.search' }
+- takeScreenshot: app-org-nova-iorque
+- assertVisible: { id: 'organisation.timezone.America/New_York' }

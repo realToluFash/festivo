@@ -1,0 +1,29 @@
+# sc-124902: Next of ${EV} in whatever state the tray is in, top then each screen further down. Needs ${METRO_URL} and ${EV} with the Next tab loaded.
+# The assertions on service.tab.next only say the screen is still Next; the screenshots are the check.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- tapOn:
+    id: 'service.tab.next'
+- extendedWaitUntil:
+    visible:
+      id: 'next.list'
+    timeout: 20000
+- waitForAnimationToEnd
+- takeScreenshot: state-1
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: state-2
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: state-3
+- scroll
+- assertVisible:
+    id: 'service.tab.next'
+- takeScreenshot: state-4
