@@ -1,5 +1,5 @@
 import type { SharePair, SharedBudget, SharedCover, SharedLine } from '@soirely/api-client';
-import { formatTimeOfDay } from '@soirely/domain';
+import { formatTimeOfDay, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { wholeMoney } from '../app/events/budgetArea.ts';
@@ -75,7 +75,7 @@ function coverLine(t: TFunction, cover: SharedCover, locale: string): string | n
   if (Number(cover.percent) === 50) return t('sharedBudget.coversHalf');
 
   return t('sharedBudget.coversPercent', {
-    percent: new Intl.NumberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(
+    percent: numberFormat(locale, { style: 'percent', maximumFractionDigits: 2 }).format(
       Number(cover.percent) / 100,
     ),
   });
