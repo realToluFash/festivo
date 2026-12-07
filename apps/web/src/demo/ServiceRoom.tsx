@@ -21,7 +21,7 @@ import {
   DECLINE_BLANK,
   EVENT,
   FLAGGED_KEY,
-  KEY,
+  keyOf,
   NO_MANAGE,
   type Request,
   type Room,
@@ -467,17 +467,17 @@ export function Plan({ r, act }: { r: Room; act: (next: Room, focus?: string) =>
           </div>
         ))}
       </div>
-      <Key />
+      <Key tables={r.tables} />
     </section>
   );
 }
 
-function Key() {
+function Key({ tables }: { tables: readonly RoomTable[] }) {
   return (
     <div className="sr-key">
       <h3 className="hig-label">Key</h3>
       <ul className="sr-key-list">
-        {KEY.map((k) => (
+        {keyOf(tables).map((k) => (
           <li key={k.word} className="sr-state" data-word={k.word}>
             <Shape word={k.word} />
             <span>{k.label}</span>
