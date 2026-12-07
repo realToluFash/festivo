@@ -1485,14 +1485,16 @@ function MarginBlocks({
             <BudgetRow
               title="Bloom & Co"
               lead={<DownArrow />}
-              lines={['Took £350.00 out of the margin: £1,200.00 against £850.00 planned']}
+              lines={['Took £350 out of the margin: £1,200 against £850 planned']}
             />
           </li>
           <li>
             <BudgetRow
               title="Savour Kitchen"
+              lead={<DownArrow />}
               lines={[
-                'Counted at its quote, £9,000.00, as only £7,500.00 is scheduled. If the final figure is lower, revise the quote.',
+                'Took £360 out of the margin: £9,000 against £8,640 planned',
+                'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
               ]}
             />
           </li>
