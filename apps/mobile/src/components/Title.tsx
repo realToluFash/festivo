@@ -399,8 +399,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     opacity: 0,
   },
-  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693).
-  word: { flex: 0, alignSelf: 'flex-start' },
+  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693); a caller's width, as This week's row title gives its text, would make every word as wide as the room, and none would step down (sc-131075).
+  word: { flex: 0, alignSelf: 'flex-start', width: 'auto' },
   pending: { opacity: 0 },
   // Grows across a row and stretches down a column, where flex 1 would leave it no height.
   words: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
