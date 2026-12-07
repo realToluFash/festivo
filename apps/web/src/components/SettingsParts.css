@@ -44,7 +44,8 @@
   margin-block: 1em;
 }
 
-.desk :is(button, a, input, [tabindex='0']):focus-visible {
+.desk :is(button, a, input, [tabindex='0']):focus-visible,
+.desk [data-control-landing]:focus {
   outline: none;
   box-shadow: var(--deskRing);
 }
