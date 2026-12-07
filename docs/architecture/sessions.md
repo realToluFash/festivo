@@ -486,7 +486,7 @@ the same checks, nonce binding and account paths. What differs is what Apple sen
   (`POST /api/auth/oauth/apple/attempts`, its state and PKCE challenge), then opens Apple in
   Custom Tabs. Apple posts to `/api/auth/oauth/apple/return`, which recognises the app's
   state, keeps Apple's code, and 303s to the verified App Link `OAUTH_APPLE_APP_LINK` with a
-  one-time handle (60 seconds, `AppleAppAttempt::HANDLE_SECONDS`). The app trades the handle
+  one-time handle (60 seconds, `ProviderAppAttempt::HANDLE_SECONDS`). The app trades the handle
   and its PKCE verifier at `POST /api/auth/oauth/apple/handle`, and the API redeems the code
   at `OAUTH_APPLE_RETURN_URI`, its own return route; a different `redirectUri` from the client
   is refused. Neither the code nor tokens travel in the App Link URL. The attempt is
