@@ -1642,7 +1642,7 @@ describe('A schedule item as a course (sc-3898)', () => {
         'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': REFUSED,
       });
       fireEvent.click(screen.getByRole('button', { name: 'Welcome drinks' }));
-      const form = (await screen.findByRole('button', { name: 'Save item' })).closest('form');
+      const form = (await screen.findByRole('button', { name: 'Save item' })).closest('.ro-panel');
       dismissOn('Mains go out');
       await screen.findByText('Not dismissed. Try again in a moment.');
       const button = dismissOn('Starters out');
