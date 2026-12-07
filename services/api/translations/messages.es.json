@@ -690,11 +690,11 @@
     "cue_texts.no_credits": "Hoy no se pueden enviar avisos. Mantenga abierta esta pantalla.",
     "cue_texts.cannot_move": "Sus avisos no pueden pasar a este número.",
     "cue_texts.too_close": "Su próxima indicación está demasiado cerca para un aviso.",
-    "validation.share_scope_required": "Choose what the link shows.",
-    "validation.share_category_required": "Choose a category.",
-    "validation.share_payer_required": "Choose a payer.",
-    "validation.share_payer_gone": "That payer is no longer on this event. Choose another.",
-    "validation.share_ends_on_after_today": "Choose a date after today, or leave it empty.",
-    "validation.share_passphrase_too_short": "Make the passphrase at least {min} characters long, or leave it empty.",
-    "validation.share_passphrase_too_long": "Shorten the passphrase to {max} characters or fewer."
+    "validation.share_scope_required": "Elija qué muestra el enlace.",
+    "validation.share_category_required": "Elija una categoría.",
+    "validation.share_payer_required": "Elija un pagador.",
+    "validation.share_payer_gone": "Ese pagador ya no está en este evento. Elija otro.",
+    "validation.share_ends_on_after_today": "Elija una fecha posterior a hoy, o déjela vacía.",
+    "validation.share_passphrase_too_short": "Escriba una frase de acceso de al menos {min} caracteres, o déjela vacía.",
+    "validation.share_passphrase_too_long": "Acorte la frase de acceso a {max} caracteres o menos."
 }

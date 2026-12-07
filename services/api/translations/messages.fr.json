@@ -690,11 +690,11 @@
     "cue_texts.no_credits": "Impossible d’envoyer des messages aujourd’hui. Gardez cet écran ouvert.",
     "cue_texts.cannot_move": "Vos messages ne peuvent pas passer sur ce numéro.",
     "cue_texts.too_close": "Votre prochaine consigne est trop proche pour un message.",
-    "validation.share_scope_required": "Choose what the link shows.",
-    "validation.share_category_required": "Choose a category.",
-    "validation.share_payer_required": "Choose a payer.",
-    "validation.share_payer_gone": "That payer is no longer on this event. Choose another.",
-    "validation.share_ends_on_after_today": "Choose a date after today, or leave it empty.",
-    "validation.share_passphrase_too_short": "Make the passphrase at least {min} characters long, or leave it empty.",
-    "validation.share_passphrase_too_long": "Shorten the passphrase to {max} characters or fewer."
+    "validation.share_scope_required": "Choisissez ce que le lien affiche.",
+    "validation.share_category_required": "Choisissez une catégorie.",
+    "validation.share_payer_required": "Choisissez un payeur.",
+    "validation.share_payer_gone": "Ce payeur ne fait plus partie de cet événement. Choisissez-en un autre.",
+    "validation.share_ends_on_after_today": "Choisissez une date postérieure à aujourd’hui, ou laissez le champ vide.",
+    "validation.share_passphrase_too_short": "Saisissez une phrase secrète d’au moins {min} caractères, ou laissez le champ vide.",
+    "validation.share_passphrase_too_long": "Raccourcissez la phrase secrète à {max} caractères au maximum."
 }
