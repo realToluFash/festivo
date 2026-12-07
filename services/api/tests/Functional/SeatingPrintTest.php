@@ -288,6 +288,45 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith([''])]
+    #[TestWith(['?paper=letter'])]
+    public function theLongestNameATableMayHavePrintsWholeOnEachHalfClearOfTheFoldAndAboveTheMadeLine(string $paper): void
+    {
+        $name = "The bride's university friends";
+        self::assertSame(SeatingTable::NAME_MAXIMUM, Str\length($name));
+        $this->startPlan();
+        $this->rename($this->addTable(), $name);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $boxes = $this->pdfWords($this->pdf('table-cards', $paper));
+        $height = Type\float()->coerce((Regex\first_match($this->print('table-cards', $paper), '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
+        $fold = $height / 2 * 72 / 25.4;
+        $page = Iter\first(Vec\filter($boxes, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail('no made line');
+        $made = Vec\filter($boxes, static fn (array $word): bool => Math\abs($word['yMin'] - $page['yMin']) < 2.0);
+        $madeTop = Math\min(Vec\map($made, static fn (array $word): float => $word['yMin']));
+        $words = Vec\filter($boxes, static fn (array $word): bool => 'Fold' !== $word['text'] && !Iter\contains($made, $word));
+        $top = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] < 2 * $fold);
+        $bottom = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] >= 2 * $fold);
+        $what = '' === $paper ? 'A4' : 'Letter';
+
+        self::assertSame(1, $this->pages($this->pdf('table-cards', $paper)), $what . ': one card');
+        self::assertSame(Str\replace($name, ' ', ''), Str\join(Vec\map($top, static fn (array $word): string => $word['text']), ''), $what . ': every character on the top half');
+        self::assertSame(Str\replace($name, ' ', ''), Str\join(Vec\map($bottom, static fn (array $word): string => $word['text']), ''), $what . ': every character on the bottom half');
+        foreach ($top as $word) {
+            self::assertGreaterThanOrEqual(0.0, $word['yMin'], $what . ': "' . $word['text'] . '" inside the sheet');
+            self::assertLessThan($fold, $word['yMax'], $what . ': "' . $word['text'] . '" clear of the fold');
+        }
+        foreach ($bottom as $word) {
+            self::assertGreaterThan($fold, $word['yMin'], $what . ': "' . $word['text'] . '" clear of the fold');
+            self::assertLessThan($madeTop, $word['yMax'], $what . ': "' . $word['text'] . '" above the made line');
+        }
+        foreach ($words as $word) {
+            self::assertGreaterThanOrEqual(0.0, $word['xMin'], $what . ': "' . $word['text'] . '" inside the left edge');
+            self::assertLessThanOrEqual($word['width'], $word['xMax'], $what . ': "' . $word['text'] . '" inside the right edge');
+        }
+    }
+
+    #[Test]
     public function fiveHundredSeatedGuestsMakeEachDocumentInUnderTenSeconds(): void
     {
         $this->seatFiveHundred();
@@ -2406,6 +2445,25 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    /** @return list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float, width: float}> every word on the PDF's pages with its box in points, in the order pdftotext reads them */
+    private function pdfWords(string $pdf): array
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            $html = Shell\execute('pdftotext', ['-bbox', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+        $width = Type\float()->coerce((Regex\first_match($html, '~<page width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? self::fail('no page'))[1]);
+
+        return Vec\map(
+            Regex\every_match($html, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+            static fn (array $match): array => ['text' => \html_entity_decode($match[5], \ENT_QUOTES | \ENT_XML1), 'xMin' => Type\float()->coerce($match[1]), 'yMin' => Type\float()->coerce($match[2]), 'xMax' => Type\float()->coerce($match[3]), 'yMax' => Type\float()->coerce($match[4]), 'width' => $width],
+        );
+    }
+
     private function pages(string $pdf): int
     {
         return Iter\count(Str\split($this->pdftotext($pdf), "\f")) - 1;
@@ -2855,17 +2913,7 @@ final class SeatingPrintTest extends ApiTestCase
         $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
         $left = 36 + (Type\float()->coerce($room[1]) + self::WALL_MM) * $pt;
         $top = 30 + (Type\float()->coerce($room[2]) + self::WALL_MM) * $pt;
-        $file = Filesystem\create_temporary_file(null, 'seating');
-        File\write($file, $pdf);
-        try {
-            $bbox = Shell\execute('pdftotext', ['-bbox', $file, '-']);
-        } finally {
-            Filesystem\delete_file($file);
-        }
-        $words = Vec\map(
-            Regex\every_match($bbox, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)"[^>]*>([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [],
-            static fn (array $word): array => [\html_entity_decode($word[4], \ENT_QUOTES), Type\float()->coerce($word[1]), Type\float()->coerce($word[2]), Type\float()->coerce($word[3])],
-        );
+        $words = Vec\map($this->pdfWords($pdf), static fn (array $word): array => [$word['text'], $word['xMin'], $word['yMin'], $word['xMax']]);
 
         $labels = Regex\every_match($html, '~<div class="label" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
         self::assertNotSame([], $labels, 'no table\'s name');
