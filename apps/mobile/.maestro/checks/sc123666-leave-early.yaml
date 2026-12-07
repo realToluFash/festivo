@@ -1,0 +1,30 @@
+# sc-123666: Address tapped, Hox typed, Arrival note tapped as the list arrives: the tap picks nothing and Address still reads Hox
+appId: host.exp.Exponent
+---
+- runFlow: sc116514/open.yaml
+- scrollUntilVisible: { element: { id: 'eventForm.arrivalNote' }, direction: DOWN, timeout: 15000 }
+- tapOn: { id: 'eventForm.arrivalNote' }
+- evalScript: ${(function(){var t=Date.now()+1500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=note-first
+- scrollUntilVisible: { element: { id: 'eventForm.venue.address' }, direction: UP, timeout: 15000 }
+- tapOn: { id: 'eventForm.venue.address' }
+- evalScript: ${(function(){var t=Date.now()+1000;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=address
+- inputText: 'Hox'
+- tapOn: { point: '50%,41%' }
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=tapped
+- evalScript: ${(function(){var t=Date.now()+2500;while(Date.now()<t){}return 0})()}
+- runScript:
+    file: ../batch/helper.js
+    env:
+      ASK: /shot?name=settled
+- assertVisible: { id: 'eventForm.venue.address', text: 'Hox' }

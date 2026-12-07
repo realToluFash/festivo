@@ -1,0 +1,62 @@
+# sc-610: on a QA stack the app's form saves the stack's provider (http://oidc:8080/default), then Test sign-on opens it in the system browser.
+# Needs: a stack started with SSO=true, so the sandbox list holds http://oidc:8080/default, and an Owner at a proved domain with a provider already connected (sso.change only renders once there is one).
+# Leaves: a new, untested provider (Ìrè Three) saved in place of the connected one.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/settings/sign-in-rules/single-sign-on
+- extendedWaitUntil:
+    visible:
+      id: sso.required
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: sso.change
+    direction: DOWN
+    centerElement: true
+- tapOn:
+    id: sso.change
+- extendedWaitUntil:
+    visible:
+      id: sso.change.confirm
+    timeout: 10000
+- tapOn:
+    id: sso.change.confirm
+- extendedWaitUntil:
+    visible:
+      id: sso.field.name
+    timeout: 10000
+- tapOn:
+    id: sso.field.name
+- inputText: Ìrè Three
+- tapOn:
+    id: sso.field.issuer
+- inputText: http://oidc:8080/default
+- tapOn:
+    id: sso.field.clientId
+- inputText: soirely-qa3-three
+- tapOn:
+    id: sso.field.clientSecret
+- inputText: qa3secretthree
+- pressKey: Enter
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: sso.step
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: sso.step
+    direction: UP
+- extendedWaitUntil:
+    visible:
+      id: sso.step
+    timeout: 5000
+- takeScreenshot: sandbox-saved
+- tapOn:
+    id: sso.step
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      text: '.*(Continue|Sign in|username|sign in).*'
+    timeout: 15000
+- takeScreenshot: system-browser
