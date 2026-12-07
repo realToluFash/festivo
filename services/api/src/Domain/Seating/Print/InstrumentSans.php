@@ -9,7 +9,7 @@ use Psl\Html;
 use Psl\Str;
 use Psl\Type;
 
-/** How wide the render service sets a line of Instrument Sans SemiBold, from the font's own advance widths in em; the Floor plan's names and counts are set in it, at 600 or at 500, which is narrower. Its characters are the keys of ADVANCE. */
+/** How wide the render service sets a line of Instrument Sans, from the font's own advance widths in em: `width()` measures SemiBold (600) and `medium()` Medium (500). Neither stands in for the other, as 500 is wider than 600 at the space and the hyphen. Its characters are the keys of ADVANCE. */
 final class InstrumentSans
 {
     /** The face a paper is set in, with the Noto families the render service falls back to for what it lacks; `.noto` sets a run in Noto alone. */
@@ -107,6 +107,7 @@ final class InstrumentSans
         'Ỿ' => 0.621, 'ỿ' => 0.532,
     ];
 
+    /** How wide the render service sets a line of Instrument Sans SemiBold, with a letter it lacks at most OTHER wide. */
     public static function width(string $text, float $size): float
     {
         return self::measured($text, $size, self::ADVANCE, []);
