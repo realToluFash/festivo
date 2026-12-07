@@ -30,6 +30,7 @@ use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Regex;
 use Psl\Str;
 use Psl\Type;
@@ -94,7 +95,25 @@ final class StaffLinkTextTest extends ApiTestCase
 
         $this->report(0, 'sent');
         $row = $this->row($this->ada);
-        self::assertSame(['sent', 'Ifeoma Nduka', null], [$row['link'], $row['linkBy'], $row['linkText']]);
+        self::assertSame(['sent', 'Ifeoma Nduka', null, 'text'], [$row['link'], $row['linkBy'], $row['linkText'], $row['linkVia']], 'Sent by, not Marked as sent by');
+    }
+
+    #[Test]
+    public function aTextToALinkOpenedRowLeavesItLinkOpened(): void
+    {
+        $token = self::token($this->deliver($this->ada));
+        $this->at('2027-03-06T17:00:00Z');
+        $this->open('opened', $token);
+        $before = $this->row($this->ada);
+        self::assertSame('opened', $before['link']);
+
+        $this->text($this->ada);
+        $this->work();
+        self::assertCount(1, $this->sent());
+        $this->report(0, 'sent');
+
+        $after = $this->row($this->ada);
+        self::assertSame([$before['link'], $before['linkBy'], $before['linkAt'], null, null], [$after['link'], $after['linkBy'], $after['linkAt'], $after['linkVia'], $after['linkText']]);
     }
 
     #[Test]
@@ -131,6 +150,11 @@ final class StaffLinkTextTest extends ApiTestCase
 
         self::assertSame(['copied', 'Ifeoma Nduka', '2027-03-01T11:00:00+01:00'], [$row['link'], $row['linkBy'], $row['linkAt']]);
         self::assertSame('2027-03-01T11:05:00+01:00', $row['linkTextNotDeliveredAt']);
+
+        $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
+        self::assertSame(1, $check['people'] ?? null, 'Text links to {n} counts them again');
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+        self::assertSame(1, $result['sending']);
     }
 
     #[Test]
@@ -142,6 +166,33 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertSame(['state' => 'held', 'until' => null], $this->row($this->ada)['linkText']);
         $this->work();
         self::assertSame([], $this->sent());
+    }
+
+    #[Test]
+    public function aHeldTextIsNotAmongTheGuestMessagesWaitingForCredits(): void
+    {
+        $this->setCredits(0);
+        self::assertSame(1, $this->text($this->ada)['held']);
+
+        $waiting = $this->as($this->owner, 'GET', '/api/events/' . $this->eventId . '/messages/waiting');
+        self::assertSame(200, $this->statusCode(), Json\encode($waiting));
+        self::assertSame([], $waiting['held'] ?? null);
+    }
+
+    #[Test]
+    public function aTextAtNineInTheEveningWhileTheEventIsHappeningNowGoesAtOnce(): void
+    {
+        $kemi = $this->person('Kemi Ade', '0803 111 0013');
+        $this->at('2027-03-06T20:00:00Z');
+        self::assertSame(['people' => 1, 'until' => '09:00'], $this->as($this->owner, 'POST', $this->linkPath($kemi) . '/text/check')['quiet'] ?? null, 'a draft is not Happening now, so the text would wait');
+
+        self::service(Connection::class)->executeStatement("UPDATE events SET status = 'live' WHERE id = :id", ['id' => $this->eventId]);
+        self::em()->clear();
+
+        self::assertNull($this->as($this->owner, 'POST', $this->linkPath($kemi) . '/text/check')['quiet'] ?? null);
+        self::assertSame(1, $this->text($kemi)['sending']);
+        $this->work();
+        self::assertCount(1, $this->sent());
     }
 
     #[Test]
@@ -179,6 +230,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->deliver($this->ada);
         $this->at('2027-03-01T21:30:00Z');
         $this->text($this->ada);
+        self::assertSame(['state' => 'waits', 'until' => '09:00'], $this->row($this->ada)['linkText']);
 
         match ($how) {
             'remove' => $this->as($this->owner, 'DELETE', $this->path($this->ada)),
@@ -190,6 +242,7 @@ final class StaffLinkTextTest extends ApiTestCase
 
         self::assertSame([], $this->sent());
         self::assertSame(0, $this->pendingDeliveries());
+        self::assertSame(100000, $this->credits(), 'no credit used');
     }
 
     #[Test]
@@ -228,6 +281,30 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertSame(0, $again['sending'], 'nobody is texted twice while a text of theirs is sending');
         $this->work();
         self::assertSame(['+2348031110009'], Vec\map($this->sent(), static fn (array $one): string => $one['to']));
+    }
+
+    #[Test]
+    public function theResultCountsEachPersonInOneLineOnly(): void
+    {
+        $bola = $this->person('Bola Ige', '0803 111 0011');
+        $early = $this->newShift('2027-03-06T06:00', '2027-03-06T12:00');
+        $this->as($this->owner, 'PUT', $this->path('shifts/' . $early['id'] . '/people/' . $bola));
+        $chidi = $this->person('Chidi Eze', '0803 111 0014');
+        $this->person('Kemi Ade', null);
+        $this->person('Tunde Bello', '0803 111 0012');
+        self::service(SmsKeywordAnswerer::class)->answer('+2348031110012', 'STOP');
+        $this->at('2027-03-05T21:30:00Z');
+
+        $check = $this->as($this->owner, 'POST', $this->path('link-texts/check'));
+        self::assertSame(3, $check['people'] ?? null, Json\encode($check));
+        $used = Type\shape(['used' => Type\int()], true)->coerce($check['credits'] ?? null)['used'];
+        $this->setCredits(Math\div($used, 3) * 2);
+
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+
+        self::assertSame(['sending' => 1, 'held' => 1, 'waits' => 1, 'until' => '09:00', 'noMobile' => 1, 'stopped' => 1], $result, 'Ada waits for 09:00, Bola\'s shift at 06:00 sends hers now, and Chidi, last, is held: five people, five lines');
+        self::assertSame(['state' => 'held', 'until' => null], $this->row($chidi)['linkText']);
+        self::assertSame(['state' => 'sending', 'until' => null], $this->row($bola)['linkText']);
     }
 
     #[Test]
@@ -281,8 +358,46 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertStringContainsString('... from Ire Events: ', $text);
         self::assertStringEndsWith($link, $text);
 
-        $bare = $wording->text($event, Str\repeat('Events ', 40), $link . Str\repeat('y', 60), '+2348031110009', 'en', false);
-        self::assertStringContainsString($link . Str\repeat('y', 60), $bare);
+        $long = $link . Str\repeat('y', 95);
+        self::assertSame('Your staff link: ' . $long, $wording->text($event, Str\repeat('Events ', 40), $long, '+2348031110009', 'en', false), 'not one character of the organisation fits beside this link');
+    }
+
+    #[Test]
+    public function anOrganisationNameThatCannotFitFallsBackToTheBareText(): void
+    {
+        $link = 'https://soirely.test/w/' . Str\repeat('x', 22);
+
+        self::assertSame('Your staff link: ' . $link, self::service(StaffLinkTextWording::class)->text('Owambe', 'Ìrè Events', $link, '+2348031110009', 'en', false), 'Ì makes the text Unicode, 70 characters, where neither name fits');
+    }
+
+    #[Test]
+    public function aLongEventNameInPortugueseStaysOneSegment(): void
+    {
+        $link = 'https://soirely.test/w/' . Str\repeat('x', 22);
+        $event = 'Casamento da Joana e do Rui na Quinta do Lago em Sintra com jantar e baile ate de madrugada para toda a familia';
+
+        $text = self::service(StaffLinkTextWording::class)->text($event, 'Festas Lisboa', $link, '+351912345678', 'pt', false);
+
+        self::assertSame(1, SmsSegmentCounter::count($text)->parts, $text);
+        self::assertMatchesRegularExpression('#Casamento da Joana[^.]*\.\.\. #', $text);
+        self::assertStringContainsString('Festas Lisboa', $text);
+        self::assertStringEndsWith($link, $text);
+    }
+
+    #[Test]
+    public function aFirstTextInGsm7StaysOneSegmentWithReplyStopInIt(): void
+    {
+        self::service(Connection::class)->executeStatement("UPDATE organisations SET name = 'Ire Events' WHERE id = :id", ['id' => $this->organisation->getId()->toRfc4122()]);
+        self::em()->clear();
+
+        $grace = $this->person('Grace Okon', '07400 123456', 'GB');
+        $this->text($grace);
+        $this->work();
+        $body = $this->sent()[0]['body'];
+
+        self::assertSame(1, SmsSegmentCounter::count($body)->parts, $body);
+        self::assertStringStartsWith('Your staff link for Owambe from Ire Events: ', $body);
+        self::assertStringEndsWith("\nReply STOP to opt out.", $body);
     }
 
     #[Test]
@@ -337,6 +452,14 @@ final class StaffLinkTextTest extends ApiTestCase
         return Type\int()->coerce(self::service(Connection::class)->fetchOne("SELECT count(*) FROM notification_deliveries WHERE type = 'staff.link_text' AND status = 'pending'"));
     }
 
+    private function credits(): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne(
+            'SELECT credit_balance FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
     private function setCredits(int $credits): void
     {
         self::service(Connection::class)->executeStatement(
@@ -380,7 +503,7 @@ final class StaffLinkTextTest extends ApiTestCase
         return Str\after_last($url, '/') ?? self::fail('no token in ' . $url);
     }
 
-    /** @return array{id: string, link: string, linkBy: ?string, linkAt: ?string, linkText: mixed, linkTextNotDeliveredAt: ?string, textsStopped: bool} */
+    /** @return array{id: string, link: string, linkBy: ?string, linkAt: ?string, linkVia: ?string, linkText: mixed, linkTextNotDeliveredAt: ?string, textsStopped: bool} */
     private function row(string $staffId): array
     {
         $staff = Type\vec(Type\shape([
@@ -388,20 +511,21 @@ final class StaffLinkTextTest extends ApiTestCase
             'link' => Type\string(),
             'linkBy' => Type\nullable(Type\string()),
             'linkAt' => Type\nullable(Type\string()),
+            'linkVia' => Type\nullable(Type\string()),
             'linkText' => Type\mixed(),
             'linkTextNotDeliveredAt' => Type\nullable(Type\string()),
             'textsStopped' => Type\bool(),
-        ]))->coerce(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null), static fn (array $one): array => Dict\select_keys($one, ['id', 'link', 'linkBy', 'linkAt', 'linkText', 'linkTextNotDeliveredAt', 'textsStopped'])));
+        ]))->coerce(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->path(''))['staff'] ?? null), static fn (array $one): array => Dict\select_keys($one, ['id', 'link', 'linkBy', 'linkAt', 'linkVia', 'linkText', 'linkTextNotDeliveredAt', 'textsStopped'])));
 
         return Iter\search($staff, static fn (array $one): bool => $one['id'] === $staffId) ?? self::fail('nobody ' . $staffId);
     }
 
-    private function person(string $name, ?string $mobile): string
+    private function person(string $name, ?string $mobile, string $country = 'NG'): string
     {
         $body = ['fullName' => $name, 'job' => $this->jobId];
 
         if (null !== $mobile) {
-            $body['mobile'] = ['countryCode' => 'NG', 'number' => $mobile];
+            $body['mobile'] = ['countryCode' => $country, 'number' => $mobile];
         }
 
         $this->as($this->owner, 'POST', $this->path(''), $body);
