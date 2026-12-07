@@ -181,7 +181,7 @@ final readonly class CourseFigures
             ];
 
             if ($heldUp) {
-                $alerts[] = ['kind' => 'heldUp', 'id' => 'heldUp:' . $courseId . ':' . $item['key'], 'item' => ['key' => $item['key'], 'name' => $item['name']], 'station' => $station, 'since' => $heldUpAt];
+                $alerts[] = ['kind' => 'heldUp', 'id' => 'heldUp:' . $courseId . ':' . $item['key'], 'item' => ['key' => $item['key'], 'name' => $item['name']], 'station' => $station, 'minutes' => $kitchen[Iter\count($kitchen) - 1]['heldUpMinutes'], 'since' => $heldUpAt];
             }
         }
 

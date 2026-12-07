@@ -101,7 +101,7 @@ final readonly class HowItsGoing
             ]),
             'alerts' => $room['alerts'] ?? [],
             'earlier' => $this->earlier($event, $figures['course'], $plates, $now),
-            'tables' => Vec\map($tables, static fn (ServingTable $table): array => ['key' => $table->key, 'kind' => $table->kind, 'name' => $table->name, 'seats' => $table->seats]),
+            'tables' => Vec\map($tables, static fn (ServingTable $table): array => ['key' => $table->key, 'kind' => $table->kind, 'name' => $table->name, 'seats' => $table->seats, 'section' => $table->section?->getId()->toRfc4122()]),
         ];
     }
 
@@ -133,6 +133,7 @@ final readonly class HowItsGoing
             'id' => $tray->getId()->toRfc4122(),
             'table' => $tray->getTableKey(),
             'plates' => Iter\count($on),
+            'expected' => Dict\from_entries(Vec\map($on, static fn (ServicePlate $plate): array => [$plate->getId()->toRfc4122(), $plate->getStage()->value])),
             'stage' => (Iter\first($open) ?? Iter\first($on))?->getStage()->value,
             'paused' => null !== $pause,
             'waiter' => ['id' => $tray->getWaiter()->getId()->toRfc4122(), 'name' => $nameOf($tray->getWaiter())],
