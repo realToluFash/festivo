@@ -13,7 +13,8 @@ appId: host.exp.Exponent
 - takeScreenshot: tiles-invited
 - tapOn: { id: 'events.guests.invited' }
 - waitForAnimationToEnd
-- extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- extendedWaitUntil: { visible: { id: 'events.guests.invited' }, timeout: 5000 }
+- assertNotVisible: { id: 'events.guests.invited.tick' }
 - takeScreenshot: tiles-invited-off
 - tapOn: { id: 'events.guests.replied' }
 - waitForAnimationToEnd
@@ -22,4 +23,5 @@ appId: host.exp.Exponent
 - tapOn: { id: 'events.guests.replied' }
 - waitForAnimationToEnd
 - extendedWaitUntil: { visible: { id: 'events.guests.replied' }, timeout: 5000 }
+- assertNotVisible: { id: 'events.guests.replied.tick' }
 - takeScreenshot: tiles-replied-off
