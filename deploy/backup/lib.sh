@@ -10,8 +10,8 @@ critical() {
   to_sentry "$message" "${2:-}" "$datetime"
 }
 
-# A kind is the line with its figures, dates and times taken out, as the API's
-# App\Integrations\Sentry\LineKind takes them: one Sentry issue, one alert.
+# A kind is the line with its figures, dates and times taken out: one Sentry issue, one
+# alert. Enough for the backup's own lines; it lacks the API's rule for long ids.
 line_kind() {
   printf '%s' "$1" | sed -E \
     -e 's/[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}/<id>/g' \

@@ -6,7 +6,7 @@ namespace App\Integrations\Sentry;
 
 use Psl\Regex;
 
-/** One kind is one Sentry issue and one alert (sc-86645); deploy/backup/lib.sh applies the same rules. */
+/** One kind is one Sentry issue and one alert (sc-86645). */
 final readonly class LineKind
 {
     /** @var array<non-empty-string, string> */
