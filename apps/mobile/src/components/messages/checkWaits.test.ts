@@ -29,6 +29,13 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(goNow).toContain('goingNow(WAITING);');
   });
 
+  it('gives up on Send now as on Send to {count} people, so offline says Not sent rather than staying greyed', () => {
+    expect(send).toMatch(/answeredWithin\(\s*api\.sendGuestMessage\(/);
+    expect(goNow).toMatch(
+      /answeredWithin\(\s*api\.sendGuestMessageNow\(event\.id, id, without\),\s*\(\) => new NotReached\(\),?\s*\)/,
+    );
+  });
+
   it('does nothing on a press, a tick, a typed word or Change it while the press waits', () => {
     expect(send).toContain('if (draft == null || waits(draft.step)) return;');
     expect(goNow).toContain('if (sendNow?.id !== id || answering(sendNow.going)) return;');
@@ -56,7 +63,13 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
   });
 
   it('clears the line on Change it, on Keep it scheduled and on a new check', () => {
-    expect(page).toContain('const keepScheduled = () => {\n    setSendNow(null);');
+    expect(page).toMatch(/const keepScheduled = \(\) => \{[^}]*setSendNow\(null\);/);
+  });
+
+  it('reads the list again on Keep it scheduled after a failed Send now, so a deleted message leaves it', () => {
+    expect(page).toMatch(
+      /const keepScheduled = \(\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*if \(failedBefore\) again\(\);/,
+    );
     expect(page).toMatch(/step: \{ kind: 'check', check: found, channels: written\.channels \}/);
   });
 });

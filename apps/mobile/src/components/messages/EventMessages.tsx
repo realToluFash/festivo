@@ -933,7 +933,7 @@ export function EventMessages({
       setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
 
     goingNow(WAITING);
-    api.sendGuestMessageNow(event.id, id, without).then(
+    answeredWithin(api.sendGuestMessageNow(event.id, id, without), () => new NotReached()).then(
       () => {
         setSendNow(null);
         again();
@@ -954,7 +954,10 @@ export function EventMessages({
   };
 
   const keepScheduled = () => {
+    const failedBefore = sendNow?.going?.notSent != null;
+
     setSendNow(null);
+    if (failedBefore) again();
     setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
 
