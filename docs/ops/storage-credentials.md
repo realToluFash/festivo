@@ -153,10 +153,14 @@ otherwise:
    API's key, `delete-object --version-id` one of the versions it lists: `AccessDenied`. An
    administrator removes it afterwards.
 3. Save a cover on an event on the production web client. Its invitation page shows it in a
-   private window, the image's URL is on the public bucket, and `aws s3api head-object` on
-   its original in the private bucket shows an `Expiration` naming the one-day rule. Two
-   days later `aws s3api list-objects-v2 --prefix event_cover/` no longer holds it; AWS
-   expires objects up to a day after they are due.
+   private window, and the image's URL is on the public bucket. Saving deletes the original;
+   its key is the `key` in the sign-upload response, in the browser's network tab. With the
+   administrator key (the API's key cannot list versions), right after the save,
+   `aws s3api list-object-versions --bucket <private bucket> --prefix <original key>` shows
+   a delete marker and one old version. Two days later it shows neither; AWS expires objects
+   up to a day after they are due. To see the one-day rule's `Expiration` header,
+   `aws s3api head-object` an upload not yet saved, such as step 1's file put under
+   `event_cover/` instead of `smoke/`.
 4. With no credentials (`curl`): the original's URL without its signature is refused, a
    listing of either bucket (`curl https://s3.eu-west-1.amazonaws.com/<bucket>`) is
    refused, and a `PUT` or `DELETE` to a key on the public bucket is refused.
