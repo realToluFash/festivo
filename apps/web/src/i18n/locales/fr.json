@@ -9642,7 +9642,7 @@
   "budgetTemplates": {
     "startFrom": "Start from an earlier budget",
     "startLine": "Its costs come across with their rate. Quantities come from this event.",
-    "noType": "This event has no type, so every earlier budget is listed, most recent first.",
+    "noType": "This event's type is Other, so every earlier budget is listed, most recent first.",
     "typeGroup": {
       "wedding": "Weddings",
       "birthday": "Birthdays",

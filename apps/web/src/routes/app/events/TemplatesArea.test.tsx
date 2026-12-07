@@ -249,6 +249,25 @@ describe('Start from an earlier budget (sc-96)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Budget' })).toBeTruthy();
   });
 
+  it('gives Other as the reason for one list on an event of type Other', async () => {
+    signedIn();
+    serve(
+      {
+        'GET /api/events/ev_1': () => json({ event: { ...EVENT, type: 'other' } }),
+        'GET /api/events/ev_1/budget/sources': () =>
+          json({ typed: false, groups: [{ kind: 'events', sources: [SUMMER] }] }),
+      },
+      { at: '/app/events/ev_1/budget/start' },
+    );
+
+    expect(
+      await screen.findByText(
+        "This event's type is Other, so every earlier budget is listed, most recent first.",
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/has no type/)).toBeNull();
+  });
+
   it('brings a source in another currency across unpriced, naming its currency', async () => {
     signedIn();
     serve(
