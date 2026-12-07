@@ -264,6 +264,15 @@
   text-decoration: none;
 }
 
+/* The page sits in the sign-in column, whose buttons are 40 high; the plans' keep the button's own 44. */
+.pr-plan .button.pr-go {
+  --buttonHit: var(--sizeHit);
+
+  padding-block: var(--spaceSm);
+  font: var(--typeButton);
+  line-height: 1.3;
+}
+
 .pr-not-sold {
   display: flex;
   align-items: flex-start;
@@ -421,7 +430,7 @@
     border-radius: var(--radiusCardPhone);
   }
 
-  .pr-go {
+  .pr-plan .button.pr-go {
     --buttonHit: var(--sizeHitPhonePrimary);
   }
 }

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
 import { startCountry } from './pricing.ts';
 
@@ -238,5 +239,20 @@ describe('The front page (sc-131639)', () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
 
     expect(screen.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+  });
+});
+
+describe('The plans’ buttons (sc-131639)', () => {
+  const PRICING = stylesheet(import.meta.dirname, 'pricing.css');
+
+  it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {
+    expect(cssRule('.auth-column .button')).toContain('--buttonHit: var(--sizeControlDesktop)');
+    expect(cssRule('.pr-plan .button.pr-go', PRICING)).toContain('--buttonHit: var(--sizeHit)');
+  });
+
+  it('are 48 on a phone', () => {
+    expect(cssRule('.pr-plan .button.pr-go', mediaBlock('(width <= 40rem)', PRICING))).toContain(
+      '--buttonHit: var(--sizeHitPhonePrimary)',
+    );
   });
 });
