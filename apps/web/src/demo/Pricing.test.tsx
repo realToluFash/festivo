@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -225,6 +225,25 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByText('£238.80')).toBeNull();
     fireEvent.click(screen.getByRole('combobox', { name: 'Country' }));
     expect(screen.getByRole('listbox')).toBeDefined();
+  });
+
+  it('draws each loading plan with the lines the chosen country will show', async () => {
+    await open('/demo/pricing?state=loading');
+
+    const [free, enterprise] = document.querySelectorAll('.pr-plan-loading');
+    expect(free?.querySelector('.pr-year')).toBeNull();
+    expect(enterprise?.querySelector('.pr-tax')).not.toBeNull();
+    expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
+    expect(enterprise?.querySelectorAll('.pr-row')).toHaveLength(
+      free?.querySelectorAll('.pr-row').length ?? -1,
+    );
+
+    cleanup();
+    await open('/demo/pricing?state=loading&browser=en-US');
+
+    const us = document.querySelectorAll('.pr-plan-loading')[1];
+    expect(us?.querySelector('.pr-tax')).toBeNull();
+    expect(us?.querySelector('.pr-offer')).toBeNull();
   });
 
   it('says the plans did not load, and shows no price of its own', async () => {

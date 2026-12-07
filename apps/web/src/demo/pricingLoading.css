@@ -14,38 +14,35 @@
 .pr-ghost-amount,
 .pr-ghost-year,
 .pr-ghost-tax,
-.pr-ghost-value {
+.pr-ghost-limit,
+.pr-ghost-feature {
   display: inline-block;
 }
 
 .pr-ghost-amount {
-  width: 9rem;
+  width: 5.5rem;
 }
 
 .pr-ghost-year {
-  width: 11rem;
+  width: 5rem;
 }
 
 .pr-ghost-tax {
   width: 9rem;
 }
 
-.pr-ghost-value {
-  font-weight: 600;
-}
-
 .pr-ghost-limit {
-  width: 3rem;
+  width: 2rem;
 }
 
 .pr-ghost-feature {
-  width: 6rem;
+  width: 4.5rem;
 }
 
-.pr-plan-loading .pr-row-name {
-  flex: 1 1 10rem;
-  min-width: 0;
-  overflow-wrap: break-word;
+.pr-ghost-glyph {
+  flex: none;
+  width: 16px;
+  height: 16px;
 }
 
 @media (width <= 40rem) {

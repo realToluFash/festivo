@@ -427,13 +427,27 @@ function Plan({
   );
 }
 
-/** The countries whose prices are shown before tax, as the AC names them: the only shape the page knows before the prices arrive. */
-const TAX_ADDED_IN: readonly string[] = ['US', 'CA'];
+/** The countries whose prices show before tax, with the tax named, as the AC names them: the price's form the page knows before the prices arrive. */
+const TAX_ADDED_IN: Readonly<Record<string, string>> = { US: 'sales_tax', CA: 'gst' };
 const GAP = '\u00a0';
 
 /** Words the plan will show, drawn as grey bars of their own size, so each line wraps and stands as it will. */
 function Bar({ text = GAP, className = '' }: { text?: string; className?: string }) {
   return <span className={`pr-ghost ${className}`}>{text}</span>;
+}
+
+/** A price line's words as bars, its amount a bar of an amount's width. */
+function BarWritten({ text, amountClass }: { text: string; amountClass: string }) {
+  const [before = '', ...after] = text.split(AMOUNT);
+  const rest = after.join('');
+
+  return (
+    <>
+      {before !== '' && <Bar text={before} />}
+      <Bar className={amountClass} />
+      {rest !== '' && <Bar text={rest} />}
+    </>
+  );
 }
 
 /** The plan while the catalogue loads: its own lines, as the chosen country will show them, each as a bar, so nothing moves when the prices come. */
@@ -453,6 +467,13 @@ function LoadingPlan({
   const t = i18next.getFixedT(lang);
   const w = PRICING_WORDS[lang];
   const enterprise = plan === 'enterprise';
+  const plus = enterprise ? TAX_ADDED_IN[country] : undefined;
+  const frame =
+    plus == null
+      ? AMOUNT
+      : t(`${COMPARE}.plusTax`, { price: AMOUNT, tax: t(`planAndBilling.taxNames.${plus}`) });
+  const month = t(`${COMPARE}.perMonth`, { price: frame });
+  const year = t(`${COMPARE}.orYear`, { price: frame });
 
   return (
     <div className={`pr-plan pr-plan-${plan} pr-plan-loading`} aria-hidden="true">
@@ -461,18 +482,17 @@ function LoadingPlan({
       </p>
       <div className="pr-price">
         <p className="pr-month">
-          <Bar className="pr-amount pr-ghost-amount" />
-          <Bar text={t(`${COMPARE}.perMonth`, { price: '' }).trim()} />
+          <BarWritten text={month} amountClass="pr-amount pr-ghost-amount" />
         </p>
         {enterprise && (
           <>
             <p className="pr-year">
-              <Bar className="pr-ghost-year" />
+              <BarWritten text={year} amountClass="pr-ghost-year" />
             </p>
             <p className="pr-contract">
               <Bar text={t(`${COMPARE}.soldByContract`)} />
             </p>
-            {!TAX_ADDED_IN.includes(country) && (
+            {plus == null && (
               <p className="pr-tax">
                 <Bar className="pr-ghost-tax" />
               </p>
@@ -487,10 +507,10 @@ function LoadingPlan({
           </p>
           <div className="pr-offer-price">
             <p>
-              <Bar className="pr-ghost-year" />
+              <BarWritten text={month} amountClass="pr-ghost-year" />
             </p>
             <p>
-              <Bar className="pr-ghost-year" />
+              <BarWritten text={year} amountClass="pr-ghost-year" />
             </p>
           </div>
           <p>
@@ -508,24 +528,31 @@ function LoadingPlan({
       ) : (
         <span className="pr-bar pr-bar-go" />
       )}
-      <div className="pr-rows">
+      <dl className="pr-rows">
         {LIMIT_ORDER.map((key) => (
           <div key={key} className="pr-row">
-            <p className="pr-row-name">
+            <dt>
               <Bar text={t(`${COMPARE}.limits.${LIMIT_KEYS[key]}`)} />
-            </p>
-            <Bar className="pr-ghost-value pr-ghost-limit" />
+            </dt>
+            <dd>
+              <Bar className="pr-ghost-limit" />
+            </dd>
           </div>
         ))}
         {FEATURE_ORDER.map((feature) => (
           <div key={feature} className="pr-row">
-            <p className="pr-row-name">
+            <dt>
               <Bar text={t(`${COMPARE}.features.${feature}`)} />
-            </p>
-            <Bar className="pr-ghost-value pr-ghost-feature" />
+            </dt>
+            <dd>
+              <span className="pr-mark">
+                <span className="pr-ghost pr-ghost-glyph" />
+                <Bar className="pr-ghost-feature" />
+              </span>
+            </dd>
           </div>
         ))}
-      </div>
+      </dl>
     </div>
   );
 }
