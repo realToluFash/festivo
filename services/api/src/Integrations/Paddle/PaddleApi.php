@@ -297,6 +297,21 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         $this->call('PATCH', $this->subscriptionPath($subscription), ['scheduled_change' => null]);
     }
 
+    public function moveSubscription(Subscription $subscription, BillingAccount $to, ?Price $price): void
+    {
+        $customer = $this->customer($to);
+        $interval = $subscription->getBillingInterval();
+
+        $this->call('PATCH', $this->subscriptionPath($subscription), [
+            'customer_id' => $customer,
+            'address_id' => $this->address($customer, $to->getCountryCode()),
+            'business_id' => $to->getProviderTaxRef(),
+            'currency_code' => $to->getCurrency(),
+            ...(null === $price || null === $interval ? [] : ['items' => self::items($subscription->getPlan(), $price, $interval, $to->getCurrency())]),
+            'proration_billing_mode' => 'do_not_bill',
+        ]);
+    }
+
     public function subscriptionState(Subscription $subscription): ?SubscriptionState
     {
         $reference = $subscription->getExternalRef();

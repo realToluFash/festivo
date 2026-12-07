@@ -181,7 +181,7 @@ final class SubscriptionTest extends ApiTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSame(
-                ['contactEmail' => 'folake@ire.events', 'currency' => 'USD', 'countryCode' => 'NG', 'taxId' => null, 'creditBalance' => 0, 'paymentMethod' => null],
+                ['contactEmail' => 'folake@ire.events', 'currency' => 'USD', 'countryCode' => 'NG', 'taxId' => null, 'creditBalance' => 0, 'organisations' => 1, 'paymentMethod' => null],
                 Json\decode((string) $this->client->getResponse()->getContent()),
             );
         }

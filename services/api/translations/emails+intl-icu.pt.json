@@ -47,5 +47,22 @@
     "contract.fact.price": "Preço: {price} pela duração total",
     "contract.renewal.subject": "O contrato Enterprise de {organisation} termina dentro de 30 dias",
     "contract.renewal.line": "O contrato Enterprise de {organisation} termina a {endDate}. Para o renovar, responda a este e-mail e preparamos a nova duração.",
-    "contract.renewal.notRenewed": "Se não for renovado, {organisation} passa para o plano Gratuito a {date}. Nada é eliminado."
+    "contract.renewal.notRenewed": "Se não for renovado, {organisation} passa para o plano Gratuito a {date}. Nada é eliminado.",
+    "billingAccount.joins.subject": "{organisation} joins a shared billing account",
+    "billingAccount.joins.body": "{organisation} joins a billing account shared with other organisations on {day}, at its next renewal. Its plan and limits stay its own; from then the account’s payment method pays for it, and it uses the account’s credits. Until then, it pays as it does now.",
+    "billingAccount.joinsOnceSettled.subject": "{organisation} joins a shared billing account",
+    "billingAccount.joinsOnceSettled.body": "{organisation} joins a billing account shared with other organisations at its first renewal after its open payment is settled. Its plan and limits stay its own. Nothing is charged for the change itself.",
+    "billingAccount.joined.subject": "{organisation} is on a shared billing account now",
+    "billingAccount.joined.body": "{organisation} is on Free, so it joined a billing account shared with other organisations now. Its plan and limits stay its own, and it uses the account’s credits from today.",
+    "billingAccount.joinCancelled.subject": "{organisation} won’t join the shared billing account",
+    "billingAccount.joinCancelled.body": "{organisation} won’t join the shared billing account. It pays as it did before, and nothing was charged.",
+    "billingAccount.leaves.subject": "{organisation} will pay separately",
+    "billingAccount.leaves.body": "From {day}, its next renewal, {organisation} pays on its own, on Free from that date. The credits stay on the shared account.",
+    "billingAccount.kept.subject": "{organisation} stays on the shared billing account",
+    "billingAccount.kept.body": "{organisation} stays on the shared billing account. Nothing changes on {day}.",
+    "billingAccount.newPrice": "From {day} it’s billed {price} a month, in {currency}.",
+    "billingAccount.newPriceYearly": "From {day} it’s billed {price} a year, in {currency}.",
+    "billingAccount.linkLabel": "Plan and billing",
+    "billingAccount.link": "{label}: {url}",
+    "billingAccount.footer": "You’re getting this because you’re an owner of {organisation}."
 }

@@ -6,6 +6,7 @@ namespace App\Integrations\Paddle;
 
 use App\Entity\BillingAccount;
 use App\Entity\Invoice;
+use App\Entity\Organisation;
 use App\Enum\BillingInterval;
 use App\Enum\InvoiceStatus;
 use App\Enum\Plan;
@@ -47,7 +48,7 @@ final readonly class PaddleInvoices
     }
 
     /** @return bool false when it changed nothing: an event older than the last one taken, or a transaction with nothing to list */
-    public function record(BillingAccount $account, mixed $data): bool
+    public function record(BillingAccount $account, mixed $data, ?Organisation $organisation = null): bool
     {
         $transaction = Type\shape([
             'id' => Type\string(),
@@ -117,6 +118,10 @@ final readonly class PaddleInvoices
         if (null === $invoice) {
             $invoice = new Invoice($account, $transaction['id'], $number, new DateTimeImmutable($billedAt), $total, $currency, $status, $updatedAt);
             $this->entityManager->persist($invoice);
+        }
+
+        if (null !== $organisation && !$contract) {
+            $invoice->forOrganisation($organisation);
         }
 
         $invoice->setNumber($number);
