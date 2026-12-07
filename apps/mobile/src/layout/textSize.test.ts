@@ -36,6 +36,7 @@ import {
   wordsSlot,
   titleOnOneLine,
   wholeLineHeight,
+  wholeWordsDrawing,
 } from './textSize.ts';
 
 const AX1 = 1.786;
@@ -297,6 +298,30 @@ describe('drawsBelowScale (sc-131074)', () => {
     expect(drawsBelowScale('android', 1.8)).toBe(true);
     expect(drawsBelowScale('android', 1)).toBe(false);
     expect(drawsBelowScale('ios', 2)).toBe(false);
+  });
+});
+
+describe('wholeWordsDrawing (sc-131078)', () => {
+  it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
+    expect(wholeWordsDrawing('android', 2, 16, 16, 32)).toEqual({
+      size: 16,
+      allowFontScaling: false,
+      lineHeight: 20,
+    });
+  });
+
+  it('keeps the scale, and its line height, for a text drawn at its start, at 100%, and on iOS', () => {
+    for (const [os, fontScale, drawn] of [
+      ['android', 2, 32],
+      ['android', 1, 16],
+      ['ios', 2, 16],
+    ] as const) {
+      expect(wholeWordsDrawing(os, fontScale, 16, drawn, 32)).toEqual({
+        size: 16,
+        maxFontSizeMultiplier: drawn / 16,
+        lineHeight: wholeLineHeight(16, drawn),
+      });
+    }
   });
 });
 
