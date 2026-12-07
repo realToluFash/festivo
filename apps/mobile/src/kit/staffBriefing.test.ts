@@ -50,4 +50,10 @@ describe('the note under a briefing (sc-95657)', () => {
     );
     expect(noteOf(person({ mobile: null }), t)).toBe('briefing.noMobile');
   });
+
+  it('shows no held or waiting text once the event is finished', () => {
+    expect(noteOf(person({ linkText: { state: 'held', until: null } }), t, true)).toBeNull();
+    expect(noteOf(person({ linkText: { state: 'waits', until: '09:00' } }), t, true)).toBeNull();
+    expect(noteOf(person({ textsStopped: true }), t, true)).toBe('staffText.stopped');
+  });
 });

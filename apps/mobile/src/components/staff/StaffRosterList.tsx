@@ -351,7 +351,7 @@ export function StaffRosterList({
           items={seen.staff.map((entry) => {
             const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);
             const line = rowLine(t, entry, locale);
-            const note = noteOf(entry, t);
+            const note = noteOf(entry, t, finished);
             const changed = briefs && entry.briefing === 'changed';
             const cants = briefs
               ? rosterLines(t, entry.job?.name ?? null, entry.shifts, locale)

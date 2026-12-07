@@ -75,12 +75,15 @@ describe('briefingNote', () => {
     expect(briefingNote({ shifts: [1], mobile: '+1' })).toBeNull();
   });
 
-  it('names a stopped number, then a text held or waiting (sc-95657)', () => {
+  it('names a stopped number, then a text held or waiting, which a finished event drops (sc-95657)', () => {
     const one = { shifts: [1], mobile: '+1' };
     expect(briefingNote({ ...one, textsStopped: true, linkText: null })).toBe('stopped');
     expect(briefingNote({ ...one, linkText: { state: 'held', until: null } })).toBe('held');
     expect(briefingNote({ ...one, linkText: { state: 'waits', until: '09:00' } })).toBe('waits');
     expect(briefingNote({ ...one, linkText: { state: 'sending', until: null } })).toBeNull();
+    expect(briefingNote({ ...one, linkText: { state: 'held', until: null } }, true)).toBeNull();
+    expect(briefingNote({ ...one, linkText: { state: 'waits', until: '09:00' } }, true)).toBeNull();
+    expect(briefingNote({ ...one, textsStopped: true, linkText: null }, true)).toBe('stopped');
   });
 });
 

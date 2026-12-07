@@ -778,7 +778,7 @@ function BriefCell({
 }) {
   const { t } = useTranslation();
   const lines = noticeLines(one, finished, clock, t);
-  const note = lines.length > 0 ? null : noteOf(one, t);
+  const note = lines.length > 0 ? null : noteOf(one, t, finished);
   const changed = one.briefing === 'changed';
   const changedActs = acts && changed && one.mobile != null && !one.contactsErased;
 

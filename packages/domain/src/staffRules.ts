@@ -55,14 +55,16 @@ export interface BriefingRow {
 
 export type BriefingNote = 'noShift' | 'noMobile' | 'stopped' | 'held' | 'waits';
 
-/** Why a row has nothing to send, the order every client reads it in: a stopped number, then a text of theirs held for credits or waiting until 09:00 (sc-95657). */
+/** Why a row has nothing to send, the order every client reads it in: a stopped number, then a text of theirs held for credits or waiting until 09:00, which a finished event no longer shows (sc-95657). */
 export function briefingNote(
   one: Pick<BriefingRow, 'shifts' | 'mobile'> &
     Partial<Pick<BriefingRow, 'textsStopped' | 'linkText'>>,
+  finished = false,
 ): BriefingNote | null {
   if (one.shifts.length === 0) return 'noShift';
   if (one.mobile == null) return 'noMobile';
   if (one.textsStopped === true) return 'stopped';
+  if (finished) return null;
   if (one.linkText?.state === 'held') return 'held';
   if (one.linkText?.state === 'waits') return 'waits';
 

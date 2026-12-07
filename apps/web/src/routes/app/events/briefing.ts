@@ -24,8 +24,9 @@ export function countLine(text: string, t: TFunction): { words: string; limit: b
 export function noteOf(
   one: StaffEntry,
   t: TFunction,
+  finished = false,
 ): { words: string; glyph: 'slash' | 'clock' | null } | null {
-  const note = briefingNote(one);
+  const note = briefingNote(one, finished);
   if (note == null) return null;
   if (note === 'stopped') return { words: t('roster.textsStopped'), glyph: 'slash' };
   if (note === 'held') return { words: t('briefing.held'), glyph: 'clock' };
