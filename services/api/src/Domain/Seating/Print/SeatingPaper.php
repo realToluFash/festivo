@@ -67,6 +67,7 @@ final readonly class SeatingPaper
 
     /** Who sits where spaced as the paperWho states draw it (sc-5031). */
     private const string WHO_STYLE = <<<'CSS'
+        @page { margin-top: 90pt; }
         html { font-weight: 500; }
         h1 { font-weight: 700; letter-spacing: -0.01em; }
         .head p { font-weight: 500; }

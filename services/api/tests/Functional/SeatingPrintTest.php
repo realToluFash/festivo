@@ -1568,6 +1568,14 @@ final class SeatingPrintTest extends ApiTestCase
                 }
             }
             self::assertStringContainsString('Guest 89', $pages[$count - 1], $paper . ': the last name reaches the last page');
+            $tops = Vec\map($this->pageWords($pdf), static function (array $words): float {
+                $top = static fn (string $text): float => (Iter\first(Vec\filter($words, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
+
+                return $top('Name') - $top('Who');
+            });
+            foreach ($tops as $index => $top) {
+                self::assertEqualsWithDelta($tops[0], $top, 0.5, $paper . ' page ' . ($index + 1) . ': the column head sits under the head as on page 1');
+            }
             $flat = Regex\replace($this->pdftotextRaw($pdf), '~\s+~', ' ');
             self::assertStringContainsString($long, Str\replace($flat, ' Table 1 ', ' '), $paper . ': the long name whole, wrapped in its own column beside where its person sits');
             $this->assertPdfUa($pdf, 'who sits where on ' . $paper);
@@ -2538,6 +2546,27 @@ final class SeatingPrintTest extends ApiTestCase
         return Vec\map(
             Regex\every_match($html, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
             static fn (array $match): array => ['text' => \html_entity_decode($match[5], \ENT_QUOTES | \ENT_XML1), 'xMin' => Type\float()->coerce($match[1]), 'yMin' => Type\float()->coerce($match[2]), 'xMax' => Type\float()->coerce($match[3]), 'yMax' => Type\float()->coerce($match[4]), 'width' => $width],
+        );
+    }
+
+    /** @return list<list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float}>> the words on each page with their boxes in points */
+    private function pageWords(string $pdf): array
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            $html = Shell\execute('pdftotext', ['-bbox', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+
+        return Vec\map(
+            Vec\values(Vec\filter(Str\split($html, '</page>'), static fn (string $page): bool => Str\contains($page, '<page '))),
+            static fn (string $page): array => Vec\map(
+                Regex\every_match($page, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+                static fn (array $match): array => ['text' => \html_entity_decode($match[5], \ENT_QUOTES | \ENT_XML1), 'xMin' => Type\float()->coerce($match[1]), 'yMin' => Type\float()->coerce($match[2]), 'xMax' => Type\float()->coerce($match[3]), 'yMax' => Type\float()->coerce($match[4])],
+            ),
         );
     }
 
