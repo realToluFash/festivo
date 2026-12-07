@@ -57,7 +57,6 @@ export function DueNow({
 
 interface Mark {
   amount: string;
-  /** The last Undo did not go through: why, in place of the marked line. */
   failed?: string;
 }
 

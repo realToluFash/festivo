@@ -22,7 +22,6 @@ export type BudgetSeen =
       live: boolean;
       /** A fetch is out to bring figures that are not live up to date. */
       getting: boolean;
-      /** Soirely answered the last fetch with an error: the connection is not to blame, so no strip says it is. */
       failed?: boolean;
       change?: { was: BudgetFigures; seq: number } | undefined;
     };

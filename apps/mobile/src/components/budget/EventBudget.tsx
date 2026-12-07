@@ -86,7 +86,6 @@ interface Marked {
   payment: DuePayment;
   amount: string;
   paidOn: string;
-  /** The last Undo did not go through: why, in place of the saved line. */
   failed?: string | undefined;
 }
 
@@ -97,7 +96,6 @@ interface Marks {
   open: (payment: DuePayment) => void;
   undo: (payment: DuePayment) => void;
   rowRef: (id: string) => (node: ViewInstance | null) => void;
-  /** Everything due: opens Due now on every payment still owed. */
   everything: () => void;
 }
 
@@ -125,7 +123,6 @@ export function EventBudget({
   kind: LayoutKind;
   now: Date;
   titleRef: RefObject<TextHandle | null>;
-  /** The budget refused this person: the event is read again, and the page then shows no Budget. */
   onEventStale: () => void;
 }) {
   const { t } = useTranslation();
