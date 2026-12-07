@@ -1,20 +1,26 @@
-import { type Counting, countdownDeadline, countdownShows, serverClock } from '@soirely/domain';
+import {
+  COUNTDOWN_SECONDS,
+  type Counting,
+  countdownDeadline,
+  countdownReads,
+  countdownShows,
+  serverClock,
+} from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { api } from '../../../api.ts';
-import { countdownReads, SECONDS } from './messagesCountdown.ts';
 
 const RING = 2 * Math.PI * 12.5;
 
 /** The server's time, ticking while `ticking` holds: a list row's "Sending in 8…" follows its message's ten seconds. */
 export function useNow(ticking: boolean): Date {
-  const [now, setNow] = useState(() => serverClock.now());
+  const [now, setNow] = useState(() => serverClock.now().getTime());
 
   useEffect(() => {
     if (!ticking) return;
-    const id = window.setInterval(() => setNow(serverClock.now()), 250);
+    const id = window.setInterval(() => setNow(serverClock.now().getTime()), 250);
 
     return () => window.clearInterval(id);
   }, [ticking]);
@@ -42,7 +48,7 @@ export function Countdown({
   const [left, setLeft] = useState(() => {
     countdownShows(message);
 
-    return countdownReads(message, serverClock.now());
+    return countdownReads(message, serverClock.now().getTime());
   });
   const said = useRef(left);
   const over = useRef(onOver);
@@ -75,7 +81,7 @@ export function Countdown({
 
   useEffect(() => {
     const timer = window.setInterval(
-      () => setLeft(countdownReads(counting.current, serverClock.now())),
+      () => setLeft(countdownReads(counting.current, serverClock.now().getTime())),
       250,
     );
 
@@ -99,7 +105,7 @@ export function Countdown({
             cy={14}
             r={12.5}
             strokeDasharray={RING}
-            strokeDashoffset={RING * (1 - left / SECONDS)}
+            strokeDashoffset={RING * (1 - left / COUNTDOWN_SECONDS)}
             transform="rotate(-90 14 14)"
           />
         </svg>

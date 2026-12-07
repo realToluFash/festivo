@@ -1,6 +1,7 @@
 import { ApiError, type GuestMessageDetails } from '@soirely/api-client';
 import {
   type Counting,
+  countdownReads,
   countdownShows,
   formatEventClock,
   formatEventDate,
@@ -14,12 +15,7 @@ import Svg, { Circle } from 'react-native-svg';
 
 import { api } from '../../api.ts';
 import { currentLocale } from '../../i18n/index.ts';
-import {
-  REFUSAL_KEY,
-  type SaveRefusal,
-  countdownReads,
-  laterWhen,
-} from '../../kit/scheduledMessages.ts';
+import { REFUSAL_KEY, type SaveRefusal, laterWhen } from '../../kit/scheduledMessages.ts';
 import { useReducedMotion } from '../../reducedMotion.ts';
 import { useZoneCity } from '../../zoneCities.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -63,7 +59,7 @@ export function CountdownLine({
   const [seconds, setSeconds] = useState(() => {
     countdownShows(message);
 
-    return countdownReads(message, serverClock.now().getTime());
+    return countdownReads(message, serverClock.now().getTime(), { lowest: 1 });
   });
   const [left] = useState(() => new Animated.Value(seconds / 10));
   const round = 2 * Math.PI * 12;
@@ -80,7 +76,8 @@ export function CountdownLine({
 
   useEffect(() => {
     const timer = setInterval(
-      () => setSeconds(countdownReads(counting.current, serverClock.now().getTime())),
+      () =>
+        setSeconds(countdownReads(counting.current, serverClock.now().getTime(), { lowest: 1 })),
       TICK_MS,
     );
 
@@ -90,7 +87,7 @@ export function CountdownLine({
   useEffect(() => {
     readOut(
       t('eventMessages.sendingIn', {
-        count: countdownReads(counting.current, serverClock.now().getTime()),
+        count: countdownReads(counting.current, serverClock.now().getTime(), { lowest: 1 }),
       }),
     );
   }, [id, t]);

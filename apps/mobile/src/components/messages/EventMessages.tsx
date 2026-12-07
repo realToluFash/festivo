@@ -31,6 +31,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
+  countdownReads,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -102,7 +103,6 @@ import {
   countdownEdges,
   laterFirst,
   rowMoment,
-  countdownReads,
   saveRefusalOf,
   unsent,
   writtenOf,
@@ -1352,7 +1352,7 @@ export function EventMessages({
                       ? row.sendsAt == null
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', {
-                            count: countdownReads(row, counting.getTime()),
+                            count: countdownReads(row, counting.getTime(), { lowest: 1 }),
                           })
                       : rowLine(t, row, first)
                   }`,

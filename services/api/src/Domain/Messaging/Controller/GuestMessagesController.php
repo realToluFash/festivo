@@ -266,7 +266,7 @@ final readonly class GuestMessagesController
         ], Response::HTTP_ACCEPTED);
     }
 
-    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone or been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
+    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone, and 404 once it has been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
     #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_start', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
     #[InEvent(Permission::MessagesManage)]
     public function startCountdown(string $eventId, string $messageId): JsonResponse

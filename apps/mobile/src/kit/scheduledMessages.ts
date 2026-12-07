@@ -5,32 +5,10 @@ import {
   type GuestMessageState,
   type GuestMessageSummary,
 } from '@soirely/api-client';
-import {
-  type Counting,
-  cityWords,
-  countdownDeadline,
-  countdownHeld,
-  formatEventMoment,
-} from '@soirely/domain';
+import { COUNTDOWN_SECONDS, cityWords, formatEventMoment } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import type { ToChoice, Written } from './guestMessages.ts';
-
-export const COUNTDOWN_SECONDS = 10;
-
-/** The second the countdown shows: 10 when it starts, never below 1 while it runs. */
-export function secondsLeft(sendsAt: string, now: number): number {
-  const left = Math.ceil((Date.parse(sendsAt) - now) / 1000);
-
-  return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
-}
-
-/** What its countdown reads (sc-134137): held while a Cancel is on its way, otherwise the seconds left from when it showed. */
-export function countdownReads(message: Counting, now: number): number {
-  const until = countdownDeadline(message);
-
-  return countdownHeld(message) ?? (until == null ? COUNTDOWN_SECONDS : secondsLeft(until, now));
-}
 
 /** The moments a countdown's second changes, so a list row counts down with its message rather than on the list's own clock. */
 export function countdownEdges(sendsAts: readonly string[]): number[] {

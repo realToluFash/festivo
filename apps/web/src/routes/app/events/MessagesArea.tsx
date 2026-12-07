@@ -67,6 +67,7 @@ import {
   receiptGroupOf,
   receiptGroups,
   countdownDeadline,
+  countdownReads,
   holdCountdown,
   serverClock,
   shortTitle,
@@ -153,7 +154,6 @@ import {
   WhatsAppReach,
 } from './MessagesChannels.tsx';
 import { Countdown, useNow } from './MessagesCountdown.tsx';
-import { countdownReads } from './messagesCountdown.ts';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
 import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
@@ -962,10 +962,13 @@ function Rows({
     const followUp = followUpBusy(conversation) ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
-      (message.state === 'countdown' && message.sendsAt != null && countdownReads(message, now) > 0
-        ? [...followUp, t('eventMessages.sendingIn', { count: countdownReads(message, now) })].join(
-            ' · ',
-          )
+      (message.state === 'countdown' &&
+      message.sendsAt != null &&
+      countdownReads(message, now.getTime()) > 0
+        ? [
+            ...followUp,
+            t('eventMessages.sendingIn', { count: countdownReads(message, now.getTime()) }),
+          ].join(' · ')
         : null) ??
       [
         ...followUp,
@@ -3207,7 +3210,7 @@ function MessagePane({
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
-    holdCountdown(one, countdownReads(one, serverClock.now()));
+    holdCountdown(one, countdownReads(one, serverClock.now().getTime()));
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
