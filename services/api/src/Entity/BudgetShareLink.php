@@ -10,6 +10,7 @@ use App\Enum\ShareScope;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
+use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -77,6 +78,7 @@ class BudgetShareLink
         ?CostCategory $category,
         ?Payer $payer,
         string $tokenHash,
+        #[SensitiveParameter]
         ?string $passphraseHash,
         ?DateTimeImmutable $endsOn,
         User $createdBy,

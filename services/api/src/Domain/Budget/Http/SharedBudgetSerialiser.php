@@ -50,7 +50,7 @@ final readonly class SharedBudgetSerialiser
     ) {
     }
 
-    /** @return array<string, mixed> */
+    /** @return array<array-key, mixed> */
     public function shared(BudgetShareLink $link): array
     {
         $event = $link->getEvent();
@@ -115,8 +115,6 @@ final readonly class SharedBudgetSerialiser
      * @param ?list<ScheduledPayment>                                               $payments
      * @param callable(Number, Number): array{confirmed: string, potential: string} $pair
      * @param callable(Number): string                                              $money
-     *
-     * @return array<string, mixed>
      */
     private function category(BudgetShareLink $link, array $read, array $ordered, ?array $payments, callable $pair, callable $money): array
     {
@@ -145,8 +143,6 @@ final readonly class SharedBudgetSerialiser
      * @param ?list<ScheduledPayment>                                               $payments
      * @param callable(Number, Number): array{confirmed: string, potential: string} $pair
      * @param callable(Number): string                                              $money
-     *
-     * @return array<string, mixed>
      */
     private function payer(BudgetShareLink $link, array $read, BudgetRange $range, ?array $payments, callable $pair, callable $money): array
     {
@@ -181,8 +177,6 @@ final readonly class SharedBudgetSerialiser
     /**
      * @param list<ScheduledPayment>   $payments
      * @param callable(Number): string $money
-     *
-     * @return array{recorded: bool, paid: string, still: array{confirmed: string, potential: string}, next: ?array{amount: string, vendor: ?string, dueOn: string}}
      */
     private static function payments(array $payments, callable $money): array
     {
@@ -215,8 +209,6 @@ final readonly class SharedBudgetSerialiser
 
     /**
      * @param callable(Number, Number): array{confirmed: string, potential: string} $pair
-     *
-     * @return array{label: string, category: string, basis: string, notPriced: bool, cost: array{confirmed: string, potential: string}}
      */
     private static function line(LineCost $cost, callable $pair): array
     {
