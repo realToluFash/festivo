@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -161,6 +163,13 @@ describe('the check’s lines', () => {
     expect(check.sms).toEqual({ n: 1, credits: 62 });
     expect(check.whatsApp).toEqual({ n: 0, credits: 0 });
     expect(check.credits).toBe(62);
+  });
+
+  it('names no usage line, in the words or on the screen (sc-95657, 7 Dec)', () => {
+    const words = Object.values(BW).filter((value) => typeof value === 'string');
+    expect(words.filter((value) => /usage/i.test(value))).toEqual([]);
+    const screen = readFileSync(new URL('./StaffBriefing.tsx', import.meta.url), 'utf8');
+    expect(screen).not.toMatch(/usage/i);
   });
 });
 
