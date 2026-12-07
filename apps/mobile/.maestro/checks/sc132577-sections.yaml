@@ -1,0 +1,24 @@
+# sc-132577: ${EV}'s Sections on a tablet in ${ORIENT}: the add form, a blank name and a name already used. Vars: METRO_URL, EV, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- scrollUntilVisible: { element: { id: 'seating\.addSection' }, direction: DOWN, timeout: 8000 }
+- assertVisible: { id: 'seating\.addSection' }
+- takeScreenshot: sections
+- tapOn: { id: 'seating\.addSection' }
+- extendedWaitUntil: { visible: { id: 'seating\.section\.add' }, timeout: 10000 }
+- takeScreenshot: section-form
+- tapOn: { id: 'seating\.section\.add' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: section-blank
+- tapOn: { id: 'seating\.field\.section' }
+- inputText: 'Terrasse'
+- hideKeyboard
+- tapOn: { id: 'seating\.section\.add' }
+- waitForAnimationToEnd
+- assertVisible: { id: 'seating\.field\.section' }
+- takeScreenshot: section-taken
