@@ -1,0 +1,23 @@
+# sc-3932: the sender's line under the held send ${MSG} of event ${EV}, in ${ORIENT}.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=messages
+- extendedWaitUntil:
+    visible:
+      id: 'messages.row.${MSG}'
+    timeout: 30000
+- tapOn:
+    id: 'messages.row.${MSG}'
+- extendedWaitUntil:
+    visible:
+      id: 'messages.thread.*'
+    timeout: 15000
+    optional: true
+- waitForAnimationToEnd
+- takeScreenshot: held-sent
+- extendedWaitUntil:
+    visible:
+      text: '.*waiting for credits.*'
+    timeout: 8000
+- takeScreenshot: held-sent-line
