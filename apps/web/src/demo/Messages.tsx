@@ -742,11 +742,13 @@ function Messages({
 
   return (
     <InboxContext value={api}>
-      {linkSaid && !onePane ? (
+      {linked ? (
         <div className="mg-linked">
-          <div className="mg-linked-said">
-            <Switched />
-          </div>
+          {linkSaid && !onePane && (
+            <div className="mg-linked-said">
+              <Switched />
+            </div>
+          )}
           {panes}
         </div>
       ) : (

@@ -81,6 +81,7 @@ describe('A link to an event’s Messages from another organisation, sc-133431',
     expect(notice.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByText('This event is not available')).toBeNull();
     expect(screen.queryByRole('link', { name: /^Messages/u })).toBeNull();
+    expect(document.querySelector('nav [aria-current="page"]')).toBeNull();
   });
 
   it('says it is not available, and stays in Ire Events', SLOW, async () => {

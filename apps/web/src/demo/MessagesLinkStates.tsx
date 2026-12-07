@@ -14,7 +14,7 @@ const REFUSED = {
   back: 'Back to the dashboard',
 };
 
-/** sc-133431: a link to Messages for a role in the event's organisation that may not open it. The account has moved, so the notice says so above Messages' own refusal, the product's Forbidden, inside the event; its navigation has no Messages. */
+/** sc-133431: a link to Messages for a role in the event's organisation that may not open it. The account has moved, so the notice says so above Messages' own refusal, the product's Forbidden, inside the event; its navigation has no Messages, so no area is the current page. */
 export function MessagesRefused({ id }: { id: string }) {
   const navigate = useNavigate();
   const event = sampleEvent(id);
@@ -26,7 +26,7 @@ export function MessagesRefused({ id }: { id: string }) {
       renderSide={(tell, covered) => (
         <EventSidebar
           event={event}
-          area="overview"
+          area="messages"
           now={clockOf(null)}
           tell={tell}
           inert={covered}
