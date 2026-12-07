@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  ANSWER_SECONDS,
   LEFT_AT_OPEN,
   type Messages,
   MESSAGES_STATES,
@@ -42,7 +43,12 @@ describe('A follow-up whose Cancel did not stop it (sc-134174)', () => {
   });
 
   it('stops it on a second Cancel: the line goes and the words are back in the box', () => {
-    const after = reduce(startOf('notCancelledRetry', true), { type: 'cancelCountdown' });
+    const held = reduce(startOf('notCancelledRetry', true), { type: 'cancelCountdown' });
+
+    expect(held.draft).toMatchObject({ step: 'countdown', seconds: LEFT_AT_OPEN });
+    expect(held.draft?.notCancelled).toBeUndefined();
+
+    const after = tickTo(held, ANSWER_SECONDS);
 
     expect(after.draft).toMatchObject({ step: 'write', cancelled: true, body: FOLLOW_UP });
     expect(after.draft?.notCancelled).toBeUndefined();
@@ -74,10 +80,10 @@ describe('A follow-up whose Cancel did not stop it (sc-134174)', () => {
     expect(checking.draft?.step).toBe('check');
     expect(checking.thread?.earlier.at(-1)?.notCancelled).toBe('went');
 
-    const sent = reduce(checking, { type: 'confirm' });
+    const pressed = reduce(checking, { type: 'confirm' });
 
-    expect(sent.draft?.step).toBe('countdown');
-    expect(sent.thread?.earlier.some((one) => one.notCancelled != null)).toBe(false);
+    expect(pressed.thread?.earlier.some((one) => one.notCancelled != null)).toBe(false);
+    expect(tickTo(pressed, ANSWER_SECONDS).draft?.step).toBe('countdown');
   });
 
   it('never puts the line on the list’s row', () => {

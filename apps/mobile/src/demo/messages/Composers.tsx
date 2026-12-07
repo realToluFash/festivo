@@ -131,16 +131,19 @@ export function ChannelTick({
   channel,
   on,
   onPress,
+  off = false,
   testID,
 }: {
   channel: ChannelKey;
   on: boolean;
   onPress: () => void;
+  off?: boolean;
   testID: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.tick,
         on ? styles.tickOn : styles.tickOff,
@@ -148,7 +151,7 @@ export function ChannelTick({
       ]}
       accessibilityRole="checkbox"
       accessibilityLabel={CHANNEL_WORD[channel]}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
       {on && <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />}

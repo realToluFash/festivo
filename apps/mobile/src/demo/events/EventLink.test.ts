@@ -2,11 +2,14 @@ import { describe, expect, it } from 'vitest';
 
 import { currentPlace, sessionFor } from '../OrgSwitcherModel.ts';
 import {
+  AREA_LINK_BOARDS,
+  AREA_LINK_STATES,
   EVENT_IN,
   LINK_BOARDS,
   LINK_STATES,
   WORKING_IN,
   answerOf,
+  areaLinkStateOf,
   eventOrgOf,
   linkMoved,
   linkStateOf,
@@ -55,6 +58,24 @@ describe('an event link from another organisation', () => {
   it('lists a board for every state', () => {
     expect(LINK_BOARDS.map(({ href }) => href)).toEqual(
       LINK_STATES.map((state) => `/demo/events/evt-wed-4?link=${state}`),
+    );
+  });
+});
+
+describe('a link to an area of an event from another organisation, sc-133431', () => {
+  it('moves for a role that may not open the area, as for one that may', () => {
+    expect(answerOf('refused', 0)).toBe('loaded');
+    expect(moveOf(answerOf('refused', 0), eventOrgOf('refused'), WORKING_IN)).toBe(EVENT_IN);
+  });
+
+  it('reads refused only as an area link', () => {
+    expect(areaLinkStateOf('refused')).toBe('refused');
+    expect(linkStateOf('refused')).toBeNull();
+  });
+
+  it('lists a Messages board for every state', () => {
+    expect(AREA_LINK_BOARDS.map(({ href }) => href)).toEqual(
+      AREA_LINK_STATES.map((state) => `/demo/events/evt-wed-4?area=messages&link=${state}`),
     );
   });
 });

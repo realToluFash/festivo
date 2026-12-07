@@ -116,7 +116,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   }
 
   function edit(): void {
-    act({ kind: 'draft', draft: { step: 'write', seeAll: false } });
+    act({ kind: 'draft', draft: { step: 'write', seeAll: false, going: undefined } });
     focus('body');
   }
 
@@ -320,10 +320,12 @@ export function TickChip({
   word,
   on,
   onToggle,
+  off = false,
 }: {
   word: string;
   on: boolean;
   onToggle: () => void;
+  off?: boolean;
 }) {
   return (
     <button
@@ -331,6 +333,7 @@ export function TickChip({
       role="checkbox"
       aria-checked={on}
       className={on ? 'mg-tick is-on' : 'mg-tick'}
+      {...offButton(off)}
       onClick={onToggle}
     >
       {on && <Glyph name="tick" size={15} weight={2.8} />}
@@ -640,6 +643,9 @@ export function CheckCard({
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
   const listing = draft.seeAll === true && check.cantTell > 0;
+  const waiting = draft.going === 'waiting';
+  const notSent =
+    draft.going === 'offline' ? MW.failOffline : draft.going === 'refused' ? MW.failRefused : null;
 
   function seeAll(open: boolean): void {
     act({ kind: 'draft', draft: { seeAll: open } });
@@ -655,8 +661,9 @@ export function CheckCard({
     >
       <OnEscape
         then={() => {
+          if (waiting) return;
           if (listing) return seeAll(false);
-          act({ kind: 'draft', draft: { step: 'write' } });
+          act({ kind: 'draft', draft: { step: 'write', going: undefined } });
           focus('send');
         }}
       />
@@ -667,26 +674,37 @@ export function CheckCard({
       {listing ? (
         <SeeAll check={check} onBack={() => seeAll(false)} />
       ) : (
-        <CheckBody draft={draft} check={check} waits={waits} onSeeAll={() => seeAll(true)} />
+        <CheckBody
+          draft={draft}
+          check={check}
+          waits={waits}
+          waiting={waiting}
+          onSeeAll={() => seeAll(true)}
+        />
       )}
       <div className="mg-check-acts">
         <button
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
-          onClick={() => {
-            act({ kind: 'go' });
-            focus('cancel');
-          }}
+          {...offButton(waiting)}
+          onClick={() => act({ kind: 'press' })}
         >
           {many('sendTo', check.count)}
         </button>
-        <button type="button" className="desk-text" data-focus="later" onClick={onLater}>
+        <button
+          type="button"
+          className="desk-text"
+          data-focus="later"
+          {...offButton(waiting)}
+          onClick={onLater}
+        >
           {MW.later}
         </button>
         <button
           type="button"
           className="desk-text"
+          {...offButton(waiting)}
           onClick={() => {
             onChange();
             focus('send');
@@ -695,6 +713,12 @@ export function CheckCard({
           {MW.changeIt}
         </button>
       </div>
+      {notSent != null && (
+        <p className="desk-error" role="alert" tabIndex={-1} data-focus="not-sent">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {notSent}
+        </p>
+      )}
     </div>
   );
 }
@@ -734,11 +758,13 @@ function CheckBody({
   draft,
   check,
   waits,
+  waiting,
   onSeeAll,
 }: {
   draft: Draft;
   check: Check;
   waits: ReturnType<typeof waitsOf> | null;
+  waiting: boolean;
   onSeeAll: () => void;
 }) {
   const { act } = useInbox();
@@ -754,6 +780,7 @@ function CheckBody({
             key={channel}
             word={channelWord(channel)}
             on={draft.ticks[channel]}
+            off={waiting}
             onToggle={() =>
               act({
                 kind: 'draft',
@@ -797,7 +824,7 @@ function CheckBody({
       )}
       {check.credits != null && <p className="mg-credits">{check.credits}</p>}
       <SmsWait line={check.wait} />
-      {waits != null && <WaitBlock waits={waits} />}
+      {waits != null && <WaitBlock waits={waits} off={waiting} />}
     </>
   );
 }

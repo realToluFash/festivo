@@ -25,7 +25,7 @@ final readonly class WaitingForCredits
     ) {
     }
 
-    /** How many of the rows {@see on()} shows are to the event's guests: a text to someone as staff is not one, even when they are also on the guest list. */
+    /** How many rows {@see on()} shows. */
     public function toGuestsOn(Event $event): int
     {
         return Type\int()->coerce($this->connection->fetchOne(
@@ -39,7 +39,11 @@ final readonly class WaitingForCredits
         ));
     }
 
-    /** @return list<array{id: string, guestId: string, guestName: ?string, channel: string, messageId: ?string, automatic: ?string}> */
+    /**
+     * Only the event's guests: a text to someone as staff is not one, even when they are also on the guest list (sc-77904).
+     *
+     * @return list<array{id: string, guestId: string, guestName: ?string, channel: string, messageId: ?string, automatic: ?string}>
+     */
     public function on(Event $event): array
     {
         $rows = Type\vec(Type\shape([
@@ -54,10 +58,10 @@ final readonly class WaitingForCredits
                 SELECT d.id, d.recipient_id, g.full_name, d.channel, d.type, d.source_id
                 FROM notification_deliveries d
                 LEFT JOIN guests g ON g.id = d.recipient_id
-                WHERE d.event_id = :event AND d.status = :pending AND d.held = :credits AND d.channel IN (:channels)
+                WHERE d.event_id = :event AND d.status = :pending AND d.held = :credits AND d.channel IN (:channels) AND d.recipient_kind = :guest
                 ORDER BY d.created_at, d.id
                 SQL,
-            $this->held($event),
+            [...$this->held($event), 'guest' => NotificationAudienceKind::Guest->value],
             ['channels' => ArrayParameterType::STRING],
         ));
 

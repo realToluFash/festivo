@@ -123,6 +123,14 @@ export const AUTO_SENT_STATES = [
   { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
 ] as const;
 
+/** sc-134137: the check while Soirely answers or when it refuses, and the countdown held while a Cancel is on its way. */
+export const SLOW_ANSWER_STATES = [
+  { key: 'checkWaiting', name: 'The check, waiting for Soirely' },
+  { key: 'checkOffline', name: 'The check, not sent: no connection' },
+  { key: 'checkRefused', name: 'The check, not sent: refused' },
+  { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
+] as const;
+
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
   { key: 'loading', name: 'Loading' },
@@ -263,6 +271,7 @@ export const MESSAGE_STATES = [
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
   ...HELD_STATES,
+  ...SLOW_ANSWER_STATES,
   ...NOT_CANCELLED_STATES,
 ] as const;
 
@@ -304,6 +313,7 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
         !isBellState(one.key) &&
         !isHeldState(one.key) &&
+        !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
         !isNotCancelledState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
@@ -370,6 +380,13 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: 'Waiting for credits (sc-3932)',
     states: HELD_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'A slow answer from Soirely (sc-134137)',
+    states: SLOW_ANSWER_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
   },
   {
     name: NOT_CANCELLED_GROUP,
@@ -2498,6 +2515,8 @@ export interface Out {
   heldAfterSend?: HeldAfterSend;
   /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
   notCancelled?: NotCancelled | undefined;
+  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. */
+  holding?: boolean;
 }
 
 export interface ChangeOut {
@@ -2531,6 +2550,8 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
+  going?: 'waiting' | 'offline' | 'refused' | undefined;
 }
 
 export interface Sched {
@@ -3107,6 +3128,17 @@ export function seedOf(state: MessagesState | null): Inbox {
       return compose(base, COMING, 'check', { email: true, sms: false, whatsApp: false });
     case 'cancelled':
       return { ...compose(base, COMING, 'write'), cancelled: true };
+    case 'checkWaiting':
+    case 'checkOffline':
+    case 'checkRefused': {
+      const check = compose(base, COMING, 'check');
+      const going =
+        state === 'checkWaiting' ? 'waiting' : state === 'checkOffline' ? 'offline' : 'refused';
+
+      return check.draft == null ? check : { ...check, draft: { ...check.draft, going } };
+    }
+    case 'cancelHeld':
+      return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: true })] };
     case 'countdown':
     case 'sending':
     case 'sent':
@@ -3895,7 +3927,9 @@ export type Change =
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }
   | { kind: 'go' }
+  | { kind: 'press' }
   | { kind: 'tick' }
+  | { kind: 'hold' }
   | { kind: 'cancel' }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
@@ -4114,12 +4148,24 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         pane: { kind: 'convo', id: draft.thread },
       };
     }
+    case 'press':
+      return inbox.draft == null
+        ? inbox
+        : { ...inbox, draft: { ...inbox.draft, going: 'waiting' } };
     case 'tick':
       return restage(inbox, 'countdown', (out) =>
-        out.left <= 1
-          ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
-          : { ...out, left: out.left - 1 },
+        out.holding === true
+          ? out
+          : out.left <= 1
+            ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+            : { ...out, left: out.left - 1 },
       );
+    case 'hold':
+      return restage(inbox, 'countdown', (out) => ({
+        ...out,
+        holding: true,
+        notCancelled: undefined,
+      }));
     case 'cancel': {
       const at = lastAt(inbox.outs, 'countdown');
       const out = inbox.outs[at];

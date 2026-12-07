@@ -28,13 +28,34 @@ export interface ChargedLine extends MarginFigures {
   price: string | null;
 }
 
-/** sc-92's figures, read only with budget.margin on a plan with margin. */
+/** One current quote against its lines' settled planned Cost (sc-31468): `difference` null where it equals the plan or one of its lines is not priced yet (`notPriced` above 0), `planned` null over no line, `category` null for a quote across categories or over no line. */
+export interface QuoteDifference {
+  id: string;
+  vendor: { id: string; name: string };
+  category: VendorCategory | null;
+  quoted: string;
+  scheduled: string;
+  cost: string;
+  planned: string | null;
+  difference: string | null;
+  notPriced: number;
+  countedAtQuote: boolean;
+}
+
+export interface AfterPayments {
+  margin: MarginPair;
+  share: MarginFigures['share'];
+  quotes: QuoteDifference[];
+}
+
+/** sc-92's figures, read only with budget.margin on a plan with margin; `afterPayments` is null until a payment is marked paid. */
 export interface BudgetMargin {
   currency: string;
   markups: { event: string | null; categories: Partial<Record<VendorCategory, string>> };
   total: MarginFigures;
   categories: Partial<Record<VendorCategory, MarginFigures>>;
   lines: ChargedLine[];
+  afterPayments: AfterPayments | null;
 }
 
 /** One line's charge: a markup of its own, or a price of its own in the event's currency, or neither to take its category's or the event's. */
@@ -86,6 +107,39 @@ function asCharged(value: unknown): ChargedLine | null {
   };
 }
 
+function asQuoteDifference(value: unknown): QuoteDifference | null {
+  const one = record(value);
+  const vendor = record(one.vendor);
+  if (typeof one.id !== 'string' || typeof vendor.id !== 'string') return null;
+
+  return {
+    id: one.id,
+    vendor: { id: vendor.id, name: textOrNull(vendor.name) ?? '' },
+    category: VENDOR_CATEGORIES.find((each) => each === one.category) ?? null,
+    quoted: textOrNull(one.quoted) ?? '0',
+    scheduled: textOrNull(one.scheduled) ?? '0',
+    cost: textOrNull(one.cost) ?? '0',
+    planned: textOrNull(one.planned),
+    difference: textOrNull(one.difference),
+    notPriced: typeof one.notPriced === 'number' ? one.notPriced : 0,
+    countedAtQuote: one.countedAtQuote === true,
+  };
+}
+
+function asAfterPayments(value: unknown): AfterPayments | null {
+  if (value == null) return null;
+  const one = record(value);
+  const share = record(one.share);
+
+  return {
+    margin: asPair(one.margin),
+    share: { confirmed: textOrNull(share.confirmed), potential: textOrNull(share.potential) },
+    quotes: (Array.isArray(one.quotes) ? one.quotes : [])
+      .map(asQuoteDifference)
+      .filter((quote): quote is QuoteDifference => quote != null),
+  };
+}
+
 function byCategory<T>(
   value: unknown,
   as: (one: unknown) => T,
@@ -115,5 +169,6 @@ export function asBudgetMargin(value: unknown): BudgetMargin {
     lines: (Array.isArray(body.lines) ? body.lines : [])
       .map(asCharged)
       .filter((line): line is ChargedLine => line != null),
+    afterPayments: asAfterPayments(body.afterPayments),
   };
 }

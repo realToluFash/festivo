@@ -2430,3 +2430,23 @@
 .mg-one-top + .mg-pane .mg-in {
   padding-top: 14px;
 }
+
+/* sc-133431: a link that moved the account says so across both panes, above their tops, as Overview says it under its crumb. */
+.mg-linked {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.mg-linked-said {
+  flex: none;
+  padding: 22px var(--spaceXxl) 0;
+}
+
+.mg-refused {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
