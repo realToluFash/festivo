@@ -6,6 +6,7 @@ import androidx.credentials.GetCredentialRequest
 import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.GetCredentialException
 import androidx.credentials.exceptions.NoCredentialException
+import kotlinx.coroutines.CancellationException
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
@@ -47,6 +48,8 @@ class GoogleCredentialModule : Module() {
         mapOf("outcome" to "dismissed")
       } catch (error: GetCredentialException) {
         failed(error.type)
+      } catch (error: CancellationException) {
+        throw error
       } catch (error: Exception) {
         failed(error.javaClass.simpleName)
       }

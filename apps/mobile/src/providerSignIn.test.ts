@@ -51,7 +51,7 @@ vi.mock('expo-crypto', () => ({
   getRandomBytes: (size: number) => crypto.getRandomValues(new Uint8Array(size)),
 }));
 
-const { signInWithProvider: signIn } = await import('./providerSignIn.ts');
+const { signInWithProvider: signIn, confirmWithProvider } = await import('./providerSignIn.ts');
 
 const chooser =
   vi.fn<(serverClientId: string, nonceHash: string) => Promise<GoogleCredentialResult>>();
@@ -123,6 +123,24 @@ describe('Google on Android, through its own account chooser (sc-554)', () => {
     await expect(signIn('google')).rejects.toBeInstanceOf(ProviderCancelled);
     expect(chooser).not.toHaveBeenCalled();
     expect(openAuthSessionAsync).toHaveBeenCalledWith(expect.any(String), 'soirely://oauth/google');
+  });
+
+  it('links an account through the chooser', async () => {
+    chooser.mockResolvedValue({ outcome: 'signedIn', idToken: 'google-token' });
+
+    await expect(confirmWithProvider('google')).resolves.toMatchObject({ idToken: 'google-token' });
+    expect(openAuthSessionAsync).not.toHaveBeenCalled();
+  });
+
+  it('confirms it is you in the browser, asking Google to sign in again, never through the chooser', async () => {
+    openAuthSessionAsync.mockResolvedValue({ type: 'cancel' });
+
+    await expect(confirmWithProvider('google', true)).rejects.toBeInstanceOf(ProviderCancelled);
+
+    const url = new URL(String(openAuthSessionAsync.mock.calls[0]?.[0]));
+    expect(chooser).not.toHaveBeenCalled();
+    expect(url.searchParams.get('prompt')).toBe('login');
+    expect(url.searchParams.get('max_age')).toBe('0');
   });
 });
 
