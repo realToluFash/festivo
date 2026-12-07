@@ -2,27 +2,33 @@ import {
   type SsoDraft,
   type SsoFaults,
   type SsoFieldKey,
-  SSO_FIELDS,
+  type SsoProtocol,
   emptySsoDraft,
   ssoFaultKey,
   ssoFaultsOf,
+  ssoFieldsOf,
   ssoInputOf,
+  ssoOurValues,
   ssoRefusedField,
 } from '@soirely/domain';
 import { ApiError, type SingleSignOnInput, type SingleSignOnPage } from '@soirely/api-client';
 import { setStringAsync } from 'expo-clipboard';
 import { type RefObject, useRef, useState } from 'react';
-import { StyleSheet, type TextInputInstance, View } from 'react-native';
+import { Pressable, StyleSheet, type TextInputInstance, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
 import { Code } from './DataParts.tsx';
 import { Field, focusChecked, focusRefused, keysStayDown, TextField } from './Field.tsx';
+import { RadioMark } from './RadioMark.tsx';
 import { Line, RowList, TextAction } from './Summary.tsx';
 import { Text } from './Text.tsx';
 
-/** The OpenID Connect fields (sc-610), as the app demo's single sign-on draws the form. */
+/**
+ * Pick SAML 2.0 or OpenID Connect, then its fields (sc-610, sc-107455), as the app demo's single sign-on draws the form.
+ * A SAML provider's metadata comes by its URL: the app has no file picker yet.
+ */
 export function SingleSignOnForm({
   ours,
   organisation,
@@ -54,6 +60,7 @@ export function SingleSignOnForm({
   const [shown, setShown] = useState(false);
   const inputs: Record<SsoFieldKey, RefObject<TextInputInstance | null>> = {
     name: useRef<TextInputInstance>(null),
+    metadata: useRef<TextInputInstance>(null),
     issuer: useRef<TextInputInstance>(null),
     clientId: useRef<TextInputInstance>(null),
     clientSecret: useRef<TextInputInstance>(null),
@@ -75,7 +82,7 @@ export function SingleSignOnForm({
     if (saving) return;
 
     const found = ssoFaultsOf(draft);
-    const failing = SSO_FIELDS.find((key) => found[key] != null);
+    const failing = ssoFieldsOf(draft.protocol).find((key) => found[key] != null);
     setPressed(true);
     setFaults(found);
     setRefused(null);
@@ -126,8 +133,13 @@ export function SingleSignOnForm({
       >
         <TextField
           ref={inputs[key]}
-          value={draft[key]}
-          onChangeText={(value) => edit(key, { ...draft, [key]: value })}
+          value={key === 'metadata' ? draft.metadataUrl : draft[key]}
+          onChangeText={(value) =>
+            edit(
+              key,
+              key === 'metadata' ? { ...draft, metadataUrl: value } : { ...draft, [key]: value },
+            )
+          }
           onBlur={() => {
             if (pressed) check(key, draft);
           }}
@@ -152,31 +164,119 @@ export function SingleSignOnForm({
     <View style={styles.stack}>
       {!cancels && <Line text={t('sso.intro', { domains, organisation })} />}
       {note != null && <Line quiet={false} text={note} />}
-      {field('name', t('sso.name'), {
-        help: t('sso.nameHelp', { organisation, provider: draft.name.trim() || 'Okta' }),
+      <Text size={15} weight="bold" accessibilityRole="header">
+        {t('sso.protocol')}
+      </Text>
+      <ProtocolCards
+        picked={draft.protocol}
+        off={saving}
+        onPick={(protocol) => {
+          setDraft((now) => ({ ...now, protocol }));
+          setPressed(false);
+          setFaults({});
+          setRefused(null);
+        }}
+      />
+      {draft.protocol != null && (
+        <>
+          {field('name', t('sso.name'), {
+            help: t('sso.nameHelp', { organisation, provider: draft.name.trim() || 'Okta' }),
+          })}
+          {draft.protocol === 'saml' ? (
+            field('metadata', t('sso.metadataUrl'), {
+              help: t('sso.urlHelp'),
+              url: true,
+              last: true,
+            })
+          ) : (
+            <>
+              {field('issuer', t('sso.issuer'), { help: t('sso.issuerHelp'), url: true })}
+              {field('clientId', t('sso.clientId'))}
+              {field('clientSecret', t('sso.clientSecret'), { last: true })}
+            </>
+          )}
+          <OurValues ours={ours} protocol={draft.protocol} tell={tell} />
+          {failed && <Line quiet={false} text={t('sso.failed')} />}
+        </>
+      )}
+      {(draft.protocol != null || cancels) && (
+        <View style={phone ? styles.buttonsPhone : styles.buttons}>
+          {draft.protocol != null && (
+            <PrimaryButton
+              label={t('sso.save')}
+              busy={saving}
+              grow={!phone}
+              onPress={() => void save()}
+              testID="sso.save"
+            />
+          )}
+          <SecondaryButton
+            label={t('sso.cancel')}
+            off={saving}
+            stacked={phone}
+            paired={!phone}
+            onPress={onCancel}
+            testID="sso.cancel"
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const hidden = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
+/** How the provider connects: SAML 2.0 or OpenID Connect, each a card with its line. */
+function ProtocolCards({
+  picked,
+  off,
+  onPick,
+}: {
+  picked: SsoProtocol | null;
+  off: boolean;
+  onPick: (protocol: SsoProtocol) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View accessibilityRole="radiogroup" style={styles.cards}>
+      {(['saml', 'oidc'] as const).map((protocol) => {
+        const on = picked === protocol;
+        const title = t(protocol === 'saml' ? 'sso.saml' : 'sso.oidc');
+        const line = t(protocol === 'saml' ? 'sso.samlLine' : 'sso.oidcLine');
+
+        return (
+          <Pressable
+            key={protocol}
+            onPress={() => onPick(protocol)}
+            disabled={off}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: on, disabled: off }}
+            accessibilityLabel={`${title}. ${line}`}
+            style={({ pressed }) => [
+              styles.card,
+              on && styles.cardOn,
+              pressed && !off && styles.pressed,
+            ]}
+            testID={`sso.protocol.${protocol}`}
+          >
+            <View style={styles.radio} {...hidden}>
+              <RadioMark on={on} />
+            </View>
+            <View style={styles.words}>
+              <Text size={16} weight="semibold" accessible={false}>
+                {title}
+              </Text>
+              <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+                {line}
+              </Text>
+            </View>
+          </Pressable>
+        );
       })}
-      {field('issuer', t('sso.issuer'), { help: t('sso.issuerHelp'), url: true })}
-      {field('clientId', t('sso.clientId'))}
-      {field('clientSecret', t('sso.clientSecret'), { last: true })}
-      <OurValues ours={ours} tell={tell} />
-      {failed && <Line quiet={false} text={t('sso.failed')} />}
-      <View style={phone ? styles.buttonsPhone : styles.buttons}>
-        <PrimaryButton
-          label={t('sso.save')}
-          busy={saving}
-          grow={!phone}
-          onPress={() => void save()}
-          testID="sso.save"
-        />
-        <SecondaryButton
-          label={t('sso.cancel')}
-          off={saving}
-          stacked={phone}
-          paired={!phone}
-          onPress={onCancel}
-          testID="sso.cancel"
-        />
-      </View>
     </View>
   );
 }
@@ -184,13 +284,15 @@ export function SingleSignOnForm({
 /** What Soirely gives the provider: each value in the code face, with Copy, which says Copied only once the clipboard has it. */
 export function OurValues({
   ours,
+  protocol,
   tell,
 }: {
   ours: SingleSignOnPage['ours'];
+  protocol: SsoProtocol;
   tell: (words: string) => void;
 }) {
   const { t } = useTranslation();
-  const values = [{ label: t('sso.redirectUrl'), value: ours.oidc.redirectUrl }];
+  const values = ssoOurValues(ours, protocol).map(({ key, value }) => ({ label: t(key), value }));
   const copy = (value: string) => {
     setStringAsync(value).then(
       (done) => tell(t(done === false ? 'sso.copyFailed' : 'sso.copied')),
@@ -201,7 +303,7 @@ export function OurValues({
   return (
     <View style={styles.values}>
       <Text size={15} weight="bold" accessibilityRole="header">
-        {t('sso.giveThis')}
+        {t(protocol === 'saml' ? 'sso.giveThese' : 'sso.giveThis')}
       </Text>
       <RowList
         items={values.map(({ label, value }) => ({
@@ -231,6 +333,22 @@ export function OurValues({
 
 const styles = StyleSheet.create({
   stack: { gap: tokens.spaceLg },
+  cards: { gap: tokens.spaceSm },
+  card: {
+    minHeight: tokens.sizeHit + tokens.spaceXl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    paddingHorizontal: tokens.spaceLg,
+    paddingVertical: tokens.spaceMd,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorCard,
+  },
+  cardOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
+  radio: { alignItems: 'center', justifyContent: 'center' },
+  pressed: { opacity: tokens.opacityPressed },
   words: { flex: 1, minWidth: 0, gap: 2 },
   secondary: { color: tokens.colorInkSecondary },
   values: { gap: tokens.spaceXs },
