@@ -10,7 +10,6 @@ import {
   drawnLine,
   drawnSize,
   drawsBelowScale,
-  drawsUnscaled,
   fitAsDrawn,
   wholePixelRoom,
   besideGlyph,
@@ -37,6 +36,7 @@ import {
   wordsSlot,
   titleOnOneLine,
   wholeLineHeight,
+  wholeWordsDrawing,
 } from './textSize.ts';
 
 const AX1 = 1.786;
@@ -301,16 +301,27 @@ describe('drawsBelowScale (sc-131074)', () => {
   });
 });
 
-describe('drawsUnscaled (sc-131078)', () => {
+describe('wholeWordsDrawing (sc-131078)', () => {
   it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
-    expect(drawsUnscaled('android', 2, 16, 32)).toBe(true);
-    expect(wholeLineHeight(16, 16)).toBe(20);
+    expect(wholeWordsDrawing('android', 2, 16, 16, 32)).toEqual({
+      size: 16,
+      allowFontScaling: false,
+      lineHeight: 20,
+    });
   });
 
-  it('keeps the scale for a text drawn at its start, at 100%, and on iOS', () => {
-    expect(drawsUnscaled('android', 2, 32, 32)).toBe(false);
-    expect(drawsUnscaled('android', 1, 16, 32)).toBe(false);
-    expect(drawsUnscaled('ios', 2, 16, 32)).toBe(false);
+  it('keeps the scale, and its line height, for a text drawn at its start, at 100%, and on iOS', () => {
+    for (const [os, fontScale, drawn] of [
+      ['android', 2, 32],
+      ['android', 1, 16],
+      ['ios', 2, 16],
+    ] as const) {
+      expect(wholeWordsDrawing(os, fontScale, 16, drawn, 32)).toEqual({
+        size: 16,
+        maxFontSizeMultiplier: drawn / 16,
+        lineHeight: wholeLineHeight(16, drawn),
+      });
+    }
   });
 });
 
