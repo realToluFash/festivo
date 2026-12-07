@@ -15,10 +15,6 @@ appId: host.exp.Exponent
 - assertVisible: '{{t:seating.enterWidth}}'
 - takeScreenshot: start-refused
 - runFlow:
-    when: { platform: iOS }
-    commands:
-      - tapOn: { point: '97%,97%' }
-- runFlow:
     when: { platform: Android }
     commands:
       - hideKeyboard

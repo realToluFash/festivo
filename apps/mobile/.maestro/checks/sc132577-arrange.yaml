@@ -17,10 +17,6 @@ appId: host.exp.Exponent
 - assertVisible: '(?:Enter a number of seats|Indique un número de asientos|Indiquez un nombre de places|Indique um número de lugares).*'
 - takeScreenshot: seats-refused
 - runFlow:
-    when: { platform: iOS }
-    commands:
-      - tapOn: { point: '97%,97%' }
-- runFlow:
     when: { platform: Android }
     commands:
       - hideKeyboard
@@ -31,10 +27,6 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - assertVisible: '{{t:seating.tableBlank}}'
 - takeScreenshot: name-blank
-- runFlow:
-    when: { platform: iOS }
-    commands:
-      - tapOn: { point: '97%,97%' }
 - runFlow:
     when: { platform: Android }
     commands:
