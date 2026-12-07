@@ -23,11 +23,15 @@ import {
   wholeMoney,
 } from './budgetArea.ts';
 import {
+  afterPaymentsMark,
+  afterPaymentsWords,
+  afterShareRange,
   markupProblem,
   markupProblemWords,
   marginOfTyped,
   percentWords,
   rowWords,
+  saysAfterPayments,
   sentMarkup,
   shareRange,
   shareWords,
@@ -66,6 +70,15 @@ export function MarginCard({
       figure: range(margin.total.margin),
       sub: shareRange(t, margin.total, locale),
     },
+    ...(margin.afterPayments == null
+      ? []
+      : [
+          {
+            label: t('budget.margin.after.title'),
+            figure: range(margin.afterPayments.margin),
+            sub: afterShareRange(t, margin.afterPayments.share, locale),
+          },
+        ]),
   ];
 
   return (
@@ -410,6 +423,48 @@ export function MarkupBlock({
         ))}
       </ul>
     </section>
+  );
+}
+
+/** Each quote that took from the margin or added to it, in sc-89's grouping; nothing before a payment is marked paid (sc-31468). */
+export function AfterPaymentsBlock({ margin }: { margin: BudgetMargin }) {
+  const { t } = useTranslation();
+  const id = useId();
+  const locale = dateLocale();
+  const quotes = margin.afterPayments?.quotes.filter(saysAfterPayments) ?? [];
+  if (quotes.length === 0) return null;
+
+  return (
+    <section className="desk-block bt-block" aria-labelledby={id}>
+      <Head title={<span id={id}>{t('budget.margin.after.title')}</span>} />
+      <ul className="desk-rows bt-rows">
+        {quotes.map((quote) => (
+          <li key={quote.id}>
+            <div className="desk-row bt-row">
+              <AfterPaymentsMark mark={afterPaymentsMark(quote)} />
+              <RowWords
+                title={quote.vendor.name}
+                lines={afterPaymentsWords(t, quote, margin.currency, locale)}
+              />
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AfterPaymentsMark({ mark }: { mark: ReturnType<typeof afterPaymentsMark> }) {
+  if (mark == null) return null;
+
+  return (
+    <span className="bt-lead">
+      {mark === 'notKnown' ? (
+        <span className="bt-dashed" aria-hidden="true" />
+      ) : (
+        <Glyph name={mark === 'took' ? 'arrowDown' : 'arrowUp'} size={16} weight={2.6} />
+      )}
+    </span>
   );
 }
 

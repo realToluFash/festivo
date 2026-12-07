@@ -342,7 +342,7 @@ describe('Who gets it: To with its conditions, at a desk (sc-3957)', () => {
       press('Escape');
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       fireEvent.click(await screen.findByRole('button', { name: 'Send to 6 people' }));
-      await seconds(14);
+      await seconds(16);
       fireEvent.click(within(list).getByRole('link', { name: /^Inês Duarte/ }));
       await screen.findByRole('heading', { level: 2, name: 'Inês Duarte' }, WAIT);
 

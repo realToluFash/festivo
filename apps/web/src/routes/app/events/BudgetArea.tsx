@@ -81,6 +81,7 @@ import {
   wholeMoney,
 } from './budgetArea.ts';
 import {
+  AfterPaymentsBlock,
   MarginCard,
   MarginCosts,
   MarkupBlock,
@@ -116,6 +117,8 @@ import {
 } from './quotesArea.ts';
 import { AgainstPlanArea, AgainstPlanBlock } from './AgainstPlanArea.tsx';
 import { PayersArea, WhoIsPaying } from './PayersArea.tsx';
+import { ShareArea } from './ShareArea.tsx';
+import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
 import '../../../components/SettingsParts.css';
@@ -156,6 +159,7 @@ export function BudgetArea({ event }: { event: OrganisationEvent }) {
   if (kind === 'payers') return <PayersArea event={event} />;
   if (kind === 'staffRates') return <StaffRatesArea event={event} />;
   if (kind === 'plan') return <AgainstPlanArea event={event} />;
+  if (kind === 'share') return <ShareArea event={event} />;
 
   return <BudgetHome event={event} />;
 }
@@ -659,6 +663,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                       }}
                     />
                   )}
+                  {budget.lines.length > 0 && canOn(event, 'budget.manage') && (
+                    <Link className="desk-text" to={sharePath(event.id)}>
+                      <ShareGlyph />
+                      {t('shareLinks.open')}
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
@@ -786,6 +796,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   </div>
                   <div className="ev-right">
                     <MarkupBlock margin={margin} onOpen={setMarkupOpening} />
+                    <AfterPaymentsBlock margin={margin} />
                   </div>
                 </div>
               )}
@@ -1737,5 +1748,20 @@ function AddCostDialog({
         </fieldset>
       </div>
     </Dialog>
+  );
+}
+
+/** Budget-A-Share's share stroke, beside its word, so hidden. */
+function ShareGlyph() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

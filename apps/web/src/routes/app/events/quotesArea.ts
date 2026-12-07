@@ -440,6 +440,7 @@ export type BudgetView =
   | { kind: 'payers' }
   | { kind: 'staffRates' }
   | { kind: 'plan' }
+  | { kind: 'share' }
   | { kind: 'vendor'; vendorId: string }
   | { kind: 'unknown' };
 
@@ -450,6 +451,7 @@ export function budgetView(rest: string): BudgetView {
   if (parts.length === 1 && parts[0] === 'payers') return { kind: 'payers' };
   if (parts.length === 1 && parts[0] === 'staff-rates') return { kind: 'staffRates' };
   if (parts.length === 1 && parts[0] === 'plan') return { kind: 'plan' };
+  if (parts.length === 1 && parts[0] === 'share') return { kind: 'share' };
   if (parts.length === 2 && parts[0] === 'vendors' && parts[1] != null)
     return { kind: 'vendor', vendorId: parts[1] };
 

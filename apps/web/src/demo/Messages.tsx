@@ -88,6 +88,8 @@ const iw = demoWords(IW);
 const ARRIVES_MS = 1200;
 const WASH_MS = 2000;
 const SENDING_MS = 3000;
+/** sc-134137: the demo's stand-in for Soirely's answer to Send to {count} people, and to a Cancel. */
+export const ANSWER_MS = 2000;
 const TOLD_MS = 900;
 
 /** Where each ?state= puts the focus when it opens. */
@@ -358,12 +360,38 @@ function Messages({
   });
 
   useEffect(() => {
-    if (counting == null) return;
+    if (counting == null || counting.holding === true) return;
 
     const timer = window.setInterval(() => onTick(), 1000);
 
     return () => window.clearInterval(timer);
   }, [counting]);
+
+  const holding = counting?.holding === true;
+
+  useEffect(() => {
+    if (!holding) return;
+
+    const timer = window.setTimeout(() => {
+      act({ kind: 'cancel' });
+      focus('body');
+    }, ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [holding, act, focus]);
+
+  const waiting = inbox.draft?.going === 'waiting';
+
+  useEffect(() => {
+    if (!waiting) return;
+
+    const timer = window.setTimeout(() => {
+      act({ kind: 'go' });
+      focus('cancel');
+    }, ANSWER_MS);
+
+    return () => window.clearTimeout(timer);
+  }, [waiting, act, focus]);
 
   useEffect(() => {
     if (!sending) return;
@@ -475,8 +503,7 @@ function Messages({
     if (command && event.key.toLowerCase() === 'z') {
       if (counting != null) {
         event.preventDefault();
-        act({ kind: 'cancel' });
-        focus('body');
+        act({ kind: 'hold' });
       }
       return;
     }

@@ -14,6 +14,8 @@ import {
 } from './CheckWaits.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import {
+  ANSWER_SECONDS,
+  type Action,
   COUNTDOWN_SECONDS,
   type Messages,
   blankDraft,
@@ -218,7 +220,10 @@ describe('who reads it', () => {
 
 describe('Send without', () => {
   const run = (m: Messages, drops: Parameters<typeof sendWithout>[0]) =>
-    sendWithout(drops).reduce(reduce, m);
+    [
+      ...sendWithout(drops),
+      ...Array.from({ length: ANSWER_SECONDS }, (): Action => ({ type: 'tick' })),
+    ].reduce(reduce, m);
 
   it('drops SMS and goes straight into the ten seconds, told by Email', () => {
     const m = startOf('checkWaitsSms', false);
