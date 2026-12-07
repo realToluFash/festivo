@@ -375,26 +375,11 @@
   color: var(--colorBroken);
 }
 
-/* Loading: a grey bar the height of each line it stands for, so nothing moves when the plans come. */
+/* Loading: each line the plan will show, its words as a grey bar of their own size, so nothing moves when the plans come. */
 .pr-bar {
   display: block;
   border-radius: var(--radiusSmall);
   background: var(--colorNeutralFill);
-}
-
-.pr-bar-name {
-  width: 40%;
-  height: 24px;
-}
-
-.pr-bar-month {
-  width: 55%;
-  height: 40px;
-}
-
-.pr-bar-line {
-  width: 45%;
-  height: 22px;
 }
 
 .pr-bar-go {
@@ -402,8 +387,49 @@
   border-radius: var(--radiusPill);
 }
 
-.pr-bar-row {
-  width: 100%;
+.pr-plan-loading p {
+  margin: 0;
+}
+
+.pr-ghost {
+  border-radius: var(--radiusSmall);
+  background: var(--colorNeutralFill);
+  color: transparent;
+  box-decoration-break: clone;
+  user-select: none;
+}
+
+.pr-ghost-amount,
+.pr-ghost-year,
+.pr-ghost-tax,
+.pr-ghost-limit,
+.pr-ghost-feature {
+  display: inline-block;
+}
+
+.pr-ghost-amount {
+  width: 5.5rem;
+}
+
+.pr-ghost-year {
+  width: 5rem;
+}
+
+.pr-ghost-tax {
+  width: 9rem;
+}
+
+.pr-ghost-limit {
+  width: 2rem;
+}
+
+.pr-ghost-feature {
+  width: 4.5rem;
+}
+
+.pr-ghost-glyph {
+  flex: none;
+  width: 16px;
   height: 16px;
 }
 
@@ -432,5 +458,9 @@
 
   .pr-plan .button.pr-go {
     --buttonHit: var(--sizeHitPhonePrimary);
+  }
+
+  .pr-plan-loading .pr-bar-go {
+    height: var(--sizeHitPhonePrimary);
   }
 }
