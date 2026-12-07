@@ -640,6 +640,9 @@ export function CheckCard({
   const waits = inbox.balance === 0 ? waitsOf(check, draft.ticks) : null;
   const sentenceId = useId();
   const listing = draft.seeAll === true && check.cantTell > 0;
+  const waiting = draft.going === 'waiting';
+  const notSent =
+    draft.going === 'offline' ? MW.failOffline : draft.going === 'refused' ? MW.failRefused : null;
 
   function seeAll(open: boolean): void {
     act({ kind: 'draft', draft: { seeAll: open } });
@@ -655,6 +658,7 @@ export function CheckCard({
     >
       <OnEscape
         then={() => {
+          if (waiting) return;
           if (listing) return seeAll(false);
           act({ kind: 'draft', draft: { step: 'write' } });
           focus('send');
@@ -674,19 +678,28 @@ export function CheckCard({
           type="button"
           className="button button-primary mg-go"
           data-focus="go"
+          {...offButton(waiting)}
           onClick={() => {
+            if (draft.going != null) return act({ kind: 'press' });
             act({ kind: 'go' });
             focus('cancel');
           }}
         >
           {many('sendTo', check.count)}
         </button>
-        <button type="button" className="desk-text" data-focus="later" onClick={onLater}>
+        <button
+          type="button"
+          className="desk-text"
+          data-focus="later"
+          {...offButton(waiting)}
+          onClick={onLater}
+        >
           {MW.later}
         </button>
         <button
           type="button"
           className="desk-text"
+          {...offButton(waiting)}
           onClick={() => {
             onChange();
             focus('send');
@@ -695,6 +708,12 @@ export function CheckCard({
           {MW.changeIt}
         </button>
       </div>
+      {notSent != null && (
+        <p className="desk-error" role="alert" tabIndex={-1} data-focus="not-sent">
+          <Glyph name="alert" size={15} weight={2.2} />
+          {notSent}
+        </p>
+      )}
     </div>
   );
 }

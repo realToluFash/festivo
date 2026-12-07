@@ -496,6 +496,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(said()).toContain('Sending in 5…');
 
       press('z', { metaKey: true });
+      await seconds(2);
 
       expect(
         screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
@@ -506,6 +507,66 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toContain(
         'a few things before Thursday.',
       );
+    },
+  );
+
+  it('greys the check while Soirely answers, then counts from 10 (sc-134137)', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await messages('checkWaiting');
+
+    const check = screen.getByRole('alertdialog');
+    for (const name of ['Send to 96 people', 'Later…', 'Change it'])
+      expect(within(check).getByRole('button', { name }).getAttribute('aria-disabled')).toBe(
+        'true',
+      );
+    fireEvent.click(within(check).getByRole('button', { name: 'Change it' }));
+    expect(screen.getByRole('alertdialog')).toBe(check);
+
+    await seconds(2);
+    expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
+  });
+
+  it.each([
+    ['checkOffline', 'Not sent. Check your connection and try again.'],
+    ['checkRefused', 'Not sent. Try again in a moment.'],
+  ] as const)(
+    'keeps the check on %s, with its line under the buttons and no countdown',
+    SLOW,
+    async (state, line) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages(state);
+
+      const check = screen.getByRole('alertdialog');
+      expect(within(check).getByRole('alert').textContent).toContain(line);
+      expect(screen.queryByText(/Sending in/)).toBeNull();
+
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 96 people' }));
+      expect(within(check).queryByRole('alert')).toBeNull();
+      await seconds(2);
+      expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
+    },
+  );
+
+  it(
+    'holds the countdown while a Cancel is on its way, never reading Sending… (sc-134137)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('countdown');
+
+      await seconds(9);
+      expect(screen.getByText('Sending in 1…', { selector: '.mg-countdown-words' })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await act(() => vi.advanceTimersByTime(1500));
+      expect(screen.getByText('Sending in 1…', { selector: '.mg-countdown-words' })).toBeDefined();
+      expect(screen.queryByText(/^Sending…/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await act(() => vi.advanceTimersByTime(600));
+      expect(
+        screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
+      ).toBeDefined();
+      expect(screen.queryByText(/^Sending…/)).toBeNull();
     },
   );
 
