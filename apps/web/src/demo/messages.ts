@@ -3921,6 +3921,13 @@ function lastAt(outs: readonly Out[], stage: Stage): number {
   return -1;
 }
 
+/** Where a working Cancel leaves focus: a Scheduled row's Send now, back in its row, or the field the words went back to (sc-134174). */
+export function cancelledFocus(inbox: Inbox): 'send-now' | 'body' {
+  const out = inbox.outs[lastAt(inbox.outs, 'countdown')];
+
+  return out != null && inbox.scheds.some((one) => one.id === out.thread) ? 'send-now' : 'body';
+}
+
 function restage(inbox: Inbox, from: Stage, next: (out: Out) => Out): Inbox {
   const at = lastAt(inbox.outs, from);
 

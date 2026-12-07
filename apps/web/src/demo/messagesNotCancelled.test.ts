@@ -4,6 +4,7 @@ import {
   type Inbox,
   FOLLOW_UP,
   SCHEDULED,
+  cancelledFocus,
   changed,
   draftOf,
   sectionsOf,
@@ -54,6 +55,14 @@ describe('A Cancel that did not stop the message (sc-134174)', () => {
     expect(after.outs).toEqual([]);
     expect(after.scheds).toEqual([SCHEDULED]);
     expect(after.pane).toEqual({ kind: 'convo', id: SCHEDULED.id });
+    expect(after.outs.some((out) => out.notCancelled != null)).toBe(false);
+    expect(after.draft).toBeNull();
+  });
+
+  it('puts focus on the row’s Send now when a Scheduled message’s second Cancel works, and in the field otherwise', () => {
+    expect(cancelledFocus(seedOf('notCancelledSendNow'))).toBe('send-now');
+    expect(cancelledFocus(seedOf('notCancelledOffline'))).toBe('body');
+    expect(cancelledFocus(seedOf('notCancelledNew'))).toBe('body');
   });
 
   it('reads It went at 0 and keeps it once sent', () => {

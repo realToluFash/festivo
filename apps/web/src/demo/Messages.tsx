@@ -38,6 +38,7 @@ import {
   isNew,
   outReach,
   outsIn,
+  cancelledFocus,
   draftOf,
   filled,
   isGuest,
@@ -461,8 +462,10 @@ function Messages({
     if (command && event.key.toLowerCase() === 'z') {
       if (counting != null) {
         event.preventDefault();
+        const next = cancelledFocus(inbox);
+
         act({ kind: 'cancel' });
-        focus('body');
+        focus(next);
       }
       return;
     }

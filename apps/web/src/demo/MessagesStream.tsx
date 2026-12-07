@@ -15,6 +15,7 @@ import {
   PARKING_OF,
   PARKING_SEEN,
   READER,
+  cancelledFocus,
   filled,
   many,
   outReach,
@@ -120,7 +121,7 @@ function stageBits(out: Out, compact: boolean, groups: readonly Group[]): Bit[] 
 
 /** A message to many as it goes: ten seconds, Sending…, who it reached, or why nothing went; an earlier one keeps its reach in its line. */
 function OutItem({ out, compact }: { out: Out; compact: boolean }) {
-  const { act, focus, to } = useInbox();
+  const { inbox, act, focus, to } = useInbox();
   const reach = outReach(out, to.book.groups);
   const note = out.invite?.note.trim() ?? '';
   const bare = (out.invite != null && note === '') || (out.change != null && out.body.length === 0);
@@ -157,8 +158,10 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
           <Countdown
             left={out.left}
             onCancel={() => {
+              const next = cancelledFocus(inbox);
+
               act({ kind: 'cancel' });
-              focus('body');
+              focus(next);
             }}
           />
         )}
