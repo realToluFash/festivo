@@ -43,3 +43,12 @@ export function seatLabelIn(seat: number, language: TabLanguage): string {
 export function seatsTitleIn(language: TabLanguage): string {
   return language === 'fr' ? 'Places' : 'Seats';
 }
+
+export function flaggedTitleIn(language: TabLanguage): string {
+  return language === 'fr' ? 'Invités signalés' : 'Flagged guests';
+}
+
+// service.allergyName.peanuts in French, so ?lang=fr shows the flagged guest as French does (sc-136118).
+export function flagIn(flag: string, language: TabLanguage): string {
+  return language === 'fr' && flag === 'Peanut allergy' ? 'Allergie à l’arachide' : flag;
+}

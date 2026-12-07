@@ -162,6 +162,27 @@ export function floorDishOf(raw: string | undefined): string {
   return raw === 'long' ? LONG_DISH : POUNDED_YAM;
 }
 
+export const PEANUT = 'Peanut allergy';
+
+/** ?flag=peanut flags the guest served Pounded yam, so a table's Flagged guests carry the dish (sc-136118). */
+export function floorFlaggedOf(raw: string | undefined): boolean {
+  return raw === 'peanut';
+}
+
+export function withPeanut(f: Floor): Floor {
+  return {
+    ...f,
+    places: f.places.map((p) => ({
+      ...p,
+      seats: p.seats.map((g) =>
+        g.dish === POUNDED_YAM && !g.flags.includes(PEANUT)
+          ? { ...g, flags: [...g.flags, PEANUT] }
+          : g,
+      ),
+    })),
+  };
+}
+
 /** The room with Pounded yam renamed to `dish`, wherever a seat has it. */
 export function withDish(f: Floor, dish: string): Floor {
   if (dish === POUNDED_YAM) return f;
