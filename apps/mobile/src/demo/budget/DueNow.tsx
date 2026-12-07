@@ -18,7 +18,6 @@ import {
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import {
-  AS_OF,
   type BudgetModel,
   type DueNowSheet,
   type Ledger,
@@ -39,7 +38,7 @@ import {
   MoneyRow,
   OverdueTag,
   PlanLine,
-  Strip,
+  StaleNotice,
   UndoMark,
 } from './BudgetParts.tsx';
 import { MarkFields, SheetHead, useMarkForm } from './MarkPaid.tsx';
@@ -57,6 +56,7 @@ export function DueNow({
   opener,
   onClose,
   onRetry,
+  onRefresh,
   onPaid,
   onUndo,
   onDifferent,
@@ -71,6 +71,7 @@ export function DueNow({
   opener: Opener;
   onClose: () => void;
   onRetry: () => void;
+  onRefresh: () => void;
   onPaid: (id: string) => void;
   onUndo: (id: string) => void;
   onDifferent: (id: string) => void;
@@ -96,7 +97,7 @@ export function DueNow({
         ledger={ledger}
         link={link}
         locale={locale}
-        on={{ onPaid, onUndo, onDifferent, onClose, onRetry }}
+        on={{ onPaid, onUndo, onDifferent, onClose, onRetry, onRefresh }}
       />
     );
 
@@ -184,7 +185,7 @@ function DueList({
   ledger: Ledger;
   link: BudgetModel['link'];
   locale: string;
-  on: RowActions & { onClose: () => void; onRetry: () => void };
+  on: RowActions & { onClose: () => void; onRetry: () => void; onRefresh: () => void };
 }) {
   if (sheet.load === 'loading')
     return (
@@ -231,9 +232,9 @@ function DueList({
           {say.fromReminder(days.month(sheet.sent, locale), sheet.ids.length, events.length)}
         </Text>
       )}
-      {link !== 'live' && <Strip words={say.paymentsAsOf(AS_OF.time, AS_OF.minutes)} />}
+      <StaleNotice link={link} of="payments" onRetry={on.onRefresh} />
       {link === 'offline' && <InfoLine text={W.paidNeedsConnection} status />}
-      {link === 'reconnecting' && <InfoLine text={W.reconnectingPayments} glyph="refresh" status />}
+      {(link === 'failed' || link === 'retrying') && <InfoLine text={W.paidWhenCurrent} />}
       {sheet.readOnly && <PlanLine text={W.readOnly} />}
       <RowList
         items={sheet.ids.map((id) => ({

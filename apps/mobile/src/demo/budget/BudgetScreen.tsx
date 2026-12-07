@@ -135,7 +135,7 @@ export function BudgetScreen({
   }, [dueLoading]);
 
   useEffect(() => {
-    if (m.link !== 'reconnecting') return undefined;
+    if (m.link !== 'reconnecting' && m.link !== 'retrying') return undefined;
     const timer = setTimeout(() => go({ type: 'reconnected' }), RECONNECT_MS);
     return () => clearTimeout(timer);
   }, [m.link]);
@@ -176,7 +176,17 @@ export function BudgetScreen({
     else onArea(next);
   };
   const view = m.view;
-  const props = { m, event, locale, offline: m.link === 'offline', onPayer, onSend, onWashed };
+  const onRetry = () => go({ type: 'retry' });
+  const props = {
+    m,
+    event,
+    locale,
+    offline: m.link === 'offline',
+    onPayer,
+    onSend,
+    onWashed,
+    onRetry,
+  };
 
   let page;
   if (view.page === 'payers') page = phone ? <PayersList {...props} /> : <PayersPad {...props} />;
@@ -208,6 +218,7 @@ export function BudgetScreen({
           onUndo: (id, vendor) => go({ type: 'undo', id, words: say.unmarked(vendor) }),
           onPayers: toPayers,
           onOwnDesign: ownDesign,
+          onRetry,
           stepRef: (node: ViewInstance | null) => {
             rows.current.card = node;
           },
@@ -272,6 +283,7 @@ export function BudgetScreen({
             opener={opener}
             onClose={() => go({ type: 'closeDueNow' })}
             onRetry={() => go({ type: 'dueRetry' })}
+            onRefresh={onRetry}
             onPaid={(id) =>
               go({
                 type: 'duePaid',
