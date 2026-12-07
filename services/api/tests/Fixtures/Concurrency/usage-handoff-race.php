@@ -54,5 +54,5 @@ Async\sleep(Duration::milliseconds((int) ($wait * 1_000)));
 if ('hand-off' === $arguments[1]) {
     IO\write($meter->handOff(Uuid::fromString($arguments[3])) ? 'handed' : 'stopped');
 } else {
-    IO\write(Iter\is_empty($meter->releaseExpired()) ? 'kept' : 'released');
+    IO\write(Iter\is_empty($meter->releaseExpired()->stopped) ? 'kept' : 'released');
 }
