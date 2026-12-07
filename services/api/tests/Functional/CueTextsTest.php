@@ -153,12 +153,12 @@ final class CueTextsTest extends ApiTestCase
     #[Test]
     public function aCueCodeTextedToNigeriaGoesFromTheEventsAccountUnderSoirelysId(): void
     {
-        self::getContainer()->set(PhoneCodeChannels::class, new PhoneCodeChannels(true, 'NG'));
+        self::service(RecordingWhatsAppSender::class)->refused = [self::NIGERIAN];
 
         $this->sendCode($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
 
         self::assertSame(204, $this->statusCode(), $this->raw());
-        $sent = self::service(RecordingTextMessageSender::class)->sent;
+        $sent = Vec\values(Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => self::NIGERIAN === $sent['to']));
         self::assertCount(1, $sent);
         self::assertSame([self::NIGERIAN, TextPayer::Organisation, 'Soirely'], [$sent[0]['to'], $sent[0]['payer'], $sent[0]['from']], 'sc-556');
     }
