@@ -1738,6 +1738,10 @@
   overflow-y: auto;
 }
 
+.mg-reached-said:empty {
+  margin-bottom: calc(-1 * var(--spaceSm));
+}
+
 .mg-reached-sum {
   font: 700 22px/1.2 var(--fontFamily);
 }
