@@ -8397,7 +8397,7 @@
       "behind": "En retard",
       "request": "Demande",
       "noPlan": "Aucun plan de salle pour ce lieu",
-      "noPlanLine": "Tables show here once they’re added to the event’s seating plan.",
+      "noPlanLine": "Les tables s’afficheront ici dès qu’elles seront ajoutées au plan de table de l’événement.",
       "showList": "Afficher la liste",
       "key": {
         "title": "Légende",
