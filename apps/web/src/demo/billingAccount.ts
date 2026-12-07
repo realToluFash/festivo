@@ -22,6 +22,7 @@ export const BA_STATES = [
   'ba-added',
   'ba-add-403',
   'ba-add-409',
+  'ba-add-409-contract',
   'ba-leave',
   'ba-leave-self',
   'ba-left',
@@ -34,6 +35,8 @@ export const BA_STATES = [
   'ba-kept',
   'ba-keep-403',
   'ba-keep-403-leaver',
+  'ba-keep-403-other',
+  'ba-keep-403-other-acme',
   'ba-keep-409-kept',
   'ba-keep-409-past',
 ] as const;
@@ -75,11 +78,12 @@ export type Said =
   | { kind: 'addedOpen'; org: string }
   | { kind: 'left'; org: string; date: string }
   | { kind: 'kept'; org: string; date: string }
-  | { kind: 'keep403'; org: string; leaver: boolean }
+  /** The words follow who chose Pay separately, not whose page it is: `leaverAsked` when the leaving organisation chose it for itself. */
+  | { kind: 'keep403'; org: string; leaverAsked: boolean }
   | { kind: 'keep409Kept'; org: string }
   | { kind: 'keep409Past'; org: string; date: string };
 
-export type Refusal = 'add403' | 'add409' | 'leave403' | 'leave409';
+export type Refusal = 'add403' | 'add409' | 'add409Contract' | 'leave403' | 'leave409';
 
 export interface BaStart {
   here: string;
@@ -274,6 +278,8 @@ export function baStartOf(state: string): BaStart {
       return { ...THREE_START, asks: { kind: 'add', org: 'oduduwa', refused: 'add403' } };
     case 'ba-add-409':
       return { ...THREE_START, asks: { kind: 'add', org: 'oduduwa', refused: 'add409' } };
+    case 'ba-add-409-contract':
+      return { ...THREE_START, asks: { kind: 'add', org: 'oduduwa', refused: 'add409Contract' } };
     case 'ba-leave':
       return { ...THREE_START, asks: { kind: 'leave', org: 'acme', refused: null } };
     case 'ba-leave-self':
@@ -309,14 +315,27 @@ export function baStartOf(state: string): BaStart {
       return {
         ...BA,
         rows: leaveFromIre,
-        said: { kind: 'keep403', org: ORGS.acme.name, leaver: false },
+        said: { kind: 'keep403', org: ORGS.acme.name, leaverAsked: false },
       };
     case 'ba-keep-403-leaver':
       return {
         ...BA,
         here: 'acme',
         rows: leaveFromAcme,
-        said: { kind: 'keep403', org: ORGS.acme.name, leaver: true },
+        said: { kind: 'keep403', org: ORGS.acme.name, leaverAsked: true },
+      };
+    case 'ba-keep-403-other':
+      return {
+        ...BA,
+        rows: leaveFromAcme,
+        said: { kind: 'keep403', org: ORGS.acme.name, leaverAsked: true },
+      };
+    case 'ba-keep-403-other-acme':
+      return {
+        ...BA,
+        here: 'acme',
+        rows: leaveFromIre,
+        said: { kind: 'keep403', org: ORGS.acme.name, leaverAsked: false },
       };
     case 'ba-keep-409-kept':
       return { ...THREE_START, said: { kind: 'keep409Kept', org: ORGS.acme.name } };
@@ -408,7 +427,7 @@ export const BA_WORDS = {
     payAskName: (org: string) => `Pay separately for ${org}…`,
     payCancelName: (org: string) => `Pay separately: ${org} won’t join`,
     keep: 'Keep it on this account',
-    keepName: (org: string) => `Keep ${org} on this account`,
+    keepName: (org: string) => `Keep it on this account: ${org}`,
     said: {
       cancelled: (org: string) => `${org} won’t join this account. Nothing was charged.`,
       added: (org: string, date: string) => `${org} joins this account on ${date}.`,
@@ -468,6 +487,8 @@ export const BA_WORDS = {
         `Only someone who manages billing in both organisations can add ${org} here. Nothing has changed.`,
       add409: (org: string) =>
         `${org} is already on or joining a billing account. Nothing has changed.`,
+      add409Contract: (org: string) =>
+        `${org} is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.`,
       leave403: (org: string) =>
         `Only someone who manages billing in ${org} or in an organisation on this account can do this. Nothing has changed.`,
       leave409: (org: string) =>
@@ -496,7 +517,7 @@ export const BA_WORDS = {
     payAskName: (org: string) => `Payer séparément pour ${org}…`,
     payCancelName: (org: string) => `Payer séparément : ${org} ne rejoindra pas le compte`,
     keep: 'Garder sur ce compte',
-    keepName: (org: string) => `Garder ${org} sur ce compte`,
+    keepName: (org: string) => `Garder sur ce compte : ${org}`,
     said: {
       cancelled: (org: string) => `${org} ne rejoindra pas ce compte. Rien n’a été facturé.`,
       added: (org: string, date: string) => `${org} rejoint ce compte le ${date}.`,
@@ -556,6 +577,8 @@ export const BA_WORDS = {
         `Seule une personne qui gère la facturation des deux organisations peut ajouter ${org} ici. Rien n’a changé.`,
       add409: (org: string) =>
         `${org} est déjà sur un compte de facturation ou en train d’en rejoindre un. Rien n’a changé.`,
+      add409Contract: (org: string) =>
+        `${org} est désormais payée sur facture dans le cadre d’un contrat : elle ne peut pas rejoindre ce compte. Rien n’a changé.`,
       leave403: (org: string) =>
         `Seule une personne qui gère la facturation de ${org} ou d’une organisation de ce compte peut le faire. Rien n’a changé.`,
       leave409: (org: string) =>
@@ -606,7 +629,8 @@ export const BA_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('ba-ask-open', 'The question, with an open payment of its own'),
       at('ba-added', 'The card once added'),
       at('ba-add-403', 'Refused: 403'),
-      at('ba-add-409', 'Refused: 409'),
+      at('ba-add-409', 'Refused: 409, already on or joining an account'),
+      at('ba-add-409-contract', 'Refused: 409, put on a contract while the question was open'),
     ],
   },
   {
@@ -628,8 +652,10 @@ export const BA_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('ba-keep-other', 'From Acme Events, Ìrè Events asked: nothing to press'),
       at('ba-keep-other-ire', 'From Ìrè Events, Acme Events asked: nothing to press'),
       at('ba-keep', 'billing.read: nothing to press', '&as=julien'),
-      at('ba-keep-403', 'Refused: 403, from the payer’s side'),
-      at('ba-keep-403-leaver', 'Refused: 403, from the leaving side'),
+      at('ba-keep-403', 'Refused: 403, from Ìrè Events, which asked'),
+      at('ba-keep-403-leaver', 'Refused: 403, from Acme Events, which asked for itself'),
+      at('ba-keep-403-other', 'Refused: 403, from Ìrè Events, Acme Events asked: its words'),
+      at('ba-keep-403-other-acme', 'Refused: 403, from Acme Events, Ìrè Events asked: its words'),
       at('ba-keep-409-kept', 'Refused: 409, already kept'),
       at('ba-keep-409-past', 'Refused: 409, past its renewal'),
     ],
@@ -645,6 +671,8 @@ export const BA_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('ba-keep', 'Keep it on this account in French', '&lang=fr'),
       at('ba-kept', 'Pressed, in French', '&lang=fr'),
       at('ba-keep-403', 'Refused: 403, in French', '&lang=fr'),
+      at('ba-leave', 'Pay separately’s question: its buttons stack', '&lang=fr'),
+      at('ba-add-409-contract', 'Refused: 409, on a contract, in French', '&lang=fr'),
       at('ba-ask-currency', 'The question in French', '&lang=fr'),
       at('ba-ask-yearly-currency', 'The question, billed yearly, in French', '&lang=fr'),
     ],
