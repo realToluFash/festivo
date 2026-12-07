@@ -2115,7 +2115,7 @@ describe('Past too few credits (sc-114844)', () => {
     );
   });
 
-  it('puts every channel back in the box on Cancel after a Send without from Send now', async () => {
+  it('leaves the message Scheduled in its row on Cancel after Send now, focus on its Send now', async () => {
     signedInTo = MEMBER;
     const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
     let now: Record<string, unknown> = scheduled;
@@ -2148,11 +2148,99 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() => expect(document.activeElement).toBe(cancel));
     fireEvent.click(cancel);
 
-    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
-    for (const ticked of ['SMS', 'WhatsApp'])
-      expect(screen.getByRole('checkbox', { name: ticked }).getAttribute('aria-checked')).toBe(
-        'true',
-      );
+    const sendNow = await screen.findByRole('button', { name: 'Send now' });
+    await waitFor(() => expect(document.activeElement).toBe(sendNow));
+    expect(screen.getByRole('button', { name: 'Edit' })).toBeTruthy();
+    expect(screen.getByText(/^Goes /)).toBeTruthy();
+    expect(
+      screen.queryByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
+  });
+
+  describe('with another Scheduled message in the conversation', () => {
+    const FIRST = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'], follows: null };
+    const SECOND = {
+      ...FIRST,
+      id: 'm_2',
+      firstLine: 'Parking is behind the hall',
+      message: 'Parking is behind the hall',
+      goesAt: '2030-11-15T20:00:00+00:00',
+      follows: 'm_1',
+    };
+
+    function twoScheduled(): void {
+      signedInTo = MEMBER;
+      let second: Record<string, unknown> = SECOND;
+      const row = ({ message: _body, ...summary }: Record<string, unknown>) => ({
+        ...summary,
+        deliveries: 0,
+      });
+      onMessages({
+        'GET /api/events/ev_1/messages': () => json({ messages: [row(SECOND), row(FIRST)] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...FIRST, deliveries: [] } }),
+        'GET /api/events/ev_1/messages/m_2': () => json({ message: { ...second, deliveries: [] } }),
+        'POST /api/events/ev_1/messages/m_2/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+        'POST /api/events/ev_1/messages/m_2/send-now': () => {
+          const sendsAt = new Date(Date.now() + 10_000).toISOString();
+          second = { ...SECOND, channels: ['email', 'sms'], state: 'countdown', sendsAt };
+
+          return json({ sendsAt });
+        },
+        'DELETE /api/events/ev_1/messages/m_2/countdown': () => {
+          second = SECOND;
+
+          return new Response(null, { status: 204 });
+        },
+      });
+    }
+
+    async function checkOnSecond(): Promise<HTMLElement> {
+      fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+      const sendNows = await screen.findAllByRole('button', { name: 'Send now' });
+      expect(sendNows).toHaveLength(2);
+      fireEvent.click(sendNows[1]!);
+      const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+      await within(check).findAllByText(/will wait for credits/);
+
+      return check;
+    }
+
+    async function focusIsOnSecondsSendNow(): Promise<void> {
+      await waitFor(() => {
+        const sendNows = screen.getAllByRole('button', { name: 'Send now' });
+        expect(sendNows).toHaveLength(2);
+        expect(document.activeElement).toBe(sendNows[1]);
+      });
+    }
+
+    it('puts focus on that message’s own Send now on Cancel after Send now', async () => {
+      twoScheduled();
+      const check = await checkOnSecond();
+      fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+
+      const cancel = await screen.findByRole('button', { name: 'Cancel' });
+      await waitFor(() => expect(document.activeElement).toBe(cancel));
+      fireEvent.click(cancel);
+
+      await focusIsOnSecondsSendNow();
+    });
+
+    it('puts focus on that message’s own Send now on Keep it scheduled', async () => {
+      twoScheduled();
+      const check = await checkOnSecond();
+      fireEvent.click(within(check).getByRole('button', { name: 'Keep it scheduled' }));
+
+      await focusIsOnSecondsSendNow();
+    });
+
+    it('puts focus on that message’s own Send now on Escape out of the check', async () => {
+      twoScheduled();
+      await checkOnSecond();
+      fireEvent.keyDown(document, { key: 'Escape' });
+
+      await focusIsOnSecondsSendNow();
+    });
   });
 
   it('shows no way past while nothing waits for credits', async () => {

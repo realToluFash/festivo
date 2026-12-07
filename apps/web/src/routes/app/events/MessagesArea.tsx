@@ -690,7 +690,7 @@ export function MessagesArea({
               onCancelled={(message) => {
                 const draft = sent.current?.id === message.id ? sent.current : null;
                 sent.current = null;
-                if (message.goes !== 'later') setGone((was) => new Set(was).add(message.id));
+                setGone((was) => new Set(was).add(message.id));
                 setPane({
                   kind: 'compose',
                   who: draft?.who ?? whoOf(message),
@@ -3204,10 +3204,13 @@ function MessagePane({
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
-        () =>
-          one.goes === 'later'
-            ? api.guestMessage(desk.event.id, one.id).then(onCancelled, () => onCancelled(one))
-            : onCancelled(one),
+        () => {
+          if (one.goes !== 'later') onCancelled(one);
+          else {
+            setOver((n) => n + 1);
+            desk.focus(`send-now-${one.id}`);
+          }
+        },
         () => setOver((n) => n + 1),
       )
       .finally(() => {

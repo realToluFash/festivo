@@ -510,7 +510,7 @@ export function EventScreen({
   const menu = area === 'menu' && event != null;
   const messages = area === 'messages' && event != null;
   const budget = area === 'budget' && event != null && !noBudget;
-  const seating = area === 'seating' && event != null && phone && !noSeating;
+  const seating = area === 'seating' && event != null && !noSeating;
   const refreshing =
     opened.refreshing || (guests && guestsOffline.refreshing) ? (
       <Refreshing testID="events.page.refreshing" wraps={guests || area === 'overview'} />
