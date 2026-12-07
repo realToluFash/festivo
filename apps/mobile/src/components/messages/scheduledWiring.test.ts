@@ -227,12 +227,18 @@ describe('focus after Send now is stopped (pm, 7 Dec, on dev2’s #134916)', () 
   it('goes to that message’s own Send now after Keep scheduled and after Cancel in the ten seconds', () => {
     expect(page).toContain('onChange={() => kit.onKeep(message.id)}');
     expect(page).toMatch(
-      /const keepScheduled = \(id: string\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*setNowFocus\(id\);/,
+      /const keepScheduled = \(id: string\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*if \(!failedBefore\) \{\s*setNowFocus\(id\);\s*return;\s*\}/,
     );
     expect(page).toMatch(
       /if \(message\?\.goes === 'later'\) \{\s*readOut\(t\('eventMessages\.cancelledSaid'\)\);\s*setNowFocus\(id\);/,
     );
     expect(page).toContain('focusNow: kit.nowFocus === message.id,');
+  });
+
+  it('goes to the head after Keep scheduled once Send now has failed, since the row may have gone', () => {
+    expect(page).toMatch(
+      /return;\s*\}\s*again\(\);\s*setTimeout\(\(\) => moveScreenReaderFocus\(headRef\.current\), SETTLED_MS\);\s*\};/,
+    );
   });
 
   it('moves focus to the Send now of the row it names, once the row shows it', () => {

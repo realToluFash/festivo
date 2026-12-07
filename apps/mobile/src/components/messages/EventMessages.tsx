@@ -1098,8 +1098,12 @@ export function EventMessages({
     const failedBefore = sendNow?.going?.notSent != null;
 
     setSendNow(null);
-    setNowFocus(id);
-    if (failedBefore) again();
+    if (!failedBefore) {
+      setNowFocus(id);
+      return;
+    }
+    again();
+    setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
 
   const endsAt = event.concludedAt ?? event.endsAt;

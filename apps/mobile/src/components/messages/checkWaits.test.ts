@@ -75,7 +75,7 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
 
   it('reads the list again on Keep it scheduled after a failed Send now, so a deleted message leaves it', () => {
     expect(page).toMatch(
-      /const keepScheduled = \(id: string\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*setNowFocus\(id\);\s*if \(failedBefore\) again\(\);/,
+      /const keepScheduled = \(id: string\) => \{\s*const failedBefore = sendNow\?\.going\?\.notSent != null;\s*setSendNow\(null\);\s*if \(!failedBefore\) \{\s*setNowFocus\(id\);\s*return;\s*\}\s*again\(\);/,
     );
     expect(page).toMatch(/step: \{ kind: 'check', check: found, channels: written\.channels \}/);
   });
