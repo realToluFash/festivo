@@ -6,6 +6,11 @@ appId: host.exp.Exponent
     visible:
       id: 'seating.roomSurface'
     timeout: 30000
+- extendedWaitUntil:
+    visible:
+      id: 'seating.reconnecting'
+    timeout: 8000
+    optional: true
 - assertNotVisible:
     id: seating.people
 - assertNotVisible:
