@@ -63,6 +63,23 @@ describe('A follow-up whose Cancel did not stop it (sc-134174)', () => {
     expect(W.notCancelledWent).toBe('Not cancelled. It went before your Cancel reached Soirely.');
   });
 
+  it('keeps It went on the sent message through Follow up, and takes it away on the next send', () => {
+    const followed = reduce(startOf('notCancelledWent', false), { type: 'followUp', base: null });
+
+    expect(followed.thread?.earlier.at(-1)?.notCancelled).toBe('went');
+    expect(followed.draft?.step).toBe('write');
+
+    let checking = reduce(followed, { type: 'body', text: 'See you there' });
+    checking = reduce(checking, { type: 'send' });
+    expect(checking.draft?.step).toBe('check');
+    expect(checking.thread?.earlier.at(-1)?.notCancelled).toBe('went');
+
+    const sent = reduce(checking, { type: 'confirm' });
+
+    expect(sent.draft?.step).toBe('countdown');
+    expect(sent.thread?.earlier.some((one) => one.notCancelled != null)).toBe(false);
+  });
+
   it('never puts the line on the list’s row', () => {
     for (const state of ['notCancelledOffline', 'notCancelledRetry', 'notCancelledWent'] as const) {
       const m = startOf(state, true);

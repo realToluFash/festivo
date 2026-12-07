@@ -601,11 +601,9 @@ function SentMessage({
         />
       )}
       {draft.step === 'sending' && <SendingLine soFar={result.soFar} of={result.count} />}
-      {last &&
-        draft.notCancelled != null &&
-        ['countdown', 'sending', 'sent'].includes(draft.step) && (
-          <NotCancelledLine line={draft.notCancelled} />
-        )}
+      {draft.notCancelled != null && ['countdown', 'sending', 'sent'].includes(draft.step) && (
+        <NotCancelledLine line={draft.notCancelled} />
+      )}
       {last && !follow && draft.step === 'sending' && (
         <StatusLine text={say.queued(result.count)} />
       )}

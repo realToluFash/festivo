@@ -1194,6 +1194,23 @@ function followedUp(m: Messages, base: ManyKey | null): Messages {
   };
 }
 
+function unsaid(draft: Draft): Draft {
+  return draft.notCancelled == null ? draft : { ...draft, notCancelled: undefined };
+}
+
+/** sc-134174: the next send takes every Not cancelled line away, as the web's `go` does. */
+function unsaidAll(m: Messages): Messages {
+  return {
+    ...m,
+    ...(m.thread == null ? {} : { thread: { ...m.thread, earlier: m.thread.earlier.map(unsaid) } }),
+    kept: m.kept.map((kept) => ({
+      ...kept,
+      earlier: kept.earlier.map(unsaid),
+      draft: unsaid(kept.draft),
+    })),
+  };
+}
+
 function back(open: Open): Open {
   if (open?.kind !== 'reached') return null;
   if (open.of === 'draft') return { kind: 'draft' };
@@ -1272,8 +1289,11 @@ export function reduce(m: Messages, action: Action): Messages {
     }
     case 'changeIt':
       return stepped(m, ['check'], 'write');
-    case 'confirm':
-      return withDraft(m, (draft) =>
+    case 'confirm': {
+      if (m.draft?.step !== 'check') return m;
+      const confirmed = unsaidAll(m);
+
+      return withDraft(confirmed, (draft) =>
         draft.step === 'check'
           ? {
               ...draft,
@@ -1282,9 +1302,11 @@ export function reduce(m: Messages, action: Action): Messages {
               cancelled: false,
               at: null,
               time: NOW,
+              notCancelled: undefined,
             }
           : draft,
       );
+    }
     case 'tick':
       return {
         ...withDraft(m, tickDraft),
