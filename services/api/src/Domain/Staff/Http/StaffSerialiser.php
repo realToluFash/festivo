@@ -25,7 +25,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Psl\Vec;
 
-/** `link` is how far the person's own link got (sc-3912), or `no_mobile` or `erased` when none can be given; `linkBy` and `linkAt` say who moved it and when, and `linkVia` is `text` when a text of the link made it Link sent. `briefing` is where their briefing stands (sc-3917), and `briefingCopy` the last copy of their link from it. `linkText` is their last text of the link still sending or waiting (`sending`, `held`, or `waits` with `until`, their time), `linkTextNotDeliveredAt` when one was not delivered while nothing has moved the row since, and `textsStopped` whether their number stopped the organisation's texts (sc-77904). `notice` is where their change notice stands (sc-4333), null before their briefing went or while push has not reached them, and `inApp` whether push can. Every time is the instant, with the event's offset. */
+/** `link` is how far the person's own link got (sc-3912), or `no_mobile` or `erased` when none can be given; `linkBy` and `linkAt` say who moved it and when, and `linkVia` is `text` when a text of the link made it Link sent. `briefing` is where their briefing stands (sc-3917), and `briefingCopy` the last copy of their link from it. `linkText` is their last text of the link still sending or waiting (`sending`, `held`, or `waits` with `until`, their time, and `briefing` when it carries their briefing, sc-95657), `linkTextNotDeliveredAt` when one was not delivered while nothing has moved the row since, and `textsStopped` whether their number stopped the organisation's texts (sc-77904). `notice` is where their change notice stands (sc-4333), null before their briefing went or while push has not reached them, and `inApp` whether push can. Every time is the instant, with the event's offset. */
 final readonly class StaffSerialiser
 {
     public function __construct(
@@ -70,12 +70,12 @@ final readonly class StaffSerialiser
     }
 
     /**
-     * @param ?list<StaffShift>                                                                                                                                                               $shifts    the person's shifts by start, read when null
-     * @param ?array<string, list<array{id: string, name: string}>>                                                                                                                           $tables    each seating section's tables, read when null
-     * @param ?StaffMember                                                                                                                                                                    $floorLead the event's floor lead, read when null
-     * @param ?array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, string>, inApp: array<string, true>}                                               $notices   the event's change notices, read when null
-     * @param ?array<string, true>                                                                                                                                                            $absent    the places marked Can't make it, by shift and person, read when null
-     * @param ?array{states: array<string, array{text: ?array{state: string, until: ?string}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts     the event's link texts, read when null
+     * @param ?list<StaffShift>                                                                                                                                                                               $shifts    the person's shifts by start, read when null
+     * @param ?array<string, list<array{id: string, name: string}>>                                                                                                                                           $tables    each seating section's tables, read when null
+     * @param ?StaffMember                                                                                                                                                                                    $floorLead the event's floor lead, read when null
+     * @param ?array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, string>, inApp: array<string, true>}                                                               $notices   the event's change notices, read when null
+     * @param ?array<string, true>                                                                                                                                                                            $absent    the places marked Can't make it, by shift and person, read when null
+     * @param ?array{states: array<string, array{text: ?array{state: string, until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts     the event's link texts, read when null
      *
      * @return array<string, mixed>
      */
@@ -127,9 +127,9 @@ final readonly class StaffSerialiser
     }
 
     /**
-     * @param array{states: array<string, array{text: ?array{state: string, until: ?string}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts
+     * @param array{states: array<string, array{text: ?array{state: string, until: ?string, briefing: bool}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>, stopped: array<string, true>} $texts
      *
-     * @return array{linkVia: ?string, linkText: ?array{state: string, until: ?string}, linkTextNotDeliveredAt: ?string, textsStopped: bool}
+     * @return array{linkVia: ?string, linkText: ?array{state: string, until: ?string, briefing: bool}, linkTextNotDeliveredAt: ?string, textsStopped: bool}
      */
     private function text(StaffMember $entry, array $texts, DateTimeZone $zone): array
     {
