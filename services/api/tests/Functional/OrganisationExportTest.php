@@ -121,6 +121,8 @@ final class OrganisationExportTest extends ApiTestCase
         'scheduled_payments' => ['id', 'event_id', 'vendor_id', 'description', 'amount_minor', 'amount_currency', 'due_on', 'created_at'],
         'payers' => ['id', 'event_id', 'name', 'note', 'created_at', 'updated_at'],
         'cost_payers' => ['id', 'event_id', 'line_id', 'payer_id', 'split', 'value', 'value_currency', 'rest_payer_id'],
+        'budget_templates' => ['id', 'name', 'type', 'currency', 'created_at', 'updated_at'],
+        'budget_template_lines' => ['id', 'template_id', 'label', 'category', 'basis', 'price_minor', 'price_currency', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
         'single_sign_on' => ['which', 'name', 'protocol', 'saved_at', 'switched_on_at', 'saml_metadata_url', 'saml_metadata_file_name', 'saml_entity_id', 'saml_sign_on_url', 'saml_certificates', 'oidc_issuer', 'oidc_client_id', 'oidc_authorization_endpoint', 'oidc_token_endpoint', 'oidc_jwks_uri'],
     ];
 
@@ -345,6 +347,9 @@ final class OrganisationExportTest extends ApiTestCase
         $this->row('budget_markups', ['event_id' => $eventId, 'category' => 'venue', 'markup_tenths' => 0, ...$stamps]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null, 'note' => null, ...$stamps]);
         $currency = Type\string()->coerce($connection->fetchOne('SELECT currency FROM events WHERE id = ?', [$eventId]));
+        $template = $this->row('budget_templates', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Wedding, 150', 'type' => 'wedding', 'currency' => 'NGN', ...$stamps]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Catering', 'category' => 'catering', 'basis' => 'per_head', 'price_minor' => 4800, 'markup_tenths' => 150]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null]);
 
         $files = $this->archive();
         $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
@@ -390,6 +395,11 @@ final class OrganisationExportTest extends ApiTestCase
             Vec\map($table('cost_lines'), static fn (array $row): array => Vec\values(Dict\drop($row, 2))),
         );
         self::assertSame([['venue', 0]], Vec\map($table('cost_markups'), static fn (array $row): array => [$row['category'], $row['markup_tenths']]));
+        self::assertSame([[$template, 'Wedding, 150', 'wedding', 'NGN']], Vec\map($table('budget_templates'), static fn (array $row): array => Vec\values(Dict\take($row, 4))));
+        self::assertSame(
+            [['Catering', 'per_head', 4800, 'NGN', 150, null, null], ['Staff', 'per_staff_hour', null, null, null, null, null]],
+            Vec\map($table('budget_template_lines'), static fn (array $row): array => [$row['label'], $row['basis'], $row['price_minor'], $row['price_currency'], $row['markup_tenths'], $row['client_price_minor'], $row['client_price_currency']]),
+        );
         self::assertStringContainsString('"served_time": "19:30"', $files['archive.json']);
         foreach (self::TABLES as $name => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$name . '.csv'], "\u{FEFF}")), "\r\n");

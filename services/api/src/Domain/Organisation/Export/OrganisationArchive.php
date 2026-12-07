@@ -441,6 +441,22 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND b.removed_at IS NULL
              ORDER BY ev.starts_at_utc, b.event_id, pp.line_id, pp.id
             SQL,
+        'budget_templates' => <<<'SQL'
+            SELECT t.id, t.name, t.type, t.currency, t.created_at, t.updated_at
+              FROM budget_templates t
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id
+            SQL,
+        'budget_template_lines' => <<<'SQL'
+            SELECT l.id, l.template_id, l.label, l.category, l.basis, l.price_minor,
+                   CASE WHEN l.price_minor IS NOT NULL THEN t.currency END AS price_currency,
+                   l.markup_tenths, l.client_price_minor,
+                   CASE WHEN l.client_price_minor IS NOT NULL THEN t.currency END AS client_price_currency
+              FROM budget_template_lines l
+              JOIN budget_templates t ON t.id = l.template_id
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id, l.id
+            SQL,
         'single_sign_on' => <<<'SQL'
             SELECT CASE p.standing WHEN 'current' THEN 'newest_saved' ELSE 'still_signing_people_in' END AS which,
                    p.name, p.protocol, p.saved_at, p.switched_on_at,
