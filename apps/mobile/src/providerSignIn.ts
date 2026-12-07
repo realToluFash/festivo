@@ -170,10 +170,7 @@ async function googleChooser(serverClientId: string): Promise<Ran> {
   return { attempt: { idToken: result.idToken, nonce } };
 }
 
-/**
- * On iOS Apple is the system sheet, as App Store review expects; on Android Google is its chooser,
- * except to confirm it is you: the chooser cannot ask Google to sign in again; elsewhere both run in the browser.
- */
+/** On iOS Apple is the system sheet, as App Store review expects; on Android Google is its chooser; elsewhere both run in the browser. */
 async function run(provider: Provider, reauthenticate = false): Promise<Ran> {
   if (
     provider === 'google' &&
