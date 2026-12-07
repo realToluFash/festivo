@@ -1,4 +1,10 @@
-import { atAccessibilitySizes, dotKept, fitWidest } from '../../layout/textSize.ts';
+import {
+  atAccessibilitySizes,
+  dotKept,
+  fitWidest,
+  piecesOf,
+  wordsIn,
+} from '../../layout/textSize.ts';
 
 export type TextSizeChoice =
   'phone' | 'default' | 'a115' | 'a130' | 'a150' | 'a180' | 'android' | 'iphone' | 'twelfth';
@@ -126,16 +132,13 @@ export function widthOf(name: string | undefined): TextSizeWidth {
 
 export const ROLE_CHIP = 13;
 
-/** `Owner ·` stays one piece so no line starts with · (sc-92250); a hyphen stays on the piece before it. */
+/** `Owner ·` stays one piece so no line starts with · (sc-92250); a hyphen stays on the piece before it, split as every label is (sc-126524). Words are taken a space at a time because `wordsIn` keeps one of each, and a name may say a word twice. */
 export function chipPieces(line: string): { piece: string; endsWord: boolean }[] {
   return dotKept(line)
-    .split(/[^\S\u00a0]+/u)
-    .filter((word) => word !== '')
+    .split(' ')
+    .flatMap((run) => wordsIn([run]))
     .flatMap((word) => {
-      const parts = word
-        .replace(/([-\u2010])/gu, '$1\n')
-        .split('\n')
-        .filter((part) => part !== '');
+      const parts = piecesOf(word, 'ios');
 
       return parts.map((piece, at) => ({ piece, endsWord: at === parts.length - 1 }));
     });

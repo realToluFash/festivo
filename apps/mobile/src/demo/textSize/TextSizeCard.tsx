@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { PixelRatio, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { CARD_PIECES, Confetti, Cover } from '../../components/Cover.tsx';
@@ -8,6 +8,7 @@ import { Text } from '../../components/Text.tsx';
 import { useMeasuredAt } from '../../components/Title.tsx';
 import { Glass } from '../../components/TodayCover.tsx';
 import { breakableEmail } from '../../kit/addressBreaks.ts';
+import { wholePixelRoom } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { cardTileShown, chipPieces, chipSize, ROLE_CHIP } from './textSizeRules.ts';
 
@@ -83,7 +84,11 @@ export function TextSizeCard({
           {breakableEmail(email)}
         </Text>
         <Glass height={28} grows style={styles.role}>
-          <RoleChipWords line={role} scale={scale} room={words - 2 * CHIP_PADDING} />
+          <RoleChipWords
+            line={role}
+            scale={scale}
+            room={wholePixelRoom(words - 2 * CHIP_PADDING, PixelRatio.get())}
+          />
         </Glass>
       </View>
       <Glass height={36} style={styles.chevron}>
@@ -101,15 +106,16 @@ function RoleChipWords({ line, scale, room }: { line: string; scale: number; roo
     start,
     pieces.map(({ piece }) => piece),
   );
-  const known = widths.filter((width) => width != null);
-  const ready = room > 0 && known.length === pieces.length;
-  const size = ready ? chipSize(scale, Math.max(...known), room) : start;
+  const spaced = pieces.map(({ endsWord }, at) => endsWord && at < pieces.length - 1);
+  const atStart = widths.map((width, at) => (width ?? 0) + (spaced[at] ? start * SPACE : 0));
+  const ready = room > 0 && widths.every((width) => width != null);
+  const size = ready ? chipSize(scale, Math.max(...atStart), room) : start;
 
   return (
     <>
       {measure}
       <View style={[styles.pieces, !ready && styles.waiting]} testID="demo.textSize.role">
-        {pieces.map(({ piece, endsWord }, at) => (
+        {pieces.map(({ piece }, at) => (
           <Text
             key={`${at}|${piece}`}
             size={size}
@@ -118,8 +124,8 @@ function RoleChipWords({ line, scale, room }: { line: string; scale: number; roo
             accessible={false}
             style={[
               styles.white,
-              endsWord && at < pieces.length - 1 && { marginRight: size * SPACE },
-              ((widths[at] ?? 0) * size) / start > room && styles.breaks,
+              spaced[at] && { marginRight: size * SPACE },
+              ((atStart[at] ?? 0) * size) / start > room && styles.breaks,
             ]}
           >
             {piece}

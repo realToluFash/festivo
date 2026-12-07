@@ -155,6 +155,18 @@ describe('the Settings card’s chip keeps each word by sc-126524’s rule (sc-1
     ]);
   });
 
+  it('keeps a word said twice, and a narrow no-break space inside a word, as every label does', () => {
+    expect(chipPieces('Owner · Events Events').map(({ piece }) => piece)).toEqual([
+      'Owner\u00a0·',
+      'Events',
+      'Events',
+    ]);
+    expect(chipPieces('Owner · Lyon\u202fÉvénements').map(({ piece }) => piece)).toEqual([
+      'Owner\u00a0·',
+      'Lyon\u202fÉvénements',
+    ]);
+  });
+
   it('keeps a word with no hyphen as one piece, however long', () => {
     expect(chipPieces(`Owner · ${UNBROKEN_ORGANISATION}`).map(({ piece }) => piece)).toEqual([
       'Owner\u00a0·',
