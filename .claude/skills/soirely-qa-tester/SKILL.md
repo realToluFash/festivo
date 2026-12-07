@@ -413,6 +413,7 @@ node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SEC
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
+node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
 ```
 
 **Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its

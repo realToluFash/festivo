@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Seating\Print;
 
+use App\Domain\Seating\Numbers\SeatingNumbers;
 use App\Entity\Event;
 use App\Entity\SeatAssignment;
 use App\Enum\Paper;
@@ -26,7 +27,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /**
- * Table lists and Table cards as HTML for the PDF (sc-4024): only tables, rows, seats and guests' names are read, so nothing private can reach a page.
+ * Table lists, Table cards and Who sits where (sc-5031) as HTML for the PDF (sc-4024): only tables, rows, seats and guests' names are read, so nothing private can reach a page.
  *
  * @phpstan-type Place array{kind: 'table'|'row'|'seat', name: string, section: ?string, seats: int, taken: int, chairs: list<array{number: int, state: string, name: ?string}>}
  */
@@ -64,6 +65,22 @@ final readonly class SeatingPaper
         .empty-page { margin: 0; padding-top: 20pt; font-size: 16pt; font-weight: 600; }
         CSS;
 
+    /** Who sits where spaced as the paperWho states draw it (sc-5031). */
+    private const string WHO_STYLE = <<<'CSS'
+        html { font-weight: 500; }
+        h1 { font-weight: 700; letter-spacing: -0.01em; }
+        .head p { font-weight: 500; }
+        .head.first { margin-bottom: 8pt; }
+        .head .as-of strong { display: block; font-weight: 700; }
+        table.who { table-layout: fixed; line-height: 1.5; }
+        .who th, .who td { padding: 1pt 8pt 1pt 0; border-bottom: 0.5pt solid #808080; font-weight: 500; overflow-wrap: anywhere; }
+        .who tr { break-inside: avoid; }
+        .who thead th { padding-bottom: 4pt; border-bottom: 1pt solid #000; font-weight: 700; }
+        .who .name { width: 52%; }
+        .who .section { width: 22%; padding-right: 0; }
+        .who tbody .section { color: #333; }
+        CSS;
+
     private const string CARDS_STYLE = <<<'CSS'
         @page { size: %s; margin: 0; }
         html { font-size: 12pt; color: #000; background: #fff; }
@@ -90,6 +107,8 @@ final readonly class SeatingPaper
         private TranslatorInterface $translator,
         private ClockInterface $clock,
         private FloorPlanPaper $floorPlan,
+        private WhoSitsWhere $whoSitsWhere,
+        private SeatingNumbers $numbers,
     ) {
     }
 
@@ -114,6 +133,10 @@ final readonly class SeatingPaper
 
         if (PrintDocument::FloorPlan === $document) {
             return $this->floorPlan->html($event, $paper, $locale, $title, $this->headLine($event, $locale), $made, $file);
+        }
+
+        if (PrintDocument::WhoSitsWhere === $document) {
+            return $this->whoDocument($event, $paper, $locale, $title, $made, $file);
         }
 
         $places = $this->places($event, $locale);
@@ -141,13 +164,39 @@ final readonly class SeatingPaper
         );
     }
 
+    private function whoDocument(Event $event, Paper $paper, string $locale, string $title, string $made, string $file): string
+    {
+        $plan = $this->planRepository->findOneForEvent($event);
+        $lines = null === $plan ? [] : $this->whoSitsWhere->lines($plan, $locale);
+        $people = $this->numbers->of($event)['people'];
+        $count = $this->word('seated_of', $locale, ['seated' => $people['comingAndSeated'], 'coming' => $people['coming']]);
+        $body = [] === $lines ? $this->emptyPage('nobody', $locale) : $this->whoTable($lines, $locale);
+
+        return $this->document(
+            $event,
+            $title,
+            $locale,
+            Str\format(self::LISTS_STYLE, $paper->pageSize(), self::cssString($this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]))) . self::WHO_STYLE,
+            $this->head($event, 'again', $title, $made, $locale, $count) . $this->foot(PrintDocument::WhoSitsWhere, $file, $locale) . $this->head($event, 'first', $title, $made, $locale, $count) . $body,
+        );
+    }
+
+    /** @param list<array{name: string, where: string, section: ?string}> $lines */
+    private function whoTable(array $lines, string $locale): string
+    {
+        $rows = Str\join(Vec\map($lines, static fn (array $line): string => '<tr><th class="name" scope="row">' . InstrumentSans::html($line['name']) . '</th><td>' . InstrumentSans::html($line['where']) . '</td><td class="section">' . InstrumentSans::html($line['section'] ?? '') . '</td></tr>'), '');
+
+        return '<table class="who"><thead><tr><th class="name" scope="col">' . InstrumentSans::html($this->word('who_name', $locale)) . '</th><th scope="col">' . InstrumentSans::html($this->word('who_where', $locale)) . '</th><th class="section" scope="col">' . InstrumentSans::html($this->word('who_section', $locale)) . '</th></tr></thead><tbody>' . $rows . '</tbody></table>';
+    }
+
+    /** Every paper here in the house face, Noto for what it lacks (sc-132949). */
     private function document(Event $event, string $title, string $locale, string $style, string $body): string
     {
         return Str\format(
             '<!doctype html><html lang="%s"><head><meta charset="utf-8"><title>%s</title><style>%s</style></head><body>%s</body></html>',
             self::e($locale),
             self::e($title . ' · ' . $event->getName()),
-            $style,
+            InstrumentSans::CSS . $style,
             $body,
         );
     }
@@ -213,22 +262,25 @@ final readonly class SeatingPaper
     }
 
     /** @param 'first'|'again' $copy twice over: WeasyPrint leaves a running element out of the tags, so page 1's head stays in the flow, where its h1 is read */
-    private function head(Event $event, string $copy, string $title, string $made, string $locale): string
+    private function head(Event $event, string $copy, string $title, string $made, string $locale, ?string $count = null): string
     {
-        return '<header class="head ' . $copy . '"><div><h1>' . self::e($title) . '</h1><p>' . self::e($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . self::e($made) . '</p></header>';
+        $text = InstrumentSans::html(...);
+
+        return '<header class="head ' . $copy . '"><div><h1>' . $text($title) . '</h1><p>' . $text($this->headLine($event, $locale)) . '</p></div><p class="as-of">' . $text($made) . (null === $count ? '' : '<strong>' . $text($count) . '</strong>') . '</p></header>';
     }
 
     /** Repeated in every page's bottom margin: in the flow, it could end up alone on a last page. */
     private function foot(PrintDocument $document, string $file, string $locale): string
     {
-        $note = PrintDocument::TableLists === $document ? '<p>' . self::e($this->word('chairs_numbered', $locale)) . '</p>' : '';
+        $text = InstrumentSans::html(...);
+        $note = PrintDocument::TableLists === $document ? '<p>' . $text($this->word('chairs_numbered', $locale)) . '</p>' : '';
 
-        return '<footer class="running-foot">' . $note . '<div class="foot"><span class="file">' . self::e($file) . '</span><span class="number"></span></div></footer>';
+        return '<footer class="running-foot">' . $note . '<div class="foot"><span class="file">' . $text($file) . '</span><span class="number"></span></div></footer>';
     }
 
     private function emptyPage(string $key, string $locale): string
     {
-        return '<p class="empty-page">' . self::e($this->word($key, $locale)) . '</p>';
+        return '<p class="empty-page">' . InstrumentSans::html($this->word($key, $locale)) . '</p>';
     }
 
     /** @param list<Place> $places a block per table and row, then the single seats as one block */
@@ -252,15 +304,15 @@ final readonly class SeatingPaper
     {
         $count = $this->word('taken_of', $locale, ['taken' => $taken, 'seats' => $seats]);
 
-        return '<section class="block"><h2><span class="name">' . self::e($name) . '</span><span class="meta">'
-            . self::e(null === $section ? $count : $section . ' · ' . $count)
+        return '<section class="block"><h2><span class="name">' . InstrumentSans::html($name) . '</span><span class="meta">'
+            . InstrumentSans::html(null === $section ? $count : $section . ' · ' . $count)
             . '</span></h2><table><tbody>' . $lines . '</tbody></table></section>';
     }
 
     /** @param array{number: int, state: string, name: ?string} $chair */
     private function line(string $kind, string $heading, array $chair, string $locale): string
     {
-        return '<tr' . ('taken' === $chair['state'] ? '' : ' class="quiet"') . '><th class="' . $kind . '" scope="row">' . self::e($heading) . '</th><td>' . self::e($chair['name'] ?? $this->word($chair['state'], $locale)) . '</td></tr>';
+        return '<tr' . ('taken' === $chair['state'] ? '' : ' class="quiet"') . '><th class="' . $kind . '" scope="row">' . InstrumentSans::html($heading) . '</th><td>' . InstrumentSans::html($chair['name'] ?? $this->word($chair['state'], $locale)) . '</td></tr>';
     }
 
     /** @param list<Place> $tables */
@@ -273,9 +325,9 @@ final readonly class SeatingPaper
 
     private function card(string $table, string $foot, string $page, string $locale): string
     {
-        $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . self::e($table) . '</h1>';
+        $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . InstrumentSans::html($table) . '</h1>';
 
-        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . self::e($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . self::e($foot) . '</span><span>' . self::e($page) . '</span></p></section>';
+        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span>' . InstrumentSans::html($page) . '</span></p></section>';
     }
 
     private function headLine(Event $event, string $locale): string

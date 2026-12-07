@@ -1,5 +1,7 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
 import {
+  PixelRatio,
+  Platform,
   type StyleProp,
   StyleSheet,
   type TextStyle,
@@ -11,7 +13,8 @@ import { type WeightName } from '../theme/fonts.ts';
 import {
   atAccessibilitySizes,
   type DrawnTitle,
-  fitWidest,
+  drawsBelowScale,
+  fitAsDrawn,
   lineStart,
   piecesIn,
   reportTitle,
@@ -22,6 +25,7 @@ import {
   wordsIn,
   wordsRoomKey,
   wholeLineHeight,
+  wholePixelRoom,
   wordsSlot,
 } from '../layout/textSize.ts';
 import { useWindowFrame } from '../layout/useLayout.ts';
@@ -34,7 +38,7 @@ interface WordsLook {
   style?: StyleProp<TextStyle> | undefined;
   /** The width the texts have, known from the container, so the size does not wait on seeing a text wrap. */
   room?: number | undefined;
-  /** Measures each word in pieces split after a hyphen it already has, where a line may break without breaking a word (sc-69816). */
+  /** Measures each word in pieces split after a hyphen it already has, where the platform's line may break without breaking a word (sc-69816, sc-126524). */
   breakAfterHyphens?: boolean | undefined;
   /** The line height as a share of the size, where a text keeps one other than the kit's (sc-102956). */
   line?: number | undefined;
@@ -78,12 +82,12 @@ export function MeasuredWords({
   );
 }
 
-/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. */
+/** Each of `words` measured hidden in `weight` (SemiBold unless said) at exactly `start`, unscaled: its width, or undefined until it has been laid out. Widths filed in `kept` outlive the caller, and stand until it measures its own. Take useDrawnWidths instead for words drawn in a look of their own (a style, a medium weight) or scaled by the OS from `size`. */
 export function useMeasuredAt(
   start: number,
   words: readonly string[],
   kept?: Map<string, number>,
-  weight: 'regular' | 'semibold' = 'semibold',
+  weight: 'regular' | 'semibold' | 'bold' = 'semibold',
 ): { widths: (number | undefined)[]; measure: ReactNode } {
   const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
 
@@ -105,6 +109,36 @@ export function useMeasuredAt(
   };
 }
 
+/** Each piece of `texts` measured hidden as drawn at `start` in `look`, scaled by the OS from `size` when the look allows it, split after a hyphen where the platform breaks there, and a text's widest piece there (sc-131078). Take useMeasuredAt for plain words at exactly `start`, unscaled. */
+export function useDrawnWidths(
+  texts: readonly string[],
+  size: number,
+  start: number,
+  look: Pick<TextProps, 'weight' | 'style' | 'allowFontScaling'>,
+) {
+  const [measured, setMeasured] = useState<Readonly<Record<string, number>>>({});
+  const pieces = piecesIn(texts, Platform.OS);
+  const at = (piece: string) => measured[`${start}|${piece}`];
+
+  return {
+    ready: pieces.every((piece) => at(piece) != null),
+    widest: (text: string) =>
+      Math.max(0, ...piecesIn([text], Platform.OS).map((piece) => at(piece) ?? 0)),
+    measure: (
+      <MeasuredWords
+        words={pieces}
+        {...look}
+        size={size}
+        maxFontSizeMultiplier={start / size}
+        onWidth={(piece, width) => {
+          const key = `${start}|${piece}`;
+          setMeasured((now) => (now[key] === width ? now : { ...now, [key]: width }));
+        }}
+      />
+    ),
+  };
+}
+
 /** One size for several texts, from their words measured hidden at `start`, never below `size` (sc-13496). */
 export function useWholeWords(
   size: number,
@@ -112,8 +146,9 @@ export function useWholeWords(
   texts: readonly string[],
   look: WordsLook = {},
 ) {
-  const { width: windowWidth } = useWindowDimensions();
-  const words = look.breakAfterHyphens ? piecesIn(texts) : wordsIn(texts);
+  const { width: windowWidth, fontScale } = useWindowDimensions();
+  const belowScale = drawsBelowScale(Platform.OS, fontScale);
+  const words = look.breakAfterHyphens ? piecesIn(texts, Platform.OS) : wordsIn(texts);
   const given = look.room != null && look.room > 0 ? look.room : undefined;
   const inWindow = windowAt(windowWidth, useWindowFrame().width);
   const roomKey = wordsRoomKey(start, inWindow, given);
@@ -137,8 +172,14 @@ export function useWholeWords(
     inWindow,
     given,
   );
-  const fitted = slot > 0 && widths.length === words.length;
-  const drawn = fitted ? fitWidest(size, start, Math.max(...widths), slot) : start;
+  const atStart = belowScale
+    ? words.map((word) => measured[`at|${start}|${word}`]).filter((width) => width != null)
+    : widths;
+  const fitted = slot > 0 && widths.length === words.length && atStart.length === words.length;
+  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(slot, PixelRatio.get()) : slot;
+  const drawn = fitted
+    ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
+    : start;
 
   // Kept under its `wordsRoomKey`, the start, window and reported room, so it outlives a change of the texts.
   if (wrapped && (room?.key !== roomKey || room.width !== seen.width)) {
@@ -157,9 +198,27 @@ export function useWholeWords(
       }}
     />
   );
+  // Android draws the start smaller than it says, so the step down is taken from each piece at exactly the start (sc-131074).
+  const measureAtStart = belowScale && (
+    <MeasuredWords
+      words={words}
+      size={start}
+      weight={look.weight ?? 'regular'}
+      style={look.style ?? null}
+      allowFontScaling={false}
+      onWidth={(word, width) => {
+        setMeasured((current) => ({ ...current, [`at|${start}|${word}`]: width }));
+      }}
+    />
+  );
 
   return {
-    measure,
+    measure: (
+      <>
+        {measure}
+        {measureAtStart}
+      </>
+    ),
     drawnAtStart: drawn === start,
     maxFontSizeMultiplier: drawn / size,
     /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */
@@ -232,6 +291,7 @@ export function CappedWholeWords({
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
   breakAfterHyphens?: boolean | undefined;
+  line?: number | undefined;
 }) {
   const { fontScale } = useWindowDimensions();
   const cap = useContext(TitleCap);
@@ -339,8 +399,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     opacity: 0,
   },
-  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693).
-  word: { flex: 0, alignSelf: 'flex-start' },
+  // A caller's stretch or flex would make a word as wide as the box above, and every text would step down to its floor (sc-37693); a caller's width, as This week's row title gives its text, would make every word as wide as the room, and none would step down (sc-131075).
+  word: { flex: 0, alignSelf: 'flex-start', width: 'auto' },
   pending: { opacity: 0 },
   // Grows across a row and stretches down a column, where flex 1 would leave it no height.
   words: { flexGrow: 1, flexShrink: 1, minWidth: 0 },

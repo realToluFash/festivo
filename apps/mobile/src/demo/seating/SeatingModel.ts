@@ -175,7 +175,6 @@ export type Ask =
 export type Pop =
   | { kind: 'short'; id: string }
   | { kind: 'swap'; id: string; chair: number }
-  | { kind: 'moveAll'; id: string }
   | { kind: 'addMenu' }
   | { kind: 'people' }
   | { kind: 'select'; field: 'Section' | 'Shape' | 'Rotation' };
@@ -318,8 +317,33 @@ export function itemOf(m: Seating, id: string | null): Item | null {
   return m.items.find((it) => it.id === id) ?? null;
 }
 
+export const seatedId = (item: string, chair: number): string => `seat:${item}:${chair}`;
+
+export function seatOfPick(id: string | null): { item: string; chair: number } | null {
+  const [kind, item, chair] = (id ?? '').split(':');
+  return kind === 'seat' && item != null && chair != null ? { item, chair: Number(chair) } : null;
+}
+
+export const isPickedChair = (m: Seating, id: string, chair: number): boolean => {
+  const seat = seatOfPick(m.picked);
+  return seat?.item === id && seat.chair === chair;
+};
+
+export function swapLine(m: Seating, id: string, chair: number): string {
+  const who = itemOf(m, id)?.chairs[chair]?.who ?? '';
+  const seat = seatOfPick(m.picked);
+  const from = seat == null ? null : itemOf(m, seat.item);
+  return seat == null || from == null
+    ? say.swapLine(who)
+    : say.swapTo(who, from.name, seat.chair + 1);
+}
+
 export function partyOf(m: Seating, id: string | null): Party | null {
-  return m.tray.find((p) => p.id === id) ?? null;
+  const inTray = m.tray.find((p) => p.id === id);
+  const seat = seatOfPick(id);
+  if (inTray != null || seat == null || id == null) return inTray ?? null;
+  const who = itemOf(m, seat.item)?.chairs[seat.chair]?.who;
+  return who == null ? null : { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
 }
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';

@@ -81,6 +81,11 @@ export function previewRetried(now: Previewing): Previewing {
   return { ...now, load: { kind: 'filling' }, askedFor: null };
 }
 
+/** The offline band has gone, by its Try again or by itself: a preview that failed is filled in again for the same person (sc-124562). */
+export function previewBandGone(now: Previewing): Previewing {
+  return now.load.kind === 'failed' ? previewRetried(now) : now;
+}
+
 export type PreviewAnswer =
   { kind: 'filled'; preview: GuestMessagePreview } | { kind: 'gone' } | { kind: 'failed' };
 

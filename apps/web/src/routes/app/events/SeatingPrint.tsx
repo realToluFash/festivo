@@ -1,32 +1,39 @@
 import { useEffect, useRef, useState } from 'react';
+import { ApiError } from '@soirely/api-client';
+import { countryName, type PrintPaper, usualPaper } from '@soirely/domain';
 import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { TextAction } from '../../../components/SettingsParts.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
+import { useSession } from '../../../session.ts';
 import { saveSheet } from './kitchenSheet.ts';
-import { type PrintPaper, usualPaper } from './seatingPrint.ts';
 
 type Format = 'pdf' | 'png';
-type Document = 'table-lists' | 'table-cards' | 'floor-plan';
+type Document = 'table-lists' | 'table-cards' | 'floor-plan' | 'who-sits-where';
 type Made =
   | { kind: 'rest' }
   | { kind: 'making' }
   | { kind: 'made'; file: string }
-  | { kind: 'failed'; format: Format };
+  | { kind: 'failed'; format: Format }
+  | { kind: 'refused' };
 
 const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'table-lists', name: 'lists', line: 'listsLine' },
   { key: 'table-cards', name: 'cards', line: 'cardsLine' },
   { key: 'floor-plan', name: 'floor', line: 'floorLine' },
+  { key: 'who-sits-where', name: 'who', line: 'whoLine' },
 ];
 
-/** Print (sc-4024): Paper size, then each document with its own button; a PDF is made on the server and saved as it arrives. */
+/** Print (sc-4024, sc-5031): Paper size, opening on the size usual in the organisation's country (sc-127585), then each document with its own button; a PDF is made on the server and saved as it arrives. */
 export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
-  const [paper, setPaper] = useState<PrintPaper>(() => usualPaper(navigator.language));
-  const [usual] = useState<PrintPaper>(paper);
+  const { organisation } = useSession();
+  const country = organisation?.countryCode ?? '';
+  const usual = usualPaper(country);
+  const [paper, setPaper] = useState<PrintPaper>(usual);
   const [made, setMade] = useState<Partial<Record<Document, Made>>>({});
   const box = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
@@ -60,7 +67,14 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
         saveSheet(bytes, saved, format === 'png' ? 'image/png' : 'application/pdf');
         setMade((now) => ({ ...now, [document]: { kind: 'made', file: saved } }));
       },
-      () => setMade((now) => ({ ...now, [document]: { kind: 'failed', format } })),
+      (error: unknown) =>
+        setMade((now) => ({
+          ...now,
+          [document]:
+            error instanceof ApiError && error.is('seating_plan_too_dense')
+              ? { kind: 'refused' }
+              : { kind: 'failed', format },
+        })),
     );
   };
   const size = (one: PrintPaper) => t(one === 'a4' ? 'seatingPrint.a4' : 'seatingPrint.letter');
@@ -108,7 +122,11 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
               </label>
             ))}
             <p className="st-line st-paper-usual">
-              {t('seatingPrint.usual', { size: size(usual) })}
+              {t('seatingPrint.usual', {
+                size: size(usual),
+                organisation: organisation?.name ?? '',
+                country: countryName(country, currentLocale()),
+              })}
             </p>
           </fieldset>
           <ul className="st-docs">
@@ -157,6 +175,14 @@ export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly:
                     <p className="st-downloaded" role="status">
                       {t('seatingPrint.downloaded', { file: state.file })}
                     </p>
+                  )}
+                  {state.kind === 'refused' && (
+                    <div className="st-doc-failed">
+                      <p className="st-alert is-red" role="alert">
+                        <Glyph name="alert" size={15} weight={2.2} />
+                        <span>{t('seatingPrint.tooDense', { document: label })}</span>
+                      </p>
+                    </div>
                   )}
                   {state.kind === 'failed' && (
                     <div className="st-doc-failed">

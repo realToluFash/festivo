@@ -11,11 +11,10 @@ import {
 } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useParams } from 'react-router';
+import { Navigate, useParams } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { RunningNormally } from '../../../components/BillingStatus.tsx';
-import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { keepLoaded, keptFor, keptKeys, rekeep } from '../../../tabKept.ts';
@@ -32,8 +31,10 @@ import { PausedRow } from './PauseEvent.tsx';
 import { OutcomeLine } from './OutcomeLine.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { GuestsArea, GuestsGone } from './GuestsArea.tsx';
+import { GuestImport } from './GuestImport.tsx';
 import { RunArea } from './RunArea.tsx';
 import { BudgetArea } from './BudgetArea.tsx';
+import { BudgetWithheld } from './BudgetWithheld.tsx';
 import { MenuArea } from './MenuArea.tsx';
 import { SeePicksArea } from './SeePicksArea.tsx';
 import { KitchenSheetArea, KitchenSheetRefused } from './KitchenSheetArea.tsx';
@@ -45,11 +46,13 @@ import { StationsArea } from './StationsArea.tsx';
 import { HoursWorkedArea } from './HoursWorkedArea.tsx';
 import { PAGE_NEEDS } from './handoff.ts';
 import { MessagesArea } from './MessagesArea.tsx';
+import { MessagesWaiting } from './MessagesWaiting.tsx';
 import { ServiceArea } from './ServiceArea.tsx';
 import { Forbidden } from '../Forbidden.tsx';
 import { typeLabel } from './eventTypes.ts';
 import { AllDates, type Beside } from './Timeline.tsx';
 import { EventCrumb, Overview, PhaseChange } from './EventOverview.tsx';
+import { MovedHere, MovedNotice } from './MovedHere.tsx';
 import { OutsideOverview } from './OutsideOverview.tsx';
 import { OutsideGone } from '../OutsideShell.tsx';
 import { useGoneEvent, useShowEvent } from './EventNav.tsx';
@@ -68,6 +71,7 @@ type Load =
 type Page =
   | 'event'
   | 'guests'
+  | 'guestImport'
   | 'dates'
   | 'people'
   | 'run'
@@ -85,6 +89,11 @@ export function EventView() {
 
 export function EventGuests() {
   return <ForEvent page="guests" />;
+}
+
+/** Import guests from a spreadsheet (sc-3781), for anyone with guests.manage. */
+export function EventGuestImport() {
+  return <ForEvent page="guestImport" />;
 }
 
 export function EventDates() {
@@ -152,7 +161,7 @@ export function EventAreaPage() {
   return isPlaceholderEventArea(area) ? <ForEvent page={area} /> : <Withheld />;
 }
 
-/** The event its link opened in another organisation, carried into that organisation so it shows at once, with Now working in under its crumb (sc-80863). */
+/** The event its link opened in another organisation, whichever area it names, carried into that organisation so it shows at once, with Now working in above the area's head (sc-80863, sc-133431). */
 interface Moved {
   organisationId: string;
   name: string;
@@ -178,7 +187,7 @@ function ForEvent({ page }: { page: Page }) {
   if (organisationId == null) return null;
 
   const movesInto =
-    page === 'event' && outside == null && link.openIn === organisationId
+    outside == null && link.openIn === organisationId
       ? (event: OrganisationEvent, tag: string): boolean => {
           const into = eventMovesInto(event, organisationId, session.organisations);
           const membership = session.organisations.find(({ id }) => id === into);
@@ -215,33 +224,8 @@ function Withheld() {
   return (
     <div className="event-page">
       <EventCrumb name={null} />
+      <MovedHere />
       <NotFound />
-    </div>
-  );
-}
-
-/** Without budget.read, as the Budget's demo draws it (sc-85, sc-101): the event's name, then Not available, and no word of what is withheld. */
-function BudgetWithheld({ event }: { event: OrganisationEvent }) {
-  const { t } = useTranslation();
-
-  return (
-    <div className="event-page">
-      <EventCrumb
-        name={event.name}
-        area={{
-          label: t('eventPage.notAvailable'),
-          event: `/app/events/${encodeURIComponent(event.id)}`,
-        }}
-      />
-      <div className="bt-gone ev">
-        <h1 className="bt-title" tabIndex={-1}>
-          {t('eventPage.notFound')}
-        </h1>
-        <Link className="desk-text" to="/app/events">
-          <Glyph name="back" size={17} weight={2.4} />
-          {t('eventPage.backToEvents')}
-        </Link>
-      </div>
     </div>
   );
 }
@@ -362,90 +346,111 @@ function EventOf({
       </GuestsGone>
     );
 
+  if (page === 'messages' && load.kind === 'loading') return <MessagesWaiting />;
+
+  const switched = moved == null ? null : <Switched name={moved.name} />;
+  const shown = (area: ReactNode) => <MovedNotice value={switched}>{area}</MovedNotice>;
+
   if (page === 'messages' && load.kind === 'loaded')
     return canOn(load.event, PAGE_NEEDS.messages) ? (
-      <MessagesArea event={load.event} />
+      <MessagesArea event={load.event} moved={switched} />
     ) : (
-      <Forbidden />
+      <>
+        {switched != null && <div className="ev-moved">{switched}</div>}
+        <Forbidden />
+      </>
     );
 
   if (page === 'service' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.service) ? (
-      <ServiceArea event={load.event} />
-    ) : (
-      <Withheld />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.service) ? <ServiceArea event={load.event} /> : <Withheld />,
     );
 
   if (page === 'seating' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.seating) ? (
-      <SeatingArea event={load.event} />
-    ) : (
-      <Withheld />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.seating) ? <SeatingArea event={load.event} /> : <Withheld />,
     );
 
   if (page === 'menu' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.menu) ? <MenuArea event={load.event} /> : <Withheld />;
+    return shown(
+      canOn(load.event, PAGE_NEEDS.menu) ? <MenuArea event={load.event} /> : <Withheld />,
+    );
 
   if (page === 'menuPicks' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.menu) ? <SeePicksArea event={load.event} /> : <Withheld />;
+    return shown(
+      canOn(load.event, PAGE_NEEDS.menu) ? <SeePicksArea event={load.event} /> : <Withheld />,
+    );
 
   if (page === 'kitchenSheet' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.menu) ? (
-      <KitchenSheetArea event={load.event} />
-    ) : (
-      <KitchenSheetRefused event={load.event} />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.menu) ? (
+        <KitchenSheetArea event={load.event} />
+      ) : (
+        <KitchenSheetRefused event={load.event} />
+      ),
     );
 
   if (page === 'budget' && load.kind === 'loaded')
-    return budgetUnseen ? <BudgetWithheld event={load.event} /> : <BudgetArea event={load.event} />;
+    return shown(
+      budgetUnseen ? <BudgetWithheld event={load.event} /> : <BudgetArea event={load.event} />,
+    );
 
   if (page === 'schedule' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.schedule) ? (
-      <ScheduleOrNight event={load.event} />
-    ) : (
-      <Withheld />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.schedule) ? (
+        <ScheduleOrNight event={load.event} />
+      ) : (
+        <Withheld />
+      ),
     );
 
   if (page === 'run' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.run) ? <RunArea event={load.event} /> : <Withheld />;
+    return shown(canOn(load.event, PAGE_NEEDS.run) ? <RunArea event={load.event} /> : <Withheld />);
 
   if (page === 'staff' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.staff) ? (
-      <RosterArea
-        event={load.event}
-        onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
-      />
-    ) : (
-      <StaffRefused event={load.event} />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? (
+        <RosterArea
+          event={load.event}
+          onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
+        />
+      ) : (
+        <StaffRefused event={load.event} />
+      ),
     );
 
   if (page === 'staffJobs' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.staff) ? (
-      <JobsShiftsArea event={load.event} />
-    ) : (
-      <Withheld />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? <JobsShiftsArea event={load.event} /> : <Withheld />,
     );
 
   if (page === 'staffStations' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.staff) ? <StationsArea event={load.event} /> : <Withheld />;
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? <StationsArea event={load.event} /> : <Withheld />,
+    );
 
   if (page === 'staffHours' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.staff) ? (
-      <HoursWorkedArea event={load.event} />
-    ) : (
-      <Withheld />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.staff) ? <HoursWorkedArea event={load.event} /> : <Withheld />,
+    );
+
+  if (page === 'guestImport' && load.kind === 'loaded')
+    return shown(
+      canOn(load.event, 'guests.manage') ? <GuestImport event={load.event} /> : <Withheld />,
     );
 
   if (page === 'guests' && load.kind === 'loaded')
-    return canOn(load.event, PAGE_NEEDS.guests) ? (
-      <GuestsArea
-        event={load.event}
-        tag={load.tag}
-        heading={heading}
-        onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
-      />
-    ) : (
-      <Withheld />
+    return shown(
+      canOn(load.event, PAGE_NEEDS.guests) ? (
+        <GuestsArea
+          event={load.event}
+          tag={load.tag}
+          heading={heading}
+          onChange={(event, tag) => setLoad({ kind: 'loaded', event, tag })}
+        />
+      ) : (
+        <Withheld />
+      ),
     );
 
   const states = (
@@ -499,7 +504,7 @@ function EventOf({
                 {refreshing && <Refreshing />}
               </EventCrumb>
             )}
-            {moved != null && <Switched name={moved.name} />}
+            {switched}
             {states}
             {load.kind === 'loaded' && (
               <Arrived>
@@ -529,6 +534,7 @@ function EventOf({
             <EventCrumb name={load.kind === 'loaded' ? load.event.name : null}>
               {refreshing && <Refreshing />}
             </EventCrumb>
+            {switched}
             {states}
             {load.kind === 'loaded' && (
               <Arrived>
@@ -557,6 +563,7 @@ function EventOf({
           >
             {refreshing && <Refreshing />}
           </EventCrumb>
+          {switched}
 
           {states}
 

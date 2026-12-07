@@ -385,6 +385,11 @@ describe('every Modal hears Escape as Back on Android (sc-112028)', () => {
   it('notices a Modal without it', () => {
     expect(escapesAsBack('<Modal visible={open}>\n  <View />\n</Modal>')).toBe(0);
     expect(escapesAsBack('<Modal visible={open}>\n  <EscapeAsBack />\n</Modal>')).toBe(1);
+    expect(
+      escapesAsBack(
+        '<Modal visible={open}>\n  <EscapeAsBack backBeneath leaving={!open} />\n</Modal>',
+      ),
+    ).toBe(1);
   });
 });
 
@@ -721,6 +726,22 @@ describe('a way back in Two-factor authentication is off while its request runs 
     const screen = text.slice(start, tagEnd(text, start));
 
     expect(propValue(screen, 'waits')).toBe('{checking}');
+  });
+});
+
+describe('a text action keeps its consequence line while it checks (sc-120407)', () => {
+  it('lays the checking line over the consequence, unseen and unread', () => {
+    const text = readFileSync(join('src', 'components', 'SummaryRows.tsx'), 'utf8');
+    const start = text.indexOf('export function TextAction(');
+    const body = text.slice(start, text.indexOf('\n}\n', start));
+
+    expect(body).toContain('consequenceCell(consequence, checking)');
+    expect(body).toContain('<View style={cellBoxes.shared}>');
+    expect(body).toMatch(
+      /importantForAccessibility="no-hide-descendants"\s*>\s*<View style=\{cellBoxes\.unseen\}>\{line\(under\.words, under\.seen\)\}<\/View>/u,
+    );
+    expect(body).toContain('<View style={[cellBoxes.layer, cellBoxes.over]}>');
+    expect(body).toContain('{line(over.words)}');
   });
 });
 
@@ -1713,7 +1734,7 @@ function modalsOpened(text: string): number {
 }
 
 function escapesAsBack(text: string): number {
-  return [...text.matchAll(/(?<![\w.])<EscapeAsBack \/>/gu)].length;
+  return [...text.matchAll(/(?<![\w.])<EscapeAsBack(?: [^<>]*)? \/>/gu)].length;
 }
 
 /** How many Modals take their visible from somewhere other than useModalOpen, or have none. */
@@ -2057,6 +2078,17 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(text).toMatch(/:\s*Math\.max\(insets\.bottom, tokens\.spaceLg\)/u);
   });
 
+  it('leaves the seating bar on the event body, which already clears the phone tab bar (sc-4027)', () => {
+    const frame = readFileSync(join('src', 'components', 'AppFrame.tsx'), 'utf8');
+    const seating = readFileSync(join('src', 'components', 'seating', 'EventSeating.tsx'), 'utf8');
+
+    expect(frame).toMatch(
+      /eventTabs[\s\S]{0,120}?paddingBottom:\s*phoneTabBarClearance\(insets\.bottom\)/u,
+    );
+    expect(seating).not.toContain('phoneTabBarClearance');
+    expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
+  });
+
   it('notices a notice left where it shows', () => {
     expect(answersInView('<ReadOut words={failed} interrupts>', 'words={failed}')).toBe(false);
     expect(
@@ -2281,5 +2313,47 @@ describe("a field's label inside the box wraps and the box grows (sc-13281)", ()
     expect(text).toMatch(/minHeight: restingHeight/u);
     expect(text).toMatch(/\(restingHeight - labelHeight\) \/ 2/u);
     expect(text).toMatch(/\(labelHeight \* LABEL_SMALL\) \/ LABEL_LARGE/u);
+  });
+});
+
+describe('the Next tab draws each name through useNameColumn (sc-125245)', () => {
+  const tray = readFileSync(join(__dirname, 'components', 'NextTrayInHand.tsx'), 'utf8');
+  const body = (opening: string) => {
+    const from = tray.slice(tray.indexOf(opening));
+
+    return from.slice(0, from.indexOf('\n}\n'));
+  };
+  const item = body('function ItemRow(');
+  const toFollow = item.slice(item.indexOf('if (item.toFollow) {'), item.indexOf('const notOn'));
+  const marked = item.slice(item.indexOf('const notOn'));
+
+  it('in ItemRow, so Plantain never reads Plantai / n beside On / Not on', () => {
+    expect(item).toMatch(/const column = useNameColumn\(/u);
+    expect(item).toContain('const nameColumn = [styles.name, { minWidth: column.minWidth }];');
+    expect(marked).toContain('onLayout={column.onRow}');
+    expect(marked).toContain('<View style={nameColumn}>');
+  });
+
+  it('in its To follow branch, so the name never breaks beside To follow', () => {
+    expect(toFollow).toContain('onLayout={column.onRow}');
+    expect(toFollow).toContain('style={nameColumn}');
+  });
+
+  it('in the at-table row, so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo beside the stage', () => {
+    const guest = body('function GuestBeside(');
+
+    expect(body('function AtTable(')).toContain('<GuestBeside name={who}>');
+    expect(guest).toMatch(/const column = useNameColumn\(/u);
+    expect(guest).toContain('onLayout={column.onRow}');
+    expect(guest).toContain('style={[styles.name, { minWidth: column.minWidth }]}');
+  });
+});
+
+describe('useNameColumn measures each name through namePieces (sc-125245)', () => {
+  const hook = readFileSync(join(__dirname, 'components', 'NameColumn.tsx'), 'utf8');
+
+  it('so Adeyemi-Okonkwo never reads Adeye / mi-Okonkwo on Android (QA #126467)', () => {
+    expect(hook.match(/namePieces\(line\.text, Platform\.OS\)/gu)).toHaveLength(2);
+    expect(hook).not.toMatch(/piecesIn\(/u);
   });
 });

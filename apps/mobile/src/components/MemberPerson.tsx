@@ -27,7 +27,7 @@ import { dateLocale } from '../i18n/index.ts';
 import { membersAfterWrite, withRemoved, withRestored } from '../kit/membersAfterWrite.ts';
 import { memberMark, memberRole, whenKey } from '../kit/membersSummary.ts';
 import { FieldError } from './Field.tsx';
-import { LeadsBlock, LeadsNotIn } from './Handover.tsx';
+import { LeadsBlock, LeadsNotIn, useLeadsCheck } from './Handover.tsx';
 import { type Handed, MemberHandover } from './MemberHandover.tsx';
 import { LimitRefusalSheet } from './LimitRefusal.tsx';
 import { RoleScreen } from './MemberRole.tsx';
@@ -107,6 +107,17 @@ export function PersonBody({
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
   const stepRef = useRef<ViewInstance>(null);
   const removeRef = useRef<ViewInstance>(null);
+  const removeLeads = useLeadsCheck(organisation.id, member.id, {
+    asking: removing,
+    onIn: () => setRemoving(true),
+    onLost: () => setRemoving(false),
+  });
+  const handLeads = useLeadsCheck(organisation.id, member.id, {
+    asking: handing,
+    onIn: () => setHanding(true),
+    onLost: () => setHanding(false),
+  });
+  const checking = t('handover.checking', { name });
   const named = {
     name,
     organisation: organisation.name,
@@ -265,10 +276,11 @@ export function PersonBody({
             acts
               ? () => {
                   setSaid([]);
-                  setHanding(true);
+                  handLeads.tap();
                 }
               : null
           }
+          checking={handLeads.check === 'checking' ? checking : null}
           handRef={handRef}
         />
       )}
@@ -316,9 +328,10 @@ export function PersonBody({
             onPress={() => {
               setRefused(null);
               if (onlyOwnerSuspended) void remove();
-              else setRemoving(true);
+              else removeLeads.tap();
             }}
             consequence={t('membersScreen.removeBody', { organisation: organisation.name })}
+            checking={removeLeads.check === 'checking' ? checking : null}
             testID="members.remove"
           />
           {onlyOwnerSuspended && refused?.on === 'remove' && (
@@ -341,6 +354,7 @@ export function PersonBody({
           kind="remove"
           open={removing}
           opener={removeRef}
+          leads={removeLeads}
           organisation={organisation}
           member={member}
           onKeep={() => setRemoving(false)}
@@ -359,6 +373,7 @@ export function PersonBody({
           kind="hand"
           open={handing}
           opener={handRef}
+          leads={handLeads}
           organisation={organisation}
           member={member}
           onKeep={() => setHanding(false)}

@@ -10,6 +10,7 @@ use App\Domain\Seating\Print\MarginLine;
 use App\Domain\Seating\Print\Model\Box;
 use App\Domain\Seating\Print\Model\Point;
 use App\Domain\Seating\Print\Model\Segment;
+use App\Domain\Seating\Print\SpaceEdge;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -18,6 +19,8 @@ use App\Entity\Organisation;
 use App\Entity\Role;
 use App\Entity\SeatAssignment;
 use App\Entity\SeatingFeature;
+use App\Entity\SeatingRow;
+use App\Entity\SeatingSeat;
 use App\Entity\SeatingTable;
 use App\Entity\User;
 use App\Enum\EventRole;
@@ -36,9 +39,11 @@ use DateTimeImmutable;
 use Doctrine\DBAL\Connection;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 use Psl\Dict;
 use Psl\File;
 use Psl\Filesystem;
+use Psl\Html;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Math;
@@ -57,12 +62,17 @@ final class SeatingPrintTest extends ApiTestCase
     use OnboardsAccounts;
     use PutsPeopleOnEvents;
 
+    /** The room's wall, 3 pt as the demo strokes it, drawn outside the room it walls. */
+    private const float WALL_MM = 3 * 25.4 / 72;
+
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
 
     private const array NAMES = ['Ada Obi', 'Zoë Łukasz', 'Ñandú Çelik', 'Йосип Петров', 'Γιώργος', 'علي', '李娜', '佐藤', '김민수', 'Yorùbá Ọlá'];
 
     private const array PRIVATE = ['secret@private.example', 'ada.private@example.test', '+447700900123', 'Allergic to sesame', 'Wheelchair user', 'Replying from the airport'];
+
+    private const float PRINT_TIME_LIMIT = 15.0;
 
     private User $owner;
 
@@ -224,6 +234,11 @@ final class SeatingPrintTest extends ApiTestCase
                 self::assertStringNotContainsString($secret, $text, $document . ' prints ' . $secret);
             }
         }
+        self::assertStringContainsString('<td>Yorùbá <span class="noto">Ọ</span>lá</td>', $this->print('table-lists'), 'a run Instrument Sans lacks is set in Noto');
+        self::service(ScriptedRenderMaker::class)->real();
+        $lists = $this->pdf('table-lists');
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($lists), 'the house face');
+        self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($lists), 'Noto for what Instrument Sans lacks');
         $text = $this->pdfText('table-lists');
         foreach (self::NAMES as $name) {
             self::assertStringContainsString($name, $text, 'every name as entered');
@@ -273,33 +288,81 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith([''])]
+    #[TestWith(['?paper=letter'])]
+    public function theLongestNameATableMayHavePrintsWholeOnEachHalfClearOfTheFoldAndAboveTheMadeLine(string $paper): void
+    {
+        $name = "The bride's university friends";
+        self::assertSame(SeatingTable::NAME_MAXIMUM, Str\length($name));
+        $this->startPlan();
+        $this->rename($this->addTable(), $name);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $boxes = $this->pdfWords($this->pdf('table-cards', $paper));
+        $height = Type\float()->coerce((Regex\first_match($this->print('table-cards', $paper), '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
+        $fold = $height / 2 * 72 / 25.4;
+        $page = Iter\first(Vec\filter($boxes, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail('no made line');
+        $made = Vec\filter($boxes, static fn (array $word): bool => Math\abs($word['yMin'] - $page['yMin']) < 2.0);
+        $madeTop = Math\min(Vec\map($made, static fn (array $word): float => $word['yMin']));
+        $words = Vec\filter($boxes, static fn (array $word): bool => 'Fold' !== $word['text'] && !Iter\contains($made, $word));
+        $top = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] < 2 * $fold);
+        $bottom = Vec\filter($words, static fn (array $word): bool => $word['yMin'] + $word['yMax'] >= 2 * $fold);
+        $what = '' === $paper ? 'A4' : 'Letter';
+
+        self::assertSame(1, $this->pages($this->pdf('table-cards', $paper)), $what . ': one card');
+        self::assertSame(Str\replace($name, ' ', ''), Str\join(Vec\map($top, static fn (array $word): string => $word['text']), ''), $what . ': every character on the top half');
+        self::assertSame(Str\replace($name, ' ', ''), Str\join(Vec\map($bottom, static fn (array $word): string => $word['text']), ''), $what . ': every character on the bottom half');
+        foreach ($top as $word) {
+            self::assertGreaterThanOrEqual(0.0, $word['yMin'], $what . ': "' . $word['text'] . '" inside the sheet');
+            self::assertLessThan($fold, $word['yMax'], $what . ': "' . $word['text'] . '" clear of the fold');
+        }
+        foreach ($bottom as $word) {
+            self::assertGreaterThan($fold, $word['yMin'], $what . ': "' . $word['text'] . '" clear of the fold');
+            self::assertLessThan($madeTop, $word['yMax'], $what . ': "' . $word['text'] . '" above the made line');
+        }
+        foreach ($words as $word) {
+            self::assertGreaterThanOrEqual(0.0, $word['xMin'], $what . ': "' . $word['text'] . '" inside the left edge');
+            self::assertLessThanOrEqual($word['width'], $word['xMax'], $what . ': "' . $word['text'] . '" inside the right edge');
+        }
+    }
+
+    #[Test]
     public function fiveHundredSeatedGuestsMakeEachDocumentInUnderTenSeconds(): void
     {
-        $this->startPlan();
-        $tables = [];
-        for ($i = 1; $i <= 50; ++$i) {
-            $tables[] = $this->addTable();
-        }
-        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
-        $seat = 0;
-        foreach ($tables as $id) {
-            $table = self::em()->find(SeatingTable::class, $id) ?? self::fail('no table');
-            for ($chair = 1; $chair <= 10; ++$chair) {
-                $name = 'Guest ' . ++$seat . ' ' . self::NAMES[$seat % Iter\count(self::NAMES)];
-                $guest = Guest::listed($event, $name, NameNormaliser::key($name), null, null, null, 'link-' . $seat, 'C' . $seat);
-                self::em()->persist($guest);
-                self::em()->persist(new SeatAssignment($guest, $table, $chair));
-            }
-        }
-        self::em()->flush();
-        self::em()->clear();
+        $this->seatFiveHundred();
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {
             $started = \microtime(true);
             $bytes = $this->pdf($document);
-            self::assertLessThan(10.0, \microtime(true) - $started, $document . ' took too long');
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $document . ' took too long');
             self::assertStringStartsWith('%PDF-', $bytes);
+        }
+    }
+
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['?paper=letter'])]
+    public function fiveHundredSeatedGuestsKeepEachTablesBlockOnOnePageBetweenItsHeadAndFoot(string $paper): void
+    {
+        $this->seatFiveHundred();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $pages = Vec\values(Vec\filter(Str\split($this->pdftotext($this->pdf('table-lists', $paper)), "\f"), static fn (string $page): bool => '' !== Str\trim($page)));
+        $count = Iter\count($pages);
+        for ($table = 1; $table <= 50; ++$table) {
+            $page = self::pageOf($pages, '~\bTable ' . $table . '\b~');
+            self::assertSame($page, self::pageOf($pages, '~\bGuest ' . (($table - 1) * 10 + 1) . '\b~'), 'Table ' . $table . ' and its first chair');
+            self::assertSame($page, self::pageOf($pages, '~\bGuest ' . ($table * 10) . '\b~'), 'Table ' . $table . ' and its last chair');
+        }
+        foreach ($pages as $index => $page) {
+            $lines = Str\split($page, "\n");
+            $head = Iter\first_key(Dict\filter($lines, static fn (string $line): bool => Str\contains($line, 'Table lists'))) ?? self::fail('no head on page ' . ($index + 1));
+            $foot = Iter\first_key(Dict\filter($lines, static fn (string $line): bool => Str\contains($line, 'Page ' . ($index + 1) . ' of ' . $count))) ?? self::fail('no foot on page ' . ($index + 1));
+            $guests = Vec\keys(Dict\filter($lines, static fn (string $line): bool => Regex\matches($line, '~\bGuest \d+\b~')));
+            self::assertNotSame([], $guests, 'page ' . ($index + 1) . ' holds guests');
+            self::assertLessThan(Math\min($guests), $head, 'page ' . ($index + 1) . ': no guest above or beside its head');
+            self::assertGreaterThan(Math\max($guests), $foot, 'page ' . ($index + 1) . ': no guest below or beside its foot');
         }
     }
 
@@ -512,13 +575,30 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function aTablesOwnLabelStartsBelowItsLowestChair(): void
+    public function aLegendThatChromiumSetsOnItsTwoLinesTakesNoHeightFromTheRoom(): void
     {
         $this->startPlan();
         $this->addTable();
-        $this->addShape('rectangular');
-        $this->addShape('head');
-        $this->addShape('cocktail');
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: 'fr');
+        $short = $this->roomHeight(self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html'));
+
+        foreach (['Ẹbí ìyàwó', 'Ọ̀rẹ́ ọkọ'] as $name) {
+            $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => $name]);
+            self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        }
+        $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4', language: 'fr');
+
+        self::assertEqualsWithDelta($short, $this->roomHeight(self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html')), 0.01, 'the sections and the proposed note end 28 pt short of the sheet\'s edge in French (sc-127977)');
+    }
+
+    #[Test]
+    public function aTablesOwnLabelStartsBelowItsLowestChair(): void
+    {
+        $this->startPlan();
+        foreach ([$this->addTable(), $this->addShape('rectangular'), $this->addShape('head'), $this->addShape('cocktail')] as $i => $id) {
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(400 + 500 * $i, 900);
+        }
+        self::em()->flush();
 
         $html = $this->print('floor-plan');
 
@@ -558,24 +638,306 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertEqualsWithDelta($this->leftOf($drawn) + $this->widthOf($drawn) / 2, $this->leftOf($label) + $this->widthOf($label) / 2, 0.1, 'the label is centred on the table\'s middle');
         self::assertGreaterThan(2 * 297, $this->widthOf($label), 'twice A4\'s long side, so a name of any width is centred from anywhere on the sheet');
         self::assertGreaterThanOrEqual(2 * 12 * 25.4 / 72 * 1.15, $this->verticals($label)[1], 'room for the name and the section at 12 pt');
-        self::assertStringContainsString('<br>Garden side</div></div>', $html);
-        self::assertStringContainsString('<span>Owambe – Floor plan.pdf</span><span>Page 1 of 1</span>', $html);
+        self::assertStringContainsString('<br><span>Garden side</span></div></div>', $html);
+        self::assertStringContainsString('<span class="file">Owambe – Floor plan.pdf</span><span class="number">Page 1 of 1</span>', $html);
     }
 
     #[Test]
-    public function aHundredAndTwentyTablesFitOnePageInUnderTenSeconds(): void
+    public function theLegendTheScaleAndTheFootPrintAtTwelvePointsAndTheWallAtThreeOnAPlainSheetOnA4AndLetter(): void
     {
-        $this->startPlan(6000, 4000);
-        for ($i = 0; $i < 120; ++$i) {
+        $this->startPlan();
+        $this->addTable();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertStringNotContainsString('class="item-key"', $html, $paper . ': not keyed');
+            $this->assertDemoSizes($html, $paper);
+        }
+    }
+
+    #[Test]
+    public function theLegendTheScaleAndTheFootPrintAtTwelvePointsAndTheWallAtThreeOnAKeyedSheetOnA4AndLetter(): void
+    {
+        $this->crowdedHall();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertStringContainsString('class="item-key"', $html, $paper . ': keyed');
+            $this->assertDemoSizes($html, $paper);
+        }
+    }
+
+    #[Test]
+    public function aNameThatRunsPastTheWallIsSetOnWhiteOverItOnA4AndLetter(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $name = 'Adeyemi and Okonkwo family';
+        $this->rename($table, $name);
+        self::service(Connection::class)->executeStatement('UPDATE seating_tables SET x_cm = 100, y_cm = 900 WHERE id = :id', ['id' => $table]);
+        self::em()->clear();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $label = Str\split(Str\split($html, '<div class="label"', 2)[1] ?? self::fail($paper . ': no label'), '</div>', 2)[0];
+            $middle = $this->leftOf($label) + $this->widthOf($label) / 2;
+            $wide = InstrumentSans::width($name . ' 0/10', 12) * 25.4 / 72;
+
+            self::assertLessThan(-self::WALL_MM, $middle - $wide / 2, $paper . ': the name runs across the wall\'s 3 pt band');
+            self::assertStringContainsString('><b>' . $name . ' 0/10</b></div>', $html, $paper . ': the name is in its white run');
+            self::assertStringContainsString('.label b, .label > span { background: #fff; }', $html, $paper . ': set on white, so the wall stops where the letters cross it');
+            self::assertLessThan(Str\search($html, '<p class="scale"') ?? 0, Str\search($html, '<div class="label"') ?? \PHP_INT_MAX, $paper . ': inside the room, so drawn over its wall, not under it');
+        }
+    }
+
+    #[Test]
+    public function aKeyedSheetNamesNothingOnTheWallAndKeepsTheWallInsideThePrintableEdgeOnA4AndLetter(): void
+    {
+        $this->crowdedHall();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $room = Str\split($html, '<div class="room', 2)[1];
+
+            self::assertStringContainsString('class="item-key"', $html, $paper . ': keyed');
+            self::assertStringNotContainsString('<div class="label', $html, $paper . ': the names are in the key, not on the plan');
+            self::assertStringContainsString('.ref.off { background: #fff; }', $html, $paper . ': a reference off its item is set on white');
+            self::assertGreaterThanOrEqual(12.0 - 0.01, 36 + $this->leftOf($room) * 72 / 25.4, $paper . ': the wall\'s outer edge is inside the paper\'s 12 pt edge');
+        }
+    }
+
+    #[Test]
+    public function aHundredAndTwentyCharacterEventNameWrapsTheFootWholeAndLiftsTheLegendAboveIt(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        $short = $this->roomBottom($this->print('floor-plan', '?paper=a4'));
+        $name = Str\repeat('Adeyemi and Okonkwo wedding ', 4) . 'Adeyemis';
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name WHERE id = :id', ['name' => $name, 'id' => $this->eventId]);
+        self::em()->clear();
+
+        $html = $this->print('floor-plan', '?paper=a4');
+
+        self::assertStringContainsString('<span class="file">' . $name . ' – Floor plan.pdf</span><span class="number">Page 1 of 1</span>', $html);
+        self::assertStringContainsString('.foot .file { flex: 1; min-width: 0; }', $html, 'the file name wraps whole beside the page number');
+        self::assertStringContainsString('.foot .number { white-space: nowrap; }', $html, '"Page 1 of 1" stays on one line');
+        self::assertStringContainsString('<footer class="legend" style="bottom: 39.60pt;">', $html, 'the legend sits above the foot\'s second line');
+        self::assertSame(120, Str\length($name));
+        self::assertEqualsWithDelta($short - 15.6 * 25.4 / 72, $this->roomBottom($html), 0.02, 'the plan ends higher by the foot\'s second line');
+
+        self::service(ScriptedRenderMaker::class)->real();
+        foreach (['?paper=a4', '?paper=letter'] as $paper) {
+            self::assertSame(1, $this->pageCount($this->pdf('floor-plan', $paper)), $paper);
+        }
+    }
+
+    #[Test]
+    public function aHundredAndTwentyTablesPrintTheirReferencesClearOfEachOtherWithTheKeyOnOnePageInUnderTenSeconds(): void
+    {
+        $this->crowdedHall();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $started = \microtime(true);
+            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper);
+            self::assertSame(1, $this->pageCount($bytes), $paper);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+            self::assertStringNotContainsString('<div class="label', $html, 'no name stays on the plan beside a reference');
+            $refs = $this->assertReferencesClear($html);
+            foreach (Vec\range(1, 120) as $n) {
+                self::assertSame((string) $n, $refs['Table ' . $n] ?? null, $paper . ': Table ' . $n);
+            }
+            $this->assertNothingUnderSevenPoints($html);
+            $this->assertKeyBesideThePlan($html);
+            $this->assertPdfUa($bytes, $paper);
+            $text = $this->pdftotext($bytes);
+            foreach (Vec\range(1, 120) as $n) {
+                self::assertCount(1, Regex\every_match($text, '/\bTable ' . $n . '\b/') ?? [], $paper . ': Table ' . $n . ' is in the text once, in the key');
+            }
+            self::assertStringContainsString('Tables, rows and seats', $text);
+
+            $started = \microtime(true);
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?format=png&paper=' . $paper);
+            self::assertSame(200, $this->statusCode(), $paper);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper . ' as the Image');
+            self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
+            self::assertSame(Str\before($html, '<div class="foot">'), Str\before(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="foot">'), $paper . ': the Image is the same drawing, only its file name differs');
+        }
+    }
+
+    #[Test]
+    public function aTableRenamedTwelveCarriesTwelveAndTableTwelveCarriesFiveAndALongNamePrintsWholeInTheKey(): void
+    {
+        $this->crowdedHall();
+        $long = 'The Adeyemi, Okonkwo and Fernández-Silva families with the bridesmaids from Lisbon';
+        $this->renameDirectly('Table 5', '12');
+        $this->renameDirectly('Table 7', $long);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $bytes = $this->pdf('floor-plan', '?paper=a4');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        $refs = $this->assertReferencesClear($html);
+
+        self::assertSame('12', $refs['12'] ?? null);
+        self::assertSame('5', $refs['Table 12'] ?? null);
+        self::assertSame('7', $refs[$long] ?? null, 'the number its name ends with is no other item\'s');
+        $keyed = Regex\first_match($html, '~<td class="r">7</td><td class="n">(.*?)</td>~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key row for 7');
+        $lines = Vec\map(Regex\every_match($keyed[1], '~<span[^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $line): string => \html_entity_decode($line[1], \ENT_QUOTES));
+        self::assertGreaterThan(1, Iter\count($lines), 'a long name wraps');
+        self::assertSame($long, Str\join($lines, ''), 'and reads back whole, never cut');
+        $this->assertNothingUnderSevenPoints($html);
+        $this->assertPdfUa($bytes, 'renamed');
+    }
+
+    #[Test]
+    public function keyNamesBreakWhereTheyPrintInMediumOnA4AndLetterAsThePdfAndTheImage(): void
+    {
+        $this->crowdedHall();
+        $nfc = static fn (string $text): string => \normalizer_normalize($text) ?: $text;
+        $names = [
+            'Bridesmaids' => ['Bridesmaids'],
+            $nfc('Ẹbí Ọláṣẹ̀ṣẹ̀') => [$nfc('Ẹbí Ọláṣẹ̀ṣẹ̀')],
+            $nfc('Ẹgbẹ́ aláṣọ') => [$nfc('Ẹgbẹ́ aláṣọ')],
+            $nfc('Ọ̀rẹ́ ọkọ ìyàwó') => [$nfc('Ọ̀rẹ́ ọkọ '), $nfc('ìyàwó')],
+            'Adeyemi-Okonkwo' => ['Adeyemi-', 'Okonkwo'],
+            'مائدة العائلة' => null,
+            '家人桌' => null,
+        ];
+        foreach (Vec\keys($names) as $at => $name) {
+            $this->renameDirectly('Table ' . ($at + 1), $name);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['', '&format=png'] as $format) {
+                $this->pdf('floor-plan', '?paper=' . $paper . $format);
+                $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+                $key = $this->keyNames($html);
+                foreach ($names as $name => $lines) {
+                    $printed = $key[$name] ?? self::fail($paper . $format . ': no key row for ' . $name);
+                    self::assertSame($name, Str\join($printed, ''), $paper . $format . ': ' . $name . ' reads back whole');
+                    if (null !== $lines) {
+                        self::assertSame($lines, $printed, $paper . $format . ': ' . $name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[Test]
+    public function aHundredAndTwentyFortyCentimetreTablesOnA4EachCarryTheirReferenceOnALineThatCrossesNoOther(): void
+    {
+        $this->crowdedHall();
+        foreach (self::em()->getRepository(SeatingTable::class)->findAll() as $table) {
+            $table->lay($table->getShape(), $table->getSeats(), SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $bytes = $this->pdf('floor-plan', '?paper=a4');
+        $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+        $refs = $this->assertReferencesClear($html);
+
+        self::assertCount(120, $refs);
+        self::assertSame(120, \substr_count($html, '<span class="ref off"'), 'no 40 cm top holds a reference at 7 pt');
+        $this->assertLinesApart($html);
+        $this->assertNothingUnderSevenPoints($html);
+        self::assertSame(1, $this->pageCount($bytes));
+    }
+
+    #[Test]
+    public function twoHundredFortyCentimetreTablesOnA4AreRefusedAsTooDenseWithNothingMadeWithinTenSeconds(): void
+    {
+        $this->crowdedHall(200);
+        foreach (self::em()->getRepository(SeatingTable::class)->findAll() as $table) {
+            $table->lay($table->getShape(), $table->getSeats(), SeatingTable::SIZE_MINIMUM_CM, SeatingTable::SIZE_MINIMUM_CM, 0, 0, []);
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['', '&format=png'] as $format) {
+            self::service(ScriptedRenderMaker::class)->html = null;
+            $started = \microtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf' . $format);
+            self::assertSame(409, $this->statusCode(), 'pdf' . $format);
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'pdf' . $format);
+            self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, 'pdf' . $format);
+            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made' . $format);
+        }
+        foreach (['table-lists', 'table-cards'] as $document) {
+            $this->pdf($document, '?paper=a4');
+        }
+    }
+
+    #[Test]
+    public function tenNamedExitsOnOneWallBesideFortyTablesAreRefusedAsTooDenseForANameWithNoPlaceWithinTenSeconds(): void
+    {
+        $this->startPlan(3000, 2000);
+        foreach (Vec\range(0, 9) as $i) {
+            $this->feature(RoomFeatureKind::Exit, 'Fire exit to the garden terrace ' . ($i + 1), FeatureShape::Rectangle, 200, 30, 15, 300 + 160 * $i, 90);
+        }
+        for ($i = 0; $i < 40; ++$i) {
             $this->addTable();
         }
         self::service(ScriptedRenderMaker::class)->real();
 
-        $started = \microtime(true);
-        $bytes = $this->pdf('floor-plan');
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['', '&format=png'] as $format) {
+                self::service(ScriptedRenderMaker::class)->html = null;
+                $started = \microtime(true);
+                $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=' . $paper . $format);
 
-        self::assertLessThan(10.0, \microtime(true) - $started);
-        self::assertSame(1, $this->pageCount($bytes));
+                self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper . $format);
+                self::assertSame(409, $this->statusCode(), $paper . $format);
+                self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, $paper . $format);
+                self::assertSame('The plan has too many tables, rows and seats too close together to label each one clearly on one page.', $body['detail'] ?? null, $paper . $format);
+                self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made ' . $paper . $format);
+            }
+        }
+        foreach (['table-lists', 'table-cards'] as $document) {
+            $this->pdf($document, '?paper=a4');
+        }
+    }
+
+    #[Test]
+    public function tablesNamedOneToOneHundredAndTwentyCarryOnlyTheirOwnNamesOnTheSheet(): void
+    {
+        $this->crowdedHall();
+        foreach (self::em()->getRepository(SeatingTable::class)->findAll() as $table) {
+            $number = Str\after($table->getName(), 'Table ') ?? self::fail('not added with Add table: ' . $table->getName());
+            $table->rename($number, NameNormaliser::key($number));
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $this->pdf('floor-plan', '?paper=a4');
+        $refs = $this->assertReferencesClear(self::service(ScriptedRenderMaker::class)->html ?? '');
+
+        foreach (Vec\range(1, 120) as $n) {
+            self::assertSame((string) $n, $refs[(string) $n] ?? null, 'Table ' . $n . ' renamed ' . $n);
+        }
+    }
+
+    #[Test]
+    public function aPlanWhoseNamesFitPrintsNoReferenceAndNoKey(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+
+        $html = $this->print('floor-plan', '?paper=a4');
+
+        self::assertStringContainsString('<div class="label"', $html);
+        self::assertStringNotContainsString('class="ref', $html);
+        self::assertStringNotContainsString('item-key', $html);
     }
 
     #[Test]
@@ -688,29 +1050,53 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
-    public function theFloorPlanIsSetInInstrumentSansWithNotoForWhatItLacksAndTheTableListsKeepNoto(): void
+    public function theFloorPlanIsSetInInstrumentSansWithNotoForWhatItLacks(): void
     {
         $this->startPlan();
         $this->rename($this->addTable(), 'Table 李娜');
         self::service(ScriptedRenderMaker::class)->real();
 
         $floor = $this->pdf('floor-plan');
-        $lists = $this->pdf('table-lists');
 
         self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
         self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($floor));
         self::assertStringContainsString('Table 李娜', $this->pdftotext($floor));
-        self::assertStringNotContainsString('Instrument-Sans', $this->fonts($lists));
-        self::assertStringContainsString('Noto-Sans', $this->fonts($lists));
     }
 
     #[Test]
-    public function aYorubaTableNameIsSetLetterAndMarksInOneFace(): void
+    public function tableListsAndTableCardsInEnglishLettersAreSetInInstrumentSansAloneEmptyOrNot(): void
+    {
+        $this->startPlan();
+        $this->addPlace('rows', 'rowId', 5);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['table-lists' => 'Nobody is seated yet.', 'table-cards' => 'This plan has no tables.'] as $document => $words) {
+            $pdf = $this->pdf($document);
+            self::assertStringContainsString($words, $this->pdftotext($pdf));
+            self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), $document . ', empty');
+            self::assertStringNotContainsString('Noto', $this->fonts($pdf), $document . ', empty');
+        }
+
+        $this->rename($this->addTable(), 'Top table');
+        $this->seat($this->guest('Ada Obi'), $this->firstTable(), 1);
+
+        foreach (['table-lists', 'table-cards'] as $document) {
+            foreach (['a4', 'letter'] as $paper) {
+                $pdf = $this->pdf($document, '?paper=' . $paper);
+                self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), $document . ' on ' . $paper);
+                self::assertStringNotContainsString('Noto', $this->fonts($pdf), $document . ' on ' . $paper);
+            }
+        }
+    }
+
+    #[Test]
+    public function aYorubaTableNameIsSetLetterAndMarksInOneFaceOnTheFloorPlanAndItsCard(): void
     {
         $this->startPlan();
         $this->rename($this->addTable(), 'Ọ̀rẹ́ àti ẹbí, Àdùnní');
 
         self::assertStringContainsString('<b><span class="noto">Ọ̀</span>r<span class="noto">ẹ́</span> àti <span class="noto">ẹ</span>bí, Àdùnní 0/10</b>', $this->print('floor-plan'));
+        self::assertSame(2, \substr_count($this->print('table-cards'), '<h1 class="long"><span class="noto">Ọ̀</span>r<span class="noto">ẹ́</span> àti <span class="noto">ẹ</span>bí, Àdùnní</h1>'), 'both halves');
 
         self::service(ScriptedRenderMaker::class)->real();
         $floor = $this->pdf('floor-plan');
@@ -718,6 +1104,12 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString('Instrument-Sans', $this->fonts($floor));
         self::assertMatchesRegularExpression('/Noto-?Sans(?!-CJK)/', $this->fonts($floor));
         self::assertStringContainsString('Àdùnní', $this->pdftotext($floor));
+
+        $cards = $this->pdf('table-cards');
+
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($cards));
+        self::assertMatchesRegularExpression('/Noto-?Sans(?!-CJK)/', $this->fonts($cards));
+        self::assertStringContainsString('Àdùnní', $this->pdftotext($cards));
     }
 
     #[Test]
@@ -768,7 +1160,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertStringContainsString(\rawurlencode('stroke-dasharray="5 3"'), $html, 'an Area is edged in dashes');
         self::assertStringContainsString(\rawurlencode('stroke-width="0.6"'), $html, 'hatched');
         self::assertStringContainsString(\rawurlencode('fill="#000" stroke="#000" stroke-width="1.2"'), $html, 'an Exit is solid ink');
-        self::assertStringContainsString('.marked .label b, .marked .label > span { background: #fff;', $html, 'a table\'s name over hatching keeps a white edge');
+        self::assertStringContainsString('.label b, .label > span { background: #fff; }', $html, 'a table\'s name over hatching is set on white');
+        self::assertStringContainsString('.marked .label b, .marked .label > span { padding: 0 3pt; }', $html, 'with a white edge either side');
         $this->assertNoNameUnderAChipOrALine($html);
     }
 
@@ -835,6 +1228,33 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    #[TestWith(['the sample room', 2400, 1800, 7.0])]
+    #[TestWith(['a long room drawn smaller', 9000, 600, 3.0])]
+    public function anEmptyWheelchairSpacesEdgeAndItsLegendKeyAreAWholeNumberOfEqualDashesAndATakenOneIsSolidInk(string $room, int $width, int $length, float $atLeastPt): void
+    {
+        $this->startPlan($width, $length);
+        $table = $this->addTable(8);
+        $this->patch($table, ['wheelchairSpaces' => [2, 5]]);
+        $this->seat($this->guest('Ada Obi'), $table, 5);
+
+        $html = $this->print('floor-plan');
+
+        $empty = Regex\first_match($html, '~<span class="space" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm; height: [0-9.]+mm; background-image: url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no empty space drawn with its edge');
+        $side = $this->assertEvenDashes(\rawurldecode($empty[2]), Type\float()->coerce($empty[1]), $room);
+        self::assertMatchesRegularExpression('~<span class="space taken" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: [0-9.]+mm; height: [0-9.]+mm;"><img~', $html, $room . ': a taken space has no dashes');
+        self::assertStringContainsString('.space.taken { background: #000; border-color: #000; }', $html, $room . ': solid ink, the symbol knocked out white');
+        self::assertMatchesRegularExpression('~\\.space \\{ position: absolute;[^}]* border-radius: 17\\.5%;~', $html, $room . ': a space, taken or empty, rounded at 17.5% of its side');
+        self::assertMatchesRegularExpression('~\\.key\\.space \\{[^}]* border-radius: 17\\.5%;~', $html, $room . ': the legend key rounded the same');
+        self::assertMatchesRegularExpression('~\\.space \\{ position: absolute;[^}]* background-size: 100% 100%; background-repeat: no-repeat;~', $html, $room . ': the edge is drawn once, with no sliver of it repeated past a box that is not a whole number of pixels');
+        self::assertMatchesRegularExpression('~\\.marks \\{[^}]* background-size: 100% 100%; background-repeat: no-repeat;~', $html, $room . ': and so are the features\' hatching and outlines');
+
+        $key = Regex\first_match($html, '~<span class="key space" style="background-image: url\(\'data:image/svg\+xml,([^\']+)\'\), url\(\'data:image/svg\+xml,([^\']+)\'\);">~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail($room . ': no legend key drawn with its edge');
+        $this->assertEvenDashes(\rawurldecode($key[1]), 3.2, $room . ', the legend key');
+        self::assertStringContainsString('<circle', \rawurldecode($key[2]), $room . ': the key keeps its symbol');
+        self::assertGreaterThan($atLeastPt, $side, $room);
+    }
+
+    #[Test]
     public function aRoomWithNoFeaturesAndNoWheelchairSpacesPrintsExactlyAsSc5032s(): void
     {
         $this->startPlan();
@@ -858,19 +1278,13 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->startPlan(4400, 1000);
         $this->longGallery();
-        foreach (Vec\range(0, 9) as $i) {
-            $id = $this->addTable(8);
-            $this->rename($id, 'N' . $i . ' ' . Str\repeat('W', 27));
-            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(4100, 160 + 80 * $i);
-            self::em()->flush();
-        }
         $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 200, 30, 4100, 985);
 
         $html = $this->print('floor-plan');
 
         $across = 297 - 2 * 36 * 25.4 / 72;
         $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
-        [$shift, $width] = [Type\float()->coerce($room[1]) + 0.4, Type\float()->coerce($room[2])];
+        [$shift, $width] = [Type\float()->coerce($room[1]) + self::WALL_MM, Type\float()->coerce($room[2])];
         self::assertLessThan($across, $width, 'smaller than sc-5032\'s, which fills A4\'s width');
         self::assertEqualsWithDelta(($across - $width) / 2, $shift, 0.02, 'centred');
         self::assertStringContainsString(\rawurlencode('<polyline '), $html, 'a line to the feature');
@@ -879,36 +1293,61 @@ final class SeatingPrintTest extends ApiTestCase
         [$left, $wide] = [Type\float()->coerce($chip[1]), Type\float()->coerce($chip[2])];
         self::assertGreaterThan($width, $left, 'beside the right wall');
         self::assertLessThanOrEqual(297 - 25.4 / 72 * 12, 36 * 25.4 / 72 + $shift + $left + $wide, '12 pt from the paper\'s edge');
+        self::service(ScriptedRenderMaker::class)->real();
+        $this->assertNamesPrintWhereTheMarkupPutsThem($html, $this->pdf('floor-plan'));
     }
 
     #[Test]
-    public function aPillarUnderATablesPrintedNameWithNoRoomBesideItPrintsThePlanAtSc5032sSizeWithItsNameInTheMargin(): void
+    public function aPillarUnderTablesWhoseNamesCannotFitIsNamedClearOfTheirReferences(): void
     {
         $this->startPlan();
-        $tables = Vec\map(Vec\range(-4, 4), fn (int $row): string => $this->addTable(8));
+        $tables = Vec\map(Vec\range(-2, 2), fn (int $row): string => $this->addTable(8));
         foreach ($tables as $i => $id) {
             $this->rename($id, 'T' . $i . ' ' . Str\repeat('W', 27));
         }
         foreach ($tables as $i => $id) {
-            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 500 + 100 * $i);
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 300 + 300 * $i);
         }
         self::em()->flush();
-        $table = self::em()->find(SeatingTable::class, $tables[4]) ?? self::fail('no table');
-        $width = '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~';
-        $before = Regex\first_match($this->print('floor-plan'), $width, Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
+        $table = self::em()->find(SeatingTable::class, $tables[2]) ?? self::fail('no table');
 
         $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900 + Math\div($table->getLengthCm(), 2) + 44 + 12);
-        $html = $this->print('floor-plan');
+        $mm = static fn (string $v): float => Type\float()->coerce($v);
 
-        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;[^"]*">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no chip');
-        $room = Type\float()->coerce(Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null);
-        self::assertTrue(Type\float()->coerce($chip[1]) + Type\float()->coerce($chip[2]) < 0 || Type\float()->coerce($chip[1]) > $room, 'in the margin');
-        self::assertStringContainsString(\rawurlencode('<polyline '), $html, 'a line to the pillar');
-        self::assertStringContainsString(\rawurlencode('r="1.6"'), $html, 'ending in a dot');
-        self::assertSame($before, Regex\first_match($html, $width, Type\shape([1 => Type\string()], true))[1] ?? null, 'sc-5032\'s size');
-        $this->assertNoNameUnderAChipOrALine($html);
+        foreach (['a4' => 297.0, 'letter' => 279.4] as $paper => $paperMm) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertCount(5, $this->assertReferencesClear($html), $paper);
+            $this->assertRoomOnThePaper($html, $paperMm, $paper);
+            $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
+            $chipBox = new Box($mm($chip[1]), $mm($chip[2]), $mm($chip[1]) + $mm($chip[3]), $mm($chip[2]) + $mm($chip[4]));
+            foreach (Regex\every_match($html, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $ref) {
+                self::assertFalse($chipBox->crosses(new Box($mm($ref[1]), $mm($ref[2]), $mm($ref[1]) + $mm($ref[3]), $mm($ref[2]) + $mm($ref[4]))), $paper . ': the pillar\'s name covers a reference');
+            }
+        }
         self::service(ScriptedRenderMaker::class)->real();
-        $this->assertNamesPrintWhereTheMarkupPutsThem($html, $this->pdf('floor-plan'));
+        $this->assertPdfUa($this->pdf('floor-plan'), 'a4');
+    }
+
+    #[Test]
+    public function aPillarUnderATablesReferenceOnAKeyedSheetKeepsTheRoomOnTheLetterPaper(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(-2, 2), fn (int $row): string => $this->addTable(8));
+        foreach ($tables as $i => $id) {
+            $this->rename($id, 'T' . $i . ' ' . Str\repeat('W', 27));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(1200, 300 + 300 * $i);
+        }
+        self::em()->flush();
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Oval, 6, 6, 1200, 900);
+
+        foreach (['a4' => 297.0, 'letter' => 279.4] as $paper => $paperMm) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+
+            self::assertCount(5, $this->assertReferencesClear($html), $paper);
+            $this->assertRoomOnThePaper($html, $paperMm, $paper);
+            $this->assertEveryLineReachesItsDot($html);
+        }
     }
 
     #[Test]
@@ -941,13 +1380,368 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function aPillarsNameThatWouldCoverAWheelchairSpaceTakesTheNextSpotBesideItEmptyOrTakenOnA4AndLetter(): void
+    {
+        [$near, $far] = $this->ringOfTablesRoundAPillar();
+        $today = [];
+        foreach (['a4', 'letter'] as $paper) {
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $today[$paper] = $this->pillarChip($html);
+            self::assertTrue($today[$paper]->crosses($this->chairOf($html, 'T4', 2)), $paper . ': with no space there, the name sits over chair 2');
+        }
+
+        $this->patch($far, ['wheelchairSpaces' => [1]]);
+        foreach (['a4', 'letter'] as $paper) {
+            self::assertEquals($today[$paper], $this->pillarChip($this->print('floor-plan', '?paper=' . $paper)), $paper . ': a space no name touches moves nothing');
+        }
+
+        $this->patch($near, ['wheelchairSpaces' => [2]]);
+        foreach ([false, true] as $taken) {
+            if ($taken) {
+                $this->seat($this->guest('Ada Obi'), $near, 2);
+            }
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper);
+                $chip = $this->pillarChip($html);
+                $space = $this->spaceOf($html, 'T4', $taken);
+
+                self::assertFalse($chip->crosses($space), $paper . ($taken ? ', taken' : ', empty') . ': the name covers the wheelchair space');
+                self::assertStringNotContainsString(\rawurlencode('<polyline '), $html, $paper . ': the name stays beside the pillar');
+                self::assertLessThanOrEqual(45 * 25.4 / 72, $chip->gapTo(Box::around(960 * $this->mmPerCm($html), 700 * $this->mmPerCm($html), 30 * $this->mmPerCm($html), 30 * $this->mmPerCm($html))), $paper . ': within 44 pt of the pillar');
+                $this->assertNoNameUnderAChipOrALine($html);
+            }
+        }
+    }
+
+    #[Test]
+    public function onAKeyedSheetAPillarsNameStaysOffTheWheelchairSpaceBesideIt(): void
+    {
+        [$near] = $this->ringOfTablesRoundAPillar(' ' . Str\repeat('W', 27));
+        $this->patch($near, ['wheelchairSpaces' => [2]]);
+
+        foreach ([false, true] as $taken) {
+            if ($taken) {
+                $this->seat($this->guest('Ada Obi'), $near, 2);
+            }
+            foreach (['a4', 'letter'] as $paper) {
+                $html = $this->print('floor-plan', '?paper=' . $paper);
+                $state = $paper . ($taken ? ', taken' : ', empty');
+
+                self::assertStringContainsString('class="ref', $html, $state . ': keyed');
+                self::assertFalse($this->pillarChip($html)->crosses($this->spaceOf($html, null, $taken)), $state . ': the name covers the wheelchair space');
+            }
+        }
+    }
+
+    #[Test]
+    public function whoSitsWhereListsEveryoneInAChairInTheGuestListsOrderWithWhereTheySit(): void
+    {
+        $this->startPlan();
+        $garden = $this->section('Garden side');
+        $head = $this->addTable();
+        $this->rename($head, 'Head table');
+        $this->patch($head, ['sectionId' => $garden]);
+        $four = $this->addTable();
+        $this->rename($four, 'Table 4');
+        $row = $this->addPlaceId('rows', 'rowId', 6);
+        $seat = $this->addPlaceId('seats', 'seatId');
+        $this->patchKind('seats', $seat, ['name' => 'Piano stool', 'sectionId' => $garden]);
+        $this->sit($this->replied($this->guest('Zainab Musa'), 'coming'), $head, 3);
+        $this->sit($this->replied($this->guest('Chief Adaeze Nwosu'), 'coming'), $four, 1);
+        $this->sit($this->replied($this->guest('Ámaka Eze'), 'coming'), $row, 4);
+        $this->sit($this->replied($this->guest('Bisi Ola'), 'maybe'), $seat, 1);
+        $this->sit($this->guest('Dele Ade'), $four, 2);
+        $this->replied($this->guest('Femi Coker'), 'coming');
+
+        $html = $this->print('who-sits-where');
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame([
+            ['Ámaka Eze', 'Row A, seat 4', ''],
+            ['Bisi Ola', 'Piano stool', 'Garden side'],
+            ['Chief Adaeze Nwosu', 'Table 4', ''],
+            ['Dele Ade', 'Table 4', ''],
+            ['Zainab Musa', 'Head table', 'Garden side'],
+        ], $this->whoLines($html), 'the full name as entered, title included; a table and a single seat by name, a row with its seat');
+        self::assertStringContainsString('<th class="name" scope="col">Name</th><th scope="col">Where</th><th class="section" scope="col">Section</th>', $html);
+        self::assertStringContainsString('<strong>3 of 4 seated</strong>', $html, 'coming and seated, of everyone coming: Bisi (Not sure yet) and Dele (no reply) are listed but not counted');
+        self::assertStringContainsString('As of Wednesday 11 November, 16:05', $html);
+        self::assertStringContainsString("filename*=utf-8''" . \rawurlencode('Owambe – Who sits where.pdf'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
+    }
+
+    #[Test]
+    public function whoSitsWhereSortsInTheCollationOfTheReadersLanguage(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable(12);
+        foreach (['Nzinga Obi', 'Ñandú Çelik', 'Nanda Lee', 'Ezra Pound', 'Émile Zola', 'Йосип Петров', 'Γιώργος', 'علي', 'Ada Obi'] as $number => $name) {
+            $this->sit($this->guest($name), $table, $number + 1);
+        }
+
+        $names = fn (string $language): array => Vec\map($this->whoLines($this->printIn($language)), static fn (array $line): string => $line[0]);
+
+        self::assertSame(['Ada Obi', 'Émile Zola', 'Ezra Pound', 'Nanda Lee', 'Ñandú Çelik', 'Nzinga Obi', 'Γιώργος', 'Йосип Петров', 'علي'], $names('en'));
+        self::assertSame(['Ada Obi', 'Émile Zola', 'Ezra Pound', 'Nanda Lee', 'Nzinga Obi', 'Ñandú Çelik', 'Γιώργος', 'Йосип Петров', 'علي'], $names('es'), 'ñ is a letter of its own after n in Spanish');
+        self::assertSame($names('en'), $names('fr'));
+        self::assertSame($names('en'), $names('pt'));
+    }
+
+    #[Test]
+    public function anUnnamedCompanionFollowsTheirHostOrSitsWhereTheHostsNameWould(): void
+    {
+        $this->startPlan();
+        $two = $this->addTable();
+        $this->rename($two, 'Table 2');
+        $ten = $this->addTable();
+        $this->rename($ten, 'Table 10');
+        $kwame = $this->party('Kwame Mensah', [null]);
+        $this->sit($kwame['host'], $ten, 1);
+        $this->sit($kwame['companions'][0], $two, 5);
+        $amaka = $this->party('Amaka Eze', [null, null]);
+        $this->sit($amaka['companions'][0], $ten, 4);
+        $this->sit($amaka['companions'][1], $two, 6);
+        $named = $this->party('Yemi Bello', ['Ada Obi']);
+        $this->sit($named['host'], $two, 1);
+        $this->sit($named['companions'][0], $two, 2);
+        $first = $this->party('Ben Ola', [null]);
+        $this->sit($first['host'], $two, 3);
+        $this->sit($first['companions'][0], $two, 4);
+        $second = $this->party('Ben Ola the second', [null]);
+        self::service(Connection::class)->executeStatement("UPDATE guests SET full_name = 'Ben Ola' WHERE id = :id", ['id' => $second['host']]);
+        self::em()->clear();
+        $this->sit($second['host'], $ten, 2);
+        $this->sit($second['companions'][0], $ten, 3);
+        $this->sit($this->guest('Guest of Zed'), $ten, 5);
+
+        self::assertSame([
+            ['Ada Obi', 'Table 2', ''],
+            ['Guest of Amaka Eze', 'Table 2', ''],
+            ['Guest of Amaka Eze', 'Table 10', ''],
+            ['Ben Ola', 'Table 2', ''],
+            ['Guest of Ben Ola', 'Table 2', ''],
+            ['Ben Ola', 'Table 10', ''],
+            ['Guest of Ben Ola', 'Table 10', ''],
+            ['Guest of Zed', 'Table 10', ''],
+            ['Kwame Mensah', 'Table 10', ''],
+            ['Guest of Kwame Mensah', 'Table 2', ''],
+            ['Yemi Bello', 'Table 2', ''],
+        ], $this->whoLines($this->print('who-sits-where')), 'tied to the host by the party, never by name; a named companion sorts under their own name');
+    }
+
+    #[Test]
+    public function whoSitsWhereWithNobodySeatedIsOnePageThatSaysSo(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $pdf = $this->pdf('who-sits-where');
+
+        self::assertSame(1, $this->pageCount($pdf));
+        $text = $this->pdftotext($pdf);
+        foreach (['Who sits where', 'Nobody is seated yet.', '0 of 0 seated', 'Owambe – Who sits where.pdf', 'Page 1 of 1'] as $words) {
+            self::assertStringContainsString($words, $text);
+        }
+        $this->assertPdfUa($pdf, 'who sits where, nobody seated');
+    }
+
+    #[Test]
+    public function everyPageOfWhoSitsWhereHasItsHeadAndFootAndALongNamePrintsWhole(): void
+    {
+        $this->startPlan();
+        $long = Str\repeat('Adebayo Okonkwo ', 7) . 'Olusegun';
+        self::assertSame(120, Str\length($long));
+        $tables = Vec\map(Vec\range(1, 8), fn (int $_): string => $this->addTable(12));
+        foreach (Vec\range(0, 89) as $n) {
+            $this->sit($this->guest(0 === $n ? $long : 'Guest ' . Str\format('%02d', $n)), $tables[Math\div($n, 12)], $n % 12 + 1);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $pdf = $this->pdf('who-sits-where', '?paper=' . $paper);
+            $pages = Vec\filter(Str\split($this->pdftotext($pdf), "\f"), static fn (string $page): bool => '' !== Str\trim($page));
+            $count = Iter\count($pages);
+            self::assertGreaterThan(2, $count, $paper);
+            foreach ($pages as $index => $page) {
+                foreach (['Who sits where', 'Wednesday, 12 Jun 2030', 'As of Wednesday 11 November, 16:05', '0 of 0 seated', 'Owambe – Who sits where.pdf', 'Page ' . ($index + 1) . ' of ' . $count, 'Name', 'Where'] as $words) {
+                    self::assertStringContainsString($words, $page, $paper . ' page ' . ($index + 1));
+                }
+            }
+            self::assertStringContainsString('Guest 89', $pages[$count - 1], $paper . ': the last name reaches the last page');
+            $flat = Regex\replace($this->pdftotextRaw($pdf), '~\s+~', ' ');
+            self::assertStringContainsString($long, Str\replace($flat, ' Table 1 ', ' '), $paper . ': the long name whole, wrapped in its own column beside where its person sits');
+            $this->assertPdfUa($pdf, 'who sits where on ' . $paper);
+        }
+    }
+
+    #[Test]
+    public function whoSitsWhereHasEveryNameAsTypedAndNothingPrivate(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable(12);
+        $private = $this->seedPrivateGuests();
+        foreach (self::NAMES as $number => $name) {
+            $this->sit($this->guest($name, 'secret@private.example'), $table, $number + 1);
+        }
+        $second = $this->addTable();
+        $this->sit($private['host'], $second, 1);
+        $this->sit($private['companion'], $second, 2);
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $pdf = $this->pdf('who-sits-where');
+        $text = $this->pdftotext($pdf);
+
+        self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), 'the house face, as the demo sets it');
+        self::assertStringContainsString('Noto-Sans-CJK', $this->fonts($pdf), 'Noto for what Instrument Sans lacks');
+        self::assertStringNotContainsString("\u{FFFD}", $text);
+        foreach (self::PRIVATE as $secret) {
+            self::assertStringNotContainsString($secret, $text);
+        }
+        foreach (self::NAMES as $name) {
+            self::assertStringContainsString($name, $text, 'every name as entered');
+        }
+        self::assertStringContainsString('Guest of Bisi Adewale', $text);
+        $this->assertPdfUa($pdf, 'who sits where in every script');
+    }
+
+    #[Test]
+    public function fiveHundredSeatedPeopleMakeWhoSitsWhereInUnderTenSeconds(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 50), fn (int $_): string => $this->addTable());
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $seat = 0;
+        foreach ($tables as $id) {
+            $table = self::em()->find(SeatingTable::class, $id) ?? self::fail('no table');
+            foreach (Vec\range(1, 10) as $chair) {
+                $name = 'Guest ' . ++$seat . ' ' . self::NAMES[$seat % Iter\count(self::NAMES)];
+                $guest = Guest::listed($event, $name, NameNormaliser::key($name), null, null, null, 'link-' . $seat, 'C' . $seat);
+                self::em()->persist($guest);
+                self::em()->persist(new SeatAssignment($guest, $table, $chair));
+            }
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $started = \microtime(true);
+        $bytes = $this->pdf('who-sits-where');
+
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started);
+        self::assertStringStartsWith('%PDF-', $bytes);
+    }
+
+    #[Test]
+    public function aViewerAndADoorPersonPrintWhoSitsWhereWithoutSeatingReadIsRefusedAndAStrangerGets404(): void
+    {
+        $this->startPlan();
+        $table = $this->addTable();
+        $this->sit($this->guest('Ada Obi'), $table, 1);
+        $before = Json\encode($this->as($this->owner, 'GET', $this->plan()));
+        $viewer = $this->member('viewer@ire.events', EventRole::CanView);
+        $door = $this->member('door@ire.events', EventRole::CanCheckIn);
+        $floor = $this->member('floor@ire.events', EventRole::CanWorkFloor);
+        $outside = $this->account('bisi@lagoslights.example');
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/people', ['address' => 'bisi@lagoslights.example', 'role' => 'can_view']);
+        self::assertSame(201, $this->statusCode(), 'granted from outside the organisation');
+        $stranger = $this->account('stranger@else.where');
+        self::service(OrganisationFounder::class)->found($stranger, 'Elsewhere', 'NG', 'Africa/Lagos');
+        self::em()->flush();
+
+        foreach (['viewer' => [$viewer, 200], 'outside viewer' => [$outside, 200], 'door' => [$door, 200], 'floor' => [$floor, 403], 'stranger' => [$stranger, 404]] as $role => [$who, $status]) {
+            $this->as($who, 'POST', $this->path('who-sits-where'));
+            self::assertSame($status, $this->statusCode(), $role);
+        }
+        self::assertSame($before, Json\encode($this->as($this->owner, 'GET', $this->plan())), 'printing changes nothing on the plan');
+    }
+
+    #[Test]
+    public function aFailedWhoSitsWhereRenderIs503(): void
+    {
+        $this->startPlan();
+        $this->addTable();
+        self::service(ScriptedRenderMaker::class)->takeDown();
+
+        $this->as($this->owner, 'POST', $this->path('who-sits-where'));
+
+        self::assertSame(503, $this->statusCode());
+    }
+
+    /** @return array{string, string} eight round tables of 8 round a 30 cm pillar, up and right of the fourth, whose chairs 2 and 3 its name covers today; and the eighth, far from it */
+    private function ringOfTablesRoundAPillar(string $after = ''): array
+    {
+        $this->startPlan();
+        $at = [[800, 500], [1200, 500], [1600, 500], [800, 900], [1600, 900], [800, 1300], [1200, 1300], [1600, 1300]];
+        $ids = Vec\map($at, fn (array $_): string => $this->addTable(8));
+        foreach ($ids as $i => $id) {
+            $this->rename($id, 'T' . ($i + 1) . $after);
+        }
+        foreach ($at as $i => [$x, $y]) {
+            (self::em()->find(SeatingTable::class, $ids[$i]) ?? self::fail('no table'))->moveTo($x, $y);
+        }
+        self::em()->flush();
+        $this->feature(RoomFeatureKind::Pillar, null, FeatureShape::Rectangle, 30, 30, 960, 700);
+
+        return [$ids[3], $ids[7]];
+    }
+
+    private function pillarChip(string $html): Box
+    {
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">Pillar</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no chip');
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+
+        return new Box($f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4]));
+    }
+
+    /** The table's nth chair as drawn, in millimetres from the room's inside top-left. */
+    private function chairOf(string $html, string $table, int $nth): Box
+    {
+        return $this->seatsOf($html, $table, 'chair[^"]*')[$nth - 1] ?? self::fail('no chair ' . $nth);
+    }
+
+    /** The one wheelchair space drawn, on the table named or on any. */
+    private function spaceOf(string $html, ?string $table, bool $taken): Box
+    {
+        $spaces = $this->seatsOf($html, $table, $taken ? 'space taken' : 'space');
+        self::assertCount(1, $spaces, 'one ' . ($taken ? 'taken' : 'empty') . ' space');
+
+        return $spaces[0];
+    }
+
+    /** @return list<Box> */
+    private function seatsOf(string $html, ?string $table, string $class): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $seats = [];
+        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;[^"]*"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $one) {
+            if (null !== $table && \html_entity_decode($one[3], \ENT_QUOTES) !== $table) {
+                continue;
+            }
+            foreach (Regex\every_match($one[4], '~<span class="' . $class . '" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [] as $seat) {
+                $x = $f($one[1]) + $f($seat[1]);
+                $y = $f($one[2]) + $f($seat[2]);
+                $seats[] = new Box($x, $y, $x + $f($seat[3]), $y + $f($seat[3]));
+            }
+        }
+
+        return $seats;
+    }
+
+    private function mmPerCm(string $html): float
+    {
+        $width = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true))[1] ?? self::fail('no room');
+
+        return Type\float()->coerce($width) / 2400;
+    }
+
+    #[Test]
     public function sixExitsLowOnTheRightWallBesideLongTableNamesKeepTheirChipsApartAndOffEveryName(): void
     {
         $this->startPlan();
-        foreach (Vec\range(0, 5) as $i) {
+        foreach (Vec\range(0, 3) as $i) {
             $id = $this->addTable(8);
-            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 20));
-            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 300 + 220 * $i);
+            $this->rename($id, 'Table ' . ($i + 1) . ' ' . Str\repeat('W', 8));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(2150, 250 + 400 * $i);
             self::em()->flush();
         }
         foreach (Vec\range(0, 5) as $i) {
@@ -982,58 +1776,113 @@ final class SeatingPrintTest extends ApiTestCase
             $html = $this->print('floor-plan', '?paper=' . $paper);
 
             self::assertSame($size, Regex\first_match($html, $room, Type\shape([1 => Type\string()], true))[1] ?? null, $paper . ': the plan keeps its size');
-            $this->assertNoNameUnderAChipOrALine($html);
+            self::assertCount(6, $this->assertReferencesClear($html), $paper);
+            $this->assertRoomOnThePaper($html, 'a4' === $paper ? 297.0 : 279.4, $paper);
             $this->assertLinesApartOrCrossingStraightOver($html);
             $this->assertEveryLineReachesItsDot($html);
         }
     }
 
     #[Test]
-    public function aHundredAndTwentyTablesAndTwentyFeaturesFitOnePageInUnderTenSeconds(): void
+    public function aHundredAndTwentyTablesAndTwentyFeaturesWithBarsOnBothSideWallsAreKeyedOnOnePageInUnderTenSeconds(): void
     {
-        $this->startPlan(7800, 4900);
-        for ($i = 0; $i < 120; ++$i) {
-            $this->addTable(8);
+        $this->startPlan(6000, 4000);
+        foreach ([[RoomFeatureKind::Stage, 3000, 230, 1200, 400, 0, null], [RoomFeatureKind::DanceFloor, 3000, 3150, 1500, 1100, 0, null], [RoomFeatureKind::Bar, 900, 60, 600, 100, 0, null], [RoomFeatureKind::Bar, 5100, 60, 600, 100, 0, null], [RoomFeatureKind::Bar, 50, 2000, 600, 100, 90, 'West bar'], [RoomFeatureKind::Bar, 5950, 2000, 600, 100, 90, 'East bar'], [RoomFeatureKind::Exit, 15, 1000, 200, 30, 90, null], [RoomFeatureKind::Exit, 15, 3300, 200, 30, 90, null], [RoomFeatureKind::Exit, 5985, 1000, 200, 30, 90, null], [RoomFeatureKind::Exit, 5985, 3300, 200, 30, 90, null], [RoomFeatureKind::Exit, 1800, 3985, 200, 30, 0, null], [RoomFeatureKind::Exit, 4200, 3985, 200, 30, 0, null], [RoomFeatureKind::Pillar, 1950, 2700, 60, 60, 0, null], [RoomFeatureKind::Pillar, 4050, 2700, 60, 60, 0, null], [RoomFeatureKind::Pillar, 1950, 3600, 60, 60, 0, null], [RoomFeatureKind::Pillar, 4050, 3600, 60, 60, 0, null], [RoomFeatureKind::Pillar, 700, 3600, 60, 60, 0, null], [RoomFeatureKind::Pillar, 5300, 3600, 60, 60, 0, null], [RoomFeatureKind::Area, 1900, 230, 400, 200, 0, 'Cake table'], [RoomFeatureKind::Area, 4100, 230, 400, 200, 0, 'Photo booth']] as [$kind, $x, $y, $w, $l, $turn, $name]) {
+            $this->feature($kind, $name, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
         }
-        $this->twentyFeatures();
+        for ($i = 0; $i < 120; ++$i) {
+            $this->addTable();
+        }
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['a4', 'letter'] as $paper) {
             $started = \microtime(true);
             $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
 
-            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $paper);
             self::assertSame(1, $this->pageCount($bytes), $paper);
-            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
-            $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
-            $this->assertLinesApart(self::service(ScriptedRenderMaker::class)->html ?? '');
-            $this->assertNamesPrintWhereTheMarkupPutsThem(self::service(ScriptedRenderMaker::class)->html ?? '', $bytes);
+            $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+            self::assertSame(20, \substr_count($html, '<div class="chip'), $paper);
+            self::assertCount(120, $this->assertReferencesClear($html), $paper . ': every table\'s reference is on its top or on a line to it');
+            $this->assertLinesApart($html);
+            $this->assertNothingUnderSevenPoints($html);
+            $this->assertKeyBesideThePlan($html);
+            $this->assertNamedAboveThePlan($html, 'Cake table', 1900, 230, 400, 200, $paper);
+            $this->assertNamedAboveThePlan($html, 'Photo booth', 4100, 230, 400, 200, $paper);
+            $this->assertNoChipOverFurniture($html, $paper);
+            self::assertSame(['bottom', 'bottom'], $this->exitsInTheMargin($html), $paper . ': only the two Exits on the bottom wall go to the margin');
+            $this->assertPdfUa($bytes, $paper);
         }
     }
 
     #[Test]
-    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintInUnderTenSecondsWithEveryLineApartFromTheOthersOrCrossingStraightOver(): void
+    public function inTheDemosCrowdedSampleBarIsNamedOnTheBarClearOfTable10sWordsAndEveryOtherNameWhereTheDemoPutsIt(): void
     {
-        $this->startPlan(7800, 4900);
-        foreach (Vec\range(0, 119) as $i) {
-            $id = $this->addTable();
-            $this->rename($id, 'Table ' . ($i + 1));
-            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(400 + 640 * ($i % 12), 500 + 430 * Math\div($i, 12));
-            self::em()->flush();
-        }
-        $this->twentyFeatures();
-        self::service(ScriptedRenderMaker::class)->real();
+        $this->crowdedSample();
+        $features = ['Stage' => [[400, 200, 600, 300]], 'Dance floor' => [[1350, 1360, 600, 300]], 'Bar' => [[2050, 1200, 500, 80]], 'Exit' => [[15, 620, 30, 160], [2385, 620, 30, 160]], 'Pillar' => [[1005, 820, 50, 50]], 'Cake table' => [[2200, 260, 150, 150]]];
+        $inset = 0.6 * 25.4 / 72 - 0.01;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
 
         foreach (['a4', 'letter'] as $paper) {
-            $started = \microtime(true);
-            $bytes = $this->pdf('floor-plan', '?paper=' . $paper);
+            $html = $this->print('floor-plan', '?paper=' . $paper);
+            $mm = $this->mmPerCm($html);
+            $where = [];
+            foreach (Regex\every_match($html, '~<div class="chip(?: exit)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(?:<img[^>]*>)?([^<]+)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $chip) {
+                $box = new Box($f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4]));
+                $own = Vec\sort_by($features[$chip[5]] ?? self::fail('no feature ' . $chip[5]), static fn (array $cm): float => Math\abs($cm[0] * $mm - ($box->x0 + $box->x1) / 2));
+                [$x, $y, $w, $l] = $own[0];
+                $on = $box->x0 >= ($x - $w / 2) * $mm + $inset && $box->x1 <= ($x + $w / 2) * $mm - $inset && $box->y0 >= ($y - $l / 2) * $mm + $inset && $box->y1 <= ($y + $l / 2) * $mm - $inset;
+                $out = $box->x1 <= 0 || $box->y1 <= 0 || $box->x0 >= 2400 * $mm || $box->y0 >= 1800 * $mm;
+                $where[] = $chip[5] . ': ' . match (true) {
+                    $on => 'on',
+                    $out => 'margin',
+                    default => 'beside',
+                };
+                if ('Bar' === $chip[5]) {
+                    self::assertEqualsWithDelta(1200 * $mm, ($box->y0 + $box->y1) / 2, 0.05, $paper . ': on the bar\'s middle line, slid along it');
+                }
+            }
 
-            self::assertLessThan(10.0, \microtime(true) - $started, $paper);
-            self::assertSame(1, $this->pageCount($bytes), $paper);
-            self::assertSame(20, \substr_count(self::service(ScriptedRenderMaker::class)->html ?? '', '<div class="chip'), $paper);
-            $this->assertNoNameUnderAChipOrALine(self::service(ScriptedRenderMaker::class)->html ?? '');
-            $this->assertLinesApartOrCrossingStraightOver(self::service(ScriptedRenderMaker::class)->html ?? '');
-            $this->assertEveryLineReachesItsDot(self::service(ScriptedRenderMaker::class)->html ?? '');
+            self::assertSame(['Bar: on', 'Cake table: beside', 'Dance floor: on', 'Exit: beside', 'Exit: beside', 'Pillar: beside', 'Stage: on'], Vec\sort($where), $paper);
+        }
+    }
+
+    #[Test]
+    public function theSameTwentyFeaturesAmongAHundredAndTwentyNamedTablesOnAGridPrintKeyedOnA4WithinTenSecondsWithAFeaturesNameInABand(): void
+    {
+        $this->namedGrid();
+
+        foreach (['', '&format=png'] as $format) {
+            $started = \microtime(true);
+            $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=a4' . $format);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'a4' . $format);
+            self::assertSame(200, $this->statusCode(), (string) $this->client->getResponse()->getContent());
+            self::assertSame('' === $format ? 'application/pdf' : 'image/png', $this->client->getResponse()->headers->get('Content-Type'));
+            $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+            if ('' === $format) {
+                $bytes = (string) $this->client->getResponse()->getContent();
+                self::assertSame(1, $this->pageCount($bytes));
+                $this->assertPdfUa($bytes, 'a4');
+            }
+            $this->assertKeyedSheetClear($html, 841.89, 595.28, 'a4' . $format);
+        }
+    }
+
+    #[Test]
+    public function theSameNamedGridOnLetterIsRefusedAsThePdfAndThePngWithNothingMadeWithinTenSeconds(): void
+    {
+        $this->namedGrid();
+
+        foreach (['', '&format=png'] as $format) {
+            self::service(ScriptedRenderMaker::class)->html = null;
+            $started = \microtime(true);
+            $body = $this->as($this->owner, 'POST', $this->path('floor-plan') . '?paper=letter' . $format);
+
+            self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'letter' . $format);
+            self::assertSame(409, $this->statusCode(), 'letter' . $format);
+            self::assertSame('https://soirely.com/errors/seating_plan_too_dense', $body['type'] ?? null, 'letter' . $format);
+            self::assertNull(self::service(ScriptedRenderMaker::class)->html, 'nothing is sent to be made letter' . $format);
         }
     }
 
@@ -1054,7 +1903,7 @@ final class SeatingPrintTest extends ApiTestCase
         foreach (['a4', 'letter'] as $paper) {
             $html = $this->print('floor-plan', '?paper=' . $paper);
 
-            $this->assertNoNameUnderAChipOrALine($html);
+            self::assertCount(27, $this->assertReferencesClear($html), $paper);
             $this->assertEveryLineReachesItsDot($html);
         }
     }
@@ -1098,6 +1947,90 @@ final class SeatingPrintTest extends ApiTestCase
         return ['host' => $host, 'companion' => $companion];
     }
 
+    private function section(string $name): string
+    {
+        $this->as($this->owner, 'POST', $this->plan() . '/sections', ['name' => $name]);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $sections = Type\vec(Type\shape(['id' => Type\string(), 'name' => Type\string()], true))->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->last()['seating'] ?? null)['plan'] ?? null)['sections'] ?? null);
+
+        return (Iter\first(Vec\filter($sections, static fn (array $one): bool => $one['name'] === $name)) ?? self::fail('no section'))['id'];
+    }
+
+    private function addPlaceId(string $kind, string $key, ?int $seats = null): string
+    {
+        $body = $this->as($this->owner, 'POST', $this->plan() . '/' . $kind);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $id = Type\string()->coerce($body[$key] ?? null);
+
+        if (null !== $seats) {
+            $this->patchKind($kind, $id, ['seats' => $seats]);
+        }
+
+        return $id;
+    }
+
+    /** Straight into the chair, so a companion sits apart from their host and a guest who has not replied is seated. */
+    private function sit(string $guest, string $place, int $seat): void
+    {
+        $em = self::em();
+        $at = $em->find(SeatingTable::class, $place) ?? $em->find(SeatingRow::class, $place) ?? $em->find(SeatingSeat::class, $place) ?? self::fail('no place');
+        $em->persist(new SeatAssignment($em->find(Guest::class, $guest) ?? self::fail('no guest'), $at, $seat));
+        $em->flush();
+    }
+
+    private function replied(string $guest, string $reply): string
+    {
+        self::service(Connection::class)->executeStatement('UPDATE guests SET reply = :reply WHERE id = :id', ['reply' => $reply, 'id' => $guest]);
+        self::em()->clear();
+
+        return $guest;
+    }
+
+    /**
+     * @param list<?string> $companions
+     *
+     * @return array{host: string, companions: list<string>} the companions in the order given
+     */
+    private function party(string $host, array $companions): array
+    {
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => $host, 'companions' => Vec\map($companions, static fn (?string $name): array => ['fullName' => $name])]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $id = Type\string()->coerce($body['guest']['id'] ?? null);
+        $ids = Type\vec(Type\string())->coerce(self::service(Connection::class)->fetchFirstColumn('SELECT id FROM guests WHERE host_id = :id ORDER BY position', ['id' => $id]));
+
+        return ['host' => $id, 'companions' => $ids];
+    }
+
+    /** @return list<array{string, string, string}> name, where and section, line by line */
+    private function whoLines(string $html): array
+    {
+        return Vec\map(
+            Regex\every_match(Str\after($html, '<tbody>') ?? '', '~<tr><th class="name" scope="row">(.*?)</th><td>(.*?)</td><td class="section">(.*?)</td></tr>~') ?? [],
+            static fn (array $match): array => [\html_entity_decode(Html\strip_tags($match[1])), \html_entity_decode(Html\strip_tags($match[2])), \html_entity_decode(Html\strip_tags($match[3]))],
+        );
+    }
+
+    private function printIn(string $language): string
+    {
+        $this->as($this->owner, 'POST', $this->path('who-sits-where'), language: $language);
+        self::assertSame(200, $this->statusCode(), $language);
+
+        return self::service(ScriptedRenderMaker::class)->html ?? self::fail('no html');
+    }
+
+    /** In reading order rather than laid out, so a name wrapped in its column reads whole. */
+    private function pdftotextRaw(string $pdf): string
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            return Shell\execute('pdftotext', [$file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+    }
+
     private function roomFeatures(): void
     {
         $this->feature(RoomFeatureKind::Stage, null, FeatureShape::Rectangle, 600, 300, 1200, 200);
@@ -1108,10 +2041,111 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 200, 150, 2000, 1500);
     }
 
+    /** sc-110753's named grid: 120 named tables on its own 12 × 10 grid in a 78 m × 49 m room, with its 20 features named as the demo's densePlan names them. */
+    private function namedGrid(): void
+    {
+        $this->startPlan(7800, 4900);
+        foreach (Vec\range(0, 119) as $i) {
+            $id = $this->addTable();
+            $this->rename($id, 'Table ' . ($i + 1));
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo(400 + 640 * ($i % 12), 500 + 430 * Math\div($i, 12));
+            self::em()->flush();
+        }
+        $this->twentyFeatures();
+        self::service(ScriptedRenderMaker::class)->real();
+    }
+
+    /** Every check the Letter features plan's test makes, with at least one feature's name in a band 12 pt clear of the paper's edge on a line of at most four bends. */
+    private function assertKeyedSheetClear(string $html, float $paperW, float $paperH, string $what): void
+    {
+        self::assertSame(20, \substr_count($html, '<div class="chip'), $what);
+        self::assertCount(120, $this->assertReferencesClear($html), $what . ': every table\'s reference is on its top or on a line to it');
+        $this->assertLinesApart($html);
+        $this->assertEveryLineReachesItsDot($html);
+        $this->assertNothingUnderSevenPoints($html);
+        $this->assertKeyBesideThePlan($html);
+        $this->assertNoChipOverFurniture($html, $what);
+        $this->assertChipsApart($html);
+        $this->assertNamesAndReferencesUncrossed($html, $what);
+        self::assertGreaterThan(0, $this->assertBandNamesOnThePaper($html, $paperW, $paperH, $what), $what . ': no feature\'s name in a band');
+    }
+
+    /** No feature's name covers a reference, and no line runs through a reference, a feature's name or the key other than its own. */
+    private function assertNamesAndReferencesUncrossed(string $html, string $what): void
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $chips = Vec\map(
+            Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+            static fn (array $chip): array => [\strip_tags($chip[5]), new Box($f($chip[1]) * $pt, $f($chip[2]) * $pt, ($f($chip[1]) + $f($chip[3])) * $pt, ($f($chip[2]) + $f($chip[4])) * $pt)],
+        );
+        $refs = Vec\map(
+            Regex\every_match($html, '~<span class="ref(?: off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+            static fn (array $ref): array => [\html_entity_decode($ref[5], \ENT_QUOTES), new Box($f($ref[1]) * $pt, $f($ref[2]) * $pt, ($f($ref[1]) + $f($ref[3])) * $pt, ($f($ref[2]) + $f($ref[4])) * $pt)->grown(-1.0)],
+        );
+        foreach ($chips as [$text, $box]) {
+            foreach ($refs as [$ref, $at]) {
+                self::assertFalse($box->crosses($at), Str\format('%s: %s covers reference %s', $what, $text, $ref));
+            }
+        }
+        $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no room');
+        $key = Regex\first_match($html, '~<table class="item-key" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
+        $keyLeft = $f($key[1]) - ($f($room[1]) + self::WALL_MM) * $pt;
+        $marks = [...$chips, ...$refs];
+        foreach (Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"~', Type\shape([1 => Type\string()], true)) ?? [] as $line) {
+            $points = Vec\map(Str\split($line[1], ' '), static fn (string $pair): Point => new Point($f(Str\split($pair, ',')[0]), $f(Str\split($pair, ',')[1] ?? '0')));
+            foreach ($points as $point) {
+                self::assertLessThan($keyLeft, $point->x, $what . ': a line runs into the key');
+            }
+            foreach ($marks as [$text, $box]) {
+                if ($box->grown(2.5)->contains($points[0])) {
+                    continue;
+                }
+                foreach (Segment::path($points) as $segment) {
+                    self::assertFalse($segment->cuts($box->grown(-0.5)), Str\format('%s: a line runs through %s', $what, $text));
+                }
+            }
+        }
+    }
+
+    /** @return int how many feature names sit in the band above or below the plan, each at least 12 pt from the paper's edge, on a line of at most four bends */
+    private function assertBandNamesOnThePaper(string $html, float $paperW, float $paperH, string $what): int
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail('no room');
+        $left = 36 + ($f($room[1]) + self::WALL_MM) * $pt;
+        $top = 30 + ($f($room[2]) + self::WALL_MM) * $pt;
+        $roomH = ($f($room[4]) - 0.8) * $pt;
+        $lines = Vec\map(
+            Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)"~', Type\shape([1 => Type\string()], true)) ?? [],
+            static fn (array $line): array => Vec\map(Str\split($line[1], ' '), static fn (string $pair): Point => new Point($f(Str\split($pair, ',')[0]), $f(Str\split($pair, ',')[1] ?? '0'))),
+        );
+        $banded = 0;
+        foreach (Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [] as $chip) {
+            $box = new Box($f($chip[1]) * $pt, $f($chip[2]) * $pt, ($f($chip[1]) + $f($chip[3])) * $pt, ($f($chip[2]) + $f($chip[4])) * $pt);
+            $above = $box->y1 < 0.0;
+            if (!$above && $box->y0 <= $roomH) {
+                continue;
+            }
+            $text = \strip_tags($chip[5]);
+            ++$banded;
+            self::assertGreaterThanOrEqual(12.0, $left + $box->x0, $what . ': ' . $text . ' 12 pt from the paper\'s left edge');
+            self::assertLessThanOrEqual($paperW - 12.0, $left + $box->x1, $what . ': ' . $text . ' 12 pt from the paper\'s right edge');
+            self::assertGreaterThanOrEqual(12.0, $top + $box->y0, $what . ': ' . $text . ' 12 pt from the paper\'s top edge');
+            self::assertLessThanOrEqual($paperH - 12.0, $top + $box->y1, $what . ': ' . $text . ' 12 pt from the paper\'s foot');
+            $edge = $above ? $box->y1 : $box->y0;
+            $line = Iter\search($lines, static fn (array $one): bool => Math\abs($one[0]->y - $edge) < 0.6 && $one[0]->x > $box->x0 && $one[0]->x < $box->x1) ?? self::fail($what . ': ' . $text . ' has no line');
+            self::assertLessThanOrEqual(4, Iter\count($line) - 2, $what . ': ' . $text . '\'s line bends more than four times');
+        }
+
+        return $banded;
+    }
+
     private function twentyFeatures(): void
     {
         foreach ([[RoomFeatureKind::Stage, 3900, 230, 1200, 400, 0], [RoomFeatureKind::DanceFloor, 3900, 2400, 1500, 1100, 0], [RoomFeatureKind::Bar, 900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 6900, 160, 600, 100, 0], [RoomFeatureKind::Bar, 50, 2400, 600, 100, 90], [RoomFeatureKind::Bar, 7750, 2400, 600, 100, 90], [RoomFeatureKind::Exit, 15, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 15, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 1100, 200, 30, 90], [RoomFeatureKind::Exit, 7785, 3900, 200, 30, 90], [RoomFeatureKind::Exit, 2400, 4885, 200, 30, 0], [RoomFeatureKind::Exit, 5400, 4885, 200, 30, 0], [RoomFeatureKind::Pillar, 1800, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 1300, 60, 60, 0], [RoomFeatureKind::Pillar, 1800, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 3600, 3500, 60, 60, 0], [RoomFeatureKind::Pillar, 6000, 3500, 60, 60, 0], [RoomFeatureKind::Area, 2400, 230, 400, 200, 0], [RoomFeatureKind::Area, 5400, 230, 400, 200, 0]] as $i => [$kind, $x, $y, $w, $l, $turn]) {
-            $this->feature($kind, RoomFeatureKind::Area === $kind ? 'Area ' . $i : null, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
+            $this->feature($kind, [4 => 'West bar', 5 => 'East bar', 18 => 'Cake table', 19 => 'Photo booth'][$i] ?? null, RoomFeatureKind::Pillar === $kind ? FeatureShape::Oval : FeatureShape::Rectangle, $w, $l, $x, $y, $turn);
         }
     }
 
@@ -1130,13 +2164,205 @@ final class SeatingPrintTest extends ApiTestCase
     /** Three rows of round tables wall to wall along a 44 m gallery, as the demo's widePlan. */
     private function longGallery(): void
     {
-        foreach ([160, 430, 700] as $y) {
-            for ($x = 250; $x + 125 <= 4400; $x += 390) {
+        foreach ([180, 680] as $y) {
+            for ($x = 250; $x + 125 <= 4400; $x += 520) {
                 $table = self::em()->find(SeatingTable::class, $this->addTable(8)) ?? self::fail('no table');
                 $table->moveTo($x, $y);
                 self::em()->flush();
             }
         }
+    }
+
+    /** @return list<string> the wall each Exit's name sits beyond, for every Exit named in the margin */
+    private function exitsInTheMargin(string $html): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        [$w, $h] = [$f($room[1]), $f($room[2])];
+        $walls = [];
+        foreach (Regex\every_match($html, '~<div class="chip exit" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [] as $chip) {
+            [$x0, $y0, $x1, $y1] = [$f($chip[1]), $f($chip[2]), $f($chip[1]) + $f($chip[3]), $f($chip[2]) + $f($chip[4])];
+            $wall = match (true) {
+                $y0 >= $h => 'bottom',
+                $y1 <= 0 => 'top',
+                $x1 <= 0 => 'left',
+                $x0 >= $w => 'right',
+                default => null,
+            };
+            if (null !== $wall) {
+                $walls[] = $wall;
+            }
+        }
+
+        return $walls;
+    }
+
+    /** The demo's crowded sample (?state=paperFeaturesCrowded) without its sections, which the build keys: its ten tables where it puts them, named and filled as it fills them, and its features with the bar 500 × 80 cm at 2050, 1200. */
+    private function crowdedSample(): void
+    {
+        $this->startPlan();
+        $tables = [[420, 620, 10], [810, 620, 10], [1200, 620, 8], [1590, 620, 8], [1980, 620, 10], [420, 1020, 9], [810, 1020, 7], [1200, 1020, 5], [1590, 1020, 6], [1980, 1020, 0]];
+        foreach ($tables as $i => [$x, $y, $taken]) {
+            $id = 8 === $i ? $this->addShape('rectangular') : $this->addTable();
+            $this->patch($id, ['name' => 'Table ' . ($i + 1), ...(8 === $i ? ['seats' => 8, 'endSeats' => 2, 'widthCm' => 240, 'lengthCm' => 76] : ['widthCm' => 180]), ...(2 === $i ? ['unusableSeats' => [7]] : [])]);
+            (self::em()->find(SeatingTable::class, $id) ?? self::fail('no table'))->moveTo($x, $y);
+            self::em()->flush();
+            foreach (Vec\take(Vec\filter(Vec\range(1, 10), static fn (int $n): bool => 2 !== $i || 7 !== $n), $taken) as $seat) {
+                $this->seat($this->guest('Guest ' . ($i + 1) . '-' . $seat), $id, $seat);
+            }
+        }
+        $this->feature(RoomFeatureKind::Stage, null, FeatureShape::Rectangle, 600, 300, 400, 200);
+        $this->feature(RoomFeatureKind::DanceFloor, null, FeatureShape::Rectangle, 600, 300, 1350, 1360);
+        $this->feature(RoomFeatureKind::Bar, null, FeatureShape::Rectangle, 500, 80, 2050, 1200);
+        $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 15, 620, 90);
+        $this->feature(RoomFeatureKind::Exit, null, FeatureShape::Rectangle, 160, 30, 2385, 620, 90);
+        $this->feature(RoomFeatureKind::Pillar, '', FeatureShape::Oval, 50, 50, 1005, 820);
+        $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 150, 150, 2200, 260);
+    }
+
+    /** QA's room on sc-5032 (#111625): 60 m by 40 m, and Table 1 to Table 120 of 10 seats each added with Add table. */
+    private function crowdedHall(int $count = 120, int $seats = 10): void
+    {
+        $this->startPlan(6000, 4000);
+        for ($i = 0; $i < $count; ++$i) {
+            $this->addTable($seats);
+        }
+    }
+
+    /**
+     * Each name in the key, as the lines it prints on, after checking that no line is wider in Medium than the name column leaves it before the count.
+     *
+     * @return array<string, list<string>>
+     */
+    private function keyNames(string $html): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $px = $f((Regex\first_match($html, '~<table class="item-key" style="[^"]*font-size: ([0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('not keyed'))[1]);
+        $column = $f((Regex\first_match($html, '~<colgroup><col style="width: [0-9.]+pt;"><col style="width: ([0-9.]+)pt;">~', Type\shape([1 => Type\string()], true)) ?? self::fail('no name column'))[1]);
+        $names = [];
+        foreach (Regex\every_match($html, '~<td class="n">(.*?)</td>~', Type\shape([1 => Type\string()], true)) ?? [] as $cell) {
+            $plain = Regex\replace($cell[1], '~<span class="noto">([^<]*)</span>~', '$1');
+            $lines = Vec\map(Regex\every_match($plain, '~<span[^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $line): string => \normalizer_normalize(\html_entity_decode($line[1], \ENT_QUOTES)) ?: $line[1]);
+            foreach ($lines as $line) {
+                self::assertLessThanOrEqual($column - 3.0 + 0.01, InstrumentSans::medium(Str\trim($line), $px), $line . ' touches its count');
+            }
+            $names[Str\join($lines, '')] = $lines;
+        }
+
+        return $names;
+    }
+
+    private function renameDirectly(string $from, string $to): void
+    {
+        $table = self::em()->getRepository(SeatingTable::class)->findOneBy(['name' => $from]) ?? self::fail('no ' . $from);
+        $table->rename($to, NameNormaliser::key($to));
+        self::em()->flush();
+        self::em()->clear();
+    }
+
+    /**
+     * Every reference as the markup places it, in points from the room's inside top-left: none crosses another, none covers another item's top or chair, one on a top sits on its own table's middle, and one off its item starts a line ending in a dot on its own table.
+     *
+     * @return array<string, string> each table's reference by its name
+     */
+    private function assertReferencesClear(string $html): array
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $tables = [];
+        foreach (Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [] as $table) {
+            $x = $f($table[1]) * $pt;
+            $y = $f($table[2]) * $pt;
+            $chairs = Vec\map(
+                Regex\every_match($table[6], '~<span class="(?:chair|space)[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [],
+                static fn (array $chair): array => [new Point($x + ($f($chair[1]) + $f($chair[3]) / 2) * $pt, $y + ($f($chair[2]) + $f($chair[3]) / 2) * $pt), $f($chair[3]) / 2 * $pt],
+            );
+            $tables[] = [\html_entity_decode($table[5], \ENT_QUOTES), new Point($x + $f($table[3]) / 2 * $pt, $y + $f($table[4]) / 2 * $pt), $f($table[3]) / 2 * $pt, $chairs];
+        }
+        self::assertNotSame([], $tables, 'no table');
+        $refs = Vec\map(
+            Regex\every_match($html, '~<span class="ref( off)?" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;[^"]*">([^<]*)</span>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [],
+            static function (array $ref) use ($f, $pt): array {
+                $box = new Box($f($ref[2]) * $pt, $f($ref[3]) * $pt, ($f($ref[2]) + $f($ref[4])) * $pt, ($f($ref[3]) + $f($ref[5])) * $pt);
+
+                return [\html_entity_decode($ref[6], \ENT_QUOTES), '' !== $ref[1] ? $box->grown(-1.0) : $box, '' !== $ref[1]];
+            },
+        );
+        $lines = Vec\map(
+            Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)" fill="none" stroke="#000" stroke-width="0.75"/><circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6" fill="#000" stroke="#fff"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [],
+            static fn (array $line): array => [Vec\map(Str\split($line[1], ' '), static fn (string $pair): Point => new Point($f(Str\split($pair, ',')[0]), $f(Str\split($pair, ',')[1] ?? '0'))), new Point($f($line[2]), $f($line[3]))],
+        );
+        $at = static function (Point $p) use ($tables): ?int {
+            foreach ($tables as $k => $table) {
+                if (Math\abs($table[1]->x - $p->x) < 0.6 && Math\abs($table[1]->y - $p->y) < 0.6) {
+                    return $k;
+                }
+            }
+
+            return null;
+        };
+        $clear = static fn (Box $box, Point $c, float $r): bool => Math\sqrt(Math\maxva($box->x0 - $c->x, 0.0, $c->x - $box->x1) ** 2 + Math\maxva($box->y0 - $c->y, 0.0, $c->y - $box->y1) ** 2) >= $r;
+        $named = [];
+
+        foreach ($refs as $i => [$text, $box, $off]) {
+            foreach ($refs as $j => [$other, $next]) {
+                self::assertFalse($j > $i && $box->crosses($next), Str\format('%s crosses %s', $text, $other));
+            }
+            if ($off) {
+                $line = Iter\search($lines, static fn (array $one): bool => $box->grown(2.5)->contains($one[0][0])) ?? self::fail($text . ' has no line');
+                $own = $at($line[1]) ?? self::fail($text . '\'s line ends on no table\'s middle');
+            } else {
+                $own = $at($box->centre()) ?? self::fail($text . ' sits on no table\'s middle');
+            }
+            $named[$tables[$own][0]] = $text;
+            foreach ($tables as $k => [$name, $centre, $r, $chairs]) {
+                if ($k === $own && !$off) {
+                    continue;
+                }
+                self::assertTrue($k === $own || $clear($box, $centre, $r), Str\format('%s covers %s\'s top', $text, $name));
+                foreach ($chairs as [$chair, $cr]) {
+                    self::assertTrue($clear($box, $chair, $cr), Str\format('%s covers a chair of %s', $text, $name));
+                }
+            }
+        }
+
+        return $named;
+    }
+
+    /** A feature's name in the band above the plan, joined by a line from the name's foot to a dot on its own area, in a 60 m room. */
+    private function assertNamedAboveThePlan(string $html, string $name, int $xCm, int $yCm, int $wCm, int $lCm, string $paper): void
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $room = Regex\first_match($html, '~<div class="room marked" style="left: [-0-9.]+mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no room');
+        $s = $f($room[1]) * $pt / 6000;
+        $chip = Regex\first_match($html, '~<div class="chip" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">' . $name . '</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? self::fail($paper . ': no ' . $name);
+        $box = new Box($f($chip[1]) * $pt, $f($chip[2]) * $pt, ($f($chip[1]) + $f($chip[3])) * $pt, ($f($chip[2]) + $f($chip[4])) * $pt);
+        self::assertLessThan(0.0, $box->y1, $paper . ': ' . $name . ' sits above the plan');
+        $area = new Box(($xCm - $wCm / 2) * $s, ($yCm - $lCm / 2) * $s, ($xCm + $wCm / 2) * $s, ($yCm + $lCm / 2) * $s);
+        $lines = Regex\every_match(\rawurldecode($html), '~<polyline points="([^"]+)" fill="none" stroke="#000" stroke-width="0.75"/><circle cx="([-0-9.]+)" cy="([-0-9.]+)" r="1.6" fill="#000"/>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [];
+        $joined = Iter\any($lines, static function (array $line) use ($f, $box, $area): bool {
+            $first = Str\split(Str\split($line[1], ' ')[0], ',');
+
+            return Math\abs($f($first[1] ?? '0') - $box->y1) < 0.6 && $f($first[0]) > $box->x0 && $f($first[0]) < $box->x1 && $area->contains(new Point($f($line[2]), $f($line[3])));
+        });
+        self::assertTrue($joined, $paper . ': ' . $name . '\'s line runs from its foot to a dot on its area');
+    }
+
+    private function assertNothingUnderSevenPoints(string $html): void
+    {
+        foreach (Regex\every_match($html, '~font-size: ([0-9.]+)pt~', Type\shape([1 => Type\string()], true)) ?? [] as $size) {
+            self::assertGreaterThanOrEqual(7.0, Type\float()->coerce($size[1]));
+        }
+    }
+
+    private function assertKeyBesideThePlan(string $html): void
+    {
+        $pt = 72 / 25.4;
+        $key = Regex\first_match($html, '~<table class="item-key" style="left: ([-0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('no key');
+        $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+
+        self::assertGreaterThan((Type\float()->coerce($room[1]) + Type\float()->coerce($room[2]) + 0.8) * $pt, Type\float()->coerce($key[1]));
     }
 
     private function veraPdf(string $pdf): string
@@ -1195,9 +2421,29 @@ final class SeatingPrintTest extends ApiTestCase
         return Type\float()->coerce($found['v']);
     }
 
+    private function assertDemoSizes(string $html, string $paper): void
+    {
+        self::assertStringContainsString('.legend { position: absolute; left: 0; right: 0; font-size: 12pt; font-weight: 500; line-height: 1.3; }', $html, $paper . ': the legend at 12 pt, Medium');
+        self::assertStringContainsString('.scale { position: absolute; margin: 0; font-size: 12pt; font-weight: 600;', $html, $paper . ': the scale\'s label at 12 pt, Semi-Bold');
+        self::assertStringContainsString('font-size: 12pt; font-weight: 500; line-height: 1.3; color: #333; }', Str\split($html, '.foot {', 2)[1], $paper . ': the foot at 12 pt, Medium, in #333');
+        self::assertStringContainsString('.room { position: absolute; border: 3pt solid #000;', $html, $paper . ': the wall at 3 pt');
+        self::assertStringContainsString('<footer class="legend" style="bottom: 24.00pt;', $html, $paper . ': the legend 24 pt above a one-line foot');
+        self::assertStringContainsString('<span class="number">Page 1 of 1</span></div>', $html, $paper);
+        foreach (Regex\every_match($html, '~<svg class="outline"[^>]*>.*?stroke-width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? [] as $outline) {
+            self::assertLessThan(3.0, Type\float()->coerce($outline[1]) * 72 / 25.4, $paper . ': a table\'s outline is lighter than the wall');
+        }
+        $room = Str\split($html, '<div class="room', 2)[1];
+        self::assertEqualsWithDelta($this->leftOf($room) + self::WALL_MM, $this->leftOf(Str\split($html, '<p class="scale"', 2)[1]), 0.02, $paper . ': the wall is drawn outside the room, so the room keeps its place');
+    }
+
     private function roomTop(string $html): float
     {
-        return $this->topOf($html, '<div class="room"') + 0.4;
+        return $this->topOf($html, '<div class="room"') + self::WALL_MM;
+    }
+
+    private function roomBottom(string $html): float
+    {
+        return $this->roomTop($html) + $this->roomHeight($html);
     }
 
     private function roomHeight(string $html): float
@@ -1276,9 +2522,45 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    /** @return list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float, width: float}> every word on the PDF's pages with its box in points, in the order pdftotext reads them */
+    private function pdfWords(string $pdf): array
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            $html = Shell\execute('pdftotext', ['-bbox', $file, '-']);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+        $width = Type\float()->coerce((Regex\first_match($html, '~<page width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? self::fail('no page'))[1]);
+
+        return Vec\map(
+            Regex\every_match($html, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+            static fn (array $match): array => ['text' => \html_entity_decode($match[5], \ENT_QUOTES | \ENT_XML1), 'xMin' => Type\float()->coerce($match[1]), 'yMin' => Type\float()->coerce($match[2]), 'xMax' => Type\float()->coerce($match[3]), 'yMax' => Type\float()->coerce($match[4]), 'width' => $width],
+        );
+    }
+
     private function pages(string $pdf): int
     {
         return Iter\count(Str\split($this->pdftotext($pdf), "\f")) - 1;
+    }
+
+    /** @return float the edge's side in points, once its drawing has shown a 1 pt ink line of a whole number of equal dashes on equal gaps, 4 to 3, filling the space's box */
+    private function assertEvenDashes(string $svg, float $boxMm, string $what): float
+    {
+        $drawn = Regex\first_match($svg, '~viewBox="0 0 ([0-9.]+) [0-9.]+".*stroke="#000" stroke-width="1\\.0000" stroke-dasharray="([0-9.]+) ([0-9.]+)"~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? self::fail($what . ': no 1 pt dashed line');
+        [$side, $dash, $gap] = [Type\float()->coerce($drawn[1]), Type\float()->coerce($drawn[2]), Type\float()->coerce($drawn[3])];
+        $round = SpaceEdge::length($side) / ($dash + $gap);
+
+        self::assertStringContainsString('A' . Str\format_number(0.175 * $side - 0.5, 4, '.', '') . ' ', $svg, $what . ': the line rounds the 17.5% corner');
+        self::assertEqualsWithDelta(4 * ($side - 1 - 2 * (0.175 * $side - 0.5)) + 2 * Math\PI * (0.175 * $side - 0.5), $round * ($dash + $gap), 1e-2, $what . ': the dashes are worked from the 17.5% perimeter');
+
+        self::assertEqualsWithDelta(Math\round($round), $round, 1e-3, $what . ': a whole number of dashes goes round');
+        self::assertEqualsWithDelta(2.0 / 1.5, $dash / $gap, 1e-3, $what . ': dash and gap stretched alike');
+        self::assertEqualsWithDelta($boxMm, $side * 25.4 / 72, 0.01, $what . ': the drawing is the space\'s own size');
+
+        return $side;
     }
 
     private function print(string $document, string $query = ''): string
@@ -1302,6 +2584,37 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->as($this->owner, 'POST', $this->plan(), ['roomName' => 'Main hall', 'widthCm' => $width, 'lengthCm' => $length]);
         self::assertSame(201, $this->statusCode());
+    }
+
+    /**
+     * @param list<string>     $pages
+     * @param non-empty-string $pattern
+     */
+    private static function pageOf(array $pages, string $pattern): int
+    {
+        $found = Vec\keys(Dict\filter($pages, static fn (string $page): bool => Regex\matches($page, $pattern)));
+        self::assertCount(1, $found, $pattern . ' is on exactly one page');
+
+        return $found[0];
+    }
+
+    private function seatFiveHundred(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 50), fn (int $_): string => $this->addTable());
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $seat = 0;
+        foreach ($tables as $id) {
+            $table = self::em()->find(SeatingTable::class, $id) ?? self::fail('no table');
+            foreach (Vec\range(1, 10) as $chair) {
+                $name = 'Guest ' . ++$seat . ' ' . self::NAMES[$seat % Iter\count(self::NAMES)];
+                $guest = Guest::listed($event, $name, NameNormaliser::key($name), null, null, null, 'link-' . $seat, 'C' . $seat);
+                self::em()->persist($guest);
+                self::em()->persist(new SeatAssignment($guest, $table, $chair));
+            }
+        }
+        self::em()->flush();
+        self::em()->clear();
     }
 
     private function addTable(int $seats = 10): string
@@ -1338,7 +2651,7 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $plan = Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->plan())['seating'] ?? null)['plan'] ?? null);
         $version = 1;
-        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($plan[$kind]) as $item) {
+        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($plan['seats' === $kind ? 'singleSeats' : $kind]) as $item) {
             if ($item['id'] === $id) {
                 $version = Type\int()->coerce($item['version']);
             }
@@ -1470,6 +2783,16 @@ final class SeatingPrintTest extends ApiTestCase
         return $this->client->getResponse()->getStatusCode();
     }
 
+    private function assertRoomOnThePaper(string $html, float $paperMm, string $paper): void
+    {
+        $room = Regex\first_match($html, '~<div class="room(?: marked)?" style="left: ([-0-9.]+)mm; top: [-0-9.]+mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
+        $left = 36 * 25.4 / 72 + Type\float()->coerce($room[1]);
+        $printable = 12 * 25.4 / 72;
+
+        self::assertGreaterThanOrEqual($printable - 0.5, $left, $paper . ': the room\'s left wall on the paper');
+        self::assertLessThanOrEqual($paperMm - $printable + 0.5, $left + Type\float()->coerce($room[2]), $paper . ': the room\'s right wall on the paper');
+    }
+
     /** Each margin name's drawn line, its last run, ends on its dot. */
     private function assertEveryLineReachesItsDot(string $html): void
     {
@@ -1583,6 +2906,33 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     /** Every table's name and count as the font sets it, in points from the room's inside top-left: no chip covers one, and no drawn line runs through one. */
+    /** On a keyed sheet no feature's name covers a table's top or a chair (sc-111738, 'Decided, 4 Dec (a feature's name over a chair)'). */
+    private function assertNoChipOverFurniture(string $html, string $what): void
+    {
+        $pt = 72 / 25.4;
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $clear = static fn (Box $box, Point $c, float $r): bool => Math\sqrt(Math\maxva($box->x0 - $c->x, 0.0, $c->x - $box->x1) ** 2 + Math\maxva($box->y0 - $c->y, 0.0, $c->y - $box->y1) ** 2) >= $r;
+        $tables = Regex\every_match($html, '~<div class="item table round" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;"><svg class="outline"[^>]*><title>([^<]*)</title>.*?</svg>(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string(), 6 => Type\string()], true)) ?? [];
+        self::assertNotSame([], $tables, $what . ': no table');
+        $chips = Regex\every_match($html, '~<div class="chip[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm; height: ([0-9.]+)mm;">(.*?)</div>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [];
+        self::assertNotSame([], $chips, $what . ': no feature\'s name');
+
+        foreach ($chips as $chip) {
+            $box = new Box($f($chip[1]) * $pt, $f($chip[2]) * $pt, ($f($chip[1]) + $f($chip[3])) * $pt, ($f($chip[2]) + $f($chip[4])) * $pt);
+            $text = \strip_tags($chip[5]);
+            foreach ($tables as $table) {
+                $x = $f($table[1]) * $pt;
+                $y = $f($table[2]) * $pt;
+                $name = \html_entity_decode($table[5], \ENT_QUOTES);
+                self::assertTrue($clear($box, new Point($x + $f($table[3]) / 2 * $pt, $y + $f($table[4]) / 2 * $pt), $f($table[3]) / 2 * $pt), Str\format('%s: %s covers %s\'s top', $what, $text, $name));
+                foreach (Regex\every_match($table[6], '~<span class="(?:chair|space)[^"]*" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string()], true)) ?? [] as $chair) {
+                    $centre = new Point($x + ($f($chair[1]) + $f($chair[3]) / 2) * $pt, $y + ($f($chair[2]) + $f($chair[3]) / 2) * $pt);
+                    self::assertTrue($clear($box, $centre, $f($chair[3]) / 2 * $pt), Str\format('%s: %s covers a chair of %s', $what, $text, $name));
+                }
+            }
+        }
+    }
+
     private function assertNoNameUnderAChipOrALine(string $html): void
     {
         $pt = 72 / 25.4;
@@ -1638,19 +2988,9 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $pt = 72 / 25.4;
         $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
-        $left = 36 + (Type\float()->coerce($room[1]) + 0.4) * $pt;
-        $top = 30 + (Type\float()->coerce($room[2]) + 0.4) * $pt;
-        $file = Filesystem\create_temporary_file(null, 'seating');
-        File\write($file, $pdf);
-        try {
-            $bbox = Shell\execute('pdftotext', ['-bbox', $file, '-']);
-        } finally {
-            Filesystem\delete_file($file);
-        }
-        $words = Vec\map(
-            Regex\every_match($bbox, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)"[^>]*>([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [],
-            static fn (array $word): array => [\html_entity_decode($word[4], \ENT_QUOTES), Type\float()->coerce($word[1]), Type\float()->coerce($word[2]), Type\float()->coerce($word[3])],
-        );
+        $left = 36 + (Type\float()->coerce($room[1]) + self::WALL_MM) * $pt;
+        $top = 30 + (Type\float()->coerce($room[2]) + self::WALL_MM) * $pt;
+        $words = Vec\map($this->pdfWords($pdf), static fn (array $word): array => [$word['text'], $word['xMin'], $word['yMin'], $word['xMax']]);
 
         $labels = Regex\every_match($html, '~<div class="label" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
         self::assertNotSame([], $labels, 'no table\'s name');

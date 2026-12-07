@@ -217,6 +217,8 @@ export interface Guest {
   companions: Companion[];
   /** Who let them answer again after Reply by, and when, in the event's zone (sc-3780); null until then, and absent reads as null. */
   repliesReopened?: { by: string; at: string } | null;
+  /** When a Not sure yet guest will be, or was, asked again, or that they won't be (sc-1363); null otherwise, and absent reads as null. */
+  askAgain?: HostAskAgain | null;
   /** A reply confirmed from one of the invitation email's answer links (sc-1291); false for any other, and absent reads as false. */
   fromEmailLink?: boolean;
   /** A reply a host recorded for them (sc-3787): who, and how the guest told them; null for the guest's own, and absent reads as null. */
@@ -301,6 +303,32 @@ export interface ContactGuest {
   companions: number;
 }
 
+/** One row of a spreadsheet import as the host left it (sc-3781): `row` is its number in the file, which a refusal names (`rows.<row>.email`); `update` is the guest of this event it adds to, absent for a guest to create. */
+export interface ImportRow {
+  row: number;
+  fullName: string;
+  email: string | null;
+  mobile: { countryCode: string; number: string } | null;
+  companions: number;
+  needs: { allergies: Allergen[]; diet: Diet[]; note: string | null } | null;
+  group: { id: string } | { name: string } | null;
+  update?: string | null;
+}
+
+/** What the import left out, for its one audit entry: counts only. */
+export interface ImportCounts {
+  fixed: number;
+  skipped: number;
+  dropped: number;
+  kept: number;
+}
+
+/** The guests the import created, by id, which Invite the new guests writes to; and how many it updated. */
+export interface ImportedGuests {
+  created: string[];
+  updated: number;
+}
+
 /** The plan's people per event, null for no limit, beside the people on the list. */
 export interface GuestRoom {
   plan: string;
@@ -359,6 +387,22 @@ export interface GuestCalendarLink {
   google: string;
 }
 
+/** When a Not sure yet guest may be asked again (sc-1363), each in the event's zone. */
+export type AskAgainWhen = 'week' | 'twoWeeks' | 'weekBefore' | 'beforeClose' | 'never';
+
+export interface GuestAskAgain {
+  state: 'question' | 'will' | 'wont' | 'none';
+  /** The day saved, as `YYYY-MM-DD`, while it is still to be asked. */
+  on: string | null;
+  /** What qualifies today by our clock, in the page's order; `never` has no day. */
+  options: { key: AskAgainWhen; on: string | null }[];
+  /** Reply by bounds the options, so the third is three days before answers close. */
+  replyBy: boolean;
+}
+
+/** The host's line for a Not sure yet guest (sc-1363); null as without it, Not sent: too late included. */
+export type HostAskAgain = { kind: 'will' | 'asked'; on: string } | { kind: 'wont' };
+
 /** What a guest's own link opens (sc-1526): their name as the host typed it, their answer (sc-1439), and the event behind it. */
 export interface GuestPage {
   guest: {
@@ -401,6 +445,8 @@ export interface GuestPage {
   };
   /** The day this guest's answers closed by Reply by, in the event's zone; null while they may answer (sc-3780). */
   answersClosedOn?: string | null;
+  /** After Not sure yet, while answers are open (sc-1363): the question with what qualifies today, the day saved, Don't ask me again, or nothing to show. */
+  askAgain?: GuestAskAgain | null;
   /** As the guest reads it (sc-3591): Paused, Called off and Finished each close answers with a notice. */
   phase: GuestPagePhase;
   /** From the start, in the event's zone. */
@@ -849,6 +895,7 @@ export function asGuest(value: unknown): Guest | null {
     needs: asNeeds(row.needs),
     companions: companions as Companion[],
     repliesReopened: asReopened(row.repliesReopened),
+    askAgain: reply === 'maybe' ? asHostAskAgain(row.askAgain) : null,
     replyRecorded: reply === 'noReply' ? null : asRecorded(row.replyRecorded),
     fromEmailLink: reply !== 'noReply' && row.replySource === 'emailLink',
     walkIn: row.walkIn === true,
@@ -863,6 +910,17 @@ function asRecorded(value: unknown): GuestReplyRecorded | null {
   const how = GUEST_REPLY_HOWS.find((known) => known === recorded.how);
 
   return how == null ? null : { by, how };
+}
+
+function asHostAskAgain(value: unknown): HostAskAgain | null {
+  if (typeof value !== 'object' || value == null) return null;
+  const ask = value as Record<string, unknown>;
+  const on = text(ask.on);
+  if (ask.kind === 'wont') return { kind: 'wont' };
+
+  return (ask.kind === 'will' || ask.kind === 'asked') && on != null
+    ? { kind: ask.kind, on }
+    : null;
 }
 
 function asReopened(value: unknown): { by: string; at: string } | null {

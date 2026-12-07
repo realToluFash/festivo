@@ -261,6 +261,8 @@ export function offsetShowingFoot(at: InScroll): number | null {
 export interface ListUnderField {
   /** The field's top inside the scroll content, its label's. */
   fieldY: number;
+  /** The top of the field's box, under its label. */
+  boxY: number;
   /** The first suggestion's top and foot inside the scroll content. */
   firstY: number;
   firstFoot: number;
@@ -269,13 +271,22 @@ export interface ListUnderField {
   margin: number;
 }
 
-/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot; a sight too short for both gives up the field's top first, so the first suggestion stays whole. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
+/** The scroll offset that rests a field at the top of the sight with the suggestions arrived under it following down to its foot. A sight too short for both gives up the margins first, then the label, keeping the box and the first suggestion whole, and only then the box. A set that only replaces one already shown moves nothing while its first suggestion is wholly in sight (sc-123666). Null when it stays put. */
 export function offsetShowingList(at: ListUnderField, fresh: boolean): number | null {
-  const { fieldY, firstY, firstFoot, offset, shown, margin } = at;
+  const { fieldY, boxY, firstY, firstFoot, offset, shown, margin } = at;
   if (!fresh && firstY >= offset && firstFoot <= offset + shown) return null;
-  const to = Math.max(0, fieldY - margin, firstFoot + margin - shown);
+  const whole = firstFoot - fieldY;
+  const to =
+    whole + 2 * margin <= shown
+      ? fieldY - margin
+      : whole <= shown
+        ? fieldY - (shown - whole) / 2
+        : firstFoot - boxY <= shown
+          ? Math.min(boxY, firstFoot + margin - shown)
+          : firstFoot + margin - shown;
+  const rest = Math.max(0, to);
 
-  return Math.abs(to - offset) < 1 ? null : to;
+  return Math.abs(rest - offset) < 1 ? null : rest;
 }
 
 /** Whether no part of a view is in sight. TalkBack's focus rests on a view partly in sight, and a scroll under it moves that focus on (sc-18588). */

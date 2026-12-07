@@ -591,6 +591,9 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertSame(['told' => true], $body['withdrawn'] ?? null);
         $mails = $this->mailsTitled('Bisi withdrew their claim to own Ìrè Events. Nobody became the owner');
         self::assertEqualsCanonicalizing(['bisi@ire.events', 'kemi@ire.events', 'folake@okafor.family'], Vec\map($mails, self::to(...)), 'the suspended owner included');
+        $html = (string) ($mails[0] ?? self::fail('No withdrawal email.'))->getHtmlBody();
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Bisi withdrew their claim to own Ìrè Events\\. Nobody became the owner\\.<\\/h1>/u', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">Claimant: Bisi/u', $html, 'the preview skips the heading line');
         self::assertCount(0, $this->mailsTitled('stopped'));
         self::assertNull(self::service(OwnerClaimRepository::class)->findStopIn($organisation), 'the way stays open');
     }

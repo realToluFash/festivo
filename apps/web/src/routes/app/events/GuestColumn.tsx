@@ -53,7 +53,7 @@ import { RemoveAsk, type Removing } from './GuestRemove.tsx';
 import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
 import { languageNameInSentence } from '../settings/organisationDetails.ts';
-import { type Replies, closedLine, decideBy } from './guestReplyBy.ts';
+import { type Replies, askAgainLine, closedLine, decideBy } from './guestReplyBy.ts';
 import { type InvitationEvent, whatsAppHref } from './whatsAppSend.ts';
 import {
   type CompanionNeeds,
@@ -798,7 +798,8 @@ function GuestView({
   const reopens = manages && !notYet && replies.closedOn != null && guest.repliesReopened == null;
   const records = manages && !notYet && !draft && !reopens;
   const recordedBy = guest.replyRecorded;
-  const decides = decideBy(t, guest, replies.replyBy, dateLocale());
+  const decides =
+    askAgainLine(t, guest, dateLocale()) ?? decideBy(t, guest, replies.replyBy, dateLocale());
   const cardLine =
     closed ??
     (replied != null

@@ -9,6 +9,9 @@ import {
   dotKept,
   drawnLine,
   drawnSize,
+  drawsBelowScale,
+  fitAsDrawn,
+  wholePixelRoom,
   besideGlyph,
   besideGlyphInPill,
   fitWidest,
@@ -27,6 +30,8 @@ import {
   titleSize,
   wordsIn,
   windowAt,
+  wrapOf,
+  wrappedLines,
   wordsRoomKey,
   wordsSlot,
   titleOnOneLine,
@@ -166,8 +171,8 @@ describe('dotKept', () => {
 });
 
 describe('piecesIn', () => {
-  it('splits a word after the hyphen it already has, keeping the hyphen on the first part', () => {
-    expect(piecesIn(['Password, two-factor, signed-in devices'])).toEqual([
+  it('splits a word after the hyphen it already has on iOS, keeping the hyphen on the first part', () => {
+    expect(piecesIn(['Password, two-factor, signed-in devices'], 'ios')).toEqual([
       'Password,',
       'two-',
       'factor,',
@@ -178,11 +183,34 @@ describe('piecesIn', () => {
   });
 
   it('keeps a word with no hyphen whole, and lists each piece once across the texts', () => {
-    expect(piecesIn(['Notifications', 'e-mail Notifications'])).toEqual([
+    expect(piecesIn(['Notifications', 'e-mail Notifications'], 'ios')).toEqual([
       'Notifications',
       'e-',
       'mail',
     ]);
+  });
+
+  it('measures a hyphenated word whole on Android, which may decline the break after its hyphen (sc-126524)', () => {
+    expect(piecesIn(['Palavra-passe, two-factor, signed-in devices'], 'android')).toEqual([
+      'Palavra-passe,',
+      'two-factor,',
+      'signed-in',
+      'devices',
+    ]);
+  });
+});
+
+describe('wrapOf on Android (sc-126524)', () => {
+  it('wraps a hyphenated word as one piece, so a line that cannot hold it whole breaks only where it ends', () => {
+    const widths = { 'Adeyemi-Okonkwo': 150, Celebrations: 110 };
+
+    expect(wrapOf('Adeyemi-Okonkwo Celebrations', widths, 264, 'android')).toEqual({
+      pieces: [[150], [110]],
+      space: 4,
+    });
+    expect(
+      wrappedLines(140, wrapOf('Adeyemi-Okonkwo Celebrations', widths, 264, 'android'), 1),
+    ).toEqual([150, 110]);
   });
 });
 
@@ -222,6 +250,53 @@ describe('fitWidest', () => {
 
   it('never steps below the default size', () => {
     expect(fitWidest(12, 25.7, 400, 118)).toBe(12);
+  });
+});
+
+describe('fitAsDrawn, Settings’ rows on a 320 dp Android phone at 200% (sc-131074)', () => {
+  // Android 14 draws a 17 sp title near 29 at 200%, though React Native is told it may draw 34.
+  it('steps a title down from its width at the start, so the size asked for is under the one Android draws', () => {
+    const size = fitAsDrawn(17, 34, 230, 270, 200);
+
+    expect(size).toBe(25);
+    expect(size).toBeLessThan(29);
+  });
+
+  it('keeps the start while the widest piece fits as Android draws it, as on main', () => {
+    expect(fitAsDrawn(17, 34, 190, 223, 200)).toBe(34);
+  });
+
+  it('is fitWidest where the text draws at its start, as on iOS', () => {
+    expect(fitAsDrawn(17, 34, 270, 270, 200)).toBe(fitWidest(17, 34, 270, 200));
+  });
+
+  it('never steps below the default size: a word too wide even there breaks at the line’s end', () => {
+    expect(fitAsDrawn(17, 34, 600, 700, 200)).toBe(17);
+  });
+});
+
+describe('wholePixelRoom, Notificações on a 320 dp Android phone at 200% (sc-131074)', () => {
+  // 540 dpi is 3.375 pixels a point; a 200.2 room is 675.675 pixels, which Android lays out in 675, and one more is the rounding a word's width read back may hide.
+  it('cuts the room to whole pixels less one, so a word measured a fraction under the room steps down', () => {
+    expect(wholePixelRoom(200.2, 3.375)).toBeCloseTo(674 / 3.375, 6);
+    expect(fitAsDrawn(17, 34, 200, 236, wholePixelRoom(200.2, 3.375))).toBeLessThan(34);
+  });
+
+  it('keeps the start for a word clear of the room by more than a pixel', () => {
+    expect(fitAsDrawn(17, 34, 198, 233, wholePixelRoom(200.2, 3.375))).toBe(34);
+  });
+
+  it('leaves an unknown room unknown', () => {
+    expect(wholePixelRoom(0, 3.375)).toBe(0);
+  });
+});
+
+describe('drawsBelowScale (sc-131074)', () => {
+  it('holds on Android above 100% only', () => {
+    expect(drawsBelowScale('android', 2)).toBe(true);
+    expect(drawsBelowScale('android', 1.8)).toBe(true);
+    expect(drawsBelowScale('android', 1)).toBe(false);
+    expect(drawsBelowScale('ios', 2)).toBe(false);
   });
 });
 

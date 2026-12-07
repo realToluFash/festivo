@@ -43,12 +43,13 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
-import { fieldListed } from './focusedField.ts';
+import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
 import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { ZoneChoices } from './ZoneLists.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { hostTarget } from './hostTarget.ts';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -434,6 +435,7 @@ export interface Wall {
 export function DatesView({
   from,
   to,
+  held,
   zone,
   locale,
   startError = null,
@@ -441,7 +443,7 @@ export function DatesView({
   endError = null,
   moved = null,
   endLine = null,
-  zones,
+  zoneTitle,
   zonesOpen,
   onZonesOpen,
   onZone,
@@ -452,6 +454,8 @@ export function DatesView({
 }: {
   from: Wall;
   to: Wall;
+  /** The zone the event holds, kept in the list after another is chosen. */
+  held: string;
   zone: string;
   locale: string;
   startError?: string | null;
@@ -461,7 +465,8 @@ export function DatesView({
   moved?: string | null;
   /** Under Ends instead of its hint: a time the clocks skip. */
   endLine?: string | null;
-  zones: readonly string[];
+  /** The closed field's words, as the list's row names the zone; the zone itself until given. */
+  zoneTitle?: string | undefined;
   zonesOpen: boolean;
   onZonesOpen: (open: boolean) => void;
   onZone: (zone: string) => void;
@@ -507,7 +512,7 @@ export function DatesView({
       <Labelled label={t('eventForm.timeZone')}>
         <SelectBox
           label={t('eventForm.timeZone')}
-          value={zone}
+          value={zoneTitle ?? zone}
           expanded={zonesOpen}
           onPress={() => onZonesOpen(!zonesOpen)}
           testID="event.edit.dates.zone"
@@ -515,9 +520,9 @@ export function DatesView({
         <Hint words={t('eventForm.timesIn', { zone })} />
       </Labelled>
       {zonesOpen && (
-        <Choices
-          items={zones.map((one) => ({ key: one, title: one }))}
-          on={zone}
+        <ZoneChoices
+          held={held}
+          value={zone}
           onPick={(one) => {
             onZone(one);
             onZonesOpen(false);
@@ -578,7 +583,7 @@ export function VenueFieldsView({
   addressRef?: RefObject<TextInputInstance | null>;
   autoFocus?: boolean;
   off?: boolean;
-  /** Suggestions arriving with the keys up come into view under the address (sc-123666). */
+  /** Suggestions arriving with the keys up come into view under the address, and a tap on one picks nothing as they arrive (sc-123666). Each answer is a new `suggestions`, the same set again included. */
   listInSight?: boolean;
   testID: string;
 }) {
@@ -589,14 +594,19 @@ export function VenueFieldsView({
       ? t('eventForm.venueSuggestionsBelow', { count: suggestions.length })
       : null;
   const firstSuggestion = useRef<ViewInstance>(null);
-  const listed = useRef<string | null>(null);
-  const set = suggestions.map((one) => one.key).join('\n');
+  const listed = useRef(false);
   useLayoutEffect(() => {
-    const fresh = listed.current == null;
-    listed.current = set === '' ? null : set;
-    if (listInSight && set !== '' && addressRef?.current?.isFocused() === true)
-      fieldListed(firstSuggestion.current, fresh);
-  }, [set, listInSight, addressRef]);
+    if (!listInSight) return;
+    const fresh = !listed.current;
+    listed.current = suggestions.length > 0;
+    const box = addressRef?.current ?? null;
+    if (!listed.current) {
+      if (!fresh && box?.isFocused() === true) fieldUnlisted();
+      return;
+    }
+    holdPicks();
+    if (box?.isFocused() === true) fieldListed(box, firstSuggestion.current, fresh);
+  }, [suggestions, listInSight, addressRef]);
 
   return (
     <>
@@ -646,7 +656,9 @@ export function VenueFieldsView({
                     title={one.title}
                     line={one.line}
                     lead={<LineIcon name="pin" />}
-                    onPress={() => onSuggestion(one.key)}
+                    onPress={() => {
+                      if (!listInSight || !picksHeld()) onSuggestion(one.key);
+                    }}
                     testID={`${testID}.suggestion.${one.title}`}
                   />
                 </View>

@@ -13,6 +13,7 @@ use App\Domain\Guest\Http\GuestSerialiser;
 use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reply\GuestAnswers;
+use App\Domain\Guest\Reply\GuestAskAgain;
 use App\Domain\Menu\Pick\GuestMenu;
 use App\Domain\Menu\Pick\MealPicks;
 use App\Domain\Menu\Pick\ServedMeals;
@@ -64,6 +65,7 @@ final readonly class GuestPageController
         private GuestMenu $guestMenu,
         private ServedMeals $servedMeals,
         private WhatsAppConsents $whatsAppConsents,
+        private GuestAskAgain $guestAskAgain,
     ) {
     }
 
@@ -124,6 +126,19 @@ final readonly class GuestPageController
         if (null !== $whatsApp) {
             $this->whatsAppConsents->byGuest($guest, WhatsAppConsentSource::CheckAndSend, $whatsApp);
         }
+
+        return $this->answered($guest);
+    }
+
+    /** When to ask a Not sure yet guest again (sc-1363): `when` is one of the options the page offers now, `never` among them, and `on` the day the page showed under it (null for `never`). Refused 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and 422 for an option not offered now or whose day is no longer `on`, with nothing saved; answers the page as it now stands. */
+    #[Route('/api/guest-links/ask-again', name: 'guest_links_ask_again', methods: ['POST'])]
+    #[PublicAccess]
+    public function askAgain(Request $request): JsonResponse
+    {
+        $body = Input::body($request, Type\shape(['token' => Type\string(), 'when' => Type\string(), 'on' => Type\nullable(Type\string())]));
+        $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
+
+        $this->guestAskAgain->choose($guest, $body['when'], $body['on']);
 
         return $this->answered($guest);
     }
@@ -238,6 +253,7 @@ final readonly class GuestPageController
             'onTheDay' => $this->guestAnswers->onTheDay($guest),
             'answersOpen' => $this->guestAnswers->open($guest),
             'answersClosedOn' => $this->guestAnswers->closedOn($guest),
+            'askAgain' => $this->guestAskAgain->page($guest),
             'calendarFeed' => $this->calendarFeed($guest),
             'whatsApp' => ['offered' => $this->whatsAppConsents->offered($guest)],
             'checkInCode' => $this->checkInCodes->of($guest),

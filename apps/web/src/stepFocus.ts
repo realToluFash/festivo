@@ -70,9 +70,28 @@ export function afterNotice(notice: HTMLElement | null): HTMLElement | null {
 
 /** Marks `el` as where focus lands for a notice, until focus leaves it; the caller moves focus there. */
 export function landOnNotice(el: HTMLElement): HTMLElement {
-  if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
-  el.setAttribute('data-notice-landing', '');
-  el.addEventListener('blur', () => el.removeAttribute('data-notice-landing'), { once: true });
+  return markLanding(el, 'data-notice-landing');
+}
+
+/** Marks `el` with `attribute` until focus leaves it for somewhere else on the page; a control keeps its place in the Tab order. */
+export function markLanding(el: HTMLElement, attribute: string): HTMLElement {
+  if (el.tabIndex < 0) el.tabIndex = -1;
+  el.setAttribute(attribute, '');
+  onFocusLeaves(el, () => el.removeAttribute(attribute));
 
   return el;
+}
+
+/** Calls `left` once focus moves off `el`, but not when the whole window loses focus and `el` keeps it. */
+export function onFocusLeaves(el: HTMLElement, left: () => void): () => void {
+  function blurred(): void {
+    if (!document.hasFocus() && document.activeElement === el) return;
+
+    el.removeEventListener('blur', blurred);
+    left();
+  }
+
+  el.addEventListener('blur', blurred);
+
+  return () => el.removeEventListener('blur', blurred);
 }

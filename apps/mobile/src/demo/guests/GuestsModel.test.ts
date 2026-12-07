@@ -437,13 +437,15 @@ describe('a list that starts empty', () => {
 describe('the list: groups, the filter and search (sc-3772)', () => {
   it('words each row in the guest’s own words', () => {
     expect(replyLine(byKey('kwame'), EN, REPLY_BY)).toBe('Coming · replied Oct 2');
-    expect(replyLine(byKey('lucia'), EN, REPLY_BY)).toBe('Not sure yet · asked to decide by Nov 4');
+    expect(replyLine(byKey('lucia'), EN, REPLY_BY)).toBe(
+      'Not sure yet · asked to decide by Wed, Nov 4',
+    );
     expect(replyLine(byKey('emeka'), EN, REPLY_BY)).toBe(
       'No reply · invited by Folake Adeyemi, WhatsApp, Oct 9',
     );
     expect(replyLine(byKey('bisi'), EN, REPLY_BY)).toBe('Not yet invited');
     expect(replyLine(byKey('lucia'), 'en-GB', REPLY_BY)).toBe(
-      'Not sure yet · asked to decide by 4 Nov',
+      'Not sure yet · asked to decide by Wed 4 Nov',
     );
   });
 

@@ -1,8 +1,9 @@
-import { StyleSheet, View } from 'react-native';
+import type { RefObject } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { EventThumb } from '../../components/EventThumb.tsx';
 import { Avatar } from '../../components/SettingsParts.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { meshFor } from '../../kit/today.ts';
@@ -43,6 +44,38 @@ export function autoSentParts(loading: boolean, both = false): Parts {
     align: 'start',
     stream: <AutoSentStream loading={loading} both={both} />,
   };
+}
+
+/** Opened as its own page (#128920): the 44 px clock tile, the title and when it went, unruled, then the reach; under the event's ‹ Messages on a phone, in the pane on a tablet, as the product's opened send. */
+export function AutoSentPage({
+  phone,
+  loading,
+  both,
+  headRef,
+}: {
+  phone: boolean;
+  loading: boolean;
+  both: boolean;
+  headRef: RefObject<TextHandle | null>;
+}) {
+  const page = (
+    <View style={styles.page}>
+      <View style={styles.head}>
+        <AutoTile side={44} />
+        <View style={styles.grow}>
+          <Text ref={headRef} size={phone ? 26 : 18} weight="bold" accessibilityRole="header">
+            {AUTO_SENT_TITLE}
+          </Text>
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {autoSentHead(both)}
+          </Text>
+        </View>
+      </View>
+      <AutoSentStream loading={loading} both={both} />
+    </View>
+  );
+
+  return phone ? page : <ScrollView style={styles.grow}>{page}</ScrollView>;
 }
 
 function AutoSentStream({ loading, both }: { loading: boolean; both: boolean }) {
@@ -148,6 +181,8 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.scrimSheet,
   },
   body: { gap: tokens.spaceMd, paddingVertical: tokens.spaceMd },
+  page: { gap: tokens.spaceLg },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   secondary: { color: tokens.colorInkSecondary },
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {

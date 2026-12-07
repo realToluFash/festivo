@@ -21,6 +21,7 @@ import {
 } from 'react';
 import { I18nextProvider, useTranslation } from 'react-i18next';
 import {
+  Platform,
   type LayoutChangeEvent,
   Pressable,
   ScrollView,
@@ -53,28 +54,41 @@ import {
   FILTER_LEVELS,
   FILTER_PICKS,
   FILTER_SIZES,
+  FILTER_WIDTHS,
   type FilterLanguage,
   type FilterLevel,
   type FilterPicks,
   type FilterSize,
+  type FilterWidth,
   datesStacked,
   drilledSize,
   drilledStart,
   filterScale,
+  filterShortSide,
 } from './filterSizeRules.ts';
 import { rowStarts } from '../../layout/menuRowFit.ts';
 import { piecesIn, wholeLineHeight } from '../../layout/textSize.ts';
 import { frameTitleCap } from '../frameTitleCap.ts';
 
 export interface FilterSizeStart {
+  width: FilterWidth;
   size: FilterSize;
   language: FilterLanguage;
   picks: FilterPicks;
   level: FilterLevel;
 }
 
-// The hosts sc-75213's AC names.
+// sc-75213's four hosts; sc-131078's picks add its host, or that host renamed too wide for any line.
 const HOSTS = ['Adaeze Obi', 'Tunde Bakare', LONG_HOST, 'Chidi Okafor'] as const;
+const HYPHEN_HOST = 'Oluwaseun Adeyemi-Okonkwo';
+const RENAMED_HOST = 'Oluwaseunfunmilayo-Adeyemiokonkwo';
+
+function hostsFor(picks: FilterPicks): readonly string[] {
+  if (picks === 'hyphenHost') return [...HOSTS.slice(0, 3), HYPHEN_HOST, HOSTS[3]];
+  if (picks === 'renamedHost') return [...HOSTS.slice(0, 3), RENAMED_HOST, HOSTS[3]];
+
+  return HOSTS;
+}
 const MENU_AFTER_MS = 600;
 const SPAN = { from: '2026-11-20', to: '2026-12-04' } as const;
 const WHENS: readonly { kind: EventsWhen['kind']; word: string }[] = [
@@ -92,6 +106,8 @@ function whenOf(kind: EventsWhen['kind']): EventsWhen {
 function filtersOf(picks: FilterPicks): EventsFilters {
   if (picks === 'twoTypes') return { ...NO_EVENTS_FILTERS, types: ['anniversary', 'party'] };
   if (picks === 'longHost') return { ...NO_EVENTS_FILTERS, hosts: [LONG_HOST] };
+  if (picks === 'hyphenHost') return { ...NO_EVENTS_FILTERS, hosts: [HYPHEN_HOST] };
+  if (picks === 'renamedHost') return { ...NO_EVENTS_FILTERS, hosts: [RENAMED_HOST] };
   if (picks === 'between') return { ...NO_EVENTS_FILTERS, when: whenOf('between') };
 
   return NO_EVENTS_FILTERS;
@@ -103,7 +119,9 @@ export function FilterSizeScreen({ start }: { start: FilterSizeStart }) {
   const insets = useSafeAreaInsets();
   const { fontScale } = useWindowDimensions();
   const layout = useLayout();
+  const [width, setWidth] = useState(start.width);
   const [size, setSize] = useState(start.size);
+  const [hosts, setHosts] = useState(() => hostsFor(start.picks));
   const [language, setLanguage] = useState(start.language);
   const [filters, setFilters] = useState(() => filtersOf(start.picks));
   const [level, setLevel] = useState(start.level);
@@ -114,7 +132,11 @@ export function FilterSizeScreen({ start }: { start: FilterSizeStart }) {
     [i18n, language],
   );
   const scale = filterScale(size, fontScale);
-  const cap = frameTitleCap(isTablet(layout.kind), Math.min(layout.width, layout.height), scale);
+  const cap = frameTitleCap(
+    width === 'device' && isTablet(layout.kind),
+    filterShortSide(width, Math.min(layout.width, layout.height)),
+    scale,
+  );
 
   useEffect(() => {
     return openOnceSettled((then) => anchorUnder(filterRef, then), setMenuAt, MENU_AFTER_MS);
@@ -146,6 +168,7 @@ export function FilterSizeScreen({ start }: { start: FilterSizeStart }) {
               onLevel={setLevel}
               filters={filters}
               onFilters={setFilters}
+              hosts={hosts}
               scale={scale}
               cap={cap}
               locale={language}
@@ -154,6 +177,14 @@ export function FilterSizeScreen({ start }: { start: FilterSizeStart }) {
         </I18nextProvider>
         <View style={styles.page}>
           <DemoOnly title="Stand-ins for the device’s text size, its language, what qa has chosen and the level open. The menu draws at the size chosen; Filter stays as main draws it at this device’s size. At AX1 to AX5 a top-level row whose value cannot sit whole beside its title puts it on the line under (sc-73933). In a drilled level every word grows up to the Events title’s size, a row wraps between its words beside its check or radio, a word too wide for its line steps down until it fits whole, never under its default size, and From and To stack (sc-75213). At the standard sizes every level is main’s. Tap Filter to open the menu again. Nothing is sent and no string is added.">
+            <Choices
+              heading="Width"
+              options={FILTER_WIDTHS}
+              chosen={width}
+              onChoose={setWidth}
+              id="width"
+              prefix="demo.filterSize"
+            />
             <Choices
               heading="Text size"
               options={FILTER_SIZES}
@@ -176,7 +207,10 @@ export function FilterSizeScreen({ start }: { start: FilterSizeStart }) {
               chosen={
                 FILTER_PICKS.find(({ key }) => sameFilters(filtersOf(key), filters))?.key ?? 'none'
               }
-              onChoose={(key) => setFilters(filtersOf(key))}
+              onChoose={(key) => {
+                setFilters(filtersOf(key));
+                setHosts(hostsFor(key));
+              }}
               id="picks"
               prefix="demo.filterSize"
             />
@@ -230,6 +264,7 @@ function Menu({
   onLevel,
   filters,
   onFilters,
+  hosts,
   scale,
   cap,
   locale,
@@ -241,6 +276,7 @@ function Menu({
   onLevel: (level: FilterLevel) => void;
   filters: EventsFilters;
   onFilters: (filters: EventsFilters) => void;
+  hosts: readonly string[];
   scale: number;
   cap: number;
   locale: string;
@@ -396,13 +432,13 @@ function Menu({
       )}
       {level === 'hosts' && (
         <Drilled title={t('eventsSearch.hostedBy')} onBack={() => setLevel('top')} {...words}>
-          {HOSTS.map((host) => (
+          {hosts.map((host) => (
             <Choice
               key={host}
               kind="checkbox"
               word={host}
               on={filters.hosts.includes(host)}
-              onPress={() => onFilters(withHostToggled(filters, host, HOSTS))}
+              onPress={() => onFilters(withHostToggled(filters, host, hosts))}
               testID={`demo.filterSize.host.${host}`}
               {...words}
             />
@@ -440,7 +476,7 @@ export function LevelWords({
 }) {
   const start = drilledStart(size, scale, cap);
   const key = `${start}|${weight}|${text}`;
-  const pieces = piecesIn([text]);
+  const pieces = piecesIn([text], Platform.OS);
   const [measured, setMeasured] = useState<{ key: string; widths: Record<string, number> }>({
     key: '',
     widths: {},

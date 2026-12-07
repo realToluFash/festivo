@@ -529,7 +529,7 @@ function FittedDayLine({ day }: { day: AgendaDay }) {
   );
 }
 
-/** A row's title, hidden until it knows whether it fits one line: if it does it is held to that line, so iOS never gives it a blank second one; if not it wraps between words in exactly the width it is drawn in (sc-94683). */
+/** A row's title, hidden until it knows whether it fits one line: if it does it is held to that line, so iOS never gives it a blank second one; if not it wraps between words in exactly the width it is drawn in, a word too wide for that width stepping the title down until it fits whole (sc-94683, sc-131075). */
 function RowTitle({ text }: { text: string }) {
   const { fontScale } = useWindowDimensions();
   const [room, setRoom] = useState(0);
@@ -554,17 +554,29 @@ function RowTitle({ text }: { text: string }) {
           )
         }
       />
-      <Text
-        // A new shape mounts a new Text, so iOS never draws one in the box laid out for the other (sc-69816).
-        key={oneLine ? 'one' : `wraps|${room}`}
-        size={15}
-        weight="semibold"
-        wholeLines
-        numberOfLines={oneLine ? 1 : undefined}
-        style={known && !oneLine ? { width: room } : undefined}
-      >
-        {text}
-      </Text>
+      {known && !oneLine ? (
+        <CappedWholeWords
+          // A new shape mounts a new Text, so iOS never draws one in the box laid out for the other (sc-69816).
+          key={`wraps|${room}`}
+          size={15}
+          weight="semibold"
+          room={room}
+          breakAfterHyphens
+          style={{ width: room }}
+        >
+          {text}
+        </CappedWholeWords>
+      ) : (
+        <Text
+          key="one"
+          size={15}
+          weight="semibold"
+          wholeLines
+          numberOfLines={oneLine ? 1 : undefined}
+        >
+          {text}
+        </Text>
+      )}
     </View>
   );
 }

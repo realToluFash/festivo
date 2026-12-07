@@ -1,5 +1,17 @@
-import type { DoorCodeCard, DoorCodeRole, NewDoorCode } from '@soirely/api-client';
-import { formatWallClock, formatWallDay, resolvedInstant } from '@soirely/domain';
+import {
+  type DoorCodeCard,
+  type DoorCodeRole,
+  type DoorShift,
+  type NewDoorCode,
+} from '@soirely/api-client';
+import {
+  formatWallClock,
+  formatWallDay,
+  keptShift,
+  placesWords,
+  resolvedInstant,
+  shiftWords,
+} from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import { clockWords, dayWords, wallOf } from './staffTimes.ts';
@@ -15,6 +27,9 @@ export interface MakeForm {
   label: string;
   cap: string;
   ends: Ends;
+  shift: DoorShift | null;
+  /** The level No shift gives back: the one chosen before a shift was picked. */
+  before: DoorCodeRole;
 }
 
 export interface MakeLines {
@@ -35,6 +50,8 @@ export const BLANK_FORM: MakeForm = {
   label: '',
   cap: '',
   ends: { kind: 'event' },
+  shift: null,
+  before: 'can_view',
 };
 
 export function shownCode(code: string): string {
@@ -87,6 +104,7 @@ export function newCode(form: MakeForm, clock: CodeClock): NewDoorCode {
     jobLabel: label === '' ? null : label,
     useCap: Number(form.cap.trim()),
     expiresAt: new Date(endsInstant(form.ends, clock)).toISOString(),
+    shiftId: form.shift?.id ?? null,
   };
 }
 
@@ -132,7 +150,7 @@ export function earlierStart(clock: CodeClock): Ends {
   return { kind: 'earlier', day, time: times.at(-1) ?? '00:00' };
 }
 
-/** A stopped or expired code's Make a new code starts from its role, label and cap; its end comes back only while it is still ahead and on the half-hour list. */
+/** Make a new code starts from the old code's role, label and cap; its end comes back only while it is still ahead and on the half-hour list, and its shift only while a code can still name it, at its job's level now (sc-234). */
 export function formFrom(code: DoorCodeCard, clock: CodeClock): MakeForm {
   const at = Date.parse(code.expiresAt);
   const wall = wallOf(at, clock.timeZone);
@@ -141,12 +159,31 @@ export function formFrom(code: DoorCodeCard, clock: CodeClock): MakeForm {
     endDays(clock).includes(wall.date) &&
     endTimes(wall.date, clock).includes(wall.time);
 
-  return {
+  const form: MakeForm = {
     role: code.role,
     label: code.jobLabel ?? '',
     cap: String(code.useCap),
     ends: kept ? { kind: 'earlier', day: wall.date, time: wall.time } : { kind: 'event' },
+    shift: null,
+    before: code.role,
   };
+
+  return keptShift(form, code.shift);
+}
+
+export function shiftLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
+  return t('doorCodes.shiftNamed', shiftWords(shift, clock.timeZone, clock.locale));
+}
+
+export function placesLine(shift: DoorShift, t: TFunction): string {
+  return t('doorCodes.placesFree', placesWords(shift));
+}
+
+export function pickedLine(shift: DoorShift, clock: CodeClock, t: TFunction): string {
+  return t('doorCodes.shiftPicked', {
+    shift: shiftLine(shift, clock, t),
+    free: placesLine(shift, t),
+  });
 }
 
 /** The same role, label, cap and end as the code it replaces; an end that has passed goes to the event's. */

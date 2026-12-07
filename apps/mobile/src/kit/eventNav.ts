@@ -27,6 +27,14 @@ export function areaOf(param: string | undefined): EventPlace {
   return EVENT_PLACES.find((place) => place === param) ?? 'overview';
 }
 
+/** The areas an event leaves out of its nav for a member without their read permission. */
+export function hiddenPlaces(permissions: readonly string[]): EventPlace[] {
+  return [
+    ...(permissions.includes('staff.read') ? [] : (['staff'] as const)),
+    ...(permissions.includes('seating.read') ? [] : (['seating'] as const)),
+  ];
+}
+
 /** Back from any area returns to the page on Overview, however many were chosen on the way; from Overview it leaves the event. */
 export function areaBack(area: EventPlace): 'overview' | 'leave' {
   return area === 'overview' ? 'leave' : 'overview';

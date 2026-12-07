@@ -457,7 +457,7 @@ jobs:
         run: python3 services/render/tests/two_at_once.py http://127.0.0.1:8000
       - name: PDF/UA-1 with veraPDF
         run: |
-          docker run --rm -v "${RUNNER_TEMP}/pdfs:/pdfs:ro" ghcr.io/verapdf/cli@sha256:9ec16d5c45d18e3a6f02d47f03ab25d781ce51fdb568dcd5226e876214abcd6b \
+          docker run --rm -v "${RUNNER_TEMP}/pdfs:/pdfs:ro" ghcr.io/verapdf/cli@sha256:deb980d817ac6b9393b2859c480890095707380388717898675f7e59df599198 \
             --flavour ua1 --format text /pdfs | tee "${RUNNER_TEMP}/verapdf.txt"
           # veraPDF is also the .notdef proof: PDF/UA-1 rule 7.21.8 forbids a .notdef reference.
           expected=$(find "${RUNNER_TEMP}/pdfs" -maxdepth 1 -name '*.pdf' | wc -l)

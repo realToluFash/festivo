@@ -4,7 +4,7 @@ import {
   languageChoices,
   type OrganisationDetails,
   type OrganisationField,
-  timezoneLabel,
+  pickerZoneTitle,
   withCurrent,
 } from '@soirely/domain';
 import { useMemo, useState } from 'react';
@@ -12,6 +12,7 @@ import { FlatList, StyleSheet, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { currentLocale } from '../i18n/index.ts';
+import { useNamedZones } from '../zoneCities.ts';
 import { tokens } from '../theme/tokens.ts';
 import { TextField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
@@ -23,6 +24,7 @@ export type Picked = Exclude<OrganisationField, 'name' | 'contactAddress'>;
 export interface Choice {
   code: string;
   name: string;
+  words?: string;
 }
 
 export type Choices = Record<Picked, readonly Choice[]>;
@@ -31,6 +33,7 @@ export type Choices = Record<Picked, readonly Choice[]>;
 export function useOrganisationChoices(held: OrganisationDetails): Choices {
   const { t } = useTranslation();
   const locale = currentLocale();
+  const { named } = useNamedZones();
 
   return useMemo(
     () => ({
@@ -40,11 +43,11 @@ export function useOrganisationChoices(held: OrganisationDetails): Choices {
       ),
       timezone: withCurrent(Intl.supportedValuesOf('timeZone'), held.timezone).map((zone) => ({
         code: zone,
-        name: timezoneLabel(zone),
+        name: pickerZoneTitle(zone, named),
       })),
       locale: languageChoices(t),
     }),
-    [held.currency, held.timezone, locale, t],
+    [held.currency, held.timezone, locale, t, named],
   );
 }
 
@@ -110,7 +113,11 @@ export function PickerList({
   const shown =
     wanted === ''
       ? choices
-      : choices.filter((choice) => choice.name.toLocaleLowerCase(locale).includes(wanted));
+      : choices.filter((choice) =>
+          [choice.name, choice.words ?? ''].some((said) =>
+            said.toLocaleLowerCase(locale).includes(wanted),
+          ),
+        );
   const [current] = useState(() => choices.findIndex((choice) => choice.code === value));
 
   return (

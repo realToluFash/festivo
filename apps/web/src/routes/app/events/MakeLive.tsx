@@ -75,10 +75,10 @@ interface Offering {
   failed: boolean;
 }
 
-/** The offer's place taken by why nothing can be sent: nobody a channel reaches, or a role that no longer sends. */
+/** The offer's place taken by why nothing can be sent: nobody a channel reaches, a role that no longer sends, or an event the member no longer sees. */
 interface Stopped {
   kind: 'stopped';
-  why: 'nobody' | 'forbidden';
+  why: 'nobody' | 'forbidden' | 'notAvailable';
   count: number;
 }
 
@@ -361,7 +361,7 @@ export function DraftRow({
   );
 }
 
-/** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. */
+/** The offer in Make live's own dialog, turned (sc-3971): its title takes focus; under it the event is live, then what the texts cost, then a send that did not arrive. Its refusal is a dialog of its own, keyed apart, so its title takes the focus from the pressed Send them (sc-131411). */
 function InvitationOffer({
   asking,
   name,
@@ -379,6 +379,7 @@ function InvitationOffer({
   if (asking.kind === 'stopped')
     return (
       <Ask
+        key="stopped"
         title={t('eventLive.cannotTitle', { count })}
         line={t('eventLive.isLive', { name })}
         told={false}
@@ -389,7 +390,11 @@ function InvitationOffer({
         onGo={onClose}
       >
         <AskAlert>
-          {asking.why === 'forbidden' ? t('eventLive.forbidden') : t('eventLive.nobody', { count })}
+          {asking.why === 'forbidden'
+            ? t('eventLive.forbidden')
+            : asking.why === 'notAvailable'
+              ? t('eventMessages.failDeleted')
+              : t('eventLive.nobody', { count })}
         </AskAlert>
       </Ask>
     );
@@ -398,6 +403,7 @@ function InvitationOffer({
 
   return (
     <Ask
+      key="offer"
       title={t('eventLive.offerTitle', { count })}
       line={t('eventLive.isLive', { name })}
       red={false}

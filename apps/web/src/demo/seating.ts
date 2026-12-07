@@ -7,6 +7,8 @@ import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
 import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { SHARE_STATES } from './shareTables.ts';
 
+export { countryName } from './taxInvoices.ts';
+
 /** Seating · A · The room (page e31, board/seating-a-spec.md): the sample, the room's geometry and the plan's rules; the words are in seatingWords.ts. */
 export { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW };
 
@@ -34,6 +36,8 @@ export interface Chair {
   state: ChairState;
   who?: string | undefined;
   party?: string | undefined;
+  /** sc-5031: a companion entered with no name; `who` is the words the room prints for them, and their host is their party's name. */
+  unnamed?: true | undefined;
   reply?: Reply | undefined;
   /** Auto-seat's proposal on an Empty chair (sc-4019): the seat stays free until it is accepted. */
   proposed?: string | undefined;
@@ -87,6 +91,8 @@ export interface Party {
   group: string | null;
   reply: Reply;
   behind?: boolean;
+  /** How many of `companions`, counted from the last, came with no name of their own. */
+  unnamed?: number;
 }
 
 export function freedParty(who: string): Party {
@@ -149,6 +155,7 @@ export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 export const VENUE = 'The Landmark';
 export const CITY = 'London';
 export const ORGANISATION = 'Ire Events';
+export const ORGANISATION_COUNTRY = 'GB';
 export const EVENT_DAY = '2026-11-05T17:00:00Z';
 export const MADE_AT = '2026-11-03T16:05:00Z';
 export const TIME_ZONE = 'Europe/London';
@@ -198,15 +205,9 @@ const LETTER_REGIONS = new Set([
   'VE',
 ]);
 
-/** The paper the reader's region uses (sc-4024: Paper size defaults by locale); a tag with no region takes its likeliest. */
-export function usualPaper(locale: string): 'A4' | 'Letter' {
-  try {
-    const region = new Intl.Locale(locale).maximize().region;
-
-    return region != null && LETTER_REGIONS.has(region) ? 'Letter' : 'A4';
-  } catch {
-    return 'A4';
-  }
+/** The paper usual in the organisation's country (sc-127585, CLDR paperSize); the browser's language plays no part. */
+export function usualPaper(country: string): 'A4' | 'Letter' {
+  return LETTER_REGIONS.has(country.toUpperCase()) ? 'Letter' : 'A4';
 }
 
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
@@ -409,23 +410,24 @@ function party(
   companions: readonly string[],
   group: string | null,
   reply: Reply = 'coming',
+  unnamed = 0,
 ): Party {
-  return { id, name, companions: [...companions], group, reply };
+  return { id, name, companions: [...companions], group, reply, ...(unnamed > 0 && { unnamed }) };
 }
 
 const FAMILY = 'Adaeze’s family';
 
 export function sampleTray(): Party[] {
   return [
-    party('kwame', 'Kwame Mensah', ['Guest of Kwame Mensah'], 'Friends'),
+    party('kwame', 'Kwame Mensah', ['Guest of Kwame Mensah'], 'Friends', 'coming', 1),
     party('ines', 'Inês Duarte', ['Rui Duarte'], 'Friends'),
     party('lucia', 'Lucía Ortega', [], 'Friends'),
     party('tomas', 'Tomás Ferreira', [], 'Friends'),
-    party('amaka', 'Amaka Eze', ['Guest of Amaka Eze', 'Guest of Amaka Eze'], FAMILY),
+    party('amaka', 'Amaka Eze', ['Guest of Amaka Eze', 'Guest of Amaka Eze'], FAMILY, 'coming', 2),
     party('sophie', 'Sophie Laurent', ['Marc Laurent'], 'Work'),
     party('marta', 'Marta Silva', [], 'Work'),
     party('hugo', 'Hugo Lambert', [], 'Work', 'notSure'),
-    party('nadia', 'Nadia Rahman', ['Guest of Nadia Rahman'], 'Friends', 'noReply'),
+    party('nadia', 'Nadia Rahman', ['Guest of Nadia Rahman'], 'Friends', 'noReply', 1),
   ];
 }
 
@@ -1627,6 +1629,7 @@ export function membersOf(party: Party): string[] {
 
 export function seatAt(item: Item, party: Party, chairs: readonly number[]): Item {
   const who = membersOf(party);
+  const named = who.length - Math.min(party.unnamed ?? 0, party.companions.length);
 
   return {
     ...item,
@@ -1635,7 +1638,13 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 
       return at < 0 || who[at] == null
         ? chair
-        : { state: 'taken', who: who[at], party: party.id, reply: party.reply };
+        : {
+            state: 'taken',
+            who: who[at],
+            party: party.id,
+            reply: party.reply,
+            ...(at >= named && { unnamed: true as const }),
+          };
     }),
   };
 }
@@ -1645,6 +1654,7 @@ const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
 const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
 const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
+const PRINT_PARTS = 'The plan on several pages (sc-124567)';
 
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
@@ -2025,8 +2035,12 @@ export const SEATING_STATES = [
   },
   { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
-  { key: 'printA4', name: 'Print, where A4 is usual', group: 'Print and paper' },
-  { key: 'printLetter', name: 'Print, where US Letter is usual', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  {
+    key: 'printLetter',
+    name: 'Print, an organisation in the United States: US Letter',
+    group: 'Print and paper',
+  },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
   {
@@ -2034,6 +2048,8 @@ export const SEATING_STATES = [
     name: 'Print, the floor plan downloaded as an image',
     group: 'Print and paper',
   },
+  { key: 'printWhoPreparing', name: 'Print, preparing Who sits where', group: 'Print and paper' },
+  { key: 'printWhoDone', name: 'Print, Who sits where downloaded', group: 'Print and paper' },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
@@ -2075,6 +2091,26 @@ export const SEATING_STATES = [
   {
     key: 'paperFeaturesCorner',
     name: 'A pillar whose far corner Table 2’s name clips, named just below it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpacePillar',
+    name: 'A pillar beside Table 7’s empty wheelchair space, named clear of it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceTaken',
+    name: 'The same pillar with the wheelchair space taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceLetter',
+    name: 'The same pillar with the space taken, US Letter',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceBoxed',
+    name: 'A pillar whose every spot beside it covers a wheelchair space or a name',
     group: PRINT_FEATURES,
   },
   { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
@@ -2128,14 +2164,93 @@ export const SEATING_STATES = [
   },
   {
     key: 'crowdedRefused',
-    name: '200 tables of 40 cm: Print refuses the floor plan',
+    name: '200 tables of 40 cm: Print refuses the floor plan (before sc-124567)',
     group: PRINT_CROWDED,
   },
+  {
+    key: 'crowdedNamesRefused',
+    name: 'sc-110753’s named grid on US Letter: Print refuses the floor plan',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'partsA4',
+    name: '200 tables of 40 cm in 60 × 40 m, A4: the overview and 4 parts',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsSmallRoom',
+    name: '200 tables of 40 cm in 40 × 26 m, A4: 2 upright parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsLetter', name: 'The 200 tables on US Letter', group: PRINT_PARTS },
+  {
+    key: 'partsSpace',
+    name: 'The 200 tables with a wheelchair space at Table 8, in Part A',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsTwo',
+    name: '120 tables in a 60 × 20 m room: 2 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsSix', name: 'Tables set out over the whole hall: 6 parts', group: PRINT_PARTS },
+  {
+    key: 'partsNine',
+    name: 'Tables 1.8 m apart over the whole hall: 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
+  {
+    key: 'partsRefused',
+    name: 'Tables 1.6 m apart: refused even on 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsPreparing', name: 'Print, preparing the floor plan', group: PRINT_PARTS },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
   { key: 'paperCard', name: 'Paper: a table card', group: 'Print and paper' },
   { key: 'paperCardTop', name: 'Paper: the head table’s card', group: 'Print and paper' },
+  {
+    key: 'paperWho',
+    name: 'Paper: who sits where, page 1, A4, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLetter',
+    name: 'Paper: who sits where, page 1, US Letter, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoEnd',
+    name: 'Paper: who sits where, last page, A4, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoEndLetter',
+    name: 'Paper: who sits where, last page, US Letter, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoNobody',
+    name: 'Paper: who sits where, nobody seated, A4',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoNobodyLetter',
+    name: 'Paper: who sits where, nobody seated, US Letter',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoGuests',
+    name: 'Paper: who sits where, unnamed companions after their host, A4',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoGuestsLetter',
+    name: 'Paper: who sits where, unnamed companions after their host, US Letter',
+    group: 'Print and paper',
+  },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
   { key: 'autoAsk', name: 'The confirmation: who it seats', group: AUTO_GROUP },
   { key: 'autoNobody', name: 'Nobody to seat: the button disabled', group: AUTO_GROUP },

@@ -28,7 +28,7 @@ import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { ConfirmItsYou } from '../../../components/ConfirmItsYou.tsx';
-import { LeadsBlock, LeadsNotIn } from '../../../components/Handover.tsx';
+import { LeadsBlock, LeadsNotIn, useLeadsCheck } from '../../../components/Handover.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import {
   Ask,
@@ -60,7 +60,7 @@ type Outcome =
   | { kind: 'handedOver'; handed: Handed }
   | { kind: 'conflict' };
 
-type Asking = 'role' | 'suspend' | 'remove' | 'hand' | null;
+type Asking = 'role' | 'suspend' | null;
 
 type Refusal = { kind: 'line'; text: string };
 
@@ -121,6 +121,14 @@ export function MemberPage({
   const seesLeads = suspended && manages;
   const [leads, setLeads] = useState<LedEvent[] | 'checking' | 'failed'>('checking');
   const [leadsAsked, setLeadsAsked] = useState(0);
+  const removing = useLeadsCheck(organisation.id, member.id);
+  const handing = useLeadsCheck(organisation.id, member.id);
+  const handover =
+    removing.work != null
+      ? { kind: 'remove' as const, check: removing, work: removing.work }
+      : handing.work != null
+        ? { kind: 'hand' as const, check: handing, work: handing.work }
+        : null;
 
   useEffect(() => {
     if (!seesLeads) return;
@@ -188,23 +196,20 @@ export function MemberPage({
       onRemoved(await reread(member.id), name, null);
     } catch (error) {
       setBusy(false);
-      if (asking === 'remove') setFailed(refused(error));
-      else {
-        setRefusal({
-          kind: 'line',
-          text: [
-            refused(error),
-            t('membersScreen.onlyOwnerNotRemovable', { name }),
-            ...(suspension?.reason === 'address_gone'
-              ? [
-                  t('membersScreen.onlyOwnerRestoreNeedsAddress', {
-                    domain: suspension.domain ?? '',
-                  }),
-                ]
-              : []),
-          ].join(' '),
-        });
-      }
+      setRefusal({
+        kind: 'line',
+        text: [
+          refused(error),
+          t('membersScreen.onlyOwnerNotRemovable', { name }),
+          ...(suspension?.reason === 'address_gone'
+            ? [
+                t('membersScreen.onlyOwnerRestoreNeedsAddress', {
+                  domain: suspension.domain ?? '',
+                }),
+              ]
+            : []),
+        ].join(' '),
+      });
     }
   }
 
@@ -363,7 +368,12 @@ export function MemberPage({
         <LeadsNotIn name={name} failed={leads === 'failed'} onRetry={rereadLeads} />
       )}
       {seesLeads && Array.isArray(leads) && leads.length > 0 && (
-        <LeadsBlock events={leads} onHandOver={acts ? () => setAsking('hand') : null} />
+        <LeadsBlock
+          name={name}
+          events={leads}
+          checking={handing.checking}
+          onHandOver={acts ? handing.tap : null}
+        />
       )}
       {acts && suspended && <Note>{t('membersScreen.roleKeptWhileSuspended')}</Note>}
       <section className="desk-block">
@@ -406,7 +416,8 @@ export function MemberPage({
               ? t('membersScreen.suspendedRemoveBody', named)
               : t('membersScreen.removeBody', { organisation: organisation.name })
           }
-          onClick={() => (standing === 'suspendedOnlyOwner' ? void remove() : setAsking('remove'))}
+          checking={removing.checking ? t('handover.checking', { name }) : null}
+          onClick={() => (standing === 'suspendedOnlyOwner' ? void remove() : removing.tap())}
         />
       )}
       {asking === 'role' && (
@@ -443,11 +454,12 @@ export function MemberPage({
           onGo={() => void suspend()}
         />
       )}
-      {(asking === 'remove' || asking === 'hand') && (
+      {handover != null && (
         <MemberHandover
-          kind={asking}
+          kind={handover.kind}
           organisation={organisation}
           member={member}
+          work={handover.work}
           renderPlain={(go, sending, failedLine) => (
             <Ask
               title={t('membersScreen.removeAskTitle', named)}
@@ -464,15 +476,17 @@ export function MemberPage({
               go={t('membersScreen.removeGo')}
               busy={sending ? t('membersScreen.sending') : undefined}
               failed={failedLine ?? undefined}
-              onKeep={() => setAsking(null)}
+              onKeep={handover.check.close}
               onGo={go}
             />
           )}
-          onKeep={() => setAsking(null)}
+          onKeep={handover.check.close}
+          onTryAgain={handover.check.tryAgain}
+          onReread={handover.check.reread}
           onFailed={(error) => (error instanceof ApiError ? error.problem.title : null)}
           onDone={(handed) => {
-            if (asking === 'hand') {
-              setAsking(null);
+            if (handover.kind === 'hand') {
+              handover.check.close();
               if (handed != null) setOutcome({ kind: 'handedOver', handed });
               rereadLeads();
               reload().catch(() => undefined);

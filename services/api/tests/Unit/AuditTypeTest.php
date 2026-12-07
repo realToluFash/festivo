@@ -30,8 +30,8 @@ final class AuditTypeTest extends TestCase
 
     /** Codes and areas the scan finds that name something other than an audited action. */
     private const array NOT_ACTIONS = ['sign_in_rules.notice', 'budget.payment_reminder', 'billing.usage_warning', 'billing.status', 'catalogue.versions', 'replies.close', 'example.com', 'group.id', 'group.name', 'event_changes', 'event_day', 'guest_replies', 'app',
-        'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'seating.share_tables',
-        'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
+        'guests.host_message', 'guests.host_message_countdown', 'guests.host_message_later', 'guests.answer_reminder', 'menu.final_numbers', 'menu.kitchen_changes', 'menu.picks_close', 'run_of_show.card', 'run_of_show.cue_soon', 'seating.share_tables',
+        'staff.link_text', 'staff.shift_absence', 'staff.shift_concluded', 'staff.shift_changed', 'staff.shift_reminder', 'staff.removed_from_event'];
 
     /** Recorded codes that are also error keys, which the scan would otherwise take for translation keys. */
     private const array ALSO_KEYS = ['guest.arrived', 'run_of_show.item_started', 'run_of_show.item_finished', 'service.ended'];
@@ -60,6 +60,7 @@ final class AuditTypeTest extends TestCase
         'guests.removed_together',
         'guest.answered',
         'guest.reply_recorded',
+        'guest.ask_again_chosen',
         'guest.needs_changed',
         'guest.kitchen_updated',
         'guest.link_replaced',
@@ -72,6 +73,7 @@ final class AuditTypeTest extends TestCase
         'service.next_course',
         'service.suggest_at',
         'guests.exported',
+        'guests.imported',
         'guest.arrived',
         'guest.arrival_undone',
         'menu.course_changed',

@@ -41,10 +41,12 @@ import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoar
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
+  FILTER_ANDROID_BOARDS,
   FILTER_DRILLED_BOARDS,
   FILTER_SIZE_BOARDS,
 } from '../../src/demo/filterSize/FilterSizeBoards.ts';
 import { COUNT_SIZE_BOARDS } from '../../src/demo/countSize/CountSizeBoards.ts';
+import { TILES_SIZE_BOARDS } from '../../src/demo/tilesSize/TilesSizeBoards.ts';
 import { SHOW_SIZE_BOARDS } from '../../src/demo/showSize/ShowSizeBoards.ts';
 import { TODAY_SIZE_BOARDS } from '../../src/demo/todaySize/TodaySizeBoards.ts';
 import { TODAY_FOLD_BOARDS } from '../../src/demo/todayFold/TodayFoldBoards.ts';
@@ -60,12 +62,13 @@ import {
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
+import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
 import { Heading } from '../../src/steps/Lines.tsx';
 import { SAMPLE } from '../../src/demo/samples.ts';
 import { SEARCH_BOARDS } from '../../src/demo/search/searchRules.ts';
 import { DOOR_CODE_BOARDS } from '../../src/demo/doorCode/DoorCodeBoards.ts';
 import { OUTSIDE_BOARDS } from '../../src/demo/outsideEvents/OutsideModel.ts';
-import { LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
+import { AREA_LINK_BOARDS, LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
 import { BEHIND_BOARDS } from '../../src/demo/events/opener.ts';
 import { HELD_BOARDS } from '../../src/demo/heldBack/heldBackModel.ts';
 import { GUESTS_BOARDS } from '../../src/demo/guests/GuestsBoards.ts';
@@ -80,6 +83,7 @@ import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
 import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
+import { UNDO_DOCK_BOARDS } from '../../src/demo/undoDock/UndoDockBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
@@ -342,6 +346,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Events · the count line whole at the largest text sizes (sc-75214)',
     boards: COUNT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the guest tiles whole on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: TILES_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the Filter menu and Hosted by on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: FILTER_ANDROID_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -1251,6 +1271,71 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/organisation?state=cardsLoading',
       },
       {
+        title: 'Organisation · time zone, the list',
+        what: 'Lagos chosen, A to Z by city',
+        href: '/demo/settings/organisation?state=zone',
+      },
+      {
+        title: 'Organisation · time zone, by city',
+        what: '“New York”',
+        href: '/demo/settings/organisation?state=zoneCity',
+      },
+      {
+        title: 'Organisation · time zone, by country',
+        what: '“Iran”: one row per zone',
+        href: '/demo/settings/organisation?state=zoneCountry',
+      },
+      {
+        title: 'Organisation · time zone, by country, Portuguese',
+        what: '“Irão”: Teerão over Irão',
+        href: '/demo/settings/organisation?state=zoneCountryPt',
+      },
+      {
+        title: 'Organisation · time zone, by offset',
+        what: '“+5”: +05:00, +05:30 and +05:45',
+        href: '/demo/settings/organisation?state=zoneOffset',
+      },
+      {
+        title: 'Organisation · time zone, by a former name',
+        what: '“Calcutta”: India · was Calcutta',
+        href: '/demo/settings/organisation?state=zoneFormer',
+      },
+      {
+        title: 'Organisation · time zone, a former name, Portuguese',
+        what: 'Índia · ex-Calcutta',
+        href: '/demo/settings/organisation?state=zoneFormerPt',
+      },
+      {
+        title: 'Organisation · time zone, UTC',
+        what: 'The city and offset, no country',
+        href: '/demo/settings/organisation?state=zoneUtc',
+      },
+      {
+        title: 'Organisation · time zone, no match',
+        what: '“Atlantis”: the list empty, as today',
+        href: '/demo/settings/organisation?state=zoneNone',
+      },
+      {
+        title: 'Organisation · time zone, no offset match',
+        what: '“+13:15”: the list empty',
+        href: '/demo/settings/organisation?state=zoneOffsetNone',
+      },
+      {
+        title: 'Organisation · time zone, a held zone the list lacks',
+        what: 'Calcutta, its city alone, first',
+        href: '/demo/settings/organisation?state=zoneHeld',
+      },
+      {
+        title: 'Organisation · time zone, French',
+        what: 'The longest rows: “+5”',
+        href: '/demo/settings/organisation?state=zoneFr',
+      },
+      {
+        title: 'Organisation · time zone, Portuguese',
+        what: 'The longest rows: “Terr”',
+        href: '/demo/settings/organisation?state=zonePt',
+      },
+      {
         title: 'Organisation · no currency',
         what: 'Never chosen: Choose a currency.',
         href: '/demo/settings/organisation?state=currencyBlank',
@@ -1974,6 +2059,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferForbidden',
       },
       {
+        title: 'Make live · the event is no longer available',
+        what: '404 after Send them: the composer’s reason, and Close alone',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable',
+      },
+      {
         title: 'Make live · end has passed',
         what: 'Not made live: Close, or Change dates',
         href: '/demo/events/evt-shower-2?state=makeLiveEndPassed',
@@ -2113,6 +2203,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Dates',
         what: 'Start, end and time zone',
         href: '/demo/events/evt-wed-4?state=dates',
+      },
+      {
+        title: 'Dates · time zone list',
+        what: 'Account’s row: city and offset over the country',
+        href: '/demo/events/evt-wed-4?state=datesZone',
       },
       {
         title: 'Dates · changed',
@@ -2365,6 +2460,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · refused by the server',
         what: 'Under Time zone',
         href: '/demo/events?state=newServer',
+      },
+      {
+        title: 'New event · time zone list',
+        what: 'Account’s row, a radio, no search',
+        href: '/demo/events?state=newZone',
+      },
+      {
+        title: 'New event · a venue’s zone',
+        what: 'A spelling the list lacks: its city alone',
+        href: '/demo/events?state=newZoneVenue',
       },
       {
         title: 'New event · offline',
@@ -2806,6 +2911,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: LINK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'A link to an event’s Messages from another organisation · sc-133431',
+    boards: AREA_LINK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'An event’s ‹ names the screen it goes back to · sc-83008 · phone and tablet portrait',
     boards: BEHIND_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -2875,6 +2984,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       what,
       href: href as Href,
     })),
+  },
+  {
+    page: 'Overview · All dates (sc-129079) · phone, tablet portrait and landscape',
+    boards: [
+      {
+        title: 'All dates · live, 20:40',
+        what: 'Pushed inside the event’s frame: Back to event above the title, as the night',
+        href: '/demo/all-dates?state=liveOneDay' as Href,
+      },
+      {
+        title: 'All dates · live, 21:15',
+        what: 'Next up on Run of show begins, the rows before it passed',
+        href: '/demo/all-dates?state=liveOneDaySpeeches' as Href,
+      },
+    ],
   },
   {
     page: 'Staffing · the event’s Staff, its roster in the app (sc-77903) · phone, tablet portrait and landscape',
@@ -3035,6 +3159,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',
     boards: NEXT_TRAY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · Next and Floor at the accessibility text sizes: the Undo line docked above the tabs, the tabs whole (sc-126439) · phone, tablet portrait and landscape',
+    boards: UNDO_DOCK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Service · the waiter’s tray when an item runs out (sc-59384) · phone, tablet portrait and landscape',
@@ -3220,6 +3348,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'A two-factor sign-in ran out, email kept',
         href: '/demo/welcome?signIn=timedOut',
       },
+      ...GOOGLE_BOARDS,
     ],
   },
   {

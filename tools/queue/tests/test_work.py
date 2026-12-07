@@ -438,7 +438,11 @@ class Queue(unittest.TestCase):
         ready = story(state="Ready For Dev", labels=["needs xcode"])
         self.assertEqual(work.queue_items([ready], ios=False), [])
         items = work.queue_items([ready], ios=True)
-        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4"]])
+        self.assertEqual([i["roles"] for i in items], [["dev", "dev2", "dev3", "dev4", "dev5"]])
+
+    def test_dev5_takes_only_needs_xcode(self):
+        plain = story(state="Ready For Dev")
+        self.assertEqual([i["roles"] for i in work.queue_items([plain], ios=True)], [["dev", "dev2", "dev3", "dev4"]])
 
     def test_needs_xcode_leaves_a_claimed_story_with_its_developer(self):
         failed = story(state="Failed QA", labels=["dev2", "needs xcode"])

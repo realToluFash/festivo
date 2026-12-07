@@ -170,6 +170,10 @@ export const RW = {
   unlinked: (title: string) => `${title} is no longer linked to a course.`,
   unlinkedWhy: 'Its course was removed from the menu. The item keeps its title and time.',
   dismiss: 'Dismiss',
+  notDismissed: {
+    offline: 'Not dismissed. Check your connection and try again.',
+    refused: 'Not dismissed. Try again in a moment.',
+  },
 } as const;
 
 const item = (
@@ -679,14 +683,25 @@ export interface ScheduleStart {
   unrestored: string | null;
   picking: boolean;
   failed: Failure | null;
-  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | null;
+  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | 'dismiss' | null;
   screens: ScreensStart | null;
   cues: CuesStart | null;
   courses: Course[];
   menuRead: boolean;
   courseOpen: boolean;
   moveTo: string | null;
-  unlinked: string | null;
+  unlinked: string[];
+  notDismissed: NotDismissed | null;
+  failsNext: DismissFailure | null;
+}
+
+/** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
+export type DismissFailure = 'offline' | 'refused';
+
+/** The notice whose Dismiss failed, and why: its line shows under that notice only. */
+export interface NotDismissed {
+  title: string;
+  why: DismissFailure;
 }
 
 /** Where Cue links opens (sc-3896). */
@@ -722,12 +737,26 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     menuRead: true,
     courseOpen: false,
     moveTo: null,
-    unlinked: null,
+    unlinked: [],
+    notDismissed: null,
+    failsNext: null,
     ...over,
   };
 }
 
 const speeches = (): Item => sampleItems().find((one) => one.id === 'speeches') as Item;
+
+/** sc-3898's notice for Mains go out, its Dismiss just failed (sc-128276). */
+function unlinkedFailed(name: string, why: DismissFailure): ScheduleStart {
+  return start({
+    name,
+    items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
+    courses: sampleCourses().filter((one) => one.id !== 'k2'),
+    unlinked: ['Mains go out'],
+    notDismissed: { title: 'Mains go out', why },
+    focus: 'dismiss',
+  });
+}
 
 /** One word wider than the page can give it: the Owner field takes 120 characters (sc-63743). */
 function ownedBy(owner: string, name: string): ScheduleStart {
@@ -941,7 +970,41 @@ const STATES = {
       name: 'Main removed from the menu: Mains go out no longer linked',
       items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
       courses: sampleCourses().filter((one) => one.id !== 'k2'),
-      unlinked: 'Mains go out',
+      unlinked: ['Mains go out'],
+    }),
+  dismissOffline: () =>
+    unlinkedFailed('Dismiss with no connection: the notice stays and says so', 'offline'),
+  dismissRefused: () =>
+    unlinkedFailed('Dismiss refused by the server: the notice stays and says so', 'refused'),
+  dismissFails: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss: it fails once with no connection, then goes through',
+        'offline',
+      ),
+      notDismissed: null,
+      failsNext: 'offline',
+      focus: null,
+    }),
+  dismissTwo: () =>
+    start({
+      name: 'Two notices: the line only under the one whose Dismiss failed',
+      items: linkedItems().map((one) =>
+        one.id === 'mains' || one.id === 'dinner' ? { ...one, course: null } : one,
+      ),
+      courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
+      unlinked: ['Dinner', 'Mains go out'],
+      notDismissed: { title: 'Dinner', why: 'offline' },
+      focus: 'dismiss',
+    }),
+  dismissFormOpen: () =>
+    start({
+      ...unlinkedFailed(
+        'Dismiss failed with an item’s form open, at desktop width: the form says nothing',
+        'offline',
+      ),
+      panel: { kind: 'edit', id: 'speeches' },
+      form: formOf(speeches()),
     }),
   courseLongFr: () => longCourse(LONG_FR, 'A long course name, cut short on the row, in fr-FR'),
   courseLongPt: () => longCourse(LONG_PT, 'A long course name, cut short on the row, in pt-BR'),
@@ -1054,6 +1117,19 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'courseUnlinked',
         ] as const
       ).map(link),
+      ...(
+        [
+          'dismissOffline',
+          'dismissRefused',
+          'dismissFails',
+          'dismissTwo',
+          'dismissFormOpen',
+        ] as const
+      ).map(link),
+      {
+        to: scheduleAt('dismissOffline'),
+        name: 'Dismiss failed at 320 CSS px: the line wraps under the notice (narrow the window)',
+      },
       { to: scheduleAt('courseLongFr', 'locale=fr-FR'), name: STATES.courseLongFr().name },
       { to: scheduleAt('courseLongPt', 'locale=pt-BR'), name: STATES.courseLongPt().name },
       {

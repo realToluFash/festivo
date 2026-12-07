@@ -90,7 +90,7 @@ export function tooCloseAt(upcoming: readonly Upcoming[], at: string): NoText[] 
 export function maskedNumber(e164: string, typedIn = ''): string {
   const country = phoneFields(e164)?.country ?? typedIn;
 
-  return `${callingCode(country) ?? ''} •••• ${e164.slice(-4)}`.trim();
+  return `${callingCode(country) ?? ''}\u00a0••••\u00a0${e164.slice(-4)}`.trim();
 }
 
 /** sc-62's form checks through its own `numberLine`; a number they pass is parsed only then, null when it can't be. */

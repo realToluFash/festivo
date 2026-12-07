@@ -24,7 +24,7 @@ import { tokens } from '../theme/tokens.ts';
 import { useSignedIn } from '../signedIn.ts';
 import { AlertLine } from './AlertLine.tsx';
 import { EventNotice } from './EventNotice.tsx';
-import { LimitRefusalLayer } from './LimitRefusal.tsx';
+import { useLimitRefusalOver } from './LimitRefusal.tsx';
 import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { MomentBox, type Picking, PickerLayer, pick } from './MomentPick.tsx';
 import { SETTLED_MS } from './Screen.tsx';
@@ -206,6 +206,12 @@ export function DuplicateScreen({
   const { t } = useTranslation();
   const { starts, status, error } = run;
   const [picking, setPicking] = useState<Picking | null>(null);
+  const limitOver = useLimitRefusalOver(refusal, {
+    billing,
+    eventId,
+    onBack,
+    testID: `${testID}.limit`,
+  });
   const date = useRef<ViewInstance>(null);
   const time = useRef<ViewInstance>(null);
   const busy = status === 'creating' || status === 'created';
@@ -265,19 +271,8 @@ export function DuplicateScreen({
               ),
               onClose: onBack,
             }
-          : refusal != null
-            ? {
-                layer: (
-                  <LimitRefusalLayer
-                    refusal={refusal}
-                    billing={billing}
-                    eventId={eventId}
-                    onBack={onBack}
-                    testID={`${testID}.limit`}
-                  />
-                ),
-                onClose: onBack,
-              }
+          : limitOver != null
+            ? limitOver
             : picking == null
               ? null
               : {

@@ -7,6 +7,7 @@ namespace App\AI\Controller;
 use App\AI\Availability;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
+use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
@@ -16,7 +17,10 @@ use App\AI\Model\Turn;
 use App\AI\SystemPrompt;
 use App\Enum\AssistantContext;
 use App\Enum\ErrorCode;
-use App\Http\Access\Policy\Authenticated;
+use App\Enum\Permission;
+use App\Http\Access\Interfaces\EventDirectoryInterface;
+use App\Http\Access\Policy\InEvent;
+use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
 use Doctrine\ORM\EntityManagerInterface;
@@ -28,8 +32,8 @@ use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
+use Symfony\Component\Uid\Uuid;
 
-#[Authenticated]
 final class AssistantController
 {
     /** @var list<string> */
@@ -47,11 +51,28 @@ final class AssistantController
         private readonly EntityManagerInterface $entityManager,
         private readonly LoggerInterface $logger,
         private readonly RateLimiterFactoryInterface $assistantChatLimiter,
+        private readonly EventDirectoryInterface $eventDirectory,
     ) {
     }
 
-    #[Route('/api/assistant/chat', name: 'assistant_chat', methods: ['POST'])]
-    public function chat(Request $request): JsonResponse
+    #[Route('/api/assistant/organisations/{organisationId}/chat', name: 'assistant_organisation_chat', methods: ['POST'])]
+    #[InOrganisation(null)]
+    public function chat(Request $request, string $organisationId): JsonResponse
+    {
+        return $this->answer($request, Uuid::fromString($organisationId), null);
+    }
+
+    #[Route('/api/assistant/events/{eventId}/chat', name: 'assistant_event_chat', methods: ['POST'])]
+    #[InEvent(Permission::EventsRead)]
+    public function chatAboutEvent(Request $request, string $eventId): JsonResponse
+    {
+        $event = Uuid::fromString($eventId);
+        $organisation = $this->eventDirectory->organisationOf($event) ?? throw ApiException::notFound('access.not_found');
+
+        return $this->answer($request, $organisation, $event);
+    }
+
+    private function answer(Request $request, Uuid $organisationId, ?Uuid $eventId): JsonResponse
     {
         $this->limit($request);
 
@@ -66,11 +87,18 @@ final class AssistantController
             );
         }
 
-        $ask = $this->ask($request);
+        $ask = $this->ask($request, $organisationId, $eventId);
         $prompt = $this->systemPrompt->build($ask);
 
         try {
             $answer = $this->assistant->chat($ask);
+        } catch (AssistantSwitchedOff $e) {
+            throw $this->recordAndRethrow(
+                $ask,
+                $prompt,
+                InteractionRecorder::UNAVAILABLE,
+                new ApiException(ErrorCode::AssistantUnavailable, 'The assistant is not available.', [], $e),
+            );
         } catch (AssistantUnavailable $e) {
             throw $this->recordAndRethrow(
                 $ask,
@@ -116,7 +144,7 @@ final class AssistantController
         ]);
     }
 
-    private function ask(Request $request): Ask
+    private function ask(Request $request, Uuid $organisationId, ?Uuid $eventId): Ask
     {
         $body = Input::body($request, Type\shape([
             'context' => Type\string(),
@@ -167,6 +195,8 @@ final class AssistantController
             locale: $request->getLocale(),
             resourceContext: $body['resourceContext'] ?? null,
             sessionId: $body['sessionId'] ?? null,
+            organisationId: $organisationId,
+            eventId: $eventId,
         );
     }
 

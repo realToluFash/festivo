@@ -1120,6 +1120,118 @@ describe('the margin face, for margin readers on a plan with margin (sc-92)', ()
     expect(screen.queryByText('Client total')).toBeNull();
   });
 
+  it('shows Margin after payments once a payment is paid, and each quote that moved it (sc-31468)', async () => {
+    const quote = (fields: Record<string, unknown>) => ({
+      vendor: { id: 'v', name: '' },
+      category: 'catering',
+      quoted: '1000.00',
+      scheduled: '1000.00',
+      cost: '1000.00',
+      planned: '1000.00',
+      difference: null,
+      notPriced: 0,
+      countedAtQuote: false,
+      ...fields,
+    });
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/margin': () =>
+        json(
+          margin({
+            afterPayments: {
+              margin: { confirmed: '1368.00', potential: '2196.00' },
+              share: { confirmed: '13.2', potential: '14.3' },
+              quotes: [
+                quote({
+                  id: 'q1',
+                  vendor: { id: 'v1', name: 'Bloom & Co' },
+                  scheduled: '1200.00',
+                  cost: '1200.00',
+                  planned: '850.00',
+                  difference: '350.00',
+                }),
+                quote({
+                  id: 'q2',
+                  vendor: { id: 'v2', name: 'Savour Kitchen' },
+                  quoted: '9000.00',
+                  scheduled: '7500.00',
+                  cost: '9000.00',
+                  planned: '9100.00',
+                  difference: '-100.00',
+                  countedAtQuote: true,
+                }),
+                quote({ id: 'q3', vendor: { id: 'v3', name: 'Glow Lighting' } }),
+                quote({
+                  id: 'q4',
+                  vendor: { id: 'v4', name: 'Delta Frames' },
+                  quoted: '300.00',
+                  scheduled: '300.00',
+                  cost: '300.00',
+                  planned: null,
+                  difference: '300.00',
+                  category: null,
+                }),
+                quote({
+                  id: 'q5',
+                  vendor: { id: 'v5', name: 'Harbour Boats' },
+                  scheduled: '1200.00',
+                  cost: '1200.00',
+                  planned: '400.00',
+                  notPriced: 1,
+                }),
+              ],
+            },
+          }),
+        ),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
+
+    const card = screen.getByRole('region', { name: 'Budget' });
+    expect(within(card).getByText('Margin after payments')).toBeTruthy();
+    expect(within(card).getByText('£1,368 to £2,196')).toBeTruthy();
+    expect(within(card).getByText('13.2% to 14.3%')).toBeTruthy();
+    const block = screen.getByRole('region', { name: 'Margin after payments' });
+    expect(
+      within(block).getByText('Took £350 out of the margin: £1,200 against £850 planned'),
+    ).toBeTruthy();
+    expect(
+      within(block).getByText('Added £100 to the margin: £9,000 against £9,100 planned'),
+    ).toBeTruthy();
+    expect(
+      within(block).getByText(
+        'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
+      ),
+    ).toBeTruthy();
+    expect(within(block).queryByText('Glow Lighting')).toBeNull();
+    expect(
+      within(block).getByText('Took £300 out of the margin: it covers no planned cost'),
+    ).toBeTruthy();
+    const unknown = within(block).getByText(
+      'Not known · 1 cost not priced yet · £1,200 counted against the margin',
+    );
+    expect(unknown.closest('li')?.textContent).not.toContain('Took');
+    const mark = (name: string) => {
+      const row = within(block).getByText(name).closest('li');
+      if (row?.querySelector('.bt-dashed') != null) return 'dashed';
+      return row?.querySelector('.bt-lead path')?.getAttribute('d') ?? null;
+    };
+    expect(mark('Bloom & Co')).toBe('M12 5v14');
+    expect(mark('Savour Kitchen')).toBe('M12 19V5');
+    expect(mark('Delta Frames')).toBe('M12 5v14');
+    expect(mark('Harbour Boats')).toBe('dashed');
+  });
+
+  it('shows no Margin after payments before any payment is paid (sc-31468)', async () => {
+    signedIn();
+    serve({ 'GET /api/events/ev_1/budget/margin': () => json(margin({ afterPayments: null })) });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'See margin' }));
+
+    expect(within(screen.getByRole('region', { name: 'Budget' })).getByText('Margin')).toBeTruthy();
+    expect(screen.queryByText('Margin after payments')).toBeNull();
+  });
+
   it('reads an event markup of 0 as at cost, chosen, on the event row and every line it covers', async () => {
     signedIn();
     serve({

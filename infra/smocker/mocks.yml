@@ -69,23 +69,26 @@
       }
 
 # Stands in for Meta's WhatsApp Cloud API (sc-750): accepts the code template and answers with a
-# message id as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
-# so a code here falls back to SMS after 30 seconds unless the screen is closed first.
+# message id of its own as Meta does. Delivery reports are Meta's webhook, which nothing sends in development,
+# so a code here falls back to SMS after 30 seconds unless the screen is closed first, or
+# `qa-env whatsapp-delivered` sends the report (sc-99215).
 - request:
     method: POST
     path:
       matcher: ShouldMatch
       value: '/whatsapp/v21\.0/.*/messages'
-  response:
-    status: 200
-    headers:
-      Content-Type: [application/json]
-    body: >
-      {
-        "messaging_product": "whatsapp",
-        "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
-        "messages": [{ "id": "wamid.development", "message_status": "accepted" }]
-      }
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {
+          "messaging_product": "whatsapp",
+          "contacts": [{ "input": "+2348035550142", "wa_id": "2348035550142" }],
+          "messages": [{ "id": "wamid.development.{{ randNumeric 12 }}", "message_status": "accepted" }]
+        }
 
 # Meta refusing every message for the account's payment (sc-45470): a code to a number starting
 # +23480397 answers 131042, so the API's critical log line can be seen, and the code goes by SMS.
@@ -479,6 +482,29 @@
     body: >
       {"data": [], "meta": {"request_id": "development", "pagination": {"per_page": 200, "next": null, "has_more": false, "estimated_total": 0}}}
 
+# Reading a transaction by id: the contracts run (`app:invoices:list-contract-invoices`) reads each contract invoice
+# again from Paddle (sc-123317). Smocker keeps no state, so this cannot give back what was issued. `updated_at` is
+# older than any invoice a stack issues, so `PaddleInvoices::record()` leaves an invoice already listed as it is
+# ("Paddle changed nothing since we issued it") and the standing settles on it. An invoice not listed yet is
+# recorded billed, named a contract invoice by `custom_data`. QA loads its own mock to test another status.
+- request:
+    method: GET
+    path:
+      matcher: ShouldMatch
+      value: '^/paddle/transactions/[^/]+$'
+  dynamic_response:
+    engine: go_template_yaml
+    script: |
+      {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}
+      status: 200
+      headers:
+        Content-Type: [application/json]
+      body: >
+        {"data": {"id": "{{ index (splitList "/" .Request.Path) 3 }}", "status": "billed", "collection_mode": "manual",
+         "currency_code": "GBP", "custom_data": {"contract_id": "development"}, "updated_at": "2000-01-01T00:00:00Z", "billed_at": "{{ $now }}", "invoice_number": "000-00001",
+         "details": {"totals": {"subtotal": "100000", "tax": "0", "total": "100000", "grand_total": "100000", "currency_code": "GBP"}}},
+         "meta": {"request_id": "development"}}
+
 # Cancelling an invoice (Paddle's "Cancel an invoice"): a contract save that failed after Paddle issued it sends
 # `{"status": "canceled"}`, and the transaction comes back cancelled (sc-121133).
 - request:
@@ -613,3 +639,32 @@
       Content-Type: [application/json]
     body: >
       {"data": {"id": "txn_01developmentcard0000000", "status": "ready", "collection_mode": "automatic", "origin": "subscription_payment_method_change"}, "meta": {"request_id": "development"}}
+
+# sc-80918: "Signature" answers with one result and "12 Rua" with a 503, for the tablet-side checks.
+- request:
+    method: GET
+    path: /nominatim/search
+    query_params:
+      q:
+        matcher: ShouldMatch
+        value: '(?i)signat'
+  response:
+    status: 200
+    headers:
+      Content-Type: [application/json]
+    body: >
+      [{"osm_type": "node", "osm_id": 9900000001, "lat": "6.4281", "lon": "3.4219",
+        "display_name": "Signature Hall, Adeola Odeku Street, Victoria Island, Lagos, 101241, Nigeria"}]
+
+- request:
+    method: GET
+    path: /nominatim/search
+    query_params:
+      q:
+        matcher: ShouldMatch
+        value: '(?i)^12 rua'
+  response:
+    status: 503
+    headers:
+      Content-Type: [text/plain]
+    body: 'unavailable'

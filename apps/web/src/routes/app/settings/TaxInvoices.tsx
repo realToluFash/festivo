@@ -4,6 +4,7 @@ import {
   type InvoicePage,
   type TaxIdRead,
 } from '@soirely/api-client';
+import { countryName } from '@soirely/domain';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -15,7 +16,7 @@ import { offButton } from '../../../offButton.ts';
 import { offField } from '../../../offField.ts';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { exactMoney } from './planAndBilling.ts';
-import { countryName, type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
+import { type FormLine, invoiceDate, lineOf, PAGE_SIZE } from './taxInvoices.ts';
 import { planName } from './planChange.ts';
 import './taxInvoices.css';
 
@@ -644,13 +645,25 @@ function InvoicesPart({
 
 const STATUS_GLYPH = { due: 'clock', failed: 'warn', refunded: 'undo' } as const;
 
-function WhatFor({ whatFor }: { whatFor: Invoice['whatFor'] }) {
+function WhatFor({
+  whatFor,
+  organisation,
+}: {
+  whatFor: Invoice['whatFor'];
+  organisation: string | null;
+}) {
   const { t } = useTranslation();
 
   switch (whatFor.kind) {
     case 'contract':
       return t('planAndBilling.taxInvoices.what.contract');
     case 'plan':
+      if (organisation != null)
+        return t('planAndBilling.taxInvoices.what.forOrganisation', {
+          plan: planName(whatFor.plan, t),
+          organisation,
+        });
+
       return t(`planAndBilling.taxInvoices.what.${whatFor.interval ?? 'month'}`, {
         plan: planName(whatFor.plan, t),
       });
@@ -692,7 +705,7 @@ function InvoiceRows({
           </span>
         </td>
         <td>
-          <WhatFor whatFor={invoice.whatFor} />
+          <WhatFor whatFor={invoice.whatFor} organisation={invoice.organisation} />
         </td>
         <td className="is-end is-nowrap">
           {exactMoney(invoice.total.amount, invoice.total.currency, locale)}

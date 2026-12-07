@@ -28,6 +28,14 @@ framework:
             limit: 60
             rate: { interval: '1 minute', amount: 30 }
 
+        pricing:
+            # Per IP: the public Pricing page (sc-131639) asks once a country chosen, and a
+            # preview the cache does not hold is a call to the payment provider with our key,
+            # whose rate limit checkout and plan changes share.
+            policy: token_bucket
+            limit: 60
+            rate: { interval: '1 minute', amount: 30 }
+
         apple_app_attempt:
             # Per IP: an Android sign-in with Apple starts here, and each start is a row
             # until it is spent or runs out.
@@ -56,6 +64,13 @@ framework:
             policy: fixed_window
             limit: 5
             interval: '1 hour'
+
+        budget_share_passphrase:
+            # Per share link, spent by each wrong passphrase (sc-94): ten in 15 minutes, then every
+            # try, the right one too, is refused until the window ends (NIST 800-63B §5.2.2; RFC 6585 §4).
+            policy: fixed_window
+            limit: 10
+            interval: '15 minutes'
 
         join_request_account:
             # Per account, spent by each request made through a request link (sc-562), across every

@@ -296,7 +296,12 @@ const MUTE_H_CITIES = new Set([
   'Honolulu',
 ]);
 
-const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
+/** The article "de" contracts with before a city: "l" is French "de l’", "elided" French "d’". Every key a city line reads has each as its i18next context. */
+export const CITY_CONTEXTS = ['elided', 'le', 'la', 'l', 'los', 'las'] as const;
+
+type CityContext = (typeof CITY_CONTEXTS)[number];
+
+const PT_ARTICLE_ZONES = new Map<string, CityContext>([
   ...[
     'Africa/Cairo',
     'Europe/Vatican',
@@ -352,12 +357,60 @@ const PT_ARTICLE_ZONES = new Map<string, 'le' | 'la' | 'los' | 'las'>([
   ['Atlantic/Azores', 'los'],
 ]);
 
-/** "d’Helsinki", "du Caire", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966). Portuguese goes by the zone, not the city's spelling, so a renamed city keeps its article. */
+const FR_ARTICLE_ZONES = new Map<string, CityContext>([
+  ...[
+    'Africa/Cairo',
+    'Europe/Vatican',
+    'America/Belize',
+    'Asia/Brunei',
+    'Asia/Qatar',
+    'Asia/Kuwait',
+    'America/Panama',
+    'Europe/Luxembourg',
+    'America/Guatemala',
+    'America/Costa_Rica',
+    'America/Guyana',
+    'Atlantic/Cape_Verde',
+    'Asia/Kamchatka',
+  ].map((zone) => [zone, 'le'] as const),
+  ...[
+    'America/Barbados',
+    'America/Jamaica',
+    'America/Martinique',
+    'America/Guadeloupe',
+    'America/Dominica',
+    'America/Grenada',
+    'Atlantic/South_Georgia',
+  ].map((zone) => [zone, 'la'] as const),
+  ...['Europe/Isle_of_Man', 'Pacific/Easter'].map((zone) => [zone, 'l'] as const),
+  ...[
+    'Atlantic/Azores',
+    'Atlantic/Bermuda',
+    'Atlantic/Canary',
+    'Atlantic/Faroe',
+    'America/Cayman',
+    'Indian/Maldives',
+    'Indian/Comoro',
+    'Pacific/Marquesas',
+    'Pacific/Fiji',
+    'Pacific/Galapagos',
+    'Pacific/Palau',
+    'Indian/Cocos',
+    'Indian/Kerguelen',
+    'Pacific/Gambier',
+    'Indian/Chagos',
+    'Pacific/Chatham',
+  ].map((zone) => [zone, 'las'] as const),
+]);
+
+const FR_LEADING_ARTICLE = { le: /^Le\s+(?=\S)/u, la: /^La\s+(?=\S)/u } as const;
+
+/** "d’Helsinki", "du Caire", "de l’Île de Man", "dos Açores": the city an "heure de" or "hora de" line takes, and its i18next context, named for the article "de" contracts with; per [l10n] (sc-120018, sc-122847, sc-122966, sc-124580). The article goes by the zone, not the city's spelling, so a renamed city keeps its article; a French city no zone lists still reads « du » for a leading « Le », as docs/i18n/fr.md has it. */
 export function cityWords(
   city: string,
   language: string,
   zone: string,
-): { city: string; context?: 'elided' | 'le' | 'la' | 'los' | 'las' } {
+): { city: string; context?: CityContext } {
   const base = language.split('-')[0];
   if (base === 'pt') {
     const context = PT_ARTICLE_ZONES.get(zone);
@@ -365,8 +418,13 @@ export function cityWords(
     return context == null ? { city } : { city, context };
   }
   if (base !== 'fr') return { city };
-  const article = /^Le\s+(?<rest>\S.*)$/u.exec(city)?.groups?.rest;
-  if (article != null) return { city: article, context: 'le' };
+  const context = FR_ARTICLE_ZONES.get(zone);
+  if (context === 'le' || context === 'la') {
+    return { city: city.replace(FR_LEADING_ARTICLE[context], ''), context };
+  }
+  if (context != null) return { city, context };
+  const withoutLe = city.replace(FR_LEADING_ARTICLE.le, '');
+  if (withoutLe !== city) return { city: withoutLe, context: 'le' };
   if (/^[aeiou]/i.test(city.normalize('NFD')) || MUTE_H_CITIES.has(city)) {
     return { city, context: 'elided' };
   }
@@ -375,10 +433,22 @@ export function cityWords(
 }
 
 /** "Lagos · Africa/Lagos": the city a person recognises, then the identifier that is stored. */
-export function timezoneLabel(identifier: string): string {
-  const city = zoneCity(identifier);
-
+export function timezoneLabel(identifier: string, city = zoneCity(identifier)): string {
   return city === identifier ? identifier : `${city} · ${identifier}`;
+}
+
+/** The city Organisation General's zone picker names: Portuguese reads Account's, "Nova Iorque" (sc-122966); the other languages keep IANA's, as sc-120018 left them. */
+export function pickerZoneCity(
+  identifier: string,
+  language: string,
+  listed: ReadonlyMap<string, string> | null,
+): string {
+  return pickerListsCity(language) ? listedZoneCity(identifier, listed) : zoneCity(identifier);
+}
+
+/** Whether Organisation General's zone picker needs Account's city list in this language at all. */
+export function pickerListsCity(language: string): boolean {
+  return language.split('-')[0] === 'pt';
 }
 
 /** ISO 4217's currencies in use today: every code the API's `Regions::isCurrency()` accepts. */
@@ -650,5 +720,18 @@ function safeLocale(tag: string): Intl.Locale | null {
     return new Intl.Locale(tag);
   } catch {
     return null;
+  }
+}
+
+/** A country's name in the reader's language (CLDR), read case-blind; the code as it was given where CLDR cannot name it. */
+export function countryName(countryCode: string, locale: string): string {
+  try {
+    return (
+      new Intl.DisplayNames([locale], { type: 'region', fallback: 'code' }).of(
+        countryCode.toUpperCase(),
+      ) ?? countryCode
+    );
+  } catch {
+    return countryCode;
   }
 }

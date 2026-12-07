@@ -6,7 +6,7 @@ import {
   planStepOf,
   sayPlanFixedElsewhere,
 } from '@soirely/domain';
-import { type RefObject, useRef, useState } from 'react';
+import { type MutableRefObject, type RefObject, useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
@@ -15,14 +15,17 @@ import { dateLocale } from '../i18n/index.ts';
 import { layerSheetFoot } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { AskOwner, useOwnerAsk } from './AskOwner.tsx';
+import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { SheetLayer } from './FormLayers.tsx';
+import type { Layer } from './SummaryOverlays.tsx';
 import { useShellLayout } from './settingsShell.ts';
 import { Glyph } from './Glyph.tsx';
 import { Pill } from './SettingsParts.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
-import { type ScreenReaderTarget } from './screenReaderFocus.ts';
+import { SETTLED_MS } from './Screen.tsx';
+import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 
 interface RefusalProps {
   refusal: LimitRefusal;
@@ -47,19 +50,23 @@ export function LimitRefusalSheet({
   refusal: LimitRefusal | null;
   opener: RefObject<ScreenReaderTarget | null>;
 }) {
+  const { kept, back } = useBackKept(props.onBack);
+
   return (
     <Sheet
       open={refusal != null}
-      onClose={props.onBack}
+      onClose={back}
       opener={opener}
       {...(props.testID == null ? {} : { testID: props.testID })}
     >
-      {refusal != null && <LimitRefusalBody refusal={refusal} {...props} />}
+      {refusal != null && (
+        <LimitRefusalBody refusal={refusal} {...props} onBack={back} keptRef={kept} />
+      )}
     </Sheet>
   );
 }
 
-/** A join the seats refused, from an invitation's row: Not now closes it, and the next Accept that meets them opens it again. */
+/** A join the seats refused, from an invitation's row: Not now closes it, and the next Accept that meets them opens it again. `outcome` is the one this row's own Accept came to, as every frame on the stack reads the account's outcomes and each would open its own (sc-100169). */
 export function SeatsFullSheet({
   outcome,
   testID,
@@ -86,13 +93,36 @@ export function SeatsFullSheet({
   );
 }
 
-/** The same refusal over a focused screen, in that screen's window: its `over` layer. */
-export function LimitRefusalLayer(props: RefusalProps) {
-  return (
-    <SheetLayer label={props.refusal.back} alert scrolls={false} onClose={props.onBack}>
-      <LimitRefusalBody {...props} inLayer />
-    </SheetLayer>
-  );
+/** The same refusal over a focused screen, in that screen's window: its `over` layer, on a tablet the same card as the sheet's. The layer and the window's own close, Android's Back among them, share one `back`, so either marks it kept (sc-100169). */
+export function useLimitRefusalOver(
+  refusal: LimitRefusal | null,
+  props: Omit<RefusalProps, 'refusal'>,
+): Layer | null {
+  const { kept, back } = useBackKept(props.onBack);
+
+  return refusal == null
+    ? null
+    : {
+        layer: (
+          <SheetLayer label={refusal.back} alert scrolls={false} dialog onClose={back}>
+            <LimitRefusalBody refusal={refusal} {...props} onBack={back} keptRef={kept} inLayer />
+          </SheetLayer>
+        ),
+        onClose: back,
+      };
+}
+
+/** Back, or the scrim and the escape, marks the refusal kept, so keys it put down come back on the form's field as it closes. */
+function useBackKept(onBack: () => void) {
+  const kept = useRef(false);
+
+  return {
+    kept,
+    back: () => {
+      kept.current = true;
+      onBack();
+    },
+  };
 }
 
 function LimitRefusalBody({
@@ -103,8 +133,9 @@ function LimitRefusalBody({
   onMembers,
   onBack,
   testID = 'limitReached',
+  keptRef,
   inLayer = false,
-}: RefusalProps & { inLayer?: boolean }) {
+}: RefusalProps & { keptRef: MutableRefObject<boolean>; inLayer?: boolean }) {
   const { t } = useTranslation();
   const phone = useShellLayout() === 'phone';
   const insets = useSafeAreaInsets();
@@ -114,6 +145,17 @@ function LimitRefusalBody({
   const foot = inLayer
     ? layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom })
     : null;
+
+  // The keys go down as it opens, so the refusal shows whole; Back brings keys that were up back on the field, and keys that were down stay down (sc-100169).
+  useEffect(() => {
+    keptRef.current = false;
+    const giveKeysBack = holdKeysUnderLayer();
+
+    return () => {
+      const field = giveKeysBack(keptRef.current);
+      if (field != null) setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+    };
+  }, [keptRef]);
 
   return (
     <View style={[styles.sheet, foot != null && { paddingBottom: foot }]} accessibilityRole="alert">

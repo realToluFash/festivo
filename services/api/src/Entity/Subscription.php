@@ -132,6 +132,12 @@ class Subscription
         return $this->billingAccount;
     }
 
+    /** Only `SubscriptionChanger` calls this, so the move is recorded in the history (sc-3944). */
+    public function payBy(BillingAccount $billingAccount): void
+    {
+        $this->billingAccount = $billingAccount;
+    }
+
     public function getPlan(): Plan
     {
         return $this->plan;

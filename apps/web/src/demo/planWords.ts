@@ -20,6 +20,8 @@ export const PLAN_WORDS = {
   noVendorLeftOut: 'Costs with no vendor are not in it',
   unrecorded: 'Attendance was not recorded, so there is no cost per head of those who came.',
   noQuote: 'No quote',
+  quotesCount: (count: number) => (count === 1 ? '1 quote' : `${count} quotes`),
+  quotesIn: (category: string) => `Quotes in ${category}`,
   committedIs: (amount: string) => `committed ${amount}`,
   paidIs: (amount: string) => `paid ${amount}`,
   stillIs: (amount: string) => `still to pay ${amount}`,

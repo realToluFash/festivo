@@ -135,6 +135,8 @@ export interface FloorRead {
   yours: { id: string; name: string }[];
   floorLead: string | null;
   you?: string;
+  /** The caller's name as the event's roster has it, so a person on no section still sees whose Next it is (sc-1361). */
+  yourName?: string;
   /** Whether the caller is the floor lead, who owns the requests at a table nobody is on (sc-4023). */
   leadsFloor?: boolean;
   platesPerTrip?: number;
@@ -153,6 +155,7 @@ export interface FloorTray {
   waiter: string;
   plates: number;
   stage: PlateStage | null;
+  paused: boolean;
 }
 
 export const FLOOR_WORDS = [
@@ -353,6 +356,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
         waiter: tray.waiter.name,
         plates: tray.plates.length,
         stage: seated.flatMap(plates).find((plate) => plate.trayId === tray.id)?.stage ?? null,
+        paused: tray.paused != null,
       })),
       courseId: latest.course.course.id,
       mayWrite: mayWriteAt(floor, any),
@@ -383,6 +387,14 @@ export function stageLeftBy(
   reverses: FloorReversed,
 ): PlateStage {
   return reverses.kind === 'sendBack' ? 'toServe' : plate.stage;
+}
+
+/** A step the server refused, or dropped behind one it refused, was never made, so it has nothing to undo. */
+export function undoStanding<U extends { tapKey: string }>(
+  undo: U | null,
+  unsaved: ReadonlySet<string>,
+): U | null {
+  return undo != null && unsaved.has(undo.tapKey) ? null : undo;
 }
 
 export interface FloorKeptTap {

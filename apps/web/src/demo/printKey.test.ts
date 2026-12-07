@@ -15,16 +15,21 @@ import {
   printedRoom,
   rightOf,
   segmentsOf,
+  spacesOf,
   wallsOf,
 } from './printFeatures.ts';
 import {
   KEY_FOOT,
   LEAST_PT,
   crowdedAt,
+  keyChoice,
   keyedFit,
   referencesOf,
+  refused,
+  settled,
   sheetLayout,
   topHolds,
+  unplaced,
 } from './printKey.ts';
 import {
   HALL,
@@ -34,12 +39,23 @@ import {
   featuredHall,
   longHall,
   mixedHall,
+  namedGrid,
   numberedHall,
   renamedHall,
   smallHall,
 } from './printKeyPlans.ts';
 import { LINE_PT, apart, partsOf, toSegment } from './printLines.ts';
-import { type Item, type Plan, isTable, keepsClear, samplePlan } from './seating.ts';
+import { withSpace } from './roomFeatures.ts';
+import {
+  CHAIR_R,
+  type Item,
+  type Plan,
+  chairsOf,
+  isTable,
+  keepsClear,
+  samplePlan,
+  turn,
+} from './seating.ts';
 
 const A4: readonly [number, number] = [842, 595];
 const LETTER: readonly [number, number] = [792, 612];
@@ -124,6 +140,9 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         for (const solid of solids) expect(hits(ref.box, solid), ref.text).toBe(false);
       }
     });
+    chips.forEach((chip, index) => {
+      for (const solid of solids) expect(hits(chipBoxes[index]!, solid), chip.id).toBe(false);
+    });
     for (const chip of chips) {
       expect(chip.fits, chip.id).toBe(true);
       expect(chip.x + chip.w / 2).toBeLessThanOrEqual(rightOf(fit));
@@ -136,7 +155,69 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         expect(crosses(grown(row.box, -0.01), other.box), `${row.ref} ${other.ref}`).toBe(false);
     });
     expect(key.x0 + key.w).toBeLessThanOrEqual(size[0] - 36 + 1e-6);
+    expect(refused({ fit, chips, refs, key })).toBe(false);
   });
+
+  it('refuses a keyed sheet on which a feature’s name finds no place, as one whose reference finds none, and never a sheet that is not keyed', () => {
+    const { fit, chips, refs, key } = keyed(featuredHall, A4);
+    const layout = { fit, chips, refs, key };
+    const name = chips.findIndex((chip) => chip.where === 'band');
+    const without = (index: number) =>
+      chips.map((chip, at) => (at === index ? { ...chip, fits: false } : chip));
+
+    expect(name).toBeGreaterThanOrEqual(0);
+    expect(refused({ ...layout, chips: without(name) })).toBe(true);
+    expect(refused({ ...layout, chips: without(chips.length - 1) })).toBe(true);
+    expect(
+      refused({
+        ...layout,
+        chips: chips.map((chip, at) => (at === name ? { ...chip, x: rightOf(fit) } : chip)),
+      }),
+    ).toBe(true);
+    expect(refused({ ...layout, refs: refs.map((ref, at) => ({ ...ref, fits: at > 0 })) })).toBe(
+      true,
+    );
+    expect(refused({ ...layout, key: { ...key, fits: false } })).toBe(true);
+    for (const size of [A4, LETTER]) {
+      const plain = sheetLayout(samplePlan(), size);
+
+      expect(
+        refused({ ...plain, chips: plain.chips.map((chip) => ({ ...chip, fits: false })) }),
+      ).toBe(false);
+    }
+  });
+
+  it('passes over a key size that gives every reference a line but leaves a feature’s name with no place, for a smaller one that places both', () => {
+    const { plan, fit, chips, refs, key } = keyed(featuredHall, A4);
+    const tables = plan.items.filter(isTable).length;
+    const nameless = chips.map((chip, at) => (at === 0 ? { ...chip, fits: false } : chip));
+    const at8 = {
+      layout: { fit, chips: nameless, refs, key: { ...key, px: 8 } },
+      misses: unplaced(refs, nameless),
+      inside: tables,
+    };
+    const at75 = {
+      layout: { fit, chips, refs, key: { ...key, px: 7.5 } },
+      misses: unplaced(refs, chips),
+      inside: tables,
+    };
+
+    expect(refs.every((ref) => ref.fits)).toBe(true);
+    expect(at8.misses).toBe(1);
+    expect(at75.misses).toBe(0);
+    expect(settled(at8, tables)).toBe(false);
+    expect(settled(at75, tables)).toBe(true);
+    expect(keyChoice(keyChoice(null, at8), at75).layout.key?.px).toBe(7.5);
+    expect(refused(keyChoice(keyChoice(null, at8), at75).layout)).toBe(false);
+  });
+
+  it(
+    'refuses the plan the crowdedNamesRefused state draws, on US Letter',
+    { timeout: 180000 },
+    () => {
+      expect(refused(sheetLayout(namedGrid(), LETTER))).toBe(true);
+    },
+  );
 
   it.each(LINED)(
     '%s joins each reference off its item to it by a line ending in a dot on that item',
@@ -209,7 +290,7 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
   );
 
   it(
-    'sends a feature’s name above the plan, with its line and dot, before drawing the plan smaller for it',
+    'sends a feature’s name to the band nearer it, with its line and dot, before drawing the plan smaller for it or setting it over a chair',
     { timeout: 20000 },
     () => {
       const plan = featuredHall();
@@ -218,7 +299,7 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
       const banded = chips.filter((chip) => chip.where === 'band');
 
       expect(fit.s).toBeCloseTo(keyedFit(plan, LETTER, key).s, 9);
-      expect(banded.map((chip) => chip.id).sort()).toEqual(['k19', 'k20']);
+      expect(banded.map((chip) => chip.id).sort()).toEqual(['k11', 'k12', 'k19', 'k20']);
       for (const chip of banded) {
         const own = featureBox(
           plan.features!.find((one) => one.id === chip.id)!,
@@ -227,9 +308,18 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
         const leader = chip.leader!;
         const [dx, dy] = leader.at(-1)!;
 
-        expect(chip.lines).toEqual([chip.id === 'k19' ? 'Cake table' : 'Photo booth']);
-        expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
-        expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
+        const exit = chip.id === 'k11' || chip.id === 'k12';
+
+        expect(chip.lines).toEqual([
+          exit ? 'Exit' : chip.id === 'k19' ? 'Cake table' : 'Photo booth',
+        ]);
+        if (exit) {
+          expect(chip.y - chip.h / 2).toBeGreaterThan(walls.y1);
+          expect(chip.y + chip.h / 2).toBeLessThanOrEqual(LETTER[1] - 12);
+        } else {
+          expect(chip.y + chip.h / 2).toBeLessThan(walls.y0);
+          expect(chip.y - chip.h / 2).toBeGreaterThanOrEqual(12);
+        }
         expect(chip.x - chip.w / 2).toBeGreaterThanOrEqual(12);
         expect(leader.length - 2).toBeLessThanOrEqual(4);
         for (const [[ax, ay], [bx, by]] of segmentsOf(leader))
@@ -342,5 +432,54 @@ describe('the crowded floor plan: references and a key (sc-111738)', () => {
 
     expect(firstOf('Stage side')).toBeLessThan(firstOf('Garden side'));
     expect(firstOf('Garden side')).toBeLessThan(firstOf('No section'));
+  });
+});
+
+describe('a keyed sheet’s feature names and the wheelchair spaces (sc-126585)', () => {
+  /** The chair nearest each pillar made a wheelchair space, so each pillar's name is placed beside one. */
+  function spacedHall(): Plan {
+    const plan = featuredHall();
+    const chairs = plan.items.filter(isTable).flatMap((item) =>
+      chairsOf(item).map((at, index) => {
+        const [x, y] = turn(at, item.rot);
+
+        return { id: item.id, index, x: item.x + x, y: item.y + y };
+      }),
+    );
+
+    return (plan.features ?? [])
+      .filter((one) => one.kind === 'pillar')
+      .reduce((spaced, pillar) => {
+        const near = chairs.reduce((a, b) =>
+          Math.hypot(b.x - pillar.x, b.y - pillar.y) < Math.hypot(a.x - pillar.x, a.y - pillar.y)
+            ? b
+            : a,
+        );
+
+        return withSpace(spaced, near.id, near.index);
+      }, plan);
+  }
+
+  it('sets no feature’s name over a wheelchair space on the keyed sheet', () => {
+    const plan = spacedHall();
+    const layout = sheetLayout(plan, A4);
+    const spaces = spacesOf(plan, layout.fit, CHAIR_R);
+
+    expect(layout.key).not.toBeNull();
+    expect(spaces).toHaveLength(6);
+    for (const chip of layout.chips)
+      for (const { x, y, r } of spaces)
+        expect(
+          crosses(
+            {
+              x0: chip.x - chip.w / 2,
+              y0: chip.y - chip.h / 2,
+              x1: chip.x + chip.w / 2,
+              y1: chip.y + chip.h / 2,
+            },
+            grown({ x0: x, y0: y, x1: x, y1: y }, r),
+          ),
+          chip.id,
+        ).toBe(false);
   });
 });

@@ -370,60 +370,97 @@ export function Chevron() {
   return <Glyph name="chevron" size={17} weight={2.3} className="desk-chevron" />;
 }
 
+/** `checking` keeps the label where it is with the turning mark after it, and takes no press until it is done (sc-120407). */
 export function TextAction({
   label,
   red = false,
   before,
   after,
+  checking = false,
   onClick,
+  ref,
 }: {
   label: string;
   red?: boolean;
   before?: 'plus' | 'copy' | 'tick';
   after?: 'chevron';
+  checking?: boolean;
   onClick: () => void;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
-    <button type="button" className={red ? 'desk-text is-red' : 'desk-text'} onClick={onClick}>
+    <button
+      ref={ref}
+      type="button"
+      className={['desk-text', red && 'is-red', checking && 'is-checking']
+        .filter(Boolean)
+        .join(' ')}
+      aria-busy={checking || undefined}
+      {...(checking && offButton(true, { dim: false }))}
+      onClick={onClick}
+    >
       {before != null && <Glyph name={before} size={17} weight={2.3} />}
       {label}
       {after === 'chevron' && <Glyph name="chevron" size={16} weight={2.4} />}
+      {checking && <Turning />}
     </button>
   );
 }
 
-/** `wraps` shows a long label whole, on as many lines as it needs, its last letters and "…" kept on one line. */
+/** `wraps` shows a long label whole, on as many lines as it needs, its last letters and "…" kept on one line. `checking` names what it checks in place of its line, as a status. */
 export function RedAction({
   label,
   line,
   wraps = false,
+  checking,
   onClick,
 }: {
   label: string;
   line: string;
   wraps?: boolean;
+  checking?: string | null;
   onClick: () => void;
 }) {
   const [head, tail] = wraps ? tiedEnd(label) : [label, ''];
+  const busy = checking != null;
 
   return (
     <div className="desk-red">
       {wraps ? (
         <button
           type="button"
-          className="desk-text is-red is-wraps"
+          className={`desk-text is-red is-wraps${busy ? ' is-checking' : ''}`}
           aria-label={label}
+          aria-busy={busy || undefined}
+          {...(busy && offButton(true, { dim: false }))}
           onClick={onClick}
         >
           {head}
-          <span className="desk-tied">{tail}</span>
+          <span className="desk-tied">
+            {tail}
+            {busy && <Turning />}
+          </span>
         </button>
       ) : (
-        <TextAction label={label} red onClick={onClick} />
+        <TextAction label={label} red checking={busy} onClick={onClick} />
       )}
-      <p className="desk-note">{line}</p>
+      <RedLine line={line} checking={checking ?? null} />
     </div>
   );
+}
+
+export function RedLine({ line, checking }: { line: string; checking: string | null }) {
+  return checking == null ? (
+    <p className="desk-note">{line}</p>
+  ) : (
+    <p className="desk-note" role="status">
+      {checking}
+    </p>
+  );
+}
+
+function Turning() {
+  return <span className="pending-spinner desk-turning" aria-hidden="true" />;
 }
 
 export function tiedEnd(label: string): [string, string] {
@@ -766,8 +803,10 @@ interface AskProps {
   children?: ReactNode;
   /** The body sits at the dialog's own gap rather than its wider one, as Make live's question with Host 1 does. */
   flat?: boolean | undefined;
-  /** The verb is long: in a narrow window the two wrap onto two rows, the verb on top, as Switch to yearly's refusal does. */
+  /** The verb is long: in a narrow window the two wrap onto two rows, the verb on top, as the billing demo's refused charge does. */
   wraps?: boolean | undefined;
+  /** The two share a row only while each label fits on one line; otherwise they stack, the verb on top, at any width, as Switch to yearly's refusal does. */
+  fits?: boolean | undefined;
   /** Ids in that body that describe the dialog too, after the line, as Delete event's list and restore window do. */
   describedBy?: string | undefined;
   onKeep: () => void;
@@ -798,6 +837,7 @@ function AskBox(props: AskProps) {
     children,
     flat = false,
     wraps = false,
+    fits = false,
     describedBy,
     onKeep,
     onGo,
@@ -873,7 +913,7 @@ function AskBox(props: AskProps) {
         )}
         <ActionPair
           className={wraps ? 'desk-ask-pair is-two-rows' : 'desk-ask-pair'}
-          stacks={false}
+          stacks={fits ? 'unfit' : false}
           dismiss={
             <button
               ref={keepButton}

@@ -3,7 +3,14 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, dayLineWords, initials, messageDayAt, numberFormat } from '@soirely/domain';
+import {
+  byGuest,
+  dayLineWords,
+  heldCountsOf,
+  initials,
+  messageDayAt,
+  numberFormat,
+} from '@soirely/domain';
 import { type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
@@ -16,6 +23,7 @@ import {
   type ReachLine,
   type ReachPerson,
 } from '../../kit/guestMessages.ts';
+import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph } from '../Glyph.tsx';
@@ -25,18 +33,22 @@ import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
+import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
+import { HeldSentLine } from './HeldPage.tsx';
 import { WaysPast } from './WaysPast.tsx';
 
 const INK2 = tokens.colorInkSecondary;
 const CANT_SHOWN = 2;
 
-export function whenWords(at: string): string {
+/** A sent message's day and time in the event's zone, as the day line above it is (sc-125897). */
+export function whenWords(at: string, timeZone: string): string {
   return new Intl.DateTimeFormat(currentLocale(), {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
+    timeZone,
   }).format(new Date(at));
 }
 
@@ -164,12 +176,28 @@ export function SendingLine({ words }: { words: string }) {
   );
 }
 
+/** What a step just did, said on screen where the next thing to write is: Cancel in the ten seconds on an iPad, as the demo's `cancelled`. */
+export function StatusLine({ words }: { words: string }) {
+  return (
+    <View style={styles.status} testID="messages.status">
+      <View style={styles.statusMark}>
+        <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+      </View>
+      <Text size={14} weight="medium" style={[styles.grow, styles.statusWords]}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
 /** One sent message: its words, how far it has got, and Who it reached. */
 export function SentMessage({
   message,
+  timeZone,
   onWho,
 }: {
   message: GuestMessageDetails;
+  timeZone: string;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
@@ -180,7 +208,7 @@ export function SentMessage({
       <Bubble
         subject={message.subject}
         message={message.message}
-        line={`${message.sentBy} · ${whenWords(message.sentAt)}`}
+        line={`${message.sentBy} · ${whenWords(message.sentAt, timeZone)}`}
       />
       {message.sending ? (
         <SendingLine
@@ -211,6 +239,7 @@ export function SentMessage({
           testID="messages.who"
         />
       </View>
+      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </View>
   );
 }
@@ -261,12 +290,21 @@ export function CheckCard({
   changeLabel,
   onLater,
   laterRef,
-  channels = ['email'],
+  channels,
+  ticked = channels,
+  onChannels,
+  busy = false,
   waysPast,
 }: {
   check: GuestMessageCheck;
-  /** What it goes by: the app writes by email, and a Scheduled message keeps the channels it was written with. */
-  channels?: readonly GuestMessageChannel[];
+  /** What it goes by: what is ticked, or the channels a Scheduled message was written with. */
+  channels: readonly GuestMessageChannel[];
+  /** What the chips show ticked, ahead of `channels` while the figures for a tick load. */
+  ticked?: readonly GuestMessageChannel[] | undefined;
+  /** The chips again, on a message not yet sent, with the reach lines under the counts (sc-126757). */
+  onChannels?: ((next: GuestMessageChannel[]) => void) | undefined;
+  /** Send waits while the figures for a tick are still being counted. */
+  busy?: boolean | undefined;
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
@@ -288,9 +326,15 @@ export function CheckCard({
 }) {
   const { t } = useTranslation();
   const [all, setAll] = useState(false);
-  const names = cantBeTold(check, t);
+  const told = channels.length > 0;
+  const names = told ? cantBeTold(check, t) : [];
   const figure = numberFormat(currentLocale());
   const send = t('eventMessages.sendTo', { count: check.people });
+  const smsOff =
+    channels.includes('email') && !channels.includes('sms')
+      ? check.cantBeTold.filter((one) => one.smsOff).length
+      : 0;
+  const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
 
   return (
     <View style={styles.card} testID="messages.check">
@@ -298,16 +342,9 @@ export function CheckCard({
         {t('eventMessages.cannotUndo', { count: check.people })}
       </Text>
       <Text size={14} weight="medium" style={styles.secondary}>
-        {instead ??
-          [
-            t('eventMessages.goesOnPage'),
-            check.toldByEmail > 0
-              ? t('eventMessages.toldThere', { channels: t('eventMessages.byEmail') })
-              : null,
-          ]
-            .filter(Boolean)
-            .join(' ')}
+        {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
       </Text>
+      {onChannels != null && <ChannelTicks channels={ticked} onChange={onChannels} at="check" />}
       <View style={styles.pills}>
         {channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
@@ -334,6 +371,12 @@ export function CheckCard({
           </View>
         )}
       </View>
+      {onChannels != null && <ReachLines check={check} channels={channels} />}
+      {smsOff > 0 && (
+        <Text size={14} weight="semibold" style={styles.figures}>
+          {t('eventMessages.smsOff', { count: smsOff })}
+        </Text>
+      )}
       {names.length > 0 && (
         <View style={styles.cant}>
           <Text size={14} weight="semibold" style={styles.figures}>
@@ -353,7 +396,7 @@ export function CheckCard({
           )}
         </View>
       )}
-      {creditLines(check, channels).map((line) =>
+      {(told ? creditLines(check, channels) : []).map((line) =>
         line.kind === 'emailFree' ? (
           <Text key={line.kind} size={13.5} weight="medium" style={[styles.small, styles.figures]}>
             {t('eventMessages.emailNoCredits')}
@@ -388,13 +431,25 @@ export function CheckCard({
           </View>
         ),
       )}
-      {waysPast != null && <WaysPast check={check} channels={channels} {...waysPast} />}
+      {waysPast != null && <WaysPast check={check} channels={channels} busy={busy} {...waysPast} />}
+      {morning != null && (
+        <View style={styles.waitRow} testID="messages.check.quiet">
+          <View style={styles.markTop}>
+            <Glyph name="clock" size={15} ink={INK2} weight={2.2} />
+          </View>
+          <Text size={13.5} weight="semibold" style={[styles.shrink, styles.small]}>
+            {morning}
+          </Text>
+        </View>
+      )}
       <View style={styles.actions}>
         <Pressable
           onPress={onGo}
-          style={({ pressed }) => [styles.big, pressed && styles.pressed]}
+          disabled={busy}
+          style={({ pressed }) => [styles.big, busy && styles.bigOff, pressed && styles.pressed]}
           accessibilityRole="button"
           accessibilityLabel={send}
+          accessibilityState={{ disabled: busy, busy }}
           testID="messages.check.go"
         >
           <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
@@ -461,9 +516,11 @@ function Person({ person }: { person: ReachPerson }) {
 /** Who it reached: the count, then each person with a line to each way they were told: its state, why and when. */
 export function Reached({
   message,
+  timeZone,
   headRef,
 }: {
   message: GuestMessageDetails;
+  timeZone: string;
   headRef: Ref<TextHandle>;
 }) {
   const { t } = useTranslation();
@@ -476,7 +533,7 @@ export function Reached({
           total: byGuest(message.deliveries).length,
         })}
       </Text>
-      {reachPeople(t, message.deliveries, whenWords).map((person, at) => (
+      {reachPeople(t, message.deliveries, (at) => whenWords(at, timeZone)).map((person, at) => (
         <View key={person.guestId}>
           {at > 0 && <View style={styles.hairline} />}
           <Person person={person} />
@@ -488,6 +545,17 @@ export function Reached({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    paddingVertical: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 14,
+    backgroundColor: tokens.colorInset,
+  },
+  statusMark: { paddingTop: tokens.spaceHair },
+  statusWords: { lineHeight: 14 * 1.45 },
   shrink: { flexShrink: 1 },
   secondary: { color: INK2 },
   day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
@@ -576,6 +644,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.space3xl,
     backgroundColor: tokens.colorAccent,
   },
+  bigOff: { backgroundColor: tokens.colorInsetBorder },
   person: {
     flexDirection: 'row',
     alignItems: 'flex-start',

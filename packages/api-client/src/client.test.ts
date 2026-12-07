@@ -4110,6 +4110,31 @@ describe("the guest's calendar on their page (sc-3627)", () => {
     expect((await answering(older).guestPage('tok')).onTheDay).toBe(false);
   });
 
+  test('reads when a Not sure yet guest may be asked again, leaving out an option it does not know', async () => {
+    const askAgain = {
+      state: 'question',
+      on: null,
+      options: [
+        { key: 'week', on: '2030-10-22' },
+        { key: 'someday', on: '2030-10-23' },
+        { key: 'never', on: null },
+      ],
+      replyBy: true,
+    };
+    const { askAgain: _omitted, ...older } = { ...PAGE, askAgain };
+
+    expect((await answering({ ...PAGE, askAgain }).guestPage('tok')).askAgain).toEqual({
+      state: 'question',
+      on: null,
+      options: [
+        { key: 'week', on: '2030-10-22' },
+        { key: 'never', on: null },
+      ],
+      replyBy: true,
+    });
+    expect((await answering(older).guestPage('tok')).askAgain).toBeNull();
+  });
+
   test('refuses a feed that is not a path', async () => {
     await expect(
       answering({ ...PAGE, calendarFeed: 'https://elsewhere.test/x.ics' }).guestPage('tok'),
@@ -4238,6 +4263,17 @@ describe('door codes (sc-72)', () => {
     expiresAt: '2026-11-14T23:30:00+00:00',
     stoppedAt: null,
     createdAt: '2026-11-07T16:00:00+00:00',
+    shift: null,
+  };
+  const WAITER = {
+    id: '018f3a4c-7b2e-7c3d-9e1f-2a3b4c5d6e80',
+    job: 'Waiter',
+    level: 'can_work_floor',
+    startsAt: '2026-11-14T18:00:00+00:00',
+    endsAt: '2026-11-15T01:00:00+00:00',
+    places: 8,
+    taken: 5,
+    status: 'open',
   };
   const OPENED = {
     role: 'can_view',
@@ -4291,8 +4327,18 @@ describe('door codes (sc-72)', () => {
     const sent: { path: string; body: unknown; auth: string | null }[] = [];
 
     expect(
-      await client(json({ doorCodes: [CARD] }), store('live', null), sent).doorCodes('e1'),
-    ).toEqual([CARD]);
+      await client(
+        json({
+          doorCodes: [CARD, { ...CARD, shift: { ...WAITER, status: 'full' } }],
+          shifts: [WAITER],
+        }),
+        store('live', null),
+        sent,
+      ).doorCodes('e1'),
+    ).toEqual({
+      codes: [CARD, { ...CARD, shift: { ...WAITER, status: 'full' } }],
+      shifts: [WAITER],
+    });
     expect(
       await client(json({ doorCode: CARD }, 201), store('live', null), sent).makeDoorCode('e1', {
         role: 'can_check_in',
@@ -4322,9 +4368,16 @@ describe('door codes (sc-72)', () => {
 
   test('refuses a card in a shape it does not know', async () => {
     await expect(
-      client(json({ doorCodes: [{ ...CARD, status: 'paused' }] }), store('live', null)).doorCodes(
-        'e1',
-      ),
+      client(
+        json({ doorCodes: [{ ...CARD, status: 'paused' }], shifts: [] }),
+        store('live', null),
+      ).doorCodes('e1'),
+    ).rejects.toThrow(/DoorCodesController/);
+    await expect(
+      client(
+        json({ doorCodes: [CARD], shifts: [{ ...WAITER, status: 'gone' }] }),
+        store('live', null),
+      ).doorCodes('e1'),
     ).rejects.toThrow(/DoorCodesController/);
   });
 

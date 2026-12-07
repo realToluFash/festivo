@@ -5,6 +5,7 @@ import {
   type ServiceTapStep,
   type ServiceTapsSent,
   answeredTaps,
+  goneAfter,
   createKeptSender,
   hearServiceTaps,
   keepServiceTap,
@@ -69,28 +70,32 @@ export function useFloor(eventId: string) {
   const [answered, setAnswered] = useState<KeptServiceTap[]>([]);
   const answers = useMemo(() => answeredTaps(setAnswered), []);
   const [notSent, setNotSent] = useState<TapRefusal[]>([]);
+  const [unsaved, setUnsaved] = useState<ReadonlySet<string>>(new Set());
   const store = useMemo(() => storedServiceTaps(eventId), [eventId]);
   const reads = useMemo(() => floorSeenOrder(setSeen), []);
   const keptSender = useMemo(() => createKeptSender(), []);
   const readFloor = useMemo(
     () =>
       sentAfterRead(
-        () => answers.read(() => reads.read(() => api.serviceFloor(eventId))),
+        (signal) => answers.read(() => reads.read(() => api.serviceFloor(eventId, { signal }))),
         keptSender.send,
       ),
     [answers, eventId, keptSender, reads],
   );
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const floor = await readFloor();
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const floor = await readFloor(signal);
 
-      return floor.courses[0]?.phase ?? 'on';
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
-      else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
-      throw error;
-    }
-  }, [readFloor]);
+        return floor.courses[0]?.phase ?? 'on';
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 403) setSeen({ kind: 'refused' });
+        else setSeen((was) => (was.kind === 'shown' ? was : { kind: 'failed' }));
+        throw error;
+      }
+    },
+    [readFloor],
+  );
 
   const fresh = useMemo(() => createServiceFreshness({ read }), [read]);
 
@@ -105,6 +110,7 @@ export function useFloor(eventId: string) {
       fresh.waiting(sent.left.length);
       if (sent.refused.length > 0)
         setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
+      if (sent.refused.length + sent.dropped.length > 0) setUnsaved((was) => goneAfter(was, sent));
       if (sent.refetch) void read().catch(() => undefined);
     },
     [answers, fresh, read],
@@ -124,7 +130,7 @@ export function useFloor(eventId: string) {
       realtimeTopic('EventService', eventId),
       sendingKeptOnTopic(
         {
-          subscribe: () => api.serviceSubscription(eventId),
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onGap: () => void read().catch(() => undefined),
           onDrop: () => fresh.deviceOffline(),
           onData: (data) => {
@@ -154,19 +160,18 @@ export function useFloor(eventId: string) {
     };
   }, [eventId, fresh, heard, keptSender, read, send, store]);
 
+  /** The kept tap's key, or null when it was not made. */
   const tap = useCallback(
-    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<boolean> => {
+    async (step: FloorTapStep | ServiceTapStep, expected: TapExpected): Promise<string | null> => {
       const now = tapNow(step.kind as KeptTap, fresh.state());
-      if (typeof now === 'object') return false;
-      const taps = await keepServiceTap(
-        store,
-        keptServiceTap(eventId, step, expected, randomUUID()),
-      );
+      if (typeof now === 'object') return null;
+      const made = keptServiceTap(eventId, step, expected, randomUUID());
+      const taps = await keepServiceTap(store, made);
       setKept(taps);
       fresh.waiting(taps.length);
       if (now === 'send') await keptSender.send();
 
-      return true;
+      return made.key;
     },
     [eventId, fresh, keptSender, store],
   );
@@ -266,6 +271,7 @@ export function useFloor(eventId: string) {
     freshness,
     kept,
     notSent,
+    unsaved,
     dismissNotSent: () => setNotSent([]),
     tap,
     addRequest,

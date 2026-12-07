@@ -2,7 +2,14 @@ import { initials } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from '../../components/Glyph.tsx';
@@ -238,7 +245,7 @@ function DemoLabel({
     widths: {},
   });
   const key = `${start}|${text}`;
-  const each = piecesIn([text]);
+  const each = piecesIn([text], Platform.OS);
   const widths = measured.key === key ? measured.widths : {};
   const widest = each.every((word) => widths[word] != null)
     ? Math.max(...each.map((word) => widths[word] ?? 0))

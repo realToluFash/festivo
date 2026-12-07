@@ -1143,7 +1143,7 @@ describe('New event', () => {
     answering({});
     await form();
 
-    const fields = [...document.querySelectorAll('form input, form select')].map(
+    const fields = [...document.querySelectorAll('form input, form select, #event-time-zone')].map(
       (field) => field.id,
     );
 
@@ -1389,6 +1389,26 @@ describe('New event', () => {
     );
   });
 
+  it('opens the shared time zone list from its field, and Cancel or Escape leaves the zone as it was (sc-125903)', async () => {
+    signedIn();
+    answering({});
+    await form();
+    const field = document.getElementById('event-time-zone')!;
+
+    fireEvent.click(field);
+    const list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+
+    fireEvent.click(field);
+    await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
+  });
+
   it('creates the event with the chosen zone and currency and opens its page', async () => {
     signedIn();
     const sent = answering({
@@ -1403,7 +1423,10 @@ describe('New event', () => {
     fill('event-start-time', '16:00');
     fill('event-end-date', '2026-11-15');
     fill('event-end-time', '02:00');
-    fill('event-time-zone', 'Europe/London');
+    fireEvent.click(document.getElementById('event-time-zone')!);
+    const zones = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(zones).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(zones).getByRole('button', { name: /^London/u }));
     fill('event-currency', 'GBP');
     create();
 
@@ -1775,16 +1798,21 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     );
   });
 
-  it('says nothing in the hour the clocks repeat, nor without a zone', async () => {
+  it('says nothing in the hour the clocks repeat', async () => {
     answering({});
     await form();
 
     fill('event-start-date', '2027-10-31');
     fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
+  });
+
+  it('says nothing without a zone', async () => {
+    answering({});
+    await form('');
 
     fill('event-start-date', '2027-03-28');
-    fill('event-time-zone', '');
+    fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
   });
 
@@ -3080,6 +3108,33 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       );
       expect(await within(details).findByRole('group', { name: 'Starts' })).toBeDefined();
     });
+  });
+
+  it('opens the shared time zone list from Dates, keeps the held zone after a pick, and Cancel returns to the field (sc-125903)', async () => {
+    const ahead = { startsAt: '2030-11-14T16:00:00-05:00', endsAt: '2030-11-15T02:00:00-05:00' };
+    signedIn();
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, timeZone: 'US/Eastern' }) }),
+    });
+    from('/app/events/ev_1');
+    const details = await screen.findByRole('region', { name: 'Details' });
+    fireEvent.click(within(details).getByRole('button', { name: /^.*Dates/u }));
+    const field = await within(details).findByRole('button', { name: /^Time zone/u });
+
+    fireEvent.click(field);
+    let list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Lagos' } });
+    fireEvent.click(within(list).getByRole('button', { name: /^Lagos/u }));
+    await waitFor(() => expect((field as HTMLButtonElement).value).toBe('Africa/Lagos'));
+
+    fireEvent.click(field);
+    list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Eastern' } });
+    expect(within(list).getByRole('button', { name: 'Eastern' })).toBeDefined();
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
   });
 
   it("opens from an Events card's step, and Back returns to Events", async () => {
@@ -7227,4 +7282,84 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(screen.getByText('Live')).toBeDefined();
   });
+
+  it.each(
+    [
+      { refusal: '403', reply: () => problem(403, 'permission_required') },
+      { refusal: '404', reply: () => problem(404, 'not_found') },
+      { refusal: 'nobody reachable', reply: (people: number) => unreachable(people) },
+    ].flatMap((one) => [
+      { ...one, people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+      { ...one, people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+    ]),
+  )(
+    'moves focus to the alert’s title when a $refusal on $send takes the offer’s place (sc-131411)',
+    async ({ reply, people, send, title }) => {
+      signedIn();
+      await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [reply(people)],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+      const button = within(offer).getByRole('button', { name: send });
+      button.focus();
+
+      fireEvent.click(button);
+
+      const refused = await screen.findByRole('alertdialog', { name: title });
+      const heading = within(refused).getByRole('heading', { name: title });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.activeElement).not.toBe(document.body);
+      expect(
+        within(refused)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+    },
+  );
+
+  it.each([
+    { people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+    { people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+  ])(
+    'says the event is not available after a 404 on $send, with Close alone and no retry (sc-125680)',
+    async ({ people, send, title }) => {
+      signedIn();
+      const { lines } = await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [problem(404, 'not_found')],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+
+      fireEvent.click(within(offer).getByRole('button', { name: send }));
+
+      const gone = await screen.findByRole('alertdialog', { name: title });
+      expect(within(gone).getByRole('alert').textContent).toBe(
+        'Nothing was sent. This event is not available.',
+      );
+      expect(within(gone).getByText('Adaeze and Tunde is live.')).toBeDefined();
+      expect(
+        within(gone)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+      expect(within(gone).queryByText('Not sent. Try again in a moment.')).toBeNull();
+      expect(within(gone).queryByRole('button', { name: send })).toBeNull();
+      expect(lines.filter((line) => line === SEND)).toHaveLength(1);
+
+      fireEvent.click(within(gone).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByText('Live')).toBeDefined();
+    },
+  );
 });

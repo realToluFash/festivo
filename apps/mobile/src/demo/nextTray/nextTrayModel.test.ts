@@ -5,6 +5,7 @@ import {
   REQUEST_OFFLINE,
   START_OFFLINE,
   TRAY_STATES,
+  UNDO_TOO_LATE,
   allServed,
   bringAfter,
   canBringAfter,
@@ -38,6 +39,8 @@ import {
   trayPlates,
   trayStateOf,
   undo,
+  undoOver,
+  undoTooLate,
   unsettled,
   waitingOnKitchen,
 } from './nextTrayModel.ts';
@@ -142,6 +145,14 @@ describe('the check', () => {
     expect(s.tray?.check).toBe('failed');
     expect(trayPlates(s).every((p) => p.stage === 'tray')).toBe(true);
     expect(unsettled(s).map((u) => `${u.plate.id}.${u.item}`)).toEqual(['ao.Chicken', 'hs.Beef']);
+  });
+
+  it('at 320 dp, leaves items to settle and keeps one mark waiting to send (sc-125245)', () => {
+    const s = seed('narrow');
+    expect(s.tray?.check).toBe('failed');
+    expect(s.online).toBe(false);
+    expect(s.waiting).toEqual(['ao.Chicken']);
+    expect(unsettled(s).map((u) => `${u.plate.id}.${u.item}`)).toContain('hs.Beef');
   });
 
   it('passes with every item On or Bring after, and every plate goes to Checked', () => {
@@ -270,7 +281,7 @@ describe('undo', () => {
 
 describe('no connection', () => {
   it('reads the AC’s line while connected', () => {
-    expect(stripLine(seed('route'))).toBe('Connected · up to date 20:24');
+    expect(stripLine(seed('route'))).toBe('Connected · up to date at 20:24');
   });
 
   it('keeps plates per trip, with the count in the strip', () => {
@@ -312,7 +323,7 @@ describe('no connection', () => {
 
   it('drops the check with the refused mark, in one Not sent line (sc-97571)', () => {
     const s = seed('notSent');
-    expect(s.kept.map((k) => k.what)).toEqual(['Chicken On, Seat 1', 'Check the tray']);
+    expect(s.kept.map((k) => k.what)).toEqual(['Chicken On, Seat 1', 'Checked the tray']);
     const back = reconnect(s);
     expect(back.notSent).toEqual(['Tomi took Ada Obi off this tray.']);
     expect(back.kept).toHaveLength(0);
@@ -340,5 +351,22 @@ describe('states', () => {
     const s = seed('route');
     const empty = { ...s, tray: s.tray == null ? null : { ...s.tray, plates: [] } };
     expect(check(empty)).toBe(empty);
+  });
+});
+
+describe('the Undo line’s end (sc-126439)', () => {
+  it('names the step as the product does, and goes when its 2 minutes end', () => {
+    const started = startTray(seed('nextTray'));
+    expect(started.undo?.what).toMatch(/^Started Table \d+’s tray$/u);
+    const over = undoOver(started);
+    expect(over.undo).toBeNull();
+    expect(over.tray).toEqual(started.tray);
+  });
+
+  it('is refused once its 2 minutes have passed, in Not sent', () => {
+    const late = undoTooLate(startTray(seed('nextTray')));
+    expect(late.undo).toBeNull();
+    expect(late.notSent).toEqual([UNDO_TOO_LATE]);
+    expect(undoTooLate(seed('nextTray'))).toEqual(seed('nextTray'));
   });
 });

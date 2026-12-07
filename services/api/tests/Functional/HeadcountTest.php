@@ -4,8 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Link\InvitationLinks;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\Event;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
@@ -33,10 +36,12 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use SensitiveParameter;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class HeadcountTest extends ApiTestCase
@@ -120,6 +125,29 @@ final class HeadcountTest extends ApiTestCase
         self::assertSame($counts['onList'], $counts['invited'] + $counts['notYetInvited']);
         self::assertSame($counts['held'], Iter\reduce($counts['heldBy'], static fn (int $sum, int $held): int => $sum + $held, 0));
         self::assertSame($counts['onList'], $this->listed());
+    }
+
+    #[Test]
+    public function aListOverOnePageCountsWithTheSameQueriesWhateverItsCompanions(): void
+    {
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        foreach (Vec\range(1, 600) as $n) {
+            self::em()->persist(Guest::listed($event, 'Guest ' . $n, 'guest ' . $n, null, null, null, InvitationLinks::token(), InvitationLinks::token()));
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::assertSame(600, $this->counts()['onList']);
+        $alone = $this->queries();
+
+        foreach (self::em()->getRepository(Guest::class)->findBy(['event' => $this->eventId]) as $host) {
+            self::em()->persist(Guest::companionOf($host, null, null, 1, null));
+        }
+        self::em()->flush();
+        self::em()->clear();
+        self::assertSame(1200, $this->counts()['onList']);
+
+        self::assertGreaterThan(0, $alone, 'the query log is empty, so this proves nothing');
+        self::assertSame($alone, $this->queries(), 'a query a companion is back on the headcount');
     }
 
     #[Test]
@@ -382,6 +410,13 @@ final class HeadcountTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($body));
 
         return Type\dict(Type\string(), Type\mixed())->coerce($body['headcount']['counts'] ?? null);
+    }
+
+    private function queries(): int
+    {
+        $queries = Type\instance_of(DebugDataHolder::class)->coerce(self::getContainer()->get('test.doctrine.debug_data_holder'))->getData();
+
+        return Math\sum(Vec\map($queries, Iter\count(...)));
     }
 
     private function listed(): int

@@ -6,7 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
+use App\Entity\BudgetShareLink;
 use App\Entity\CalendarFeed;
+use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
@@ -14,6 +16,7 @@ use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
 use App\Entity\Guest;
+use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
 use App\Entity\GuestRequest;
@@ -58,6 +61,7 @@ use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
 use App\Entity\SsoAttempt;
 use App\Entity\SsoHandoff;
+use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
 use App\Entity\SupportGrant;
@@ -93,7 +97,9 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
+        BudgetShareLink::class . '::createdBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
+        CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
@@ -105,6 +111,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Guest::class . '::arrivedBy' => self::HISTORY,
         Guest::class . '::invitedBy' => self::HISTORY,
         Guest::class . '::removedBy' => self::HISTORY,
+        GuestImport::class . '::importedBy' => self::HISTORY,
         GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
@@ -160,6 +167,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,
+        StaffLinkText::class . '::beforeBy' => self::HISTORY,
+        StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,
         StaffMember::class . '::walkOnBy' => self::HISTORY,
         StaffRate::class . '::setBy' => self::HISTORY,

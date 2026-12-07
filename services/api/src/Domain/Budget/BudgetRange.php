@@ -62,7 +62,7 @@ final readonly class BudgetRange
     }
 
     /** Half up to the minor unit; with nobody to divide by there is no figure, rather than a zero or an error. */
-    private static function perHead(Number $minor, int $heads): ?Number
+    public static function perHead(Number $minor, int $heads): ?Number
     {
         return 0 === $heads ? null : $minor->mul(2)->add($heads)->div(2 * $heads, 0);
     }

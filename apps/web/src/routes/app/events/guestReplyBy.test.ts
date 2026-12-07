@@ -3,7 +3,14 @@ import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import '../../../i18n/index.ts';
-import { closedLine, decideBy, decideRow, repliesOf } from './guestReplyBy.ts';
+import {
+  askAgainLine,
+  askAgainRow,
+  closedLine,
+  decideBy,
+  decideRow,
+  repliesOf,
+} from './guestReplyBy.ts';
 
 const t = i18next.getFixedT('en');
 const ZONE = 'Europe/London';
@@ -71,5 +78,25 @@ describe('Guests once there is a Reply by (sc-3780)', () => {
         'en-US',
       ),
     ).toBeNull();
+  });
+});
+
+describe('Guests once a Not sure yet guest chose when to be asked again (sc-1363)', () => {
+  it('reads the ask in place of the reply’s tail, on the row and in the details', () => {
+    const will = { reply: 'maybe' as const, askAgain: { kind: 'will' as const, on: '2026-11-01' } };
+
+    expect(askAgainLine(t, will, 'en-US')).toBe('will be asked again Nov 1');
+    expect(askAgainRow(t, will, 'en-US')).toBe('Not sure yet · will be asked again Nov 1');
+    expect(
+      askAgainRow(t, { reply: 'maybe', askAgain: { kind: 'asked', on: '2026-10-23' } }, 'en-US'),
+    ).toBe('Not sure yet · asked again Oct 23');
+    expect(askAgainRow(t, { reply: 'maybe', askAgain: { kind: 'wont' } }, 'en-US')).toBe(
+      'Not sure yet · won’t be asked again',
+    );
+  });
+
+  it('leaves the line as it was with no ask, or once the reply is no longer Not sure yet', () => {
+    expect(askAgainRow(t, { reply: 'maybe', askAgain: null }, 'en-US')).toBeNull();
+    expect(askAgainLine(t, { reply: 'coming', askAgain: { kind: 'wont' } }, 'en-US')).toBeNull();
   });
 });

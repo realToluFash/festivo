@@ -23,9 +23,7 @@ import {
   roleHolds,
   skippedLine,
   startMoved,
-  timezoneLabel,
   visibleLength,
-  withCurrent,
 } from '@soirely/domain';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
@@ -60,11 +58,12 @@ import { AlertLine } from './AlertLine.tsx';
 import { focusPicker } from './CountryPicker.tsx';
 import { discardCoverUpload } from './CoverField.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { useZoneTitle } from '../zoneCities.ts';
+import { ZoneChoices } from './ZoneLists.tsx';
 import { useEarlyBack } from './earlyBack.ts';
 import { EventCover } from './EventCover.tsx';
 import {
   ArrivalNoteField,
-  Choices,
   CoverPhotoFields,
   CoverPreview,
   CoverUpload,
@@ -203,6 +202,7 @@ export function NewEventScreen({
     return () => clearTimeout(id);
   }, [opening]);
   const { draft, venue, timeZone, currency, hosts } = typed;
+  const zoneTitle = useZoneTitle(timeZone);
   const quietAfter = quietOn?.field ?? null;
   const dirty = isDirty(typed, from) || photo.kind !== 'none';
   const leaves = useLeaveAsk(dirty && status !== 'created', () => setLeaving(true), onClose);
@@ -264,10 +264,6 @@ export function NewEventScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusOn]);
 
-  const zones = useMemo(
-    () => withCurrent(Intl.supportedValuesOf('timeZone'), from.timeZone),
-    [from.timeZone],
-  );
   const currencies = useMemo(
     () => currencyChoices('', locale, (code) => t('orgGeneral.currencyRetired', { code })),
     [locale, t],
@@ -533,9 +529,9 @@ export function NewEventScreen({
         ? {
             title: t('eventForm.timeZone'),
             body: (
-              <Choices
-                items={zones.map((zone) => ({ key: zone, title: timezoneLabel(zone) }))}
-                on={timeZone}
+              <ZoneChoices
+                held={from.timeZone}
+                value={timeZone}
                 onPick={(zone) => {
                   change('timeZone', { timeZone: zone });
                   closeList();
@@ -597,11 +593,15 @@ export function NewEventScreen({
           onClose: closeList,
         });
 
-  const suggestions: Suggested[] = seen.suggestions.map((one) => ({
-    key: one.id,
-    title: one.text,
-    line: one.secondaryText ?? undefined,
-  }));
+  const suggestions = useMemo<Suggested[]>(
+    () =>
+      seen.suggestions.map((one) => ({
+        key: one.id,
+        title: one.text,
+        line: one.secondaryText ?? undefined,
+      })),
+    [seen.suggestions],
+  );
   const offer =
     seen.offered != null && seen.offered.zone !== timeZone
       ? {
@@ -849,7 +849,7 @@ export function NewEventScreen({
                 key={listFocusBack.openerKey}
                 ref={pickers.timeZone}
                 label={t('eventForm.timeZone')}
-                value={timezoneLabel(timeZone)}
+                value={zoneTitle}
                 wrong={errors.timeZone != null}
                 onPress={() => !busy && openList('zone', pickers.timeZone)}
                 testID="eventForm.timeZone"

@@ -956,16 +956,6 @@ function Codes({
                     testID={`lostTwoFactor.${field}`}
                   />
                   {errors[field] != null && <Says words={errors[field]} />}
-                  {field === 'phoneCode' && (
-                    <PastePhoneCode
-                      typed={typed.phoneCode}
-                      onCode={(found) => {
-                        setTyped((now) => ({ ...now, phoneCode: found }));
-                        setErrors(({ phoneCode: _gone, ...rest }) => rest);
-                        boxes.phoneCode.current?.focusBeside();
-                      }}
-                    />
-                  )}
                   <SentLine
                     words={
                       field === 'emailCode'
@@ -977,6 +967,16 @@ function Codes({
                       field === 'phoneCode' ? `lostTwoFactor.sent.${wording.line}` : undefined
                     }
                   />
+                  {field === 'phoneCode' && (
+                    <PastePhoneCode
+                      typed={typed.phoneCode}
+                      onCode={(found) => {
+                        setTyped((now) => ({ ...now, phoneCode: found }));
+                        setErrors(({ phoneCode: _gone, ...rest }) => rest);
+                        boxes.phoneCode.current?.focusBeside();
+                      }}
+                    />
+                  )}
                 </AboveKeyboardView>
               );
             })}
@@ -1043,7 +1043,7 @@ function PastePhoneCode({ typed, onCode }: { typed: string; onCode: (code: strin
 
 const styles = StyleSheet.create({
   notice: { marginTop: tokens.spaceXl },
-  codes: { marginTop: tokens.spaceXl, gap: tokens.spaceXl },
+  codes: { marginTop: tokens.spaceXl },
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   small: { marginTop: tokens.spaceSm, color: tokens.colorInkSecondary },
   foot: { alignItems: 'center', gap: tokens.spaceXs },

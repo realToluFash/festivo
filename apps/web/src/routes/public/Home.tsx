@@ -16,6 +16,9 @@ export function Home() {
       <header className="front-header">
         <Brand />
         <LanguagePicker pill />
+        <Link className="link-button" to="/pricing">
+          {t('public.pricing')}
+        </Link>
         <Link className="button" to="/sign-in">
           {t('public.signIn')}
         </Link>

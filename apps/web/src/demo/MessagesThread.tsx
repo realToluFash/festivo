@@ -9,6 +9,7 @@ import {
   type ConvoId,
   type Draft,
   type GuestId,
+  type Inbox,
   type MessagesState,
   type Out,
   type Sched,
@@ -35,6 +36,7 @@ import {
   filled,
   freshId,
   guestOf,
+  isFixedThread,
   isGuest,
   isSched,
   listed,
@@ -48,7 +50,7 @@ import {
   toldWords,
 } from './messages.ts';
 import { Composer, ComposePane, ResendCard } from './MessagesCompose.tsx';
-import { NoManage, SentToThread } from './MessagesSentTo.tsx';
+import { NoManage, SentToHead, SentToThread } from './MessagesSentTo.tsx';
 import { INVITE_WORLD } from './messagesInvite.ts';
 import { InviteCompose } from './MessagesInvite.tsx';
 import { type Group, type World, MESSAGES_WORLD, isSentTo } from './messagesTo.ts';
@@ -96,7 +98,8 @@ import {
 import { useStopWriting } from './MessagesStop.tsx';
 import { StreamItems } from './MessagesStream.tsx';
 import { TapLines } from './MessagesTap.tsx';
-import { MessagesBell } from './MessagesBell.tsx';
+import { BellRow, MessagesBell } from './MessagesBell.tsx';
+import { BubbleBones } from './MessagesBones.tsx';
 import { AskOwner } from './MessagesWaits.tsx';
 import { newestInView } from './newestInView.ts';
 
@@ -117,11 +120,9 @@ export function ConversationPane({
 
   if (inbox.loading)
     return (
-      <section className="mg-pane is-loading" aria-hidden="true">
-        <span className="mg-bone-bubble is-right b1" />
-        <span className="mg-bone-bubble b2" />
-        <span className="mg-bone-bubble is-right b3" />
-        <span className="mg-bone-bubble b4" />
+      <section className="mg-pane is-loading">
+        <BellRow />
+        <BubbleBones />
       </section>
     );
 
@@ -148,7 +149,9 @@ function Idle() {
 
   return (
     <div className="mg-in is-idle">
-      <h2 className="desk-unseen">{MW.newMessage}</h2>
+      <BellRow>
+        <h2 className="desk-unseen">{MW.newMessage}</h2>
+      </BellRow>
       <p className="mg-idle-line">{inbox.present.length === 0 ? MW.noneLine : pick}</p>
       <MiniComposer to={{ kind: 'all' }} placeholder={MW.writeToGuests} thread={freshId(inbox)} />
     </div>
@@ -763,23 +766,32 @@ function followsOf(
   return fixed ? PARKING_OF : undefined;
 }
 
-function ManyThread({ id }: { id: ConvoId }) {
-  const { inbox, to: event } = useInbox();
+function manyTitle(id: ConvoId, first: Out | undefined, fixed: boolean): string {
+  if (fixed) return id === 'invite' ? MW.invitation : PARKING.subject;
+  if (first == null) return MW.newMessage;
+
+  return first.change == null ? outTitle(first) : changeTitle(first.change);
+}
+
+/** What a conversation with many guests is, read once for its head and its thread. */
+function manyOf(inbox: Inbox, id: ConvoId) {
   const first = outsIn(inbox, id)[0];
-  const resending = inbox.resend?.thread === id;
-  const toThem = id === 'invite' || first?.invite != null;
-  const fixed = id === 'parking' || id === 'invite' || id === 'receipts';
+  const fixed = isFixedThread(id);
   const to: Audience = fixed ? { kind: 'all' } : (first?.to ?? { kind: 'all' });
   const world = first?.invite == null ? MESSAGES_WORLD : INVITE_WORLD;
-  const title = fixed
-    ? id === 'invite'
-      ? MW.invitation
-      : PARKING.subject
-    : first == null
-      ? MW.newMessage
-      : first.change == null
-        ? outTitle(first)
-        : changeTitle(first.change);
+
+  return { first, fixed, to, world, title: manyTitle(id, first, fixed) };
+}
+
+/** The head a follow-up is written under: its conversation's, as when the conversation is open (sc-131925). */
+export function FollowHead({ id }: { id: ConvoId }) {
+  return isSentTo(id) ? <SentToHead id={id} /> : <ManyHead id={id} />;
+}
+
+/** A conversation with many guests: its mark, its title and who it went to. */
+function ManyHead({ id }: { id: ConvoId }) {
+  const { inbox, to: event } = useInbox();
+  const { first, to, world, title } = manyOf(inbox, id);
   const line =
     first?.change == null
       ? [
@@ -793,9 +805,18 @@ function ManyThread({ id }: { id: ConvoId }) {
           .join(' · ')
       : `${many('guests', first.change.count)} · ${listed(first.change.channels.map(channelWord))}`;
 
+  return <Head lead={<LeadMark lead={{ kind: 'many' }} size={44} />} title={title} line={line} />;
+}
+
+function ManyThread({ id }: { id: ConvoId }) {
+  const { inbox, to: event } = useInbox();
+  const { first, fixed, to, world, title } = manyOf(inbox, id);
+  const resending = inbox.resend?.thread === id;
+  const toThem = id === 'invite' || first?.invite != null;
+
   return (
     <div className="mg-in">
-      <Head lead={<LeadMark lead={{ kind: 'many' }} size={44} />} title={title} line={line} />
+      <ManyHead id={id} />
       <ol className="mg-stream" role="log" ref={newestInView} aria-label={title}>
         <StreamItems thread={id} />
         {resending && (

@@ -1,6 +1,9 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -38,6 +41,7 @@ function answer(next: Answer): void {
 
 describe('The cue page’s Text me card (sc-14611)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
+  afterEach(() => vi.restoreAllMocks());
 
   it('goes off, entering, code, on and stopped, focus following each step', async () => {
     await open('off', 'Text me 10 minutes before I’m on');
@@ -76,6 +80,10 @@ describe('The cue page’s Text me card (sc-14611)', () => {
     expect(
       within(card()).getByText('That number looks too short for Nigeria. Check it and try again.'),
     ).toBeDefined();
+    expect(card().querySelector('.demo-field-wrong')).toBeNull();
+    expect(within(card()).getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe(
+      'true',
+    );
     expect(within(card()).queryByLabelText('Code from WhatsApp')).toBeNull();
   });
 
@@ -84,6 +92,10 @@ describe('The cue page’s Text me card (sc-14611)', () => {
 
     fireEvent.click(button('Send code'));
     await within(card()).findByText('Too many codes for this link today.', {}, ANSWERED);
+    expect(card().querySelector('.demo-field-wrong')).toBeNull();
+    expect(within(card()).getByLabelText('Mobile number').getAttribute('aria-invalid')).toBe(
+      'true',
+    );
     expect(within(card()).queryByLabelText('Code from WhatsApp')).toBeNull();
     await focused(() => within(card()).getByLabelText('Mobile number'));
   });
@@ -99,7 +111,7 @@ describe('The cue page’s Text me card (sc-14611)', () => {
       { selector: '.tm-refusal p' },
       ANSWERED,
     );
-    const keep = button('Keep +234 •••• 0142');
+    const keep = button('Keep +234\u00a0••••\u00a00142');
     await focused(() => keep);
 
     fireEvent.click(keep);
@@ -121,8 +133,14 @@ describe('The cue page’s Text me card (sc-14611)', () => {
   it('says a wrong code beside the field, and the fifth wrong try ends the code', async () => {
     await open('codeWrong', 'Text me 10 minutes before I’m on');
     expect(
-      within(card()).getByText('That code does not match. Check the newest message and try again.'),
+      within(card()).getByText(
+        'That code does not match. Check the newest message and try again.',
+        {
+          selector: '.tm-refusal p',
+        },
+      ),
     ).toBeDefined();
+    expect(card().querySelector('.demo-field-wrong')).toBeNull();
 
     for (let tries = 2; tries < 5; tries += 1) {
       fireEvent.click(button('Turn on texts'));
@@ -133,6 +151,38 @@ describe('The cue page’s Text me card (sc-14611)', () => {
       'Too many wrong tries. That code no longer works. Send a new one to carry on.',
       {},
       ANSWERED,
+    );
+  });
+
+  it('keeps the wait between codes after the fifth wrong try, then offers a new code', async () => {
+    await open('codeWrong', 'Text me 10 minutes before I’m on');
+    for (let tries = 2; tries < 5; tries += 1) {
+      fireEvent.click(button('Turn on texts'));
+      await within(card()).findByRole('button', { name: 'Turn on texts' }, ANSWERED);
+    }
+    fireEvent.click(button('Turn on texts'));
+    await within(card()).findByText(/^Send a new code in 0:\d\d$/, {}, ANSWERED);
+    expect(within(card()).queryByRole('button', { name: 'Send a new code' })).toBeNull();
+
+    const later = Date.now() + 61_000;
+    vi.spyOn(Date, 'now').mockReturnValue(later);
+    await within(card()).findByRole('button', { name: 'Send a new code' }, ANSWERED);
+    expect(within(card()).queryByText(/^Send a new code in/)).toBeNull();
+  });
+
+  it('draws the code field’s label at the card’s 20 px floor', async () => {
+    await open('code', 'Text me 10 minutes before I’m on');
+    const label = within(card()).getByText('Code from WhatsApp');
+    const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
+    expect(label.closest('.tm-form')).not.toBeNull();
+    expect(css).toMatch(/\.tm-card \.tm-form label[^{]*\{\s*font: 700 20px/);
+  });
+
+  it('gives a narrow card’s number the whole row, under the country', () => {
+    const css = readFileSync(join(import.meta.dirname, 'textMe.css'), 'utf8');
+    expect(css).toMatch(/\.tm-form \{[^}]*container: tm-form \/ inline-size;/);
+    expect(css).toMatch(
+      /@container tm-form \(width < 18rem\) \{\s*\.tm-number-row \{\s*flex-direction: column;/,
     );
   });
 });

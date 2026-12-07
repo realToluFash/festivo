@@ -63,8 +63,62 @@ const PORTUGUESE: readonly (readonly [string, string, string])[] = [
   ['America/Guadeloupe', 'Guadalupe', 'de'],
 ];
 
+const FRENCH: readonly (readonly [string, string, string])[] = [
+  ['Africa/Cairo', 'Le Caire', 'heure du Caire'],
+  ['Europe/Vatican', 'Le Vatican', 'heure du Vatican'],
+  ['America/Belize', 'Belize', 'heure du Belize'],
+  ['Asia/Brunei', 'Brunei', 'heure du Brunei'],
+  ['Asia/Qatar', 'Qatar', 'heure du Qatar'],
+  ['Asia/Kuwait', 'Koweït', 'heure du Koweït'],
+  ['America/Panama', 'Panama', 'heure du Panama'],
+  ['Europe/Luxembourg', 'Luxembourg', 'heure du Luxembourg'],
+  ['America/Guatemala', 'Guatemala', 'heure du Guatemala'],
+  ['America/Costa_Rica', 'Costa Rica', 'heure du Costa Rica'],
+  ['America/Guyana', 'Guyana', 'heure du Guyana'],
+  ['Atlantic/Cape_Verde', 'Cap-Vert', 'heure du Cap-Vert'],
+  ['Asia/Kamchatka', 'Kamtchatka', 'heure du Kamtchatka'],
+  ['America/Barbados', 'La Barbade', 'heure de la Barbade'],
+  ['America/Jamaica', 'Jamaïque', 'heure de la Jamaïque'],
+  ['America/Martinique', 'Martinique', 'heure de la Martinique'],
+  ['America/Guadeloupe', 'Guadeloupe', 'heure de la Guadeloupe'],
+  ['America/Dominica', 'Dominique', 'heure de la Dominique'],
+  ['America/Grenada', 'Grenade', 'heure de la Grenade'],
+  ['Atlantic/South_Georgia', 'Géorgie du Sud', 'heure de la Géorgie du Sud'],
+  ['Europe/Isle_of_Man', 'Île de Man', 'heure de l’Île de Man'],
+  ['Pacific/Easter', 'Île de Pâques', 'heure de l’Île de Pâques'],
+  ['Atlantic/Azores', 'Açores', 'heure des Açores'],
+  ['Atlantic/Bermuda', 'Bermudes', 'heure des Bermudes'],
+  ['Atlantic/Canary', 'Îles Canaries', 'heure des Îles Canaries'],
+  ['Atlantic/Faroe', 'Îles Féroé', 'heure des Îles Féroé'],
+  ['America/Cayman', 'Caïmans', 'heure des Caïmans'],
+  ['Indian/Maldives', 'Maldives', 'heure des Maldives'],
+  ['Indian/Comoro', 'Comores', 'heure des Comores'],
+  ['Pacific/Marquesas', 'Marquises', 'heure des Marquises'],
+  ['Pacific/Fiji', 'Fidji', 'heure des Fidji'],
+  ['Pacific/Galapagos', 'Galápagos', 'heure des Galápagos'],
+  ['Pacific/Palau', 'Palaos', 'heure des Palaos'],
+  ['Indian/Cocos', 'Cocos', 'heure des Cocos'],
+  ['Indian/Kerguelen', 'Kerguelen', 'heure des Kerguelen'],
+  ['Pacific/Gambier', 'Gambier', 'heure des Gambier'],
+  ['Indian/Chagos', 'Chagos', 'heure des Chagos'],
+  ['Pacific/Chatham', 'Chatham', 'heure des Chatham'],
+  ['Europe/Lisbon', 'Lisbonne', 'heure de Lisbonne'],
+  ['Europe/Amsterdam', 'Amsterdam', 'heure d’Amsterdam'],
+  ['Indian/Reunion', 'La Réunion', 'heure de La Réunion'],
+  ['America/Havana', 'La Havane', 'heure de La Havane'],
+  ['Atlantic/Madeira', 'Madère', 'heure de Madère'],
+  ['Indian/Mauritius', 'Maurice', 'heure de Maurice'],
+];
+
 function line(city: string, language: string, timeZone: string): ZoneLine {
-  return { city, timeZone, language, t: i18next.getFixedT(language), dateLocale: language };
+  return {
+    city,
+    timeZone,
+    language,
+    lang: undefined,
+    t: i18next.getFixedT(language),
+    dateLocale: language,
+  };
 }
 
 describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
@@ -78,6 +132,12 @@ describe('the event’s city on Later and a Scheduled row (sc-120018)', () => {
       'heure de Hong Kong',
     );
     expect(zoneWords(line('Le Caire', 'fr', 'Africa/Cairo'), AT, true)).toBe('heure du Caire');
+  });
+
+  it('reads « de » with the article each zone takes in French, the city whole but for La Barbade’s « La » (sc-124580)', () => {
+    for (const [zone, city, words] of FRENCH) {
+      expect(zoneWords(line(city, 'fr', zone), AT, true)).toBe(words);
+    }
   });
 
   it('keeps the city whole in English', () => {

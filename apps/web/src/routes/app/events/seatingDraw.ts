@@ -1,5 +1,7 @@
 import { SEATING_LIMITS, type SeatingPlan } from '@soirely/api-client';
 
+export { usableSeats } from '@soirely/domain';
+
 /** 100% draws 1 m of room as 50 px; from 50% a table shows its chairs, and from 150% their numbers and initials. */
 export const AT_100 = 0.5;
 export const CHAIRS_FROM_SCALE = 0.25;
@@ -34,10 +36,6 @@ export function percentOf(s: number): number {
 
 export function sectionOf(plan: SeatingPlan, item: { sectionId: string | null }) {
   return plan.sections.find((one) => one.id === item.sectionId) ?? null;
-}
-
-export function usableSeats(item: { seats: number; unusableSeats: readonly number[] }): number {
-  return item.seats - item.unusableSeats.length;
 }
 
 export function f(value: number): number {

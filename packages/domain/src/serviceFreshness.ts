@@ -1,4 +1,4 @@
-import { NO_ANSWER_MS } from './connection.ts';
+import { NO_ANSWER_MS, type Timers, answeredWithin, globalTimers } from './connection.ts';
 
 /** How fresh what a service device holds is (sc-4028). Every service view reads this one rule, and none has its own. */
 
@@ -49,16 +49,11 @@ export function showsStrip(freshness: Freshness): freshness is ShownFreshness {
   return freshness.state !== 'noConnection' || freshness.asOf != null;
 }
 
-export interface FreshnessTimers {
-  set: (run: () => void, ms: number) => unknown;
-  clear: (timer: unknown) => void;
-}
-
 export interface ServiceFreshnessDeps {
-  /** sc-4005's read for the view, answering the service's phase; a rejection is a read that failed. */
-  read: () => Promise<ServicePhase>;
+  /** sc-4005's read for the view, answering the service's phase; a rejection is a read that failed, and so is one unanswered for 20 seconds, which the signal aborts. */
+  read: (signal?: AbortSignal) => Promise<ServicePhase>;
   now?: () => Date;
-  timers?: FreshnessTimers;
+  timers?: Timers;
 }
 
 export interface ServiceFreshness {
@@ -83,10 +78,7 @@ export interface ServiceFreshness {
 
 export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFreshness {
   const now = deps.now ?? (() => new Date());
-  const timers: FreshnessTimers = deps.timers ?? {
-    set: (run, ms) => setTimeout(run, ms),
-    clear: (timer) => clearTimeout(timer as never),
-  };
+  const timers = deps.timers ?? globalTimers;
   const listeners = new Set<(freshness: Freshness) => void>();
   const silent = new Set<() => void>();
 
@@ -197,7 +189,12 @@ export function createServiceFreshness(deps: ServiceFreshnessDeps): ServiceFresh
     reading = true;
 
     try {
-      const answered = await deps.read();
+      const answered = await answeredWithin(
+        (signal) => deps.read(signal),
+        () => new Error('The service read went unanswered.'),
+        NO_ANSWER_MS,
+        timers,
+      );
 
       if (!running) return;
       lastReadFailed = false;

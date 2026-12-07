@@ -1,18 +1,15 @@
 import { Redirect, router, useLocalSearchParams, type Href } from 'expo-router';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DestructiveButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import { Glyph as Mark } from '../../components/Glyph.tsx';
 import {
@@ -33,21 +30,16 @@ import {
   press,
   publish,
   rowOf,
-  seed,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
 
-/** /demo/automatic-messages (sc-3974): on a phone and in tablet portrait the card's own screen, opened from the Messages list's Automatic messages row (#107681); in landscape the card opens in Messages' pane, so this goes there. */
+/** /demo/automatic-messages (sc-3974): the card opens from the Messages list's Automatic messages row (#107681), so this opens Messages there: on its own page under the event's ‹ Messages, bell and tabs on a phone and in tablet portrait, in the pane in landscape (#128920). */
 export function AutomaticRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
-  const state = autoStateOf(params.state);
-  const landscape = useLayout().kind === 'tabletLandscape';
 
-  if (landscape) return <Redirect href={automaticInMessages(state)} />;
-
-  return <Automatic key={state} start={state} />;
+  return <Redirect href={automaticInMessages(autoStateOf(params.state))} />;
 }
 
 export const automaticInMessages = (state: AutoStateName): Href =>
@@ -62,38 +54,23 @@ const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
 
 type Apply = (next: AutoState, focus?: AutoKey | null) => void;
 
-function Automatic({ start }: { start: AutoStateName }) {
-  const insets = useSafeAreaInsets();
-  const [s, setS] = useState<AutoState>(() => seed(start));
-
-  return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
-      <AutomaticCard
-        s={s}
-        onChange={setS}
-        manage={start !== 'viewOnly'}
-        wide={false}
-        onBack={goBack}
-      />
-    </View>
-  );
-}
-
-/** The Automatic messages card with its turn-off confirm: its own screen with ‹ Messages, or the right-hand pane in landscape. Without messages.manage the switches show On or Off and cannot be pressed. */
+/** The Automatic messages card with its turn-off confirm: its own page under the event's ‹ Messages, or the right-hand pane in landscape. Without messages.manage the switches show On or Off and cannot be pressed. */
 export function AutomaticCard({
   s,
   onChange,
   manage,
   wide,
-  onBack,
+  pushed = false,
+  headRef,
 }: {
   s: AutoState;
   onChange: (next: AutoState) => void;
   manage: boolean;
   /** Landscape: the confirm docks on the right. */
   wide: boolean;
-  /** On its own screen: back to the Messages list. */
-  onBack?: () => void;
+  /** On its own page, headed by its name and the event's, as the product's. */
+  pushed?: boolean;
+  headRef?: RefObject<TextHandle | null>;
 }) {
   const [said, setSaid] = useState(0);
   const switches = {
@@ -121,22 +98,10 @@ export function AutomaticCard({
 
   return (
     <>
-      <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyPane]}>
-        {onBack != null && (
-          <Pressable
-            onPress={onBack}
-            accessibilityRole="button"
-            style={styles.back}
-            testID="auto.back"
-          >
-            <Text size={15} weight="semibold" style={styles.accent}>
-              {`‹ ${AW.title}`}
-            </Text>
-          </Pressable>
-        )}
-        {onBack != null && (
+      <Body pushed={pushed} wide={wide}>
+        {pushed && (
           <View style={styles.header}>
-            <Text size={30} weight="bold" accessibilityRole="header">
+            <Text ref={headRef} size={30} weight="bold" accessibilityRole="header">
               {AW.heading}
             </Text>
             <View style={styles.eventLine}>
@@ -147,7 +112,7 @@ export function AutomaticCard({
             </View>
           </View>
         )}
-        <Card s={s} apply={apply} switches={switches} manage={manage} titled={onBack == null} />
+        <Card s={s} apply={apply} switches={switches} manage={manage} titled={!pushed} />
         <DemoOnly title="Demo only">
           <Text size={14} style={styles.secondary}>
             {`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}” ${SAID_WORDS.proposed}.`}
@@ -165,9 +130,20 @@ export function AutomaticCard({
             />
           )}
         </DemoOnly>
-      </ScrollView>
+      </Body>
       <TurnOff s={s} apply={apply} wide={wide} switches={switches} />
     </>
+  );
+}
+
+/** Pushed, the page scrolls in the event's frame, under its ‹ Messages, bell and tabs; in the pane it scrolls on its own. */
+function Body({ pushed, wide, children }: { pushed: boolean; wide: boolean; children: ReactNode }) {
+  if (pushed) return <View style={styles.bodyPushed}>{children}</View>;
+
+  return (
+    <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyPane]}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -381,10 +357,9 @@ function TurnOff({
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { gap: tokens.spaceLg, padding: tokens.spaceLg, paddingBottom: tokens.space3xl },
   bodyPane: { paddingHorizontal: 0, paddingTop: 22 },
-  back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  bodyPushed: { gap: tokens.spaceLg },
   header: { gap: tokens.spaceXs },
   eventLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   card: {
@@ -448,7 +423,6 @@ const styles = StyleSheet.create({
   whyMark: { paddingTop: 1 },
   grow: { flex: 1 },
   secondary: { color: tokens.colorInkSecondary },
-  accent: { color: tokens.colorAccent },
   accentText: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
 });

@@ -46,7 +46,7 @@ vi.mock('react-native', () => ({
   codegenNativeCommands: () => native.commands,
 }));
 
-const { inertUnderAsk, useKeysCover, useOnScreenKeysUp, watchKeyboardTop } =
+const { inertUnderAsk, letGoInert, useKeysCover, useOnScreenKeysUp, watchKeyboardTop } =
   await import('./keyboardWatch.ts');
 
 const SCREEN = 667;
@@ -193,6 +193,60 @@ describe('inertUnderAsk (sc-117893)', () => {
 
     expect(native.commands.blur).toHaveBeenCalledOnce();
     expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
+  });
+});
+
+describe('letGoInert (sc-104924)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    native.commands.blur.mockClear();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  function field() {
+    return { setNativeProps: vi.fn(), isConnected: true };
+  }
+
+  it('blurs the field once it takes no typing, and makes it editable once the blur has landed and it is gone', () => {
+    const under = field();
+    const gone = letGoInert(under as never);
+
+    expect(under.setNativeProps).toHaveBeenCalledExactlyOnceWith({ editable: false });
+    vi.advanceTimersByTime(99);
+    expect(native.commands.blur).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(native.commands.blur).toHaveBeenCalledExactlyOnceWith(under);
+
+    vi.advanceTimersByTime(1000);
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+    gone();
+    expect(under.setNativeProps).toHaveBeenLastCalledWith({ editable: true });
+  });
+
+  it('still blurs a field gone before the blur, and makes it editable only after the blur has landed', () => {
+    const under = field();
+    letGoInert(under as never)();
+
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(100);
+    expect(native.commands.blur).toHaveBeenCalledOnce();
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
+
+    vi.advanceTimersByTime(100);
+    expect(under.setNativeProps.mock.calls).toEqual([[{ editable: false }], [{ editable: true }]]);
+  });
+
+  it('leaves a field that has left the screen alone', () => {
+    const under = field();
+    letGoInert(under as never)();
+    under.isConnected = false;
+    vi.advanceTimersByTime(1000);
+
+    expect(native.commands.blur).not.toHaveBeenCalled();
+    expect(under.setNativeProps).toHaveBeenCalledOnce();
   });
 });
 

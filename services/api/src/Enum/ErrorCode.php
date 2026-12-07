@@ -55,6 +55,8 @@ enum ErrorCode: string
     case EventHostRequired = 'event_host_required';
     case EventCallOffFirst = 'event_call_off_first';
     case BudgetLineCurrencyChanged = 'budget_line_currency_changed';
+    case BudgetHasCosts = 'budget_has_costs';
+    case BudgetHasNoCosts = 'budget_has_no_costs';
     case VendorAlreadyQuoted = 'vendor_already_quoted';
     case QuoteUnchanged = 'quote_unchanged';
     case PaymentsAlreadyScheduled = 'payments_already_scheduled';
@@ -72,9 +74,19 @@ enum ErrorCode: string
     case NothingPaidThroughProvider = 'nothing_paid_through_provider';
     case PlanChangeUnavailable = 'plan_change_unavailable';
     case PaymentRefused = 'payment_refused';
+    case BillingManageRequired = 'billing_manage_required';
+    case AlreadyOnAccount = 'already_on_account';
+    case OnContract = 'on_contract';
+    case NoPaymentMethod = 'no_payment_method';
+    case OpenPayment = 'open_payment';
+    case NothingWaiting = 'nothing_waiting';
+    case OnlyOrganisation = 'only_organisation';
+    case AlreadyStaying = 'already_staying';
+    case PaidSeparately = 'paid_separately';
     case SeatingPlanExists = 'seating_plan_exists';
     case SeatingSectionLimit = 'seating_section_limit';
     case SeatingItemsOutside = 'seating_items_outside';
+    case SeatingPlanTooDense = 'seating_plan_too_dense';
     case SeatingTableFull = 'seating_table_full';
     case SeatingTableShort = 'seating_table_short';
     case SeatingSeatTaken = 'seating_seat_taken';
@@ -85,6 +97,8 @@ enum ErrorCode: string
     case SeatingNoteInvalid = 'seating_note_invalid';
     case SeatingNoteSame = 'seating_note_same';
     case SeatingNoteReplaces = 'seating_note_replaces';
+    case SeatingProposalChanged = 'seating_proposal_changed';
+    case SeatingNoProposal = 'seating_no_proposal';
     case ScheduleItemLimit = 'schedule_item_limit';
     case ItemStarted = 'item_started';
     case ItemNotStarted = 'item_not_started';
@@ -110,6 +124,7 @@ enum ErrorCode: string
     case RepliesOpen = 'replies_open';
     case GuestReplied = 'guest_replied';
     case ReplyIsTheirs = 'reply_is_theirs';
+    case ReplyChanged = 'reply_changed';
     case WhatsAppOptedOut = 'whatsapp_opted_out';
     case GuestNotMarkedByHand = 'guest_not_marked_by_hand';
     case DishNameShared = 'dish_name_shared';
@@ -217,6 +232,7 @@ enum ErrorCode: string
 
     public function status(): int
     {
+        // @mago-expect analysis:match-not-exhaustive mago stops counting an enum's cases at 200; ErrorCodeCatalogueTest calls this for every case
         return match ($this) {
             self::BadRequest, self::IdempotencyKeyRequired, self::ExpectedRequired => 400,
             self::ValidationFailed => 422,
@@ -243,10 +259,12 @@ enum ErrorCode: string
             self::PreconditionRequired => 428,
             self::EventCurrencyInUse, self::EventStateInvalid, self::EventConcluded, self::EventPaused, self::EventHostRequired, self::EventCallOffFirst => 409,
             self::StaffShiftStarted => 409,
-            self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
+            self::BudgetHasCosts, self::BudgetHasNoCosts, self::VendorAlreadyQuoted, self::QuoteUnchanged, self::PaymentsAlreadyScheduled, self::VendorOwed, self::PaymentAlreadyPaid, self::PaymentCancelled, self::PayerLimit, self::PayerCoversCosts => 409,
             self::PlanLimitReached, self::EventCapacityReached, self::PlanRequired, self::BillingReadOnly => 403,
             self::PlanSoldByContract, self::PlanNotPriced, self::NothingPaidThroughProvider, self::PlanChangeUnavailable, self::PaymentRefused => 409,
-            self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingItemsOutside, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingTableGone, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::SeatingNoteSame, self::SeatingNoteReplaces, self::ScheduleItemLimit, self::ItemStarted, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffJobWorked, self::StaffShiftWorked, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::WhatsAppOptedOut, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuCourseLinked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
+            self::AlreadyOnAccount, self::OnContract, self::NoPaymentMethod, self::OpenPayment, self::NothingWaiting, self::OnlyOrganisation, self::AlreadyStaying, self::PaidSeparately => 409,
+            self::BillingManageRequired => 403,
+            self::SeatingPlanExists, self::SeatingSectionLimit, self::SeatingItemsOutside, self::SeatingPlanTooDense, self::SeatingTableFull, self::SeatingTableShort, self::SeatingSeatTaken, self::SeatingUndoStale, self::SeatingTableGone, self::SeatingGuestsSeated, self::SeatingGuestNotWaiting, self::SeatingNoteSame, self::SeatingNoteReplaces, self::SeatingProposalChanged, self::SeatingNoProposal, self::ScheduleItemLimit, self::ItemStarted, self::ItemNotStarted, self::ItemFinished, self::TrackBusy, self::GuestAlreadyListed, self::AudienceNameTaken, self::AudiencesFull, self::GuestArrived, self::CheckInClosed, self::StaffNumberShared, self::StaffJobStaffed, self::StaffJobWorked, self::StaffShiftWorked, self::StaffShiftFull, self::StaffWorksAs, self::StaffShiftOverlap, self::StaffOnShifts, self::RepliesClosed, self::RepliesOpen, self::GuestReplied, self::ReplyIsTheirs, self::ReplyChanged, self::WhatsAppOptedOut, self::GuestNotMarkedByHand, self::DishNameShared, self::DishInUse, self::MenuCourseLimit, self::MenuCoursePicked, self::MenuCourseLinked, self::MenuDishOnCourse, self::MenuSameOneDish, self::VariantLimit, self::VariantLastEveryone, self::ChoiceLimit, self::MealPicksClosed, self::MealPickRuledOut, self::MenuIsDefault, self::MenuDefaultMove, self::MenuChangeAsks, self::MenuEventOver => 409,
             self::Unauthenticated, self::InvalidCredentials, self::InvalidRefreshToken, self::OAuthTokenInvalid, self::TwoFactorChallengeInvalid, self::SessionTimedOut => 401,
             self::Forbidden, self::PermissionRequired, self::GrantNotHeld, self::TableNotYours, self::TrayNotYours, self::OwnEventRole, self::AccountUnverified, self::ProfileIncomplete, self::TwoFactorRequired, self::ProofRequired => 403,
             self::OAuthOnly, self::OAuthOnlyUnlinked, self::SsoSignInRequired, self::OrganisationTwoFactorRequired, self::OrganisationTwoFactorOverdue, self::OwnerRequired => 403,

@@ -49,6 +49,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale, useShownLanguage } from '../../../i18n/index.ts';
 import {
+  focusLost,
   focusWhenFree,
   LayersContext,
   stillHeld,
@@ -352,7 +353,7 @@ function MembersLoaded({
     organisation.name,
     waiting == null && organisation.role.seededAs === 'administrator',
   );
-  const moved = useRef(false);
+  const moved = useRef<{ to: string | null } | null>(null);
   const toSays = useRef(false);
   const granted = grantableRoles(roles, organisation);
   const [more, setMore] = useState<More>('idle');
@@ -433,20 +434,23 @@ function MembersLoaded({
   useSearchedMember(waiting == null);
 
   useEffect(() => {
-    if (!moved.current) return;
-    moved.current = false;
+    // A run for an earlier open, such as the mount's still pending when a row is clicked, leaves the move to the open that asked for it.
+    if (moved.current?.to !== open) return;
+    moved.current = null;
     if (toSays.current) focusWhenFree(cardWords);
     else if (!split || open == null) title()?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
     toSays.current = false;
   }, [open, split]);
 
   const openPerson = useCallback((id: string) => {
-    moved.current = true;
+    moved.current = { to: id };
     setOpen(id);
     setNotice(null);
   }, []);
   const back = () => {
-    moved.current = true;
+    moved.current = { to: null };
     setOpen(null);
   };
   const answer = useCallback((id: string) => setDialog({ kind: 'request', id }), []);

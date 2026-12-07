@@ -46,6 +46,7 @@ import { EVENT_OF_KEY } from '../../src/demo/events/EventsSample.ts';
 import { useCoverStatusBar } from '../../src/demo/Welcome.tsx';
 import { tokens } from '../../src/theme/tokens.ts';
 import { SwitchedNotice } from '../../src/components/SwitchedNotice.tsx';
+import { DemoLinkedNotice } from '../../src/demo/googleChooser/DemoLinkedNotice.tsx';
 
 function toEvents() {
   router.replace('/demo/events');
@@ -102,6 +103,7 @@ function DemoTodayScreen() {
     state?: string;
     load?: string;
     retry?: string;
+    linked?: string;
   }>();
   const place = useCurrentPlace();
   // An organisation made in the walk has no events yet.
@@ -187,6 +189,10 @@ function DemoTodayScreen() {
   const notices = (
     <>
       <SwitchedNotice style={kind === 'tabletLandscape' ? undefined : styles.switched} />
+      <DemoLinkedNotice
+        provider={params.linked === 'google' ? 'Google' : null}
+        style={kind === 'tabletLandscape' ? undefined : styles.switched}
+      />
       {reads.controls}
     </>
   );

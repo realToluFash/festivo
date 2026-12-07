@@ -23,6 +23,10 @@ import { inflateSync } from 'node:zlib';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  deliveredReport,
+  talkbackSaid,
+  talkbackSteps,
+  TALKBACK_HOLD_MS,
   allowCleartext,
   apnsPayload,
   expoPushes,
@@ -70,8 +74,11 @@ import {
   clearForBatch,
   bundlerArgs,
   bundlerGroups,
+  stopGroups,
+  replaceBundler,
   bundlerEnv,
   serveSpawnOptions,
+  bundlerSpawnOptions,
   withoutRunMark,
   commitTarget,
   checkId,
@@ -96,6 +103,7 @@ import {
   keptOwner,
   madeAccount,
   domainPause,
+  serviceStatement,
   STEP_MS,
   totp,
   androidFlows,
@@ -163,6 +171,8 @@ import {
   certCovers,
   ensureLanCertificate,
   lanCaDir,
+  lanPushValues,
+  savedLanPush,
   lanProxy,
   lanAddress,
   qaConfig,
@@ -640,6 +650,54 @@ describe('ios --stop', () => {
   it('stops nothing when no bundler listens', () => {
     expect(bundlerGroups(38081, () => null)).toEqual([]);
   });
+
+  it('signals each group and ignores one already gone', () => {
+    const sent = [];
+    stopGroups([4100, 4200], (pid, signal) => {
+      sent.push([pid, signal]);
+      if (pid === -4100) throw Object.assign(new Error('gone'), { code: 'ESRCH' });
+    });
+    expect(sent).toEqual([
+      [-4100, 'SIGTERM'],
+      [-4200, 'SIGTERM'],
+    ]);
+  });
+
+  describe('replaceBundler', () => {
+    const quiet = () => vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    it('stops nothing when the port has no listener', async () => {
+      const kill = vi.fn();
+      expect(await replaceBundler(38081, { look: () => null, kill, wait: async () => {} })).toBe(
+        false,
+      );
+      expect(kill).not.toHaveBeenCalled();
+    });
+
+    it('signals the held groups and waits until the port is free', async () => {
+      quiet();
+      let held = true;
+      const kill = vi.fn();
+      const wait = vi.fn(async () => {
+        held = false;
+      });
+      const look = () => (held ? '4100\n' : null);
+      await replaceBundler(38081, { look, kill, wait });
+      expect(wait).toHaveBeenCalledTimes(1);
+      expect(kill.mock.calls.every(([, signal]) => signal === 'SIGTERM')).toBe(true);
+      expect(kill).toHaveBeenCalled();
+    });
+
+    it('throws when the port is still held after SIGKILL', async () => {
+      quiet();
+      const kill = vi.fn();
+      const look = () => '4100\n';
+      await expect(
+        replaceBundler(38081, { look, kill, wait: async () => {}, tries: 2 }),
+      ).rejects.toThrow(/would not stop/);
+      expect(kill.mock.calls.map(([, signal]) => signal)).toContain('SIGKILL');
+    });
+  });
 });
 
 describe('Expo Go on android --clear', () => {
@@ -811,7 +869,10 @@ describe('the text size on an emulator android opens', () => {
   it('goes back to default before Expo Go is launched, and says so', () => {
     const reset = ANDROID_START[at('text size reset')];
     expect(reset.adb).toBe(TEXT_SIZE_RESET);
-    expect(TEXT_SIZE_RESET).toEqual([['shell', 'settings', 'put', 'system', 'font_scale', '1.0']]);
+    expect(TEXT_SIZE_RESET).toEqual([
+      ['shell', 'settings', 'put', 'system', 'font_scale', '1.0'],
+      ['shell', 'wm', 'density', 'reset'],
+    ]);
     expect(at('text size reset')).toBeLessThan(at('Expo Go launched'));
     expect(reset.say).toMatch(/Text size is back to default/);
   });
@@ -2505,7 +2566,9 @@ describe('the API a check holds', () => {
     expect(apiMoves('up', 'paused')).toEqual([['pause', 'api']]);
     expect(apiMoves('up', 'stopped')).toEqual([['stop', 'api']]);
     expect(apiMoves('paused', 'up')).toEqual([['unpause', 'api']]);
-    expect(apiMoves('stopped', 'up')).toEqual([['up', '-d', '--wait', '--no-recreate', 'api']]);
+    expect(apiMoves('stopped', 'up')).toEqual([
+      ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'],
+    ]);
   });
 
   it('kills a paused API, since stop thaws it and Caddy answers the held request on SIGTERM', () => {
@@ -2514,13 +2577,26 @@ describe('the API a check holds', () => {
 
   it('goes through up from stopped to paused, since only a running container pauses', () => {
     expect(apiMoves('stopped', 'paused')).toEqual([
-      ['up', '-d', '--wait', '--no-recreate', 'api'],
+      ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'],
       ['pause', 'api'],
     ]);
   });
 
+  it('goes offline by stopping the hub with the API, so the service heartbeat stops too', () => {
+    expect(apiMoves('up', 'offline')).toEqual([['stop', 'api', 'mercure']]);
+    expect(apiMoves('paused', 'offline')).toEqual([
+      ['kill', 'api'],
+      ['stop', 'mercure'],
+    ]);
+    expect(apiMoves('stopped', 'offline')).toEqual([['stop', 'mercure']]);
+    expect(apiMoves('offline', 'up')).toEqual([
+      ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'],
+    ]);
+  });
+
   it('does nothing when the API is already there', () => {
-    for (const state of ['up', 'paused', 'stopped']) expect(apiMoves(state, state)).toEqual([]);
+    for (const state of ['up', 'paused', 'stopped', 'offline'])
+      expect(apiMoves(state, state)).toEqual([]);
   });
 
   it("reads the container's state from Docker", () => {
@@ -2528,13 +2604,15 @@ describe('the API a check holds', () => {
     expect(apiStateOf('paused')).toBe('paused');
     expect(apiStateOf('exited')).toBe('stopped');
     expect(apiStateOf('')).toBe('stopped');
+    expect(apiStateOf('exited', 'exited')).toBe('offline');
+    expect(apiStateOf('running', 'exited')).toBe('up');
   });
 });
 
-function dockerDouble(container, { failing = [], healthy } = {}) {
+function dockerDouble(container, { failing = [], healthy, mercure = 'running' } = {}) {
   const ran = [];
   const control = apiControl({
-    read: async () => container,
+    read: async () => [container, mercure],
     ...(healthy && { healthy }),
     run: async (args) => {
       ran.push(args.join(' '));
@@ -2560,10 +2638,21 @@ describe('the API a batch holds', () => {
     expect(control.state()).toBe('up');
   });
 
+  it('reads a batch killed while offline as offline, and brings both back', async () => {
+    const { control, ran } = dockerDouble('exited', { mercure: 'exited' });
+    await control.move('stopped');
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'stop api',
+      'reached',
+    ]);
+  });
+
   it('tracks the state across queued moves', async () => {
     const { control, ran } = dockerDouble('running');
     await Promise.all([control.move('paused'), control.move('stopped'), control.move('up')]);
-    expect(ran).toEqual(['pause api', 'kill api', 'up -d --wait --no-recreate api']);
+    expect(ran).toEqual(['pause api', 'kill api', 'up -d --wait --no-recreate api mercure']);
     expect(control.state()).toBe('up');
   });
 
@@ -2571,7 +2660,7 @@ describe('the API a batch holds', () => {
     for (const [container, moves] of [
       ['running', []],
       ['paused', ['unpause api']],
-      ['exited', ['up -d --wait --no-recreate api']],
+      ['exited', ['up -d --wait --no-recreate api mercure']],
     ]) {
       const { control, ran } = dockerDouble(container);
       await control.move('up');
@@ -2583,7 +2672,12 @@ describe('the API a batch holds', () => {
   it('keeps the device from the API while a move passes through up', async () => {
     const { control, ran } = dockerDouble('exited');
     await control.move('paused');
-    expect(ran).toEqual(['unreached', 'up -d --wait --no-recreate api', 'pause api', 'reached']);
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'pause api',
+      'reached',
+    ]);
     expect(control.state()).toBe('paused');
   });
 
@@ -2592,13 +2686,18 @@ describe('the API a batch holds', () => {
     await control.move('stopped');
     await control.move('up');
     await control.move('paused');
-    expect(ran).toEqual(['stop api', 'up -d --wait --no-recreate api', 'pause api']);
+    expect(ran).toEqual(['stop api', 'up -d --wait --no-recreate api mercure', 'pause api']);
   });
 
   it('gives the device the API back when a move through up fails', async () => {
     const { control, ran } = dockerDouble('exited', { failing: ['pause'] });
     await expect(control.move('paused')).rejects.toThrow('docker compose pause api failed');
-    expect(ran).toEqual(['unreached', 'up -d --wait --no-recreate api', 'pause api', 'reached']);
+    expect(ran).toEqual([
+      'unreached',
+      'up -d --wait --no-recreate api mercure',
+      'pause api',
+      'reached',
+    ]);
   });
 
   it('reads Docker again after a move that failed, and the next move still runs', async () => {
@@ -2682,18 +2781,35 @@ describe('the app services started', () => {
     ]);
   });
 
-  it('restarts what a probe inside the pause left unhealthy before up, which gives up on it at once', () => {
+  it('waits out the unhealthy status a pause left before up, which gives up on it at once', () => {
     const ran = [];
+    let probes = 0;
     startServices(['api', 'web'], {
-      capture: (args) =>
-        args.includes('paused') ? 'api\nmercure\n' : 'api unhealthy\nmercure healthy\n',
+      capture: (args) => {
+        if (args.includes('paused')) return 'api\n';
+        probes += 1;
+        return probes < 3 ? 'api unhealthy\n' : 'api healthy\n';
+      },
       run: (args) => ran.push(args.join(' ')),
+      sleep: () => ran.push('sleep'),
     });
-    expect(ran).toEqual([
-      'unpause api mercure',
-      'restart api',
-      'up -d --wait --no-recreate api web',
-    ]);
+    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api web']);
+  });
+
+  it('still runs up, which names what stays unhealthy, once the time runs out', () => {
+    const ran = [];
+    let clock = 0;
+    startServices(['api'], {
+      capture: (args) => (args.includes('paused') ? 'api\n' : 'api unhealthy\n'),
+      run: (args) => ran.push(args.join(' ')),
+      sleep: (ms) => {
+        clock += ms + 500;
+        ran.push('sleep');
+      },
+      now: () => clock,
+      ms: 3000,
+    });
+    expect(ran).toEqual(['unpause api', 'sleep', 'sleep', 'up -d --wait --no-recreate api']);
   });
 
   it('goes straight to up when nothing is paused', () => {
@@ -2820,6 +2936,32 @@ describe('the batch helper', () => {
       expect(shots).toEqual(['/out/sc27096-ipad-side-refreshing.en-held-1.png']);
     } finally {
       server.close();
+    }
+  });
+
+  it('answers a service change that failed with a 500 and the statement error', async () => {
+    const event = '11111111-1111-4111-8111-111111111111';
+    const ran = [];
+    const failing = await helperFor('running', undefined, {
+      runSql: (statement) => (ran.push(statement), 'ERROR: relation does not exist'),
+    });
+    try {
+      const response = await fetch(
+        `http://127.0.0.1:${failing.server.address().port}/service?change=reset&event=${event}`,
+      );
+      expect(response.status).toBe(500);
+      expect((await response.json()).error).toContain('ERROR: relation does not exist');
+      expect(ran).toHaveLength(1);
+    } finally {
+      failing.server.close();
+    }
+    const working = await helperFor('running', undefined, { runSql: () => null });
+    try {
+      expect(await working.ask(`/service?change=reset&event=${event}`)).toEqual({
+        service: 'reset',
+      });
+    } finally {
+      working.server.close();
     }
   });
 
@@ -3024,7 +3166,7 @@ describe('the batch helper', () => {
     const { server, ask, ran } = await helperFor('running');
     try {
       expect(await ask('/api?to=gone')).toEqual({
-        error: 'no API state gone: up, paused, stopped',
+        error: 'no API state gone: up, paused, stopped, offline',
       });
       expect(ran).toEqual([]);
     } finally {
@@ -5263,5 +5405,148 @@ describe('withoutRunMark', () => {
     );
     expect(options.env).toEqual({ PATH: '/bin', PORT: '8081' });
     expect(options.detached).toBe(true);
+  });
+
+  it('points the bundler output at the log, never at the terminal', () => {
+    const options = bundlerSpawnOptions('/repo', { PORT: '8081' }, 7);
+    expect(options.stdio).toEqual(['ignore', 7, 7]);
+    expect(options.detached).toBe(true);
+    expect(options.env).toEqual({ PORT: '8081' });
+  });
+});
+
+describe('talkback', () => {
+  const emu = (x, y, down) => ({
+    emu: ['event', 'mouse', String(x), String(y), '0', down ? '1' : '0'],
+  });
+
+  it('holds a touch so TalkBack explores it', () => {
+    expect(talkbackSteps('touch', { x: 100, y: 200 })).toEqual([
+      emu(100, 200, true),
+      { wait: TALKBACK_HOLD_MS },
+      emu(100, 200, false),
+    ]);
+  });
+
+  it('asks for the point a touch needs', () => {
+    expect(() => talkbackSteps('touch', {})).toThrow(/talkback touch <x> <y>/);
+  });
+
+  it('double-taps twice, quickly, at the middle', () => {
+    const steps = talkbackSteps('double-tap', { width: 1000, height: 2000 });
+    expect(steps.map((s) => s.emu?.slice(2, 3).concat(s.emu.slice(5)) ?? 'wait')).toEqual([
+      ['500', '1'],
+      ['500', '0'],
+      'wait',
+      ['500', '1'],
+      ['500', '0'],
+    ]);
+  });
+
+  it('swipes right for next and left for prev, on the middle row', () => {
+    const next = talkbackSteps('next', { width: 1000, height: 2000 });
+    expect(next[0]).toEqual(emu(200, 1000, true));
+    expect(next.at(-1)).toEqual(emu(800, 1000, false));
+    expect(next.slice(0, -1).every((s) => s.emu[5] === '1')).toBe(true);
+    const prev = talkbackSteps('prev', { width: 1000, height: 2000 });
+    expect(prev[0]).toEqual(emu(800, 1000, true));
+    expect(prev.at(-1)).toEqual(emu(200, 1000, false));
+  });
+
+  it('refuses a command it does not know', () => {
+    expect(() => talkbackSteps('shake')).toThrow(/touch <x> <y>/);
+  });
+
+  it('reads what was spoken from logcat', () => {
+    const log = [
+      '12-03 10:00:00.1 123 123 I TalkBack: other line',
+      '12-03 10:00:00.2 123 123 I FeedbackItem: Speaking fragment text=Time zone, Europe/London queueMode=1',
+      '12-03 10:00:00.3 123 123 I FeedbackItem: Speaking fragment text=Button',
+    ].join('\n');
+    expect(talkbackSaid(log)).toEqual(['Time zone, Europe/London', 'Button']);
+    expect(talkbackSaid('nothing here')).toEqual([]);
+  });
+});
+
+describe('serviceStatement', () => {
+  const event = '11111111-1111-4111-8111-111111111111';
+  const other = '22222222-2222-4222-8222-222222222222';
+
+  it('names each change by its event', () => {
+    expect(serviceStatement({ change: 'draft', event })).toContain(`WHERE id = '${event}'`);
+    expect(serviceStatement({ change: 'fire', event, course: other, table: other })).toContain(
+      `'table:${other}'`,
+    );
+  });
+
+  it('refuses a change it does not know, an event that is not an id and a fire without its ids', () => {
+    expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
+    expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
+    expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
+  });
+});
+
+describe('deliveredReport', () => {
+  it('is the shape the webhook controller reads: object, entry, changes, statuses (sc-99215)', () => {
+    expect(JSON.parse(deliveredReport('wamid.x.1'))).toEqual({
+      object: 'whatsapp_business_account',
+      entry: [
+        {
+          id: 'development',
+          changes: [
+            { field: 'messages', value: { statuses: [{ id: 'wamid.x.1', status: 'delivered' }] } },
+          ],
+        },
+      ],
+    });
+  });
+});
+
+describe('the lan stack push file', () => {
+  const file = [
+    '# the project',
+    'EXPO_PUSH_API_BASE=https://exp.host',
+    'EXPO_ACCESS_TOKEN=',
+    'export EAS_PROJECT_ID="03452f35-f110-4fbf-9471-a8c2ce8375f2"',
+    'OTHER=ignored',
+  ].join('\n');
+
+  it('keeps the three keys and drops empty and foreign lines', () => {
+    expect(lanPushValues(file)).toEqual({
+      EXPO_PUSH_API_BASE: 'https://exp.host',
+      EAS_PROJECT_ID: '03452f35-f110-4fbf-9471-a8c2ce8375f2',
+    });
+    expect(lanPushValues('OTHER=1')).toBeNull();
+  });
+
+  it('sends the lan stack to Expo and hands the project id to the bundler', () => {
+    const { overrides, app } = qaConfig(LAN, '192.168.1.40', { push: lanPushValues(file) });
+    expect(overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(overrides).not.toHaveProperty('EXPO_ACCESS_TOKEN');
+    expect(app.EAS_PROJECT_ID).toBe('03452f35-f110-4fbf-9471-a8c2ce8375f2');
+  });
+
+  it('changes nothing with no file, and never touches a tester stack', () => {
+    const none = savedLanPush('/x', () => {
+      throw Object.assign(new Error('no'), { code: 'ENOENT' });
+    });
+    expect(none).toBeNull();
+    expect(qaConfig(LAN, '192.168.1.40', { push: none }).overrides).not.toHaveProperty(
+      'EXPO_PUSH_API_BASE',
+    );
+    expect(qaConfig(1, undefined, { push: lanPushValues(file) }).overrides).not.toHaveProperty(
+      'EXPO_PUSH_API_BASE',
+    );
+  });
+
+  it('loads the file into the lan config, and leaves a tester stack alone', () => {
+    const read = () => 'EXPO_PUSH_API_BASE=https://exp.host\nEAS_PROJECT_ID=x';
+    const lan = configFor(LAN, '/lan', read);
+    expect(lan.overrides.EXPO_PUSH_API_BASE).toBe('https://exp.host');
+    expect(lan.app.EAS_PROJECT_ID).toBe('x');
+    const missing = () => {
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' });
+    };
+    expect(configFor(2, '/qa2', missing).overrides).not.toHaveProperty('EXPO_PUSH_API_BASE');
   });
 });

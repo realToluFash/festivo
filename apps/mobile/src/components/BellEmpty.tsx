@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View, useWindowDimensions } from 'react-native';
+import { Platform, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { atAccessibilitySizes, piecesIn } from '../layout/textSize.ts';
@@ -33,7 +33,7 @@ export function BellEmptyLine() {
   const { fontScale } = useWindowDimensions();
   const sentence = t('notifications.empty');
   const start = bellStart(EMPTY_SENTENCE, fontScale);
-  const { widest, measure } = useWidest(piecesIn([sentence]), start, 'regular');
+  const { widest, measure } = useWidest(piecesIn([sentence], Platform.OS), start, 'regular');
   const [room, setRoom] = useState(0);
   const fitted = atAccessibilitySizes(fontScale);
   const ready = fitted && widest != null && room > 0;
@@ -77,7 +77,7 @@ export function BellSettingsLink({ onPress, testID }: { onPress: () => void; tes
   const { fontScale } = useWindowDimensions();
   const label = t('notifications.settings');
   const start = bellStart(SETTINGS_LINK, fontScale);
-  const { widest, measure } = useWidest(piecesIn([label]), start, 'semibold');
+  const { widest, measure } = useWidest(piecesIn([label], Platform.OS), start, 'semibold');
   const [room, setRoom] = useState(0);
   const fitted = atAccessibilitySizes(fontScale);
   const ready = fitted && widest != null && room > 0;

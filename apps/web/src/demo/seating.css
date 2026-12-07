@@ -510,6 +510,29 @@
   stroke-dasharray: 3 2.5;
 }
 
+.st-proposed-edge {
+  fill: none;
+  stroke: var(--colorAttention);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+  pointer-events: none;
+}
+
+.st-proposed-edge.is-name {
+  fill: var(--colorAttentionWash);
+}
+
+.st-name.is-proposed {
+  fill: var(--colorAttentionText);
+}
+
+.st-card.is-proposed {
+  background: var(--colorAttentionWash);
+  box-shadow: none;
+  outline: 1.5px dashed var(--colorAttention);
+  outline-offset: -1.5px;
+}
+
 .st-chair-q {
   fill: var(--colorAttention);
   font-family: var(--fontFamily);
@@ -2432,6 +2455,7 @@
 .sp-sheet {
   --ink: var(--colorPrintInk);
   --inkSoft: color-mix(in srgb, var(--colorPrintInk) 80%, var(--colorCard));
+  --inkGrey: color-mix(in srgb, var(--colorPrintInk) 38%, var(--colorCard));
 
   position: relative;
   flex: none;
@@ -2457,6 +2481,11 @@
 .sp-sheet.is-595x842 {
   width: 595px;
   height: 842px;
+}
+
+.sp-sheet.is-612x792 {
+  width: 612px;
+  height: 792px;
 }
 
 .sp-head {
@@ -2723,6 +2752,121 @@
   bottom: 16px;
 }
 
+/* sc-124567: the overview's part edges, and each part's name as a reversed tag. */
+.sp-part-edge {
+  stroke: var(--ink);
+  stroke-dasharray: 6 3;
+  stroke-width: 1.2;
+}
+
+.sp-part-name rect {
+  fill: var(--ink);
+}
+
+.sp-part-name text {
+  fill: var(--colorCard);
+  font-family: var(--fontFamily);
+  font-weight: 700;
+}
+
+/* sc-124567: a neighbouring part's items in grey, with no reference, so they are not taken for items that lost their label. */
+.sp-art.is-keyed .sp-grey .sp-line,
+.sp-art.is-keyed .sp-grey .sp-seat,
+.sp-art.is-keyed .sp-grey .sp-cross,
+.sp-art.is-keyed .sp-grey .sp-space {
+  stroke: var(--inkGrey);
+}
+
+.sp-art.is-keyed .sp-grey .sp-ink {
+  fill: var(--inkGrey);
+}
+
+.sp-match line {
+  stroke: var(--ink);
+  stroke-dasharray: 6 3;
+  stroke-width: 1.2;
+}
+
+.sp-match text {
+  paint-order: stroke;
+  fill: var(--ink);
+  stroke: var(--colorCard);
+  stroke-linejoin: round;
+  stroke-width: 3px;
+  font-family: var(--fontFamily);
+  font-weight: 700;
+}
+
+.sp-key-plan-cell {
+  fill: var(--colorCard);
+  stroke: var(--ink);
+  stroke-width: 0.75;
+}
+
+.sp-key-plan-letter {
+  fill: var(--ink);
+  font-family: var(--fontFamily);
+  font-weight: 600;
+}
+
+.is-this > .sp-key-plan-cell {
+  fill: var(--ink);
+}
+
+.is-this > .sp-key-plan-letter {
+  fill: var(--colorCard);
+  font-weight: 700;
+}
+
+.sp-key-plan-walls {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+
+/* sc-124567: what the Image (PNG) download holds for a plan on several pages. */
+.sp-zip {
+  box-sizing: border-box;
+  width: 842px;
+  padding: var(--spaceMd) var(--spaceLg);
+  border: 1px solid var(--colorBorder);
+  border-radius: var(--radiusRow);
+  background: var(--colorCard);
+  color: var(--colorInk);
+}
+
+.sp-zip h2 {
+  margin: 0;
+  font: 700 17px/1.3 var(--fontFamily);
+}
+
+.sp-zip p {
+  margin: 4px 0 var(--spaceSm);
+  color: var(--colorInkSecondary);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.sp-zip ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sp-zip li {
+  display: flex;
+  gap: var(--spaceMd);
+  justify-content: space-between;
+  padding: 6px 0;
+  border-top: 1px solid var(--colorBorder);
+  font: 500 14px/1.4 var(--fontFamily);
+}
+
+.sp-zip-size {
+  color: var(--colorInkSecondary);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
 .sp-columns {
   position: absolute;
   top: 110px;
@@ -2778,6 +2922,53 @@
 
 .sp-seat-name {
   width: 90px;
+}
+
+/* sc-5031: Who sits where, a line per person; a long name wraps in its own column. */
+.sp-who-body {
+  position: absolute;
+  top: 104px;
+  right: 36px;
+  left: 36px;
+}
+
+.sp-who {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font: 500 12px/1.5 var(--fontFamily);
+}
+
+.sp-who-cell {
+  padding: 1px 8px 1px 0;
+  border-bottom: 0.5px solid var(--inkGrey);
+  font-weight: 500;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.sp-who-cell.is-head {
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--ink);
+  font-weight: 700;
+}
+
+.sp-who-cell.is-name {
+  width: 52%;
+}
+
+.sp-who-cell.is-section {
+  width: 22%;
+  padding-right: 0;
+}
+
+.sp-who-cell.is-section:not(.is-head) {
+  color: var(--inkSoft);
+}
+
+.sp-count {
+  font-weight: 700;
 }
 
 .sp-nobody {

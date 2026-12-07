@@ -11,7 +11,15 @@ import {
   shownPhase,
   tileNoneOf,
 } from '@soirely/domain';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useContext, useState } from 'react';
+import {
+  Pressable,
+  type StyleProp,
+  StyleSheet,
+  type TextStyle,
+  View,
+  useWindowDimensions,
+} from 'react-native';
 import { useTranslation } from 'react-i18next';
 
 import { dateLocale } from '../i18n/index.ts';
@@ -27,13 +35,16 @@ import {
   shownEvent,
 } from '../kit/eventsList.ts';
 import { useServerNow } from '../kit/serverNow.ts';
+import { TILE, TILES_GAP, tileRoom, tileWidth, tilesStacked } from '../layout/guestTilesFit.ts';
+import { atAccessibilitySizes, lineStart } from '../layout/textSize.ts';
 import { type LayoutKind } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventCard } from './EventCard.tsx';
 import { EventGuestLine } from './EventGuestLine.tsx';
 import { EventThumb } from './EventThumb.tsx';
 import { Glyph } from './Glyph.tsx';
-import { Text } from './Text.tsx';
+import { Text, TitleCap } from './Text.tsx';
+import { CappedWholeWords, useDrawnWidths } from './Title.tsx';
 import {
   EmptyNote,
   EventsEmptyTab,
@@ -134,54 +145,206 @@ export function EventsGuestTiles({
 
   const tiles = guestTilesOf(counted);
   const figure = numberFormat(i18n.language);
-  const shown = [
+  const shown: readonly ShownTile[] = [
     {
       id: 'invited',
+      name: t(TILE_WORDS.invited.name),
       figure: figure.format(tiles.invited),
       line: t('guestList.countComing', { count: tiles.coming }),
     },
     {
       id: 'replied',
+      name: t(TILE_WORDS.replied.name),
       figure: figure.format(tiles.replied),
       line: t('guestList.havent', { count: tiles.notReplied }),
     },
-  ] as const;
+  ];
+
+  return <GuestTiles shown={shown} chosen={chosen} onTile={onTile} />;
+}
+
+interface ShownTile {
+  id: GuestTile;
+  name: string;
+  figure: string;
+  line: string;
+}
+
+/** sc-131078: from the accessibility sizes, once a word in either tile would not fit whole side by side, both stand one above the other at the page's width, and a word still too wide steps its own label down. */
+function GuestTiles({
+  shown,
+  chosen,
+  onTile,
+}: {
+  shown: readonly ShownTile[];
+  chosen: GuestTile | null;
+  onTile: (tile: GuestTile) => void;
+}) {
+  const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const cap = useContext(TitleCap) ?? Infinity;
+  const grown = atAccessibilitySizes(fontScale);
+  const [room, setRoom] = useState(0);
+  const names = useDrawnWidths(
+    shown.map((one) => one.name),
+    TILE.name,
+    lineStart(TILE.name, fontScale, cap, Infinity),
+    { weight: 'semibold' },
+  );
+  const lines = useDrawnWidths(
+    shown.map((one) => one.line),
+    TILE.line,
+    lineStart(TILE.line, fontScale, cap, Infinity),
+    { weight: 'medium', style: styles.figures },
+  );
+  const figures = useDrawnWidths(
+    shown.map((one) => one.figure),
+    TILE.figure,
+    lineStart(TILE.figure, fontScale, cap, Infinity),
+    { weight: 'bold', style: styles.figures },
+  );
+  const ready = !grown || (room > 0 && names.ready && lines.ready && figures.ready);
+  const stacked =
+    grown &&
+    ready &&
+    tilesStacked(
+      fontScale,
+      room,
+      shown.map((one) => ({
+        name: names.widest(one.name),
+        line: lines.widest(one.line),
+        figure: figures.widest(one.figure),
+      })),
+    );
+  const inTile = tileRoom(tileWidth(room, stacked));
 
   return (
-    <View style={styles.tiles} testID="events.guests">
-      {shown.map((one) => {
-        const on = chosen === one.id;
+    <View onLayout={(event) => setRoom(event.nativeEvent.layout.width)}>
+      {grown && (
+        <>
+          {names.measure}
+          {lines.measure}
+          {figures.measure}
+        </>
+      )}
+      <View
+        style={[styles.tiles, stacked && styles.tilesStacked, !ready && styles.waiting]}
+        testID="events.guests"
+      >
+        {shown.map((one) => {
+          const on = chosen === one.id;
 
-        return (
-          <Pressable
-            key={one.id}
-            style={({ pressed }) => [styles.tile, on && styles.tileOn, pressed && styles.pressed]}
-            onPress={() => onTile(one.id)}
-            accessibilityRole="togglebutton"
-            accessibilityState={{ checked: on }}
-            accessibilityLabel={t(TILE_WORDS[one.id].reads, { figure: one.figure, line: one.line })}
-            testID={`events.guests.${one.id}`}
-          >
-            <View style={styles.tileName}>
-              <Text size={14} weight="semibold" style={[styles.secondary, styles.grow]}>
-                {t(TILE_WORDS[one.id].name)}
-              </Text>
-              {on && <Glyph name="tick" size={16} ink={tokens.colorAccentText} weight={2.6} />}
-            </View>
-            <Text size={28} weight="bold" style={[styles.figures, styles.tileFigure]}>
-              {one.figure}
-            </Text>
-            <Text
-              size={14}
-              weight="medium"
-              style={[styles.secondary, styles.figures, styles.tileLine]}
+          return (
+            <Pressable
+              key={one.id}
+              style={({ pressed }) => [
+                styles.tile,
+                stacked && styles.tileWhole,
+                on && styles.tileOn,
+                pressed && styles.pressed,
+              ]}
+              onPress={() => onTile(one.id)}
+              accessibilityRole="togglebutton"
+              accessibilityState={{ checked: on }}
+              accessibilityLabel={t(TILE_WORDS[one.id].reads, {
+                figure: one.figure,
+                line: one.line,
+              })}
+              testID={`events.guests.${one.id}`}
             >
-              {one.line}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <View style={styles.tileName}>
+                <TileWords
+                  grown={grown}
+                  size={TILE.name}
+                  room={inTile.name}
+                  weight="semibold"
+                  style={[styles.secondary, styles.grow]}
+                >
+                  {one.name}
+                </TileWords>
+                {/* Drawn unseen until chosen, so choosing a tile never moves a word of its name. */}
+                <View
+                  style={!on && styles.tickKept}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  testID={on ? `events.guests.${one.id}.tick` : undefined}
+                >
+                  <Glyph name="tick" size={TILE.tick} ink={tokens.colorAccentText} weight={2.6} />
+                </View>
+              </View>
+              <TileWords
+                grown={grown}
+                size={TILE.figure}
+                room={inTile.inside}
+                weight="bold"
+                line={FIGURE_LINE}
+                style={styles.figures}
+                mainLine={styles.tileFigure}
+              >
+                {one.figure}
+              </TileWords>
+              <TileWords
+                grown={grown}
+                size={TILE.line}
+                room={inTile.inside}
+                weight="medium"
+                line={TILE_LINE}
+                style={[styles.secondary, styles.figures]}
+                mainLine={styles.tileLine}
+              >
+                {one.line}
+              </TileWords>
+            </Pressable>
+          );
+        })}
+      </View>
     </View>
+  );
+}
+
+const FIGURE_LINE = 1.15;
+const TILE_LINE = 1.45;
+
+/** A tile's label: main's text below the accessibility sizes; from them on, stepped down alone rather than break a word in its `room`, never under main's size. */
+function TileWords({
+  grown,
+  size,
+  room,
+  weight,
+  line,
+  style,
+  mainLine,
+  children,
+}: {
+  grown: boolean;
+  size: number;
+  room: number;
+  weight: 'medium' | 'semibold' | 'bold';
+  line?: number;
+  style: StyleProp<TextStyle>;
+  /** Main's fixed line height, which a stepped-down label leaves for one whole at its drawn size. */
+  mainLine?: StyleProp<TextStyle>;
+  children: string;
+}) {
+  if (!grown) {
+    return (
+      <Text size={size} weight={weight} style={[style, mainLine]}>
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <CappedWholeWords
+      size={size}
+      weight={weight}
+      room={room}
+      breakAfterHyphens
+      line={line}
+      style={style}
+    >
+      {children}
+    </CappedWholeWords>
   );
 }
 
@@ -413,7 +576,11 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: 0.6 },
-  tiles: { flexDirection: 'row', gap: tokens.spaceMd },
+  tiles: { flexDirection: 'row', gap: TILES_GAP },
+  tilesStacked: { flexDirection: 'column' },
+  tileWhole: { flex: 0 },
+  tickKept: { opacity: 0 },
+  waiting: { opacity: 0 },
   tile: {
     flex: 1,
     minWidth: 0,
@@ -427,7 +594,7 @@ const styles = StyleSheet.create({
   },
   tileOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
   tileName: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
-  tileFigure: { lineHeight: 28 * 1.15 },
-  tileLine: { lineHeight: 14 * 1.45 },
+  tileFigure: { lineHeight: TILE.figure * FIGURE_LINE },
+  tileLine: { lineHeight: TILE.line * TILE_LINE },
   tileShown: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
 });

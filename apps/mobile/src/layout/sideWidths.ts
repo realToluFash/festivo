@@ -1,3 +1,4 @@
+import type { PlatformOSType } from 'react-native';
 import { type SideFit, type Widths, lettersIn } from './sidebarSize.ts';
 import { piecesIn, wordsIn, wrapOf } from './textSize.ts';
 
@@ -44,9 +45,10 @@ export function sideReadings(
   start: number,
   weight: string,
   fit: SideFit,
+  os: PlatformOSType,
 ): { pieces: string[]; read: Widths | null } {
   const words = wordsIn([text]);
-  const pieces = [...words, ...(fit === 'lines' ? piecesIn([text]) : [])];
+  const pieces = [...words, ...(fit === 'lines' ? piecesIn([text], os) : [])];
   const whole = widths.width(start, weight, `\n${text}`);
   const known: Record<string, number> = {};
   for (const piece of pieces) {
@@ -61,7 +63,7 @@ export function sideReadings(
     read: {
       words: words.map((word) => ({ width: known[word] ?? 0, letters: lettersIn(word) })),
       whole: { width: whole, letters: lettersIn(text) },
-      ...(fit === 'lines' ? { wrap: wrapOf(text, known, whole) } : {}),
+      ...(fit === 'lines' ? { wrap: wrapOf(text, known, whole, os) } : {}),
     },
   };
 }

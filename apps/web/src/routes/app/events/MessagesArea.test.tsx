@@ -6,6 +6,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
+import { ONE_PANE } from '../../../phoneWidth.ts';
 
 const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
 let signedInTo = IRE;
@@ -247,10 +248,13 @@ function lineIn(group: string, bold: string): string | null | undefined {
   return word.parentElement?.textContent;
 }
 
+let router: ReturnType<typeof createMemoryRouter>;
+
 function onMessages(
   answers: Record<string, Answer> = {},
   event: Record<string, unknown> = {},
   arriving: unknown = null,
+  pathname = '/app/events/ev_1/messages',
 ): { line: string; body: unknown; ifMatch: string | null }[] {
   const sent: { line: string; body: unknown; ifMatch: string | null }[] = [];
   signedIn();
@@ -269,13 +273,10 @@ function onMessages(
 
     return json({});
   });
-  render(
-    <RouterProvider
-      router={createMemoryRouter(routes, {
-        initialEntries: [{ pathname: '/app/events/ev_1/messages', state: arriving }],
-      })}
-    />,
-  );
+  router = createMemoryRouter(routes, {
+    initialEntries: [{ pathname, state: arriving }],
+  });
+  render(<RouterProvider router={router} />);
 
   return sent;
 }
@@ -300,6 +301,54 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(screen.getByText('Enter a message.')).toBeTruthy();
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Subject' }));
     expect(sent.some(({ line }) => line.startsWith('POST'))).toBe(false);
+  });
+
+  it('pins Waiting for credits under Automatic messages while anything waits, the queue in held order (sc-3932)', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/waiting': () =>
+        json({
+          held: [
+            {
+              id: 'd_1',
+              guestId: 'g_2',
+              guestName: 'Chidi Okeke',
+              channel: 'sms',
+              messageId: null,
+              automatic: 'reminders',
+            },
+            {
+              id: 'd_2',
+              guestId: 'g_1',
+              guestName: 'Ana Pereira',
+              channel: 'whatsapp',
+              messageId: null,
+              automatic: 'reminders',
+            },
+          ],
+        }),
+    });
+
+    const row = await screen.findByRole('button', {
+      name: 'Waiting for credits, SMS · 1, WhatsApp · 1',
+    });
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('heading', { name: 'Waiting for credits' })).toBeTruthy();
+    expect(screen.getByText('In the order they were held.')).toBeTruthy();
+    const queue = screen.getByRole('list', { name: 'Waiting for credits' });
+    expect(
+      within(queue)
+        .getAllByRole('listitem')
+        .map((one) => one.textContent),
+    ).toEqual([expect.stringContaining('Chidi Okeke'), expect.stringContaining('Ana Pereira')]);
+    expect(queue.textContent).toContain('SMS · Automatic · Reminders to answer');
+  });
+
+  it('draws no Waiting for credits row while nothing waits (sc-3932)', async () => {
+    onMessages();
+
+    expect(await screen.findByRole('button', { name: 'New' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /Waiting for credits/ })).toBeNull();
   });
 
   it('counts every guest on the waiting composer’s To', async () => {
@@ -368,7 +417,8 @@ describe('Messages at a desk (sc-3942)', () => {
     expect(body.textContent).toBe('G');
     expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
     expect(screen.queryByRole('button', { name: /All guests/ })).toBeNull();
-    expect(screen.getByText(followLine)).toBeTruthy();
+    expect(screen.getByText('Parking is behind the hall')).toBeTruthy();
+    expect(screen.getAllByText(followLine)).toHaveLength(2);
 
     writeMessage(body, 'Gates open at six');
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
@@ -393,6 +443,263 @@ describe('Messages at a desk (sc-3942)', () => {
       follows: 'm_1',
       channels: ['email'],
     });
+  });
+
+  it('keeps the conversation and its row selected while a follow-up is written, checked, counted down and cancelled (sc-131925)', async () => {
+    const sendsAt = new Date(Date.now() + 10_000).toISOString();
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt,
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const row = ({ message: _body, deliveries, ...summary }: Record<string, unknown>) => ({
+      ...summary,
+      deliveries: Array.isArray(deliveries) ? deliveries.length : 0,
+    });
+    let followed = false;
+    const sent = onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: followed
+            ? [row(FOLLOW), row({ ...SENT, follows: null })]
+            : [row({ ...SENT, follows: null })],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () => {
+        followed = true;
+        return json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202);
+      },
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+    });
+    const selected = () =>
+      screen
+        .getByRole('button', { name: /^Dinner starts at seven, / })
+        .getAttribute('aria-current');
+    const conversation = () => screen.getByRole('log', { name: 'Dinner starts at seven' });
+    const stays = () => {
+      expect(screen.getByRole('heading', { name: 'Dinner starts at seven' })).toBeTruthy();
+      expect(within(conversation()).getByText('Dinner starts at seven')).toBeTruthy();
+      expect(selected()).toBe('true');
+    };
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+
+    const body = await screen.findByRole('textbox', { name: 'Message' });
+    expect(body.textContent).toBe('G');
+    await waitFor(() => expect(document.activeElement).toBe(body));
+    stays();
+    expect(
+      screen.getByText(/^A follow-up goes to the same 4 guests, under the first message/),
+    ).toBeTruthy();
+
+    writeMessage(body, 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    const check = await screen.findByRole('alertdialog');
+    expect(conversation().contains(check)).toBe(true);
+    stays();
+
+    fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(await within(conversation()).findByText('Gates open at six')).toBeTruthy();
+    stays();
+
+    fireEvent.click(cancel);
+    expect(
+      await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.'),
+    ).toBeTruthy();
+    expect(sent.some(({ line }) => line === 'DELETE /api/events/ev_1/messages/m_2/countdown')).toBe(
+      true,
+    );
+    expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toBe('Gates open at six');
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+    stays();
+  });
+
+  it('counts a follow-up down in its conversation before the list has it (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 10_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 3 people',
+      }),
+    );
+
+    const conversation = screen.getByRole('log', { name: 'Dinner starts at seven' });
+    expect(await within(conversation).findByText('Gates open at six')).toBeTruthy();
+    expect(within(conversation).getByRole('button', { name: 'Cancel' })).toBeTruthy();
+  });
+
+  it('shows a scheduled follow-up in its conversation before the list has it (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SCHEDULED,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_2', queued: {}, notSent: {}, goesAt: '2030-11-15T19:00:00+00:00' }, 202),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Later…' }),
+    );
+    const dialog = await screen.findByRole('dialog', { name: 'When it goes' });
+    fireEvent.change(within(dialog).getByLabelText('Date'), { target: { value: '2030-11-15' } });
+    fireEvent.change(within(dialog).getByLabelText('Time'), { target: { value: '20:00' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Schedule' }));
+
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    expect(await within(conversation).findByText('Gates open at six')).toBeTruthy();
+  });
+
+  it('takes a cancelled follow-up out of its conversation and its row at once, whatever the list still says (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() + 10_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const { message: _follow, deliveries: _none, ...followRow } = FOLLOW;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followRow, deliveries: 0 },
+            { ...summary, deliveries: deliveries.length },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+      'POST /api/events/ev_1/messages/check': () =>
+        json({ people: 3, toldByEmail: 2, cantBeTold: [] }),
+      'POST /api/events/ev_1/messages': () =>
+        json({ id: 'm_2', queued: {}, notSent: {}, goesAt: null }, 202),
+      'DELETE /api/events/ev_1/messages/m_2/countdown': () => new Response(null, { status: 204 }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Write a follow-up' }), {
+      target: { value: 'G' },
+    });
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Gates open at six');
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Send to 3 people',
+      }),
+    );
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    fireEvent.click(await within(conversation).findByRole('button', { name: 'Cancel' }));
+
+    await screen.findByText('Cancelled. Nothing was sent; your message is back in the box.');
+    const after = screen.getByRole('log', { name: 'Dinner starts at seven' });
+    expect(after.querySelector('.mg-countdown')).toBeNull();
+    expect(within(after).queryByText('Gates open at six')).toBeNull();
+  });
+
+  it('reads a follow-up as Sending, with no Cancel, once its ten seconds are over (sc-131925)', async () => {
+    const FOLLOW = {
+      ...SENT,
+      id: 'm_2',
+      firstLine: 'Gates open at six',
+      message: 'Gates open at six',
+      state: 'countdown',
+      goes: 'countdown',
+      sendsAt: new Date(Date.now() - 1_000).toISOString(),
+      reached: 0,
+      deliveries: [],
+      follows: 'm_1',
+    };
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    const { message: _follow, deliveries: _none, ...followRow } = FOLLOW;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [
+            { ...followRow, deliveries: 0 },
+            { ...summary, deliveries: deliveries.length },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      'GET /api/events/ev_1/messages/m_2': () => json({ message: FOLLOW }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    const conversation = await screen.findByRole('log', { name: 'Dinner starts at seven' });
+    await within(conversation).findByText('Gates open at six');
+
+    await waitFor(() =>
+      expect(conversation.querySelector('.mg-sending')?.textContent).toBe('Sending…'),
+    );
+    expect(within(conversation).queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(
+      conversation.querySelector('.mg-sending')?.closest('.mg-receipt')?.querySelector('button'),
+    ).toBeNull();
+    expect(screen.queryByText(/Sending in/)).toBeNull();
   });
 
   it('draws a day line above each day’s first message, counted in the event’s zone (sc-124596)', async () => {
@@ -2082,7 +2389,7 @@ describe('Messages by SMS (sc-3946)', () => {
     expect(within(check).queryByText(/Credits after sending/)).toBeNull();
   });
 
-  it('reads a text held for credits as Held: waiting for credits, and one that lapsed as Not sent: too late', async () => {
+  it('reads a text held for credits as Held: waiting for credits, and one that lapsed as Not sent: too late or stopped after 24 hours', async () => {
     const texts = {
       ...SENT,
       channels: ['sms'],
@@ -2108,6 +2415,16 @@ describe('Messages by SMS (sc-3946)', () => {
           code: null,
           at: null,
         },
+        {
+          guestId: 'g_stopped',
+          name: 'Stopped Sade',
+          channel: 'sms',
+          state: 'not_sent',
+          held: null,
+          reason: 'stopped_after_24h',
+          code: null,
+          at: null,
+        },
       ],
     };
     onMessages({
@@ -2129,6 +2446,9 @@ describe('Messages by SMS (sc-3946)', () => {
     );
     expect(screen.getByText('Late Leo').closest('li')?.textContent).not.toContain(
       'We could not send this email',
+    );
+    expect(screen.getByText('Stopped Sade').closest('li')?.textContent).toContain(
+      'SMS · Not sent: stopped after 24 hours',
     );
   });
 
@@ -2210,6 +2530,15 @@ describe('Messages by SMS (sc-3946)', () => {
       'SMS · Failed · No reason given (30008)',
     ],
     ['no code', 'bounced', 'no_reason_given', null, 'SMS · Failed · No reason given'],
+    ['tried with no answer', 'bounced', null, null, 'SMS · Failed · No reason given'],
+    ['never handed over', 'not_sent', 'failed', null, 'SMS · Failed · No reason given'],
+    [
+      'refused on hand-over',
+      'not_sent',
+      'provider_blocked',
+      '21610',
+      'SMS · Failed · No reason given (21610)',
+    ],
     ['stopped texts', 'not_sent', 'opted_out', null, 'SMS · Not sent · Stopped texts'],
     ['no number', 'not_sent', 'no_address', null, 'SMS · Not sent · No phone number'],
   ])('words a text’s line in Who it reached: %s', async (_case, state, reason, code, line) => {
@@ -2698,11 +3027,14 @@ describe('Messages by SMS (sc-3946)', () => {
           line('g_none', 'Nobody Ngozi', 'not_sent', 'no_whatsapp_consent'),
           line('g_phone', 'Phoneless Pat', 'not_sent', 'no_address'),
           line('g_late', 'Lapsed Lola', 'not_sent', 'too_late'),
+          line('g_tried', 'Tried Tunde', 'not_sent', 'failed'),
+          line('g_bare', 'Bare Bisi', 'not_sent', null),
+          line('g_mail', 'Mailish Mo', 'not_sent', 'bouncing'),
         ],
       };
       onMessages({
         'GET /api/events/ev_1/messages': () =>
-          json({ messages: [{ ...sent, message: undefined, deliveries: 8 }] }),
+          json({ messages: [{ ...sent, message: undefined, deliveries: 11 }] }),
         'GET /api/events/ev_1/messages/m_1': () => json({ message: sent }),
       });
 
@@ -2726,6 +3058,15 @@ describe('Messages by SMS (sc-3946)', () => {
       );
       expect(await row('Phoneless Pat')).toMatch(/WhatsApp · Not sent · No phone number$/);
       expect(await row('Lapsed Lola')).toMatch(/WhatsApp · Not sent: too late$/);
+      expect(await row('Tried Tunde')).toMatch(/WhatsApp · Failed$/);
+      expect(await row('Bare Bisi')).toMatch(/WhatsApp · Failed$/);
+      expect(await row('Mailish Mo')).toMatch(/WhatsApp · Failed$/);
+      for (const name of ['Failed Fola', 'Tried Tunde', 'Bare Bisi', 'Mailish Mo']) {
+        expect(
+          (await screen.findByText(name)).closest('li')?.querySelector('.mg-mark')?.className,
+        ).toBe('mg-mark is-bounced');
+      }
+      expect(screen.queryByText(/We could not send this email|Address is bouncing/)).toBeNull();
     });
   });
 });
@@ -2829,6 +3170,93 @@ describe('An automatic send in Messages (sc-3974)', () => {
     expect(
       within(screen.getByRole('region', { name: 'Reached · 1' })).getByText('Kemi Bello'),
     ).toBeTruthy();
+  });
+
+  it('names both channels and lists each guest once with a line per channel (sc-112821)', async () => {
+    const both = { ...DAY, channels: ['email', 'sms'] };
+    const line = (
+      guestId: string,
+      name: string,
+      channel: 'email' | 'sms',
+      state: string,
+      reason: string | null = null,
+      more: Record<string, unknown> = {},
+    ) => ({ ...delivery(guestId, name, state, reason), channel, ...more });
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [], automatic: [{ ...both, reached: 3, deliveries: 7 }] }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        json({
+          send: {
+            ...both,
+            reached: 3,
+            deliveries: [
+              line('g_ana', 'Ana Pereira', 'sms', 'queued', null, { held: 'credits' }),
+              line('g_bruno', 'Bruno Alves', 'email', 'delivered'),
+              line('g_bruno', 'Bruno Alves', 'sms', 'not_sent', 'opted_out'),
+              line('g_hana', 'Hana Sato', 'email', 'delivered'),
+              line('g_hana', 'Hana Sato', 'sms', 'queued', null, { waitsForMorning: true }),
+              line('g_ines', 'Inês Duarte', 'sms', 'not_sent', 'opted_out'),
+              line('g_ines', 'Inês Duarte', 'email', 'delivered'),
+              line('g_mei', 'Mei Lin Chen', 'sms', 'not_sent', 'too_late'),
+              line('g_rafael', 'Rafael Costa', 'sms', 'bounced', null, { code: '30003' }),
+              line('g_vale', 'Valentina Restrepo', 'sms', 'queued', null, {
+                waitsForMorning: true,
+              }),
+            ],
+          },
+        }),
+    });
+
+    fireEvent.click(
+      await screen.findByRole('button', {
+        name: /^Automatic · Reminders to answer, Email and SMS · Reached 3 of 7, /,
+      }),
+    );
+
+    const heading = await screen.findByRole('heading', {
+      level: 2,
+      name: 'Automatic · Reminders to answer',
+    });
+    expect(heading.nextElementSibling?.textContent).toMatch(/^Email and SMS · /);
+    expect(await screen.findByRole('heading', { name: 'Reached 3 of 7' })).toBeTruthy();
+    expect(screen.getAllByRole('heading', { level: 4 }).map((one) => one.textContent)).toEqual([
+      'In progress · 1',
+      'Held · 1',
+      'Failed · 1',
+      'Not sent · 1',
+      'Reached · 3',
+    ]);
+    const reached = within(screen.getByRole('region', { name: 'Reached · 3' }));
+    const linesOf = (scope: typeof reached, name: string) =>
+      [
+        ...(scope.getByText(name).closest('li')?.querySelectorAll('.mg-person-lines > li') ?? []),
+      ].map((one) => one.textContent);
+    expect(linesOf(reached, 'Bruno Alves')).toEqual([
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+      'SMS · Not sent · Stopped texts',
+    ]);
+    expect(linesOf(reached, 'Hana Sato')).toEqual([
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+      'SMS · Waiting until 09:00, their time',
+    ]);
+    expect(linesOf(reached, 'Inês Duarte')).toEqual([
+      'SMS · Not sent · Stopped texts',
+      expect.stringMatching(/^Email · Delivered · \d\d:\d\d$/),
+    ]);
+    expect(lineIn('In progress · 1', 'SMS')).toBe('SMS · Waiting until 09:00, their time');
+    expect(lineIn('Held · 1', 'SMS · Held: waiting for credits')).toBe(
+      'SMS · Held: waiting for credits',
+    );
+    const clockOn = (group: string, bold: string) =>
+      within(screen.getByRole('region', { name: group }))
+        .getByText(bold)
+        .closest('li')
+        ?.querySelector('.mg-mark.is-held svg');
+    expect(clockOn('In progress · 1', 'SMS')).not.toBeNull();
+    expect(clockOn('Held · 1', 'SMS · Held: waiting for credits')).not.toBeNull();
+    expect(lineIn('Failed · 1', 'SMS · Failed')).toMatch(/^SMS · Failed · /);
+    expect(lineIn('Not sent · 1', 'SMS · Not sent: too late')).toBe('SMS · Not sent: too late');
   });
 
   it('keeps the first-time empty state only while there is neither a message nor a send', async () => {
@@ -2943,5 +3371,627 @@ describe('A sent message’s head (sc-117928)', () => {
         ...standing,
       }),
     ).toBe(head);
+  });
+});
+
+describe('Messages keeps the bell at the top right of the right pane (sc-125908)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    await screen.findByRole('heading', { level: 1, name: 'Messages' });
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+    expect(bells[0]!.closest('.mg-pane')).not.toBeNull();
+
+    return bells[0]!;
+  }
+
+  it('puts it in a top row of its own with no conversation open', async () => {
+    onMessages();
+
+    expect((await theBell()).closest('.mg-in.is-idle > .mg-bell-row')).not.toBeNull();
+  });
+
+  it('puts it in a top row of its own while a conversation loads', async () => {
+    onMessages(
+      { 'GET /api/events/ev_1/messages/m_1': () => new Promise<Response>(() => {}) },
+      {},
+      {
+        opensMessage: 'm_1',
+      },
+    );
+
+    expect((await theBell()).closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+  });
+
+  it('ends the composer’s To row with it, after the To chip', async () => {
+    onMessages();
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    const bell = await theBell();
+    const row = bell.closest('.mg-to-row');
+
+    expect(row).not.toBeNull();
+    expect(row!.lastElementChild?.contains(bell)).toBe(true);
+  });
+
+  it('ends the invitation composer’s To row with it', async () => {
+    onMessages({}, {}, { invite: 'notInvited' });
+
+    expect((await theBell()).closest('.mg-to-row')).not.toBeNull();
+  });
+
+  it('gives the preview a top row with only the bell', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages/preview/g_ada': () =>
+        json({
+          guest: {
+            id: 'g_ada',
+            name: 'Ada Obi',
+            greetAs: null,
+            language: 'en',
+            languageFrom: 'host',
+          },
+          notices: [],
+        }),
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    writeMessage(await screen.findByRole('textbox', { name: 'Message' }), 'Dinner at seven');
+    await previewOn();
+
+    expect((await theBell()).closest('.mg-in.is-compose > .mg-bell-row')).not.toBeNull();
+  });
+});
+
+describe('An open conversation and Who it reached end their top row with the bell (sc-125895)', () => {
+  async function theBell(): Promise<HTMLElement> {
+    const bells = await screen.findAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  function lastIn(selector: string, bell: HTMLElement) {
+    const row = bell.closest(selector);
+
+    expect(row).not.toBeNull();
+    expect(row!.lastElementChild?.contains(bell)).toBe(true);
+  }
+
+  function onSent(event: Record<string, unknown> = {}) {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      },
+      event,
+    );
+  }
+
+  it('ends a sent message’s header with it', async () => {
+    onSent();
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    await screen.findByRole('log', { name: /Dinner starts at seven/ });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('ends a Scheduled message’s header with it', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...SCHEDULED, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () =>
+        json({ message: { ...SCHEDULED, deliveries: [], follows: null } }),
+    });
+    const section = await screen.findByRole('region', { name: 'Scheduled' });
+    fireEvent.click(within(section).getByRole('button', { name: /Dinner starts at seven/ }));
+    await screen.findByRole('button', { name: 'Cancel…' });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('ends Who it reached’s top row with it, Back first', async () => {
+    onSent();
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { level: 2, name: /^Reached/ });
+    const bell = await theBell();
+
+    lastIn('.mg-reached-top', bell);
+    expect(bell.closest('.mg-reached-top')!.firstElementChild?.className).toBe('desk-back');
+  });
+
+  it('ends an automatic send’s header with it while its deliveries load', async () => {
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({
+          messages: [],
+          automatic: [
+            {
+              id: '2030-10-29',
+              name: 'reminders',
+              channels: ['email'],
+              sentAt: '2030-10-29T09:00:00+00:00',
+              reached: 1,
+              sending: false,
+              deliveries: 1,
+            },
+          ],
+        }),
+      'GET /api/events/ev_1/messages/automatic/reminders/2030-10-29': () =>
+        new Promise<Response>(() => {}),
+    });
+    fireEvent.click(
+      await screen.findByRole('button', { name: /^Automatic · Reminders to answer/ }),
+    );
+    await screen.findByRole('heading', { level: 2, name: 'Automatic · Reminders to answer' });
+
+    lastIn('.mg-head', await theBell());
+  });
+
+  it('shows it the same to a member who may read Messages but not send', async () => {
+    onSent({ permissions: OWNER_PERMISSIONS.filter((one) => one !== 'messages.manage') });
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    await screen.findByRole('log', { name: /Dinner starts at seven/ });
+
+    lastIn('.mg-head', await theBell());
+  });
+});
+
+describe('Messages while its list loads (sc-130896)', () => {
+  const HELD = { 'GET /api/events/ev_1/messages': () => new Promise<Response>(() => {}) };
+
+  function listRows(): Element[] {
+    return [...document.querySelectorAll('.mg-list .mg-loading .mg-bones')];
+  }
+
+  function paneBubbles(): string[] {
+    return [...document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')].map((one) =>
+      one.classList.contains('is-right') ? 'right' : 'left',
+    );
+  }
+
+  it('holds six rows under Automatic messages and the bell over four bubbles, with no idle line or composer', async () => {
+    onMessages(HELD);
+
+    const words = await screen.findByText('Loading messages…');
+    expect(words.closest('.mg-loading')?.getAttribute('role')).toBe('status');
+    expect(listRows()).toHaveLength(6);
+    expect(document.querySelector('.mg-loading ul')?.getAttribute('aria-hidden')).toBe('true');
+    expect(paneBubbles()).toEqual(['right', 'left', 'right', 'left']);
+    expect(document.querySelector('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+    expect(screen.queryByText('Pick a conversation, or write to your guests below.')).toBeNull();
+    expect(screen.queryByText('Pick a conversation.')).toBeNull();
+    expect(screen.queryByPlaceholderText('Write to your guests')).toBeNull();
+    expect(document.querySelector('.mg-in.is-idle')).toBeNull();
+  });
+
+  it('holds the same bubbles for a closed event', async () => {
+    onMessages(HELD, { phase: 'draft', status: 'draft' });
+
+    await waitFor(() => expect(paneBubbles()).toHaveLength(4));
+    expect(screen.queryByText('Pick a conversation.')).toBeNull();
+  });
+
+  it('holds the same bubbles for a member who may only read Messages', async () => {
+    signedInTo = membership({ id: 'org_1', name: 'Ìrè Events', permissions: ['messages.read'] });
+    onMessages(HELD, { permissions: ['messages.read'] });
+
+    await waitFor(() => expect(paneBubbles()).toHaveLength(4));
+    expect(listRows()).toHaveLength(6);
+  });
+
+  it('draws the composer it was opened to, and the six rows beside it', async () => {
+    onMessages(HELD, {}, { write: 'chosen', ids: ['g_1'] });
+
+    await waitFor(() => expect(listRows()).toHaveLength(6));
+    expect(paneBubbles()).toEqual([]);
+    expect(document.querySelector('.mg-in.is-compose')).not.toBeNull();
+  });
+
+  it('draws the six rows and four bubbles again while Try again reloads a failed list', async () => {
+    let asked = 0;
+    onMessages({
+      'GET /api/events/ev_1/messages': () => {
+        asked += 1;
+        return asked === 1 ? new Response('{}', { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+
+    const failed = await screen.findByText('The messages did not load.');
+    expect(paneBubbles()).toEqual([]);
+    expect(screen.getByText('Pick a conversation, or write to your guests below.')).toBeTruthy();
+
+    fireEvent.click(
+      within(failed.parentElement as HTMLElement).getByRole('button', { name: 'Try again' }),
+    );
+
+    await waitFor(() => expect(listRows()).toHaveLength(6));
+    expect(paneBubbles()).toHaveLength(4);
+  });
+
+  it('draws no rows or bubbles once the list is in', async () => {
+    onMessages();
+
+    await screen.findByText('No conversations yet');
+    expect(document.querySelector('.mg-in.is-idle')).not.toBeNull();
+    expect(listRows()).toEqual([]);
+    expect(paneBubbles()).toEqual([]);
+  });
+});
+
+describe('Messages while the event loads (sc-130910)', () => {
+  const EVENT_AT = 'GET /api/events/ev_1';
+
+  function held(event: Record<string, unknown> = {}): {
+    answers: Record<string, Answer>;
+    arrive: () => void;
+  } {
+    let arrive = (): void => {};
+    const waiting = new Promise<Response>((done) => {
+      arrive = () => done(json({ event: { ...EVENT, ...event } }));
+    });
+
+    return { answers: { [EVENT_AT]: () => waiting }, arrive };
+  }
+
+  function theBell(): HTMLElement {
+    const bells = screen.getAllByRole('button', { name: /^Notifications/u });
+
+    expect(bells).toHaveLength(1);
+
+    return bells[0]!;
+  }
+
+  it('draws both panes with the bell atop the right one, and no crumb', async () => {
+    onMessages(held().answers);
+
+    const words = await screen.findByText('Loading the event…');
+    expect(words.closest('.mg-list .mg-loading')?.getAttribute('role')).toBe('status');
+    expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-list .mg-bones')).toHaveLength(7);
+    expect(
+      document.querySelector('.mg-list [data-bone="automatic"]')?.closest('[aria-hidden]'),
+    ).not.toBeNull();
+    expect(screen.getByRole('heading', { level: 1, name: 'Messages' })).toBeTruthy();
+    expect(document.querySelectorAll('.mg-pane.is-loading > .mg-bone-bubble')).toHaveLength(4);
+    expect(theBell().closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+    expect(document.querySelector('.ev-crumb')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+  });
+
+  it('keeps the bell where it stood once the event and Messages arrive', async () => {
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    const row = theBell().closest('.mg-bell-row');
+    expect(row?.closest('.ev-msgs > .mg > .mg-pane')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.ev-msgs > .mg > .mg-pane .mg-bell-row')).not.toBeNull();
+    expect(screen.queryByText('Loading the event…')).toBeNull();
+  });
+
+  it("draws Automatic messages' heading beside the bell at its own address", async () => {
+    onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
+
+    await screen.findByText('Loading the event…');
+    const heading = screen.getByRole('heading', { level: 2, name: 'Automatic messages' });
+    expect(heading.closest('.mg-bell-row')?.contains(theBell())).toBe(true);
+    expect(document.querySelectorAll('.mg-pane .am-bones')).toHaveLength(1);
+    expect(document.querySelectorAll('.mg-pane.is-loading')).toHaveLength(0);
+    expect(screen.getAllByRole('status').filter((one) => one.textContent !== '')).toHaveLength(1);
+  });
+
+  it("shows today's failure, then the panes again while Try again reloads", async () => {
+    let asked = 0;
+    onMessages({
+      [EVENT_AT]: () => {
+        asked += 1;
+        return asked === 1 ? new Response('{}', { status: 500 }) : new Promise<Response>(() => {});
+      },
+    });
+
+    await screen.findByText('The event did not load. Try again in a moment.');
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+  });
+
+  it('shows the loading panes to a member without messages.read, then refuses them', async () => {
+    const { answers, arrive } = held({
+      permissions: OWNER_PERMISSIONS.filter((one) => !one.startsWith('messages.')),
+    });
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.ev-msgs .mg-pane.is-loading')).not.toBeNull();
+    expect(screen.queryByRole('button', { name: 'New' })).toBeNull();
+
+    await act(async () => arrive());
+
+    expect(
+      await screen.findByRole('heading', { name: 'You do not have access to this' }),
+    ).toBeTruthy();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+    expect(screen.queryByText('Loading the event…')).toBeNull();
+  });
+
+  it('shows This event is not available for an event it cannot have', async () => {
+    onMessages({ [EVENT_AT]: () => new Response('{}', { status: 404 }) });
+
+    expect(await screen.findByText('This event is not available')).toBeTruthy();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+  });
+
+  it("draws today's crumb with the bell while another area's event loads", async () => {
+    onMessages(held().answers, {}, null, '/app/events/ev_1/guests');
+
+    await screen.findByText('Loading the event…');
+    expect(theBell().closest('.ev-crumb-row')?.querySelector('.ev-crumb')).not.toBeNull();
+    expect(document.querySelector('.ev-msgs')).toBeNull();
+  });
+
+  it('draws the list with its bell in one pane, and keeps it there once Messages arrives', async () => {
+    atOnePane();
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(document.querySelector('.mg.is-one:not(.is-open)')).not.toBeNull();
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+  });
+
+  it('moves the bell into the list when narrowed while the event loads, and keeps it there', async () => {
+    const width = atOnePane(false);
+    const { answers, arrive } = held();
+    onMessages(answers);
+
+    await screen.findByText('Loading the event…');
+    expect(theBell().closest('.mg-pane.is-loading > .mg-bell-row')).not.toBeNull();
+
+    width.narrow();
+
+    expect(document.querySelector('.mg.is-one:not(.is-open)')).not.toBeNull();
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+
+    await act(async () => arrive());
+
+    await screen.findByText('No conversations yet');
+    expect(theBell().closest('.mg-list-top')).not.toBeNull();
+  });
+
+  it('draws ‹ Messages and the bell over the card in one pane at its own address', async () => {
+    atOnePane();
+    onMessages(held().answers, {}, null, '/app/events/ev_1/messages/automatic');
+
+    await screen.findByText('Loading the event…');
+    expect(onePaneOpen()).toBe(true);
+    expect(theBell().closest('.mg-one-top')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/events/ev_1/messages'));
+  });
+});
+
+/** The window answers as one 641 to 1023 px wide does, or as a desk's when `one` is false, until resized across 1024; restored with the suite's mocks. */
+function atOnePane(one = true): { widen: () => void; narrow: () => void } {
+  const changed = new Set<() => void>();
+  vi.spyOn(window, 'matchMedia').mockImplementation(
+    (query) =>
+      ({
+        matches: query === ONE_PANE && one,
+        media: query,
+        addEventListener: (_: string, listener: () => void) => changed.add(listener),
+        removeEventListener: (_: string, listener: () => void) => changed.delete(listener),
+      }) as never,
+  );
+
+  const resize = (to: boolean) => {
+    one = to;
+    act(() => changed.forEach((listener) => listener()));
+  };
+
+  return { widen: () => resize(false), narrow: () => resize(true) };
+}
+
+function onePaneOpen(): boolean {
+  return document.querySelector('.mg.is-one')?.classList.contains('is-open') ?? false;
+}
+
+describe('One Messages pane from 641 to 1023 px (sc-131250)', () => {
+  function withSent(arriving: unknown = null): void {
+    const { message: _body, deliveries, ...summary } = { ...SENT, follows: null };
+    onMessages(
+      {
+        'GET /api/events/ev_1/messages': () =>
+          json({ messages: [{ ...summary, deliveries: deliveries.length }] }),
+        'GET /api/events/ev_1/messages/m_1': () => json({ message: { ...SENT, follows: null } }),
+      },
+      {},
+      arriving,
+    );
+  }
+
+  it('is the list with nothing open, and no ‹ Messages', async () => {
+    atOnePane();
+    withSent();
+
+    await screen.findByRole('button', { name: /^Dinner starts at seven/ });
+
+    expect(onePaneOpen()).toBe(false);
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+    expect(document.querySelector('.mg-list-top .notifications')).not.toBeNull();
+  });
+
+  it('opens a message in the list’s place, and ‹ Messages puts focus back on its row', async () => {
+    atOnePane();
+    withSent();
+
+    const row = await screen.findByRole('button', { name: /^Dinner starts at seven/ });
+    fireEvent.click(row);
+
+    expect(await screen.findByRole('log', { name: /Dinner starts at seven/ })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+    expect(document.querySelector('.mg-one-top .notifications')).not.toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(row));
+    expect(onePaneOpen()).toBe(false);
+  });
+
+  it('opens New message in the pane, and ‹ Messages puts focus back on New', async () => {
+    atOnePane();
+    onMessages();
+
+    const startNew = await screen.findByRole('button', { name: 'New' });
+    fireEvent.click(startNew);
+
+    expect(await screen.findByRole('textbox', { name: 'Subject' })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(document.activeElement).toBe(startNew));
+    expect(screen.queryByRole('textbox', { name: 'Subject' })).toBeNull();
+  });
+
+  it('opens what Guests asked for straight in the pane, and ‹ Messages puts focus on the title', async () => {
+    atOnePane();
+    onMessages({}, {}, { write: 'notReplied' });
+
+    expect(await screen.findByRole('button', { name: /^Hasn’t replied · 1/ })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() =>
+      expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Messages' })),
+    );
+  });
+
+  it.each([
+    [
+      'a conversation, on its heading',
+      { opensMessage: 'm_1' },
+      () => screen.findByRole('heading', { level: 2, name: /Dinner starts at seven/ }),
+    ],
+    [
+      'a message to guests, on its Subject',
+      { write: 'notReplied' },
+      () => screen.findByRole('textbox', { name: 'Subject' }),
+    ],
+    [
+      'an invitation, on its To chip',
+      { invite: 'notInvited' },
+      () =>
+        waitFor(() => {
+          const chip = document.querySelector<HTMLElement>('[data-focus="to-chip"]');
+          expect(chip).not.toBeNull();
+          return chip;
+        }),
+    ],
+  ])('puts focus in %s when Guests opens it under 1024 px', async (_case, arriving, start) => {
+    atOnePane();
+    withSent(arriving);
+
+    const target = await start();
+
+    await waitFor(() => expect(document.activeElement).toBe(target));
+    expect(onePaneOpen()).toBe(true);
+  });
+
+  it('opens Automatic messages in the pane, and ‹ Messages takes the address back to the list', async () => {
+    atOnePane();
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('link', { name: /^Automatic messages/ }));
+    await waitFor(() =>
+      expect(router.state.location.pathname).toBe('/app/events/ev_1/messages/automatic'),
+    );
+    expect(await screen.findByRole('region', { name: 'Automatic messages' })).toBeTruthy();
+    expect(onePaneOpen()).toBe(true);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Messages' }));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe('/app/events/ev_1/messages'));
+    expect(screen.queryByRole('region', { name: 'Automatic messages' })).toBeNull();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(document.querySelector('[data-focus="row:automatic"]')),
+    );
+  });
+
+  it('gives Who it reached no ‹ Messages, and one bell', async () => {
+    atOnePane();
+    withSent();
+
+    fireEvent.click(await screen.findByRole('button', { name: /^Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Who it reached/ }));
+    await screen.findByRole('heading', { level: 2, name: /^Reached/ });
+
+    expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+    expect(document.querySelectorAll('.notifications')).toHaveLength(1);
+  });
+
+  it.each([
+    [
+      'a conversation',
+      withSent,
+      () => screen.findByRole('button', { name: /^Dinner starts at seven/ }),
+      () => screen.findByRole('log', { name: /Dinner starts at seven/ }),
+    ],
+    [
+      'New message',
+      () => onMessages(),
+      () => screen.findByRole('button', { name: 'New' }),
+      () => screen.findByRole('textbox', { name: 'Subject' }),
+    ],
+  ])(
+    'shows %s with ‹ Messages when a desk narrows under 1024 px',
+    async (_case, open, opener, shown) => {
+      const width = atOnePane(false);
+      open();
+
+      fireEvent.click(await opener());
+      await shown();
+      expect(document.querySelector('.mg.is-one')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Messages' })).toBeNull();
+
+      width.narrow();
+
+      expect(onePaneOpen()).toBe(true);
+      expect(await shown()).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Messages' })).toBeTruthy();
+    },
+  );
+
+  it('keeps the words typed in New message across 1024 px', async () => {
+    const width = atOnePane();
+    onMessages();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'New' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Subject' }), {
+      target: { value: 'Parking' },
+    });
+    width.widen();
+
+    expect(document.querySelector('.mg.is-one')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Subject' })).toHaveProperty('value', 'Parking');
   });
 });

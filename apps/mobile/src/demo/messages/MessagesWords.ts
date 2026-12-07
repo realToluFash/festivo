@@ -24,6 +24,7 @@ export const W = {
   tellNowBy: 'Or tell them now by:',
   heldForCredits: 'Held: waiting for credits',
   tooLate: 'Not sent: too late',
+  stoppedAfterADay: 'Not sent: stopped after 24 hours',
   cameBySms:
     'This came by SMS, in answer to the text. Your answer goes on their page, and Soirely texts them that it is there.',
   notSeenYet: 'Not seen yet',
@@ -48,7 +49,8 @@ export const W = {
     'Only Soirely’s own words are translated. Yours show on their page exactly as you wrote them.',
   whatSoirelySends: 'What Soirely sends',
   readOnYourPage: 'Read it on your page',
-  toldHow: 'Your message goes on their page. Soirely tells them it is there by email and text.',
+  nobodyTold:
+    'Your message goes on their page. Soirely tells nobody it is there. Guests see it only if they open their page.',
   checkName: 'Check it before it goes',
   addressBouncing: 'Address is bouncing',
   noEmail: 'No email address',
@@ -57,6 +59,9 @@ export const W = {
   changeIt: 'Change it',
   cancel: 'Cancel',
   cancelled: 'Cancelled. Nothing was sent; your message is back in the box.',
+  notCancelledOffline: 'Not cancelled. Check your connection and try again.',
+  notCancelledRetry: 'Not cancelled. Try again in a moment.',
+  notCancelledWent: 'Not cancelled. It went before your Cancel reached Soirely.',
   sending: 'Sending…',
   whoItReached: 'Who it reached',
   failed: 'Nothing was sent. There is no connection; your message is still here.',

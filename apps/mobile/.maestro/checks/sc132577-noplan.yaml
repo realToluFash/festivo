@@ -1,0 +1,20 @@
+# sc-132577: ${EV2}, with no plan, on a tablet in ${ORIENT}: No plan yet, Start the plan's form, and an empty width refused. Vars: METRO_URL, EV2, ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV2}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.noPlan' }, timeout: 40000 }
+- waitForAnimationToEnd
+- takeScreenshot: noplan
+- tapOn: { id: 'seating\.startPlan' }
+- extendedWaitUntil: { visible: { id: 'seating\.start\.go' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: start-form
+- tapOn: { id: 'seating\.start\.go' }
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.enterWidth}}'
+- takeScreenshot: start-refused
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard

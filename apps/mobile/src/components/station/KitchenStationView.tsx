@@ -5,6 +5,7 @@ import {
   type ServiceRead,
   answeredTaps,
   createKeptSender,
+  goneAfter,
   hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
@@ -185,11 +186,11 @@ export function KitchenStationView({
   const readStations = useMemo(
     () =>
       sentAfterRead(
-        () =>
+        (signal) =>
           answers.read(async () => {
-            const list = await api.kitchenStations(eventId);
+            const list = await api.kitchenStations(eventId, { signal });
             const reads = await Promise.all(
-              list.fired.map((course) => api.serviceRead(eventId, course.id)),
+              list.fired.map((course) => api.serviceRead(eventId, course.id, { signal })),
             );
 
             return { list, reads };
@@ -198,25 +199,28 @@ export function KitchenStationView({
       ),
     [answers, eventId, keptSender],
   );
-  const read = useCallback(async (): Promise<ServicePhase> => {
-    try {
-      const { list, reads } = await readStations();
-      phase.current = reads.at(-1)?.phase ?? 'on';
-      lastReads.current = reads;
-      setLoaded({ state: 'ok', list, reads });
-      const standing = new Set([...keptNow.current, ...answers.held()].map((tap) => tap.key));
-      setMine((was) => marksStanding(was, standing));
-      return phase.current;
-    } catch (error) {
-      const access = refusedAccess(error);
-      if (access != null) {
-        setLoaded({ state: 'refused', access });
+  const read = useCallback(
+    async (signal?: AbortSignal): Promise<ServicePhase> => {
+      try {
+        const { list, reads } = await readStations(signal);
+        phase.current = reads.at(-1)?.phase ?? 'on';
+        lastReads.current = reads;
+        setLoaded({ state: 'ok', list, reads });
+        const standing = new Set([...keptNow.current, ...answers.held()].map((tap) => tap.key));
+        setMine((was) => marksStanding(was, standing));
         return phase.current;
+      } catch (error) {
+        const access = refusedAccess(error);
+        if (access != null) {
+          setLoaded({ state: 'refused', access });
+          return phase.current;
+        }
+        setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
+        throw error;
       }
-      setLoaded((was) => (was.state === 'ok' ? was : { state: 'failed' }));
-      throw error;
-    }
-  }, [answers, readStations]);
+    },
+    [answers, readStations],
+  );
 
   const sendNow = useCallback(async () => {
     await sendServiceTaps(store, (tap) => api.sendServiceTap(tap), {
@@ -230,8 +234,8 @@ export function KitchenStationView({
       hearServiceTaps(store, (sent) => {
         keep(sent.left);
         answers.answered(sent.accepted);
-        const gone = [...sent.refused, ...sent.dropped.map((tap) => ({ tap }))];
-        if (gone.length > 0) setMine((was) => withoutRefused(was, gone));
+        const gone = goneAfter(new Set(), sent);
+        if (gone.size > 0) setMine((was) => withoutRefused(was, gone));
         if (sent.refused.length > 0) {
           setNotSent((was) => [...was, ...sent.refused.flatMap((one) => one.lines)]);
           setUndoable((was) => withoutRefused(was, gone));
@@ -261,7 +265,7 @@ export function KitchenStationView({
       realtimeTopic('EventService', eventId),
       sendingKeptOnTopic(
         {
-          subscribe: () => api.serviceSubscription(eventId),
+          subscribe: (signal) => api.serviceSubscription(eventId, { signal }),
           onData: (data) => {
             const message = topicMessage(data);
             if (message.kind === 'heartbeat') {
@@ -770,7 +774,7 @@ function trayReading(
     .map((plate) =>
       t(plate.markThis ? 'station.saidFlaggedPlateMark' : 'station.saidFlaggedPlate', {
         seat: seat(plate),
-        flags: flagWords(t, plate.flags).join(', '),
+        flags: flagWords(t, plate.flags, 'name').join(', '),
       }),
     );
   const plates = faced.map((plate) =>
@@ -858,7 +862,9 @@ function Facing({ view, z, time }: { view: StationView; z: Sizes; time: (at: str
                         </View>
                       ))
                     )}
-                    {plate.flagged && <FlagLine flags={flagWords(t, plate.flags)} size={z.line} />}
+                    {plate.flagged && (
+                      <FlagLine flags={flagWords(t, plate.flags, 'name')} size={z.line} />
+                    )}
                     {plate.markThis && (
                       <View style={styles.markLine} testID={`station.markThis.${plate.plateId}`}>
                         <Text size={z.line} weight="bold" style={styles.grow}>

@@ -6,6 +6,7 @@ namespace App\Tests\Functional\Billing;
 
 use App\Domain\Billing\Catalogue\Catalogue;
 use App\Domain\Billing\Catalogue\CatalogueKeeper;
+use App\Domain\Billing\Credits\CreditLedger;
 use App\Domain\Billing\Entitlements;
 use App\Domain\Billing\Meter\Exception\BeforeTheFirstPeriod;
 use App\Domain\Billing\Meter\Exception\ReservationRefused;
@@ -221,6 +222,35 @@ final class UsageMeterTest extends FunctionalTestCase
     }
 
     #[Test]
+    public function aPricedEmailAtABalanceWithNothingFreeIsRecordedInFullAndTakesNoCredits(): void
+    {
+        $this->priceEmailAt(3);
+        $this->spendIncludedEmail();
+        $this->credit(62);
+        $this->meter->reserve($this->organisation, self::sms());
+
+        $record = $this->meter->record($this->organisation, 'email-1', new MeteredUse(UsageKind::Email, 2));
+
+        self::assertSame([2, 0], [$record->getQuantity(), $record->getCreditsTaken()]);
+        self::assertSame([62, 62], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+        self::assertContains('An email went beyond what the balance had free.', $this->logged());
+    }
+
+    #[Test]
+    public function aPricedEmailWithPartOfItsPriceFreeTakesOnlyThatPart(): void
+    {
+        $this->priceEmailAt(3);
+        $this->spendIncludedEmail();
+        $this->credit(66);
+        $this->meter->reserve($this->organisation, self::sms());
+
+        $record = $this->meter->record($this->organisation, 'email-1', new MeteredUse(UsageKind::Email, 2));
+
+        self::assertSame(4, $record->getCreditsTaken());
+        self::assertSame([62, 62], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+    }
+
+    #[Test]
     public function aSettleRetriedTakesOneUnitAndReturnsTheFirstRecord(): void
     {
         $this->credit(200);
@@ -249,7 +279,7 @@ final class UsageMeterTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function aReservationUnsettledFor24HoursIsReleasedAndTheReleaseIsLogged(): void
+    public function aReservationWhoseMessageWasNotHandedOffIn24HoursIsReleasedAndTheReleaseIsLogged(): void
     {
         $this->credit(200);
         $kept = $this->meter->reserve($this->organisation, self::sms());
@@ -257,32 +287,127 @@ final class UsageMeterTest extends FunctionalTestCase
         $this->meter->reserve($this->organisation, self::sms());
 
         $this->clock->modify('+23 hours');
-        self::assertSame(1, $this->meter->releaseExpired());
+        self::assertSame([$kept->reservationId->toRfc4122()], Vec\map($this->meter->releaseExpired(), static fn (Uuid $id): string => $id->toRfc4122()));
         self::assertSame(62, $this->read()->creditsHeld, 'the later reservation is not a day old');
-        self::assertContains('A usage reservation went unsettled for 24 hours and is released.', Vec\map($this->logger->records, static fn (array $record): string => $record['message']));
+        self::assertContains('A usage reservation went 24 hours without its message being handed off: it is released and the message is not sent.', $this->logged());
 
         $this->clock->modify('+1 hour');
-        self::assertSame(1, $this->meter->releaseExpired());
-        self::assertSame(0, $this->meter->releaseExpired());
+        self::assertCount(1, $this->meter->releaseExpired());
+        self::assertSame([], $this->meter->releaseExpired());
         self::assertSame([200, 0], [$this->read()->creditBalance, $this->read()->creditsHeld]);
         self::assertNotNull(self::em()->getConnection()->fetchOne('SELECT released_at FROM usage_reservations WHERE id = ?', [$kept->reservationId->toRfc4122()]));
     }
 
     #[Test]
-    public function aSettleAfterTheReleaseIsRecordedAtItsPriceEvenBelowZeroAndLoggedAsLate(): void
+    public function aMessageIsHandedOffOnlyWhileItsHoldIsStillSetAside(): void
+    {
+        $this->credit(62);
+        $released = $this->meter->reserve($this->organisation, self::sms());
+        $this->clock->modify('+24 hours');
+        $this->meter->releaseExpired();
+
+        self::assertFalse($this->meter->handOff($released->reservationId));
+
+        $handed = $this->meter->reserve($this->organisation, self::sms());
+        self::assertTrue($this->meter->handOff($handed->reservationId));
+        $this->clock->modify('+24 hours');
+
+        self::assertSame([], $this->meter->releaseExpired(), 'a hold handed off is not stopped by the 24-hour release');
+        self::assertSame([62, 62], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+    }
+
+    #[Test]
+    public function aHandOffThatDidNotGoThroughPutsItsHoldBackUnderThe24HourRelease(): void
+    {
+        $this->credit(62);
+        $hold = $this->meter->reserve($this->organisation, self::sms());
+        $this->meter->handOff($hold->reservationId);
+        $this->meter->handBack($hold->reservationId);
+        $this->clock->modify('+24 hours');
+
+        self::assertCount(1, $this->meter->releaseExpired());
+        self::assertFalse($this->meter->handOff($hold->reservationId));
+        self::assertSame([62, 0], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+    }
+
+    #[Test]
+    public function aWhatsAppMessageHandedOffBeforeTheReleaseAndReportedAfterItIsChargedOutOfItsHoldDownToZero(): void
+    {
+        $this->credit(2);
+        $hold = $this->meter->reserve($this->organisation, self::whatsApp());
+        $this->clock->modify('+23 hours 59 minutes');
+        self::assertTrue($this->meter->handOff($hold->reservationId));
+        $this->clock->modify('+6 minutes');
+        $this->meter->releaseExpired();
+
+        $record = $this->meter->settle($hold->reservationId, 'message-1', self::whatsApp());
+
+        self::assertSame([false, UsagePayer::Credits, 2], [$record->isLate(), $record->getPaidBy(), $record->getCreditsTaken()]);
+        self::assertSame([0, 0], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+    }
+
+    #[Test]
+    public function aHandedOffMessageReportedFailedGetsItsCreditsBack(): void
+    {
+        $this->credit(2);
+        $hold = $this->meter->reserve($this->organisation, self::whatsApp());
+        $this->meter->handOff($hold->reservationId);
+        $this->clock->modify('+25 hours');
+
+        $this->meter->release($hold->reservationId);
+
+        self::assertSame([2, 0, 0], [$this->read()->creditBalance, $this->read()->creditsHeld, self::recordCount()]);
+    }
+
+    #[Test]
+    public function aHandedOffMessageNeverReportedGetsItsCreditsBackAt30DaysAndALaterReportChargesNothing(): void
+    {
+        $this->credit(2);
+        $hold = $this->meter->reserve($this->organisation, self::whatsApp());
+        $this->meter->handOff($hold->reservationId);
+        $this->clock->modify('+30 days -1 second');
+        $this->meter->releaseExpired();
+        self::assertSame(2, $this->read()->creditsHeld);
+
+        $this->clock->modify('+1 second');
+        self::assertSame([], $this->meter->releaseExpired(), 'nothing waits on a handed-off hold to be stopped');
+        self::assertSame([2, 0], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+        self::assertContains('A usage reservation went 30 days after hand-off with no report from its channel and is released.', $this->logged());
+
+        $record = $this->meter->settle($hold->reservationId, 'message-1', self::whatsApp());
+
+        self::assertSame([false, 0, 0], [$record->isLate(), $record->getCreditsTaken(), $record->getIncludedQuantity()]);
+        self::assertSame(2, $this->read()->creditBalance);
+        self::assertContains('A settle came after its reservation was released and charges nothing.', $this->logged());
+    }
+
+    #[Test]
+    public function aSettleForMoreUnitsThanWereHeldChargesNoMoreThanTheHold(): void
+    {
+        $this->credit(62);
+        $hold = $this->meter->reserve($this->organisation, self::sms());
+
+        $record = $this->meter->settle($hold->reservationId, 'message-1', self::sms(2));
+
+        self::assertSame(62, $record->getCreditsTaken());
+        self::assertSame([0, 0], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+        self::assertContains('A settle went beyond what its reservation held.', $this->logged());
+    }
+
+    #[Test]
+    public function aSettleAfterTheReleaseChargesNothingAndIsNeverLate(): void
     {
         $this->credit(62);
         $hold = $this->meter->reserve($this->organisation, self::sms());
         $this->clock->modify('+25 hours');
         $this->meter->releaseExpired();
-        $this->credit(-30);
+        $this->credit(-62);
 
         $record = $this->meter->settle($hold->reservationId, 'message-1', self::sms());
 
-        self::assertTrue($record->isLate());
-        self::assertSame([62, UsagePayer::Credits], [$record->getCreditsTaken(), $record->getPaidBy()]);
-        self::assertSame(-30, $this->read()->creditBalance);
-        self::assertContains('A late settle: its reservation was released before it.', Vec\map($this->logger->records, static fn (array $record): string => $record['message']));
+        self::assertSame([false, 0], [$record->isLate(), $record->getCreditsTaken()]);
+        self::assertSame([0, 0], [$this->read()->creditBalance, $this->read()->creditsHeld]);
+        self::assertNotContains('A late settle: its reservation was released before it.', $this->logged());
     }
 
     #[Test]
@@ -353,27 +478,6 @@ final class UsageMeterTest extends FunctionalTestCase
 
         self::assertSame([UsageKind::Email, 0], [$record->getKind(), $record->getCreditsTaken()]);
         self::assertSame([0, 100], [$this->read()->of(UsageKind::Sms)->used, $this->read()->of(UsageKind::Sms)->left]);
-    }
-
-    #[Test]
-    public function aLateSettleAsAnotherKindTakesAnIncludedUnitOfTheReservedKindWhileOneIsLeftAndCreditsAfter(): void
-    {
-        $this->includeSms(1);
-        $this->credit(100);
-        $first = $this->meter->reserve($this->organisation, self::sms());
-        $second = $this->meter->reserve($this->organisation, self::sms());
-        self::assertSame([1, 0, 0, 1], [$first->includedUnits, $first->creditUnits, $second->includedUnits, $second->creditUnits]);
-        $this->clock->modify('+25 hours');
-        $this->meter->releaseExpired();
-
-        $included = $this->meter->settle($first->reservationId, 'message-1', self::whatsApp());
-        $credited = $this->meter->settle($second->reservationId, 'message-2', self::whatsApp());
-
-        self::assertSame([true, UsagePayer::Included, 0], [$included->isLate(), $included->getPaidBy(), $included->getCreditsTaken()]);
-        self::assertSame([true, UsagePayer::Credits, 2], [$credited->isLate(), $credited->getPaidBy(), $credited->getCreditsTaken()]);
-        self::assertSame([1, 0], [$this->read()->of(UsageKind::Sms)->used, $this->read()->of(UsageKind::Sms)->left]);
-        self::assertSame([1, 2], [$this->read()->of(UsageKind::WhatsApp)->used, $this->read()->of(UsageKind::WhatsApp)->fromCredits]);
-        self::assertSame(98, $this->read()->creditBalance);
     }
 
     #[Test]
@@ -580,13 +684,14 @@ final class UsageMeterTest extends FunctionalTestCase
     }
 
     #[Test]
-    public function aLateSettleIntoAPeriodEndedByAnUpgradeIsPaidFromTheIncludedAmountsItEndedWith(): void
+    public function aSettleAfterHandOffIntoAPeriodEndedByAnUpgradeIsPaidFromTheIncludedAmountsItEndedWith(): void
     {
         $this->includeSms(1);
         self::em()->getConnection()->executeStatement('UPDATE subscription_changes SET occurred_at = ?', [self::PERIOD_START]);
         $this->credit(100);
         $this->clock->modify('2026-11-20 11:00:00');
         $hold = $this->meter->reserve($this->organisation, self::sms());
+        $this->meter->handOff($hold->reservationId);
         $this->clock->modify('2026-11-20 12:00:00');
         $this->upgradeMovingThePeriodStartTo('2026-11-20 12:00:00');
         $this->clock->modify('2026-11-21 12:00:00');
@@ -594,7 +699,7 @@ final class UsageMeterTest extends FunctionalTestCase
 
         $record = $this->meter->settle($hold->reservationId, 'message-1', self::sms());
 
-        self::assertSame([true, UsagePayer::Included, 1, 0], [$record->isLate(), $record->getPaidBy(), $record->getIncludedQuantity(), $record->getCreditsTaken()]);
+        self::assertSame([false, UsagePayer::Included, 1, 0], [$record->isLate(), $record->getPaidBy(), $record->getIncludedQuantity(), $record->getCreditsTaken()]);
         $sms = $this->read(new DateTimeImmutable('2026-11-15 00:00:00'))->of(UsageKind::Sms);
         self::assertSame([1, 0, 0], [$sms->used, $sms->left, $sms->fromCredits]);
     }
@@ -791,6 +896,7 @@ final class UsageMeterTest extends FunctionalTestCase
             self::service(UsageWarnings::class),
             $clock,
             $this->logger,
+            new CreditLedger(self::em()->getConnection(), $clock),
         );
     }
 
@@ -880,6 +986,25 @@ final class UsageMeterTest extends FunctionalTestCase
         $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2026-11-24', $terms, 'SMS included, for a test', 'Ada at Soirely'), null, 'SMS included, for a test', 'Ada at Soirely');
         self::service(Entitlements::class)->forget($this->organisation);
         self::em()->clear();
+    }
+
+    /** A rise applies only after its notice, so the clock moves past it. */
+    private function priceEmailAt(int $credits): void
+    {
+        $this->publishUnitCosts('2026-11-24', ['email'], $credits);
+        $this->clock->modify(CatalogueKeeper::RISE_NOTICE);
+        self::mockTime($this->clock->now());
+    }
+
+    private function spendIncludedEmail(): void
+    {
+        $this->meter->record($this->organisation, 'the-included-emails', new MeteredUse(UsageKind::Email, 2500));
+    }
+
+    /** @return list<string> */
+    private function logged(): array
+    {
+        return Vec\map($this->logger->records, static fn (array $record): string => $record['message']);
     }
 
     private static function recordCount(): int

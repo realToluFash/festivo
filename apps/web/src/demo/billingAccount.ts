@@ -15,6 +15,8 @@ export const BA_STATES = [
   'ba-add-empty',
   'ba-ask',
   'ba-ask-currency',
+  'ba-ask-yearly',
+  'ba-ask-yearly-currency',
   'ba-ask-free',
   'ba-ask-open',
   'ba-added',
@@ -44,6 +46,8 @@ export function baStateOf(raw: string): BaState | null {
 
 export type Plan = 'enterprise' | 'free';
 
+export type Period = 'month' | 'year';
+
 export interface Org {
   id: string;
   name: string;
@@ -51,6 +55,8 @@ export interface Org {
   renews: string;
   currency: 'USD' | 'EUR';
   price: number;
+  /** Its own subscription's interval, which it keeps on joining. */
+  period: Period;
   /** Its own subscription is past due or read-only (sc-3937). */
   open: boolean;
 }
@@ -96,6 +102,7 @@ export const ORGS = {
     renews: '2026-12-02',
     currency: 'USD',
     price: 249,
+    period: 'month',
     open: false,
   },
   acme: {
@@ -105,6 +112,7 @@ export const ORGS = {
     renews: '2027-01-20',
     currency: 'USD',
     price: 249,
+    period: 'month',
     open: false,
   },
   lagos: {
@@ -114,6 +122,7 @@ export const ORGS = {
     renews: '2026-12-18',
     currency: 'USD',
     price: 249,
+    period: 'month',
     open: false,
   },
   oduduwa: {
@@ -123,6 +132,7 @@ export const ORGS = {
     renews: '2026-12-14',
     currency: 'USD',
     price: 249,
+    period: 'month',
     open: false,
   },
   maison: {
@@ -132,6 +142,7 @@ export const ORGS = {
     renews: '2027-01-06',
     currency: 'EUR',
     price: 229,
+    period: 'month',
     open: false,
   },
   ireti: {
@@ -141,6 +152,27 @@ export const ORGS = {
     renews: '2026-12-01',
     currency: 'USD',
     price: 0,
+    period: 'month',
+    open: false,
+  },
+  harbour: {
+    id: 'harbour',
+    name: 'Harbour Lights',
+    plan: 'enterprise',
+    renews: '2027-03-15',
+    currency: 'USD',
+    price: 2490,
+    period: 'year',
+    open: false,
+  },
+  porto: {
+    id: 'porto',
+    name: 'Casa do Porto',
+    plan: 'enterprise',
+    renews: '2027-02-01',
+    currency: 'EUR',
+    price: 2290,
+    period: 'year',
     open: false,
   },
   eko: {
@@ -150,11 +182,13 @@ export const ORGS = {
     renews: '2026-12-09',
     currency: 'USD',
     price: 249,
+    period: 'month',
     open: true,
   },
 } as const satisfies Record<string, Org>;
 
-export const ACCOUNT = { currency: 'USD', price: 249 } as const;
+/** The account's currency, and Enterprise's list price in it for each interval (sc-3935's catalogue). */
+export const ACCOUNT = { currency: 'USD', price: { month: 249, year: 2490 } } as const;
 
 const on = (org: Org, line: Line = null): AccountRow => ({ org, line });
 const leaving = (org: Org, askedFrom: string): AccountRow => on(org, { kind: 'leaves', askedFrom });
@@ -213,6 +247,18 @@ export function baStartOf(state: string): BaStart {
       return { ...THREE_START, asks: { kind: 'add', org: 'oduduwa', refused: null } };
     case 'ba-ask-currency':
       return { ...THREE_START, asks: { kind: 'add', org: 'maison', refused: null } };
+    case 'ba-ask-yearly':
+      return {
+        ...THREE_START,
+        candidates: [...CANDIDATES, ORGS.harbour],
+        asks: { kind: 'add', org: 'harbour', refused: null },
+      };
+    case 'ba-ask-yearly-currency':
+      return {
+        ...THREE_START,
+        candidates: [...CANDIDATES, ORGS.porto],
+        asks: { kind: 'add', org: 'porto', refused: null },
+      };
     case 'ba-ask-free':
       return { ...THREE_START, asks: { kind: 'add', org: 'ireti', refused: null } };
     case 'ba-ask-open':
@@ -398,10 +444,12 @@ export const BA_WORDS = {
     joinsFree: (org: string) => `${org} is on Free, so it joins now.`,
     joinsAfterOpen: (org: string) =>
       `${org} joins at its first renewal after its open payment is settled.`,
-    stays: (plan: string, price: string) => `It stays on ${plan} at ${price} a month.`,
+    stays: (plan: string, price: string, period: Period) =>
+      `It stays on ${plan} at ${price} ${period === 'year' ? 'a year' : 'a month'}.`,
     now: 'Now',
     from: (date: string) => `From ${date}`,
-    priceLine: (plan: string, price: string) => `${plan} at ${price} a month`,
+    priceLine: (plan: string, price: string, period: Period) =>
+      `${plan} at ${price} ${period === 'year' ? 'a year' : 'a month'}`,
     pays: (method: string) =>
       `From then it’s paid with ${method}, and it uses this account’s credits.`,
     paysNow: (method: string) =>
@@ -409,7 +457,7 @@ export const BA_WORDS = {
     until: 'Until then, it pays as it does now.',
     leaveTitle: (org: string) => `Let ${org} pay separately?`,
     leaveLine: (org: string, date: string) =>
-      `From ${date}, its next renewal, ${org} pays on its own. It starts on Free then, unless a payment method is added before that date.`,
+      `From ${date}, its next renewal, ${org} pays on its own, on Free from that date.`,
     leaveCredits: 'The credits stay on this account, with its balance.',
     leaveCreditsSelf: (others: string) =>
       `The credits stay on this account, with ${others}, which keep them.`,
@@ -484,10 +532,12 @@ export const BA_WORDS = {
       `${org} est au forfait Gratuit : elle rejoint le compte dès maintenant.`,
     joinsAfterOpen: (org: string) =>
       `${org} rejoint le compte à son premier renouvellement après le règlement de son paiement en attente.`,
-    stays: (plan: string, price: string) => `Elle reste au forfait ${plan} à ${price} par mois.`,
+    stays: (plan: string, price: string, period: Period) =>
+      `Elle reste au forfait ${plan} à ${price} ${period === 'year' ? 'par an' : 'par mois'}.`,
     now: 'Maintenant',
     from: (date: string) => `À partir du ${date}`,
-    priceLine: (plan: string, price: string) => `${plan} à ${price} par mois`,
+    priceLine: (plan: string, price: string, period: Period) =>
+      `${plan} à ${price} ${period === 'year' ? 'par an' : 'par mois'}`,
     pays: (method: string) =>
       `Elle est alors payée avec ${method} et utilise les crédits de ce compte.`,
     paysNow: (method: string) =>
@@ -495,7 +545,7 @@ export const BA_WORDS = {
     until: 'D’ici là, elle paie comme aujourd’hui.',
     leaveTitle: (org: string) => `Laisser ${org} payer séparément ?`,
     leaveLine: (org: string, date: string) =>
-      `À partir du ${date}, son prochain renouvellement, ${org} paie seule. Elle passe alors au forfait Gratuit, sauf si un moyen de paiement est ajouté avant cette date.`,
+      `À partir du ${date}, son prochain renouvellement, ${org} paie seule, au forfait Gratuit dès cette date.`,
     leaveCredits: 'Les crédits restent sur ce compte, avec son solde.',
     leaveCreditsSelf: (others: string) =>
       `Les crédits restent sur ce compte, avec ${others}, qui les gardent.`,
@@ -547,6 +597,11 @@ export const BA_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('a-contract', 'Paid by invoice under a contract: no Add and no line'),
       at('ba-ask', 'The question, joining at its renewal'),
       at('ba-ask-currency', 'The question, from EUR 229 to USD 249 a month'),
+      at('ba-ask-yearly', 'The question, billed yearly: it stays at USD 2,490 a year'),
+      at(
+        'ba-ask-yearly-currency',
+        'The question, billed yearly, from EUR 2,290 to USD 2,490 a year',
+      ),
       at('ba-ask-free', 'The question, on Free: it joins now'),
       at('ba-ask-open', 'The question, with an open payment of its own'),
       at('ba-added', 'The card once added'),
@@ -591,6 +646,7 @@ export const BA_PAGES: readonly { name: string; states: readonly DemoLink[] }[] 
       at('ba-kept', 'Pressed, in French', '&lang=fr'),
       at('ba-keep-403', 'Refused: 403, in French', '&lang=fr'),
       at('ba-ask-currency', 'The question in French', '&lang=fr'),
+      at('ba-ask-yearly-currency', 'The question, billed yearly, in French', '&lang=fr'),
     ],
   },
 ];

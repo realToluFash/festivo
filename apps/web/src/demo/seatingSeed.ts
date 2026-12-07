@@ -34,9 +34,9 @@ import {
   filled,
   freedFrom,
   freedParty,
-  readerLocale,
   usualPaper,
   AT_100,
+  ORGANISATION_COUNTRY,
 } from './seating.ts';
 import {
   type AutoSeat,
@@ -78,9 +78,11 @@ import {
   fsay,
   newFeature,
   theOf,
+  withSpace,
 } from './roomFeatures.ts';
 import { CHIP_NAMES } from './featureChip.ts';
 import {
+  boxedPillar,
   cornerPillar,
   crowded,
   densePlan,
@@ -88,6 +90,8 @@ import {
   hemmedPillar,
   longNames,
   printedRoom,
+  spacePillar,
+  spacedRoom,
   turnedOval,
   widePlan,
   withSpaces,
@@ -101,6 +105,11 @@ import {
   renamedHall,
   smallHall,
   denseHall,
+  namedGrid,
+  LONG_ROOM,
+  SMALL_ROOM,
+  addedTables,
+  gridHall,
 } from './printKeyPlans.ts';
 import { type FeatureState, isFeatureState } from './roomFeatureStates.ts';
 import { NOT_SHARED, SHARE_STATES, type Share, isShareState, shareOf } from './shareTables.ts';
@@ -117,14 +126,35 @@ import {
   withMoved,
 } from './selection.ts';
 
+/** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
+const SIX_PITCH = 190;
+
 export type View = 'plan' | 'tables' | 'list';
 export type Tab = 'arrange' | 'seat';
 export type SaveState = 'saved' | 'saving' | 'retrying' | 'notSaved';
-export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng';
+export type Doc = 'lists' | 'cards' | 'floor' | 'floorPng' | 'who';
 export type DocState = 'idle' | 'preparing' | 'done' | 'failed' | 'refused';
 export type ListTab = 'space' | 'full' | 'all';
 export type Paper =
-  'floor' | 'floorLetter' | 'floorImage' | 'lists' | 'listsEnd' | 'nobody' | 'card' | 'cardTop';
+  | 'floor'
+  | 'floorLetter'
+  | 'floorImage'
+  | 'parts'
+  | 'partsLetter'
+  | 'partsImage'
+  | 'lists'
+  | 'listsEnd'
+  | 'nobody'
+  | 'card'
+  | 'cardTop'
+  | 'who'
+  | 'whoLetter'
+  | 'whoEnd'
+  | 'whoEndLetter'
+  | 'whoNobody'
+  | 'whoNobodyLetter'
+  | 'whoGuests'
+  | 'whoGuestsLetter';
 
 export interface Bar {
   kind: 'tint' | 'amber' | 'undo';
@@ -196,9 +226,12 @@ export interface Ui {
   print: {
     open: boolean;
     paper: 'A4' | 'Letter';
-    usual: 'A4' | 'Letter';
+    /** sc-127585: the organisation's country, which picks the paper Print opens on. */
+    country: string;
     docs: Record<Doc, DocState>;
     tooDense: boolean;
+    /** sc-124567: the floor plan prints on several pages, so its Image (PNG) is a .zip and its refusal says so. */
+    parts: boolean;
   };
   picked: string | null;
   moving: { table: string; chair: number } | null;
@@ -255,11 +288,10 @@ const NO_DOCS: Record<Doc, DocState> = {
   cards: 'idle',
   floor: 'idle',
   floorPng: 'idle',
+  who: 'idle',
 };
 
 export function freshUi(): Ui {
-  const usual = usualPaper(readerLocale());
-
   return {
     load: 'ready',
     plan: samplePlan(),
@@ -291,7 +323,14 @@ export function freshUi(): Ui {
     tip: null,
     shrink: null,
     sectionsRefused: false,
-    print: { open: false, paper: usual, usual, docs: { ...NO_DOCS }, tooDense: false },
+    print: {
+      open: false,
+      paper: usualPaper(ORGANISATION_COUNTRY),
+      country: ORGANISATION_COUNTRY,
+      docs: { ...NO_DOCS },
+      tooDense: false,
+      parts: false,
+    },
     picked: null,
     moving: null,
     hoverChair: null,
@@ -1481,9 +1520,9 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, print: { ...ui.print, open: true } };
     case 'printA4':
     case 'printLetter': {
-      const usual = state === 'printA4' ? 'A4' : 'Letter';
+      const country = state === 'printA4' ? 'NG' : 'US';
 
-      return { ...ui, print: { ...ui.print, open: true, paper: usual, usual } };
+      return { ...ui, print: { ...ui.print, open: true, paper: usualPaper(country), country } };
     }
     case 'printPreparing':
       return {
@@ -1497,16 +1536,23 @@ export function seedOf(state: SeatingState | null): Ui {
         ...ui,
         print: { ...ui.print, open: true, docs: { ...NO_DOCS, floorPng: 'done' } },
       };
+    case 'printWhoPreparing':
+      return {
+        ...ui,
+        print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'preparing' } },
+      };
+    case 'printWhoDone':
+      return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, who: 'done' } } };
     case 'printFailed':
       return { ...ui, print: { ...ui.print, open: true, docs: { ...NO_DOCS, cards: 'failed' } } };
     case 'printReadOnly':
       return { ...ui, readOnly: true, people: [YOU], print: { ...ui.print, open: true } };
     case 'paperFloor':
-      return { ...ui, paper: 'floor' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floor' };
     case 'paperFloorLetter':
-      return { ...ui, paper: 'floorLetter' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLetter' };
     case 'paperFloorImage':
-      return { ...ui, paper: 'floorImage' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorImage' };
     case 'paperFeatures':
       return { ...ui, plan: printedRoom(plan), paper: 'floor' };
     case 'paperFeaturesLetter':
@@ -1525,6 +1571,14 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, plan: hemmedPillar(plan), paper: 'floor' };
     case 'paperFeaturesEdge':
       return { ...ui, plan: edgePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpacePillar':
+      return { ...ui, plan: spacePillar(plan), paper: 'floor' };
+    case 'paperFeaturesSpaceTaken':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floor' };
+    case 'paperFeaturesSpaceLetter':
+      return { ...ui, plan: spacePillar(plan, true), paper: 'floorLetter' };
+    case 'paperFeaturesSpaceBoxed':
+      return { ...ui, plan: boxedPillar(plan), paper: 'floor' };
     case 'paperFeaturesCorner':
       return { ...ui, plan: cornerPillar(plan), paper: 'floor' };
     case 'paperFeaturesDense':
@@ -1559,6 +1613,53 @@ export function seedOf(state: SeatingState | null): Ui {
         plan: denseHall(),
         print: { ...ui.print, open: true, tooDense: true, docs: { ...NO_DOCS, floor: 'refused' } },
       };
+    case 'crowdedNamesRefused':
+      return {
+        ...ui,
+        plan: namedGrid(),
+        print: {
+          ...ui.print,
+          open: true,
+          paper: 'Letter',
+          country: 'US',
+          tooDense: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
+      };
+    case 'partsA4':
+      return { ...ui, plan: denseHall(), paper: 'parts' };
+    case 'partsSmallRoom':
+      return { ...ui, plan: addedTables(SMALL_ROOM, 200), paper: 'parts' };
+    case 'partsLetter':
+      return { ...ui, plan: denseHall(), paper: 'partsLetter' };
+    case 'partsSpace':
+      return { ...ui, plan: withSpace(denseHall(), 'q8', 0), paper: 'parts' };
+    case 'partsTwo':
+      return { ...ui, plan: addedTables(LONG_ROOM, 120), paper: 'parts' };
+    case 'partsSix':
+      return { ...ui, plan: gridHall(SIX_PITCH), paper: 'parts' };
+    case 'partsNine':
+      return { ...ui, plan: gridHall(180), paper: 'parts' };
+    case 'partsImage':
+      return { ...ui, plan: denseHall(), paper: 'partsImage' };
+    case 'partsRefused':
+      return {
+        ...ui,
+        plan: gridHall(160),
+        print: {
+          ...ui.print,
+          open: true,
+          tooDense: true,
+          parts: true,
+          docs: { ...NO_DOCS, floor: 'refused' },
+        },
+      };
+    case 'partsPreparing':
+      return {
+        ...ui,
+        plan: denseHall(),
+        print: { ...ui.print, open: true, parts: true, docs: { ...NO_DOCS, floor: 'preparing' } },
+      };
     case 'paperLists':
       return { ...ui, paper: 'lists' };
     case 'paperListsEnd':
@@ -1569,9 +1670,81 @@ export function seedOf(state: SeatingState | null): Ui {
       return { ...ui, paper: 'card' };
     case 'paperCardTop':
       return { ...ui, paper: 'cardTop' };
+    case 'paperWho':
+      return { ...ui, paper: 'who' };
+    case 'paperWhoLetter':
+      return { ...ui, paper: 'whoLetter' };
+    case 'paperWhoEnd':
+      return { ...ui, paper: 'whoEnd' };
+    case 'paperWhoEndLetter':
+      return { ...ui, paper: 'whoEndLetter' };
+    case 'paperWhoNobody':
+    case 'paperWhoNobodyLetter':
+      return {
+        ...ui,
+        ...nobodySeated(ui),
+        paper: state === 'paperWhoNobody' ? 'whoNobody' : 'whoNobodyLetter',
+      };
+    case 'paperWhoGuests':
+    case 'paperWhoGuestsLetter':
+      return {
+        ...ui,
+        ...companionsSeated(ui),
+        paper: state === 'paperWhoGuests' ? 'whoGuests' : 'whoGuestsLetter',
+      };
     default:
       return choosingSeed(state, ui);
   }
+}
+
+/** sc-5031: every chair emptied and its guest back in the tray, so the head still counts everyone coming. */
+function nobodySeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const freed = freedFrom(ui.plan.items).map((party) =>
+    party.name === 'Sofia Rossi' ? { ...party, reply: 'notSure' as const } : party,
+  );
+
+  return {
+    plan: {
+      ...ui.plan,
+      items: ui.plan.items.map((item) => ({
+        ...item,
+        chairs: item.chairs.map((chair) =>
+          chair.state === 'taken' || chair.state === 'held' ? { state: 'empty' as const } : chair,
+        ),
+      })),
+    },
+    tray: [...ui.tray, ...freed],
+  };
+}
+
+/** sc-5031: Kwame Mensah beside his unnamed companion at Table 10, and Amaka Eze's two unnamed companions seated without her, in Row A and at Table 8. */
+function companionsSeated(ui: Ui): Pick<Ui, 'plan' | 'tray'> {
+  const seat = (id: string, at: number, who: Chair) => (item: Item) =>
+    item.id !== id
+      ? item
+      : {
+          ...item,
+          chairs: item.chairs.map((chair, index) => (index === at - 1 ? who : chair)),
+        };
+  const guestOf = (name: string, party: string): Chair => ({
+    state: 'taken',
+    who: say(SW.guestOf, { name }),
+    party,
+    unnamed: true,
+  });
+  const items = [
+    seat('t10', 1, { state: 'taken', who: 'Kwame Mensah', party: 'kwame' }),
+    seat('t10', 2, guestOf('Kwame Mensah', 'kwame')),
+    seat('t8', 6, guestOf('Amaka Eze', 'amaka')),
+    seat('rowA', 5, guestOf('Amaka Eze', 'amaka')),
+  ].reduce((now, step) => now.map(step), ui.plan.items);
+
+  return {
+    plan: { ...ui.plan, items },
+    tray: ui.tray
+      .filter((party) => party.id !== 'kwame')
+      .map((party) => (party.id === 'amaka' ? { ...party, companions: [] } : party)),
+  };
 }
 
 const SIX_TABLES = ['t1', 't2', 't3', 't4', 't5', 't6'];

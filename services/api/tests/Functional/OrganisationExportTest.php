@@ -121,6 +121,9 @@ final class OrganisationExportTest extends ApiTestCase
         'scheduled_payments' => ['id', 'event_id', 'vendor_id', 'description', 'amount_minor', 'amount_currency', 'due_on', 'created_at'],
         'payers' => ['id', 'event_id', 'name', 'note', 'created_at', 'updated_at'],
         'cost_payers' => ['id', 'event_id', 'line_id', 'payer_id', 'split', 'value', 'value_currency', 'rest_payer_id'],
+        'budget_templates' => ['id', 'name', 'type', 'currency', 'created_at', 'updated_at'],
+        'budget_template_lines' => ['id', 'template_id', 'label', 'category', 'basis', 'price_minor', 'price_currency', 'markup_tenths', 'client_price_minor', 'client_price_currency'],
+        'budget_template_markups' => ['id', 'template_id', 'category', 'markup_tenths'],
         'single_sign_on' => ['which', 'name', 'protocol', 'saved_at', 'switched_on_at', 'saml_metadata_url', 'saml_metadata_file_name', 'saml_entity_id', 'saml_sign_on_url', 'saml_certificates', 'oidc_issuer', 'oidc_client_id', 'oidc_authorization_endpoint', 'oidc_token_endpoint', 'oidc_jwks_uri'],
     ];
 
@@ -130,12 +133,19 @@ final class OrganisationExportTest extends ApiTestCase
         'assistant_interactions' => "the assistant's interaction log",
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
         'audit_exports' => "Soirely's own records",
+        'billing_account_moves' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'billing_accounts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'budget_share_links' => 'a link that opens without signing in',
         'calendar_feeds' => 'a link that opens without signing in',
         'catalogue_versions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the PDFs are Paddle's",
         'contracts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'credit_ledger_entries' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'credit_pack_purchases' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_saves' => "billing: Soirely's own bookkeeping of a contract save in flight, settled within hours (sc-121152)",
+        'cue_text_codes' => 'the codes texted for a cue link, kept with no number for its caps and charges (sc-14611)',
+        'cue_text_numbers' => "a cue owner's own phone number, erased by the night's end (sc-14611)",
+        'cue_texts' => "credits set aside for texts to a cue owner's number, gone with the number (sc-14611)",
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
@@ -146,17 +156,22 @@ final class OrganisationExportTest extends ApiTestCase
         'door_codes' => 'a link that opens without signing in',
         'event_mutes' => "notifications: one person's, or deliveries",
         'guest_reply_changes' => 'change history',
+        'included_credit_grants' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'support_grants' => "Soirely's own records",
         'text_stops' => "Soirely's own records",
         'text_stop_lifts' => 'a keyed hash only, in no export',
+        'staff_stop_links' => 'a keyed hash only, in no export: a staff text\'s stop link, which names a number, not a person (sc-77904)',
         'guest_suppressions' => 'a keyed hash only, in no export: the guest\'s details show the opt-outs of the addresses on record (pm, 25 Nov, sc-3942; sc-3969)',
         'guest_whatsapp_consents' => 'a keyed hash only, in no export: the guest\'s details show the agreement in force on the number on record (sc-3950)',
         'guest_reply_looks' => "notifications: one person's, or deliveries",
+        'proposed_seats' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
+        'seat_proposals' => "Auto-seat's proposal: working state nobody has accepted, read as free chairs (sc-4019)",
         'guest_requests' => "the night's service as it ran: its working state, like the run of show's presses",
         'join_offer_dismissals' => "a person's own account (sc-611's rule)",
         'known_devices' => "sign-in credentials (sc-611's rule)",
         'membership_transitions' => 'change history',
+        'staff_link_texts' => "notifications: each text of a staff link, carrying the link's token only in the delivery",
         'notification_deliveries' => "notifications: one person's, or deliveries",
         'notification_items' => "notifications: one person's, or deliveries",
         'notification_preferences' => "notifications: one person's, or deliveries",
@@ -188,6 +203,7 @@ final class OrganisationExportTest extends ApiTestCase
         'service_runs' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_section_behinds' => "the night's service as it ran: its working state, like the run of show's presses",
         'service_steps' => "the night's service as it ran: its working state, like the run of show's presses",
+        'guest_imports' => "an import's key and first answer, kept 24 hours so a retried import creates nobody twice; the guests it made are in the archive (sc-127254)",
         'service_taps' => 'a write\'s key and first answer, kept 24 hours so a retried tap changes nothing',
         'service_trays' => "the night's service as it ran: its working state, like the run of show's presses",
         'scheduled_notifications' => "notifications: one person's, or deliveries",
@@ -336,6 +352,10 @@ final class OrganisationExportTest extends ApiTestCase
         $this->row('budget_markups', ['event_id' => $eventId, 'category' => 'venue', 'markup_tenths' => 0, ...$stamps]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null, 'note' => null, ...$stamps]);
         $currency = Type\string()->coerce($connection->fetchOne('SELECT currency FROM events WHERE id = ?', [$eventId]));
+        $template = $this->row('budget_templates', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Wedding, 150', 'type' => 'wedding', 'currency' => 'NGN', ...$stamps]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Catering', 'category' => 'catering', 'basis' => 'per_head', 'price_minor' => 4800, 'markup_tenths' => 150]);
+        $this->row('budget_template_lines', ['template_id' => $template, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null]);
+        $this->row('budget_template_markups', ['template_id' => $template, 'category' => null, 'markup_tenths' => 200]);
 
         $files = $this->archive();
         $json = Type\dict(Type\string(), Type\mixed())->coerce(Json\decode($files['archive.json']));
@@ -381,6 +401,12 @@ final class OrganisationExportTest extends ApiTestCase
             Vec\map($table('cost_lines'), static fn (array $row): array => Vec\values(Dict\drop($row, 2))),
         );
         self::assertSame([['venue', 0]], Vec\map($table('cost_markups'), static fn (array $row): array => [$row['category'], $row['markup_tenths']]));
+        self::assertSame([[$template, 'Wedding, 150', 'wedding', 'NGN']], Vec\map($table('budget_templates'), static fn (array $row): array => Vec\values(Dict\take($row, 4))));
+        self::assertSame(
+            [['Catering', 'per_head', 4800, 'NGN', 150, null, null], ['Staff', 'per_staff_hour', null, null, null, null, null]],
+            Vec\map($table('budget_template_lines'), static fn (array $row): array => [$row['label'], $row['basis'], $row['price_minor'], $row['price_currency'], $row['markup_tenths'], $row['client_price_minor'], $row['client_price_currency']]),
+        );
+        self::assertSame([[$template, null, 200]], Vec\map($table('budget_template_markups'), static fn (array $row): array => [$row['template_id'], $row['category'], $row['markup_tenths']]));
         self::assertStringContainsString('"served_time": "19:30"', $files['archive.json']);
         foreach (self::TABLES as $name => $columns) {
             $lines = Str\split(Str\trim(Str\strip_prefix($files[$name . '.csv'], "\u{FEFF}")), "\r\n");

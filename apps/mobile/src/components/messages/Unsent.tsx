@@ -160,6 +160,22 @@ function SystemLine({ text, more, glyph }: { text: string; more?: string; glyph:
   );
 }
 
+/** Above a follow-up, while it is written and once it is sent: whom it goes to, the guests the first message went to (sc-3942's words). */
+export function FollowLine({ count }: { count: number }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.system} testID="messages.followLine">
+      <View style={styles.markTop}>
+        <MessageGlyph name="group" size={15} ink={INK2} weight={2.1} />
+      </View>
+      <Text size={13.5} weight="medium" style={[styles.grow, styles.secondary, styles.small]}>
+        {t('eventMessages.followLine', { count })}
+      </Text>
+    </View>
+  );
+}
+
 /** Where "Goes …" was while the event is paused: two bars with the words, the same line before its time and after it. */
 export function PausedLine({ hours }: { hours: number }) {
   const { t } = useTranslation();
@@ -279,9 +295,32 @@ export function RefusedSave({
   );
 }
 
+/** The line over Edit's box: when it still goes, or "Editing." alone while its event is paused. */
+export function EditingLine({
+  message,
+  timeZone,
+  overBox = false,
+}: {
+  message: GuestMessageDetails;
+  timeZone: string;
+  overBox?: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Text size={13.5} weight="medium" style={[styles.goes, overBox && styles.goesOverBox]}>
+      {message.paused
+        ? t('eventMessages.editingPaused')
+        : t('eventMessages.editing', laterParts(message.goesAt ?? message.sentAt, timeZone))}
+    </Text>
+  );
+}
+
 export interface Held {
   eventId: string;
   timeZone: string;
+  /** On a phone the editing line sits on the box and the paused line leaves the stream, as the demo has it above the keys. */
+  phone: boolean;
   manage: boolean;
   /** The message is open in the box below, and how its save was refused, if it was. */
   editing: { refused: SaveRefusal | null } | null;
@@ -364,19 +403,22 @@ export function Unsent({
         {paused && (
           <View style={styles.meta}>
             <View style={styles.dot} />
-            <Text size={13} weight="medium" style={styles.secondary}>
+            <Text
+              size={13}
+              weight="medium"
+              style={styles.secondary}
+              accessibilityLanguage={zone.lang}
+            >
               {`${zone.t('eventMessages.scheduled')} · ${when}`}
             </Text>
           </View>
         )}
-        {paused && <PausedLine hours={message.tooLateAfterHours} />}
+        {paused && (editing == null || !held.phone) && (
+          <PausedLine hours={message.tooLateAfterHours} />
+        )}
         {editing != null ? (
           editing.refused == null ? (
-            <Text size={13.5} weight="medium" style={styles.goes}>
-              {paused
-                ? t('eventMessages.editingPaused')
-                : t('eventMessages.editing', laterParts(goesAt, held.timeZone))}
-            </Text>
+            !held.phone && <EditingLine message={message} timeZone={held.timeZone} />
           ) : (
             <RefusedSave
               refusal={editing.refused}
@@ -386,7 +428,7 @@ export function Unsent({
           )
         ) : (
           !paused && (
-            <Text size={13.5} weight="medium" style={styles.goes}>
+            <Text size={13.5} weight="medium" style={styles.goes} accessibilityLanguage={zone.lang}>
               {zone.t('eventMessages.goesAt', { when })}
             </Text>
           )
@@ -465,6 +507,7 @@ const styles = StyleSheet.create({
   small: { lineHeight: 13.5 * 1.45 },
   markTop: { paddingTop: tokens.spaceHair },
   goes: { color: INK2, textAlign: 'right', lineHeight: 13.5 * 1.45 },
+  goesOverBox: { marginBottom: tokens.spaceSm },
   meta: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -1,0 +1,110 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+
+const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
+
+const screen = read('StaffLinkScreen.tsx');
+const roster = read('StaffRosterList.tsx');
+const check = read('StaffTextCheck.tsx');
+
+describe('Text the link on the link screen (sc-77904)', () => {
+  it('comes first and primary, gated as the other link actions, with Share link after it as secondary', () => {
+    const text = screen.indexOf('testID="staffLink.text"');
+    const share = screen.indexOf('testID="staffLink.share"');
+    expect(screen).toContain('offersText(entry, may, asking) && (\n        <PrimaryButton');
+    expect(text).toBeGreaterThan(screen.indexOf('const actions = !doing ? null'));
+    expect(text).toBeLessThan(share);
+    expect(screen.slice(text, share)).toContain('showsStopped(entry, may)');
+    expect(screen.slice(text, share)).toMatch(
+      /<SecondaryButton\s+label=\{t\('staffLink\.share'\)\}/,
+    );
+  });
+
+  it('keeps Copy link, Mark as sent and Replace link… where they were', () => {
+    const share = screen.indexOf('testID="staffLink.share"');
+    const copy = screen.indexOf('testID="staffLink.copy"');
+    const mark = screen.indexOf('testID="staffLink.markSent"');
+    const replace = screen.indexOf('testID="staffLink.replace"');
+    expect(share).toBeLessThan(copy);
+    expect(copy).toBeLessThan(mark);
+    expect(mark).toBeLessThan(replace);
+    expect(screen).toContain('offersMarkSent(entry, may, asking) &&');
+    expect(screen).toContain('offersReplace(entry, may) &&');
+  });
+
+  it('checks first, confirms with the opener’s label, and says the result', () => {
+    expect(screen).toContain('api.checkStaffLinkText(eventId, entry.id)');
+    expect(screen).toContain('api.textStaffLink(eventId, entry.id)');
+    expect(screen).toMatch(
+      /title=\{t\('staffText\.checkOne', \{ name: entry\.fullName \}\)\}\s+goLabel=\{t\('staffText\.text'\)\}/,
+    );
+    expect(screen).toMatch(
+      /resultLine\(t, answer\.result, entry\.fullName\);\s+setToast\(words\);\s+announce\(words\);/,
+    );
+  });
+
+  it('keeps the check open with its failed line on a refused press', () => {
+    const pressed = screen.slice(
+      screen.indexOf('async function text('),
+      screen.indexOf('const back ='),
+    );
+    const caught = pressed.slice(pressed.indexOf('} catch'), pressed.indexOf('} finally'));
+    expect(caught).toContain('setTextFailed(true)');
+    expect(caught).not.toContain('setTextCheck(null)');
+    expect(screen).toContain('failed={textFailed}');
+  });
+
+  it('shows the text’s note in the status card only with staff.manage', () => {
+    expect(screen).toContain('const note = !may || isGone ? null : textNote(t, entry, locale);');
+    expect(screen.indexOf('testID="staffLink.textNote"')).toBeLessThan(
+      screen.indexOf('{helpLine(t, entry.link)}'),
+    );
+  });
+});
+
+describe('Text links to {n} on the Staff list', () => {
+  it('shows at the roster’s head with staff.manage and somebody owed one, else the next step', () => {
+    expect(roster).toContain('const texting = manages && staff != null');
+    expect(roster).toMatch(/texting && owed > 0 && \(/);
+    expect(roster).toMatch(/texting && owed === 0 && \(/);
+    expect(roster.indexOf('testID="staff.bulk"')).toBeGreaterThan(
+      roster.indexOf('testID="staff.heading"'),
+    );
+    expect(roster.indexOf('testID="staff.bulk"')).toBeLessThan(
+      roster.indexOf('{body}', roster.indexOf('const roster')),
+    );
+  });
+
+  it('confirms with the button’s own label and announces the result', () => {
+    expect(roster).toContain("goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}");
+    expect(roster).toContain("title={t('staffText.checkMany', { count: bulkCheck?.people ?? 0 })}");
+    expect(roster).toContain('api.textStaffLinks(eventId)');
+    expect(roster).toMatch(
+      /const lines = resultLines\(t, answer\.result\);\s+if \(lines\.length > 0\) said\(lines\.join\(' '\)\);/,
+    );
+    expect(roster).toMatch(/tell\(words\);\s+readOut\(words\);/);
+  });
+
+  it('reads each row’s text line after its link word, on the screen and to a screen reader', () => {
+    expect(roster).toContain(
+      'const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);',
+    );
+  });
+});
+
+describe('the check (sc-3931)', () => {
+  it('has Cancel beside the confirm and no countdown', () => {
+    expect(check).toContain("label={t('staffText.cancel')}");
+    expect(check).not.toMatch(/sendingIn|countdown|setInterval/);
+  });
+
+  it('says why the press did not work, as an alert, inside the check', () => {
+    expect(check).toMatch(/accessibilityRole="alert"[\s\S]*?t\('staffLink\.notIssued'\)/);
+  });
+
+  it('asks an owner without billing.manage, and says credits are not added in the app with it', () => {
+    expect(check).toContain('<AskOwner event={event}');
+    expect(check).toContain("t('eventMessages.creditsNotInApp')");
+  });
+});

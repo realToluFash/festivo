@@ -8,6 +8,7 @@ import {
   type ConnectionChange,
   type FloorRead,
   type Freshness,
+  NO_ANSWER_MS,
   SERVICE_SILENCE_MS,
   withAnsweredTaps,
   withKeptTaps,
@@ -23,9 +24,10 @@ const held = vi.hoisted(() => ({
   reconnects: 0,
   cleanups: [] as (() => void)[],
   store: null as unknown,
-  floor: (() => new Promise(() => undefined)) as () => Promise<unknown>,
+  floor: (() => new Promise(() => undefined)) as (signal?: AbortSignal) => Promise<unknown>,
+  subscribed: [] as (AbortSignal | undefined)[],
   sent: [] as string[],
-  answers: true as boolean | 'refused',
+  answers: true as boolean | 'refused' | string[],
   freshness: null as Freshness | null,
   states: [] as unknown[],
 }));
@@ -76,12 +78,19 @@ vi.mock('@soirely/domain', async (actual) => ({
 vi.mock('expo-crypto', () => ({ randomUUID: () => 'uuid' }));
 vi.mock('../api.ts', () => ({
   api: {
-    serviceFloor: () => held.floor(),
-    serviceSubscription: () => Promise.resolve({}),
+    serviceFloor: (_id: string, init?: { signal?: AbortSignal }) => held.floor(init?.signal),
+    serviceSubscription: (_id: string, init?: { signal?: AbortSignal }) => {
+      held.subscribed.push(init?.signal);
+
+      return Promise.resolve({});
+    },
     sendServiceTap: (tap: KeptServiceTap) => {
       held.sent.push(tap.key);
 
-      if (held.answers === 'refused')
+      if (
+        held.answers === 'refused' ||
+        (Array.isArray(held.answers) && held.answers.includes(tap.key))
+      )
         return Promise.reject(
           new ApiError({
             type: 'https://soirely.com/errors/undo_expired',
@@ -168,6 +177,34 @@ describe('useFloor', () => {
     expect(held.sent).toEqual(['a']);
   });
 
+  it(`lets go of Floor's read once it goes unanswered for ${NO_ANSWER_MS / 1000} s (sc-106642)`, async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    vi.useFakeTimers();
+    let hung: AbortSignal | undefined;
+    held.floor = (signal) => {
+      hung = signal;
+
+      return new Promise(() => undefined);
+    };
+    useFloor('e1');
+
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(hung?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(hung?.aborted).toBe(true);
+    vi.useRealTimers();
+  });
+
+  it("hands its line's signal to the service topic's subscription (sc-106642)", async () => {
+    const line = new AbortController();
+    held.subscribed = [];
+    await held.follower?.subscribe(line.signal);
+
+    expect(held.subscribed).toEqual([line.signal]);
+  });
+
   it("sends the kept tap when Floor's read answers", async () => {
     for (const cleanup of held.cleanups) cleanup();
     held.cleanups = [];
@@ -196,6 +233,46 @@ describe('useFloor', () => {
     );
     expect(held.sent).toEqual(['a']);
     expect(shown).toEqual([[{ kind: 'undoExpired' }], [{ kind: 'undoExpired' }]]);
+  });
+
+  it('names the kept taps refused, and those dropped with them, so their steps offer no Undo (sc-126043)', async () => {
+    for (const cleanup of held.cleanups) cleanup();
+    held.cleanups = [];
+    held.states = [];
+    const onPlate = (key: string, plate: string) =>
+      keptServiceTap(
+        'e1',
+        { kind: 'sendBack', plateId: plate, reason: 'dropped' },
+        { plates: { [plate]: 'served' } },
+        key,
+      );
+    held.store = memoryServiceTapStore([
+      onPlate('refused', 'p1'),
+      onPlate('dropped', 'p1'),
+      onPlate('elsewhere', 'p9'),
+    ]);
+    useFloor('e1');
+    await settled();
+    held.answers = ['refused'];
+
+    held.follower?.onGap();
+    await settled();
+    await settled();
+
+    const gone = held.states.filter((state) => state instanceof Set);
+    expect(held.sent).toEqual(['refused', 'elsewhere']);
+    expect(gone).toEqual([new Set(['refused', 'dropped'])]);
+  });
+
+  it("hands back a step's kept tap, so its Undo can go with it (sc-126043)", async () => {
+    held.answers = false;
+
+    const key = await useFloor('e1').tap(
+      { kind: 'sendBack', plateId: 'p1', reason: 'dropped' },
+      { plates: { p1: 'served' } },
+    );
+
+    expect(key).toBe('uuid');
   });
 
   it('stops sending at those moments once Floor is left', async () => {
@@ -318,6 +395,7 @@ describe('a tap the server accepted, with a read held open (sc-123009)', () => {
   const SEEN = 0;
   const KEPT = 2;
   const ANSWERED = 3;
+  const UNSAVED = 5;
   const shown = () => {
     const seen = held.states[SEEN] as { floor: FloorRead };
     const floor = withKeptTaps(
@@ -405,5 +483,15 @@ describe('a tap the server accepted, with a read held open (sc-123009)', () => {
     expect(held.states[ANSWERED]).toEqual([]);
     expect(held.states).toContainEqual([{ kind: 'undoExpired' }]);
     expect(shown()).toMatchObject({ stage: 'served' });
+  });
+
+  it('names a refused tap as never made, so the Undo offered for it goes', async () => {
+    held.follower?.onGap();
+    await settled();
+    held.answers = 'refused';
+    held.follower?.onData(JSON.stringify({ type: 'heartbeat' }));
+    await settled();
+
+    expect(held.states[UNSAVED]).toEqual(new Set(['back']));
   });
 });

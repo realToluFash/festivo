@@ -54,6 +54,7 @@ export type NotSentReason =
   | 'provider_blocked'
   | 'failed'
   | 'too_late'
+  | 'stopped_after_24h'
   | SmsFailureReason;
 
 /** Why a text failed, in the keys the API gives for a provider's code (sc-3946). */
@@ -117,6 +118,8 @@ export interface GuestMessageDelivery {
   reason: NotSentReason | null;
   /** Why a queued text or WhatsApp message waits: its credits do not cover it yet (sc-3946). */
   held?: 'credits' | null;
+  /** A queued text or WhatsApp message the credits cover, waiting for 09:00 the guest's time (sc-112821). */
+  waitsForMorning?: boolean;
   /** The receiving server's enhanced status code on a bounce or a complaint, "5.1.1" say. */
   code: string | null;
   at: string | null;
@@ -138,7 +141,8 @@ export type GuestMessageChannel = 'email' | 'sms' | 'whatsapp';
 export interface AutomaticSendRow {
   id: string;
   name: 'reminders';
-  channels: string[];
+  /** The channels it went by, email first (sc-112821). */
+  channels: GuestMessageChannel[];
   sentAt: string;
   reached: number;
   /** Everyone in its audience, the guests it could not reach included. */
@@ -265,6 +269,18 @@ export interface GuestMessageSent {
   goesAt: string | null;
   queued: { email?: number; sms?: number; whatsapp?: number };
   notSent: { email?: number; sms?: number; whatsapp?: number };
+  /** What waits for credits, and the guests it waits for, each counted once (sc-3932). */
+  held?: { sms: number; whatsapp: number; guests: number };
+}
+
+/** One row of Waiting for credits (sc-3932): a host's message by its id, or an automatic send by its name. */
+export interface HeldMessage {
+  id: string;
+  guestId: string;
+  guestName: string | null;
+  channel: 'sms' | 'whatsapp';
+  messageId: string | null;
+  automatic: string | null;
 }
 
 /** Edit on a Scheduled message: refused with 412 and `changedBy` after a colleague's save, 409 and `state` once it has ended. */

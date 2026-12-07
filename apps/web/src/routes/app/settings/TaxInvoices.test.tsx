@@ -111,6 +111,24 @@ afterEach(() => {
 });
 
 describe('Tax and invoices (sc-3940)', () => {
+  it('names the organisation on a subscription invoice of an account that pays for several (sc-3944)', async () => {
+    answering({
+      invoices: () =>
+        json({
+          invoices: [
+            { ...invoice(1), organisation: 'Acme Events' },
+            { ...invoice(2, 'paid', { kind: 'credits', count: 5000 }), organisation: null },
+          ],
+          more: false,
+          any: true,
+        }),
+    });
+    show();
+
+    expect(await screen.findByText('Enterprise · Acme Events')).toBeTruthy();
+    expect(screen.getByText('5,000 credits')).toBeTruthy();
+  });
+
   it('adds a tax ID the provider accepts, with the account country chosen first', async () => {
     const sent = answering({
       'tax-id': (one) => json(one.method === 'PUT' ? HELD : NONE),

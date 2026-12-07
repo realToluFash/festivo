@@ -13,6 +13,7 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
+import { useLeadsCheck } from '../../../components/Handover.tsx';
 import { AppleMark, GoogleMark } from '../../../components/ProviderSignIn.tsx';
 import {
   Ask,
@@ -22,6 +23,7 @@ import {
   Head,
   Mark,
   Note,
+  RedLine,
   TextAction,
 } from '../../../components/SettingsParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -41,7 +43,6 @@ import { ownsAndManages } from './organisationDetails.ts';
 type Opened =
   | { kind: 'transfer'; returned: ProviderReturn | null }
   | { kind: 'delete' }
-  | { kind: 'leave' }
   | { kind: 'onlyOwner' }
   | null;
 
@@ -70,6 +71,7 @@ export function Ownership({
   );
   const [members, setMembers] = useState<OrganisationMember[] | null>(null);
   const [counted, setCounted] = useState(false);
+  const leave = useLeadsCheck(organisation.id, 'self');
 
   // Removed only once committed: React may abandon a render and run the initializer again.
   useEffect(() => {
@@ -104,8 +106,12 @@ export function Ownership({
     members != null &&
     !members.some((one) => !one.self && one.status === 'active' && one.role.seededAs === 'owner');
 
-  // Leave pressed before the owners were counted: an only owner is sent on once they are.
-  if (opened?.kind === 'leave' && onlyOwner) setOpened({ kind: 'onlyOwner' });
+  // Leave pressed before the owners were counted: an only owner is sent on once they are, and the row checks until then.
+  if (leave.work != null && onlyOwner) {
+    leave.close();
+    setOpened({ kind: 'onlyOwner' });
+  }
+  const leaveWaits = leave.checking || (leave.work != null && owner && !counted);
 
   const steps = [
     ...(owner
@@ -121,6 +127,7 @@ export function Ownership({
                     provider: PROVIDER_NAMES[via],
                   }),
             red: false,
+            checking: null,
             open: () => setOpened({ kind: 'transfer', returned: null }),
           },
         ]
@@ -130,7 +137,8 @@ export function Ownership({
       label: t('ownership.leaveOpener', { organisation: organisation.name }),
       note: t('ownership.leaveNote', { organisation: organisation.name }),
       red: true,
-      open: () => setOpened({ kind: onlyOwner ? 'onlyOwner' : 'leave' }),
+      checking: leaveWaits ? t('handover.checkingYou') : null,
+      open: () => (onlyOwner ? setOpened({ kind: 'onlyOwner' }) : leave.tap()),
     },
     ...(owner
       ? [
@@ -139,6 +147,7 @@ export function Ownership({
             label: t('ownership.deleteOpener'),
             note: t('ownership.deleteNote'),
             red: true,
+            checking: null,
             open: () => setOpened({ kind: 'delete' }),
           },
         ]
@@ -151,8 +160,13 @@ export function Ownership({
       <ul className="general-steps">
         {steps.map((step) => (
           <li key={step.key} className="desk-red">
-            <TextAction label={step.label} red={step.red} onClick={step.open} />
-            <p className="desk-note">{step.note}</p>
+            <TextAction
+              label={step.label}
+              red={step.red}
+              checking={step.checking != null}
+              onClick={step.open}
+            />
+            <RedLine line={step.note} checking={step.checking} />
           </li>
         ))}
       </ul>
@@ -171,12 +185,17 @@ export function Ownership({
           onKeep={() => setOpened(null)}
         />
       )}
-      {opened?.kind === 'leave' && (
+      {leave.work != null && !leaveWaits && (
         <LeaveHandover
           organisation={organisation}
-          holding={owner && !counted}
-          onKeep={() => setOpened(null)}
-          onLastOwner={() => setOpened({ kind: 'onlyOwner' })}
+          work={leave.work}
+          onKeep={leave.close}
+          onTryAgain={leave.tryAgain}
+          onReread={leave.reread}
+          onLastOwner={() => {
+            leave.close();
+            setOpened({ kind: 'onlyOwner' });
+          }}
         />
       )}
       {opened?.kind === 'transfer' && owner && (

@@ -1,3 +1,4 @@
+import { densePlan } from './printFeatures.ts';
 import { type Feature, type FeatureKind, boxOf, corners } from './roomFeatures.ts';
 import { type Item, type Plan, type Room, PLACE_CLEAR, bounds } from './seating.ts';
 
@@ -249,6 +250,123 @@ export function denseHall(): Plan {
   };
 }
 
+const ADDED = new Map<string, Item[]>();
+
+/** Tables of 40 cm and 4 seats, Table 1 to Table {count}, added one after another by Add table; each room and count is placed once. */
+export function addedTables(room: Room, count: number): Plan {
+  const key = `${room.w}x${room.l}x${count}`;
+  let items = ADDED.get(key);
+
+  if (items == null) {
+    items = addAll(
+      room,
+      [],
+      Array.from({ length: count }, (_, index) =>
+        round10(index + 1, `Table ${index + 1}`, 0, 0, SMALL_TOP, 4),
+      ),
+    );
+    ADDED.set(key, items);
+  }
+  return {
+    room: { ...room },
+    items: items.map((item) => ({ ...item })),
+    sections: [],
+    features: [],
+  };
+}
+
+/** sc-124567: dev2's smaller room (#124353), 40 m by 26 m, whose 200 tables of 40 cm one page cannot label and two upright parts can. */
+export const SMALL_ROOM: Room = { name: 'Garden hall', w: 4000, l: 2600 };
+/** sc-124567: a long room, 60 m by 20 m, whose 120 tables of 40 cm one page cannot label and two parts can. */
+export const LONG_ROOM: Room = { name: 'Long gallery', w: 6000, l: 2000 };
+
+/** sc-124567: tables a host has dragged together until their chairs touch, as the Floor plan lets them, in a block of {cols} by {rows} in the middle of the hall. */
+export function packedHall(cols: number, rows: number): Plan {
+  const pitch = 2 * ((SMALL_TOP / 2 + 28 + 22) as number);
+  const x0 = HALL.w / 2 - ((cols - 1) * pitch) / 2;
+  const y0 = HALL.l / 2 - ((rows - 1) * pitch) / 2;
+  const items = Array.from({ length: cols * rows }, (_, index) =>
+    round10(
+      index + 1,
+      `Table ${index + 1}`,
+      x0 + (index % cols) * pitch,
+      y0 + Math.floor(index / cols) * pitch,
+      SMALL_TOP,
+      4,
+    ),
+  );
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+/** sc-124567: single seats a host has set side by side until they touch, {cols} by {rows}, in the middle of the hall. */
+export function packedSeats(cols: number, rows: number, stagger = false): Plan {
+  const pitch = 44;
+  const x0 = HALL.w / 2 - ((cols - 1) * pitch) / 2;
+  const y0 = HALL.l / 2 - ((rows - 1) * pitch) / 2;
+  const items: Item[] = Array.from({ length: cols * rows }, (_, index) => {
+    const row = Math.floor(index / cols);
+
+    return {
+      id: `p${index + 1}`,
+      kind: 'single',
+      name: `Seat ${index + 1}`,
+      x: x0 + (index % cols) * pitch + (stagger && row % 2 === 1 ? pitch / 2 : 0),
+      y: y0 + row * pitch,
+      rot: 0,
+      sec: null,
+      chairs: [
+        index % 3 === 0 ? { state: 'taken', who: `Guest p${index + 1}` } : { state: 'empty' },
+      ],
+    };
+  });
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+/** sc-124567: rows of {seats} set back to back until their chairs touch, {count} deep, in the middle of the hall. */
+export function packedRows(count: number, seats: number): Plan {
+  const y0 = HALL.l / 2 - ((count - 1) * 44) / 2;
+  const items: Item[] = Array.from({ length: count }, (_, index) => ({
+    id: `r${index + 1}`,
+    kind: 'row',
+    name: `Row ${index + 1}`,
+    label: String(index + 1),
+    x: HALL.w / 2,
+    y: y0 + index * 44,
+    spacing: 50,
+    rot: 0,
+    sec: null,
+    chairs: Array.from({ length: seats }, (_, at) =>
+      at % 3 === 0
+        ? { state: 'taken' as const, who: `Guest ${index + 1}-${at + 1}` }
+        : { state: 'empty' as const },
+    ),
+  }));
+
+  return { room: { ...HALL }, items, sections: [], features: [] };
+}
+
+/** sc-124567: tables of 40 cm and 4 seats a host has set out over the whole hall on a square grid {pitch} cm apart, Table 1 at the top left. */
+export function gridHall(pitch: number, room: Room = HALL): Plan {
+  const cols = Math.floor((room.w - 140) / pitch) + 1;
+  const rows = Math.floor((room.l - 140) / pitch) + 1;
+  const x0 = (room.w - (cols - 1) * pitch) / 2;
+  const y0 = (room.l - (rows - 1) * pitch) / 2;
+  const items = Array.from({ length: cols * rows }, (_, index) =>
+    round10(
+      index + 1,
+      `Table ${index + 1}`,
+      x0 + (index % cols) * pitch,
+      y0 + Math.floor(index / cols) * pitch,
+      SMALL_TOP,
+      4,
+    ),
+  );
+
+  return { room: { ...room }, items, sections: [], features: [] };
+}
+
 /** QA's 120-table plan: Table 1 to Table 120, round, 10 seats each. */
 export function crowdedHall(): Plan {
   return hall((n) => `Table ${n}`);
@@ -361,4 +479,14 @@ export function mixedHall(): Plan {
       { id: 'garden', name: 'Garden side', colour: 'Teal' },
     ],
   };
+}
+
+/** sc-110753's named grid, on its own grid as the API's test lays it: Table 1 to Table 120 at 400 + 640·(i mod 12), 500 + 430·⌊i/12⌋ in densePlan's 78 m by 49 m ballroom, with its 20 features. Keyed, it leaves feature names and references with no place, so it is refused (sc-111738, 'Decided, 3 Dec (a feature's name with no place)'). */
+export function namedGrid(): Plan {
+  const plan = densePlan();
+  const items = Array.from({ length: 120 }, (_, i) =>
+    round10(i + 1, `Table ${i + 1}`, 400 + 640 * (i % 12), 500 + 430 * Math.floor(i / 12)),
+  );
+
+  return { ...plan, items };
 }

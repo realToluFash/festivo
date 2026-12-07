@@ -9,7 +9,13 @@ import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
+import { NameOrBack } from '../../components/SettingsParts.tsx';
+import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { goBack } from '../DemoScreen.tsx';
+import { BellRow, EventFrame } from '../events/EventFrame.tsx';
+import { EventsShell } from '../events/Route.tsx';
+import { NW } from '../night/nightModel.ts';
+import { RUN_NOW, RUN_SHOWN, toArea } from '../night/NightScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
 import {
   type Figure,
@@ -46,11 +52,13 @@ export function RunViewRoute() {
   const manage = params.as !== 'reader';
 
   return (
-    <RunViewBody
-      key={`${params.state ?? ''}|${manage}`}
-      first={runAt(params.state)}
-      manage={manage}
-    />
+    <EventsShell>
+      <RunViewBody
+        key={`${params.state ?? ''}|${manage}`}
+        first={runAt(params.state)}
+        manage={manage}
+      />
+    </EventsShell>
   );
 }
 
@@ -60,7 +68,11 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
   const [run, setRun] = useState(first);
   const [trackId, setTrackId] = useState(first.tracks[0]?.id ?? '');
   const views = run.tracks.map((track) => trackView(track, run.clock));
+  const [more, setMore] = useState(false);
   const phone = kind === 'phone';
+  const bottom = phone
+    ? Math.max(insets.bottom - tokens.spaceXxs, tokens.spaceLg) + PHONE_TAB_BAR + tokens.space4xl
+    : insets.bottom + tokens.space4xl;
 
   useReadOut(views.map((view) => figureSaid(view.track.name, view.figure)).join('. '), {
     quietAtMount: true,
@@ -70,36 +82,47 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
   const finish = (track: string, item: string) => setRun(finishItem(run, track, item));
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
+    <EventFrame
+      event={RUN_SHOWN}
+      now={RUN_NOW}
+      area="schedule"
+      onArea={toArea}
+      more={more}
+      onMore={setMore}
+      fill
+      phoneBack={{ label: NW.backToEvent, onPress: goBack, plain: true }}
+    >
       <ScrollView
+        style={styles.grow}
         contentContainerStyle={[
           styles.body,
-          phone ? styles.bodyPhone : styles.bodyTablet,
-          { paddingBottom: insets.bottom + tokens.space4xl },
+          phone
+            ? styles.bodyPhone
+            : kind === 'tabletPortrait'
+              ? styles.bodyUpright
+              : styles.bodyTablet,
+          { paddingBottom: bottom },
         ]}
       >
-        <Pressable
-          onPress={goBack}
-          accessibilityRole="button"
-          style={styles.back}
-          testID="run.back"
-        >
-          <Text size={15} weight="semibold" style={styles.accent}>
-            Back
-          </Text>
-        </Pressable>
-        <Text size={phone ? 28 : 30} weight="bold" accessibilityRole="header">
-          {RW.title}
-        </Text>
-        <View style={styles.head}>
-          <Text size={15} style={[styles.secondary, styles.grow]}>
-            {RW.sub}
-          </Text>
-          <View style={styles.clock}>
-            <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
-            <Text size={14} weight="semibold" style={styles.num}>
-              Now {run.clock}
+        {!phone && (
+          <NameOrBack place={null} plain={NW.backToEvent} onPress={goBack} testID="run.back" />
+        )}
+        <View style={[styles.top, phone && styles.topPhone]}>
+          <BellRow>
+            <Text size={28} weight="bold" accessibilityRole="header">
+              {RW.title}
             </Text>
+          </BellRow>
+          <View style={styles.head}>
+            <Text size={15} style={[styles.secondary, styles.grow]}>
+              {RW.sub}
+            </Text>
+            <View style={styles.clock}>
+              <Glyph paths={PATHS.clock} ink={tokens.colorInk} side={16} circle />
+              <Text size={14} weight="semibold" style={styles.num}>
+                Now {run.clock}
+              </Text>
+            </View>
           </View>
         </View>
         {!manage && (
@@ -139,7 +162,7 @@ function RunViewBody({ first, manage }: { first: Run; manage: boolean }) {
           ))
         )}
       </ScrollView>
-    </View>
+    </EventFrame>
   );
 }
 
@@ -529,12 +552,12 @@ function PhoneTrack({
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { gap: tokens.spaceLg },
   bodyPhone: { paddingHorizontal: tokens.spaceLg },
   bodyTablet: { paddingHorizontal: tokens.space3xl },
-  back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
-  accent: { color: tokens.colorAccent },
+  bodyUpright: { paddingHorizontal: tokens.space5xl },
+  top: { gap: tokens.spaceSm },
+  topPhone: { paddingHorizontal: tokens.spaceSm },
   accentText: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },

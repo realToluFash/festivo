@@ -6,6 +6,9 @@ import { describe, expect, it } from 'vitest';
 const EVENT_SCREEN = join('src', 'components', 'EventScreen.tsx');
 const MEMBERS_SCREEN = join('app', 'settings', 'members.tsx');
 const CHECK_IN_SCREEN = join('app', 'events', '[id]', 'check-in.tsx');
+const PUSHED_SCREENS = ['night.tsx', 'run.tsx', 'dates.tsx'].map((file) =>
+  join('app', 'events', '[id]', file),
+);
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -31,11 +34,13 @@ describe('a phone’s header title inside an event (sc-30413)', () => {
     expect(frame).not.toMatch(/untitled:\s*inEvent/u);
   });
 
-  it('stays on All dates, Edit details and every framed screen but the event’s Overview, a member’s page and Check-in, whose title scrolls with its list on a tablet', () => {
+  it('stays on Edit details and every framed screen but the event’s Overview, a member’s page, Check-in, whose title scrolls with its list on a tablet, and the night, Run view and All dates, whose body draws it under Back (sc-129079)', () => {
     const untitled = framed.filter((file) => frames(file).some((tag) => /\buntitled\b/u.test(tag)));
 
     expect(framed).toContain(join('app', 'events', '[id]', 'dates.tsx'));
-    expect(untitled.sort()).toEqual([MEMBERS_SCREEN, EVENT_SCREEN, CHECK_IN_SCREEN].sort());
+    expect(untitled.sort()).toEqual(
+      [MEMBERS_SCREEN, EVENT_SCREEN, CHECK_IN_SCREEN, ...PUSHED_SCREENS].sort(),
+    );
   });
 
   it('on the Overview, hands the card’s name the focus the frame’s title had', () => {

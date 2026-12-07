@@ -129,7 +129,7 @@ final readonly class BudgetSerialiser
     }
 
     /** @return Line */
-    private static function line(BudgetLine $line, QuantityFacts $facts): array
+    public static function line(BudgetLine $line, QuantityFacts $facts): array
     {
         $currency = $line->getEvent()->getCurrency();
         $price = $line->getPriceMinor();

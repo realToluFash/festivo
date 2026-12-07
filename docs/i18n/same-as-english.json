@@ -89,6 +89,7 @@
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
+    "mobile:eventMessages.byWhatsApp",
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
@@ -107,9 +108,18 @@
     "mobile:eventMessages.soirely",
     "mobile:eventMessages.whatsApp",
     "web:planAndBilling.taxNames.gst",
-    "web:planAndBilling.taxNames.iva"
+    "web:planAndBilling.taxNames.iva",
+    "web:eventMessages.held.lineSms",
+    "web:eventMessages.held.lineWhatsApp",
+    "web:eventMessages.held.lineBoth",
+    "mobile:eventMessages.held.lineSms",
+    "mobile:eventMessages.held.lineWhatsApp",
+    "mobile:eventMessages.held.lineBoth",
+    "web:pricing.subject"
   ],
   "fr": [
+    "mobile:seating.summaryTables_one",
+    "mobile:seating.summaryTables_other",
     "messagesCounts:invitation.email.from",
     "web:eventMessages.invite.title",
     "web:auditLog.types.messages",
@@ -331,6 +341,7 @@
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
+    "mobile:eventMessages.byWhatsApp",
     "web:seatingPrint.pdf",
     "web:seatingPrint.png",
     "web:planAndBilling.planName.enterprise",
@@ -374,7 +385,17 @@
     "web:planAndBilling.taxNames.iva",
     "web:planAndBilling.taxInvoices.columns.date",
     "web:planAndBilling.taxInvoices.columns.actions",
-    "web:support.contract.catalogue"
+    "web:support.contract.catalogue",
+    "mobile:seating.colours.rose",
+    "mobile:seating.rotation",
+    "mobile:seating.tables",
+    "web:eventMessages.held.lineSms",
+    "web:eventMessages.held.lineWhatsApp",
+    "web:eventMessages.held.lineBoth",
+    "mobile:eventMessages.held.lineSms",
+    "mobile:eventMessages.held.lineWhatsApp",
+    "mobile:eventMessages.held.lineBoth",
+    "web:pricing.subject"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -472,6 +493,7 @@
     "mobile:eventMessages.sms",
     "web:eventMessages.whatsApp",
     "web:eventMessages.byWhatsApp",
+    "mobile:eventMessages.byWhatsApp",
     "web:seatingPrint.pdf",
     "web:planAndBilling.planName.enterprise",
     "web:planAndBilling.rows.sms",
@@ -491,6 +513,13 @@
     "mobile:eventMessages.soirely",
     "mobile:eventMessages.whatsApp",
     "web:planAndBilling.taxNames.gst",
-    "web:planAndBilling.taxNames.iva"
+    "web:planAndBilling.taxNames.iva",
+    "web:eventMessages.held.lineSms",
+    "web:eventMessages.held.lineWhatsApp",
+    "web:eventMessages.held.lineBoth",
+    "mobile:eventMessages.held.lineSms",
+    "mobile:eventMessages.held.lineWhatsApp",
+    "mobile:eventMessages.held.lineBoth",
+    "web:pricing.subject"
   ]
 }
