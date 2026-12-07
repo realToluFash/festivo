@@ -154,10 +154,25 @@ function Deliveries({ sum, both }: { sum: string; both: boolean }) {
                 </Text>
                 {person.lines.map((line) => (
                   <View key={line.word} style={styles.line}>
-                    <DeliveryMark mark={line.mark} side={14} />
-                    <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-                      {line.reason == null ? line.word : `${line.word} · ${line.reason}`}
-                    </Text>
+                    <View style={styles.markAt}>
+                      <DeliveryMark mark={line.mark} side={15} />
+                    </View>
+                    <View style={styles.lineWords}>
+                      <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
+                        {line.word}
+                      </Text>
+                      {line.reason != null && (
+                        <Text
+                          size={14}
+                          weight="medium"
+                          accessible={false}
+                          wholeLines={1.4}
+                          style={styles.secondary}
+                        >
+                          {`· ${line.reason}`}
+                        </Text>
+                      )}
+                    </View>
                   </View>
                 ))}
               </View>
@@ -192,8 +207,9 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
-  lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
+  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
+  markAt: { paddingTop: tokens.spaceHair },
+  lineWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
   bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
   boneSum: { width: '40%', height: 24 },
   boneBar: { width: '100%', height: 12 },
