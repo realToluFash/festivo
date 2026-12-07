@@ -56,6 +56,19 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   check: ['the check', 'Sending to 96 people cannot be undone'],
   countdown: ['ten seconds', 'The bubble counts down, with Cancel'],
   cancelled: ['cancelled', 'Nothing was sent; the words back in the box'],
+  checkWaiting: [
+    'the check, waiting for Soirely',
+    'Its buttons greyed; the ten seconds start once it answers',
+  ],
+  checkOffline: [
+    'the check, not sent: no connection',
+    'Not sent. Check your connection and try again.',
+  ],
+  checkRefused: ['the check, not sent: refused', 'Not sent. Try again in a moment.'],
+  cancelHeld: [
+    'Cancel on its way',
+    'The countdown holds at 1 until Soirely answers, then cancelled',
+  ],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],

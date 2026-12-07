@@ -245,13 +245,15 @@ export function ReadOnlyLine() {
   );
 }
 
-function AskInRow({
+export function AskInRow({
   question,
+  go,
   problem = null,
   onKeep,
   onGo,
 }: {
   question: string;
+  go?: string;
   problem?: string | null;
   onKeep: () => void;
   onGo: () => void;
@@ -272,7 +274,7 @@ function AskInRow({
         {t('quotes.keep')}
       </button>
       <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
-        {t('budget.remove')}
+        {go ?? t('budget.remove')}
       </button>
       {problem != null && (
         <p className="desk-error bt-ask-problem" role="alert">
