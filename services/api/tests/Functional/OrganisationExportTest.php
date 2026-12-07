@@ -131,6 +131,7 @@ final class OrganisationExportTest extends ApiTestCase
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
         'audit_exports' => "Soirely's own records",
         'billing_accounts' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
+        'budget_share_links' => 'a link that opens without signing in',
         'calendar_feeds' => 'a link that opens without signing in',
         'catalogue_versions' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
         'contract_invoices' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov); the PDFs are Paddle's",
