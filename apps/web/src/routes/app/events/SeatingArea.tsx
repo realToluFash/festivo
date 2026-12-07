@@ -217,6 +217,7 @@ import { freeTags, freeTagWords } from './seatingFreeTags.ts';
 import { CAPTION_FONT, roomCaption, useFontsArrived } from './seatingCaption.ts';
 import { CHIP_FONT } from './featureChip.ts';
 import { lengthField, lengthWords, tableSizeWords } from './seatingUnits.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import './seating.css';
 
@@ -644,7 +645,12 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
       {desk.bell}
     </header>
   );
-  const crumb = band(null);
+  const crumb = (
+    <>
+      {band(null)}
+      <MovedHere />
+    </>
+  );
 
   if (load.kind === 'loading')
     return (
@@ -689,7 +695,14 @@ export function SeatingArea({ event }: { event: OrganisationEvent }) {
 
   return (
     <div className="desk st">
-      {load.seating.plan != null ? band(<SummaryLine numbers={numbers} />) : crumb}
+      {load.seating.plan != null ? (
+        <>
+          {band(<SummaryLine numbers={numbers} />)}
+          <MovedHere />
+        </>
+      ) : (
+        crumb
+      )}
       <Plan
         event={event}
         seating={load.seating}
