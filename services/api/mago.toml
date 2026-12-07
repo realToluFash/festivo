@@ -403,6 +403,7 @@ permit = [
 # event's members through messaging's Guest replies (sc-4331). A guest added, or a
 # companion place given, is held to the plan's people per event and the ceiling (sc-3930).
 # An organisation that has not paid adds no guest to an event that is not live (sc-3937).
+# An import writes its people many rows to a statement (sc-134129).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Guest\\"
 permit = [
@@ -422,6 +423,7 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:doctrine",
 ]
 
 # Staffing: an event's roster, the people working it without being members (sc-3906). A

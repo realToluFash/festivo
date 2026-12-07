@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Import;
 
 use App\Audit\Auditor;
+use App\Doctrine\BulkInserter;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
@@ -16,6 +17,7 @@ use App\Domain\Guest\GuestRules;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Model\ImportedRow;
 use App\Domain\Guest\Model\NewGuest;
+use App\Domain\Menu\Listener\KitchenChangeListener;
 use App\Entity\AuditEntry;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -61,6 +63,8 @@ final readonly class GuestImporter
         private BillingReadOnlyInterface $billingReadOnly,
         private AfterResponse $afterResponse,
         private GuestImports $guestImports,
+        private BulkInserter $bulkInserter,
+        private KitchenChangeListener $kitchenChangeListener,
     ) {
     }
 
@@ -184,7 +188,7 @@ final readonly class GuestImporter
                         ->toRfc4122();
                 }
 
-                $this->letGo();
+                $this->letGo($event);
             }
 
             $this->auditor->record(
@@ -256,10 +260,11 @@ final readonly class GuestImporter
         return $contacts;
     }
 
-    /** Writes what is held so far and lets go of the people, their needs and the audit entries, so a file at the row limit fits in a request's memory. The event, the host and the groups stay held. */
-    private function letGo(): void
+    /** Writes what is held so far, the new people, their needs and the audit entries many rows to a statement, so a file at the row limit is answered in time (sc-134129); then lets go of them, so it fits in a request's memory. The event, the host and the groups stay held. */
+    private function letGo(Event $event): void
     {
-        $this->entityManager->flush();
+        $this->bulkInserter->insertHeld([Guest::class, GuestNeed::class, AuditEntry::class]);
+        $this->kitchenChangeListener->mark($event);
         $held = $this->entityManager->getUnitOfWork()->getIdentityMap();
 
         foreach ([Guest::class, GuestNeed::class, AuditEntry::class] as $class) {
