@@ -4915,6 +4915,7 @@
     "trailShared": "Partilhada por {{name}} · {{time}} · não marcada como enviada",
     "trailCopied": "Copiada por {{name}} · {{time}} · não marcada como enviada",
     "trailSent": "Marcada como enviada por {{name}} · {{time}}",
+    "trailTexted": "Sent by {{name}} · {{time}}",
     "trailOpened": "Aberta: {{time}}",
     "share": "Partilhar ligação",
     "copy": "Copiar ligação",

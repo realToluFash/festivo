@@ -17,7 +17,7 @@ use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
-/** What the Link column says under a row about the person's last text (sc-77904): Sending text… until Twilio reports it sent, held for credits, waiting until 09:00 their time, or not delivered and when. */
+/** What the Link column says under a row about the person's last text (sc-77904): Sending text… until Twilio reports it sent, held for credits, waiting until 09:00 their time, or not delivered and when. `sentAt` is when their last text Twilio reported sent moved the row, so a Link sent at that instant reads Sent by rather than Marked as sent by. */
 final readonly class StaffLinkTextStates
 {
     public function __construct(
@@ -26,7 +26,7 @@ final readonly class StaffLinkTextStates
     ) {
     }
 
-    /** @return array<string, array{text: ?array{state: 'sending'|'held'|'waits', until: ?string}, notDeliveredAt: ?DateTimeImmutable}> by the entry's id */
+    /** @return array<string, array{text: ?array{state: 'sending'|'held'|'waits', until: ?string}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}> by the entry's id */
     public function ofEvent(Event $event): array
     {
         return $this->latest('m.event_id = :scope', ['scope' => $event->getId()->toRfc4122()], [], $event->getTimeZone());
@@ -57,7 +57,7 @@ final readonly class StaffLinkTextStates
      * @param array<string, mixed>              $parameters
      * @param array<string, ArrayParameterType> $types
      *
-     * @return array<string, array{text: ?array{state: 'sending'|'held'|'waits', until: ?string}, notDeliveredAt: ?DateTimeImmutable}>
+     * @return array<string, array{text: ?array{state: 'sending'|'held'|'waits', until: ?string}, notDeliveredAt: ?DateTimeImmutable, sentAt: ?DateTimeImmutable}>
      */
     private function latest(string $where, array $parameters, array $types, string $eventZone): array
     {
@@ -69,16 +69,18 @@ final readonly class StaffLinkTextStates
             'held' => Type\nullable(Type\string()),
             'next_attempt_at' => Type\nullable(Type\string()),
             'address' => Type\nullable(Type\string()),
+            'sent_at' => Type\nullable(Type\string()),
         ]))->coerce($this->connection->fetchAllAssociative(
             <<<SQL
-                SELECT DISTINCT ON (t.staff_member_id) t.staff_member_id, t.state, t.settled_at, d.status, d.held, d.next_attempt_at, d.address
+                SELECT DISTINCT ON (t.staff_member_id) t.staff_member_id, t.state, t.settled_at, d.status, d.held, d.next_attempt_at, d.address,
+                    (SELECT MAX(s.settled_at) FROM staff_link_texts s WHERE s.staff_member_id = t.staff_member_id AND s.state = :sent) AS sent_at
                 FROM staff_link_texts t
                 JOIN staff_members m ON m.id = t.staff_member_id
                 LEFT JOIN notification_deliveries d ON d.type = :type AND d.source_id = t.id::text
                 WHERE {$where}
                 ORDER BY t.staff_member_id, t.queued_at DESC, t.id DESC
                 SQL,
-            [...$parameters, 'type' => StaffLinkTextNotice::NAME],
+            [...$parameters, 'type' => StaffLinkTextNotice::NAME, 'sent' => StaffLinkTextState::Sent->value],
             $types,
         ));
         $now = $this->clock->now();
@@ -86,6 +88,7 @@ final readonly class StaffLinkTextStates
         return Dict\from_entries(Vec\map($rows, static fn (array $row): array => [$row['staff_member_id'], [
             'text' => StaffLinkTextState::Queued->value === $row['state'] ? self::pendingOf($row['status'], $row['held'], $row['next_attempt_at'], $row['address'], $now, $eventZone) : null,
             'notDeliveredAt' => StaffLinkTextState::NotDelivered->value === $row['state'] && null !== $row['settled_at'] ? new DateTimeImmutable($row['settled_at']) : null,
+            'sentAt' => null === $row['sent_at'] ? null : new DateTimeImmutable($row['sent_at']),
         ]]));
     }
 

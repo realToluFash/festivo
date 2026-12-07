@@ -112,6 +112,7 @@ function person(id: string, fullName: string, job: string | null, shifts: string
     linkBy: null,
     linkAt: null,
     linkText: null,
+    linkVia: null,
     linkTextNotDeliveredAt: null,
     textsStopped: false,
     briefing: 'none',

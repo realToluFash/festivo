@@ -28,6 +28,7 @@ const entry = {
   linkBy: null,
   linkAt: null,
   linkText: null,
+  linkVia: null,
   linkTextNotDeliveredAt: null,
   textsStopped: false,
   briefing: 'none',

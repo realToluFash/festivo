@@ -1153,7 +1153,10 @@ function trailLine(entry: StaffEntry, times: StaffTimes, t: TFunction): string |
     case 'shared':
       return t('roster.trailShared', { name, time });
     case 'sent':
-      return t('roster.trailSent', { name, time });
+      return t(entry.linkVia === 'text' ? 'roster.trailTexted' : 'roster.trailSent', {
+        name,
+        time,
+      });
     case 'opened':
       return t('roster.trailOpened', { time });
     default:

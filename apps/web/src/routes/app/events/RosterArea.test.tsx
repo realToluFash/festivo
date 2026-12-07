@@ -123,6 +123,7 @@ function entry(id: string, fullName: string, more: Record<string, unknown> = {})
     linkBy: null,
     linkAt: null,
     linkText: null,
+    linkVia: null,
     linkTextNotDeliveredAt: null,
     textsStopped: false,
     briefing: 'none',
@@ -876,6 +877,15 @@ describe('Each person’s own link on the Roster (sc-3912)', () => {
     expect(sent.some((one) => one.line === 'POST /api/events/ev_1/staff/st_1/link/sent')).toBe(
       true,
     );
+  });
+
+  it('says Sent by, not Marked as sent by, on a row a text made Link sent (sc-77904)', async () => {
+    signedIn();
+    await onRoster({ 'GET /api/events/ev_1/staff': plan({ ...SENT, linkVia: 'text' }) });
+
+    await screen.findByRole('button', { name: 'Amaka Eze' });
+    expect(within(row()).getByText('Sent by Tobi Ade · 18:44')).toBeDefined();
+    expect(within(row()).queryByText('Marked as sent by Tobi Ade · 18:44')).toBeNull();
   });
 
   it('leaves a row reading Link sent as it was after another copy, with no Mark as sent', async () => {

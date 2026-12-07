@@ -195,6 +195,8 @@ export interface StaffEntry {
   /** Who copied or marked it as sent; null for Opened and No link yet. */
   linkBy: string | null;
   linkAt: string | null;
+  /** `text` when a text of the link made it Link sent (sc-77904): "Sent by", not "Marked as sent by". */
+  linkVia: 'text' | null;
   /** Their last text of the link still sending or waiting (sc-77904); `until` is "HH:mm" their time. */
   linkText: StaffLinkText | null;
   linkTextNotDeliveredAt: string | null;
@@ -449,6 +451,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     link,
     linkBy,
     linkAt,
+    linkVia,
     linkTextNotDeliveredAt,
     textsStopped,
     briefing,
@@ -479,6 +482,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     !LINKS.includes(link as StaffLink) ||
     !text(linkBy) ||
     !text(linkAt) ||
+    (linkVia !== null && linkVia !== 'text') ||
     linkText === undefined ||
     !text(linkTextNotDeliveredAt) ||
     typeof textsStopped !== 'boolean' ||
@@ -505,6 +509,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     link: link as StaffLink,
     linkBy,
     linkAt,
+    linkVia,
     linkText,
     linkTextNotDeliveredAt,
     textsStopped,

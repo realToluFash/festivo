@@ -4981,6 +4981,7 @@
     "trailCopied": "Copié par {{name}} · {{time}} · pas marqué comme envoyé",
     "trailShared": "Partagé par {{name}} · {{time}} · pas marqué comme envoyé",
     "trailSent": "Marqué comme envoyé par {{name}} · {{time}}",
+    "trailTexted": "Sent by {{name}} · {{time}}",
     "trailOpened": "Ouvert à {{time}}",
     "copyLink": "Copier le lien",
     "copyLinkFor": "Copier le lien : {{name}}",
