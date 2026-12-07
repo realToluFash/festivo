@@ -1066,6 +1066,34 @@ export function canMarkDue(m: BudgetModel): boolean {
   return m.dueNow != null && !dueNowLocked(m.dueNow, m.link);
 }
 
+export interface Stale {
+  words: string;
+  tryAgain: boolean;
+  working: string | null;
+}
+
+/** What every view with figures says while they are not live: never a figure without its age (sc-93). */
+export function staleOf(link: BudgetModel['link'], of: 'figures' | 'payments'): Stale | null {
+  if (link === 'live') return null;
+  const failed = link === 'failed' || link === 'retrying';
+  const words =
+    of === 'figures'
+      ? (failed ? say.notUpdated : say.asOf)(AS_OF.time, AS_OF.minutes)
+      : (failed ? say.paymentsNotUpdated : say.paymentsAsOf)(AS_OF.time, AS_OF.minutes);
+  const working =
+    link === 'reconnecting' || link === 'retrying'
+      ? of === 'figures'
+        ? W.reconnecting
+        : W.reconnectingPayments
+      : null;
+  return { words, tryAgain: link === 'failed', working };
+}
+
+/** Send needs a connection, not current figures: a link changes no figure, and a refused one says so (sc-1300). */
+export function canSend(m: BudgetModel): boolean {
+  return m.link !== 'offline';
+}
+
 /** Mark paid shows only with a connection, the figures current and `vendors` on (sc-93). */
 export function canMark(m: BudgetModel): boolean {
   return m.link === 'live' && m.vendors === 'on' && m.figures === 'shown';

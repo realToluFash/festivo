@@ -10,7 +10,7 @@ import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../events/EventFrame.tsx';
-import { AS_OF, type BudgetModel, type CeilingState } from './BudgetModel.ts';
+import { type BudgetModel, type CeilingState, staleOf } from './BudgetModel.ts';
 import { W, say } from './BudgetWords.ts';
 
 const hidden = {
@@ -313,26 +313,16 @@ export function StaleNotice({
   of: 'figures' | 'payments';
   onRetry: () => void;
 }) {
-  if (link === 'live') return null;
-  const failed = link === 'failed' || link === 'retrying';
-  const words =
-    of === 'figures'
-      ? (failed ? say.notUpdated : say.asOf)(AS_OF.time, AS_OF.minutes)
-      : (failed ? say.paymentsNotUpdated : say.paymentsAsOf)(AS_OF.time, AS_OF.minutes);
+  const stale = staleOf(link, of);
+  if (stale == null) return null;
 
   return (
     <>
-      <Strip words={words} />
-      {link === 'failed' && (
+      <Strip words={stale.words} />
+      {stale.tryAgain && (
         <TextAction label={W.tryAgain} onPress={onRetry} testID={`budget.${of}.tryAgain`} />
       )}
-      {(link === 'reconnecting' || link === 'retrying') && (
-        <InfoLine
-          text={of === 'figures' ? W.reconnecting : W.reconnectingPayments}
-          glyph="refresh"
-          status
-        />
-      )}
+      {stale.working != null && <InfoLine text={stale.working} glyph="refresh" status />}
     </>
   );
 }

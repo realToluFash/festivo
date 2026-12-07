@@ -8,9 +8,9 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from '../events/EventsModel.ts';
 import {
-  AS_OF,
   type BudgetModel,
   amountOf,
+  canSend,
   coverPart,
   linkWords,
   money,
@@ -37,7 +37,6 @@ import {
   PageTitle,
   RingMark,
   StaleNotice,
-  Strip,
 } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
 
@@ -264,7 +263,7 @@ function PayerFigures({ m, keyOf, locale }: { m: BudgetModel; keyOf: PayerKey; l
 }
 
 /** A payer's page: their share as the card, Paid, Still to come, Covers, and the link's state. */
-export function PayerPage({ m, event, locale, keyOf }: PayersProps & { keyOf: PayerKey }) {
+export function PayerPage({ m, event, locale, keyOf, onRetry }: PayersProps & { keyOf: PayerKey }) {
   const payer = payerOf(keyOf, m.payerList);
   const share = shareOf(payer, m.lines, m.payerList);
   const fixed = share.settled === share.ifAll;
@@ -291,7 +290,7 @@ export function PayerPage({ m, event, locale, keyOf }: PayersProps & { keyOf: Pa
   return (
     <>
       <PageTitle title={payer.name} />
-      {m.link === 'offline' && <Strip words={say.asOf(AS_OF.time, AS_OF.minutes)} />}
+      <StaleNotice link={m.link} of="figures" onRetry={onRetry} />
       {m.failed === keyOf && <AlertBox text={W.notCreated} />}
       <PayerCard
         event={event}
@@ -302,7 +301,7 @@ export function PayerPage({ m, event, locale, keyOf }: PayersProps & { keyOf: Pa
       />
       <PayerFigures m={m} keyOf={keyOf} locale={locale} />
       <LinkLine link={m.links[keyOf]} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
-      {m.link === 'offline' && <InfoLine text={W.sendNeedsConnection} />}
+      {!canSend(m) && <InfoLine text={W.sendNeedsConnection} />}
     </>
   );
 }
@@ -324,7 +323,7 @@ export function SendAction({
   const first = link === 'notSent' || link === 'revoked';
   const label = m.longName ? `${LONG_NAME.send} ${name}` : first ? say.sendTo(name) : W.sendAgain;
 
-  if (m.link === 'offline') return null;
+  if (!canSend(m)) return null;
   if (first || busy)
     return (
       <PrimaryButton
@@ -478,7 +477,7 @@ function PadCard({
       <View style={styles.foot}>
         {m.failed === keyOf && <AlertBox text={W.notCreated} />}
         <LinkLine link={link} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
-        {m.link === 'offline' ? (
+        {!canSend(m) ? (
           <InfoLine text={W.sendNeedsConnection} />
         ) : first || busy ? (
           <PrimaryButton
