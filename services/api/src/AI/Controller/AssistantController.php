@@ -7,6 +7,7 @@ namespace App\AI\Controller;
 use App\AI\Availability;
 use App\AI\Exception\AssistantFailed;
 use App\AI\Exception\AssistantRefused;
+use App\AI\Exception\AssistantSwitchedOff;
 use App\AI\Exception\AssistantUnavailable;
 use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
@@ -91,6 +92,13 @@ final class AssistantController
 
         try {
             $answer = $this->assistant->chat($ask);
+        } catch (AssistantSwitchedOff $e) {
+            throw $this->recordAndRethrow(
+                $ask,
+                $prompt,
+                InteractionRecorder::UNAVAILABLE,
+                new ApiException(ErrorCode::AssistantUnavailable, 'The assistant is not available.', [], $e),
+            );
         } catch (AssistantUnavailable $e) {
             throw $this->recordAndRethrow(
                 $ask,
