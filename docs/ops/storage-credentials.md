@@ -149,12 +149,14 @@ otherwise:
 1. `aws s3api put-object` a file to the private bucket under `smoke/`; `aws s3 presign` it
    with `--expires-in 60`; `curl` the URL (200), wait two minutes, `curl` it again (403);
    then `aws s3api delete-object` it.
-2. `aws s3api list-object-versions` on that key, then `delete-object --version-id` the old
-   version: `AccessDenied`. An administrator removes it afterwards.
+2. With the administrator key, `aws s3api list-object-versions` on that key; then, with the
+   API's key, `delete-object --version-id` one of the versions it lists: `AccessDenied`. An
+   administrator removes it afterwards.
 3. Save a cover on an event on the production web client. Its invitation page shows it in a
-   private window, the image's URL is on the public bucket, and a day later
-   `aws s3api list-objects-v2 --prefix event_cover/` on the private bucket no longer holds
-   its original.
+   private window, the image's URL is on the public bucket, and `aws s3api head-object` on
+   its original in the private bucket shows an `Expiration` naming the one-day rule. Two
+   days later `aws s3api list-objects-v2 --prefix event_cover/` no longer holds it; AWS
+   expires objects up to a day after they are due.
 4. With no credentials (`curl`): the original's URL without its signature is refused, a
    listing of either bucket (`curl https://s3.eu-west-1.amazonaws.com/<bucket>`) is
    refused, and a `PUT` or `DELETE` to a key on the public bucket is refused.
