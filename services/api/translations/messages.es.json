@@ -557,7 +557,7 @@
     "staff.link_text_stopped": "Este número ha dejado de recibir SMS de su organización, así que no se le envía ningún enlace por SMS.",
     "staff.link_text_pending": "Ya hay un SMS con el enlace de esta persona enviándose o en espera.",
     "staff.link_text_too_late": "El enlace de esta persona ya no se abre, así que no se envía ningún enlace por SMS.",
-    "staff.briefing_text_not_due": "Send again is only for a changed briefing with a mobile number, no text held or waiting, and texts not stopped.",
+    "staff.briefing_text_not_due": "Solo se puede volver a enviar a una persona con número de móvil cuyo briefing haya cambiado, que no haya dejado de recibir SMS y que no tenga ningún SMS retenido o en espera.",
     "staff.clock_closed": "Ahora no se puede fichar la entrada ni la salida en este turno.",
     "staff.clock_out_not_in": "No ha fichado la entrada, así que no hay salida que fichar.",
     "staff.hours_in_blank": "Indique la hora de entrada.",
