@@ -696,5 +696,14 @@
     "validation.share_payer_gone": "Ce payeur ne fait plus partie de cet événement. Choisissez-en un autre.",
     "validation.share_ends_on_after_today": "Choisissez une date postérieure à aujourd’hui, ou laissez le champ vide.",
     "validation.share_passphrase_too_short": "Saisissez une phrase secrète d’au moins {min} caractères, ou laissez le champ vide.",
-    "validation.share_passphrase_too_long": "Raccourcissez la phrase secrète à {max} caractères au maximum."
+    "validation.share_passphrase_too_long": "Raccourcissez la phrase secrète à {max} caractères au maximum.",
+    "billing.account.billing_manage_required": "Only someone who manages billing in the organisations concerned can do this. Nothing has changed.",
+    "billing.account.already_on_account": "This organisation is already on or joining a billing account. Nothing has changed.",
+    "billing.account.on_contract": "An organisation paid by invoice under a contract can’t share a billing account. Nothing has changed.",
+    "billing.account.no_payment_method": "Add a payment method to pay for other organisations here. Nothing has changed.",
+    "billing.account.open_payment": "Settle this account’s open payment to add an organisation. Nothing has changed.",
+    "billing.account.nothing_waiting": "This organisation isn’t joining this account. Nothing has changed.",
+    "billing.account.only_organisation": "This is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed.",
+    "billing.account.already_staying": "This organisation is already staying on this account. Nothing has changed.",
+    "billing.account.paid_separately": "This organisation already pays separately. To pay for it here again, use Add an organisation. Nothing has changed."
 }

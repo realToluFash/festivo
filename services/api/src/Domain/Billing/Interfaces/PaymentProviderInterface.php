@@ -10,6 +10,7 @@ use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
+use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -61,6 +62,9 @@ interface PaymentProviderInterface
     public function keepSubscription(Subscription $subscription): void;
 
     /** What the provider holds for the subscription now, or null when it holds nothing. */
+    /** From now the account is billed for the subscription, in its currency at `$price`, nothing charged for the change: the next charge is the renewal (sc-3944). */
+    public function moveSubscription(Subscription $subscription, BillingAccount $to, ?Price $price): void;
+
     public function subscriptionState(Subscription $subscription): ?SubscriptionState;
 
     /** @return list<string> the events the provider gave up delivering after its last retry */

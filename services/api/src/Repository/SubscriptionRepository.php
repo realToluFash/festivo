@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Repository;
 
+use App\Entity\BillingAccount;
 use App\Entity\CatalogueVersion;
 use App\Entity\Subscription;
 use App\Enum\SubscriptionStatus;
@@ -63,6 +64,21 @@ final class SubscriptionRepository extends ServiceEntityRepository
             ->andWhere('s.status != :cancelled')
             ->setParameter('cancelled', SubscriptionStatus::Cancelled->value)
             ->orderBy('s.id', 'ASC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    /** @return list<Subscription> the subscriptions the account pays for, oldest first */
+    public function findOn(BillingAccount $account): array
+    {
+        /** @var list<Subscription> */
+        return $this->createQueryBuilder('s')
+            ->join('s.organisation', 'o')
+            ->andWhere('s.billingAccount = :account')
+            ->andWhere('o.deletedAt IS NULL')
+            ->setParameter('account', $account->getId(), 'uuid')
+            ->orderBy('s.createdAt', 'ASC')
+            ->addOrderBy('s.id', 'ASC')
             ->getQuery()
             ->getResult();
     }
