@@ -17,11 +17,7 @@ use Sentry\Severity;
 use Sentry\Transport\TransportInterface;
 use Throwable;
 
-/**
- * Sends each critical line on to Sentry, which emails the owner its alert (sc-86645). Sentry receives the
- * line and nothing more: its message, its context as the JSON log writes it, the environment, the container
- * and the time. Every line is still written to stderr by the other handlers, whether this one sends or not.
- */
+/** Sentry receives the line and nothing more: no request, user, breadcrumbs or traces (sc-86645). */
 final class SentryHandler extends AbstractHandler
 {
     /** Each wait on Sentry, so a request that writes a critical line answers at most this much later when Sentry does not. */

@@ -6,10 +6,7 @@ namespace App\Integrations\Sentry;
 
 use Psl\Regex;
 
-/**
- * Lines that differ only in the figures, dates, times and ids they carry are one kind (sc-86645): one Sentry
- * issue, one alert. deploy/backup/lib.sh applies the same rules to the backup container's lines.
- */
+/** One kind is one Sentry issue and one alert (sc-86645); deploy/backup/lib.sh applies the same rules. */
 final readonly class LineKind
 {
     /** @var array<non-empty-string, string> */
