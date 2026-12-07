@@ -282,7 +282,77 @@ describe('Against plan (sc-89)', () => {
     expect(rows[1]?.textContent).not.toContain('£0');
   });
 
-  it('puts the category’s own count of costs not priced under its planned figure, the quote’s under Not known', async () => {
+  it('with one quote and a cost under no quote, names one quote and lets the quote speak on its own row', async () => {
+    const cake = line('cake', 'Cake', 'catering', '150.00');
+    const drinks = line('drinks', 'Drinks per head', 'catering', '0.00');
+    const chapman = {
+      id: 'q_chapman',
+      vendor: { id: 'v_chapman', name: 'Chapman House' },
+      categories: ['catering'],
+      ...figures('0.00', '820.00', '0.00', '820.00'),
+      variance: { amount: '820.00', percent: null },
+      lines: [drinks],
+    };
+    serve(
+      plan({
+        categories: [
+          {
+            category: 'catering',
+            ...figures('150.00', '820.00', '0.00', '820.00'),
+            quotes: [chapman],
+            lines: [cake],
+          },
+        ],
+        across: [],
+      }),
+    );
+
+    const quotes = await screen.findByRole('list', { name: 'Quotes in Catering' });
+    const category = quotes.closest('li')?.querySelector('.bt-row');
+    expect(category?.tagName).not.toBe('A');
+    expect(category?.textContent).toBe('Catering1 quotePlanned£150');
+    const row = within(quotes).getByRole('link', { name: /Chapman House/u });
+    expect(row.getAttribute('href')).toBe('/app/events/ev_1/budget/vendors/v_chapman');
+    expect(row.textContent).toBe(
+      'Chapman Housecommitted £820 · paid £0 · still to pay £820Against plan: £820 overPlanned£0',
+    );
+  });
+
+  it('puts a cost not priced under no quote under the category’s planned figure, not on its one quote’s row', async () => {
+    const bridal = line('bridal', 'Bridal flowers', 'flowers', '450.00');
+    const centrepieces = line('centrepieces', 'Centrepieces', 'flowers', '400.00');
+    const bloom = {
+      id: 'q_bloom',
+      vendor: { id: 'v_bloom', name: 'Bloom & Co' },
+      categories: ['flowers'],
+      ...figures('850.00', '1200.00', '600.00', '600.00'),
+      variance: { amount: '350.00', percent: '41.2' },
+      lines: [bridal, centrepieces],
+    };
+    serve(
+      plan({
+        categories: [
+          {
+            category: 'flowers',
+            ...figures('850.00', '1200.00', '600.00', '600.00', 1),
+            quotes: [bloom],
+            lines: [ARCH],
+          },
+        ],
+        across: [],
+      }),
+    );
+
+    const quotes = await screen.findByRole('list', { name: 'Quotes in Flowers' });
+    const category = quotes.closest('li')?.querySelector('.bt-row');
+    expect(category?.tagName).not.toBe('A');
+    expect(category?.textContent).toBe('Flowers1 quotePlanned£8501 cost not priced yet');
+    const row = within(quotes).getByRole('link', { name: /Bloom & Co/u });
+    expect(row.textContent).toContain('£350 over, 41.2%');
+    expect(row.textContent).not.toContain('not priced yet');
+  });
+
+  it('reads a lone quote over costs not priced as Not priced on its own row, never £0', async () => {
     const centrepieces = line('centrepieces', 'Centrepieces', 'flowers', '0.00', true);
     const ronke = {
       id: 'q_ronke',
@@ -306,11 +376,12 @@ describe('Against plan (sc-89)', () => {
       }),
     );
 
-    const flowers = await screen.findByRole('link', { name: /Flowers/u });
-    expect(flowers.textContent).toContain(
-      'Petals by Ronke · Not known · 1 cost not priced yetPlannedNot priced2 costs not priced yet',
-    );
-    expect(flowers.textContent).not.toContain('£0');
+    const quotes = await screen.findByRole('list', { name: 'Quotes in Flowers' });
+    const category = quotes.closest('li')?.querySelector('.bt-row');
+    expect(category?.textContent).toBe('Flowers1 quotePlannedNot priced2 costs not priced yet');
+    const row = within(quotes).getByRole('link', { name: /Petals by Ronke/u });
+    expect(row.textContent).toContain('Not known · 1 cost not priced yetPlannedNot priced');
+    expect(row.textContent).not.toContain('Planned£0');
   });
 
   it('reads a quote over a cost not priced as Not known, and one over no cost as nothing planned', async () => {
