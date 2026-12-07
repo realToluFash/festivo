@@ -2594,20 +2594,22 @@ function NewPage({
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
   const toFixed = !(phone && keysUp);
-  // A check taller than what the keys leave opens at its top, as the demo's does, not scrolled past its sentence.
   const checking = step.kind === 'check';
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
+  // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
+  // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
+  const heldAtTop = phone && checking;
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
-    if (!checking || checkAt == null || height === 0)
+    if (!heldAtTop || checkAt == null || height === 0)
       stream.current?.scrollToEnd({ animated: false });
     else
       stream.current?.scrollTo({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [checking]);
+  }, [heldAtTop]);
 
   const heading = t('eventMessages.newMessage');
   const bar = phone ? (
