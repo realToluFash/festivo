@@ -1563,6 +1563,78 @@ describe('A schedule item as a course (sc-3898)', () => {
       expect(noticeOf('Starters out')?.contains(line)).toBe(true);
     });
 
+    it('keeps each failed line under its own notice, the first not read again', async () => {
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': REFUSED,
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+      const first = await screen.findByText('Not dismissed. Try again in a moment.');
+      const button = dismissOn('Starters out');
+
+      const second = await screen.findByText('Not dismissed. Check your connection and try again.');
+      expect(noticeOf('Starters out')?.contains(second)).toBe(true);
+      expect(noticeOf('Mains go out')?.contains(first)).toBe(true);
+      expect(screen.getByText('Not dismissed. Try again in a moment.')).toBe(first);
+      expect(screen.getAllByRole('alert')).toHaveLength(2);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('replaces only the pressed notice’s line on a repeat failure, as a new line', async () => {
+      let why: Answer = REFUSED;
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': () => why(),
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+      const first = await screen.findByText('Not dismissed. Try again in a moment.');
+      dismissOn('Starters out');
+      const other = await screen.findByText('Not dismissed. Check your connection and try again.');
+
+      dismissOn('Mains go out');
+      await waitFor(() =>
+        expect(screen.getByText('Not dismissed. Try again in a moment.')).not.toBe(first),
+      );
+      expect(noticeOf('Mains go out')?.querySelectorAll('.ro-not-dismissed')).toHaveLength(1);
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBe(other);
+
+      why = OFFLINE;
+      dismissOn('Mains go out');
+      await waitFor(() =>
+        expect(noticeOf('Mains go out')?.textContent).toContain(
+          'Not dismissed. Check your connection and try again.',
+        ),
+      );
+      expect(noticeOf('Mains go out')?.querySelectorAll('.ro-not-dismissed')).toHaveLength(1);
+      expect(noticeOf('Starters out')?.querySelector('.ro-not-dismissed')).toBe(other);
+    });
+
+    it('ends one notice and its line on a press that goes through, the other line kept', async () => {
+      let fails = true;
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': () =>
+          fails
+            ? problem('server_error', 500)
+            : json({
+                schedule: schedule([ONE, { ...TWO, courseNotice: false }]),
+                itemId: 'it_two',
+              }),
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+      await screen.findByText('Not dismissed. Try again in a moment.');
+      dismissOn('Starters out');
+      const other = await screen.findByText('Not dismissed. Check your connection and try again.');
+      fails = false;
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
+      );
+      expect(screen.queryByText('Not dismissed. Try again in a moment.')).toBeNull();
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBe(other);
+    });
+
     it('leaves an open item form saying nothing', async () => {
       await failing([ONE, DRINKS], {
         'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
