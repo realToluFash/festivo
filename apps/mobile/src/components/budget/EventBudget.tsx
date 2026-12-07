@@ -1,8 +1,10 @@
 import type { BudgetLine, DuePayment, OrganisationEvent } from '@soirely/api-client';
 import type { EventPhase } from '@soirely/domain';
-import type { ReactNode, RefObject } from 'react';
+import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { StyleSheet, View } from 'react-native';
+import { AppState, StyleSheet, View, type ViewInstance } from 'react-native';
+
+import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
@@ -23,6 +25,7 @@ import {
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
+import { failureWords, refusalOf, refusalWords } from '../../kit/markPaid.ts';
 import { type BudgetSeen, useBudget } from '../../kit/useBudget.ts';
 import type { Shown } from '../../kit/eventsList.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -30,6 +33,8 @@ import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
+import { readOut } from '../ReadOut.tsx';
+import type { ScreenReaderTarget } from '../screenReaderFocus.ts';
 import { Screen } from '../Screen.tsx';
 import {
   CardSays,
@@ -40,7 +45,9 @@ import {
   OnCard,
   RowList,
   Section,
+  ShapeMark,
   SummaryCard,
+  TextAction,
 } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
@@ -56,7 +63,24 @@ import {
   PlanLine,
   RingMark,
   Strip,
+  UndoMark,
 } from './BudgetParts.tsx';
+import { MarkPaid, type MarkOpen, type MarkSent } from './MarkPaid.tsx';
+
+interface Marked {
+  payment: DuePayment;
+  amount: string;
+  paidOn: string;
+}
+
+/** Mark paid and its Undo, offered only with vendors, budget.manage and figures that are live. */
+interface Marks {
+  can: boolean;
+  marked: readonly Marked[];
+  open: (payment: DuePayment) => void;
+  undo: (payment: DuePayment) => void;
+  rowRef: (id: string) => (node: ViewInstance | null) => void;
+}
 
 const FIGURE: Record<LayoutKind, number> = { phone: 30, tabletPortrait: 32, tabletLandscape: 34 };
 
@@ -79,6 +103,99 @@ export function EventBudget({
   const locale = dateLocale();
   const phone = kind === 'phone';
   const shown = sidebarCardOf(event, phase);
+  const [opened, setOpened] = useState<MarkOpen | null>(null);
+  const [marked, setMarked] = useState<readonly Marked[]>([]);
+  const rows = useRef<Partial<Record<string, ViewInstance | null>>>({});
+  const from = useRef('card');
+  const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
+    () => ({
+      get current() {
+        return rows.current[from.current] ?? null;
+      },
+    }),
+    [],
+  );
+
+  // The saved line and its Undo stay until the person leaves the tab or the app goes to the background; no timer (WCAG 2.2 SC 2.2.1).
+  useEffect(() => {
+    const away = AppState.addEventListener('change', (next) => {
+      if (next === 'background') setMarked([]);
+    });
+    return () => away.remove();
+  }, []);
+
+  const figures = seen.kind === 'shown' ? seen.figures : null;
+  const currency = figures?.quotes.currency ?? '';
+  const timeZone = figures?.quotes.timeZone || event.timeZone || 'UTC';
+  const today = todayIn(timeZone, now);
+  const can =
+    seen.kind === 'shown' &&
+    seen.live &&
+    figures != null &&
+    vendorsGate(figures.plan, figures.quotes) === 'on' &&
+    event.permissions.includes('budget.manage');
+
+  const onMark = (sent: MarkSent) => {
+    if (opened == null) return;
+    const { payment } = opened;
+    setOpened({ ...opened, phase: 'sending' });
+    api.markPaid(event.id, payment.id, { ...sent, currency }).then(
+      () => {
+        setOpened(null);
+        setMarked((was) => [
+          ...was.filter((one) => one.payment.id !== payment.id),
+          { payment, amount: sent.amount, paidOn: sent.paidOn },
+        ]);
+        readOut(
+          t('eventBudget.mark.saved', {
+            amount: minorMoney(sent.amount, currency, locale),
+            day: dayWords(sent.paidOn, locale, true),
+          }),
+        );
+        retry();
+      },
+      (error: unknown) => {
+        const refusal = refusalOf(error);
+        if (refusal == null) {
+          setOpened({ payment, phase: 'form', refusal: failureWords(t, error) });
+          return;
+        }
+        const name = new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
+        setOpened({ payment, phase: 'refused', refusal: refusalWords(t, refusal, error, name) });
+        retry();
+      },
+    );
+  };
+
+  const marks: Marks = {
+    can,
+    marked,
+    open: (payment) => {
+      from.current = rows.current[payment.id] == null ? 'card' : payment.id;
+      setOpened({ payment, phase: 'form', refusal: null });
+    },
+    undo: (payment) => {
+      api.undoPaid(event.id, payment.id).then(
+        () => {
+          setMarked((was) => was.filter((one) => one.payment.id !== payment.id));
+          readOut(
+            t('eventBudget.mark.unmarked', {
+              vendor: payment.vendor,
+              what: payment.description,
+            }),
+          );
+          retry();
+        },
+        () => {
+          setMarked((was) => was.filter((one) => one.payment.id !== payment.id));
+          retry();
+        },
+      );
+    },
+    rowRef: (id) => (node) => {
+      rows.current[id] = node;
+    },
+  };
 
   const heading = (
     <View style={styles.heading}>
@@ -102,18 +219,32 @@ export function EventBudget({
   );
 
   return (
-    <Screen edges={bodyEdges(kind)} contentStyle={phone ? styles.phone : styles.tablet}>
-      {heading}
-      <Body
-        seen={seen}
-        retry={retry}
-        event={event}
-        shown={shown}
+    <>
+      <Screen edges={bodyEdges(kind)} contentStyle={phone ? styles.phone : styles.tablet}>
+        {heading}
+        <Body
+          seen={seen}
+          retry={retry}
+          event={event}
+          shown={shown}
+          kind={kind}
+          now={now}
+          locale={locale}
+          marks={marks}
+        />
+      </Screen>
+      <MarkPaid
+        open={can || opened?.phase !== 'form' ? opened : null}
         kind={kind}
-        now={now}
+        opener={opener}
+        eventName={event.name}
+        currency={currency}
+        today={today}
         locale={locale}
+        onClose={() => setOpened(null)}
+        onMark={onMark}
       />
-    </Screen>
+    </>
   );
 }
 
@@ -125,6 +256,7 @@ function Body({
   kind,
   now,
   locale,
+  marks,
 }: {
   seen: BudgetSeen;
   retry: () => void;
@@ -133,6 +265,7 @@ function Body({
   kind: LayoutKind;
   now: Date;
   locale: string;
+  marks: Marks;
 }) {
   const { t } = useTranslation();
   const big = useAccessibilitySizes();
@@ -183,7 +316,14 @@ function Body({
     );
 
   const card = (
-    <BudgetCard figures={figures} gate={gate} shown={shown} kind={kind} now={now} locale={locale} />
+    <BudgetCard
+      figures={figures}
+      shown={shown}
+      kind={kind}
+      now={now}
+      locale={locale}
+      marks={marks}
+    />
   );
   const after = (
     <>
@@ -194,7 +334,13 @@ function Body({
   const perHead = <PerHead figures={figures} locale={locale} />;
   const due =
     gate === 'without' ? null : (
-      <DueNext figures={figures} gate={gate} locale={locale} count={kind === 'phone' ? 3 : 2} />
+      <DueNext
+        figures={figures}
+        gate={gate}
+        locale={locale}
+        count={kind === 'phone' ? 3 : 2}
+        marks={marks}
+      />
     );
   const plan = <AgainstPlan figures={figures} locale={locale} />;
   const costs = <Costs figures={figures} locale={locale} />;
@@ -230,27 +376,29 @@ function Body({
   );
 }
 
+/** The card's one thing, as the demo's: a payment due with its Mark paid; early on, what is not priced; said only while Mark paid can be offered. */
 function BudgetCard({
   figures,
-  gate,
   shown,
   kind,
   now,
   locale,
+  marks,
 }: {
   figures: BudgetFigures;
-  gate: VendorsGate;
   shown: Shown | null;
   kind: LayoutKind;
   now: Date;
   locale: string;
+  marks: Marks;
 }) {
   const { t } = useTranslation();
   const { budget, quotes } = figures;
-  const next = gate === 'without' ? null : cardPayment(quotes.due);
+  const next = marks.can ? cardPayment(quotes.due) : null;
   const early = quotes.quotes.every((quote) => quote.payments.length === 0);
-  const says =
-    next != null
+  const says = !marks.can
+    ? null
+    : next != null
       ? cardSentence(t, next, budget.currency, locale, todayIn(quotes.timeZone || 'UTC', now))
       : early && budget.notPriced > 0
         ? t('eventBudget.card.notPriced', { count: budget.notPriced })
@@ -261,6 +409,16 @@ function BudgetCard({
       size={kind === 'phone' ? 'page' : 'wide'}
       height={200}
       backdrop={shown == null ? undefined : <CardBackdrop event={shown} />}
+      step={
+        next == null
+          ? null
+          : {
+              label: t('eventBudget.markPaid'),
+              onPress: () => marks.open(next),
+              ref: marks.rowRef('card'),
+              testID: 'budget.card.step',
+            }
+      }
       testID="budget.card"
     >
       {budget.notPriced > 0 && (
@@ -318,15 +476,21 @@ function DueNext({
   gate,
   locale,
   count,
+  marks,
 }: {
   figures: BudgetFigures;
   gate: VendorsGate;
   locale: string;
   count: number;
+  marks: Marks;
 }) {
   const { t } = useTranslation();
   const { quotes } = figures;
-  const shown = dueSoonestFirst(quotes.due).slice(0, count);
+  const done = new Map(marks.marked.map((one) => [one.payment.id, one]));
+  const shown = dueSoonestFirst([
+    ...quotes.due.filter((payment) => !done.has(payment.id)),
+    ...marks.marked.map((one) => one.payment),
+  ]).slice(0, count);
 
   return (
     <Section title={t('eventBudget.dueNext')}>
@@ -336,8 +500,16 @@ function DueNext({
         <RowList
           items={shown.map((payment) => ({
             key: payment.id,
+            selected: done.has(payment.id),
             row: (
-              <DueRow payment={payment} gate={gate} currency={quotes.currency} locale={locale} />
+              <DueRow
+                payment={payment}
+                marked={done.get(payment.id) ?? null}
+                gate={gate}
+                currency={quotes.currency}
+                locale={locale}
+                marks={marks}
+              />
             ),
           }))}
         />
@@ -348,14 +520,18 @@ function DueNext({
 
 function DueRow({
   payment,
+  marked,
   gate,
   currency,
   locale,
+  marks,
 }: {
   payment: DuePayment;
+  marked: Marked | null;
   gate: VendorsGate;
   currency: string;
   locale: string;
+  marks: Marks;
 }) {
   const { t } = useTranslation();
   const line = t('eventBudget.dueLine', {
@@ -363,8 +539,37 @@ function DueRow({
     date: dayWords(payment.dueOn, locale),
   });
 
+  if (marked != null)
+    return (
+      <MoneyRow
+        title={payment.vendor}
+        line={t('eventBudget.mark.saved', {
+          amount: minorMoney(marked.amount, currency, locale),
+          day: dayWords(marked.paidOn, locale, true),
+        })}
+        lead={<ShapeMark kind="yes" side={22} ink={tokens.colorInkOnDark} />}
+        lit
+        action={
+          marks.can ? (
+            <TextAction
+              label={t('eventBudget.mark.undo')}
+              renderMark={(ink) => <UndoMark ink={ink} />}
+              onPress={() => marks.undo(payment)}
+              accessibilityLabel={t('eventBudget.mark.undoFor', { vendor: payment.vendor })}
+              testID={`budget.undo.${payment.id}`}
+            />
+          ) : undefined
+        }
+        testID={`budget.due.${payment.id}`}
+      />
+    );
+
   return (
     <MoneyRow
+      ref={marks.rowRef(payment.id)}
+      opens={marks.can}
+      hint={marks.can ? t('eventBudget.markPaid') : undefined}
+      onPress={marks.can ? () => marks.open(payment) : undefined}
       title={payment.vendor}
       tag={
         payment.overdue
