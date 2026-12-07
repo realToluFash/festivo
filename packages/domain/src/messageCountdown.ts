@@ -54,21 +54,18 @@ export function holdCountdown(message: Counting, at: number | null): void {
   else heldHere.set(message.id, { at, upTo: Date.parse(message.sendsAt) });
 }
 
-/** The second a countdown ending at `until` shows: 10 when it starts, `lowest` once it has run out. */
 export function countdownLeft(until: string, now: number, lowest = 0): number {
   const left = Math.ceil((Date.parse(until) - now) / 1000);
 
   return Math.min(COUNTDOWN_SECONDS, Math.max(lowest, left));
 }
 
-/** What its countdown reads: held while a Cancel is on its way, otherwise the seconds left from when it showed; with no time to count to, it has run out. The app never shows below 1 while it runs, so it passes `lowest: 1`. */
 export function countdownReads(message: Counting, now: number, { lowest = 0 } = {}): number {
   const until = countdownDeadline(message);
 
   return countdownHeld(message) ?? (until == null ? lowest : countdownLeft(until, now, lowest));
 }
 
-/** Forgets every countdown shown and every hold, so one test does not inherit another's. */
 export function forgetCountdowns(): void {
   shownHere.clear();
   heldHere.clear();
