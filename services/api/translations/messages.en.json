@@ -694,5 +694,14 @@
     "cue_texts.link_codes_spent": "Too many codes for this link. Ask the organiser for a new link.",
     "cue_texts.no_credits": "Texts cannot be sent tonight. Keep this screen open.",
     "cue_texts.cannot_move": "Your texts cannot move to this number.",
-    "cue_texts.too_close": "Your next cue is too close for a text."
+    "cue_texts.too_close": "Your next cue is too close for a text.",
+    "billing.account.billing_manage_required": "Only someone who manages billing in the organisations concerned can do this. Nothing has changed.",
+    "billing.account.already_on_account": "This organisation is already on or joining a billing account. Nothing has changed.",
+    "billing.account.on_contract": "An organisation paid by invoice under a contract can’t share a billing account. Nothing has changed.",
+    "billing.account.no_payment_method": "Add a payment method to pay for other organisations here. Nothing has changed.",
+    "billing.account.open_payment": "Settle this account’s open payment to add an organisation. Nothing has changed.",
+    "billing.account.nothing_waiting": "This organisation isn’t joining this account. Nothing has changed.",
+    "billing.account.only_organisation": "This is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed.",
+    "billing.account.already_staying": "This organisation is already staying on this account. Nothing has changed.",
+    "billing.account.paid_separately": "This organisation already pays separately. To pay for it here again, use Add an organisation. Nothing has changed."
 }

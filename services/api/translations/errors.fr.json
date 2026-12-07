@@ -204,5 +204,14 @@
     "request_not_taken": "Quelqu’un a déjà pris cette demande, ou c’est un temps fort, que personne ne prend.",
     "request_not_closed": "Quelqu’un a déjà clôturé cette demande.",
     "dish_not_for_guest": "Une indication enregistrée pour cet invité exclut ce plat.",
-    "staff_shift_started": "Ce service a déjà commencé."
+    "staff_shift_started": "Ce service a déjà commencé.",
+    "billing_manage_required": "Vous devez gérer la facturation des deux organisations pour faire cela.",
+    "already_on_account": "Cette organisation est déjà sur un compte de facturation ou en train d’en rejoindre un.",
+    "on_contract": "Une organisation payée sur facture dans le cadre d’un contrat ne peut pas partager un compte de facturation.",
+    "no_payment_method": "Ajoutez un moyen de paiement pour payer ici pour d’autres organisations.",
+    "open_payment": "Réglez le paiement en attente de ce compte pour ajouter une organisation.",
+    "nothing_waiting": "Cette organisation ne rejoint pas ce compte.",
+    "only_organisation": "C’est la seule organisation sur ce compte : elle n’a aucune autre organisation dont se séparer.",
+    "already_staying": "Cette organisation reste déjà sur ce compte.",
+    "paid_separately": "Cette organisation paie déjà séparément."
 }

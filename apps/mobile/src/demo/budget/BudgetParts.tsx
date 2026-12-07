@@ -303,14 +303,13 @@ export function Strip({ words }: { words: string }) {
   );
 }
 
-/** After losing vendors (sc-87's words): on Surface, with See plans only where billing is the reader's. */
-export function PlanLine({ text, action }: { text: string; action?: ReactNode }) {
+/** After losing vendors (sc-87's words): one line on Surface, with no way to the plans (sc-93). */
+export function PlanLine({ text }: { text: string }) {
   return (
     <View style={styles.plan}>
       <Text size={14.5} weight="medium" style={styles.planText}>
         {text}
       </Text>
-      {action}
     </View>
   );
 }

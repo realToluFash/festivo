@@ -83,6 +83,7 @@ final class PlanAndBillingTest extends ApiTestCase
         self::assertSame([
             'balance' => 0,
             'currency' => 'GBP',
+            'organisations' => 1,
             'packs' => [['credits' => 1000, 'price' => 900], ['credits' => 5000, 'price' => 4000], ['credits' => 20000, 'price' => 14500]],
             'includedEachPeriod' => 50,
             'rise' => null,

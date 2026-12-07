@@ -945,8 +945,19 @@ function changed(plan: Plan, id: string, change: Partial<Feature>): Plan {
   };
 }
 
+const SECOND_ROW = new Set(['t6', 't7', 't8', 't9', 't10']);
+
+/** sc-5032's floor sheet: the build sets a name 1.6 mm under its chairs and a section 13.8 pt under that, which reaches the second row in the sample room and keys it, so the paper states space that row 40 cm further down and print named in both (pm #133593). */
+export function spacedRoom(plan: Plan = samplePlan()): Plan {
+  return {
+    ...plan,
+    items: plan.items.map((item) => (SECOND_ROW.has(item.id) ? { ...item, y: item.y + 40 } : item)),
+  };
+}
+
+/** The build keys the sample room with its sections: Table 1's section line ends 0.33 pt above Table 6 here and touches it at the build's 13.8 pt line pitch, so every features sheet is drawn on the room without them (qa5, 5 Dec; qa2 #133546). */
 export function printedRoom(plan: Plan = samplePlan()): Plan {
-  return featured(plan);
+  return unsectioned(featured(plan));
 }
 
 export function withSpaces(plan?: Plan): Plan {
@@ -986,22 +997,21 @@ export function crowded(plan?: Plan): Plan {
   return changed(printedRoom(plan), 'f3', { x: 2050, y: 1200, w: 500 });
 }
 
-/** A 30 cm pillar whose top edge Table 9's name covers: the only clear spot above it is beyond that name, so its name goes to the margin. */
+/** A 70 cm pillar whose top edge Table 9's name covers: the only clear spot above it is beyond that name, so its name goes to the margin. */
 export function edgePillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1250, w: 30, l: 30 });
+  return changed(printedRoom(plan), 'f6', { x: 1500, y: 1205, w: 70, l: 70 });
 }
 
 /** A pillar whose top-left corner Table 2's name clips: the chip below it reaches the uncovered part with nothing between, so it stays beside. */
 export function cornerPillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 985, y: 905 });
+  return changed(printedRoom(plan), 'f6', { x: 985, y: 845 });
 }
 
-/** A 6 cm pillar just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
+/** A 30 cm pillar, the smallest the API takes, just under Table 9's name: every spot within 44 pt has Table 9's name or the Dance floor's between it and the pillar, so its name goes to the margin. */
 export function hemmedPillar(plan?: Plan): Plan {
-  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1260, w: 6, l: 6 });
+  return changed(printedRoom(plan), 'f6', { x: 1480, y: 1220, w: 30, l: 30 });
 }
 
-/** The build keys a sheet whose room has sections, so the unkeyed sheet sc-126585 changes is drawn on the room without them (qa5, 5 Dec). */
 function unsectioned(plan: Plan): Plan {
   return { ...plan, sections: [], items: plan.items.map((item) => ({ ...item, sec: null })) };
 }
@@ -1009,7 +1019,7 @@ function unsectioned(plan: Plan): Plan {
 /** A 30 cm pillar just left of Table 7, whose chair 9 there is a wheelchair space: the name's first spot beside the pillar would cover it, so the name takes the next (sc-126585). */
 export function spacePillar(plan?: Plan, taken = false): Plan {
   const spaced = withSpace(
-    changed(unsectioned(printedRoom(plan)), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
+    changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 }),
     't7',
     8,
   );
@@ -1019,16 +1029,12 @@ export function spacePillar(plan?: Plan, taken = false): Plan {
 
 /** The same pillar with no wheelchair space beside it: its name keeps the spot sc-110753 gives it. */
 export function plainPillar(plan?: Plan): Plan {
-  return changed(unsectioned(printedRoom(plan)), 'f6', { x: 575, y: 980, w: 30, l: 30 });
+  return changed(printedRoom(plan), 'f6', { x: 575, y: 980, w: 30, l: 30 });
 }
 
 /** A 30 cm pillar below and left of Table 5, whose chair 8 is a wheelchair space: every spot within 44 pt covers it or a name, so the name goes to the margin, where with chair 8 a plain chair it stays beside. */
 export function boxedPillar(plan?: Plan): Plan {
-  return withSpace(
-    changed(unsectioned(printedRoom(plan)), 'f6', { x: 1870, y: 750, w: 30, l: 30 }),
-    't5',
-    7,
-  );
+  return withSpace(changed(printedRoom(plan), 'f6', { x: 1870, y: 750, w: 30, l: 30 }), 't5', 7);
 }
 
 function seatedIn(plan: Plan, table: string, chair: number): Plan {
@@ -1064,7 +1070,7 @@ function round(id: string, name: string, x: number, y: number, taken: number): I
 }
 
 const DENSE_ROOM: Room = { name: 'Grand ballroom', w: 7800, l: 4900 };
-const DENSE_PITCH = { x: 600, y: 440, left: 300, top: 640 } as const;
+const DENSE_PITCH = { x: 600, y: 462, left: 300, top: 585 } as const;
 
 function feature(
   id: string,

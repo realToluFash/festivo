@@ -91,6 +91,7 @@ import {
   longNames,
   printedRoom,
   spacePillar,
+  spacedRoom,
   turnedOval,
   widePlan,
   withSpaces,
@@ -1547,11 +1548,11 @@ export function seedOf(state: SeatingState | null): Ui {
     case 'printReadOnly':
       return { ...ui, readOnly: true, people: [YOU], print: { ...ui.print, open: true } };
     case 'paperFloor':
-      return { ...ui, paper: 'floor' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floor' };
     case 'paperFloorLetter':
-      return { ...ui, paper: 'floorLetter' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorLetter' };
     case 'paperFloorImage':
-      return { ...ui, paper: 'floorImage' };
+      return { ...ui, plan: spacedRoom(plan), paper: 'floorImage' };
     case 'paperFeatures':
       return { ...ui, plan: printedRoom(plan), paper: 'floor' };
     case 'paperFeaturesLetter':

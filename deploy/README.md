@@ -142,7 +142,7 @@ proves each alert with a forced failure on a non-production environment
 | sc-45470 | `Meta refused a WhatsApp message for the account's payment (131042).`                                                                                                                                                                                                                        | one alert for a run of lines |
 | sc-46367 | `WhatsAppSubsidy::CAP_REACHED`, with the month and its USD total in its context, once in a month                                                                                                                                                                                             | on the line                  |
 | sc-30204 | `The database backup of <date> failed: …`, `The database backup of <date> is … bytes, less than half of the previous one (…)`, `No database backup for <date> is in the bucket by 06:00 UTC` and `No database backup could be found for <date> by 06:00 UTC: …`, from the `backup` container | on every line                |
-| sc-80876 | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`                                                                                                                                                                                                    | one alert for a run of lines |
+| sc-80876 | `Anthropic refused an assistant request: the workspace's monthly spend limit is reached.`, `…: the organisation's monthly usage cap for its tier is reached.`                                                                                                                                | one alert for a run of lines |
 
 ## Backups
 

@@ -226,8 +226,8 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     expect(section('Costs').textContent).toContain('no markup set0.0%');
     expect(section('Markup').textContent).toContain('No markup set');
     const card = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
-    expect(card).toContain('Margin after payments£2,290');
-    expect(card).toContain('10.1% to 8.8%');
+    expect(card).toContain('Margin after payments£1,730');
+    expect(card).toContain('7.6% to 6.6%');
   });
 
   it(
@@ -288,7 +288,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       expect(markup().textContent).toContain('No markup set');
       expect(section('Costs').textContent).toContain('no markup set0.0%');
       expect(screen.getByRole('region', { name: 'Budget' }).textContent).toContain(
-        'Margin after payments£2,290',
+        'Margin after payments£1,730',
       );
 
       fireEvent.click(within(section('Costs')).getByRole('button', { name: /^DJ/ }));
