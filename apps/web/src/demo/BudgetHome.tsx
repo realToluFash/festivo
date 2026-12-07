@@ -124,6 +124,7 @@ import {
   planOf,
 } from './budgetSample.ts';
 import { BUDGET_WORDS as W } from './budgetWords.ts';
+import { PLAN_WORDS } from './planWords.ts';
 import { type SampleEvent } from './events.ts';
 import { typedAmount } from './quotes.ts';
 import { SaveTemplateDialog } from './Templates.tsx';
@@ -688,10 +689,18 @@ function ShareGlyph() {
 }
 
 function DownArrow() {
+  return <Arrow path="M12 5v14M6 13l6 6 6-6" />;
+}
+
+function UpArrow() {
+  return <Arrow path="M12 19V5M6 11l6-6 6 6" />;
+}
+
+function Arrow({ path }: { path: string }) {
   return (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden="true">
       <path
-        d="M12 5v14M6 13l6 6 6-6"
+        d={path}
         stroke="currentColor"
         strokeWidth="2.6"
         strokeLinecap="round"
@@ -1495,6 +1504,30 @@ function MarginBlocks({
               lines={[
                 'Took £360 out of the margin: £9,000 against £8,640 planned',
                 'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
+              ]}
+            />
+          </li>
+          <li>
+            <BudgetRow
+              title="Beat Collective"
+              lead={<UpArrow />}
+              lines={['Added £100 to the margin: £800 against £900 planned']}
+            />
+          </li>
+          <li>
+            <BudgetRow
+              title="Delta Frames"
+              lead={<DownArrow />}
+              lines={['Took £300 out of the margin: it covers no planned cost']}
+            />
+          </li>
+          <li>
+            <BudgetRow
+              title="Harbour Boats"
+              lead={<DashedMark />}
+              lines={[
+                `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 quoted`,
+                'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
               ]}
             />
           </li>
