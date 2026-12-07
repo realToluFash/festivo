@@ -14,7 +14,7 @@ import {
 import Svg, { Line, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { CARD_NAME_SIZE, cardNames } from '../../kit/seatingCard.ts';
+import { CARD_NAME_SIZE, cardNames, clearPlace, nameWidth } from '../../kit/seatingCard.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { ringedBy, sayChosen } from '../../kit/seatingPresence.ts';
 import {
@@ -37,9 +37,12 @@ import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
 import {
+  PILL_HEIGHT,
+  PILL_WIDTH,
   type ShapeLabel,
   type ShapeLook,
   type ShapePill,
+  colleagueReach,
   hidden,
   placeShape,
 } from './SeatingShapes.tsx';
@@ -419,6 +422,7 @@ export function SeatingRoomSurface({
       yCm: row.item.one.yCm,
       box: boxOf(row.item),
       table: row.item.kind === 'table',
+      ...(ringedBy(rings[row.id]) == null ? {} : { ring: colleagueReach(row.item, v) }),
     })),
     v,
     plan,
@@ -428,6 +432,24 @@ export function SeatingRoomSurface({
     if (row != null && row.item.kind !== 'row')
       labels.push({ key: `${name.id}.name`, ...name, words: placeName(t, row) });
   }
+  const chairLabels =
+    detail === 'near'
+      ? shownRows.flatMap((row) =>
+          chairPoints(row.item, v).map((p) => ({
+            ...p,
+            words: chairWords(t, plan, row, p.seat).drawn,
+          })),
+        )
+      : [];
+  const wordBoxes = [...labels, ...chairLabels].map((one) => {
+    const w = nameWidth(one.words);
+
+    return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
+  });
+  const pillsAt = pills.map((one) => ({
+    ...one,
+    at: clearPlace(one.places, PILL_WIDTH, PILL_HEIGHT, wordBoxes),
+  }));
   const chosenRow = shownRows.find((row) => row.id === chosen);
   const handles = arranging && chosenRow != null ? handlePoints(chosenRow.item, v) : [];
   const lines = [];
@@ -499,10 +521,10 @@ export function SeatingRoomSurface({
       </Svg>
       {caption != null && <Caption caption={caption} v={v} width={width} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
-        {pills.map((one) => (
+        {pillsAt.map((one) => (
           <View
             key={one.key}
-            style={[styles.pill, { left: one.x - 4, top: one.y - 11, backgroundColor: one.ink }]}
+            style={[styles.pill, { left: one.at.x, top: one.at.y, backgroundColor: one.ink }]}
           >
             <Text
               size={12}
@@ -630,8 +652,8 @@ const styles = StyleSheet.create({
   hit: { position: 'absolute' },
   pill: {
     position: 'absolute',
-    height: 22,
-    minWidth: 30,
+    height: PILL_HEIGHT,
+    minWidth: PILL_WIDTH,
     paddingHorizontal: 6,
     borderRadius: 11,
     alignItems: 'center',
