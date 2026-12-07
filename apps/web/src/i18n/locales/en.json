@@ -9214,7 +9214,7 @@
       "nothing_paid": "At its planned rate: nothing was paid against it.",
       "no_quote": "At its planned rate: it had no quote.",
       "never_priced": "At its planned rate: it was never priced.",
-      "no_quantity": "At its planned rate: it counted 0.",
+      "no_quantity": "At its planned rate: its count is 0.",
       "staff_time": "Its cost comes from Staff rates, so it takes no rate here."
     },
     "otherCurrency": "Priced in {{currency}} on {{source}}. Enter a price in {{own}}.",
