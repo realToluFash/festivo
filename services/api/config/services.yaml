@@ -605,10 +605,14 @@ when@test:
                 $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
         sms.soirely:
             class: App\Tests\Double\PayerTextMessageSender
-            arguments: ['@App\Tests\Double\AnsweringTextMessageSender', !php/enum App\Enum\TextPayer::Soirely]
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Soirely
         sms.organisation:
             class: App\Tests\Double\PayerTextMessageSender
-            arguments: ['@App\Tests\Double\AnsweringTextMessageSender', !php/enum App\Enum\TextPayer::Organisation]
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Organisation
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'
