@@ -37,9 +37,15 @@ final readonly class QuoteCost
         return 0 > $this->scheduledMinor()->compare($this->quotedMinor());
     }
 
-    /** What it took out of the margin (above 0) or added to it (below 0); a quote over no line took all it cost. */
-    public function differenceMinor(): Number
+    /** What it cost less its lines' planned Cost, a line not priced yet counting as 0: what it moves Margin after payments by. */
+    public function overPlanMinor(): Number
     {
         return $this->costMinor()->sub($this->quote->figures->plannedMinor);
+    }
+
+    /** What it took out of the margin (above 0) or added to it (below 0); a quote over no line took all it cost, and one over a line not priced yet has none, never 0 (Decided 7 Dec). */
+    public function differenceMinor(): ?Number
+    {
+        return 0 < $this->quote->figures->notPriced ? null : $this->overPlanMinor();
     }
 }

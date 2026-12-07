@@ -152,6 +152,20 @@ final class MarginAfterPaymentsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aQuoteOverALineNotPricedYetHasNoDifferenceAndStillCountsAtWhatItCost(): void
+    {
+        $arch = $this->line(['label' => 'Arch', 'category' => 'flowers', 'basis' => 'fixed', 'amount' => '400', 'currency' => 'GBP']);
+        $tables = $this->line(['label' => 'Table flowers', 'category' => 'flowers', 'basis' => 'fixed', 'amount' => '0', 'currency' => 'GBP']);
+        $this->as('PUT', $this->budget() . '/markup', ['markup' => '25']);
+        $this->paid($this->payment($this->quote($this->vendor('Bloom & Co', 'flowers'), '1000', [$arch, $tables]), '600'));
+        $margin = $this->margin();
+
+        self::assertSame([['Bloom & Co', 'flowers', '1000.00', '600.00', '1000.00', '400.00', null, true]], self::rows($margin));
+        self::assertSame([1], Vec\map(Type\shape(['quotes' => Type\vec(Type\shape(['notPriced' => Type\int()], true))], true)->coerce($margin['afterPayments'] ?? null)['quotes'], static fn (array $quote): int => $quote['notPriced']));
+        self::assertSame([['-500.00', '-500.00'], ['-100.0', '-100.0']], self::headline($margin));
+    }
+
+    #[Test]
     public function aPaymentChangeReachesTheMarginTopicAndTheQuotesTopicCarriesNoMargin(): void
     {
         $payment = $this->payment($this->florist('1000'), '1200');

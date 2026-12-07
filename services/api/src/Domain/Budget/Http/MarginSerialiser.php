@@ -33,7 +33,7 @@ use Psl\Vec;
  * @phpstan-type Shares array{confirmed: ?string, potential: ?string}
  * @phpstan-type Figures array{client: Pair, cost: Pair, margin: Pair, share: Shares}
  * @phpstan-type ChargedLine array{id: string, label: string, category: string, basis: string, source: string, markup: ?string, price: ?string, client: Pair, cost: Pair, margin: Pair, share: Shares}
- * @phpstan-type QuoteDifference array{id: string, vendor: array{id: string, name: string}, category: ?string, quoted: string, scheduled: string, cost: string, planned: ?string, difference: ?string, countedAtQuote: bool}
+ * @phpstan-type QuoteDifference array{id: string, vendor: array{id: string, name: string}, category: ?string, quoted: string, scheduled: string, cost: string, planned: ?string, difference: ?string, notPriced: int, countedAtQuote: bool}
  * @phpstan-type AfterPayments array{margin: Pair, share: Shares, quotes: list<QuoteDifference>}
  * @phpstan-type Margin array{currency: string, markups: array{event: ?string, categories: array<string, string>}, total: Figures, categories: array<string, Figures>, lines: list<ChargedLine>, afterPayments: ?AfterPayments}
  */
@@ -113,7 +113,8 @@ final readonly class MarginSerialiser
                     'scheduled' => Money::written($cost->scheduledMinor(), $currency),
                     'cost' => Money::written($cost->costMinor(), $currency),
                     'planned' => $cost->quote->coversNoLine() ? null : Money::written($cost->quote->figures->plannedMinor, $currency),
-                    'difference' => 0 === $difference->compare(0) ? null : Money::written($difference, $currency),
+                    'difference' => null === $difference || 0 === $difference->compare(0) ? null : Money::written($difference, $currency),
+                    'notPriced' => $cost->quote->figures->notPriced,
                     'countedAtQuote' => $cost->countedAtQuote(),
                 ];
             }),

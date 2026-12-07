@@ -34,7 +34,7 @@ final readonly class MarginAfterPayments
             ...Vec\flat_map($plan->categories, static fn (PlanCategory $category): array => Vec\map($category->quotes, static fn (PlanQuote $quote): QuoteCost => new QuoteCost($quote, $category->category))),
             ...Vec\map($plan->across, static fn (PlanQuote $quote): QuoteCost => new QuoteCost($quote, null)),
         ];
-        $over = Iter\reduce($quotes, static fn (Number $sum, QuoteCost $quote): Number => $sum->add($quote->differenceMinor()), new Number(0));
+        $over = Iter\reduce($quotes, static fn (Number $sum, QuoteCost $quote): Number => $sum->add($quote->overPlanMinor()), new Number(0));
         $total = $margin->total;
 
         return new self(
