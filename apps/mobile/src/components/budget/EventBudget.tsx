@@ -8,6 +8,7 @@ import { api } from '../../api.ts';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { ageWords, asOfTime } from '../../kit/budgetAge.ts';
+import { type Moved, liveWords, movedOf } from '../../kit/budgetLive.ts';
 import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import {
   type VendorsGate,
@@ -56,6 +57,7 @@ import {
   Amount,
   CapsHead,
   InfoLine,
+  LiveLine,
   LiveMark,
   MarkWord,
   MoneyRow,
@@ -64,7 +66,9 @@ import {
   RingMark,
   Strip,
   UndoMark,
+  Wash,
 } from './BudgetParts.tsx';
+import { DueNow } from './DueNow.tsx';
 import { MarkPaid, type MarkOpen, type MarkSent } from './MarkPaid.tsx';
 
 interface Marked {
@@ -80,6 +84,17 @@ interface Marks {
   open: (payment: DuePayment) => void;
   undo: (payment: DuePayment) => void;
   rowRef: (id: string) => (node: ViewInstance | null) => void;
+  /** Everything due: opens Due now on every payment still owed. */
+  everything: () => void;
+}
+
+/** What the last change saved elsewhere moved, washed for a moment, and its line. */
+interface News {
+  seq: number;
+  moved: Moved;
+  words: string | null;
+  /** The words are this change's own, not kept from an earlier one. */
+  said: boolean;
 }
 
 const FIGURE: Record<LayoutKind, number> = { phone: 30, tabletPortrait: 32, tabletLandscape: 34 };
@@ -105,6 +120,10 @@ export function EventBudget({
   const shown = sidebarCardOf(event, phase);
   const [opened, setOpened] = useState<MarkOpen | null>(null);
   const [marked, setMarked] = useState<readonly Marked[]>([]);
+  const [due, setDue] = useState<{ id: number; payments: readonly DuePayment[] } | null>(null);
+  const [news, setNews] = useState<News | null>(null);
+  const change = seen.kind === 'shown' ? seen.change : undefined;
+  const changed = seen.kind === 'shown' ? seen.figures : null;
   const rows = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const from = useRef('card');
   const opener = useMemo<RefObject<ScreenReaderTarget | null>>(
@@ -123,6 +142,16 @@ export function EventBudget({
     });
     return () => away.remove();
   }, []);
+
+  // A change saved elsewhere: what moved washes, and one line names it, read out as it arrives (Decided, 7 Dec 2026).
+  if (change != null && changed != null && change.seq !== news?.seq) {
+    const moved = movedOf(change.was, changed);
+    const words = liveWords(t, change.was.budget, changed.budget, locale);
+    setNews({ seq: change.seq, moved, words: words ?? news?.words ?? null, said: words != null });
+  }
+  useEffect(() => {
+    if (news?.said === true && news.words != null) readOut(news.words);
+  }, [news]);
 
   const figures = seen.kind === 'shown' ? seen.figures : null;
   const currency = figures?.quotes.currency ?? '';
@@ -195,6 +224,11 @@ export function EventBudget({
     rowRef: (id) => (node) => {
       rows.current[id] = node;
     },
+    everything: () => {
+      if (figures == null) return;
+      from.current = 'everything';
+      setDue((was) => ({ id: (was?.id ?? 0) + 1, payments: dueSoonestFirst(figures.quotes.due) }));
+    },
   };
 
   const heading = (
@@ -222,6 +256,7 @@ export function EventBudget({
     <>
       <Screen edges={bodyEdges(kind)} contentStyle={phone ? styles.phone : styles.tablet}>
         {heading}
+        {seen.kind === 'shown' && news?.words != null && <LiveLine words={news.words} />}
         <Body
           seen={seen}
           retry={retry}
@@ -231,6 +266,7 @@ export function EventBudget({
           now={now}
           locale={locale}
           marks={marks}
+          news={news}
         />
       </Screen>
       <MarkPaid
@@ -244,6 +280,28 @@ export function EventBudget({
         onClose={() => setOpened(null)}
         onMark={onMark}
       />
+      {figures != null && (
+        <DueNow
+          rows={due}
+          eventId={event.id}
+          eventName={event.name}
+          quotes={figures.quotes}
+          can={can}
+          live={seen.kind === 'shown' && seen.live}
+          getting={seen.kind === 'shown' && seen.getting}
+          asOf={t('eventBudget.dueNow.asOf', {
+            time: asOfTime(new Date(figures.at), event.timeZone, locale),
+            age: ageWords(new Date(figures.at), now, locale),
+          })}
+          currency={currency}
+          today={today}
+          locale={locale}
+          kind={kind}
+          opener={opener}
+          onClose={() => setDue(null)}
+          retry={retry}
+        />
+      )}
     </>
   );
 }
@@ -257,6 +315,7 @@ function Body({
   now,
   locale,
   marks,
+  news,
 }: {
   seen: BudgetSeen;
   retry: () => void;
@@ -266,9 +325,12 @@ function Body({
   now: Date;
   locale: string;
   marks: Marks;
+  news: News | null;
 }) {
   const { t } = useTranslation();
   const big = useAccessibilitySizes();
+  const washOf = (moved: (one: Moved) => boolean) =>
+    news != null && moved(news.moved) ? news.seq : null;
 
   if (seen.kind === 'loading' || seen.kind === 'refused')
     return <LoadingBlock words={t('eventBudget.loading')} />;
@@ -331,7 +393,12 @@ function Body({
       {gate === 'readOnly' && <PlanLine text={t('eventBudget.readOnly')} />}
     </>
   );
-  const perHead = <PerHead figures={figures} locale={locale} />;
+  const stacked = kind === 'phone' || big;
+  const perHead = (
+    <Wash on={washOf((one) => one.perHead)}>
+      <PerHead figures={figures} locale={locale} />
+    </Wash>
+  );
   const due =
     gate === 'without' ? null : (
       <DueNext
@@ -340,12 +407,16 @@ function Body({
         locale={locale}
         count={kind === 'phone' ? 3 : 2}
         marks={marks}
+        everything={gate === 'on' ? (stacked ? 'head' : 'foot') : 'none'}
+        wash={washOf((one) => one.due)}
       />
     );
-  const plan = <AgainstPlan figures={figures} locale={locale} />;
-  const costs = <Costs figures={figures} locale={locale} />;
+  const plan = <AgainstPlan figures={figures} locale={locale} wash={washOf((one) => one.plan)} />;
+  const costs = (
+    <Costs figures={figures} locale={locale} washed={news?.moved.lines} seq={news?.seq ?? null} />
+  );
 
-  if (kind === 'phone' || big)
+  if (stacked)
     return (
       <>
         {notices}
@@ -477,15 +548,30 @@ function DueNext({
   locale,
   count,
   marks,
+  everything,
+  wash,
 }: {
   figures: BudgetFigures;
   gate: VendorsGate;
   locale: string;
   count: number;
   marks: Marks;
+  /** In the head on the iPhone; at the foot in the iPad's narrow column (ux, 7 Nov). */
+  everything: 'head' | 'foot' | 'none';
+  wash: number | null;
 }) {
   const { t } = useTranslation();
   const { quotes } = figures;
+  const all =
+    everything !== 'none' && quotes.due.length > 0 ? (
+      <TextAction
+        label={t('eventBudget.dueNow.everything', { count: quotes.due.length })}
+        after="chevron"
+        onPress={marks.everything}
+        ref={marks.rowRef('everything')}
+        testID="budget.everythingDue"
+      />
+    ) : null;
   const done = new Map(marks.marked.map((one) => [one.payment.id, one]));
   const shown = dueSoonestFirst([
     ...quotes.due.filter((payment) => !done.has(payment.id)),
@@ -493,27 +579,30 @@ function DueNext({
   ]).slice(0, count);
 
   return (
-    <Section title={t('eventBudget.dueNext')}>
-      {shown.length === 0 ? (
-        <Line text={t('eventBudget.nothingDue')} />
-      ) : (
-        <RowList
-          items={shown.map((payment) => ({
-            key: payment.id,
-            selected: done.has(payment.id),
-            row: (
-              <DueRow
-                payment={payment}
-                marked={done.get(payment.id) ?? null}
-                gate={gate}
-                currency={quotes.currency}
-                locale={locale}
-                marks={marks}
-              />
-            ),
-          }))}
-        />
-      )}
+    <Section title={t('eventBudget.dueNext')} right={everything === 'head' ? all : undefined}>
+      <Wash on={wash}>
+        {shown.length === 0 ? (
+          <Line text={t('eventBudget.nothingDue')} />
+        ) : (
+          <RowList
+            items={shown.map((payment) => ({
+              key: payment.id,
+              selected: done.has(payment.id),
+              row: (
+                <DueRow
+                  payment={payment}
+                  marked={done.get(payment.id) ?? null}
+                  gate={gate}
+                  currency={quotes.currency}
+                  locale={locale}
+                  marks={marks}
+                />
+              ),
+            }))}
+          />
+        )}
+      </Wash>
+      {everything === 'foot' && all}
     </Section>
   );
 }
@@ -587,33 +676,53 @@ function DueRow({
   );
 }
 
-function AgainstPlan({ figures, locale }: { figures: BudgetFigures; locale: string }) {
+function AgainstPlan({
+  figures,
+  locale,
+  wash,
+}: {
+  figures: BudgetFigures;
+  locale: string;
+  wash: number | null;
+}) {
   const { t } = useTranslation();
   const rows = planRows(t, figures.plan, figures.quotes, locale);
   if (rows.length === 0) return null;
 
   return (
     <Section title={t('eventBudget.plan.title')}>
-      <RowList
-        items={rows.map((row) => ({
-          key: row.key,
-          row: (
-            <MoneyRow
-              title={t(`eventBudget.plan.${row.key}`)}
-              line={row.line}
-              more={row.more}
-              value={row.value}
-              quiet
-              testID={`budget.plan.${row.key}`}
-            />
-          ),
-        }))}
-      />
+      <Wash on={wash}>
+        <RowList
+          items={rows.map((row) => ({
+            key: row.key,
+            row: (
+              <MoneyRow
+                title={t(`eventBudget.plan.${row.key}`)}
+                line={row.line}
+                more={row.more}
+                value={row.value}
+                quiet
+                testID={`budget.plan.${row.key}`}
+              />
+            ),
+          }))}
+        />
+      </Wash>
     </Section>
   );
 }
 
-function Costs({ figures, locale }: { figures: BudgetFigures; locale: string }) {
+function Costs({
+  figures,
+  locale,
+  washed,
+  seq,
+}: {
+  figures: BudgetFigures;
+  locale: string;
+  washed: ReadonlySet<string> | undefined;
+  seq: number | null;
+}) {
   const { t } = useTranslation();
   const { lines } = figures.budget;
 
@@ -627,7 +736,11 @@ function Costs({ figures, locale }: { figures: BudgetFigures; locale: string }) 
               .filter((line) => line.category === category)
               .map((line) => ({
                 key: line.id,
-                row: <CostRow line={line} locale={locale} />,
+                row: (
+                  <Wash on={washed?.has(line.id) === true ? seq : null}>
+                    <CostRow line={line} locale={locale} />
+                  </Wash>
+                ),
               }))}
           />
         </View>

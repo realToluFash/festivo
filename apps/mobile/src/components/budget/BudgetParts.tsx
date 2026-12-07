@@ -1,5 +1,12 @@
-import type { ReactNode, Ref } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View, type ViewInstance } from 'react-native';
+import { type ReactNode, type Ref, useEffect, useState } from 'react';
+import {
+  Animated,
+  Pressable,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type ViewInstance,
+} from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../Glyph.tsx';
@@ -7,6 +14,7 @@ import { useReadOut } from '../ReadOut.tsx';
 import { ShapeMark } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
+import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 
 const hidden = {
@@ -312,6 +320,37 @@ export function LiveLine({ words }: { words: string }) {
   );
 }
 
+const WASH_MS = 1600;
+
+/** What a change saved elsewhere moved washes Tint for 1.6 s, as the demo's `live_update`; with Reduce motion nothing moves. */
+export function Wash({ on, children }: { on: number | null; children: ReactNode }) {
+  const reduced = useReducedMotion();
+  const [fade] = useState(() => new Animated.Value(0));
+
+  useEffect(() => {
+    if (on == null || reduced) return undefined;
+    fade.setValue(1);
+    const run = Animated.timing(fade, {
+      toValue: 0,
+      delay: WASH_MS,
+      duration: tokens.motionBase,
+      useNativeDriver: true,
+    });
+    run.start();
+    return () => {
+      run.stop();
+      fade.setValue(0);
+    };
+  }, [on, reduced, fade]);
+
+  return (
+    <View>
+      <Animated.View pointerEvents="none" style={[styles.wash, { opacity: fade }]} />
+      {children}
+    </View>
+  );
+}
+
 export function LiveMark({ word }: { word: string }) {
   return (
     <View style={styles.live}>
@@ -328,6 +367,15 @@ export function PaidMark() {
 }
 
 const styles = StyleSheet.create({
+  wash: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: -10,
+    right: -10,
+    borderRadius: tokens.radiusRow,
+    backgroundColor: tokens.colorAccentTint,
+  },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   broken: { color: tokens.colorBrokenText },

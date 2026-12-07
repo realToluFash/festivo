@@ -53,7 +53,7 @@ export interface MarkSent {
   reference: string;
 }
 
-interface Common {
+export interface MarkCommon {
   eventName: string;
   currency: string;
   today: string;
@@ -62,7 +62,7 @@ interface Common {
   onMark: (sent: MarkSent) => void;
 }
 
-function useMarkForm(payment: DuePayment, { currency, today, locale, onMark }: Common) {
+export function useMarkForm(payment: DuePayment, { currency, today, locale, onMark }: MarkCommon) {
   const { t } = useTranslation();
   const language = moneyLanguage(locale);
   const [draft, setDraft] = useState<MarkDraft>(() => draftOf(payment, language, currency, today));
@@ -97,7 +97,15 @@ function useMarkForm(payment: DuePayment, { currency, today, locale, onMark }: C
 
 type FormHook = ReturnType<typeof useMarkForm>;
 
-function MarkFields({ open, hook, common }: { open: MarkOpen; hook: FormHook; common: Common }) {
+export function MarkFields({
+  open,
+  hook,
+  common,
+}: {
+  open: MarkOpen;
+  hook: FormHook;
+  common: MarkCommon;
+}) {
   const { t } = useTranslation();
   const { payment } = open;
   const { currency, locale, today, eventName } = common;
@@ -264,7 +272,7 @@ export function MarkPaid({
   kind,
   opener,
   ...common
-}: Common & {
+}: MarkCommon & {
   open: MarkOpen | null;
   kind: LayoutKind;
   opener: RefObject<ScreenReaderTarget | null>;
@@ -300,7 +308,7 @@ function OpenForm({
   showing: MarkOpen;
   kind: LayoutKind;
   opener: RefObject<ScreenReaderTarget | null>;
-  common: Common;
+  common: MarkCommon;
 }) {
   const { t } = useTranslation();
   const hook = useMarkForm(showing.payment, common);
@@ -376,7 +384,15 @@ function OpenForm({
   );
 }
 
-function SheetHead({ title, onClose, off }: { title: string; onClose: () => void; off: boolean }) {
+export function SheetHead({
+  title,
+  onClose,
+  off,
+}: {
+  title: string;
+  onClose: () => void;
+  off: boolean;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -405,7 +421,7 @@ function SheetHead({ title, onClose, off }: { title: string; onClose: () => void
 }
 
 /** On its side: docked on the right with no scrim, the list beside it still readable. */
-function Docked({ open, common }: { open: MarkOpen; common: Common }) {
+function Docked({ open, common }: { open: MarkOpen; common: MarkCommon }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const hook = useMarkForm(open.payment, common);

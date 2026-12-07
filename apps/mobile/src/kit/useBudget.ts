@@ -22,6 +22,8 @@ export type BudgetSeen =
       live: boolean;
       /** A fetch is out to bring figures that are not live up to date. */
       getting: boolean;
+      /** The figures a change saved elsewhere replaced while the line was open: what to wash and say. */
+      change?: { was: BudgetFigures; seq: number } | undefined;
     };
 
 /** The topics the web's Budget follows: lines, quotes and schedules, and the headcount and arrivals that move the range. */
@@ -41,48 +43,64 @@ export function useBudget(eventId: string): {
 } {
   const [seen, setSeen] = useState<BudgetSeen>({ kind: 'loading' });
   const asked = useRef(0);
+  const changes = useRef(0);
 
-  const fetchAll = useCallback(() => {
-    const mine = ++asked.current;
+  const fetchAll = useCallback(
+    (news = false) => {
+      const mine = ++asked.current;
 
-    Promise.all([api.budget(eventId), api.againstPlan(eventId), api.quotes(eventId)]).then(
-      ([budget, plan, quotes]) => {
-        if (mine !== asked.current) return;
-        const figures = { budget, plan, quotes, at: new Date().toISOString() };
-        void keepFigures(eventId, figures);
-        setSeen({ kind: 'shown', figures, live: true, getting: false });
-      },
-      (error: unknown) => {
-        if (mine !== asked.current) return;
-        if (
-          error instanceof ApiError &&
-          (error.problem.status === 403 || error.problem.status === 404)
-        ) {
-          void forgetFigures(eventId);
-          setSeen({ kind: 'refused' });
-          return;
-        }
-        setSeen((was) =>
-          was.kind === 'shown'
-            ? { ...was, live: false, getting: false }
-            : { kind: neverReached(error) ? 'never' : 'failed' },
-        );
-      },
-    );
-  }, [eventId]);
+      Promise.all([api.budget(eventId), api.againstPlan(eventId), api.quotes(eventId)]).then(
+        ([budget, plan, quotes]) => {
+          if (mine !== asked.current) return;
+          const figures = { budget, plan, quotes, at: new Date().toISOString() };
+          void keepFigures(eventId, figures);
+          setSeen((was) => ({
+            kind: 'shown',
+            figures,
+            live: true,
+            getting: false,
+            change:
+              news && was.kind === 'shown' && was.live
+                ? { was: was.figures, seq: ++changes.current }
+                : undefined,
+          }));
+        },
+        (error: unknown) => {
+          if (mine !== asked.current) return;
+          if (
+            error instanceof ApiError &&
+            (error.problem.status === 403 || error.problem.status === 404)
+          ) {
+            void forgetFigures(eventId);
+            setSeen({ kind: 'refused' });
+            return;
+          }
+          setSeen((was) =>
+            was.kind === 'shown'
+              ? { ...was, live: false, getting: false }
+              : { kind: neverReached(error) ? 'never' : 'failed' },
+          );
+        },
+      );
+    },
+    [eventId],
+  );
 
-  const read = useCallback(() => {
-    setSeen((was) =>
-      was.kind === 'shown'
-        ? was.live
-          ? was
-          : { ...was, getting: true }
-        : was.kind === 'refused'
-          ? was
-          : { kind: 'loading' },
-    );
-    fetchAll();
-  }, [fetchAll]);
+  const read = useCallback(
+    (news = false) => {
+      setSeen((was) =>
+        was.kind === 'shown'
+          ? was.live
+            ? was
+            : { ...was, getting: true }
+          : was.kind === 'refused'
+            ? was
+            : { kind: 'loading' },
+      );
+      fetchAll(news);
+    },
+    [fetchAll],
+  );
 
   useEffect(() => {
     let mounted = true;
@@ -98,11 +116,11 @@ export function useBudget(eventId: string): {
 
     const line = followTopic(topicsOf(eventId), {
       subscribe: () => api.budgetSubscription(eventId),
-      onGap: read,
+      onGap: () => read(),
       onDrop: () =>
         setSeen((was) => (was.kind === 'shown' && was.live ? { ...was, live: false } : was)),
       onData: (data) => {
-        if (data != null) read();
+        if (data != null) read(true);
       },
     });
     const away = AppState.addEventListener('change', (next) => {
@@ -131,5 +149,7 @@ export function useBudget(eventId: string): {
     [eventId],
   );
 
-  return { seen, retry: read, answered };
+  const retry = useCallback(() => read(), [read]);
+
+  return { seen, retry, answered };
 }
