@@ -70,11 +70,17 @@ beforeAll(() =>
 const nameOf = (id: RowId) => (id.kind === 'draft' ? id.id : id.key);
 
 describe('the states', () => {
-  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked and sc-3932’s 15, by both demos’ names', () => {
-    expect(MESSAGES_STATES).toHaveLength(223);
+  it('are the spec’s 42, the notice’s three, Who it reached’s eight, sc-32077’s nine, sc-3960’s, sc-3963’s, sc-3976’s 17, sc-46343’s 12, sc-3978’s, sc-3946’s, sc-3966’s seven, sc-4330’s, sc-83081’s eleven, sc-84143’s one, sc-3974’s list that did not load and its four automatic send states, sc-107762’s three, sc-124562’s one, sc-126757’s nothing ticked, sc-134137’s four and sc-3932’s 15, by both demos’ names', () => {
+    expect(MESSAGES_STATES).toHaveLength(227);
     expect(MESSAGES_STATES.slice(-HELD_STATES.length)).toEqual([...HELD_STATES]);
     expect(MESSAGES_STATES.slice(-27, -15)).toEqual([...BELL_STATES]);
     expect(MESSAGES_STATES.slice(-30, -27)).toEqual(['titleFr', 'titleFrDraft', 'titleFrEnded']);
+    expect(MESSAGES_STATES.slice(-34, -30)).toEqual([
+      'checkWaiting',
+      'checkOffline',
+      'checkRefused',
+      'cancelHeld',
+    ]);
     const reasonsAt = MESSAGES_STATES.indexOf('reasons');
     expect(MESSAGES_STATES.slice(reasonsAt, reasonsAt + 7)).toEqual([...REASON_STATES]);
     expect(MESSAGES_STATES.slice(MESSAGES_STATES.indexOf('sendWithout') + 1).slice(0, 17)).toEqual([
@@ -343,17 +349,47 @@ describe('the ten seconds', () => {
     ]);
   });
 
-  it('cancel with the words back in the box', () => {
-    const cancelled = run(
-      startOf('countdown', false),
-      { type: 'tick' },
-      { type: 'cancelCountdown' },
-    );
+  it('cancel with the words back in the box, once Soirely answers the Cancel', () => {
+    const asked = run(startOf('countdown', false), { type: 'tick' }, { type: 'cancelCountdown' });
+    expect(asked.draft).toMatchObject({ step: 'countdown', seconds: 9, cancelled: false });
+
+    const cancelled = ticks(asked, 2);
 
     expect(cancelled.draft).toMatchObject({ step: 'write', cancelled: true });
     expect(cancelled.draft?.body).toBe(sampleDraft().body);
     expect(ticks(cancelled, 3).draft?.step).toBe('write');
   });
+
+  it('hold at 1 while a Cancel is on its way, never Sending…, and a second Cancel does nothing (sc-134137)', () => {
+    const held = startOf('cancelHeld', false);
+    expect(held.draft).toMatchObject({ step: 'countdown', seconds: 1 });
+    expect(draftLine(held.draft ?? blankDraft())).toBe('Sending in 1…');
+
+    const later = run(held, { type: 'tick' }, { type: 'cancelCountdown' });
+    expect(later.draft).toMatchObject({ step: 'countdown', seconds: 1, answerIn: 1 });
+
+    expect(ticks(later, 1).draft).toMatchObject({ step: 'write', cancelled: true });
+  });
+
+  it('grey the check while Soirely answers, then count from 10 (sc-134137)', () => {
+    const waiting = startOf('checkWaiting', false);
+    expect(reduce(waiting, { type: 'changeIt' }).draft?.step).toBe('check');
+    expect(ticks(waiting, 1).draft).toMatchObject({ step: 'check', going: 'waiting' });
+    expect(ticks(waiting, 2).draft).toMatchObject({ step: 'countdown', seconds: 10 });
+    expect(ticks(waiting, 2).draft?.going).toBeUndefined();
+  });
+
+  it.each(['checkOffline', 'checkRefused'] as const)(
+    'keep the check on %s with no countdown; Send again waits for the answer',
+    (state) => {
+      const failed = startOf(state, false);
+      expect(ticks(failed, 3).draft?.step).toBe('check');
+
+      const again = reduce(failed, { type: 'confirm' });
+      expect(again.draft).toMatchObject({ step: 'check', going: 'waiting' });
+      expect(ticks(again, 2).draft).toMatchObject({ step: 'countdown', seconds: 10 });
+    },
+  );
 
   it('try again after a failed send', () => {
     const failed = startOf('failed', false);
