@@ -5182,15 +5182,7 @@ function stackSql(root, statement) {
   return answer.stdout.trim();
 }
 
-function sellPlansSelfServe(root, console_) {
-  step('Contract plans, sold self-serve on this stack');
-  const current = stackSql(root, CURRENT_PLANS_SQL);
-  const terms = current ? selfServePlans(JSON.parse(current)) : null;
-  if (!terms) {
-    console.log('  every plan is already self-serve');
-    return;
-  }
-  const name = `qa-self-serve-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+function publishPlans(root, console_, terms, name, note) {
   const file = join(root, 'services/api/var', `${name}.json`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(terms));
@@ -5204,13 +5196,88 @@ function sellPlansSelfServe(root, console_) {
         name,
         `var/${name}.json`,
         '--agent=qa-env',
-        '--note=QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+        `--note=${note}`,
       ],
       { cwd: root },
     );
   } finally {
     rmSync(file, { force: true });
   }
+}
+
+function stamp() {
+  return new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+}
+
+function sellPlansSelfServe(root, console_) {
+  step('Contract plans, sold self-serve on this stack');
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  const terms = current ? selfServePlans(JSON.parse(current)) : null;
+  if (!terms) {
+    console.log('  every plan is already self-serve');
+    return;
+  }
+  publishPlans(
+    root,
+    console_,
+    terms,
+    `qa-self-serve-${stamp()}`,
+    'QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+  );
+}
+
+export const PLAN_SALES = ['contract', 'self_serve'];
+
+export function parsePlans(args) {
+  if (args.length === 0) throw new Error(`plans <plan>=<${PLAN_SALES.join('|')}> …`);
+  return Object.fromEntries(
+    args.map((arg) => {
+      const [plan, sales] = arg.split('=');
+      if (!plan || !PLAN_SALES.includes(sales)) {
+        throw new Error(`"${arg}" is not <plan>=<${PLAN_SALES.join('|')}>`);
+      }
+      return [plan, sales];
+    }),
+  );
+}
+
+export function plansSoldAs(terms, sales) {
+  const unknown = Object.keys(sales).filter((plan) => !(plan in terms));
+  if (unknown.length > 0) {
+    throw new Error(
+      `no plan ${unknown.join(', ')}; the plans are ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (Object.entries(sales).every(([plan, sold]) => terms[plan].sales === sold)) return null;
+  return Object.fromEntries(
+    Object.entries(terms).map(([plan, plan_]) => [
+      plan,
+      plan in sales ? { ...plan_, sales: sales[plan] } : plan_,
+    ]),
+  );
+}
+
+async function plans(args) {
+  const sales = parsePlans(args);
+  const root = qaWorktree();
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  if (!current) throw new Error('this stack has no plans published; run setup first');
+  const terms = plansSoldAs(JSON.parse(current), sales);
+  const asked = Object.entries(sales)
+    .map(([plan, sold]) => `${plan} ${sold}`)
+    .join(', ');
+  if (!terms) {
+    console.log(`already sold so: ${asked}`);
+    return;
+  }
+  publishPlans(
+    root,
+    ['compose', 'exec', '-T', 'api', 'php', 'bin/console'],
+    terms,
+    `qa-plans-${stamp()}`,
+    `QA stack: ${asked} (sc-136043)`,
+  );
+  console.log(`published: ${asked}. setup sells contract plans self-serve again.`);
 }
 
 export const PADDLE_EVENTS = [
@@ -5432,6 +5499,7 @@ const COMMANDS = {
   'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  plans,
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

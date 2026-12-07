@@ -19,6 +19,7 @@ import {
   type Messages,
   type Open,
   type ReachedOf,
+  answering,
   channelsWords,
   checkOf,
   dayWords,
@@ -667,6 +668,7 @@ function ownParts(talk: Talk, followUp: string): Own {
     <NewComposer
       draft={draft}
       tools={tools}
+      held={answering(draft)}
       autoFocus={draft.cancelled}
       locale={talk.locale}
       subjectRef={talk.subjectRef}

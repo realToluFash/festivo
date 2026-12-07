@@ -93,7 +93,7 @@ describe('the ten seconds on the message (qa4, #129149)', () => {
       /step: \{ kind: 'checking' \},\s*refused: \{\},\s*line: null,\s*cancelled: false,/,
     );
     expect(page).toMatch(
-      /step: \{ kind: 'sending', people, without \},\s*line: null,\s*cancelled: false,/,
+      /step: \{ \.\.\.was\.step, going: WAITING \}, line: null, cancelled: false \}/,
     );
     expect(page).toMatch(/line: t\('eventMessages\.lost'\),\s*cancelled: false,/);
   });

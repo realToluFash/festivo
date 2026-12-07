@@ -83,7 +83,12 @@ import {
   rowLine,
   rowWhen,
   sendKey,
+  sendFailed,
   sendProblem,
+  refusalWords,
+  answering,
+  WAITING,
+  type Going,
   toWords,
 } from '../../kit/guestMessages.ts';
 import { afterRefusal, type Missed, overAfter, readAsStopped } from '../../kit/notCancelled.ts';
@@ -172,7 +177,6 @@ import {
   CheckCard,
   DayRule,
   forgetSaidLines,
-  LostSend,
   NotCancelledLine,
   Reached,
   SendingLine,
@@ -219,9 +223,13 @@ type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
   /** `channels` are those the figures were worked out for, which a tick in the check asks again. */
-  | { kind: 'check'; check: GuestMessageCheck; channels: readonly GuestMessageChannel[] }
-  | { kind: 'sending'; people: number; without: GuestMessageChannel[] }
-  | { kind: 'lost'; people: number; without: GuestMessageChannel[] };
+  | {
+      kind: 'check';
+      check: GuestMessageCheck;
+      channels: readonly GuestMessageChannel[];
+      /** Send to {count} people pressed, or why it was not sent (sc-134695). */
+      going?: Going | undefined;
+    };
 
 interface Draft {
   /** A follow-up, written under the conversation's first message: it goes to whom that message went (sc-3942). */
@@ -243,6 +251,9 @@ const NEW_DRAFT: Draft = {
   refused: {},
   line: null,
 };
+
+/** The check greyed while Soirely answers its Send to {count} people. */
+const waits = (step: Step) => step.kind === 'check' && answering(step.going);
 
 const NO_COUNTS: Counts = { all: null, coming: null, notReplied: null };
 
@@ -359,9 +370,11 @@ export function EventMessages({
 
   /** A New message begun before a follow-up was opened, back in the box once New is. */
   const [parked, setParked] = useState<Draft | null>(null);
-  const [sendNow, setSendNow] = useState<{ id: string; check: GuestMessageCheck | null } | null>(
-    null,
-  );
+  const [sendNow, setSendNow] = useState<{
+    id: string;
+    check: GuestMessageCheck | null;
+    going?: Going;
+  } | null>(null);
   const [later, setLater] = useState<{
     for: 'new' | 'edit';
     at: string;
@@ -733,6 +746,7 @@ export function EventMessages({
 
   const write = (next: Partial<Written>) =>
     change((was) => {
+      if (waits(was.step)) return was;
       const written = { ...was.written, ...next };
       const still = overLimits(written.subject, written.message);
       const refused = { ...was.refused };
@@ -766,13 +780,14 @@ export function EventMessages({
 
       return;
     }
-    const line = problem.line == null ? problem.said : t(`eventMessages.${problem.line}`);
+    const line = refusalWords(problem, t);
 
     change((was) => ({ ...was, step: { kind: 'write' }, line, cancelled: false }));
   };
 
   const check = () => {
-    if (draft == null || !writes || draft.written.message.trim() === '') return;
+    if (draft == null || !writes || waits(draft.step) || draft.written.message.trim() === '')
+      return;
     const { written } = draft;
     const first = firstOver(written);
 
@@ -865,6 +880,7 @@ export function EventMessages({
 
   /** Under To the ticks only change what is written; in the check they ask its figures again. */
   const tick = (channels: GuestMessageChannel[]) => {
+    if (draft != null && waits(draft.step)) return;
     if (draft?.step.kind === 'check') recheck(channels);
     else {
       asks.passOver();
@@ -872,17 +888,23 @@ export function EventMessages({
     }
   };
 
-  const send = (written: Written, people: number, without: GuestMessageChannel[] = []) => {
-    const follows = draft?.follows?.id ?? null;
+  /** The check greyed while Soirely answers the press, or with the line saying why it was not sent. */
+  const going = (next: Going | undefined) =>
+    change((was) =>
+      was.step.kind === 'check' ? { ...was, step: { ...was.step, going: next } } : was,
+    );
+
+  const send = (written: Written, without: GuestMessageChannel[] = []) => {
+    if (draft == null || waits(draft.step)) return;
+    const follows = draft.follows?.id ?? null;
 
     key.current = sendKey(key.current, written, randomUUID, null, follows);
     setMissed(null);
-    change((was) => ({
-      ...was,
-      step: { kind: 'sending', people, without },
-      line: null,
-      cancelled: false,
-    }));
+    change((was) =>
+      was.step.kind === 'check'
+        ? { ...was, step: { ...was.step, going: WAITING }, line: null, cancelled: false }
+        : was,
+    );
     answeredWithin(
       api.sendGuestMessage(
         event.id,
@@ -904,12 +926,11 @@ export function EventMessages({
         again();
       },
       (error: unknown) => {
-        const problem = sendProblem(error);
+        const failed = sendFailed(sendProblem(error), t);
 
-        if (problem.kind === 'lost')
-          change((was) => ({ ...was, step: { kind: 'lost', people, without } }));
-        else if (problem.kind === 'nobody') nobody(written.to);
-        else refuse(problem);
+        if (failed.kind === 'notSent') going({ notSent: failed.words });
+        else if (failed.kind === 'nobody') nobody(written.to);
+        else refuse(failed);
       },
     );
   };
@@ -1007,20 +1028,36 @@ export function EventMessages({
 
   const goNow = (id: string, without: GuestMessageChannel[] = []) => {
     setMissed(null);
-    api
-      .sendGuestMessageNow(event.id, id, without)
-      .then(
-        () => setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS),
-        () => undefined,
-      )
-      .finally(() => {
+    if (sendNow?.id !== id || answering(sendNow.going)) return;
+    const goingNow = (next: Going) =>
+      setSendNow((was) => (was?.id === id ? { ...was, going: next } : was));
+
+    goingNow(WAITING);
+    answeredWithin(api.sendGuestMessageNow(event.id, id, without), () => new NotReached()).then(
+      () => {
         setSendNow(null);
         again();
-      });
+        setTimeout(() => moveScreenReaderFocus(cancelRef.current), SETTLED_MS);
+      },
+      (error: unknown) => {
+        const failed = sendFailed(sendProblem(error), t);
+
+        if (failed.kind === 'notSent') {
+          goingNow({ notSent: failed.words });
+
+          return;
+        }
+        setSendNow(null);
+        again();
+      },
+    );
   };
 
   const keepScheduled = () => {
+    const failedBefore = sendNow?.going?.notSent != null;
+
     setSendNow(null);
+    if (failedBefore) again();
     setTimeout(() => moveScreenReaderFocus(headRef.current), SETTLED_MS);
   };
 
@@ -1373,17 +1410,9 @@ export function EventMessages({
       : item({
           id: 'draft',
           title: t('eventMessages.newMessage'),
-          line:
-            newDraft.step.kind === 'lost'
-              ? t('eventMessages.nothingWasSent')
-              : newDraft.step.kind === 'sending'
-                ? t('eventMessages.sending')
-                : `${chip(newDraft.written.to, counts)} · ${t('eventMessages.notSentYet')}`,
+          line: `${chip(newDraft.written.to, counts)} · ${t('eventMessages.notSentYet')}`,
           when: undefined,
-          tag:
-            newDraft.step.kind === 'lost'
-              ? { kind: 'notyet', word: t('eventMessages.stateNotSent') }
-              : undefined,
+          tag: undefined,
           selected: !phone && open?.kind === 'new',
           onPress: () => {
             if (draft?.follows != null) setDraft(unpark());
@@ -1886,7 +1915,7 @@ export function EventMessages({
           editAgain();
           check();
         }}
-        onGo={(count, without) => send(draft.written, count, without)}
+        onGo={(without) => send(draft.written, without)}
         onChannels={tick}
         reach={textsReach}
         billing={organisation != null && roleHolds(organisation, 'billing.manage')}
@@ -1894,7 +1923,7 @@ export function EventMessages({
         onLater={() => openLater('new', null)}
         laterRef={laterRef}
         onChangeIt={() => {
-          change((was) => ({ ...was, step: { kind: 'write' } }));
+          change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
           setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
         }}
         miniTo={chip(draft.written.to, counts)}
@@ -2000,31 +2029,16 @@ export function EventMessages({
               <CheckCard
                 check={draft.step.check}
                 channels={draft.step.channels}
+                going={draft.step.going}
                 headRef={checkRef}
-                onGo={() =>
-                  draft.step.kind === 'check' && send(draft.written, draft.step.check.people)
-                }
+                onGo={() => send(draft.written)}
                 onChange={() => {
-                  change((was) => ({ ...was, step: { kind: 'write' } }));
+                  change((was) => (waits(was.step) ? was : { ...was, step: { kind: 'write' } }));
                   setTimeout(() => moveScreenReaderFocus(sendRef.current), 350);
                 }}
                 onLater={() => openLater('new', null)}
                 laterRef={laterRef}
               />
-            )}
-            {(draft.step.kind === 'sending' || draft.step.kind === 'lost') && (
-              <View style={styles.gap}>
-                <Bubble subject={draft.written.subject} message={draft.written.message} />
-                {draft.step.kind === 'sending' ? (
-                  <SendingLine words={t('eventMessages.sending')} />
-                ) : (
-                  <LostSend
-                    onRetry={() =>
-                      draft.step.kind === 'lost' && send(draft.written, draft.step.people)
-                    }
-                  />
-                )}
-              </View>
             )}
           </>
         )}
@@ -2040,7 +2054,6 @@ export function EventMessages({
           : shown == null || newest == null
             ? 'none'
             : followFoot(shown, newest, manages);
-    const gone = draft?.step.kind === 'sending' || draft?.step.kind === 'lost';
     const followRefused: FieldWords = { ...draft?.refused };
 
     for (const field of draft?.over ?? []) followRefused[field] = limits[field];
@@ -2050,37 +2063,27 @@ export function EventMessages({
       ) : followingOpen && draft != null ? (
         <>
           {draft.line != null && <RefusedLine words={draft.line} />}
-          {gone ? (
-            <MiniComposer
-              to={followTo}
-              placeholder={t('eventMessages.writeFollowUp')}
-              locked
-              off
-              reason={null}
-              onOpen={() => undefined}
-            />
-          ) : (
-            <NewComposer
-              written={draft.written}
-              refused={followRefused}
-              tight={phone && keysUp}
-              busy={draft.step.kind === 'checking'}
-              tools={draft.step.kind !== 'check'}
-              autoFocus={false}
-              subjectRef={subjectRef}
-              bodyRef={bodyRef}
-              sendRef={sendRef}
-              insertRef={insertRef}
-              previewOff={previewOff}
-              onWrite={write}
-              onCaret={(at) => {
-                caret.current = at;
-              }}
-              onInsert={openInsert}
-              onPreview={openPreview}
-              onSend={check}
-            />
-          )}
+          <NewComposer
+            written={draft.written}
+            refused={followRefused}
+            tight={phone && keysUp}
+            busy={draft.step.kind === 'checking'}
+            tools={draft.step.kind !== 'check'}
+            held={waits(draft.step)}
+            autoFocus={false}
+            subjectRef={subjectRef}
+            bodyRef={bodyRef}
+            sendRef={sendRef}
+            insertRef={insertRef}
+            previewOff={previewOff}
+            onWrite={write}
+            onCaret={(at) => {
+              caret.current = at;
+            }}
+            onInsert={openInsert}
+            onPreview={openPreview}
+            onSend={check}
+          />
         </>
       ) : (
         <MiniComposer
@@ -2155,6 +2158,7 @@ export function EventMessages({
                   'eventMessages.goesNowInstead',
                   laterParts(shown.goesAt ?? shown.sentAt, event.timeZone),
                 )}
+                going={sendNow.going}
                 onGo={() => goNow(shown.id)}
                 onChange={keepScheduled}
                 changeLabel={t('eventMessages.keepScheduled')}
@@ -2672,7 +2676,7 @@ function NewPage({
   onPreview: () => void;
   onSend: () => void;
   onSendPreviewed: () => void;
-  onGo: (people: number, without?: GuestMessageChannel[]) => void;
+  onGo: (without?: GuestMessageChannel[]) => void;
   onChannels: (next: GuestMessageChannel[]) => void;
   /** The figures under the chips while writing; none until they load. */
   reach: GuestMessageCheck | null;
@@ -2693,12 +2697,11 @@ function NewPage({
     checkAt: null,
   });
   const { step, written } = draft;
-  const gone = step.kind === 'sending' || step.kind === 'lost';
   const refused: FieldWords = { ...draft.refused };
 
   for (const field of draft.over) refused[field] = limits[field];
 
-  const toHead = gone ? null : (
+  const toHead = (
     <ToHead
       to={written.to}
       picking={picks}
@@ -2819,34 +2822,25 @@ function NewPage({
               ticked={written.channels}
               onChannels={onChannels}
               busy={!countedFor(step.channels, written.channels)}
+              going={step.going}
               waysPast={{
                 event,
                 billing,
-                onWithout: (without) => onGo(step.check.people, without),
+                onWithout: (without) => onGo(without),
               }}
               headRef={checkRef}
-              onGo={() => onGo(step.check.people)}
+              onGo={() => onGo()}
               onChange={onChangeIt}
               onLater={onLater}
               laterRef={laterRef}
             />
           </View>
         )}
-        {gone && (
-          <>
-            <Bubble subject={written.subject} message={written.message} />
-            {step.kind === 'sending' ? (
-              <SendingLine words={t('eventMessages.sending')} />
-            ) : (
-              <LostSend onRetry={() => onGo(step.people, step.without)} />
-            )}
-          </>
-        )}
         {!toFixed && !toFolded && toHead}
       </ScrollView>
       {draft.line != null && <RefusedLine words={draft.line} />}
       <ToPicker
-        open={picks && !gone}
+        open={picks}
         to={written.to}
         counts={counts}
         opener={chipRef}
@@ -2856,28 +2850,25 @@ function NewPage({
         }}
         onClose={() => onPicks(false)}
       />
-      {gone ? (
-        <MiniComposer to={miniTo} off reason={null} onOpen={() => undefined} />
-      ) : (
-        <NewComposer
-          written={written}
-          refused={refused}
-          tight={phone && keysUp}
-          busy={step.kind === 'checking'}
-          tools={step.kind !== 'check'}
-          autoFocus={false}
-          subjectRef={subjectRef}
-          bodyRef={bodyRef}
-          sendRef={sendRef}
-          insertRef={insertRef}
-          previewOff={previewOff}
-          onWrite={onWrite}
-          onCaret={onCaret}
-          onInsert={onInsert}
-          onPreview={onPreview}
-          onSend={onSend}
-        />
-      )}
+      <NewComposer
+        written={written}
+        refused={refused}
+        tight={phone && keysUp}
+        busy={step.kind === 'checking'}
+        tools={step.kind !== 'check'}
+        held={waits(step)}
+        autoFocus={false}
+        subjectRef={subjectRef}
+        bodyRef={bodyRef}
+        sendRef={sendRef}
+        insertRef={insertRef}
+        previewOff={previewOff}
+        onWrite={onWrite}
+        onCaret={onCaret}
+        onInsert={onInsert}
+        onPreview={onPreview}
+        onSend={onSend}
+      />
     </KeysClear>,
   );
 }

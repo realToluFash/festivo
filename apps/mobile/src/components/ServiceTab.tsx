@@ -38,6 +38,7 @@ import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
+import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type RefusedAt, serviceRefusalTitle } from './serviceRefusalTitle.ts';
 
@@ -350,13 +351,13 @@ function Room({
     <>
       <BackLink back={back} />
       <View style={styles.header}>
-        <Text ref={titleRef} size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
+        <BodyTitle ref={titleRef} size={wide ? 28 : 30} accessibilityRole="header">
           {t('service.run.title')}
-        </Text>
+        </BodyTitle>
         <Text size={15} weight="medium" style={styles.secondary}>
           {event}
         </Text>
-        <Strip freshness={freshness} />
+        <Strip freshness={freshness} marksNotStarted />
         <Bar
           room={room}
           online={online}
@@ -691,12 +692,14 @@ function Bar({
       )}
       {controls.fire && steps.length > 0 && (
         <View style={styles.thresholds}>
-          <QuietButton
-            label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
-            accessibilityLabel={t('service.run.thresholds')}
-            onPress={onThresholds}
-            testID="service.thresholds"
-          />
+          <View style={styles.start}>
+            <QuietButton
+              label={`${t('service.run.thresholds')} ${thresholdsOpen ? '▴' : '▾'}`}
+              accessibilityLabel={t('service.run.thresholds')}
+              onPress={onThresholds}
+              testID="service.thresholds"
+            />
+          </View>
           {thresholdsOpen && refusal}
           {thresholdsOpen &&
             steps.map((one) => {
@@ -1198,6 +1201,7 @@ const styles = StyleSheet.create({
   number: { fontVariant: ['tabular-nums'] },
   controls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   thresholds: { gap: tokens.spaceSm },
+  start: { alignSelf: 'flex-start' },
   stepRow: {
     flexDirection: 'row',
     alignItems: 'center',
