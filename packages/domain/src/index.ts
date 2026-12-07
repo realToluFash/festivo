@@ -119,4 +119,6 @@ export * from './staffNotices.ts';
 export * from './receipt.ts';
 export * from './seatingGuests.ts';
 export * from './seatingList.ts';
+export * from './budgetLines.ts';
+export * from './markPaid.ts';
 export * from './messageCountdown.ts';

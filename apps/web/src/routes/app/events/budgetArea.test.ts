@@ -3,19 +3,18 @@ import i18next from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import '../../../i18n/index.ts';
+import { lineState, liveWords, minorMoney, rowLine, wholeMoney } from '@soirely/domain';
+
 import {
   basisLine,
-  lineState,
-  liveWords,
-  minorMoney,
+  budgetWords,
   priceProblem,
   priceProblemWords,
   removedWords,
-  rowLine,
-  wholeMoney,
 } from './budgetArea.ts';
 
 const t = i18next.getFixedT('en');
+const words = budgetWords(t);
 const EN = 'en-GB';
 
 function line(fields: Partial<BudgetLine> = {}): BudgetLine {
@@ -71,14 +70,14 @@ describe('the three kinds of line, never sharing a word (sc-85, 31 Oct)', () => 
   });
 
   it('says where each quantity comes from, and never £0 on a line at 0', () => {
-    expect(rowLine(t, line(), EN)).toBe('£68.00 a head × 96 · said yes, from the guest list');
-    expect(rowLine(t, line({ basis: 'fixed', rate: null, amount: '450.00' }), EN)).toBe(
+    expect(rowLine(words, line(), EN)).toBe('£68.00 a head × 96 · said yes, from the guest list');
+    expect(rowLine(words, line({ basis: 'fixed', rate: null, amount: '450.00' }), EN)).toBe(
       'A fixed amount',
     );
-    expect(rowLine(t, line({ rate: '0.00' }), EN)).toBe('No price yet');
+    expect(rowLine(words, line({ rate: '0.00' }), EN)).toBe('No price yet');
     expect(
       rowLine(
-        t,
+        words,
         line({
           basis: 'per_table',
           rate: '25.00',
@@ -196,7 +195,7 @@ describe('the live line (sc-83, sc-99)', () => {
       },
     });
 
-    expect(liveWords(t, was, now, EN)).toBe(
+    expect(liveWords(words, was, now, EN)).toBe(
       '2 more guests said yes, so the settled total went up by £136.',
     );
   });
@@ -210,7 +209,7 @@ describe('the live line (sc-83, sc-99)', () => {
     });
     const now = budget({ lines: [line(), shuttle], notPriced: 1 });
 
-    expect(liveWords(t, budget(), now, EN)).toBe(
+    expect(liveWords(words, budget(), now, EN)).toBe(
       'Guest shuttle was added in another tab with no price yet, so the total is the same. 1 cost not priced yet.',
     );
   });
@@ -237,7 +236,7 @@ describe('the live line (sc-83, sc-99)', () => {
       ],
     });
 
-    expect(liveWords(t, was, now, EN)).toBe(
+    expect(liveWords(words, was, now, EN)).toBe(
       'Centrepieces was priced in another tab at £25.00 a table, so the settled total went up by £900.',
     );
   });
@@ -256,10 +255,10 @@ describe('the live line (sc-83, sc-99)', () => {
     const was = budget({ lines: [line(), fee], notPriced: 0 });
     const now = budget({ lines: [line(), { ...fee, notPriced: true }], notPriced: 1 });
 
-    expect(liveWords(t, was, now, EN)).toBe(
+    expect(liveWords(words, was, now, EN)).toBe(
       'Planning fee was changed in another tab, so the total is the same. 1 cost not priced yet.',
     );
-    expect(liveWords(t, now, was, EN)).toBe(
+    expect(liveWords(words, now, was, EN)).toBe(
       'Planning fee was priced in another tab at £0.00, so the total is the same.',
     );
   });
@@ -268,15 +267,15 @@ describe('the live line (sc-83, sc-99)', () => {
     const was = budget({ lines: [], confirmed: '0.00' });
     const now = budget({ confirmed: '480.00' });
 
-    expect(liveWords(t, was, now, EN, new Set(['dinner']))).toBe(
+    expect(liveWords(words, was, now, EN, new Set(['dinner']))).toBe(
       'Dinner was put back in another tab, so the settled total went up by £480.',
     );
-    expect(liveWords(t, was, now, EN)).toBe(
+    expect(liveWords(words, was, now, EN)).toBe(
       'Dinner was added in another tab, so the settled total went up by £480.',
     );
   });
 
   it('says nothing when nothing a reader sees moved', () => {
-    expect(liveWords(t, budget(), budget(), EN)).toBeNull();
+    expect(liveWords(words, budget(), budget(), EN)).toBeNull();
   });
 });
