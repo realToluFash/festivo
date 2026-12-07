@@ -52,4 +52,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd: { timeout: 3000 }
 - assertVisible:
     text: 'Cancelled. Nothing was sent.*'
+- assertVisible:
+    id: messages.body
+    text: '${TEXT}'
 - takeScreenshot: ${OUT}/cancelled-settled-${LAYOUT}-product

@@ -41,14 +41,18 @@ appId: host.exp.Exponent
     visible:
       id: messages.countdown.cancel
     timeout: 10000
+- takeScreenshot: ${OUT}/sendnow-countdown-${LAYOUT}-product
 - tapOn:
     id: messages.countdown.cancel
-- takeScreenshot: ${OUT}/sendnow-countdown-${LAYOUT}-product
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil:
     visible:
       id: messages.sched.now
     timeout: 10000
+- assertVisible:
+    id: messages.sched.edit
+- assertVisible:
+    id: messages.sched.cancel
 - takeScreenshot: ${OUT}/sendnow-cancelled-${LAYOUT}-product
 - assertNotVisible:
     text: 'Cancelled. Nothing was sent.*'
