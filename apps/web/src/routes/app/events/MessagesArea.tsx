@@ -3208,7 +3208,7 @@ function MessagePane({
           if (one.goes !== 'later') onCancelled(one);
           else {
             setOver((n) => n + 1);
-            desk.focus('send-now');
+            desk.focus(`send-now-${one.id}`);
           }
         },
         () => setOver((n) => n + 1),
