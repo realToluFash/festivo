@@ -11,7 +11,7 @@ import {
   messageDayAt,
   numberFormat,
 } from '@soirely/domain';
-import { type Ref, type RefObject, useState } from 'react';
+import { type ReactNode, type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -27,10 +27,12 @@ import {
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
+import type { NotCancelled } from '../../kit/notCancelled.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
+import { readOut } from '../ReadOut.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
@@ -191,14 +193,66 @@ export function StatusLine({ words }: { words: string }) {
   );
 }
 
-/** One sent message: its words, how far it has got, and Who it reached. */
+const NOT_CANCELLED_KEY = {
+  offline: 'eventMessages.notCancelledOffline',
+  retry: 'eventMessages.notCancelledRetry',
+  went: 'eventMessages.notCancelledWent',
+} as const;
+
+/** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
+const saidLines = new Map<string, string>();
+
+/** No line on the screen, or the screen left: the next Cancel that fails is said, even with the words and count of an earlier one. */
+export function forgetSaidLines(): void {
+  saidLines.clear();
+}
+
+/** A Cancel that did not stop it (sc-134174): under the countdown, then above who it reached. Said once as its words change, and again for each Cancel that fails (`tries`). */
+export function NotCancelledLine({
+  id,
+  line,
+  tries,
+}: {
+  id: string;
+  line: NotCancelled;
+  tries: number;
+}) {
+  const { t } = useTranslation();
+  const words = t(NOT_CANCELLED_KEY[line]);
+  const key = `${tries} ${words}`;
+
+  useEffect(() => {
+    if (saidLines.get(id) === key) return undefined;
+    saidLines.set(id, key);
+    readOut(words);
+
+    return undefined;
+  }, [id, key, words]);
+
+  return (
+    <View style={styles.right} testID="messages.notCancelled">
+      <View style={styles.notCancelled}>
+        <View style={styles.statusMark}>
+          <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
+        </View>
+        <Text size={14} weight="medium" style={[styles.statusWords, styles.end, styles.shrink]}>
+          {words}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** One sent message: its words, how far it has got, a Cancel that did not stop it, and Who it reached. */
 export function SentMessage({
   message,
   timeZone,
+  notCancelled = null,
   onWho,
 }: {
   message: GuestMessageDetails;
   timeZone: string;
+  notCancelled?: ReactNode;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
@@ -219,6 +273,11 @@ export function SentMessage({
               : `${t('eventMessages.sending')} · ${t('eventMessages.reachedSoFar', counts)}`
           }
         />
+      ) : (
+        notCancelled
+      )}
+      {message.sending ? (
+        notCancelled
       ) : (
         <View style={styles.right}>
           <View style={styles.receipt}>
@@ -571,6 +630,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   receipt: { width: '86%', maxWidth: 500 },
+  notCancelled: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
   bar: {
     flexDirection: 'row',
     gap: tokens.spaceHair,
