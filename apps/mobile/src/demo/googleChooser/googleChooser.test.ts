@@ -20,10 +20,22 @@ describe('Google on Android in the demo (sc-554)', () => {
     expect(afterChosen('none')).toBe('/demo/organisation?via=google');
   });
 
+  it('keeps a refused token on welcome', () => {
+    expect(afterChosen('refused')).toBeNull();
+  });
+
   it('draws a board for every state', () => {
     const named = GOOGLE_BOARDS.map((board) =>
       new URL(board.href, 'https://demo').searchParams.get('google'),
     );
-    expect(new Set(named)).toEqual(new Set(['chooser', 'none', 'noPlay', 'linked']));
+    expect(new Set(named)).toEqual(new Set(['chooser', 'none', 'noPlay', 'refused', 'linked']));
+  });
+
+  it('draws the no-Play-services notice on welcome and on sign-in', () => {
+    const noPlay = GOOGLE_BOARDS.filter((board) => board.href.includes('google=noPlay'));
+    expect(noPlay.map((board) => new URL(board.href, 'https://demo').pathname)).toEqual([
+      '/demo/welcome',
+      '/demo/sign-in',
+    ]);
   });
 });

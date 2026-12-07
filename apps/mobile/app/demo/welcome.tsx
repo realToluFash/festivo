@@ -10,6 +10,7 @@ import { GoogleChooser } from '../../src/demo/googleChooser/GoogleChooser.tsx';
 import {
   ADDED,
   ANSWER_MS,
+  GOOGLE_FAILED,
   accountsOn,
   afterChosen,
   googleStateOf,
@@ -27,12 +28,6 @@ const NOTICES = {
     'Ire Events signs people out after 30 days without use. Sign in again to carry on.',
   ],
 } as const;
-
-/** The app's own providerFailed notice on welcome, word for word (sc-554 draws no new state). */
-const GOOGLE_FAILED = [
-  'Google sign-in did not work',
-  'Nothing was changed. Try Google again, or sign in with your email and password.',
-] as const;
 
 /** Sign in opens over welcome, so the iPad draws it as the sheet sc-29076 settled rather than full screen. */
 const SIGN_IN = {
@@ -63,7 +58,9 @@ function Welcome() {
     if (!answering || device == null) return undefined;
     const timer = setTimeout(() => {
       setAnswering(false);
-      router.push(afterChosen(device));
+      const next = afterChosen(device);
+      if (next == null) setFailed(true);
+      else router.push(next);
     }, ANSWER_MS);
 
     return () => clearTimeout(timer);
