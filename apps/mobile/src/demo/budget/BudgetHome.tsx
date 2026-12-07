@@ -608,18 +608,7 @@ export function BudgetHome({
   const after = (
     <>
       {m.link === 'offline' && <InfoLine text={W.markingNeedsConnection} />}
-      {m.vendors === 'readOnly' && (
-        <PlanLine
-          text={W.readOnly}
-          action={
-            <TextAction
-              label={W.seePlans}
-              onPress={() => actions.onOwnDesign(W.seePlans)}
-              testID="budget.seePlans"
-            />
-          }
-        />
-      )}
+      {m.vendors === 'readOnly' && <PlanLine text={W.readOnly} />}
     </>
   );
   const ceilingAt = (event: LayoutChangeEvent) => actions.ceilingAt?.(event.nativeEvent.layout.y);

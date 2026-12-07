@@ -186,6 +186,10 @@ import {
   asStaffLinkWindow,
   asStaffPlan,
   asStaffRoster,
+  asStaffTextCheck,
+  asStaffTextResult,
+  type StaffTextCheck,
+  type StaffTextResult,
 } from './staff.ts';
 import { type LedEvent, type OwnWork, asLedEvents, asOwnWork } from './handover.ts';
 import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
@@ -251,6 +255,17 @@ import { type AgainstPlan, asAgainstPlan } from './againstPlan.ts';
 import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
+import {
+  type ShareLink,
+  type ShareLinkMade,
+  type ShareLinkTyped,
+  type ShareLinks,
+  type ShareOpening,
+  asShareLink,
+  asShareLinkMade,
+  asShareLinks,
+  asShareOpening,
+} from './budgetShares.ts';
 import {
   type EventPayers,
   type Payer,
@@ -4086,6 +4101,41 @@ export class ApiClient {
     ).staff;
   }
 
+  /** sc-3931's check before Text the link (sc-77904); refused 409 `conflict` when the button would not show. */
+  async checkStaffLinkText(eventId: string, staffId: string): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(
+        `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text/check`,
+      ),
+    );
+  }
+
+  /** A text with a link of its own; refused 409 `conflict` while one is sending or waiting, and `event_concluded` once their link no longer opens. */
+  async textStaffLink(
+    eventId: string,
+    staffId: string,
+  ): Promise<{ result: StaffTextResult; staff: StaffEntry }> {
+    const body = await this.post<{ result?: unknown; staff?: unknown }>(
+      `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/link/text`,
+    );
+
+    return { result: this.staffTextResultOf(body.result), staff: this.staffAnswerOf(body).staff };
+  }
+
+  /** The check before Text links to {n}: `people` is its {n}. */
+  async checkStaffLinkTexts(eventId: string): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(`${this.staffPath(eventId)}/link-texts/check`),
+    );
+  }
+
+  /** Texts everyone owed a link as the press finds them, answered with the whole roster. */
+  async textStaffLinks(eventId: string): Promise<{ result: StaffTextResult; staff: StaffEntry[] }> {
+    const body = await this.post<{ result?: unknown }>(`${this.staffPath(eventId)}/link-texts`);
+
+    return { result: this.staffTextResultOf(body.result), staff: this.staffRosterOf(body) };
+  }
+
   /** Ends every link the person was given; the row reads No link yet. */
   async replaceStaffLink(eventId: string, staffId: string): Promise<StaffEntry> {
     return this.staffAnswerOf(
@@ -4336,6 +4386,30 @@ export class ApiClient {
         );
       })()
     );
+  }
+
+  private staffTextCheckOf(body: unknown): StaffTextCheck {
+    const check = asStaffTextCheck(body);
+
+    if (check == null) {
+      throw new Error(
+        'The API answered a staff text check in a shape this client does not know. Check StaffTextCheck in services/api.',
+      );
+    }
+
+    return check;
+  }
+
+  private staffTextResultOf(body: unknown): StaffTextResult {
+    const result = asStaffTextResult(body);
+
+    if (result == null) {
+      throw new Error(
+        'The API answered a staff text result in a shape this client does not know. Check StaffTextResult in services/api.',
+      );
+    }
+
+    return result;
   }
 
   private staffAnswerOf(body: unknown): StaffAnswer {
@@ -6135,6 +6209,43 @@ export class ApiClient {
   /** Back on their job's rate. */
   async removeOwnRate(eventId: string, memberId: string): Promise<StaffRates> {
     return asStaffRates(await this.delete<unknown>(this.ownRatePath(eventId, memberId)));
+  }
+
+  /** The event's share links (sc-94); 403 without budget.manage, 404 off the event. */
+  async shareLinks(eventId: string): Promise<ShareLinks> {
+    return asShareLinks(await this.get<unknown>(`${this.budgetPath(eventId)}/share-links`));
+  }
+
+  /** 422 naming `category`, `payerId`, `endsOn` or `passphrase`; the token comes back this once. */
+  async createShareLink(eventId: string, typed: ShareLinkTyped): Promise<ShareLinkMade> {
+    return asShareLinkMade(
+      await this.post<unknown>(`${this.budgetPath(eventId)}/share-links`, typed),
+    );
+  }
+
+  /** Revoked at once; revoking one already revoked answers as it stands. */
+  async revokeShareLink(eventId: string, linkId: string): Promise<ShareLink> {
+    const body = await this.delete<{ link?: unknown }>(
+      `${this.budgetPath(eventId)}/share-links/${encodeURIComponent(linkId)}`,
+    );
+
+    return asShareLink(body.link);
+  }
+
+  /** Signed out: the token is a credential, so it travels in the body. 404 for every link that opens nothing, 429 with Retry-After once locked. */
+  async openShare(
+    token: string,
+    passphrase: string | null,
+    { signal }: { signal?: AbortSignal } = {},
+  ): Promise<ShareOpening> {
+    return asShareOpening(
+      await this.post<unknown>(
+        '/api/budget-shares/page',
+        passphrase == null ? { token } : { token, passphrase },
+        signal == null ? { anonymous: true } : { anonymous: true, signal },
+      ),
+      (raw) => asEventCover(raw) ?? null,
+    );
   }
 
   /** Who is paying (sc-91): each payer's share, Paid and Still to come, and every cost with its split; 403 without budget.read. */

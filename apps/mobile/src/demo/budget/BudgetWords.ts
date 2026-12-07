@@ -41,7 +41,6 @@ export const W = {
   noCostsLine: 'No costs yet. Costs are added on a computer and show here as soon as they are.',
   readOnly:
     'Quotes and payment schedules are read-only because this organisation’s plan no longer includes them. Nothing has been removed.',
-  seePlans: 'See plans',
   scheduled: 'Scheduled',
   amountPaid: 'Amount paid',
   datePaid: 'Date paid',

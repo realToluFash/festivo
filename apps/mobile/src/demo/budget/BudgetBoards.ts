@@ -18,7 +18,7 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   marked_paid: ['marked paid', 'The row stays with Undo; the card moves on'],
   refused_paid: ['refused, already paid', 'Julien Moreau has already marked this paid'],
   refused_cancelled: ['refused, cancelled', 'This payment has been cancelled'],
-  read_only: ['read only', 'After losing vendors: no Mark paid, See plans'],
+  read_only: ['read only', 'After losing vendors: no Mark paid, one line'],
   no_budget: ['no budget (as kemi)', 'Can edit: More has no Budget'],
   refused_currency: ['refused, another currency', 'Enter the amount in British Pound'],
   refused_plan: ['refused, the plan', 'Payments cannot be marked paid on this plan'],

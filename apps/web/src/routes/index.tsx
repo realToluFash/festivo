@@ -51,12 +51,14 @@ import { Invitation } from './guest/Invitation.tsx';
 import {
   YourMessagesFromEmail,
   YourMessagesFromPage,
+  YourMessagesFromStaffText,
   YourMessagesFromText,
 } from './guest/YourMessages.tsx';
 import { MealPreview } from './guest/MealPreview.tsx';
 import { StaffContract } from './support/StaffContract.tsx';
 import { RoomScreenPage } from './screen/RoomScreen.tsx';
 import { CuePageRoute } from './cue/CuePage.tsx';
+import { SharedBudgetPage } from './share/SharedBudgetPage.tsx';
 import { CuePreview } from './app/events/CuePreview.tsx';
 import { DoorCheckInPage } from './public/DoorCheckIn.tsx';
 import { RedeemPage } from './public/Redeem.tsx';
@@ -140,6 +142,7 @@ const appPages: RouteObject[] = [
  *   /app     the product — signed in, scoped to an organisation
  *   /i/:tok  a guest — reached by an invitation, will never install anything
  *   /s/:tok  a room screen — a TV or projector, shown what guests see (sc-3897)
+ *   /b/:tok  a budget shared with somebody who has no account (sc-94)
  *   /door/:id, /night/:id  the night in a staff account's browser: check-in and the shift page (sc-28230)
  *
  * Separated structurally because the alternative is one tree with conditions in
@@ -176,6 +179,7 @@ export const routes = [
       { path: '/unsubscribe/guest-replies', element: <GuestReplyEmails /> },
       { path: '/your-messages', element: <YourMessagesFromEmail /> },
       { path: '/your-messages/texts', element: <YourMessagesFromText /> },
+      { path: '/your-messages/staff', element: <YourMessagesFromStaffText /> },
       {
         path: '/app',
         element: <AppLayout pages={appPages} />,
@@ -205,6 +209,7 @@ export const routes = [
         ],
       },
       { path: '/s/:token', element: <RoomScreenPage /> },
+      { path: '/b/:token', element: <SharedBudgetPage /> },
       { path: '/c/:token', element: <CuePageRoute /> },
       { path: '/w/:token', element: <StaffLinkPage /> },
       { path: '/floor/:eventId', element: <FloorPage /> },

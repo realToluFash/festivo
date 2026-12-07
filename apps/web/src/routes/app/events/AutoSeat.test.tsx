@@ -120,17 +120,63 @@ describe('Auto-seat by group (sc-4019)', () => {
     host.remove();
   });
 
-  it('is disabled with nobody to seat, described by the tray’s own line', () => {
+  it('is off with nobody to seat yet stays in Tab’s order, described by the tray’s own line, and opens no ask', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const done = acts();
     render(
-      <AutoSeatBlock
-        plan={plan(null, [guest('ada', 'Ada Obi', { seat: { kind: 'table', id: 't1', seat: 1 } })])}
-        acts={acts()}
-      />,
+      <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+        <AutoSeatBlock
+          plan={plan(null, [
+            guest('ada', 'Ada Obi', { seat: { kind: 'table', id: 't1', seat: 1 } }),
+          ])}
+          acts={done}
+        />
+      </LayersContext.Provider>,
     );
     const button = screen.getByRole('button', { name: 'Auto-seat by group' });
 
-    expect(button).toHaveProperty('disabled', true);
+    expect(button).toHaveProperty('disabled', false);
+    expect(button.tabIndex).toBe(0);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.hasAttribute('data-off')).toBe(true);
     expect(button.getAttribute('aria-describedby')).toBe(TRAY_SAID);
+
+    fireEvent.click(button);
+    expect(host.childElementCount).toBe(0);
+    expect(done.onPropose).not.toHaveBeenCalled();
+    host.remove();
+  });
+
+  it('keeps the focus when Propose’s answer turns it off (sc-134435)', () => {
+    const host = document.createElement('div');
+    document.body.append(host);
+    const done = acts();
+    const view = render(
+      <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+        <AutoSeatBlock plan={plan(null, [guest('ada', 'Ada Obi')])} acts={done} />
+      </LayersContext.Provider>,
+    );
+    const button = screen.getByRole('button', { name: 'Auto-seat by group' });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(within(host).getByRole('button', { name: 'Propose' }));
+    expect(done.onPropose).toHaveBeenCalledOnce();
+    button.focus();
+
+    view.rerender(
+      <LayersContext.Provider value={{ stack: [], push() {}, pop() {}, host }}>
+        <AutoSeatBlock
+          plan={plan(null, [
+            guest('ada', 'Ada Obi', { seat: { kind: 'table', id: 't1', seat: 1 } }),
+          ])}
+          acts={done}
+        />
+      </LayersContext.Provider>,
+    );
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(document.activeElement).toBe(button);
+    host.remove();
   });
 
   it('accepts or discards everything, counting the guests proposed', () => {

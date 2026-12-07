@@ -73,9 +73,9 @@ export function landOnNotice(el: HTMLElement): HTMLElement {
   return markLanding(el, 'data-notice-landing');
 }
 
-/** Marks `el` with `attribute` until focus leaves it for somewhere else on the page. */
+/** Marks `el` with `attribute` until focus leaves it for somewhere else on the page; a control keeps its place in the Tab order. */
 export function markLanding(el: HTMLElement, attribute: string): HTMLElement {
-  if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
+  if (el.tabIndex < 0) el.tabIndex = -1;
   el.setAttribute(attribute, '');
   onFocusLeaves(el, () => el.removeAttribute(attribute));
 

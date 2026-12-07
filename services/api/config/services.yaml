@@ -114,6 +114,16 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
+    # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
+    App\Integrations\Sentry\SentryHandler:
+        arguments:
+            $dsn: '%env(SENTRY_DSN)%'
+            $environment: '%env(SENTRY_ENVIRONMENT)%'
+            $container: '%env(SENTRY_CONTAINER)%'
+    App\Integrations\Sentry\SendWindow:
+        arguments:
+            $directory: '%kernel.project_dir%/var/sentry-sent'
+
     # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
     # In development both reach the SMS mock, whose history shows each request under its account.
     sms.soirely:
@@ -243,9 +253,6 @@ services:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Guest\Link\LinkCard:
-        arguments:
-            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
-    App\Domain\Staff\Link\StaffLinks:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Event\DoorCode\DoorCodeLink:

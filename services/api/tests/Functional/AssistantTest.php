@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\AI\Availability;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\SystemPrompt;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
@@ -15,17 +17,25 @@ use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\ErrorCode;
 use App\Enum\EventType;
+use App\Integrations\Anthropic\AnthropicAssistant;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\RunsReplayServer;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use LogicException;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Vec;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 /**
@@ -38,6 +48,9 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 final class AssistantTest extends ApiTestCase
 {
     use OnboardsAccounts;
+    use RunsReplayServer;
+
+    private static int $anthropicPort;
 
     private EntityManagerInterface $em;
 
@@ -45,6 +58,24 @@ final class AssistantTest extends ApiTestCase
 
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    public static function setUpBeforeClass(): void
+    {
+        parent::setUpBeforeClass();
+        self::$anthropicPort = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicErrors/replay.php');
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::stopReplay();
+        parent::tearDownAfterClass();
+    }
+
+    protected function tearDown(): void
+    {
+        unset($_ENV['ANTHROPIC_BASE_URL']);
+        parent::tearDown();
+    }
 
     /** The assistant needs an account, so every request here carries one. */
     protected function setUp(): void
@@ -415,6 +446,55 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
     }
 
+    /** sc-80876: no retry works at the spend limit until it is raised, so the host is told the assistant is off. */
+    #[Test]
+    #[DataProvider('spendLimitRefusals')]
+    public function anthropicsSpendLimitSwitchesTheAssistantOffRatherThanBusy(string $fixture, string $line): void
+    {
+        $log = $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [
+            ['role' => 'user', 'content' => 'How many guests said yes to the Adeyemi wedding?'],
+        ]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
+        self::assertSame('unavailable', $this->lastInteraction()->getOutcome());
+        self::assertTrue($log->hasErrorThatContains('The assistant is not available.'), 'the request wrote nothing, so nothing was checked');
+        $critical = $this->criticalLines($log);
+        self::assertSame([$line], Vec\map($critical, static fn (LogRecord $record): string => $record->message));
+        self::assertSame([], $critical[0]->context, 'no question, answer or event detail rides on the line');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function spendLimitRefusals(): iterable
+    {
+        yield 'documented, 400 invalid_request_error' => ['spend_limit', AnthropicAssistant::SPEND_LIMIT_REACHED];
+        yield 'the same message on a 429' => ['spend_limit_429', AnthropicAssistant::SPEND_LIMIT_REACHED];
+        yield 'the tier\'s monthly cap, 429 enforced_spend_limit_reached' => ['tier_limit', AnthropicAssistant::TIER_LIMIT_REACHED];
+    }
+
+    #[Test]
+    #[DataProvider('passingRefusals')]
+    public function aRateLimitOrAnOverloadIsStillBusyAndAlertsNobody(string $fixture, string $code): void
+    {
+        $log = $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertSame($code, $body['type']);
+        self::assertTrue($log->hasErrorRecords(), 'the request wrote nothing, so nothing was checked');
+        self::assertSame([], $this->criticalLines($log));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function passingRefusals(): iterable
+    {
+        yield 'rate limit, 429' => ['rate_limited', ErrorCode::AssistantBusy->type()];
+        yield 'overloaded, 529' => ['overloaded', ErrorCode::AssistantBusy->type()];
+        yield 'credit balance, 400' => ['credit_balance', ErrorCode::InternalError->type()];
+    }
+
     /**
      * The limiter is swapped for one with nothing left: the configured pool is tagged `kernel.reset`, so its
      * budget is full again on every request. That the configured numbers are real is the test below.
@@ -545,6 +625,32 @@ final class AssistantTest extends ApiTestCase
         $this->em->flush();
 
         return $event;
+    }
+
+    /** The application's own log, the framework's request channel with it, so a second line from either shows. */
+    private function anthropicAnswering(string $fixture): TestHandler
+    {
+        $_ENV['ANTHROPIC_BASE_URL'] = Str\format('http://127.0.0.1:%d/%s', self::$anthropicPort, $fixture);
+        $log = new TestHandler();
+        foreach (['logger', 'monolog.logger.request'] as $channel) {
+            self::serviceById($channel, Logger::class)->pushHandler($log);
+        }
+
+        self::getContainer()->set(AssistantInterface::class, new AnthropicAssistant(
+            new Availability('anthropic', 'sk-synthetic', true),
+            new SystemPrompt(new MockClock('2026-12-07 09:00:00')),
+            self::serviceById('logger', Logger::class),
+            'sk-synthetic',
+            'claude-opus-5-5',
+        ));
+
+        return $log;
+    }
+
+    /** @return list<LogRecord> */
+    private function criticalLines(TestHandler $log): array
+    {
+        return Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => Level::Critical->includes($record->level));
     }
 
     private function interactionCount(): int

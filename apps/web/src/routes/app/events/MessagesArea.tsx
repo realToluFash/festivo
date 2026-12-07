@@ -224,7 +224,14 @@ function paneStart(pane: Pane): string | null {
 }
 
 /** An event's Messages at a desk (sc-3942), as the web demo's B · Conversations draws it: the list, and the pane with the composer, a message, or who it reached. */
-export function MessagesArea({ event }: { event: OrganisationEvent }) {
+export function MessagesArea({
+  event,
+  moved = null,
+}: {
+  event: OrganisationEvent;
+  /** Now working in ‹name›. when a link from another organisation moved the account here, until the person moves on (sc-133431). */
+  moved?: ReactNode;
+}) {
   const { t } = useTranslation();
   const now = useServerNow();
   const closed = closedOf(event, now);
@@ -279,6 +286,10 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
   const sent = useRef<Sent | null>(null);
   const onePane = useMatches(ONE_PANE);
   const open = automatic || pane.kind !== 'idle';
+  const showing = automatic ? 'automatic' : pane.kind;
+  const [landedOn] = useState(showing);
+  const [movedOn, setMovedOn] = useState(false);
+  if (moved != null && showing !== landedOn && !movedOn) setMovedOn(true);
   const opened = useRef('title');
   const listBody = useRef<HTMLDivElement>(null);
   const listAt = useRef(0);
@@ -558,6 +569,7 @@ export function MessagesArea({ event }: { event: OrganisationEvent }) {
         )
       }
       notice={closed != null && <WhyNot id={whyId} words={t(`eventMessages.${closed}`)} />}
+      moved={movedOn ? null : moved}
       list={
         <>
           <AutomaticRow

@@ -65,6 +65,13 @@ framework:
             limit: 5
             interval: '1 hour'
 
+        budget_share_passphrase:
+            # Per share link, spent by each wrong passphrase (sc-94): ten in 15 minutes, then every
+            # try, the right one too, is refused until the window ends (NIST 800-63B §5.2.2; RFC 6585 §4).
+            policy: fixed_window
+            limit: 10
+            interval: '15 minutes'
+
         join_request_account:
             # Per account, spent by each request made through a request link (sc-562), across every
             # organisation. Fixed, so the refusal's time holds still.

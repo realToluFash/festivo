@@ -1,4 +1,4 @@
-import type { BudgetLine, ChargedLine, MarginFigures } from '@soirely/api-client';
+import type { BudgetLine, ChargedLine, MarginFigures, QuoteDifference } from '@soirely/api-client';
 import { type MoneyLanguage, numberFormat } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -145,4 +145,72 @@ export function marginOfTyped(
     currency,
     locale,
   );
+}
+
+/** "13.2% to 14.3%" beside Margin after payments, one figure when both ends agree. */
+export function afterShareRange(
+  t: TFunction,
+  share: MarginFigures['share'],
+  locale: string,
+): string {
+  const low = shareWords(t, share.confirmed, locale);
+  const high = shareWords(t, share.potential, locale);
+
+  return low === high ? low : t('budget.range', { low, high });
+}
+
+/** A quote with something to say: a difference against its plan, a line not priced yet, or counted at its quote (sc-31468). */
+export function saysAfterPayments(quote: QuoteDifference): boolean {
+  return quote.difference != null || quote.notPriced > 0 || quote.countedAtQuote;
+}
+
+/** The row's mark: down for a quote that took from the margin, up for one that added to it, dashed where the difference is not known, none where it equals the plan. */
+export function afterPaymentsMark(quote: QuoteDifference): 'took' | 'added' | 'notKnown' | null {
+  if (quote.notPriced > 0) return 'notKnown';
+  if (quote.difference == null) return null;
+
+  return quote.difference.startsWith('-') ? 'added' : 'took';
+}
+
+/** In whole units, as Where it came from is (sc-31468, Picked 7 Nov). */
+export function afterPaymentsWords(
+  t: TFunction,
+  quote: QuoteDifference,
+  currency: string,
+  locale: string,
+): string[] {
+  const whole = (amount: string) => wholeMoney(amount, currency, locale);
+  const words: string[] = [];
+
+  if (quote.notPriced > 0) {
+    words.push(
+      [
+        t('againstPlan.notKnown'),
+        t('budget.notPricedCount', { count: quote.notPriced }),
+        t('budget.margin.after.countedAgainst', { cost: whole(quote.cost) }),
+      ].join(' · '),
+    );
+  } else if (quote.difference != null) {
+    const amount = whole(quote.difference.replace(/^-/u, ''));
+    const took = afterPaymentsMark(quote) === 'took';
+    words.push(
+      quote.planned == null
+        ? t('budget.margin.after.tookAll', { amount })
+        : t(took ? 'budget.margin.after.took' : 'budget.margin.after.added', {
+            amount,
+            cost: whole(quote.cost),
+            planned: whole(quote.planned),
+          }),
+    );
+  }
+  if (quote.countedAtQuote) {
+    words.push(
+      t('budget.margin.after.counted', {
+        quoted: whole(quote.quoted),
+        scheduled: whole(quote.scheduled),
+      }),
+    );
+  }
+
+  return words;
 }

@@ -13,7 +13,7 @@ ok() { printf 'ok    %s\n' "$1"; }
 fail() { printf 'FAIL  %s\n' "$1"; failed=1; }
 
 # Keys left empty on purpose: unset means off, or no limit.
-optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD "
+optional=" EXPO_ACCESS_TOKEN MINIMUM_APP_VERSION_IOS MINIMUM_APP_VERSION_ANDROID SOIRELY_SCHEME CORS_EXPO_WEB_ORIGIN RP_HOST SOIRELY_ANDROID_CERT_SHA256 SOIRELY_APPLE_APP_ID DEPLOY_KIND INBOX_HOST INBOX_PASSWORD AXIOM_TOKEN "
 
 # The channels a QA deploy (DEPLOY_KIND=qa) may leave off, by leaving their keys empty (sc-127942).
 channels="mail webhook:MAIL_WEBHOOK_SECRET MAIL_WEBHOOK_ALLOWED_RANGES
@@ -28,7 +28,7 @@ assistant:ASSISTANT_API_KEY"
 secrets="APP_SECRET MERCURE_PUBLISHER_KEY MERCURE_SUBSCRIBER_KEY JWT_PASSPHRASE TWO_FACTOR_KEY GUEST_COMPLAINT_KEY
 POSTGRES_PASSWORD REDIS_PASSWORD INBOX_PASSWORD MAIL_WEBHOOK_SECRET STORAGE_SECRET SMS_CODES_AUTH_TOKEN SMS_EVENTS_AUTH_TOKEN
 WHATSAPP_ACCESS_TOKEN WHATSAPP_WEBHOOK_VERIFY_TOKEN WHATSAPP_APP_SECRET VAPID_PRIVATE_KEY
-OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY"
+OAUTH_GOOGLE_WEB_CLIENT_SECRET OAUTH_APPLE_WEB_PRIVATE_KEY ASSISTANT_API_KEY AXIOM_TOKEN"
 
 # The keys of one channel's entry in $channels: its names, and each @PREFIX expanded from env.example.
 keys_of_channel() {
@@ -58,6 +58,10 @@ value_of() {
 
 if [ "${1:-}" = --kind ]; then
   value_of DEPLOY_KIND
+  exit 0
+fi
+if [ "${1:-}" = --axiom ]; then
+  value_of AXIOM_ENABLED
   exit 0
 fi
 
@@ -137,6 +141,29 @@ bytes="$(printf '%s' "$(value_of TWO_FACTOR_KEY)" | base64 -d 2>/dev/null | wc -
 [[ "$(value_of DATABASE_URL)" == *":$(value_of POSTGRES_PASSWORD)@"* ]] \
   && ok "DATABASE_URL carries POSTGRES_PASSWORD" \
   || fail "DATABASE_URL does not carry POSTGRES_PASSWORD"
+
+# Critical lines go to Sentry on its EU region (sc-86645), which an organisation cannot change once created.
+dsn="$(value_of SENTRY_DSN)"
+if [[ "$dsn" =~ ^https://[0-9a-f]+@o[0-9]+\.ingest\.de\.sentry\.io/[0-9]+$ ]]; then
+  ok "SENTRY_DSN is a project on Sentry's EU region"
+elif [ -n "$dsn" ]; then
+  fail "SENTRY_DSN is not a DSN on Sentry's EU region (https://<key>@o<n>.ingest.de.sentry.io/<project>)"
+fi
+
+# The whole log to Axiom, off until the owner turns it on (sc-86645).
+case "$(value_of AXIOM_ENABLED)" in
+  false) ok "AXIOM_ENABLED is false: the log is shipped nowhere" ;;
+  true)
+    if [ -z "$(value_of AXIOM_TOKEN)" ]; then
+      fail "AXIOM_TOKEN is empty: AXIOM_ENABLED is true, so the log shipper needs it"
+    elif [[ "$(value_of AXIOM_URL)" != http*://* ]]; then
+      fail "AXIOM_URL is not an address: AXIOM_ENABLED is true, so the log shipper needs it"
+    else
+      ok "AXIOM_ENABLED is true: every line is shipped to $(value_of AXIOM_URL)"
+    fi
+    ;;
+  *) fail "AXIOM_ENABLED is '$(value_of AXIOM_ENABLED)': it accepts only true or false" ;;
+esac
 
 # Prints a number's lowest $2 bits.
 to_bits() {

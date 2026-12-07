@@ -81,6 +81,7 @@ import {
   wholeMoney,
 } from './budgetArea.ts';
 import {
+  AfterPaymentsBlock,
   MarginCard,
   MarginCosts,
   MarkupBlock,
@@ -116,8 +117,11 @@ import {
 } from './quotesArea.ts';
 import { AgainstPlanArea, AgainstPlanBlock } from './AgainstPlanArea.tsx';
 import { PayersArea, WhoIsPaying } from './PayersArea.tsx';
+import { ShareArea } from './ShareArea.tsx';
+import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -156,6 +160,7 @@ export function BudgetArea({ event }: { event: OrganisationEvent }) {
   if (kind === 'payers') return <PayersArea event={event} />;
   if (kind === 'staffRates') return <StaffRatesArea event={event} />;
   if (kind === 'plan') return <AgainstPlanArea event={event} />;
+  if (kind === 'share') return <ShareArea event={event} />;
 
   return <BudgetHome event={event} />;
 }
@@ -404,41 +409,44 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const tell = (words: string) => setTold(words);
 
   const crumb = (
-    <div className="ev-crumb-row">
-      <nav className="ev-crumb" aria-label={t('budget.crumb')}>
-        <ol>
-          <li className="ev-crumb-part">
-            <Link to="/app/events">{t('budget.events')}</Link>
-          </li>
-          <li className="ev-crumb-part">
-            <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-            <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-              {event.name}
-            </Link>
-          </li>
-          {sub == null ? (
-            <li className="ev-crumb-part" aria-current="page">
-              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-              <span className="ev-crumb-name">{t('budget.title')}</span>
+    <>
+      <div className="ev-crumb-row">
+        <nav className="ev-crumb" aria-label={t('budget.crumb')}>
+          <ol>
+            <li className="ev-crumb-part">
+              <Link to="/app/events">{t('budget.events')}</Link>
             </li>
-          ) : (
-            <>
-              <li className="ev-crumb-part">
-                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <Link className="ev-crumb-name" to={home}>
-                  {t('budget.title')}
-                </Link>
-              </li>
+            <li className="ev-crumb-part">
+              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+              <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
+                {event.name}
+              </Link>
+            </li>
+            {sub == null ? (
               <li className="ev-crumb-part" aria-current="page">
                 <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-                <span className="ev-crumb-name">{sub}</span>
+                <span className="ev-crumb-name">{t('budget.title')}</span>
               </li>
-            </>
-          )}
-        </ol>
-      </nav>
-      {desk.bell}
-    </div>
+            ) : (
+              <>
+                <li className="ev-crumb-part">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <Link className="ev-crumb-name" to={home}>
+                    {t('budget.title')}
+                  </Link>
+                </li>
+                <li className="ev-crumb-part" aria-current="page">
+                  <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                  <span className="ev-crumb-name">{sub}</span>
+                </li>
+              </>
+            )}
+          </ol>
+        </nav>
+        {desk.bell}
+      </div>
+      <MovedHere />
+    </>
   );
 
   const openAdd = () => {
@@ -659,6 +667,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                       }}
                     />
                   )}
+                  {budget.lines.length > 0 && canOn(event, 'budget.manage') && (
+                    <Link className="desk-text" to={sharePath(event.id)}>
+                      <ShareGlyph />
+                      {t('shareLinks.open')}
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
@@ -786,6 +800,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                   </div>
                   <div className="ev-right">
                     <MarkupBlock margin={margin} onOpen={setMarkupOpening} />
+                    <AfterPaymentsBlock margin={margin} />
                   </div>
                 </div>
               )}
@@ -1737,5 +1752,20 @@ function AddCostDialog({
         </fieldset>
       </div>
     </Dialog>
+  );
+}
+
+/** Budget-A-Share's share stroke, beside its word, so hidden. */
+function ShareGlyph() {
+  return (
+    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path
+        d="M4 12v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8M16 6l-4-4-4 4M12 2v13"
+        stroke="currentColor"
+        strokeWidth="2.3"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
   );
 }

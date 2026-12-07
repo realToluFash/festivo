@@ -17,6 +17,7 @@ use App\Domain\Messaging\Interfaces\ClosesForGuestsInterface;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationPreferencesInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
+use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Interfaces\ReleasesDueInterface;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventState;
@@ -496,7 +497,7 @@ final class NotificationWorker implements StopsReleasedInterface
         $organisation = \is_string($row['organisation_id']) ? Uuid::fromString($row['organisation_id']) : null;
         $guestChannel = match (true) {
             NotificationChannel::WhatsApp === $channel => GuestChannel::WhatsApp,
-            NotificationChannel::Sms === $channel && $type->isGuestMessage() => GuestChannel::Texts,
+            NotificationChannel::Sms === $channel && ($type->isGuestMessage() || $type instanceof PaidTextInterface) => GuestChannel::Texts,
             default => null,
         };
         $refused = null !== $organisation && null !== $guestChannel && null !== $recipient->emailAddress
@@ -509,7 +510,7 @@ final class NotificationWorker implements StopsReleasedInterface
             return;
         }
 
-        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && $type->isGuestMessage() && null !== $organisation) {
+        if ((NotificationChannel::Sms === $channel || NotificationChannel::WhatsApp === $channel) && ($type->isGuestMessage() || $type instanceof PaidTextInterface) && null !== $organisation) {
             $use = NotificationChannel::Sms === $channel
                 ? SmsMeteredUse::of($recipient->emailAddress, SmsSegmentCounter::count($rendered->body)->parts)
                 : WhatsAppMeteredUse::of($recipient->emailAddress, $this->whatsAppNoticeTemplate->category);
@@ -521,7 +522,12 @@ final class NotificationWorker implements StopsReleasedInterface
             }
 
             $eventId = Type\nullable(Type\string())->coerce($row['event_id']);
-            $morning = null === $eventId || null === $recipient->emailAddress ? null : $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress);
+            $morning = match (true) {
+                null === $recipient->emailAddress => null,
+                $type instanceof PaidTextInterface => $type->releaseAt(self::dict($row['payload']), $recipient->emailAddress, $now),
+                null === $eventId => null,
+                default => $this->guestReach->releaseAt(Uuid::fromString($eventId), $recipient->emailAddress),
+            };
 
             if (null !== $morning) {
                 $this->usageMeter->forecast($organisation, [$use])->covered[0]

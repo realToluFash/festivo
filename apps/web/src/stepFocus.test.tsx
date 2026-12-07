@@ -2,7 +2,7 @@ import { act, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 
-import { useFocusOnceShown } from './stepFocus.ts';
+import { landOnNotice, useFocusOnceShown } from './stepFocus.ts';
 import { cssRule, stylesheet } from './test-styles.ts';
 
 function Card() {
@@ -67,5 +67,21 @@ describe('where focus lands for a notice (sc-74701)', () => {
         stylesheet(import.meta.dirname, 'components/today.css'),
       ),
     ).toContain('--noticeRing: var(--colorInkOnDark);');
+  });
+
+  it('keeps a button it lands on in the Tab order, and a heading out of it (sc-134292)', () => {
+    render(
+      <>
+        <button type="button">Place: Garden</button>
+        <h2>Main</h2>
+      </>,
+    );
+
+    const button = landOnNotice(screen.getByRole('button'));
+    const heading = landOnNotice(screen.getByRole('heading'));
+
+    expect(button.tabIndex).toBe(0);
+    expect(button.hasAttribute('tabindex')).toBe(false);
+    expect(heading.tabIndex).toBe(-1);
   });
 });

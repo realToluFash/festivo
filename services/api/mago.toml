@@ -141,6 +141,7 @@ external = [
     "PHPUnit\\**",
     "Psl\\**",
     "Psr\\**",
+    "Sentry\\**",
     "Symfony\\**",
 ]
 
@@ -166,10 +167,13 @@ domain_budget = [
     "App\\Domain\\Budget\\Controller\\**",
     "App\\Domain\\Budget\\Model\\**",
     "App\\Domain\\Budget\\Reminder\\**",
+    "App\\Domain\\Budget\\Share\\**",
     "App\\Domain\\Budget\\Http\\AgainstPlanSerialiser",
     "App\\Domain\\Budget\\Http\\BudgetSerialiser",
     "App\\Domain\\Budget\\Http\\PayersSerialiser",
     "App\\Domain\\Budget\\Http\\QuoteSerialiser",
+    "App\\Domain\\Budget\\Http\\SharedBudgetSerialiser",
+    "App\\Domain\\Budget\\Http\\ShareLinksSerialiser",
     "App\\Domain\\Budget\\Http\\StaffRatesSerialiser",
     "App\\Domain\\Budget\\Http\\VendorDirectory",
     "App\\Domain\\Budget\\Http\\VendorDirectoryProvider",
@@ -403,6 +407,7 @@ permit = [
 # event's members through messaging's Guest replies (sc-4331). A guest added, or a
 # companion place given, is held to the plan's people per event and the ceiling (sc-3930).
 # An organisation that has not paid adds no guest to an event that is not live (sc-3937).
+# An import writes its people many rows to a statement (sc-134129).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Guest\\"
 permit = [
@@ -422,6 +427,7 @@ permit = [
     "@layer:audit",
     "@layer:realtime",
     "@layer:locale",
+    "@layer:doctrine",
 ]
 
 # Staffing: an event's roster, the people working it without being members (sc-3906). A
@@ -430,9 +436,11 @@ permit = [
 # Stations give each course's items, as the menu lists them, the place that dishes them (sc-3910).
 # A change to a briefed person's shifts is told to them through messaging (sc-4333).
 # Hours worked are corrected only by a member who manages staff, read from the member's grants (sc-234).
+# A person's own link by text is forecast on the usage meter before the press, as a guest text is (sc-77904).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Staff\\"
 permit = [
+    "App\\Domain\\Billing\\Meter\\**",
     "App\\Domain\\Organisation\\MembershipDirectory",
     "@layer:native",
     "@layer:external",
@@ -523,6 +531,20 @@ permit = [
     "@layer:repository",
     "@layer:audit",
     "@layer:realtime",
+    "@layer:locale",
+]
+
+# A budget share (sc-94) never reaches MarginSerialiser, the one way internal cost and
+# margin leave the server: it is built from client prices alone.
+[[guard.perimeter.rules]]
+namespace = "App\\Domain\\Budget\\Share\\"
+permit = [
+    "@layer:native",
+    "@layer:external",
+    "@layer:shared",
+    "@layer:domain_budget",
+    "@layer:domain_user",
+    "@layer:repository",
     "@layer:locale",
 ]
 
@@ -683,6 +705,11 @@ permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_or
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\SingleSignOn\\"
 permit = ["@layer:native", "@layer:external", "@layer:shared", "@layer:domain_organisation", "@layer:oidc"]
+
+# Critical lines on to Sentry (sc-86645). A log handler: it sees nothing of ours.
+[[guard.perimeter.rules]]
+namespace = "App\\Integrations\\Sentry\\"
+permit = ["@layer:native", "@layer:external", "App\\Integrations\\Sentry\\**"]
 
 [[guard.perimeter.rules]]
 namespace = "App\\Integrations\\Nominatim\\"

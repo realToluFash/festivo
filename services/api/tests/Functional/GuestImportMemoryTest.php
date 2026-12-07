@@ -26,6 +26,8 @@ final class GuestImportMemoryTest extends FunctionalTestCase
 
     private const string LIMIT = '96M';
 
+    private const int TIME_LIMIT = 15;
+
     /** @var list<array{address: string, userId: string, organisationId: string, eventId: string}> */
     private static array $made = [];
 
@@ -55,9 +57,10 @@ final class GuestImportMemoryTest extends FunctionalTestCase
 
         $out = $this->import($made['eventId'], $made['token']);
         self::assertJson($out, $out);
-        $answer = Type\shape(['status' => Type\int(), 'created' => Type\int(), 'answered' => Type\int(), 'peak' => Type\int()], true)->coerce(Json\decode($out));
+        $answer = Type\shape(['status' => Type\int(), 'created' => Type\int(), 'seconds' => Type\float(), 'answered' => Type\int(), 'peak' => Type\int()], true)->coerce(Json\decode($out));
 
         self::assertSame(201, $answer['status'], $out);
+        self::assertLessThan(self::TIME_LIMIT, $answer['seconds'], $out);
         self::assertSame(GuestImportRules::ROWS_MOST, $answer['created'], $out);
         $connection = self::em()->getConnection();
         self::assertSame(2 * GuestImportRules::ROWS_MOST, Type\int()->coerce($connection->fetchOne('SELECT COUNT(*) FROM guests WHERE event_id = ? AND removed_at IS NULL', [$made['eventId']])), 'every guest and companion created');
