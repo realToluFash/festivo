@@ -8,14 +8,18 @@ set -eu
 : "${STORAGE_SPEND_ALARM_TO:?the addresses the alarm goes to, separated by spaces}"
 name=soirely-file-storage
 
-account="$(aws sts get-caller-identity --query Account --output text)"
+account="$(aws sts get-caller-identity --region us-east-1 --query Account --output text)"
 
 # A tag is counted only once it is active as a cost allocation tag, and AWS offers
-# it for activation up to a day after the first tagged bucket. Run again tomorrow
-# if this says it is not there yet.
-if ! aws ce update-cost-allocation-tags-status --region us-east-1 \
-  --cost-allocation-tags-status TagKey=soirely-store,Status=Active >/dev/null; then
-  echo "The soirely-store tag cannot be activated yet: run this again in a day." >&2
+# it for activation up to a day after the first tagged bucket. A tag it has not seen
+# yet comes back in Errors with exit 0, so the output decides, not the exit code.
+errors="$(aws ce update-cost-allocation-tags-status --region us-east-1 \
+  --cost-allocation-tags-status TagKey=soirely-store,Status=Active \
+  --query 'length(Errors)' --output text)"
+status="$(aws ce list-cost-allocation-tags --region us-east-1 --tag-keys soirely-store \
+  --query 'CostAllocationTags[0].Status' --output text)"
+if [ "$errors" != 0 ] || [ "$status" != Active ]; then
+  echo "The soirely-store tag is not active yet ($status): run this again in a day." >&2
   exit 1
 fi
 
