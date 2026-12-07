@@ -9,6 +9,7 @@ use Monolog\Handler\AbstractHandler;
 use Monolog\Level;
 use Monolog\LogRecord;
 use Psl\Json;
+use Psl\Str;
 use Psl\Type;
 use Sentry\ClientBuilder;
 use Sentry\ClientInterface;
@@ -44,13 +45,15 @@ final class SentryHandler extends AbstractHandler
             return false;
         }
 
-        $kind = LineKind::of($record->message);
+        $exception = $record->context['exception'] ?? null;
+        $message = $exception instanceof Throwable ? self::withoutExceptionText($record->message, $exception) : $record->message;
+        $kind = LineKind::of($message);
         if (!$this->window->claim($kind, $record->datetime)) {
             return false;
         }
 
         try {
-            $this->client()->captureEvent($this->event($record, $kind));
+            $this->client()->captureEvent($this->event($record, $message, $kind, $exception instanceof Throwable ? $exception : null));
         } catch (Throwable) {
             // Docker's log has the line whatever Sentry does.
         }
@@ -58,18 +61,35 @@ final class SentryHandler extends AbstractHandler
         return false;
     }
 
-    private function event(LogRecord $record, string $kind): Event
+    /**
+     * The framework's own critical lines (an uncaught exception, a message dropped after its
+     * last retry) quote the exception's text, which can hold a guest's data (sc-86645).
+     */
+    private static function withoutExceptionText(string $message, Throwable $exception): string
     {
-        $line = Type\shape(['context' => Type\mixed()], true)->coerce(Json\decode($this->formatter->format($record)));
+        for ($cause = $exception; null !== $cause; $cause = $cause->getPrevious()) {
+            if ('' !== $cause->getMessage()) {
+                $message = Str\replace($message, $cause->getMessage(), '…');
+            }
+        }
+
+        return $message;
+    }
+
+    private function event(LogRecord $record, string $message, string $kind, ?Throwable $exception): Event
+    {
+        $context = null === $exception
+            ? Type\shape(['context' => Type\mixed()], true)->coerce(Json\decode($this->formatter->format($record)))['context']
+            : ['exception' => ['class' => $exception::class, 'file' => $exception->getFile(), 'line' => $exception->getLine()]];
 
         $event = Event::createEvent();
-        $event->setMessage($record->message);
+        $event->setMessage($message);
         $event->setLevel(Severity::fatal());
         $event->setLogger($record->channel);
         $event->setTimestamp($record->datetime->getTimestamp() + $record->datetime->getMicrosecond() / 1_000_000);
         $event->setFingerprint([$kind]);
         $event->setTags(['container' => $this->container]);
-        $event->setExtra(['context' => $line['context']]);
+        $event->setExtra(['context' => $context]);
 
         return $event;
     }

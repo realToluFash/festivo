@@ -15,8 +15,10 @@ use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psl\Json;
 use Psl\SecureRandom;
 use Psl\Vec;
+use ReflectionProperty;
 use RuntimeException;
 use Sentry\Severity;
 
@@ -63,6 +65,27 @@ final class SentryHandlerTest extends TestCase
         self::assertSame([], $event->getContexts());
         self::assertNull($event->getStacktrace());
         self::assertSame([], $event->getExceptions());
+    }
+
+    #[Test]
+    public function anUncaughtExceptionReachesSentryWithoutItsText(): void
+    {
+        $this->handler()->handle($this->line(...$this->uncaught('guest@example.com')));
+
+        $event = $this->transport->sent[0];
+        self::assertStringNotContainsString('guest@example.com', (string) $event->getMessage());
+        self::assertStringNotContainsString('guest@example.com', Json\encode($event->getExtra()));
+        self::assertSame(['context' => ['exception' => ['class' => RuntimeException::class, 'file' => __FILE__, 'line' => 7]]], $event->getExtra());
+    }
+
+    #[Test]
+    public function oneUncaughtExceptionHittingManyGuestsIsOneKind(): void
+    {
+        $handler = $this->handler();
+        $handler->handle($this->line(...$this->uncaught('one@example.com')));
+        $handler->handle($this->line(...$this->uncaught('other@example.com')));
+
+        self::assertCount(1, $this->transport->sent);
     }
 
     #[Test]
@@ -157,6 +180,17 @@ final class SentryHandlerTest extends TestCase
     {
         self::assertNotSame(LineKind::of('Notifications are behind: 12 waiting.'), LineKind::of('Notifications have stopped: 12 waiting.'));
         self::assertNotSame(LineKind::of('Email bounces are at 2.4%.'), LineKind::of('Email complaints are at 2.4%.'));
+    }
+
+    /**
+     * @return array{string, array<string, mixed>}
+     */
+    private function uncaught(string $email): array
+    {
+        $exception = new RuntimeException(\sprintf('DETAIL: Key (email)=(%s) already exists.', $email), 0, new RuntimeException(\sprintf('SQLSTATE[23505]: (email)=(%s)', $email)));
+        new ReflectionProperty($exception, 'line')->setValue($exception, 7);
+
+        return [\sprintf('Uncaught PHP Exception %s: "%s" at %s line %d', $exception::class, $exception->getMessage(), $exception->getFile(), $exception->getLine()), ['exception' => $exception]];
     }
 
     private function handler(string $dsn = self::DSN): SentryHandler
