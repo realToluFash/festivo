@@ -411,8 +411,8 @@
         {"data": {"id": "add_01development00000000000", "status": "active", "country_code": "{{ .Request.Body.country_code }}"}, "meta": {"request_id": "development"}}
 
 # A transaction: a checkout's, or an invoice issued for a contract, its grand total the first item's amount.
-# A contract's invoice gets an id of its own, since contract_invoices.provider_ref is unique, and once billed
-# carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
+# Each gets an id of its own, since contract_invoices.provider_ref and credit_pack_purchases are unique (sc-135111),
+# and a billed one carries billed_at and an invoice_number as Paddle's does, so it is listed Due when issued.
 - request:
     method: POST
     path: /paddle/transactions
@@ -420,7 +420,7 @@
     engine: go_template_yaml
     script: |
       {{ $item := index .Request.Body.items 0 }}
-      {{ $id := "txn_01development00000000000" }}{{ with .Request.Body.custom_data }}{{ with .contract_id }}{{ $id = printf "txn_%s" (randAlphaNum 26 | lower) }}{{ end }}{{ end }}
+      {{ $id := printf "txn_%s" (randAlphaNum 26 | lower) }}
       {{ $now := dateInZone "2006-01-02T15:04:05Z" now "UTC" }}{{ $billed := eq (toString .Request.Body.status) "billed" }}
       status: 201
       headers:
@@ -433,20 +433,29 @@
          "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
          "meta": {"request_id": "development"}}
 
+# A preview: the totals are the first item's amount untaxed, as checkout reads them, and each item is a line taxed
+# at a fixed rate for GB, NG, FR, ES and PT. Any other country gets no lines, so Pricing shows "plus VAT" (sc-136043).
 - request:
     method: POST
     path: /paddle/transactions/preview
   dynamic_response:
-    engine: go_template_yaml
+    engine: lua
     script: |
-      {{ $item := index .Request.Body.items 0 }}
-      status: 200
-      headers:
-        Content-Type: [application/json]
-      body: >
-        {"data": {"currency_code": "{{ .Request.Body.currency_code }}",
-         "details": {"totals": {"subtotal": "{{ $item.price.unit_price.amount }}", "tax": "0", "total": "{{ $item.price.unit_price.amount }}", "grand_total": "{{ $item.price.unit_price.amount }}", "currency_code": "{{ .Request.Body.currency_code }}"}}},
-         "meta": {"request_id": "development"}}
+      local rates = { GB = 0.20, NG = 0.075, FR = 0.20, ES = 0.21, PT = 0.23 }
+      local b = request.body
+      local first = b.items[1].price.unit_price.amount
+      local details = { totals = { subtotal = first, tax = "0", total = first, grand_total = first, currency_code = b.currency_code } }
+      local rate = b.address and rates[b.address.country_code]
+      if rate ~= nil then
+        local lines = {}
+        for i = 1, #b.items do
+          local amount = tonumber(b.items[i].price.unit_price.amount)
+          lines[i] = { totals = { subtotal = tostring(amount), total = string.format("%d", math.floor(amount * (1 + rate) + 0.5)) } }
+        end
+        details.line_items = lines
+      end
+      return { status = 200, headers = { ["Content-Type"] = "application/json" },
+               body = { data = { currency_code = b.currency_code, details = details }, meta = { request_id = "development" } } }
 
 # The invoice PDF: Paddle answers with a short-lived URL, which the API then fetches.
 - request:

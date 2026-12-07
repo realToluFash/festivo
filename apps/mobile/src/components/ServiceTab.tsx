@@ -38,6 +38,7 @@ import { SETTLED_MS } from './Screen.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { Sheet, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
+import { BodyTitle } from './Title.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { type RefusedAt, serviceRefusalTitle } from './serviceRefusalTitle.ts';
 
@@ -350,9 +351,9 @@ function Room({
     <>
       <BackLink back={back} />
       <View style={styles.header}>
-        <Text ref={titleRef} size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
+        <BodyTitle ref={titleRef} size={wide ? 28 : 30} accessibilityRole="header">
           {t('service.run.title')}
-        </Text>
+        </BodyTitle>
         <Text size={15} weight="medium" style={styles.secondary}>
           {event}
         </Text>

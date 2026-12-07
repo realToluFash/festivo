@@ -66,6 +66,9 @@ import {
   opensDay,
   receiptGroupOf,
   receiptGroups,
+  countdownDeadline,
+  countdownReads,
+  holdCountdown,
   serverClock,
   shortTitle,
   smsFailed,
@@ -150,10 +153,10 @@ import {
   SmsWait,
   WhatsAppReach,
 } from './MessagesChannels.tsx';
-import { Countdown, secondsLeft, useNow } from './MessagesCountdown.tsx';
+import { Countdown, useNow } from './MessagesCountdown.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { LaterDialog } from './MessagesLater.tsx';
-import { type Editing, type Held, EditBox, Unsent } from './MessagesScheduled.tsx';
+import { type Editing, type Held, EditBox, NotSentLine, Unsent } from './MessagesScheduled.tsx';
 import { InvitationCard, InviteCard, InviteInset, NoteBox } from './MessagesInvite.tsx';
 import { INVITE_CHANNELS, type InviteStep, unreachableOf } from './messagesInvite.ts';
 import './messages.css';
@@ -973,10 +976,10 @@ function Rows({
       ended?.line ??
       (message.state === 'countdown' &&
       message.sendsAt != null &&
-      secondsLeft(message.sendsAt, now) > 0
+      countdownReads(message, now.getTime()) > 0
         ? [
             ...followUp,
-            t('eventMessages.sendingIn', { count: secondsLeft(message.sendsAt, now) }),
+            t('eventMessages.sendingIn', { count: countdownReads(message, now.getTime()) }),
           ].join(' · ')
         : null) ??
       [
@@ -1232,7 +1235,7 @@ function FollowLine({ count }: { count: number }) {
 type Step =
   | { kind: 'write' }
   | { kind: 'checking' }
-  | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean }
+  | { kind: 'check'; check: GuestMessageCheck; seeAll: boolean; notSent?: string }
   | { kind: 'sending'; check: GuestMessageCheck };
 
 function refusalWords(refusals: Refusals, t: TFunction): Partial<Record<Field, string>> {
@@ -1435,7 +1438,20 @@ function ComposePane({
           }),
         ),
       )
-      .catch(fromApi);
+      .catch((error: unknown) => notSent(error, check));
+  }
+
+  /** A press that did not reach Soirely, or that it refused, keeps the check with its line under the buttons (sc-134137); what the message itself got wrong goes back to the box. */
+  function notSent(error: unknown, check: GuestMessageCheck): void {
+    if (
+      readOnly.refuse(error) ||
+      audienceRefusalOf(error) != null ||
+      (error instanceof ApiError && error.status === 422)
+    ) {
+      fromApi(error);
+      return;
+    }
+    setStep({ kind: 'check', check, seeAll: false, notSent: failureWords(error, t) });
   }
 
   function schedule(at: string): void {
@@ -2384,6 +2400,8 @@ function CheckCard({
   const sentenceId = useId();
   const check = step.kind === 'checking' ? null : step.check;
   const listing = step.kind === 'check' && step.seeAll;
+  const waiting = step.kind === 'sending';
+  const notSent = step.kind === 'check' ? (step.notSent ?? null) : null;
 
   useEffect(() => {
     const keys = (key: globalThis.KeyboardEvent) => {
@@ -2391,6 +2409,7 @@ function CheckCard({
       if (document.querySelector('.mg-to-pop') != null) return;
 
       key.preventDefault();
+      if (waiting) return;
       if (listing) onSeeAll(false);
       else onChange();
     };
@@ -2398,7 +2417,7 @@ function CheckCard({
     document.addEventListener('keydown', keys);
 
     return () => document.removeEventListener('keydown', keys);
-  }, [listing, onSeeAll, onChange]);
+  }, [waiting, listing, onSeeAll, onChange]);
 
   if (check == null)
     return (
@@ -2556,10 +2575,11 @@ function CheckCard({
         >
           {t('eventMessages.later')}
         </button>
-        <button type="button" className="desk-text" onClick={onChange}>
+        <button type="button" className="desk-text" {...offButton(waiting)} onClick={onChange}>
           {t('eventMessages.changeIt')}
         </button>
       </div>
+      {notSent != null && <NotSentLine words={notSent} />}
     </div>
   );
 }
@@ -3089,7 +3109,7 @@ const READS_WHILE_SENDING = [1500, 3000, 6000, 12000, 24000];
 
 /** Its ten seconds are over and the server has yet to send it: it reads as Sending, with no Cancel left to press (sc-131925). */
 function going(message: GuestMessageDetails, ended: string | null): boolean {
-  return message.state === 'countdown' && message.sendsAt != null && message.sendsAt === ended;
+  return message.state === 'countdown' && ended != null && countdownDeadline(message) === ended;
 }
 
 /** A conversation's messages, each as it loads, in the order given. */
@@ -3198,20 +3218,26 @@ function MessagePane({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [checking, setChecking] = useState<string | null>(null);
 
+  /** The countdown holds where it is until Soirely answers, and carries on from Soirely's time when the Cancel did not reach it (sc-134137). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
+    holdCountdown(one, countdownReads(one, serverClock.now().getTime()));
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
         () => {
+          holdCountdown(one, null);
           if (one.goes !== 'later') onCancelled(one);
           else {
             setOver((n) => n + 1);
             desk.focus(`send-now-${one.id}`);
           }
         },
-        () => setOver((n) => n + 1),
+        () => {
+          holdCountdown(one, null);
+          setOver((n) => n + 1);
+        },
       )
       .finally(() => {
         stopping.current = false;
@@ -3254,12 +3280,13 @@ function MessagePane({
   const countdown =
     last?.state === 'countdown' && last.sendsAt != null ? (
       <Countdown
-        key={last.sendsAt}
-        sendsAt={last.sendsAt}
+        key={last.id}
+        eventId={desk.event.id}
+        message={last}
         say={desk.say}
         onShown={desk.shown}
         onCancel={() => cancel(last)}
-        onOver={() => setEnded(last.sendsAt)}
+        onOver={setEnded}
       />
     ) : null;
   const counted = countdown == null ? null : last?.id;
@@ -3616,49 +3643,51 @@ function Said({
     );
 
   return (
-    <li className="mg-said is-host">
-      <div className="mg-bubble is-host is-sent">
-        {message.subject != null && message.subject.trim() !== '' && (
-          <p className="mg-subject-line">{message.subject}</p>
-        )}
-        <p>
-          <MessageWords wire={message.message} />
-        </p>
-      </div>
-      <p className="mg-meta is-end">
-        <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
-        <span aria-hidden="true">·</span>
-        <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
-      </p>
-      {message.audience === 'conditions' && !message.sending && (
-        <p className="mg-goes">
-          {t('eventMessages.workedOut', {
-            time: timeWords(message.sentAt, held.timeZone),
-            guests: t('eventMessages.guests', { count: of }),
-          })}
-        </p>
-      )}
-      {message.sending ? (
-        <SendingReceipt message={message} onWho={onWho} />
-      ) : (
-        <div className="mg-receipt">
-          <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
-          <p className="mg-receipt-words">
-            {t('eventMessages.reached', { count: reached, total: of })}
+    <>
+      <li className="mg-said is-host">
+        <div className="mg-bubble is-host is-sent">
+          {message.subject != null && message.subject.trim() !== '' && (
+            <p className="mg-subject-line">{message.subject}</p>
+          )}
+          <p>
+            <MessageWords wire={message.message} />
           </p>
-          <button type="button" className="desk-text mg-who" onClick={onWho}>
-            {t('eventMessages.whoItReached')}
-            <Glyph name="chevron" size={15} weight={2.4} />
-          </button>
         </div>
-      )}
-      {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
-        <p key={line} className="mg-held-sent">
-          <Glyph name="clock" size={15} weight={2.1} />
-          {line}
+        <p className="mg-meta is-end">
+          <span className="mg-bit">{t('eventMessages.onTheirPage')}</span>
+          <span aria-hidden="true">·</span>
+          <span className="mg-bit">{`${message.sentBy} · ${whenWords(message.sentAt, held.timeZone)}`}</span>
         </p>
+        {message.audience === 'conditions' && !message.sending && (
+          <p className="mg-goes">
+            {t('eventMessages.workedOut', {
+              time: timeWords(message.sentAt, held.timeZone),
+              guests: t('eventMessages.guests', { count: of }),
+            })}
+          </p>
+        )}
+        {message.sending ? (
+          <SendingReceipt message={message} onWho={onWho} />
+        ) : (
+          <div className="mg-receipt">
+            <ReachBar parts={[{ group: 'reached', count: reached }]} of={of} />
+            <p className="mg-receipt-words">
+              {t('eventMessages.reached', { count: reached, total: of })}
+            </p>
+            <button type="button" className="desk-text mg-who" onClick={onWho}>
+              {t('eventMessages.whoItReached')}
+              <Glyph name="chevron" size={15} weight={2.4} />
+            </button>
+          </div>
+        )}
+      </li>
+      {heldSentLines(heldCountsOf(message.deliveries), t).map((line) => (
+        <li key={line} className="mg-system">
+          <Glyph name="clock" size={15} weight={2.1} />
+          <p>{line}</p>
+        </li>
       ))}
-    </li>
+    </>
   );
 }
 

@@ -23,6 +23,7 @@ use App\Entity\User;
 use App\Enum\CataloguePart;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\TextPayer;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
@@ -150,6 +151,19 @@ final class CueTextsTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCueCodeTextedToNigeriaGoesFromTheEventsAccountUnderSoirelysId(): void
+    {
+        self::service(RecordingWhatsAppSender::class)->refused = [self::NIGERIAN];
+
+        $this->sendCode($this->tokenFor('Tunde'), self::NIGERIAN, 'NG');
+
+        self::assertSame(204, $this->statusCode(), $this->raw());
+        $sent = Vec\values(Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => self::NIGERIAN === $sent['to']));
+        self::assertCount(1, $sent);
+        self::assertSame([self::NIGERIAN, TextPayer::Organisation, 'Soirely'], [$sent[0]['to'], $sent[0]['payer'], $sent[0]['from']], 'sc-556');
+    }
+
+    #[Test]
     public function inAnSmsOnlyCountryTheCodeAndTheTextsGoBySmsWithinThreeParts(): void
     {
         $token = $this->tokenFor('Tunde');
@@ -160,6 +174,7 @@ final class CueTextsTest extends ApiTestCase
         $texts = Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'First dance'));
 
         self::assertCount(1, $texts);
+        self::assertSame([TextPayer::Organisation], Vec\unique(Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): TextPayer => $sent['payer'])), 'the cue code and the texts both go from the events account (sc-556)');
         $body = Vec\values($texts)[0]['body'];
         self::assertStringStartsWith('Ìrè Events: Tunde, First dance at Hall is on at about 15:00.', $body);
         self::assertStringContainsString('/c/' . $token, $body);

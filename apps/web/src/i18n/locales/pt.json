@@ -7818,7 +7818,7 @@
     "couldNotSendEmail": "Não foi possível enviar este e-mail",
     "heldForCredits": "Retido: à espera de créditos",
     "notSentTooLate": "Não enviado: tarde demais",
-    "notSentStoppedAfterADay": "Não enviado: interrompido após 24 horas",
+    "notSentStoppedAfterADay": "Não enviado: interrompido após 24 horas",
     "waitingUntil": "À espera até às {{time}}, hora local dessa pessoa",
     "stateSent": "Enviado",
     "stateDelivered": "Entregue",

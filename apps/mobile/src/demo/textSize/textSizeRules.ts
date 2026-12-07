@@ -1,10 +1,4 @@
-import {
-  atAccessibilitySizes,
-  dotKept,
-  fitWidest,
-  piecesOf,
-  wordsIn,
-} from '../../layout/textSize.ts';
+import { atAccessibilitySizes, fitWidest } from '../../layout/textSize.ts';
 
 export type TextSizeChoice =
   'phone' | 'default' | 'a115' | 'a130' | 'a150' | 'a180' | 'android' | 'iphone' | 'twelfth';
@@ -128,28 +122,6 @@ export const NARROW_PHONE = 320;
 
 export function widthOf(name: string | undefined): TextSizeWidth {
   return name === '320' ? 'narrow' : 'phone';
-}
-
-export const ROLE_CHIP = 13;
-
-/** Not Platform.OS: each piece is drawn as its own Text, so the chip splits after a hyphen on every OS, Android included, where `piecesOf` would keep the word whole. */
-const SPLIT_AFTER_HYPHENS = 'ios';
-
-/** `Owner ·` stays one piece so no line starts with · (sc-92250); a hyphen stays on the piece before it, split as every label is (sc-126524). Words are taken a space at a time because `wordsIn` keeps one of each, and a name may say a word twice. */
-export function chipPieces(line: string): { piece: string; endsWord: boolean }[] {
-  return dotKept(line)
-    .split(' ')
-    .flatMap((run) => wordsIn([run]))
-    .flatMap((word) => {
-      const parts = piecesOf(word, SPLIT_AFTER_HYPHENS);
-
-      return parts.map((piece, at) => ({ piece, endsWord: at === parts.length - 1 }));
-    });
-}
-
-/** The chip's size at `scale`: the Font size step's own, stepped down only as far as keeps its widest piece whole in `room`, never under the default (sc-131075, sc-134573). */
-export function chipSize(scale: number, widestAtStart: number, room: number): number {
-  return fitWidest(ROLE_CHIP, ROLE_CHIP * scale, widestAtStart, room);
 }
 
 /** Wider than the card's line at every size, so it continues after its @. */

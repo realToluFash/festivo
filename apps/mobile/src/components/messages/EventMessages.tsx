@@ -27,8 +27,11 @@ import {
   heldListLine,
   numberFormat,
   overLimits,
+  holdCountdown,
   roleHolds,
   serverClock,
+  countdownDeadline,
+  countdownReads,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
 import {
@@ -101,7 +104,6 @@ import {
   laterFirst,
   rowMoment,
   saveRefusalOf,
-  secondsLeft,
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
@@ -411,9 +413,11 @@ export function EventMessages({
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
   const counting = useServerNowAt(
     countdownEdges(
-      rows.flatMap((row) =>
-        row.state === 'countdown' && row.sendsAt != null ? [row.sendsAt] : [],
-      ),
+      rows.flatMap((row) => {
+        const until = row.state === 'countdown' ? countdownDeadline(row) : null;
+
+        return until == null ? [] : [until];
+      }),
     ),
   );
   // A follow-up opens its conversation, at the first message.
@@ -637,13 +641,13 @@ export function EventMessages({
   // When the ten seconds end the API sends it, and the page reads it again to show it going.
   const countdownEnds =
     newestFollow?.state === 'countdown'
-      ? newestFollow.sendsAt
+      ? countdownDeadline(newestFollow)
       : pendingFollow != null
-        ? pendingFollow.sendsAt
+        ? countdownDeadline(pendingFollow)
         : detail?.id === openId && detail?.state === 'countdown'
-          ? detail.sendsAt
+          ? countdownDeadline(detail)
           : sent?.id === openId
-            ? (sent?.sendsAt ?? null)
+            ? countdownDeadline(sent)
             : null;
 
   useEffect(() => {
@@ -882,7 +886,7 @@ export function EventMessages({
             else readOut(t('eventMessages.cancelledBack'), { afterMs: SAID_AFTER_FOCUS_MS });
           }
         },
-        () => undefined,
+        () => holdCountdown({ id, sendsAt: null }, null),
       )
       .finally(() => {
         stopping.current = false;
@@ -1358,7 +1362,7 @@ export function EventMessages({
                       ? row.sendsAt == null
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', {
-                            count: secondsLeft(row.sendsAt, counting.getTime()),
+                            count: countdownReads(row, counting.getTime(), { lowest: 1 }),
                           })
                       : rowLine(t, row, first)
                   }`,
@@ -1615,8 +1619,9 @@ export function EventMessages({
           <SendingLine words={t('eventMessages.sending')} />
         ) : (
           <CountdownLine
-            key={sent.sendsAt}
-            sendsAt={sent.sendsAt}
+            key={sent.id}
+            eventId={event.id}
+            message={sent}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(null, sent.id)}
           />
@@ -1830,8 +1835,9 @@ export function EventMessages({
                   line={laterParts(one.sentAt, event.timeZone).time}
                 />
                 <CountdownLine
-                  key={one.sendsAt}
-                  sendsAt={one.sendsAt}
+                  key={one.id}
+                  eventId={event.id}
+                  message={one}
                   cancelRef={cancelRef}
                   onCancel={() => stopCountdown(one, one.id)}
                 />
@@ -1868,8 +1874,9 @@ export function EventMessages({
                 <SendingLine words={t('eventMessages.sending')} />
               ) : (
                 <CountdownLine
-                  key={pendingFollow.sendsAt}
-                  sendsAt={pendingFollow.sendsAt}
+                  key={pendingFollow.id}
+                  eventId={event.id}
+                  message={pendingFollow}
                   cancelRef={cancelRef}
                   onCancel={() => stopCountdown(null, pendingFollow.id)}
                 />
@@ -2059,8 +2066,9 @@ export function EventMessages({
             line={laterParts(shown.sentAt, event.timeZone).time}
           />
           <CountdownLine
-            key={shown.sendsAt}
-            sendsAt={shown.sendsAt}
+            key={shown.id}
+            eventId={event.id}
+            message={shown}
             cancelRef={cancelRef}
             onCancel={() => stopCountdown(shown, shown.id)}
           />
@@ -2594,20 +2602,22 @@ function NewPage({
   // With the keys up a phone has no room for To over the composer, so it scrolls with the conversation, just above it,
   // while the title stays put (sc-31370, sc-32077).
   const toFixed = !(phone && keysUp);
-  // A check taller than what the keys leave opens at its top, as the demo's does, not scrolled past its sentence.
   const checking = step.kind === 'check';
   // On a phone the check has the chips itself, so To folds into one line over it (sc-126757, qa3's #131502).
   const toFolded = phone && checking;
+  // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
+  // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
+  const heldAtTop = phone && checking;
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
-    if (!checking || checkAt == null || height === 0)
+    if (!heldAtTop || checkAt == null || height === 0)
       stream.current?.scrollToEnd({ animated: false });
     else
       stream.current?.scrollTo({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
-  }, [checking]);
+  }, [heldAtTop]);
 
   const heading = t('eventMessages.newMessage');
   const bar = phone ? (
