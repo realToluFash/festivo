@@ -19,6 +19,7 @@ use App\Entity\User;
 use App\Enum\EventRole;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TextPayer;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\TextingBetweenListener;
 use App\Tests\Traits\OnboardsAccounts;
@@ -443,7 +444,7 @@ final class BriefingTextTest extends ApiTestCase
         }
     }
 
-    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null, payer: TextPayer}> */
     private function sent(): array
     {
         return Vec\values(self::service(RecordingTextMessageSender::class)->sent);
