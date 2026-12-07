@@ -47,11 +47,14 @@ export function CountdownLine({
   eventId,
   message,
   onCancel,
+  onOver,
   cancelRef,
 }: {
   eventId: string;
   message: Counting;
   onCancel: () => void;
+  /** Its ten seconds are over on the host's clock (sc-134174). */
+  onOver?: (() => void) | undefined;
   cancelRef?: Ref<ViewInstance> | undefined;
 }) {
   const { t } = useTranslation();
@@ -64,10 +67,12 @@ export function CountdownLine({
   const [left] = useState(() => new Animated.Value(seconds / 10));
   const round = 2 * Math.PI * 12;
   const counting = useRef(message);
+  const over = useRef(onOver);
   const { id } = message;
 
   useEffect(() => {
     counting.current = message;
+    over.current = onOver;
   });
 
   useEffect(() => {
@@ -75,11 +80,14 @@ export function CountdownLine({
   }, [eventId, id]);
 
   useEffect(() => {
-    const timer = setInterval(
-      () =>
-        setSeconds(countdownReads(counting.current, serverClock.now().getTime(), { lowest: 1 })),
-      TICK_MS,
-    );
+    let ended = false;
+    const timer = setInterval(() => {
+      const now = serverClock.now().getTime();
+      setSeconds(countdownReads(counting.current, now, { lowest: 1 }));
+      if (ended || countdownReads(counting.current, now) > 0) return;
+      ended = true;
+      over.current?.();
+    }, TICK_MS);
 
     return () => clearInterval(timer);
   }, []);

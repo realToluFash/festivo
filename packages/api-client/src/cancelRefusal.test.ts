@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { cancelRefusal } from './cancelRefusal.ts';
 import { ApiError, ApiUnreachableError } from './problem.ts';
 
-const problem = (status: number, state?: string) =>
+const problem = (status: number, state?: 'sent' | 'cancelled') =>
   new ApiError({ type: 'about:blank', title: '', status, ...(state == null ? {} : { state }) });
 
 describe('a Cancel in the ten seconds that was not answered yes (sc-134174)', () => {
