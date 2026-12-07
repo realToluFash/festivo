@@ -252,9 +252,12 @@ export function NewComposer({
   previewOff,
   onSend,
   editing,
+  held = false,
 }: {
   draft: Draft;
   tools?: boolean;
+  /** sc-134695: read in full ink, not typed in, while Soirely answers the check. */
+  held?: boolean;
   autoFocus?: boolean;
   locale?: string;
   subjectRef?: RefObject<TextInputInstance | null>;
@@ -291,6 +294,7 @@ export function NewComposer({
         <TextField
           {...focus}
           ref={subjectRef}
+          submitting={held}
           wrong={subjectOver}
           value={draft.subject}
           onChangeText={onSubject}
@@ -314,6 +318,7 @@ export function NewComposer({
         wrong={bodyOver}
         text={draft.body}
         fieldRef={bodyRef}
+        submitting={held}
         onText={onBody}
         onCaret={onCaret}
         placeholder={W.writeToGuests}
