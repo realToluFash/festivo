@@ -9790,7 +9790,7 @@
     "ended": "Finalizado",
     "revoke": "Revocar",
     "keep": "Conservar",
-    "revokeAsk": "¿Revocar {{title}}? Quien tenga el enlace dejará de ver nada desde ahora.",
+    "revokeAsk": "¿Revocar {{title}}? Quien tenga el enlace ya no verá nada a partir de ahora.",
     "madeBy": "Creado por {{name}}",
     "noEnd": "Sin fecha de fin",
     "ends": "Termina el {{day}}",
@@ -9875,7 +9875,7 @@
     "coversAll": "todo",
     "coversHalf": "la mitad",
     "coversPercent": "{{percent}} del total",
-    "coversFixed": "a fixed amount",
-    "coversRest": "what is left"
+    "coversFixed": "un importe fijo",
+    "coversRest": "lo que queda"
   }
 }
