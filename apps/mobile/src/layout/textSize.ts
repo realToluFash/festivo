@@ -156,16 +156,12 @@ export function wholePixelRoom(slot: number, pixelRatio: number): number {
   return slot > 0 ? Math.max(0, Math.floor(slot * pixelRatio) - 1) / pixelRatio : slot;
 }
 
-/** The room a text's drawn `lines` prove it had when one of them cut a word, the widest line, or null when every word was kept whole. A line ending after a hyphen cuts its word where `os` sizes the whole word (sc-131074). */
-export function cutRoom(
-  lines: readonly { text: string; width: number }[],
-  os: PlatformOSType,
-): number | null {
-  const ends = measuresAfterHyphens(os) ? /[\p{L}\p{N}\p{M}]$/u : /[\p{L}\p{N}\p{M}\-\u2010]$/u;
+/** The room a text's drawn `lines` prove it had when one of them cut a word, the widest line, or null when every word was kept whole. A line ending after a hyphen the text has keeps its word whole, as the AC allows that break on every platform (sc-131074). */
+export function cutRoom(lines: readonly { text: string; width: number }[]): number | null {
   const cut = lines.some(
     (line, at) =>
       at < lines.length - 1 &&
-      ends.test(line.text) &&
+      /[\p{L}\p{N}\p{M}]$/u.test(line.text) &&
       /^[\p{L}\p{N}\p{M}]/u.test(lines[at + 1]?.text ?? ''),
   );
 

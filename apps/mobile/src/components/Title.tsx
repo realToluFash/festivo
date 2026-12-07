@@ -248,7 +248,7 @@ export function useWholeWords(
     seen: (width: number) => setSeen({ key: seenKey, width }),
     /** The lines a text drawn with `draw` was laid out in. */
     lines: (lines: readonly { text: string; width: number }[]) => {
-      const width = cutRoom(lines, Platform.OS);
+      const width = cutRoom(lines);
       if (width != null && !(cut?.key === seenKey && cut.width <= width))
         setCut({ key: seenKey, width });
     },

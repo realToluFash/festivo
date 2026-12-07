@@ -44,7 +44,7 @@ describe('whole words on Android, which draws the start smaller than it says (sc
     expect(title).toMatch(
       /const proven = cut\?\.key === seenKey \? Math\.min\(slot, cut\.width\) : slot;/u,
     );
-    expect(title).toMatch(/const width = cutRoom\(lines, Platform\.OS\);/u);
+    expect(title).toMatch(/const width = cutRoom\(lines\);/u);
     const body = title.slice(title.indexOf('export function WholeWords('));
     expect(body).toMatch(/words\.lines\(event\.nativeEvent\.lines\);/u);
   });

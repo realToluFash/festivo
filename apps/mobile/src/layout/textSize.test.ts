@@ -300,35 +300,48 @@ describe('cutRoom, Notificações drawn on two lines on Android at 200% (sc-1310
   ];
 
   it('gives the widest line when a line ends inside a word', () => {
-    expect(cutRoom(cut, 'android')).toBe(176.3);
-    expect(cutRoom(cut, 'ios')).toBe(176.3);
+    expect(cutRoom(cut)).toBe(176.3);
   });
 
-  it('steps a word the lines cut down below its start, though its measured width fit', () => {
+  it('steps a word the lines cut down to the size it fits whole in the lines it was drawn in', () => {
     expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(200.2, 3.375))).toBe(32);
-    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(176.3, 3.375))).toBeLessThan(32);
+    expect(fitAsDrawn(16, 32, 190, 216, wholePixelRoom(176.3, 3.375))).toBe(26);
   });
 
   it('is null when every line ends between words', () => {
     expect(
-      cutRoom(
-        [
-          { text: 'Push e e-mail, para cada ', width: 190 },
-          { text: 'tipo de notificação', width: 150 },
-        ],
-        'android',
-      ),
+      cutRoom([
+        { text: 'Push e e-mail, para cada ', width: 190 },
+        { text: 'tipo de notificação', width: 150 },
+      ]),
     ).toBeNull();
-    expect(cutRoom([{ text: 'Notificações', width: 190 }], 'android')).toBeNull();
+    expect(cutRoom([{ text: 'Notificações', width: 190 }])).toBeNull();
   });
 
-  it('counts a break after a hyphen as a cut on Android only, where the whole word is sized', () => {
-    const hyphen = [
-      { text: 'Palavra-', width: 120 },
-      { text: 'passe', width: 80 },
-    ];
-    expect(cutRoom(hyphen, 'android')).toBe(120);
-    expect(cutRoom(hyphen, 'ios')).toBeNull();
+  it('keeps a word whole when its line ends after a hyphen it already has', () => {
+    expect(
+      cutRoom([
+        { text: 'Palavra-', width: 120 },
+        { text: 'passe', width: 80 },
+      ]),
+    ).toBeNull();
+    expect(
+      cutRoom([
+        { text: 'Password, ways to sign in, two-', width: 196 },
+        { text: 'factor, signed-', width: 120 },
+        { text: 'in devices', width: 90 },
+      ]),
+    ).toBeNull();
+  });
+
+  it('counts only the cut word when a hyphen break follows it', () => {
+    expect(
+      cutRoom([
+        { text: 'Notificaçõe', width: 176.3 },
+        { text: 's Palavra-', width: 150 },
+        { text: 'passe', width: 80 },
+      ]),
+    ).toBe(176.3);
   });
 });
 
