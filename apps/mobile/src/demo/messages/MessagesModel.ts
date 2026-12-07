@@ -222,6 +222,10 @@ export const MESSAGES_STATES = [
   'automaticSentLoading',
   'automaticSentBoth',
   'checkNoTicks',
+  'checkWaiting',
+  'checkOffline',
+  'checkRefused',
+  'cancelHeld',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
   ...HELD_STATES,
@@ -271,6 +275,8 @@ export type LongField = 'subject' | 'body';
 /** Why an event can't send (sc-3942's 409): a Draft, or finished more than 30 days ago. */
 export type Closed = 'draft' | 'ended';
 export const SENDING_SECONDS = 3;
+/** sc-134137: the demo's stand-in for Soirely's answer to Send to {count} people, and to a Cancel. */
+export const ANSWER_SECONDS = 2;
 
 export interface Moment {
   date: string;
@@ -303,6 +309,10 @@ export interface Draft {
   zero: readonly ToGroup[];
   /** The fields over their limit at the last Send, kept until each is short enough. */
   over: readonly LongField[];
+  /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
+  going?: 'waiting' | 'offline' | 'refused';
+  /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
+  answerIn?: number;
 }
 
 /** A conversation of the hosts' own messages: `base` is the sample message it follows up, `earlier` what it already sent. */
@@ -549,6 +559,10 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
   check: sampleDraft('check'),
   countdown: sampleDraft('countdown'),
   cancelled: { ...sampleDraft('write'), cancelled: true },
+  checkWaiting: { ...sampleDraft('check'), going: 'waiting', answerIn: ANSWER_SECONDS },
+  checkOffline: { ...sampleDraft('check'), going: 'offline' },
+  checkRefused: { ...sampleDraft('check'), going: 'refused' },
+  cancelHeld: { ...sampleDraft('countdown'), seconds: 1, answerIn: ANSWER_SECONDS },
   sending: sampleDraft('sending'),
   sent: sampleDraft('sent'),
   failed: sampleDraft('failed'),
@@ -1044,10 +1058,45 @@ export function ended(draft: Draft): boolean {
 }
 
 export function onItsWay(draft: Draft): boolean {
-  return draft.step === 'countdown' || (draft.step === 'sending' && draft.wait != null);
+  return (
+    draft.step === 'countdown' ||
+    (draft.step === 'sending' && draft.wait != null) ||
+    answering(draft)
+  );
+}
+
+/** sc-134137: the check greyed while Soirely answers Send to {count} people. */
+export function answering(draft: Draft): boolean {
+  return draft.step === 'check' && draft.going === 'waiting';
+}
+
+/** sc-134137: a Cancel on its way; the countdown holds at its number until Soirely answers. */
+export function holding(draft: Draft): boolean {
+  return draft.step === 'countdown' && draft.answerIn != null;
+}
+
+function answered(draft: Draft): Draft {
+  const { going: _going, answerIn: _answerIn, ...rest } = draft;
+
+  return rest;
 }
 
 export function tickDraft(draft: Draft): Draft {
+  if (answering(draft) || holding(draft)) {
+    const left = (draft.answerIn ?? 1) - 1;
+    if (left > 0) return { ...draft, answerIn: left };
+
+    return answering(draft)
+      ? {
+          ...answered(draft),
+          step: 'countdown',
+          seconds: COUNTDOWN_SECONDS,
+          cancelled: false,
+          at: null,
+          time: NOW,
+        }
+      : { ...answered(draft), step: 'write', cancelled: true };
+  }
   if (draft.step === 'countdown') {
     const seconds = Math.max(draft.seconds - 1, 0);
 
@@ -1189,10 +1238,14 @@ export function reduce(m: Messages, action: Action): Messages {
       return rest;
     }
     case 'channel':
-      return withDraft(m, (draft) => ({
-        ...draft,
-        channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
-      }));
+      return withDraft(m, (draft) =>
+        answering(draft)
+          ? draft
+          : {
+              ...draft,
+              channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
+            },
+      );
     case 'subject':
       return withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
     case 'body':
@@ -1224,18 +1277,13 @@ export function reduce(m: Messages, action: Action): Messages {
       return stepped(m, ['write', 'preview'], 'check');
     }
     case 'changeIt':
-      return stepped(m, ['check'], 'write');
+      return withDraft(m, (draft) =>
+        draft.step === 'check' && !answering(draft) ? { ...answered(draft), step: 'write' } : draft,
+      );
     case 'confirm':
       return withDraft(m, (draft) =>
-        draft.step === 'check'
-          ? {
-              ...draft,
-              step: 'countdown',
-              seconds: COUNTDOWN_SECONDS,
-              cancelled: false,
-              at: null,
-              time: NOW,
-            }
+        draft.step === 'check' && !answering(draft)
+          ? { ...draft, going: 'waiting', answerIn: ANSWER_SECONDS }
           : draft,
       );
     case 'tick':
@@ -1252,7 +1300,9 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
-        draft.step === 'countdown' ? { ...draft, step: 'write', cancelled: true } : draft,
+        draft.step === 'countdown' && !holding(draft)
+          ? { ...draft, answerIn: ANSWER_SECONDS }
+          : draft,
       );
     case 'retry':
       return withDraft(m, (draft) =>

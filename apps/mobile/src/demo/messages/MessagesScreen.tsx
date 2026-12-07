@@ -347,6 +347,16 @@ export function MessagesScreen({
 
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
+  // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const wasStep = useRef(step);
+  useEffect(() => {
+    const was = wasStep.current;
+    wasStep.current = step;
+    if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [step, draft?.cancelled, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -575,12 +585,7 @@ export function MessagesScreen({
     },
     onRetry: () => dispatch({ type: 'retry' }),
     onConfirm: () => dispatch({ type: 'confirm' }),
-    onCancelCountdown: () => {
-      dispatch({ type: 'cancelCountdown' });
-      if (phone) dispatch({ type: 'told', words: W.cancelled });
-      else readOut(W.cancelled);
-      setTimeout(() => focusChecked(bodyRef), 350);
-    },
+    onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
       dispatch({ type: 'changeIt' });
       setTimeout(() => moveScreenReaderFocus(refs.current.send ?? null), 350);

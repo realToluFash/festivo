@@ -143,13 +143,7 @@ function OutItem({ out, compact }: { out: Out; compact: boolean }) {
         bare={bare}
       >
         {out.stage === 'countdown' && (
-          <Countdown
-            left={out.left}
-            onCancel={() => {
-              act({ kind: 'cancel' });
-              focus('body');
-            }}
-          />
+          <Countdown left={out.left} onCancel={() => act({ kind: 'hold' })} />
         )}
         {out.stage === 'sending' && (
           <p className="mg-sending">
