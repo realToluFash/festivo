@@ -1960,6 +1960,7 @@ export function EventMessages({
             tight={phone && keysUp}
             busy={draft.step.kind === 'checking'}
             tools={draft.step.kind !== 'check'}
+            held={waits(draft.step)}
             autoFocus={false}
             subjectRef={subjectRef}
             bodyRef={bodyRef}
@@ -2744,6 +2745,7 @@ function NewPage({
         tight={phone && keysUp}
         busy={step.kind === 'checking'}
         tools={step.kind !== 'check'}
+        held={waits(step)}
         autoFocus={false}
         subjectRef={subjectRef}
         bodyRef={bodyRef}

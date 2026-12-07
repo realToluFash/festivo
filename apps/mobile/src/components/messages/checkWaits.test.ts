@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 
 const read = (file: string) => readFileSync(join('src', 'components', 'messages', file), 'utf8');
 const page = read('EventMessages.tsx');
+const composer = read('Composer.tsx');
 const thread = read('Thread.tsx');
 const card = thread.slice(
   thread.indexOf('export function CheckCard('),
@@ -44,6 +45,12 @@ describe('the check while Soirely answers Send to {count} people (sc-134695)', (
     expect(
       page.match(/waits\(was\.step\) \? was : \{ \.\.\.was, step: \{ kind: 'write' \} \}/g),
     ).toHaveLength(2);
+  });
+
+  it('holds the subject and message, in full ink, while the press waits', () => {
+    expect(page.match(/held=\{waits\((draft\.)?step\)\}/g)).toHaveLength(2);
+    expect(composer.match(/submitting=\{held\}/g)).toHaveLength(2);
+    expect(composer).not.toMatch(/editable=\{!held\}/);
   });
 
   it('keeps the check with its line under the buttons when the press fails, no countdown', () => {
