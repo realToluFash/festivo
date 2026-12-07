@@ -8,13 +8,15 @@ use App\Domain\User\Interfaces\TextMessageSenderInterface;
 use App\Domain\User\Mail\AccountLanguage;
 use App\Entity\TextableContact;
 use App\Entity\VerificationChallenge;
+use App\Enum\TextPayer;
 use Psl\Type;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 final readonly class VerificationCodeTexter
 {
     public function __construct(
-        private TextMessageSenderInterface $textMessageSender,
+        private TextMessageSenderInterface $soirelyTexts,
+        private TextMessageSenderInterface $organisationTexts,
         private TranslatorInterface $translator,
         private AccountLanguage $accountLanguage,
     ) {
@@ -26,9 +28,11 @@ final readonly class VerificationCodeTexter
      *
      * @return ?string Twilio's SID
      */
-    public function send(TextableContact $phone, string $code, ?string $statusCallback = null): ?string
+    public function send(TextableContact $phone, string $code, TextPayer $payer, ?string $statusCallback = null): ?string
     {
-        return $this->textMessageSender->send(
+        $sender = TextPayer::Organisation === $payer ? $this->organisationTexts : $this->soirelyTexts;
+
+        return $sender->send(
             Type\non_empty_string()->assert($phone->getNumber()),
             $this->translator->trans('verification.text', [
                 '{code}' => $code,

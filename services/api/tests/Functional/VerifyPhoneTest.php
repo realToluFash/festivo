@@ -10,6 +10,7 @@ use App\Entity\PhoneNumber;
 use App\Entity\User;
 use App\Entity\VerificationChallenge;
 use App\Enum\ErrorCode;
+use App\Enum\TextPayer;
 use App\Repository\PhoneNumberRepository;
 use App\Tests\ApiTestCase;
 use DateTimeImmutable;
@@ -49,6 +50,7 @@ final class VerifyPhoneTest extends ApiTestCase
         self::assertSame(VerificationChallenge::RESEND_COOLDOWN_SECONDS, $body['cooldownSeconds']);
         self::assertCount(1, $this->texts());
         self::assertSame('+2348035550142', $this->texts()[0]['to']);
+        self::assertSame(TextPayer::Soirely, $this->texts()[0]['payer'], 'from the codes account (sc-556)');
 
         $verified = $this->call('POST', '/api/auth/verify/phone', ['code' => $this->codeTo('+2348035550142')]);
 
@@ -342,7 +344,7 @@ final class VerifyPhoneTest extends ApiTestCase
         return $described;
     }
 
-    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null}> */
+    /** @return list<array{to: string, body: string, statusCallback: string|null, from: string|null, payer: TextPayer}> */
     private function texts(): array
     {
         return self::service(RecordingTextMessageSender::class)->sent;

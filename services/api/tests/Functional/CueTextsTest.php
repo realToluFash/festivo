@@ -23,6 +23,7 @@ use App\Entity\User;
 use App\Enum\CataloguePart;
 use App\Enum\GuestChannel;
 use App\Enum\GuestSuppressionReason;
+use App\Enum\TextPayer;
 use App\Repository\CatalogueVersionRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\AnsweringTextMessageSender;
@@ -160,6 +161,7 @@ final class CueTextsTest extends ApiTestCase
         $texts = Vec\filter(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): bool => Str\contains($sent['body'], 'First dance'));
 
         self::assertCount(1, $texts);
+        self::assertSame([TextPayer::Organisation], Vec\unique(Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $sent): TextPayer => $sent['payer'])), 'the cue code and the texts both go from the events account (sc-556)');
         $body = Vec\values($texts)[0]['body'];
         self::assertStringStartsWith('Ìrè Events: Tunde, First dance at Hall is on at about 15:00.', $body);
         self::assertStringContainsString('/c/' . $token, $body);

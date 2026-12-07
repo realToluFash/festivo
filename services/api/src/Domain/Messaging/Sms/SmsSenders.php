@@ -14,7 +14,7 @@ final readonly class SmsSenders
 {
     /** @param string $alphanumericIds "dialling code=id" pairs, commas between, such as "234=Soirely" */
     public function __construct(
-        #[Autowire(env: 'SMS_FROM')]
+        #[Autowire(env: 'SMS_EVENTS_FROM')]
         private string $number,
         #[Autowire(env: 'SMS_ALPHANUMERIC_SENDERS')]
         private string $alphanumericIds,
