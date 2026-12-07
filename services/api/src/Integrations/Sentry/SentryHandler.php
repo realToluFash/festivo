@@ -61,10 +61,7 @@ final class SentryHandler extends AbstractHandler
         return false;
     }
 
-    /**
-     * The framework's own critical lines (an uncaught exception, a message dropped after its
-     * last retry) quote the exception's text, which can hold a guest's data (sc-86645).
-     */
+    /** The framework's critical lines quote the exception's text, which can hold a guest's data. */
     private static function withoutExceptionText(string $message, Throwable $exception): string
     {
         for ($cause = $exception; null !== $cause; $cause = $cause->getPrevious()) {

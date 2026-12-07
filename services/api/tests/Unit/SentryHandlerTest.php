@@ -17,6 +17,7 @@ use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Psl\Json;
 use Psl\SecureRandom;
+use Psl\Str;
 use Psl\Vec;
 use ReflectionProperty;
 use RuntimeException;
@@ -187,10 +188,10 @@ final class SentryHandlerTest extends TestCase
      */
     private function uncaught(string $email): array
     {
-        $exception = new RuntimeException(\sprintf('DETAIL: Key (email)=(%s) already exists.', $email), 0, new RuntimeException(\sprintf('SQLSTATE[23505]: (email)=(%s)', $email)));
+        $exception = new RuntimeException(Str\format('DETAIL: Key (email)=(%s) already exists.', $email), 0, new RuntimeException(Str\format('SQLSTATE[23505]: (email)=(%s)', $email)));
         new ReflectionProperty($exception, 'line')->setValue($exception, 7);
 
-        return [\sprintf('Uncaught PHP Exception %s: "%s" at %s line %d', $exception::class, $exception->getMessage(), $exception->getFile(), $exception->getLine()), ['exception' => $exception]];
+        return [Str\format('Uncaught PHP Exception %s: "%s" at %s line %d', $exception::class, $exception->getMessage(), $exception->getFile(), $exception->getLine()), ['exception' => $exception]];
     }
 
     private function handler(string $dsn = self::DSN): SentryHandler
