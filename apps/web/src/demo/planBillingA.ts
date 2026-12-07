@@ -26,6 +26,7 @@ export const A_STATES = [
   'a-update-failed',
   'a-plan-failed',
   'a-usage-failed',
+  'a-lines-other',
   'a-credits-failed',
   'a-method-failed',
   'a-two-failed',
@@ -48,6 +49,15 @@ export type Standing = 'active' | 'past_due' | 'read_only';
 
 export type Rule = 'full' | 'credits' | 'waits' | 'warns';
 
+/** sc-134121's six lines, in the AC's order: what the credits paid for. */
+export const LINE_KEYS = ['guests', 'reminders', 'cues', 'staffLink', 'briefing', 'other'] as const;
+
+export type LineKey = (typeof LINE_KEYS)[number];
+
+export type SentLines = Readonly<Record<LineKey, number>>;
+
+const NONE: SentLines = { guests: 0, reminders: 0, cues: 0, staffLink: 0, briefing: 0, other: 0 };
+
 export interface Usage {
   liveEvents: number;
   seats: number;
@@ -56,6 +66,8 @@ export interface Usage {
   emails: number;
   sms: number;
   whatsapp: number;
+  /** What each row's sent-from-credits count was for; each adds up to its row. */
+  lines: { sms: SentLines; whatsapp: SentLines };
   drafts: number;
   bytes: number;
 }
@@ -88,6 +100,10 @@ const ENTERPRISE_USE: Usage = {
   emails: 1840,
   sms: 126,
   whatsapp: 318,
+  lines: {
+    sms: { guests: 58, reminders: 24, cues: 12, staffLink: 18, briefing: 14, other: 0 },
+    whatsapp: { guests: 196, reminders: 64, cues: 0, staffLink: 27, briefing: 31, other: 0 },
+  },
   drafts: 63,
   bytes: 18.4 * GB,
 };
@@ -99,6 +115,7 @@ const FREE_USE: Usage = {
   emails: 212,
   sms: 0,
   whatsapp: 14,
+  lines: { sms: NONE, whatsapp: { ...NONE, guests: 10, reminders: 4 } },
   drafts: 3,
   bytes: 1.6 * GB,
 };
@@ -110,6 +127,7 @@ const FREE_FULL: Usage = {
   emails: 486,
   sms: 9,
   whatsapp: 40,
+  lines: { sms: { ...NONE, guests: 6, cues: 3 }, whatsapp: { ...NONE, guests: 28, reminders: 12 } },
   drafts: 7,
   bytes: 2.4 * GB,
 };
@@ -213,6 +231,24 @@ export function sampleOf(state: AState): Sample {
       return { ...BASE, failed: ['plan'] };
     case 'a-usage-failed':
       return { ...BASE, failed: ['usage'] };
+    case 'a-lines-other':
+      return {
+        ...BASE,
+        usage: {
+          ...ENTERPRISE_USE,
+          lines: {
+            sms: { guests: 58, reminders: 24, cues: 12, staffLink: 18, briefing: 9, other: 5 },
+            whatsapp: {
+              guests: 189,
+              reminders: 64,
+              cues: 0,
+              staffLink: 27,
+              briefing: 31,
+              other: 7,
+            },
+          },
+        },
+      };
     case 'a-credits-failed':
       return { ...BASE, failed: ['credits'] };
     case 'a-method-failed':
@@ -288,6 +324,14 @@ export interface Row {
   rule: Rule | null;
   meter: { used: number; of: number } | null;
   over: 'full' | 'allUsed' | null;
+  /** sc-134121: under SMS and WhatsApp, the lines with a count, in the AC's order. */
+  parts?: readonly Part[];
+}
+
+export interface Part {
+  key: LineKey;
+  name: string;
+  count: string;
 }
 
 type Words = (typeof A_WORDS)[Lang];
@@ -352,8 +396,8 @@ export function rowsOf(sample: Sample, lang: Lang, locale: string): Row[] {
       meter: null,
       over: null,
     },
-    fromCredits('sms', w.rows.sms, u.sms, w, locale),
-    fromCredits('whatsapp', w.rows.whatsapp, u.whatsapp, w, locale),
+    fromCredits('sms', w.rows.sms, u.sms, u.lines.sms, w, locale),
+    fromCredits('whatsapp', w.rows.whatsapp, u.whatsapp, u.lines.whatsapp, w, locale),
     {
       key: 'drafts',
       name: w.rows.drafts,
@@ -375,7 +419,14 @@ export function rowsOf(sample: Sample, lang: Lang, locale: string): Row[] {
   ];
 }
 
-function fromCredits(key: string, name: string, sent: number, w: Words, locale: string): Row {
+function fromCredits(
+  key: string,
+  name: string,
+  sent: number,
+  lines: SentLines,
+  w: Words,
+  locale: string,
+): Row {
   return {
     key,
     name,
@@ -384,6 +435,11 @@ function fromCredits(key: string, name: string, sent: number, w: Words, locale: 
     rule: 'waits',
     meter: null,
     over: null,
+    parts: LINE_KEYS.filter((one) => lines[one] > 0).map((one) => ({
+      key: one,
+      name: w.lines[one],
+      count: num(lines[one], locale),
+    })),
   };
 }
 
@@ -468,6 +524,14 @@ export const A_WORDS = {
     unlimited: (count: string) => `${count} · Unlimited`,
     included: (n: string) => `Included · ${n} sent`,
     noneIncluded: (n: string) => `None included · ${n} sent from credits`,
+    lines: {
+      guests: 'Messages to guests',
+      reminders: 'Reminders to answer',
+      cues: 'Cue links',
+      staffLink: 'Staff link',
+      briefing: 'Staff briefing',
+      other: 'Other',
+    },
     draftsOf: (n: number, of: number, l: string) =>
       `${num(n, l)} of ${num(of, l)} assistant ${plural(of, l) === 'one' ? 'draft' : 'drafts'}`,
     storageOf: (used: string, of: string) => `${used} of ${of} storage`,
@@ -556,6 +620,14 @@ export const A_WORDS = {
     unlimited: (count: string) => `${count} · Illimité`,
     included: (n: string) => `Inclus · ${n} envoyés`,
     noneIncluded: (n: string) => `Aucun inclus · ${n} envoyés avec des crédits`,
+    lines: {
+      guests: 'Messages aux invités',
+      reminders: 'Rappels de réponse',
+      cues: 'Liens de consignes',
+      staffLink: 'Lien du personnel',
+      briefing: 'Briefing du personnel',
+      other: 'Autres',
+    },
     draftsOf: (n: number, of: number, l: string) =>
       `${num(n, l)} sur ${num(of, l)} ${plural(of, l) === 'one' ? 'brouillon de l’assistant' : 'brouillons de l’assistant'}`,
     storageOf: (used: string, of: string) => `${used} sur ${of} de stockage`,
@@ -639,6 +711,9 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
       at('a-ent-zero', 'Enterprise, largest event 0 people'),
       at('a-no-event', 'No live or draft event'),
       at('a-storage-edge', '1.99 GB of 2 GB: no word'),
+      at('a', 'SMS and WhatsApp split by what they were for; a line at 0 not shown'),
+      at('a-lines-other', 'Other shown under SMS and WhatsApp'),
+      at('a-free', 'SMS at 0: no lines under it'),
       at('a-arrived', 'Opened from a usage warning, at Usage this period'),
     ],
   },
@@ -672,6 +747,7 @@ export const A_PAGES: readonly { name: string; states: readonly DemoLink[] }[] =
       at('a-free-full', 'Free at its limits in French', '&lang=fr'),
       at('a-ent-one', 'Largest event 1 personne', '&lang=fr'),
       at('a-ent-zero', 'Largest event 0 personne', '&lang=fr'),
+      at('a-lines-other', 'SMS and WhatsApp lines in French', '&lang=fr'),
     ],
   },
 ];
