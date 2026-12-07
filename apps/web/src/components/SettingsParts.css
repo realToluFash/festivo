@@ -1199,6 +1199,18 @@
   text-decoration: none;
 }
 
+/* The verb can name an organisation, and wraps inside its button as the way back does (sc-136204). */
+.desk-ask-pair:not(.is-fit) > .desk-text:not(.desk-ask-keep) {
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  padding-block: var(--spaceSm);
+  line-height: 1.3;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* A fitted pair keeps each label on one line while it shares a row; when one would wrap, the two stack instead (sc-124625). */
 .desk-ask-pair.is-fit.is-row .desk-text {
   flex: none;
