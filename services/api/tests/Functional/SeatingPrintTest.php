@@ -290,24 +290,7 @@ final class SeatingPrintTest extends ApiTestCase
     #[Test]
     public function fiveHundredSeatedGuestsMakeEachDocumentInUnderTenSeconds(): void
     {
-        $this->startPlan();
-        $tables = [];
-        for ($i = 1; $i <= 50; ++$i) {
-            $tables[] = $this->addTable();
-        }
-        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
-        $seat = 0;
-        foreach ($tables as $id) {
-            $table = self::em()->find(SeatingTable::class, $id) ?? self::fail('no table');
-            for ($chair = 1; $chair <= 10; ++$chair) {
-                $name = 'Guest ' . ++$seat . ' ' . self::NAMES[$seat % Iter\count(self::NAMES)];
-                $guest = Guest::listed($event, $name, NameNormaliser::key($name), null, null, null, 'link-' . $seat, 'C' . $seat);
-                self::em()->persist($guest);
-                self::em()->persist(new SeatAssignment($guest, $table, $chair));
-            }
-        }
-        self::em()->flush();
-        self::em()->clear();
+        $this->seatFiveHundred();
         self::service(ScriptedRenderMaker::class)->real();
 
         foreach (['table-lists', 'table-cards'] as $document) {
@@ -315,6 +298,32 @@ final class SeatingPrintTest extends ApiTestCase
             $bytes = $this->pdf($document);
             self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, $document . ' took too long');
             self::assertStringStartsWith('%PDF-', $bytes);
+        }
+    }
+
+    #[Test]
+    #[TestWith([''])]
+    #[TestWith(['?paper=letter'])]
+    public function fiveHundredSeatedGuestsKeepEachTablesBlockOnOnePageBetweenItsHeadAndFoot(string $paper): void
+    {
+        $this->seatFiveHundred();
+        self::service(ScriptedRenderMaker::class)->real();
+
+        $pages = Vec\values(Vec\filter(Str\split($this->pdftotext($this->pdf('table-lists', $paper)), "\f"), static fn (string $page): bool => '' !== Str\trim($page)));
+        $count = Iter\count($pages);
+        for ($table = 1; $table <= 50; ++$table) {
+            $page = self::pageOf($pages, '~\bTable ' . $table . '\b~');
+            self::assertSame($page, self::pageOf($pages, '~\bGuest ' . (($table - 1) * 10 + 1) . '\b~'), 'Table ' . $table . ' and its first chair');
+            self::assertSame($page, self::pageOf($pages, '~\bGuest ' . ($table * 10) . '\b~'), 'Table ' . $table . ' and its last chair');
+        }
+        foreach ($pages as $index => $page) {
+            $lines = Str\split($page, "\n");
+            $head = Iter\first_key(Dict\filter($lines, static fn (string $line): bool => Str\contains($line, 'Table lists'))) ?? self::fail('no head on page ' . ($index + 1));
+            $foot = Iter\first_key(Dict\filter($lines, static fn (string $line): bool => Str\contains($line, 'Page ' . ($index + 1) . ' of ' . $count))) ?? self::fail('no foot on page ' . ($index + 1));
+            $guests = Vec\keys(Dict\filter($lines, static fn (string $line): bool => Regex\matches($line, '~\bGuest \d+\b~')));
+            self::assertNotSame([], $guests, 'page ' . ($index + 1) . ' holds guests');
+            self::assertLessThan(Math\min($guests), $head, 'page ' . ($index + 1) . ': no guest above or beside its head');
+            self::assertGreaterThan(Math\max($guests), $foot, 'page ' . ($index + 1) . ': no guest below or beside its foot');
         }
     }
 
@@ -2440,6 +2449,37 @@ final class SeatingPrintTest extends ApiTestCase
     {
         $this->as($this->owner, 'POST', $this->plan(), ['roomName' => 'Main hall', 'widthCm' => $width, 'lengthCm' => $length]);
         self::assertSame(201, $this->statusCode());
+    }
+
+    /**
+     * @param list<string>     $pages
+     * @param non-empty-string $pattern
+     */
+    private static function pageOf(array $pages, string $pattern): int
+    {
+        $found = Vec\keys(Dict\filter($pages, static fn (string $page): bool => Regex\matches($page, $pattern)));
+        self::assertCount(1, $found, $pattern . ' is on exactly one page');
+
+        return $found[0];
+    }
+
+    private function seatFiveHundred(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 50), fn (int $_): string => $this->addTable());
+        $event = self::em()->find(Event::class, $this->eventId) ?? self::fail('no event');
+        $seat = 0;
+        foreach ($tables as $id) {
+            $table = self::em()->find(SeatingTable::class, $id) ?? self::fail('no table');
+            foreach (Vec\range(1, 10) as $chair) {
+                $name = 'Guest ' . ++$seat . ' ' . self::NAMES[$seat % Iter\count(self::NAMES)];
+                $guest = Guest::listed($event, $name, NameNormaliser::key($name), null, null, null, 'link-' . $seat, 'C' . $seat);
+                self::em()->persist($guest);
+                self::em()->persist(new SeatAssignment($guest, $table, $chair));
+            }
+        }
+        self::em()->flush();
+        self::em()->clear();
     }
 
     private function addTable(int $seats = 10): string
