@@ -557,6 +557,7 @@
     "staff.link_text_stopped": "Ce numéro a arrêté les SMS de votre organisation : aucun lien ne lui est envoyé par SMS.",
     "staff.link_text_pending": "Un SMS avec le lien de cette personne est déjà en cours d’envoi ou en attente.",
     "staff.link_text_too_late": "Le lien de cette personne ne s’ouvre plus : aucun lien n’est envoyé par SMS.",
+    "staff.briefing_text_not_due": "Send again is only for a changed briefing with a mobile number, no text held or waiting, and texts not stopped.",
     "staff.clock_closed": "Ce service n’accepte aucun pointage d’arrivée ni de départ pour le moment.",
     "staff.clock_out_not_in": "Vous n’avez pas pointé votre arrivée : il n’y a donc pas de départ à pointer.",
     "staff.hours_in_blank": "Saisissez l’heure d’arrivée.",

@@ -21,7 +21,6 @@ import { useReducedMotion } from '../../reducedMotion.ts';
 import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from '../events/EventsModel.ts';
 import {
-  AS_OF,
   type BudgetModel,
   type CeilingLive,
   type Ceilings,
@@ -76,8 +75,8 @@ import {
   PageTitle,
   PlanLine,
   RingMark,
+  StaleNotice,
   StateTag,
-  Strip,
   UndoMark,
 } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
@@ -92,6 +91,7 @@ export interface HomeActions {
   onUndo: (id: string, vendor: string) => void;
   onPayers: () => void;
   onOwnDesign: (what: string) => void;
+  onRetry: () => void;
   stepRef?: Ref<ViewInstance>;
   ceilingAt?: (y: number) => void;
 }
@@ -601,13 +601,13 @@ export function BudgetHome({
   );
   const notices = (
     <>
-      {m.link !== 'live' && <Strip words={say.asOf(AS_OF.time, AS_OF.minutes)} />}
-      {m.link === 'reconnecting' && <InfoLine text={W.reconnecting} glyph="refresh" status />}
+      <StaleNotice link={m.link} of="figures" onRetry={actions.onRetry} />
     </>
   );
   const after = (
     <>
       {m.link === 'offline' && <InfoLine text={W.markingNeedsConnection} />}
+      {(m.link === 'failed' || m.link === 'retrying') && <InfoLine text={W.markingWhenCurrent} />}
       {m.vendors === 'readOnly' && <PlanLine text={W.readOnly} />}
     </>
   );
