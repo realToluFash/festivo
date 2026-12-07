@@ -22,8 +22,8 @@ describe('All dates opened by its own link (sc-135815)', () => {
     ]);
   });
 
-  it('at 20:40 draws the start only, after the 21:15 board', () => {
-    allDatesOf('liveOneDaySpeeches');
+  it('at 20:40 draws the start only, with Speeches left on by another screen', () => {
+    seedRunOfShow('liveOneDaySpeeches');
 
     expect(drawn('liveOneDay')).toEqual([
       { title: expect.any(String), standing: 'passed', nextUp: false },
