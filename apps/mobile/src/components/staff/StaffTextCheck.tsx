@@ -29,6 +29,7 @@ export function StaffTextCheck({
   billing,
   event,
   onGo,
+  onCopy,
   onCancel,
   testID,
 }: {
@@ -52,6 +53,8 @@ export function StaffTextCheck({
   billing: boolean;
   event: { id: string; organisationId: string } | null;
   onGo: () => void;
+  /** The briefing hands the link out by hand from its check too (sc-95657): Copy link, between Cancel and the confirm. */
+  onCopy?: () => void;
   onCancel: () => void;
   testID: string;
 }) {
@@ -105,6 +108,16 @@ export function StaffTextCheck({
       off={sending}
       inset={!phone}
       testID={`${testID}.cancel`}
+    />
+  );
+
+  const copy = onCopy != null && (
+    <SecondaryButton
+      label={t('staffLink.copy')}
+      onPress={onCopy}
+      off={sending}
+      paired={!phone}
+      testID={`${testID}.copy`}
     />
   );
 
@@ -172,11 +185,13 @@ export function StaffTextCheck({
           {phone ? (
             <>
               {go}
+              {copy}
               {cancel}
             </>
           ) : (
             <>
               {cancel}
+              {copy}
               {go}
             </>
           )}

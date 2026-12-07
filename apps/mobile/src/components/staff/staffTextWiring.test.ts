@@ -124,6 +124,17 @@ describe('the briefing’s check on the tablet (sc-95657)', () => {
     expect(check).toContain('onPress={cost.onRetry}');
   });
 
+  it('keeps Copy link between Cancel and the confirm, closing the check onto the copy sheet', () => {
+    const copied = roster.slice(
+      roster.indexOf('onCopy={() => {'),
+      roster.indexOf('onCancel={() => {', roster.indexOf('onCopy={() => {')),
+    );
+    expect(copied).toContain('setBrief(null)');
+    expect(copied).toContain("setSide({ kind: 'copy' })");
+    expect(check).toContain("label={t('staffLink.copy')}");
+    expect(check).toMatch(/\{cancel\}\s*\{copy\}\s*\{go\}/);
+  });
+
   it('counts no stopped numbers before sending', () => {
     expect(roster).toContain('countsStopped={false}');
     expect(check).toContain('skipLines(t, check, countsStopped)');

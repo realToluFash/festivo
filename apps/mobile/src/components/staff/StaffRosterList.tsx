@@ -644,6 +644,12 @@ export function StaffRosterList({
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
       event={organisation == null ? null : { id: eventId, organisationId: organisation.id }}
       onGo={() => void sendBrief()}
+      onCopy={() => {
+        setBrief(null);
+        setBriefFailed(false);
+        setCostFailed(false);
+        setSide({ kind: 'copy' });
+      }}
       onCancel={() => {
         setBrief(null);
         setBriefFailed(false);
