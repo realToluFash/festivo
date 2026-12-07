@@ -10,6 +10,7 @@ import {
   drawnLine,
   drawnSize,
   drawsBelowScale,
+  drawsUnscaled,
   fitAsDrawn,
   wholePixelRoom,
   besideGlyph,
@@ -297,6 +298,19 @@ describe('drawsBelowScale (sc-131074)', () => {
     expect(drawsBelowScale('android', 1.8)).toBe(true);
     expect(drawsBelowScale('android', 1)).toBe(false);
     expect(drawsBelowScale('ios', 2)).toBe(false);
+  });
+});
+
+describe('drawsUnscaled (sc-131078)', () => {
+  it("draws a host's name stepped down to 16 at 200% on Android unscaled, its lines 20 apart", () => {
+    expect(drawsUnscaled('android', 2, 16, 32)).toBe(true);
+    expect(wholeLineHeight(16, 16)).toBe(20);
+  });
+
+  it('keeps the scale for a text drawn at its start, at 100%, and on iOS', () => {
+    expect(drawsUnscaled('android', 2, 32, 32)).toBe(false);
+    expect(drawsUnscaled('android', 1, 16, 32)).toBe(false);
+    expect(drawsUnscaled('ios', 2, 16, 32)).toBe(false);
   });
 });
 

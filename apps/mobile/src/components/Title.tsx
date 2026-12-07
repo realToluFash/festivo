@@ -14,6 +14,7 @@ import {
   atAccessibilitySizes,
   type DrawnTitle,
   drawsBelowScale,
+  drawsUnscaled,
   fitAsDrawn,
   lineStart,
   piecesIn,
@@ -220,6 +221,8 @@ export function useWholeWords(
       </>
     ),
     drawnAtStart: drawn === start,
+    drawn,
+    unscaled: drawsUnscaled(Platform.OS, fontScale, drawn, start),
     maxFontSizeMultiplier: drawn / size,
     /** A text given a `room` is not drawn until it is fitted, so no frame cuts a word; one given no room never waits (sc-69816). */
     pending: look.room !== undefined && !fitted,
@@ -268,9 +271,19 @@ export function WholeWords({
         {...rest}
         // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
         key={drawnSize}
-        size={size}
-        maxFontSizeMultiplier={words.maxFontSizeMultiplier}
-        style={[{ lineHeight: words.lineHeight }, rest.style, words.pending && styles.pending]}
+        size={words.unscaled ? words.drawn : size}
+        {...(words.unscaled
+          ? { allowFontScaling: false }
+          : { maxFontSizeMultiplier: words.maxFontSizeMultiplier })}
+        style={[
+          {
+            lineHeight: words.unscaled
+              ? wholeLineHeight(words.drawn, words.drawn, line)
+              : words.lineHeight,
+          },
+          rest.style,
+          words.pending && styles.pending,
+        ]}
         onLayout={(event) => {
           onLayout?.(event);
           if (words.drawnAtStart) words.seen(event.nativeEvent.layout.width);

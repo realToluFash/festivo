@@ -161,6 +161,16 @@ export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean 
   return os === 'android' && fontScale > 1;
 }
 
+/** A text Android steps down below its start is drawn unscaled at the size it fitted, as Android grows a scaled line height on its own curve, past the cap its size keeps (sc-131078). */
+export function drawsUnscaled(
+  os: PlatformOSType,
+  fontScale: number,
+  drawn: number,
+  start: number,
+): boolean {
+  return drawsBelowScale(os, fontScale) && drawn < start;
+}
+
 /** As `fitWidest`, for a text drawn smaller than its start: it keeps `start` while its widest piece fits as `drawn`; otherwise it steps down from that piece's width at exactly `start`, so the size it asks for is one the platform draws (sc-131074). */
 export function fitAsDrawn(
   size: number,
