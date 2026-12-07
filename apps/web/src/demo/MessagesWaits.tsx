@@ -11,7 +11,7 @@ const ASKING_MS = 600;
 
 /** The check's too-few-credits part (sc-3963): what goes either way, what waits, and the ways past. */
 export function WaitBlock({ waits }: { waits: Waits }) {
-  const { act, focus, tell, to } = useInbox();
+  const { act, tell, to } = useInbox();
   const billing = billingOf(to.state);
   const way = waits.way;
 
@@ -36,8 +36,7 @@ export function WaitBlock({ waits }: { waits: Waits }) {
             className="button mg-waits-without"
             onClick={() => {
               act({ kind: 'draft', draft: { ticks: way.ticks } });
-              act({ kind: 'go' });
-              focus('cancel');
+              act({ kind: 'press' });
             }}
           >
             {way.word}

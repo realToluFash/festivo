@@ -116,7 +116,7 @@ export function ComposePane({ opening, later: laterFirst }: { opening: boolean; 
   }
 
   function edit(): void {
-    act({ kind: 'draft', draft: { step: 'write', seeAll: false } });
+    act({ kind: 'draft', draft: { step: 'write', seeAll: false, going: undefined } });
     focus('body');
   }
 
@@ -660,7 +660,7 @@ export function CheckCard({
         then={() => {
           if (waiting) return;
           if (listing) return seeAll(false);
-          act({ kind: 'draft', draft: { step: 'write' } });
+          act({ kind: 'draft', draft: { step: 'write', going: undefined } });
           focus('send');
         }}
       />
@@ -679,11 +679,7 @@ export function CheckCard({
           className="button button-primary mg-go"
           data-focus="go"
           {...offButton(waiting)}
-          onClick={() => {
-            if (draft.going != null) return act({ kind: 'press' });
-            act({ kind: 'go' });
-            focus('cancel');
-          }}
+          onClick={() => act({ kind: 'press' })}
         >
           {many('sendTo', check.count)}
         </button>

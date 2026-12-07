@@ -485,6 +485,8 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       await messages('check');
 
       fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
+      expect(screen.queryByText(/Sending in/)).toBeNull();
+      await seconds(2);
       expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
       expect(said()).toContain('Sending in 10…');
       expect(conversations()[0]?.getAttribute('aria-label')).toContain('Sending in 10…');
@@ -544,6 +546,22 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(within(check).queryByRole('alert')).toBeNull();
       await seconds(2);
       expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
+    },
+  );
+
+  it(
+    'drops a not-sent line once the check closes, so the next check opens clean',
+    SLOW,
+    async () => {
+      await messages('checkOffline');
+
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Change it' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(within(check).queryByRole('alert')).toBeNull();
     },
   );
 
@@ -1557,7 +1575,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     await messages('check');
     fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
-    await seconds(14);
+    await seconds(16);
 
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockRestore();

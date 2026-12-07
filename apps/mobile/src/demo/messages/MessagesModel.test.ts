@@ -7,6 +7,7 @@ import en from '../../i18n/locales/en.json';
 import { NOTICE_STATES } from './NoticeStates.ts';
 
 import {
+  ANSWER_SECONDS,
   type Action,
   COUNTDOWN_SECONDS,
   MESSAGES_STATES,
@@ -316,7 +317,9 @@ describe('the ten seconds', () => {
     run(m, ...Array.from({ length: count }, (): Action => ({ type: 'tick' })));
 
   it('count down from 10 on the message, then it sends', () => {
-    const counting = reduce(startOf('check', false), { type: 'confirm' });
+    const pressed = reduce(startOf('check', false), { type: 'confirm' });
+    expect(pressed.draft).toMatchObject({ step: 'check', going: 'waiting' });
+    const counting = ticks(pressed, ANSWER_SECONDS);
     expect(counting.draft).toMatchObject({ step: 'countdown', seconds: 10 });
     expect(draftLine(counting.draft ?? blankDraft())).toBe('Sending in 10…');
 
@@ -388,6 +391,17 @@ describe('the ten seconds', () => {
       const again = reduce(failed, { type: 'confirm' });
       expect(again.draft).toMatchObject({ step: 'check', going: 'waiting' });
       expect(ticks(again, 2).draft).toMatchObject({ step: 'countdown', seconds: 10 });
+    },
+  );
+
+  it.each(['checkOffline', 'checkRefused'] as const)(
+    'drop the not-sent line from %s once the check closes',
+    (state) => {
+      const changed = reduce(startOf(state, false), { type: 'changeIt' });
+      expect(changed.draft?.step).toBe('write');
+      expect(changed.draft?.going).toBeUndefined();
+      expect(reduce(changed, { type: 'send' }).draft).toMatchObject({ step: 'check' });
+      expect(reduce(changed, { type: 'send' }).draft?.going).toBeUndefined();
     },
   );
 
@@ -574,7 +588,7 @@ describe('Write a follow-up', () => {
 
   it('lets a kept message finish sending', () => {
     const confirmed = reduce(startOf('check', false), { type: 'confirm' });
-    const counted = ticks(confirmed, 10);
+    const counted = ticks(confirmed, ANSWER_SECONDS + 10);
     const parked = reduce(counted, { type: 'open', open: { kind: 'many', key: 'parking' } });
     const followed = reduce(parked, { type: 'followUp', base: 'parking' });
 
@@ -674,7 +688,7 @@ describe('a scheduled message', () => {
     expect(startOf('sendNow', false).draft?.step).toBe('check');
     expect(reduce(now, { type: 'keepScheduled' }).draft?.step).toBe('scheduled');
 
-    const going = reduce(now, { type: 'confirm' });
+    const going = run(now, { type: 'confirm' }, { type: 'tick' }, { type: 'tick' });
     expect(going.draft).toMatchObject({ step: 'countdown', at: null });
     expect(sectionsOf(going).top.map(nameOf)).toEqual(['sched']);
   });

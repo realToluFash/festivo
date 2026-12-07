@@ -95,8 +95,12 @@ describe('the check with too few credits at a desk (sc-3963)', () => {
 
     fireEvent.click(within(card).getByRole('button', { name: 'Send without SMS' }));
 
+    await screen.findByText(
+      'Sending in 10…',
+      { selector: '.mg-countdown-words' },
+      { timeout: 3000 },
+    );
     expect(screen.queryByRole('alertdialog', { name: 'Check it before it goes' })).toBeNull();
-    expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
     expect(document.querySelector('.mg-head-words p')?.textContent).toMatch(TOLD_BY_EMAIL);
     await vi.waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Cancel' })),

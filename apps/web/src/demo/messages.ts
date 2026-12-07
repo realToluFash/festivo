@@ -2531,7 +2531,7 @@ export interface Draft {
   invite?: InviteDraft;
   follows?: number | undefined;
   /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
-  going?: 'waiting' | 'offline' | 'refused';
+  going?: 'waiting' | 'offline' | 'refused' | undefined;
 }
 
 export interface Sched {

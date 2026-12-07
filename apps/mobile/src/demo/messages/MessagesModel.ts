@@ -1273,23 +1273,14 @@ export function reduce(m: Messages, action: Action): Messages {
       return stepped(m, ['write', 'preview'], 'check');
     }
     case 'changeIt':
-      return m.draft != null && answering(m.draft) ? m : stepped(m, ['check'], 'write');
+      return withDraft(m, (draft) =>
+        draft.step === 'check' && !answering(draft) ? { ...answered(draft), step: 'write' } : draft,
+      );
     case 'confirm':
       return withDraft(m, (draft) =>
-        draft.step === 'check' && draft.going != null
-          ? answering(draft)
-            ? draft
-            : { ...draft, going: 'waiting', answerIn: ANSWER_SECONDS }
-          : draft.step === 'check'
-            ? {
-                ...draft,
-                step: 'countdown',
-                seconds: COUNTDOWN_SECONDS,
-                cancelled: false,
-                at: null,
-                time: NOW,
-              }
-            : draft,
+        draft.step === 'check' && !answering(draft)
+          ? { ...draft, going: 'waiting', answerIn: ANSWER_SECONDS }
+          : draft,
       );
     case 'tick':
       return {
