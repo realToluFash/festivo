@@ -34,7 +34,7 @@ final readonly class ShareLinksSerialiser
     }
 
     /** @return array{timeZone: string, today: string, categories: list<string>, payers: list<array{id: string, name: string}>, links: list<ShareLinkRead>} */
-    public function links(Event $event): array
+    public function sharing(Event $event): array
     {
         $today = PaymentReminders::today($event, $this->clock->now());
         $lines = $this->budgetLineRepository->findOnEvent($event);

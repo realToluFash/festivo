@@ -38,7 +38,7 @@ final readonly class ShareLinksController
     #[InEvent(Permission::BudgetManage)]
     public function links(string $eventId): JsonResponse
     {
-        return new JsonResponse($this->shareLinksSerialiser->links($this->event($eventId)));
+        return new JsonResponse($this->shareLinksSerialiser->sharing($this->event($eventId)));
     }
 
     /** Refused `validation_failed` on `scope`, `category`, `payerId`, `endsOn` or `passphrase`. The token is in this answer and nowhere else, ever. */
