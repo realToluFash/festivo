@@ -44,12 +44,10 @@ describe('the note under a briefing (sc-95657)', () => {
 
   it('reads a stopped number, a held text and a waiting one as the Link column does', () => {
     expect(noteOf(person({ textsStopped: true }), t)).toBe('staffText.stopped');
-    expect(noteOf(person({ linkText: { state: 'held', until: null, briefing: true } }), t)).toBe(
-      'staffText.held',
+    expect(noteOf(person({ linkText: { state: 'held', until: null } }), t)).toBe('staffText.held');
+    expect(noteOf(person({ linkText: { state: 'waits', until: '09:00' } }), t)).toBe(
+      'staffText.waits 09:00',
     );
-    expect(
-      noteOf(person({ linkText: { state: 'waits', until: '09:00', briefing: true } }), t),
-    ).toBe('staffText.waits 09:00');
     expect(noteOf(person({ mobile: null }), t)).toBe('briefing.noMobile');
   });
 });

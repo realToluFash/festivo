@@ -9,8 +9,6 @@ export type StaffLink = 'none' | 'copied' | 'shared' | 'sent' | 'opened' | 'no_m
 export interface StaffLinkText {
   state: 'sending' | 'held' | 'waits';
   until: string | null;
-  /** The text carries their briefing (sc-95657), so its note reads under the briefing too. */
-  briefing: boolean;
 }
 
 /** Send the briefing to {n} texts `unsent`, Send to {n} changed `changed` (sc-95657). */
@@ -50,12 +48,11 @@ function asLinkText(raw: unknown): StaffLinkText | null | undefined {
   if (
     !isRecord(raw) ||
     !LINK_TEXT_STATES.includes(raw.state as StaffLinkText['state']) ||
-    !(raw.until === null || typeof raw.until === 'string') ||
-    typeof raw.briefing !== 'boolean'
+    !(raw.until === null || typeof raw.until === 'string')
   )
     return undefined;
 
-  return { state: raw.state as StaffLinkText['state'], until: raw.until, briefing: raw.briefing };
+  return { state: raw.state as StaffLinkText['state'], until: raw.until };
 }
 
 export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
