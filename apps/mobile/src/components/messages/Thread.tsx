@@ -200,6 +200,11 @@ const NOT_CANCELLED_KEY = {
 /** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
 const saidLines = new Map<string, string>();
 
+/** No line on the screen, or the screen left: the next Cancel that fails is said, even with the words and count of an earlier one. */
+export function forgetSaidLines(): void {
+  saidLines.clear();
+}
+
 /** A Cancel that did not stop it (sc-134174): under the countdown, then above who it reached. Said once as its words change, and again for each Cancel that fails (`tries`). */
 export function NotCancelledLine({
   id,

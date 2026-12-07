@@ -35,7 +35,6 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
     expect(page).toContain("mine?.line === 'went' ? (");
     expect(page).toMatch(/onOver=\{mine == null \? undefined : onOver\}/);
     expect(page).toMatch(/readAsStopped\(found\) && stopped\(message, id\)/);
-    expect(page).toMatch(/readAsStopped\(error\) && stopped\(message, id\)/);
   });
 
   it('keeps the It went line with the sent message, above Who it reached', () => {
@@ -49,6 +48,30 @@ describe('a Cancel that did not stop it, in the app (sc-134174)', () => {
   it('says the line once per change of words and per failed Cancel, not when it moves', () => {
     expect(thread).toContain('if (saidLines.get(id) === key) return undefined;');
     expect(thread).toContain('const key = `${tries} ${words}`;');
+  });
+
+  it('forgets what it said once no line is shown or Messages is left, so a later Send now’s failed Cancel is said', () => {
+    expect(page).toMatch(
+      /useEffect\(\(\) => \{\s*if \(missed == null\) forgetSaidLines\(\);\s*\}, \[missed\]\);/,
+    );
+    expect(page).toContain('useEffect(() => forgetSaidLines, []);');
+  });
+
+  it('reads a message said to have gone again with the list’s next load when its read at 0 did not answer', () => {
+    const went = page.slice(
+      page.indexOf('const readWent ='),
+      page.indexOf('const readWentAgain ='),
+    );
+    expect(page).toMatch(/const overAfterMissed = [\s\S]*?readWent\(message, id\);/);
+    expect(went).toMatch(
+      /if \(readAsStopped\(error\)\) stopped\(message, id\);\s*else unread\.current = \{ message, id \};/,
+    );
+    expect(page).toMatch(
+      /if \(missed\?\.id === was\.id && missed\.line === 'went'\) readWent\(was\.message, was\.id\);/,
+    );
+    expect(page).toMatch(
+      /useEffect\(\(\) => \{\s*if \(list\.kind === 'loaded'\) readWentAgain\(\);\s*\}, \[list\]\);/,
+    );
   });
 
   it('drops the line on the next send, Later and Send now', () => {

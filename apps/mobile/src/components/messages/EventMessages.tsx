@@ -43,6 +43,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -170,6 +171,7 @@ import {
   Bubble,
   CheckCard,
   DayRule,
+  forgetSaidLines,
   LostSend,
   NotCancelledLine,
   Reached,
@@ -346,6 +348,15 @@ export function EventMessages({
   } | null>(null);
   /** The Cancel that did not stop a message, said with it until the next send (sc-134174); `tries` says a repeat again. */
   const [missed, setMissed] = useState<Missed | null>(null);
+  /** A message said to have gone whose read did not reach Soirely, read again when the list next loads (sc-134174). */
+  const unread = useRef<{ message: GuestMessageDetails | null; id: string } | null>(null);
+
+  useEffect(() => {
+    if (missed == null) forgetSaidLines();
+  }, [missed]);
+
+  useEffect(() => forgetSaidLines, []);
+
   /** A New message begun before a follow-up was opened, back in the box once New is. */
   const [parked, setParked] = useState<Draft | null>(null);
   const [sendNow, setSendNow] = useState<{ id: string; check: GuestMessageCheck | null } | null>(
@@ -953,11 +964,31 @@ export function EventMessages({
   /** Its ten seconds are over with a Cancel that failed: it went, unless Soirely now reads it as stopped after all (sc-134174). */
   const overAfterMissed = (message: GuestMessageDetails | null, id: string) => {
     setMissed((was) => overAfter(was, id));
+    readWent(message, id);
+  };
+
+  /** Soirely's read of a message said to have gone; one that does not answer is read again with the list's next load. */
+  const readWent = (message: GuestMessageDetails | null, id: string) => {
+    unread.current = null;
     api.guestMessage(event.id, id).then(
       (found) => readAsStopped(found) && stopped(message, id),
-      (error: unknown) => readAsStopped(error) && stopped(message, id),
+      (error: unknown) => {
+        if (readAsStopped(error)) stopped(message, id);
+        else unread.current = { message, id };
+      },
     );
   };
+
+  const readWentAgain = useEffectEvent(() => {
+    const was = unread.current;
+    if (was == null) return;
+    if (missed?.id === was.id && missed.line === 'went') readWent(was.message, was.id);
+    else unread.current = null;
+  });
+
+  useEffect(() => {
+    if (list.kind === 'loaded') readWentAgain();
+  }, [list]);
 
   const wentLine = (id: string) =>
     missed?.id === id ? <NotCancelledLine id={id} line="went" tries={missed.tries} /> : null;
