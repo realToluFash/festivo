@@ -722,8 +722,7 @@ export function Moved({ line, testID }: { line: string; testID: string }) {
   );
 }
 
-/** sc-4028's strip, shared by every tab inside the service. */
-/** `marksNotStarted`: Service's strip draws Not started yet with the warning mark, as the room's demo does (sc-4026); Floor's has none. */
+/** sc-4028's strip, shared by every tab inside the service. `marksNotStarted`: Service's strip draws Not started yet with the warning mark, as the room's demo does (sc-4026); Floor's has none. */
 export function Strip({
   freshness,
   marksNotStarted = false,
