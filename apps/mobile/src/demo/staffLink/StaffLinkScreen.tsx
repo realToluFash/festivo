@@ -564,11 +564,7 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
                     testID="staffLink.textCheck.ask"
                   />
                 ))}
-              {t.quiet && (
-                <Text size={15} style={styles.secondary}>
-                  {TW.quiet(1, QUIET_ENDS)}
-                </Text>
-              )}
+              {t.quiet && <WaitLine line={TW.quiet(1, QUIET_ENDS)} />}
             </View>
             {t.checkFailed && (
               <View
@@ -703,7 +699,24 @@ export function StatusShape({ shape, side = 16 }: { shape: Shown; side?: number 
   return <ShapeMark kind={kind} side={side} ink={tokens.colorAccent} />;
 }
 
+/** sc-3946's wait line in the check, as its own check draws it: the clock, then the line in semibold. */
+export function WaitLine({ line }: { line: string }) {
+  return (
+    <View style={styles.waitLine} testID="staffLink.textCheck.quiet">
+      <View style={styles.waitMark}>
+        <Glyph name="clock" size={15} ink={tokens.colorInkSecondary} weight={2.2} />
+      </View>
+      <Text size={15} weight="semibold" style={styles.waitWords}>
+        {line}
+      </Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  waitLine: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  waitMark: { paddingTop: 3 },
+  waitWords: { flex: 1 },
   page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { gap: tokens.spaceLg },
   bodyPhone: { padding: tokens.spaceLg },

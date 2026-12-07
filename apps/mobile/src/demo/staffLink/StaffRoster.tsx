@@ -22,7 +22,7 @@ import { type BriefingState, briefingStart } from '../briefing/briefingModel.ts'
 import { useShiftNotices } from '../shiftNotices/ShiftNotices.tsx';
 import { type ShiftState, briefingFor, shiftStart } from '../shiftNotices/shiftNoticesModel.ts';
 import { ISSUE_MS as SEND_MS, SHOWN_WORDS, shownOf } from './StaffLinkModel.ts';
-import { StatusShape } from './StaffLinkScreen.tsx';
+import { StatusShape, WaitLine } from './StaffLinkScreen.tsx';
 import {
   LIVE_CHANGE,
   LIVE_MS,
@@ -514,11 +514,7 @@ function CheckBody({
           ) : (
             <QuietButton label={TW.askOwner} onPress={onAsk} testID="staff.check.ask" />
           ))}
-        {quiet && (
-          <Text size={15} style={styles.secondary}>
-            {TW.quiet(check.n, QUIET_ENDS)}
-          </Text>
-        )}
+        {quiet && <WaitLine line={TW.quiet(check.n, QUIET_ENDS)} />}
       </View>
       <SheetActions>
         {phone ? (

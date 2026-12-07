@@ -20,6 +20,7 @@ import { clockOfKitchen } from './kitchen.ts';
 import { firstName } from './members.ts';
 import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
+import { SmsWait } from './MessagesSms.tsx';
 import {
   type Draft,
   type Entry,
@@ -766,9 +767,7 @@ function RosterView({
                   </button>
                 </div>
               )}
-              {sms.quiet && check.n > 0 && (
-                <p className="rs-check-hint">{TW.quiet(check.n, QUIET_ENDS)}</p>
-              )}
+              <SmsWait line={sms.quiet && check.n > 0 ? TW.quiet(check.n, QUIET_ENDS) : null} />
             </div>
             {checkFailed && (
               <p className="rs-missed" role="alert">
