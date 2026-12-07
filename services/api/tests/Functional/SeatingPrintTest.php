@@ -794,6 +794,41 @@ final class SeatingPrintTest extends ApiTestCase
     }
 
     #[Test]
+    public function keyNamesBreakWhereTheyPrintInMediumOnA4AndLetterAsThePdfAndTheImage(): void
+    {
+        $this->crowdedHall();
+        $nfc = static fn (string $text): string => \normalizer_normalize($text) ?: $text;
+        $names = [
+            'Bridesmaids' => ['Bridesmaids'],
+            $nfc('Ẹbí Ọláṣẹ̀ṣẹ̀') => [$nfc('Ẹbí Ọláṣẹ̀ṣẹ̀')],
+            $nfc('Ẹgbẹ́ aláṣọ') => [$nfc('Ẹgbẹ́ aláṣọ')],
+            $nfc('Ọ̀rẹ́ ọkọ ìyàwó') => [$nfc('Ọ̀rẹ́ ọkọ '), $nfc('ìyàwó')],
+            'Adeyemi-Okonkwo' => ['Adeyemi-', 'Okonkwo'],
+            'مائدة العائلة' => null,
+            '家人桌' => null,
+        ];
+        foreach (Vec\keys($names) as $at => $name) {
+            $this->renameDirectly('Table ' . ($at + 1), $name);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            foreach (['', '&format=png'] as $format) {
+                $this->pdf('floor-plan', '?paper=' . $paper . $format);
+                $html = self::service(ScriptedRenderMaker::class)->html ?? '';
+                $key = $this->keyNames($html);
+                foreach ($names as $name => $lines) {
+                    $printed = $key[$name] ?? self::fail($paper . $format . ': no key row for ' . $name);
+                    self::assertSame($name, Str\join($printed, ''), $paper . $format . ': ' . $name . ' reads back whole');
+                    if (null !== $lines) {
+                        self::assertSame($lines, $printed, $paper . $format . ': ' . $name);
+                    }
+                }
+            }
+        }
+    }
+
+    #[Test]
     public function aHundredAndTwentyFortyCentimetreTablesOnA4EachCarryTheirReferenceOnALineThatCrossesNoOther(): void
     {
         $this->crowdedHall();
@@ -2192,6 +2227,29 @@ final class SeatingPrintTest extends ApiTestCase
         for ($i = 0; $i < $count; ++$i) {
             $this->addTable($seats);
         }
+    }
+
+    /**
+     * Each name in the key, as the lines it prints on, after checking that no line is wider in Medium than the name column leaves it before the count.
+     *
+     * @return array<string, list<string>>
+     */
+    private function keyNames(string $html): array
+    {
+        $f = static fn (string $v): float => Type\float()->coerce($v);
+        $px = $f((Regex\first_match($html, '~<table class="item-key" style="[^"]*font-size: ([0-9.]+)pt;~', Type\shape([1 => Type\string()], true)) ?? self::fail('not keyed'))[1]);
+        $column = $f((Regex\first_match($html, '~<colgroup><col style="width: [0-9.]+pt;"><col style="width: ([0-9.]+)pt;">~', Type\shape([1 => Type\string()], true)) ?? self::fail('no name column'))[1]);
+        $names = [];
+        foreach (Regex\every_match($html, '~<td class="n">(.*?)</td>~', Type\shape([1 => Type\string()], true)) ?? [] as $cell) {
+            $plain = Regex\replace($cell[1], '~<span class="noto">([^<]*)</span>~', '$1');
+            $lines = Vec\map(Regex\every_match($plain, '~<span[^>]*>([^<]*)</span>~', Type\shape([1 => Type\string()], true)) ?? [], static fn (array $line): string => \normalizer_normalize(\html_entity_decode($line[1], \ENT_QUOTES)) ?: $line[1]);
+            foreach ($lines as $line) {
+                self::assertLessThanOrEqual($column - 3.0 + 0.01, InstrumentSans::medium(Str\trim($line), $px), $line . ' touches its count');
+            }
+            $names[Str\join($lines, '')] = $lines;
+        }
+
+        return $names;
     }
 
     private function renameDirectly(string $from, string $to): void
