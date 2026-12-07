@@ -61,7 +61,7 @@ final readonly class HttpCodeRedeemer implements CodeRedeemerInterface
     }
 
     private function redeemAt(
-        string $tokenUri,
+        string $endpoint,
         string $clientId,
         #[SensitiveParameter]
         ?string $secret,
@@ -76,7 +76,7 @@ final readonly class HttpCodeRedeemer implements CodeRedeemerInterface
         }
 
         try {
-            $response = $this->httpClient->request('POST', $tokenUri, [
+            $response = $this->httpClient->request('POST', $endpoint, [
                 'body' => [
                     'grant_type' => 'authorization_code',
                     'code' => $code,
