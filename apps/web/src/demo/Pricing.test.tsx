@@ -3,6 +3,7 @@ import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
+import { FEATURE_ORDER, LIMIT_ORDER } from './comparePlans.ts';
 import { routes } from '../routes/index.tsx';
 
 const tested = config();
@@ -234,9 +235,18 @@ describe('Pricing (sc-131639)', () => {
     expect(free?.querySelector('.pr-year')).toBeNull();
     expect(enterprise?.querySelector('.pr-tax')).not.toBeNull();
     expect(enterprise?.querySelector('.pr-offer')).not.toBeNull();
-    expect(enterprise?.querySelectorAll('.pr-row')).toHaveLength(
-      free?.querySelectorAll('.pr-row').length ?? -1,
-    );
+    const terms = (plan: Element | undefined) =>
+      [...(plan?.querySelectorAll('.pr-row dt') ?? [])].map((dt) => dt.textContent);
+    const loading = [terms(free), terms(enterprise)];
+
+    cleanup();
+    await open('/demo/pricing?state=gb');
+
+    const loaded = [...document.querySelectorAll('.pr-plan')].map(terms);
+    for (const [i, rows] of loading.entries()) {
+      expect(rows).toHaveLength(LIMIT_ORDER.length + FEATURE_ORDER.length);
+      expect(rows).toEqual(loaded[i]);
+    }
 
     cleanup();
     await open('/demo/pricing?state=loading&browser=en-US');
