@@ -62,14 +62,33 @@ export function cardRingAt(k: number): { out: number; pillTop: number; pillLeft:
   return { out, pillTop: 1.5 - out - PILL_HEIGHT / 2, pillLeft: 14 + PILL_STEP * k - out };
 }
 
-/** A card has room for four colleagues' rings before the next card's: the first four keep theirs, and the fourth carries a +n for the rest (sc-60717). */
+/** A card has room for four colleagues' rings before the next card's: the first four keep theirs, and from a fifth one pill after the fourth's initials counts the rest (sc-138508). */
 export const CARD_RINGS = 4;
 
-export function cardRingsOf<T>(rings: readonly T[]): { ring: T; more: number }[] {
-  return rings.slice(0, CARD_RINGS).map((ring, k) => ({
-    ring,
-    more: k === CARD_RINGS - 1 ? rings.length - CARD_RINGS : 0,
-  }));
+export interface CardMark<T> {
+  ring: T;
+  out: number;
+  pillTop: number;
+  pillLeft: number;
+  more: { words: string; left: number } | null;
+}
+
+/** Everything a Tables card draws about itself for the colleagues who chose it, in the order they chose it. */
+export function cardRingsOf<T>(rings: readonly T[]): CardMark<T>[] {
+  const past = rings.length - CARD_RINGS;
+
+  return rings.slice(0, CARD_RINGS).map((ring, k) => {
+    const at = cardRingAt(k);
+
+    return {
+      ring,
+      ...at,
+      more:
+        k === CARD_RINGS - 1 && past > 0
+          ? { words: `+${past}`, left: at.pillLeft + PILL_STEP }
+          : null,
+    };
+  });
 }
 
 /** The rings about a card's chairs that colleagues chose, each later chooser of the same chair further out, with the pill at the ring's top left. */

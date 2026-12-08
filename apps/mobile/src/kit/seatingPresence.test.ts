@@ -176,19 +176,62 @@ describe('a colleague’s choice on Tables and in the List, on a tablet (sc-6071
   });
 });
 
-describe('a card’s rings (sc-60717)', () => {
-  it('keep four colleagues each, and count a fifth and later as +n on the fourth', () => {
-    expect(cardRingsOf(['PS', 'AS', 'JM'])).toEqual([
-      { ring: 'PS', more: 0 },
-      { ring: 'AS', more: 0 },
-      { ring: 'JM', more: 0 },
+describe('five or more colleagues on one tablet card (sc-138508)', () => {
+  const five = ['Priya Shah', 'Kemi Adeyemi', 'Julien Moreau', 'Tom Baker', 'Ngozi Eze'];
+  const marks = (names: readonly string[]) =>
+    cardRingsOf(names.map((name) => ring(name, null))).map((mark) => [
+      mark.ring.name,
+      mark.out,
+      mark.more?.words ?? null,
     ]);
-    expect(cardRingsOf(['PS', 'AS', 'JM', 'TB']).at(-1)).toEqual({ ring: 'TB', more: 0 });
-    expect(cardRingsOf(['PS', 'AS', 'JM', 'TB', 'NE', 'KA'])).toEqual([
-      { ring: 'PS', more: 0 },
-      { ring: 'AS', more: 0 },
-      { ring: 'JM', more: 0 },
-      { ring: 'TB', more: 2 },
+
+  it('rings four colleagues each, with no +n', () => {
+    expect(marks(five.slice(0, 4))).toEqual([
+      ['Priya Shah', 5, null],
+      ['Kemi Adeyemi', 10, null],
+      ['Julien Moreau', 15, null],
+      ['Tom Baker', 20, null],
+    ]);
+  });
+
+  it('rings the first four of five, counts the fifth as +1 after the fourth’s pill, and names all five', () => {
+    const rings = five.map((name) => ring(name, null));
+    const drawn = cardRingsOf(rings);
+
+    expect(drawn.map((mark) => mark.ring.name)).toEqual(five.slice(0, 4));
+    expect(drawn.slice(0, 3).every((mark) => mark.more == null)).toBe(true);
+    expect(drawn[3]?.more).toEqual({ words: '+1', left: cardRingAt(3).pillLeft + 44 });
+    expect(chosenBy(sayChosen(i18n.getFixedT('en')), 'en', 'Table 9', rings)).toBe(
+      'Table 9, chosen by Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker and Ngozi Eze',
+    );
+  });
+
+  it('counts seven as +3', () => {
+    expect(marks([...five, 'Ade Okafor', 'Lena Park']).at(-1)).toEqual(['Tom Baker', 20, '+3']);
+  });
+
+  it('rings the fifth, and drops the +n, when one of the first four clears', () => {
+    expect(marks(five.filter((name) => name !== 'Kemi Adeyemi'))).toEqual([
+      ['Priya Shah', 5, null],
+      ['Julien Moreau', 10, null],
+      ['Tom Baker', 15, null],
+      ['Ngozi Eze', 20, null],
+    ]);
+  });
+
+  it('rings all five about one chair, uncapped', () => {
+    const at = seatRingsAt(
+      five.map((name) => ring(name, 2)),
+      [{ seat: 2, x: 40, y: 0 }],
+      6,
+    );
+
+    expect(at.map((one) => [one.ring.name, one.rr])).toEqual([
+      ['Priya Shah', 8],
+      ['Kemi Adeyemi', 13],
+      ['Julien Moreau', 18],
+      ['Tom Baker', 23],
+      ['Ngozi Eze', 28],
     ]);
   });
 });

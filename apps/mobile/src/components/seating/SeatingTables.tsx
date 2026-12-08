@@ -9,10 +9,9 @@ import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   PILL_HEIGHT,
-  PILL_STEP,
   PILL_WIDTH,
   RING_STEP,
-  cardRingAt,
+  type CardMark,
   cardRingsOf,
   sayChosen,
   seatRingsAt,
@@ -203,8 +202,8 @@ function TableCard({
           {s >= CHAIRS_FROM && <SeatRings row={row} v={v} rings={rings} />}
         </View>
       </Pressable>
-      {cardRingsOf(rings).map(({ ring, more }, k) => (
-        <CardRing key={ring.userId} k={k} ring={ring} more={more} />
+      {cardRingsOf(rings).map((mark) => (
+        <CardRing key={mark.ring.userId} mark={mark} />
       ))}
     </View>
   );
@@ -217,9 +216,11 @@ const unheard = {
 } as const;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, their initials on a pill at its top edge. */
-function CardRing({ k, ring, more }: { k: number; ring: ColleagueRing; more: number }) {
-  const { out, pillTop, pillLeft } = cardRingAt(k);
-
+function CardRing({
+  mark: { ring, out, pillTop, pillLeft, more },
+}: {
+  mark: CardMark<ColleagueRing>;
+}) {
   return (
     <>
       <View
@@ -250,17 +251,17 @@ function CardRing({ k, ring, more }: { k: number; ring: ColleagueRing; more: num
         ]}
       />
       <WhoPill ring={ring} at={{ position: 'absolute', top: pillTop, left: pillLeft }} />
-      {more > 0 && (
+      {more != null && (
         <View
           {...unheard}
           style={[
             styles.initials,
             styles.more,
-            { position: 'absolute', top: pillTop, left: pillLeft + PILL_STEP },
+            { position: 'absolute', top: pillTop, left: more.left },
           ]}
         >
           <Text size={12} weight="bold" accessible={false}>
-            {`+${more}`}
+            {more.words}
           </Text>
         </View>
       )}
