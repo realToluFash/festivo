@@ -176,7 +176,7 @@ final readonly class BillingAccountMoves
 
     public function joinsAt(Subscription $subscription): ?DateTimeImmutable
     {
-        return self::joinsNow($subscription) || self::open($subscription) ? null : $subscription->getPeriodEnd();
+        return self::movesNow($subscription) || self::open($subscription) ? null : $subscription->getPeriodEnd();
     }
 
     public static function isOpen(Subscription $subscription): bool
@@ -206,7 +206,7 @@ final readonly class BillingAccountMoves
 
             $now = $this->clock->now();
 
-            if (self::joinsNow($joining)) {
+            if (self::movesNow($joining)) {
                 $this->carryOut($joining, $account, ChangedBy::member($user->getId()), $now);
                 $this->record(self::JOIN_CHOSEN, self::JOIN_CHOSEN_HERE, $joining->getOrganisation(), $here->getOrganisation(), $user);
                 $this->tell(MoveNotice::Joined, $joining, $account, null);
@@ -256,7 +256,8 @@ final readonly class BillingAccountMoves
         });
     }
 
-    public function paySeparately(Subscription $here, Uuid $organisationId, User $user): BillingAccountMove
+    /** An organisation on Free has no renewal to wait for, so it leaves at once and null is returned, as a Free join is carried out. */
+    public function paySeparately(Subscription $here, Uuid $organisationId, User $user): ?BillingAccountMove
     {
         $account = $here->getBillingAccount();
         $leaving = $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]);
@@ -286,7 +287,18 @@ final readonly class BillingAccountMoves
         }
 
         $now = $this->clock->now();
-        $move = new BillingAccountMove($leaving, BillingAccountMoveKind::Leave, $account, $side, $user->getId(), $leaving->getPeriodEnd() ?? $now, $now);
+
+        if (self::movesNow($leaving)) {
+            $this->entityManager->wrapInTransaction(function () use ($leaving, $side, $user, $account, $now): void {
+                $this->carryOut($leaving, $this->ownAccountFor($leaving), ChangedBy::member($user->getId()), $now);
+                $this->record(self::LEAVE_CHOSEN, self::LEAVE_CHOSEN_HERE, $leaving->getOrganisation(), $side, $user);
+                $this->tell(MoveNotice::Left, $leaving, $account, null);
+            });
+
+            return null;
+        }
+
+        $move = new BillingAccountMove($leaving, BillingAccountMoveKind::Leave, $account, $side, $user->getId(), $leaving->getPeriodEnd(), $now);
 
         // A downgrade it had already chosen stays its own, so Keep never undoes it.
         if ($this->contracts->isSelfServe($leaving) && null === $leaving->getScheduledPlan()) {
@@ -594,7 +606,8 @@ final readonly class BillingAccountMoves
         return $move->getChosenFrom()->getId()->equals($move->getSubscription()->getOrganisation()->getId());
     }
 
-    private static function joinsNow(Subscription $subscription): bool
+    /** On Free, or with no renewal date: nothing to wait for, so a join or a leave is carried out at once (sc-138979). */
+    private static function movesNow(Subscription $subscription): bool
     {
         return Plan::Free === $subscription->getPlan() || null === $subscription->getPeriodEnd();
     }
