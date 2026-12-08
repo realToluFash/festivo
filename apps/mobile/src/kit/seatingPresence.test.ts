@@ -7,8 +7,13 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 import {
+  CARD_GAP,
+  CARD_RINGS,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   PILL_WIDTH,
   cardRingAt,
+  cardRingReach,
   cardRingsOf,
   ownChoiceOf,
   ringedBy,
@@ -217,6 +222,15 @@ describe('five or more colleagues on one tablet card (sc-138508)', () => {
       ['Tom Baker', 15, null],
       ['Ngozi Eze', 20, null],
     ]);
+  });
+
+  it('keeps two full cards’ rings and pills apart, side by side and row above row', () => {
+    const fourth = cardRingReach(CARD_RINGS - 1);
+    const pillsAbove = -cardRingAt(CARD_RINGS - 1).pillTop;
+
+    expect(fourth).toBe(20);
+    expect(2 * fourth).toBeLessThan(2 * CARD_ROOM + CARD_GAP);
+    expect(fourth + pillsAbove).toBeLessThan(CARD_ROOM + CARD_ROOM_TOP + CARD_GAP);
   });
 
   it('rings all five about one chair, uncapped', () => {

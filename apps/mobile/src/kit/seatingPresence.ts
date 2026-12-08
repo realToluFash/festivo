@@ -1,6 +1,8 @@
 import type { ColleagueRing, OwnChoice, SayChosen } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 
+import { tokens } from '../theme/tokens.ts';
+
 import type { ListRow } from './seatingList.ts';
 
 /** What the tablet planner has chosen, as the desk tells it (sc-4719): a table, row or seat, or one chair of a table or row. */
@@ -57,13 +59,22 @@ export const PILL_STEP = 44;
 
 /** Where the `k`th colleague's ring about a Tables card sits, outside the card by `out`, and its pill on the ring's top edge, 14, 58 and 102 px along it as the board and the web step them, so none covers another. */
 export function cardRingAt(k: number): { out: number; pillTop: number; pillLeft: number } {
-  const out = RING_STEP * (k + 1);
+  const out = cardRingReach(k);
 
   return { out, pillTop: 1.5 - out - PILL_HEIGHT / 2, pillLeft: 14 + PILL_STEP * k - out };
 }
 
 /** A card has room for four colleagues' rings before the next card's: the first four keep theirs, and from a fifth one pill after the fourth's initials counts the rest (sc-138508). */
 export const CARD_RINGS = 4;
+/** The room about a card: four rings deep, half a pill more above for the pills on the fourth ring, and a gap to the next card's (sc-138508). */
+export const CARD_ROOM = RING_STEP * CARD_RINGS;
+export const CARD_ROOM_TOP = CARD_ROOM + PILL_HEIGHT / 2;
+export const CARD_GAP = tokens.spaceXs;
+
+/** How far the `k`th ring's outer edge reaches beyond its card. */
+export function cardRingReach(k: number): number {
+  return RING_STEP * (k + 1);
+}
 
 export interface CardMark<T> {
   ring: T;

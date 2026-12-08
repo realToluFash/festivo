@@ -8,9 +8,11 @@ import Svg, { Circle } from 'react-native-svg';
 import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
+  CARD_GAP,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   PILL_HEIGHT,
   PILL_WIDTH,
-  RING_STEP,
   type CardMark,
   cardRingsOf,
   sayChosen,
@@ -31,7 +33,6 @@ const DRAW_MOST = 0.45;
 const SWATCH = 12;
 const CARD_RADIUS = tokens.spaceXxl;
 /** Every card keeps the room for three colleagues' rings and their pills, so a choice arriving live only paints (sc-60717). */
-const RING_ROOM = RING_STEP * 3;
 const NO_RINGS: readonly ColleagueRing[] = [];
 
 function sectionOrder(plan: SeatingPlan, row: ListRow): number {
@@ -360,8 +361,8 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: tokens.colorInk, borderColor: tokens.colorInk },
   swatch: { width: SWATCH, height: SWATCH, borderRadius: 3 },
   swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
-  cards: { flexDirection: 'row', flexWrap: 'wrap' },
-  cardRoom: { margin: RING_ROOM, marginTop: RING_ROOM + PILL_HEIGHT / 2 },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
+  cardRoom: { margin: CARD_ROOM, marginTop: CARD_ROOM_TOP },
   ring: { position: 'absolute', borderWidth: 3 },
   gap: { position: 'absolute', borderWidth: 2, borderColor: tokens.colorCard },
   more: { backgroundColor: tokens.colorInset },
