@@ -3,6 +3,7 @@ import { type WaitingParty, floorItems } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
+import { sheetChairs } from './seatingActs.ts';
 import { type ListRow, listRows, tabRows } from './seatingList.ts';
 import {
   LIST_EMPTY,
@@ -215,6 +216,58 @@ describe('an open row through a change to the plan', () => {
         now: { tab: 'all', ids: ['t1', 't3'] },
       }),
     ).toEqual({ open: null, focus: 't3' });
+  });
+});
+
+describe('an open row when the plan is read again', () => {
+  const mine = plan([guest('g1', { seat: at('t1', 1) })]);
+  const theirs = plan([guest('g1', { seat: at('t1', 1) }), guest('g7', { seat: at('t1', 2) })]);
+  const chairsOf = (p: SeatingPlan, id: string) =>
+    sheetChairs(p, listRows(p).find((row) => row.id === id) as ListRow).map((chair) => [
+      chair.seat,
+      chair.state,
+      chair.guest?.id ?? null,
+    ]);
+
+  it('after a refused action, stays open and its chair shows the colleague’s guest', () => {
+    const before = { tab: 'all' as const, ids: ids(listRows(mine)) };
+
+    expect(chairsOf(mine, 't1')).toEqual([
+      [1, 'taken', 'g1'],
+      [2, 'empty', null],
+    ]);
+    expect(
+      stillOpen({ open: 't1', before, now: { tab: 'all', ids: ids(listRows(theirs)) } }),
+    ).toEqual({ open: 't1', focus: null });
+    expect(chairsOf(theirs, 't1')).toEqual([
+      [1, 'taken', 'g1'],
+      [2, 'taken', 'g7'],
+    ]);
+  });
+
+  it('back online, closes a row the plan read again took off With space, opening no other', () => {
+    const space = (p: SeatingPlan) => ids(tabRows(listRows(p), 'space'));
+
+    expect(
+      stillOpen({
+        open: 't1',
+        before: { tab: 'space', ids: space(mine) },
+        now: { tab: 'space', ids: space(theirs) },
+      }),
+    ).toEqual({ open: null, focus: 't2' });
+  });
+
+  it('back online, stays open on With space while the row still has a free seat', () => {
+    const space = (p: SeatingPlan) => ids(tabRows(listRows(p), 'space'));
+    const empty = plan([]);
+
+    expect(
+      stillOpen({
+        open: 't1',
+        before: { tab: 'space', ids: space(empty) },
+        now: { tab: 'space', ids: space(mine) },
+      }),
+    ).toEqual({ open: 't1', focus: null });
   });
 });
 
