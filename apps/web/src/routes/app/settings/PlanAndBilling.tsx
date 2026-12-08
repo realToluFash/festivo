@@ -148,6 +148,8 @@ function BillingDesk({
   const [packNotOpened, setPackNotOpened] = useState(false);
   const [onAccount, setOnAccount] = useState<number | null>(null);
   const usageHead = useRef<HTMLSpanElement>(null);
+  const creditsHead = useRef<HTMLSpanElement>(null);
+  const [creditsRetried, setCreditsRetried] = useState(0);
   const live = useRef(true);
   const { layers, covered, setHost } = useDeskLayers();
 
@@ -171,9 +173,11 @@ function BillingDesk({
           (error: unknown) => {
             if (!live.current) return;
             if (error instanceof ApiError && error.status === 403) setForbidden(true);
-            // A figure on screen stays when a later read fails; only a card with none says it did not load.
+            // A figure on screen stays when a later read fails; only a card with none says it did not load. Credits is the exception: a balance never stands beside a list that did not load with it (sc-99054).
             setCards((before) =>
-              before[card].kind === 'loaded' ? before : { ...before, [card]: { kind: 'failed' } },
+              before[card].kind === 'loaded' && card !== 'credits'
+                ? before
+                : { ...before, [card]: { kind: 'failed' } },
             );
             settled();
           },
@@ -207,6 +211,11 @@ function BillingDesk({
     () => fetchCards(['usage', 'credits']),
     () => fetchCards(['usage', 'credits']),
   );
+
+  // Try again on Credits says Refreshing… in the title row and puts focus on the card's heading.
+  useEffect(() => {
+    if (creditsRetried > 0) creditsHead.current?.focus();
+  }, [creditsRetried]);
 
   const usageLoaded = cards.usage.kind === 'loaded';
   useEffect(() => {
@@ -245,7 +254,13 @@ function BillingDesk({
   const first = !shown && KEYS.some((card) => cards[card].kind === 'loading');
   const nothing = KEYS.every((card) => cards[card].kind === 'failed');
   const failure = (card: CardKey) => (
-    <Failed words={t(`planAndBilling.didNotLoad.${card}`)} onRetry={() => load([card])} />
+    <Failed
+      words={t(`planAndBilling.didNotLoad.${card}`)}
+      onRetry={() => {
+        load([card]);
+        if (card === 'credits') setCreditsRetried((count) => count + 1);
+      }}
+    />
   );
 
   return (
@@ -333,7 +348,13 @@ function BillingDesk({
               />
 
               <section className="desk-block pb-card" aria-labelledby="pb-credits">
-                <Head title={<span id="pb-credits">{t('planAndBilling.credits')}</span>} />
+                <Head
+                  title={
+                    <span id="pb-credits" ref={creditsHead} tabIndex={-1}>
+                      {t('planAndBilling.credits')}
+                    </span>
+                  }
+                />
                 {cards.credits.kind === 'failed' && failure('credits')}
                 {cards.credits.kind === 'loaded' && (
                   <>

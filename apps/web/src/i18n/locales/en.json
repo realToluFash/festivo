@@ -8783,6 +8783,31 @@
       "method": "{{brand}} ending {{last4}}",
       "methodNoBrand": "Card ending {{last4}}",
       "methodNone": "the account’s payment method"
+    },
+    "entries": {
+      "recent": "Recent credit entries",
+      "all": "All credit entries",
+      "bought": "Credits bought",
+      "included": "Included credits",
+      "lapsed": "Included credits not carried over",
+      "returned": "Credits returned for failed messages",
+      "packRefunded": "Credit pack refunded",
+      "granted": "Added by Soirely support",
+      "movedIn": "Credits moved from another billing account",
+      "movedOut": "Credits moved to another billing account",
+      "whatsapp_one": "WhatsApp · {{count, number}} message",
+      "whatsapp_other": "WhatsApp · {{count, number}} messages",
+      "sms_one": "SMS · {{count, number}} part",
+      "sms_other": "SMS · {{count, number}} parts",
+      "assistant_one": "Assistant · {{count, number}} draft",
+      "assistant_other": "Assistant · {{count, number}} drafts",
+      "loading": "Loading credit entries…",
+      "failed": "Credit entries did not load.",
+      "none": "No credit entries yet.",
+      "showMore": "Show more",
+      "moreShown_one": "{{count, number}} more credit entry shown.",
+      "moreShown_other": "{{count, number}} more credit entries shown.",
+      "moreFailed": "More credit entries did not load. Try again in a moment."
     }
   },
   "readOnly": {
