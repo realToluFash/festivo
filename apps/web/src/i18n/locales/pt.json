@@ -6136,7 +6136,7 @@
     "undone": "Esta ação não pode ser anulada.",
     "erasing": "A apagar…",
     "erasedGuest": "Convidado apagado",
-    "erased": "Data em que os dados foram apagados: {{when}}. A resposta, o lugar e a presença nas contagens mantêm-se.",
+    "erased": "Dados apagados: {{when}}. A resposta, o lugar e a presença nas contagens mantêm-se.",
     "loading": "A carregar os dados do convidado…",
     "loadFailed": "Não foi possível carregar os dados do convidado."
   },
