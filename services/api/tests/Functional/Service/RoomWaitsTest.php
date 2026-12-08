@@ -33,6 +33,31 @@ final class RoomWaitsTest extends ServiceTestCase
     }
 
     #[Test]
+    public function aSeatingPlanWhoseMenuHasNoCourseYetStillReadsItsTablesAndWhoSitsAtThem(): void
+    {
+        self::em()->remove($this->course);
+        self::em()->flush();
+
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+        self::assertSame([], $floor['courses']);
+
+        $tables = Type\vec(Type\mixed_dict())->coerce($floor['tables']);
+        self::assertSame([$this->tableKey()], Vec\map($tables, static fn (array $one): mixed => $one['key']));
+        self::assertSame(['Section A', null], [Type\mixed_dict()->coerce($tables[0]['section'])['name'], $tables[0]['firedAt']]);
+        self::assertCount(Iter\count(self::GUESTS), Type\vec(Type\mixed())->coerce($tables[0]['guests']));
+    }
+
+    #[Test]
+    public function aCourseReadCarriesTheTablesSoTheFloorReadListsNoneOfItsOwn(): void
+    {
+        $floor = $this->as('GET', '/api/events/' . $this->event->getId()->toRfc4122() . '/service/floor');
+        self::assertSame(200, $this->statusCode(), Json\encode($floor));
+
+        self::assertSame([], $floor['tables']);
+    }
+
+    #[Test]
     public function aTableWithNothingToServeHasNoWait(): void
     {
         self::assertSame([null, false], $this->waitOf(), 'nobody here yet');
