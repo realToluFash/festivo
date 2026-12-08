@@ -35,7 +35,18 @@ export function tile(m: Seating, it: Item) {
   return <ShapeTile kind={it.kind} hex={sec == null ? null : hexOf(sec.colour)} />;
 }
 
-function ChairActions({ m, go, it, chair }: { m: Seating; go: Go; it: Item; chair: number }) {
+/** A chosen chair's actions with nobody picked (sc-4027), on the Seats sheet and on the iPad List's open row. */
+export function ChairActions({
+  m,
+  go,
+  it,
+  chair,
+}: {
+  m: Seating;
+  go: Go;
+  it: Item;
+  chair: number;
+}) {
   const state = it.chairs[chair]?.state;
   if (!editable(m) || state == null) return null;
   return (

@@ -600,7 +600,44 @@ function tablet(state: SeatingState, b: Seating): Seating {
     case 'listOpen':
       return { ...kwame, view: 'List', listOpen: 't8' };
     default:
-      return common(state, b);
+      return listed(state, b) ?? common(state, b);
+  }
+}
+
+/** The iPad's List as sc-138425 draws it: rows open in place to their chairs, each with the Seats sheet's actions. */
+function listed(state: SeatingState, b: Seating): Seating | null {
+  const list = { ...b, tab: 'Seat' as const, view: 'List' as const, listTab: 'All' as const };
+  const amaka = run(list, { type: 'pick', id: 'amaka' });
+  const lucia = { ...run(list, { type: 'pick', id: 'lucia' }), listOpen: 't4' };
+  const t3 = { ...list, listOpen: 't3' };
+  const ifeoma = run(t3, { type: 'sheetChair', chair: 0 });
+  switch (state) {
+    case 'listSeatHere':
+      return amaka;
+    case 'listShort':
+      return run(amaka, { type: 'seatAt', id: 't4' });
+    case 'listSwap':
+      return lucia;
+    case 'listSwapAsk':
+      return { ...lucia, ask: { kind: 'swap', id: 't4', chair: 2 } };
+    case 'listChair':
+      return ifeoma;
+    case 'listChairEmpty':
+      return run(t3, { type: 'sheetChair', chair: 9 });
+    case 'listChairUnusable':
+      return run(t3, { type: 'sheetChair', chair: 6 });
+    case 'listMarkRefused':
+      return run(ifeoma, { type: 'mark', id: 't3', chair: 0 });
+    case 'listUnseated':
+      return run(ifeoma, { type: 'unseat', id: 't3', chair: 0 });
+    case 'listMoveTo':
+      return { ...ifeoma, sheet: { kind: 'move', id: 't3', chair: 0 } };
+    case 'listMoved':
+      return run(ifeoma, { type: 'moveTo', id: 't3', chair: 0, to: 't8' });
+    case 'listReadOnly':
+      return { ...list, tab: 'Arrange', readOnly: true, people: [FOLAKE], listOpen: 't4' };
+    default:
+      return null;
   }
 }
 

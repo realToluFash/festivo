@@ -37,6 +37,7 @@ import {
   itemOf,
   length as shown,
   leastUsed,
+  listed,
   nextRowLabel,
   nextSeatName,
   nextTableName,
@@ -1064,9 +1065,13 @@ function act(m: Seating, a: Action): Seating {
     case 'sheetChair':
       return { ...m, chair: m.chair === a.chair ? null : a.chair, fields: NO_FIELDS };
     case 'listTab':
-      return { ...m, listTab: a.tab };
+      return {
+        ...m,
+        listTab: a.tab,
+        listOpen: listed(m.items, a.tab).some((it) => it.id === m.listOpen) ? m.listOpen : null,
+      };
     case 'listOpen':
-      return { ...m, listOpen: m.listOpen === a.id ? null : a.id };
+      return { ...m, listOpen: m.listOpen === a.id ? null : a.id, chair: null, fields: NO_FIELDS };
     case 'tableFilter':
       return { ...m, tableFilter: a.key };
     case 'trayOpen':

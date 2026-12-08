@@ -224,7 +224,7 @@ function Pop({ m, go, out }: { m: Seating; go: Go; out: boolean }) {
         />
       </View>
     );
-  if (pop.kind === 'select') return null;
+  if (pop.kind === 'select' || m.view === 'List') return null;
   const it = itemOf(m, pop.id);
   if (it == null) return null;
   const at = {
