@@ -209,7 +209,7 @@ final readonly class SeatingPaper
     private function listsStyle(Paper $paper, string $locale, string $file, float $headTop): string
     {
         $page = $this->word('page', $locale, ['n' => "\u{1}", 'm' => "\u{2}"]);
-        $beside = self::across($paper) - InstrumentSans::medium(Str\replace_every($page, ["\u{1}" => '88', "\u{2}" => '88']), 12) - self::GAP_PT;
+        $beside = self::across($paper) - InstrumentSans::medium(Str\replace_every($page, ["\u{1}" => '888', "\u{2}" => '888']), 12) - self::GAP_PT;
         $foot = self::FOOT_BOTTOM_PT + self::FOOT_LINE_PT * (LineBreaks::count($file, $beside, static fn (string $run): float => InstrumentSans::medium($run, 12)) - 1);
 
         return Str\format(self::LISTS_STYLE, $paper->pageSize(), self::pt($headTop), self::pt($foot), self::cssString($page));

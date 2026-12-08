@@ -8,7 +8,7 @@ use Closure;
 use Psl\Regex;
 use Psl\Str;
 
-/** How many lines the render service sets a paragraph in under `overflow-wrap: anywhere` (sc-137985): it breaks after a space or a hyphen and beside an East Asian letter first, and a word wider than the line starts a line of its own and breaks inside itself at the edge, with no hyphen. */
+/** How many lines the render service sets a paragraph in under `overflow-wrap: anywhere` (sc-137985): it breaks after a space or a hyphen and beside an East Asian letter first, and a word wider than the line starts a line of its own and breaks inside itself at the edge, with no hyphen. PlanKey::wrapWhole breaks by its own rule: the key draws its own lines rather than predicting the renderer's. */
 final class LineBreaks
 {
     private const string EAST_ASIAN = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]';
