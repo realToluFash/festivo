@@ -135,33 +135,35 @@ function Deliveries({ sum, both }: { sum: string; both: boolean }) {
           <Text size={14} weight="bold" accessibilityRole="header">
             {say.section(group.word, group.people.length)}
           </Text>
-          {group.people.map((person, index) => (
-            <View key={person.name}>
-              {index > 0 && <View style={styles.hairline} />}
-              <View
-                style={styles.person}
-                accessible
-                accessibilityLabel={[
-                  person.name,
-                  ...person.lines.flatMap((line) => [line.word, line.reason]),
-                ]
-                  .filter(Boolean)
-                  .join(', ')}
-              >
-                <Avatar initials={person.initials} side={40} tone={4} />
-                <View style={styles.grow}>
-                  <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
-                    {person.name}
-                  </Text>
-                  <View style={styles.lines}>
-                    {person.lines.map((line) => (
-                      <ReachLineRow key={line.word} line={line} grouped />
-                    ))}
+          <View>
+            {group.people.map((person, index) => (
+              <View key={person.name}>
+                {index > 0 && <View style={styles.hairline} />}
+                <View
+                  style={styles.person}
+                  accessible
+                  accessibilityLabel={[
+                    person.name,
+                    ...person.lines.flatMap((line) => [line.word, line.reason]),
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                >
+                  <Avatar initials={person.initials} side={40} tone={4} />
+                  <View style={styles.grow}>
+                    <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
+                      {person.name}
+                    </Text>
+                    <View style={styles.lines}>
+                      {person.lines.map((line) => (
+                        <ReachLineRow key={line.word} line={line} grouped />
+                      ))}
+                    </View>
                   </View>
                 </View>
               </View>
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
       ))}
     </>
