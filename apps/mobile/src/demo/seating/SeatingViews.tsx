@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -10,13 +10,15 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 
 import { Initials } from '../../components/Initials.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import type { Action } from './SeatingActs.ts';
+import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import {
   CARD_RING_STEP,
   CHAIR_R,
@@ -39,12 +41,15 @@ import {
   chairChosenWords,
   chairWord,
   choicesOn,
+  editable,
   hexOf,
+  isPickedChair,
   listed,
   seatedWords,
   ofWords,
   partyOf,
   partySize,
+  partyWho,
   sectionName,
   sectionOf,
   shapeWord,
@@ -344,19 +349,40 @@ const LIST_TABS: readonly ListTab[] = ['With space', 'Full', 'All'];
 /** sc-4016's List: With space, Full and All with counts; every fact the room shows as text, a row opening to its chairs. */
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const party = partyOf(m, m.picked);
+  const manage = editable(m);
+  const shown = listed(m.items, m.listTab);
+  const targets = useRef<Record<string, ViewInstance | null>>({});
+  useEffect(() => {
+    if (m.listFocus == null) return;
+    const { to } = m.listFocus;
+    const timer = setTimeout(() => moveScreenReaderFocus(targets.current[to] ?? null), SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [m.listFocus]);
   return (
     <ScrollView contentContainerStyle={[styles.views, styles.list, { paddingTop: top }]}>
-      <View style={styles.listTabs}>
-        <Segments
-          items={LIST_TABS.map((tab) => ({
-            key: tab,
-            label: say.tab(tab, listed(m.items, tab).length),
-          }))}
-          on={m.listTab}
-          onPick={(tab) => go({ type: 'listTab', tab })}
-          testID="seating.listTab"
-        />
-      </View>
+      <Segments
+        items={LIST_TABS.map((tab) => ({
+          key: tab,
+          label: say.tab(tab, listed(m.items, tab).length),
+        }))}
+        on={m.listTab}
+        onPick={(tab) => go({ type: 'listTab', tab })}
+        fit
+        testID="seating.listTab"
+      />
+      {shown.length === 0 && m.items.length > 0 && m.listTab !== 'All' && (
+        <View
+          ref={(view) => {
+            targets.current[LIST_EMPTY] = view;
+          }}
+          accessible
+          testID="seating.list.empty"
+        >
+          <Text size={14.5} weight="medium" style={styles.secondary}>
+            {m.listTab === 'Full' ? W.nothingFull : W.everyFull}
+          </Text>
+        </View>
+      )}
       <View style={styles.header}>
         {[W.name, W.section, W.seats, W.seated].map((word, i) => (
           <Text
@@ -369,12 +395,15 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
           </Text>
         ))}
       </View>
-      {listed(m.items, m.listTab).map((it) => {
+      {shown.map((it) => {
         const open = m.listOpen === it.id;
         return (
           <View key={it.id}>
             <View style={[styles.listRow, open && styles.rowOpen]}>
               <Pressable
+                ref={(view) => {
+                  targets.current[it.id] = view;
+                }}
                 onPress={() => go({ type: 'listOpen', id: it.id })}
                 style={styles.listMain}
                 accessibilityRole="button"
@@ -424,56 +453,175 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
                   {seatedWords(it)}
                 </Text>
               </Pressable>
-              {party != null && free(it) >= partySize(party) && (
+              {party != null && manage && (
                 <Pill
                   label={W.seatHere}
                   full={false}
                   height={tokens.sizeHit}
+                  accessibilityLabel={`${W.seatHere}, ${it.name}`}
                   onPress={() => go({ type: 'seatAt', id: it.id })}
                   testID={`seating.list.seatHere.${it.id}`}
                 />
               )}
             </View>
+            {m.pop?.kind === 'short' && m.pop.id === it.id && party != null && (
+              <ShortChoice m={m} go={go} it={it} />
+            )}
             {open &&
-              it.chairs.map((chair, i) => (
-                <View key={i} style={styles.chairRow}>
-                  <View
-                    style={styles.chairWords}
-                    accessible
-                    accessibilityLabel={
-                      say.chairName(i + 1, chairWord(it, i)) +
-                      chairChosenWords(choicesOn(m, it.id), i)
-                    }
-                    testID={`seating.list.chair.${it.id}.${i}`}
-                  >
-                    <StateMark state={chair.state} side={20} />
-                    <Text size={14} weight="semibold" style={[styles.secondary, styles.seatNo]}>
-                      {say.seatNumber(i + 1)}
-                    </Text>
-                    <Text size={14.5} weight="semibold" style={styles.grow}>
-                      {chairWord(it, i)}
-                    </Text>
-                    {choicesOn(m, it.id)
-                      .filter((one) => one.seat === i)
-                      .map((one, k) => (
-                        <WhoPill key={k} who={one.who} />
-                      ))}
-                  </View>
-                  {party != null && chair.state === 'empty' && (
-                    <Pill
-                      label={W.seatHere}
-                      full={false}
-                      height={tokens.sizeHit}
-                      onPress={() => go({ type: 'seatAt', id: it.id, chair: i })}
-                      testID={`seating.chair.seatHere.${i}`}
-                    />
-                  )}
-                </View>
-              ))}
+              it.chairs.map((chair, i) => <ListChair key={i} m={m} go={go} it={it} index={i} />)}
           </View>
         );
       })}
     </ScrollView>
+  );
+}
+
+/** A too-small row's party choice, in place under the row rather than over the room (sc-4013, sc-138425). */
+function ShortChoice({ m, go, it }: { m: Seating; go: Go; it: Item }) {
+  const party = partyOf(m, m.picked);
+  if (party == null) return null;
+  const lead = partyWho(party);
+  return (
+    <View style={[styles.chairRow, styles.shortRow]} testID={`seating.list.short.${it.id}`}>
+      <Text size={14.5} weight="semibold" style={styles.grow}>
+        {`${say.short(it.name, free(it))}. ${say.partyIs(lead, partySize(party))}`}
+      </Text>
+      <Pill
+        label={W.cancel}
+        kind="secondary"
+        full={false}
+        height={tokens.sizeHit}
+        onPress={() => go({ type: 'cancelPick' })}
+        testID="seating.list.short.cancel"
+      />
+      <Pill
+        label={say.seatJust(lead)}
+        full={false}
+        height={tokens.sizeHit}
+        onPress={() => go({ type: 'seatJust' })}
+        testID="seating.list.short.just"
+      />
+    </View>
+  );
+}
+
+/** An open row's chair: Seat here or Swap with a guest picked; with nobody picked a tap chooses it for the Seats sheet's actions (sc-4027). */
+function ListChair({ m, go, it, index }: { m: Seating; go: Go; it: Item; index: number }) {
+  const chair = it.chairs[index];
+  if (chair == null) return null;
+  const manage = editable(m);
+  const party = partyOf(m, m.picked);
+  const own = party != null && isPickedChair(m, it.id, index);
+  const word = chairWord(it, index);
+  const named = say.chairName(index + 1, word);
+  const chosen = manage && party == null && m.chair === index;
+  const pills = choicesOn(m, it.id)
+    .filter((one) => one.seat === index)
+    .map((one, k) => <WhoPill key={k} who={one.who} />);
+  const inside = (
+    <>
+      <StateMark state={chair.state} side={20} />
+      <Text
+        size={14}
+        weight="semibold"
+        accessible={false}
+        style={[styles.secondary, styles.seatNo]}
+      >
+        {say.seatNumber(index + 1)}
+      </Text>
+      <Text
+        size={14.5}
+        weight="semibold"
+        accessible={false}
+        style={[styles.grow, chosen && styles.accent]}
+      >
+        {word}
+      </Text>
+      {pills}
+    </>
+  );
+  const label = named + chairChosenWords(choicesOn(m, it.id), index);
+  const testID = `seating.list.chair.${it.id}.${index}`;
+  return (
+    <>
+      <View style={styles.chairRow}>
+        {manage && party == null ? (
+          <Pressable
+            onPress={() => go({ type: 'sheetChair', chair: index })}
+            style={[styles.chairWords, chosen && styles.chairChosen]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: chosen }}
+            accessibilityLabel={label}
+            testID={testID}
+          >
+            {inside}
+          </Pressable>
+        ) : (
+          <View style={styles.chairWords} accessible accessibilityLabel={label} testID={testID}>
+            {inside}
+          </View>
+        )}
+        {own && (
+          <Text size={14} weight="medium" style={styles.secondary}>
+            {W.beingMoved}
+          </Text>
+        )}
+        {party != null && manage && !own && chair.state === 'empty' && (
+          <Pill
+            label={W.seatHere}
+            full={false}
+            height={tokens.sizeHit}
+            accessibilityLabel={`${W.seatHere}, ${named}`}
+            onPress={() => go({ type: 'seatAt', id: it.id, chair: index })}
+            testID={`seating.chair.seatHere.${index}`}
+          />
+        )}
+        {party != null && manage && !own && chair.state === 'taken' && (
+          <Pill
+            label={W.swap}
+            kind="secondary"
+            full={false}
+            height={tokens.sizeHit}
+            accessibilityLabel={`${W.swap}, ${named}`}
+            onPress={() => go({ type: 'ask', ask: { kind: 'swap', id: it.id, chair: index } })}
+            testID={`seating.chair.swap.${index}`}
+          />
+        )}
+      </View>
+      {chosen && (
+        <View style={[styles.chairRow, styles.chairActions]}>
+          {chair.state === 'taken' && (
+            <TextAction
+              label={W.unseat}
+              accessibilityLabel={`${W.unseat}, ${named}`}
+              onPress={() => go({ type: 'unseat', id: it.id, chair: index })}
+              testID="seating.list.unseat"
+            />
+          )}
+          {chair.state === 'taken' && (
+            <TextAction
+              label={W.moveTo}
+              accessibilityLabel={`${W.moveTo}, ${named}`}
+              onPress={() =>
+                go({ type: 'sheet', sheet: { kind: 'move', id: it.id, chair: index } })
+              }
+              testID="seating.list.moveTo"
+            />
+          )}
+          <TextAction
+            label={chair.state === 'unusable' ? W.markUsable : W.markUnusable}
+            accessibilityLabel={`${chair.state === 'unusable' ? W.markUsable : W.markUnusable}, ${named}`}
+            onPress={() => go({ type: 'mark', id: it.id, chair: index })}
+            testID="seating.list.mark"
+          />
+        </View>
+      )}
+      {chosen && m.fields.errors.chair != null && (
+        <View style={[styles.chairRow, styles.chairActions]}>
+          <Notice words={m.fields.errors.chair} tone="red" />
+        </View>
+      )}
+    </>
   );
 }
 
@@ -658,10 +806,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  chairWords: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  chairWords: {
+    flex: 1,
+    minHeight: tokens.sizeHit,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+  },
+  chairChosen: {
+    backgroundColor: tokens.colorCard,
+    borderRadius: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceSm,
+    marginLeft: -tokens.spaceSm,
+  },
+  accent: { color: tokens.colorAccent },
+  chairActions: { columnGap: 20, flexWrap: 'wrap', paddingLeft: 42 + 20 + tokens.spaceMd },
+  shortRow: { paddingVertical: tokens.spaceSm },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   cardSection: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  listTabs: { maxWidth: 420 },
   header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   listRow: {
     minHeight: 56,

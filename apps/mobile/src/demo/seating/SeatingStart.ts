@@ -83,6 +83,7 @@ export function blank(layout: Layout): Seating {
     snap: true,
     listTab: 'With space',
     listOpen: null,
+    listFocus: null,
     tableFilter: null,
     trayOpen: false,
     search: '',
@@ -599,6 +600,23 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...seat, view: 'List' };
     case 'listOpen':
       return { ...kwame, view: 'List', listOpen: 't8' };
+    case 'listSwap':
+      return { ...lucia, view: 'List', listOpen: 't4' };
+    case 'listChair':
+      return { ...seat, view: 'List', listOpen: 't4', chair: 1 };
+    case 'listRefused':
+      return run(
+        { ...seat, view: 'List', listOpen: 't4', chair: 1 },
+        { type: 'mark', id: 't4', chair: 1 },
+      );
+    case 'listReadOnly':
+      return { ...seat, view: 'List', listOpen: 't4', readOnly: true, people: [FOLAKE] };
+    case 'listShort':
+      return run(
+        { ...seat, view: 'List' },
+        { type: 'pick', id: 'amaka' },
+        { type: 'seatAt', id: 't4' },
+      );
     default:
       return common(state, b);
   }
