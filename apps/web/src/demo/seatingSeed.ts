@@ -126,6 +126,8 @@ import {
   withMoved,
 } from './selection.ts';
 
+const NGOZI: Person = { name: 'Ngozi Eze', initials: 'NE', tone: 1, viewer: false };
+
 /** sc-124567: the grid pitch at which tables set out over the whole hall print on 6 parts. */
 const SIX_PITCH = 190;
 
@@ -1115,6 +1117,22 @@ export function seedOf(state: SeatingState | null): Ui {
         ...(state === 'presenceTwoTables'
           ? { view: 'tables' as const }
           : { view: 'list' as const, listTab: 'all' as const }),
+      };
+    case 'presenceFiveTables':
+      return {
+        ...ui,
+        view: 'tables',
+        people: [...SIX, NGOZI],
+        presence: 'overflow',
+        rings: {
+          t4: [
+            { who: PRIYA },
+            { who: SIX[2]! },
+            { who: SIX[3]! },
+            { who: SIX[5]! },
+            { who: NGOZI },
+          ],
+        },
       };
     case 'presenceBothTables':
       return {

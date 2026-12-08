@@ -85,6 +85,7 @@ const BOARDS: Record<SeatingState, readonly [string, string]> = {
   presenceSeatList: ['a colleague’s seat, List', 'Table 9 opened to seat 2’s JM'],
   presenceTwoTables: ['two on one card', 'Priya Shah then Ana Souza on Table 7; three on Table 9'],
   presenceTwoList: ['two on one row', 'PS then AS on Table 7’s row; three on Table 9’s'],
+  presenceFiveTables: ['five on one card', 'Four rings on Table 9, and +1 for Ngozi Eze'],
   presenceBothTables: ['both chose, Tables', 'Your Tint and Priya’s ring on Table 7'],
   reconnecting: ['reconnecting', 'Can’t see who else is here'],
   left: ['left', 'Priya Shah left the plan'],

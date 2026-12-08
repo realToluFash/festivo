@@ -105,6 +105,7 @@ export const SEATING_STATES = [
   'presenceSeatList',
   'presenceTwoTables',
   'presenceTwoList',
+  'presenceFiveTables',
   'presenceBothTables',
   'reconnecting',
   'left',

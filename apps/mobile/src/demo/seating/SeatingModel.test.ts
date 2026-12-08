@@ -92,7 +92,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(120);
+    expect(SEATING_STATES).toHaveLength(121);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1314,6 +1314,15 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
       expect([list.view, list.listTab, list.listOpen]).toEqual(['List', 'All', 't9']);
       expect(startOf('presenceTwoList', layout).listTab).toBe('All');
     }
+  });
+
+  it('keep all five colleagues on one card, the screen reader naming each', () => {
+    const m = startOf('presenceFiveTables', 'portrait');
+    expect(m.view).toBe('Tables');
+    expect(names(m, 't9')).toHaveLength(5);
+    expect(accName(m, item(m, 't9'))).toMatch(
+      /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+    );
   });
 
   it('keep each colleague in the order they chose it', () => {

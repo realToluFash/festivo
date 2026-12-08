@@ -1904,6 +1904,11 @@ export const SEATING_STATES = [
     group: 'Who else is here',
   },
   {
+    key: 'presenceFiveTables',
+    name: 'Tables: five colleagues on Table 4, the fifth as +1',
+    group: 'Who else is here',
+  },
+  {
     key: 'presenceBothTables',
     name: 'Tables: you and Priya Shah chose Table 7',
     group: 'Who else is here',

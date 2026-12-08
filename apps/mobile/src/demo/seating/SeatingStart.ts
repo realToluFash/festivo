@@ -537,6 +537,8 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, view: 'Tables', people: FIVE, rings: TWO };
     case 'presenceTwoList':
       return { ...b, view: 'List', listTab: 'All', people: FIVE, rings: TWO };
+    case 'presenceFiveTables':
+      return { ...b, view: 'Tables', people: FIVE, rings: { t9: FIVE.map((who) => ({ who })) } };
     case 'presenceBothTables':
       return chosen(b, 't7', { view: 'Tables', rings: { t7: [{ who: PRIYA }] }, people: BOTH });
     case 'reconnecting':

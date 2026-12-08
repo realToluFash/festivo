@@ -23,6 +23,7 @@ import {
   CARD_RING_STEP,
   CHAIR_R,
   PILL_H,
+  PILL_STEP,
   PILL_W,
   cardPillLeft,
   chairPoints,
@@ -199,18 +200,25 @@ function TableCard({
           {detailOf(s) !== 'out' && <SeatRings it={it} s={s} w={w} h={h} choices={choices} />}
         </View>
       </Pressable>
-      {choices.map((one, k) => (
-        <CardRing key={k} k={k} who={one.who} />
+      {choices.slice(0, CARD_RINGS).map((one, k) => (
+        <CardRing
+          key={k}
+          k={k}
+          who={one.who}
+          more={k === CARD_RINGS - 1 ? choices.length - CARD_RINGS : 0}
+        />
       ))}
     </View>
   );
 }
 
 const RING_ROOM = CARD_RING_STEP * 3;
+/** A card has room for four colleagues' rings before the next card's; from the fifth they are a +n on the fourth ring, as the web's card is (sc-60717). */
+const CARD_RINGS = 4;
 const CARD_RADIUS = tokens.spaceXxl;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, each later chooser 5 px further out, their initials on a pill at the ring's top left, stepped right so no pill covers another. */
-function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
+function CardRing({ k, who, more }: { k: number; who: Choice['who']; more: number }) {
   const out = CARD_RING_STEP * (k + 1);
   return (
     <>
@@ -253,6 +261,26 @@ function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
           left: cardPillLeft(k),
         }}
       />
+      {more > 0 && (
+        <View
+          pointerEvents="none"
+          accessibilityElementsHidden
+          importantForAccessibility="no-hide-descendants"
+          style={[
+            styles.initials,
+            styles.more,
+            {
+              position: 'absolute',
+              top: 1.5 - out - PILL_H / 2,
+              left: cardPillLeft(k) + PILL_STEP,
+            },
+          ]}
+        >
+          <Text size={12} weight="bold" accessible={false}>
+            {`+${more}`}
+          </Text>
+        </View>
+      )}
     </>
   );
 }
@@ -799,6 +827,7 @@ const styles = StyleSheet.create({
   cardLit: { backgroundColor: tokens.colorAccentTint },
   ring: { position: 'absolute', borderWidth: 3 },
   gap: { position: 'absolute', borderWidth: 2, borderColor: tokens.colorCard },
+  more: { backgroundColor: tokens.colorInset },
   initials: {
     width: PILL_W,
     height: PILL_H,

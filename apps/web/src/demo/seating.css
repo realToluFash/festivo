@@ -2255,6 +2255,12 @@
   left: 146px;
 }
 
+.st-card-ring .st-who.is-more {
+  left: 190px;
+  background: var(--stSurface);
+  color: var(--colorInk);
+}
+
 .st-card-top {
   display: flex;
   align-items: center;
