@@ -35,6 +35,7 @@ final class RoomWaitsTest extends ServiceTestCase
     #[Test]
     public function aSeatingPlanWhoseMenuHasNoCourseYetStillReadsItsTablesAndWhoSitsAtThem(): void
     {
+        $this->arrive('Adaeze Obi');
         self::em()->remove($this->course);
         self::em()->flush();
 
@@ -45,7 +46,12 @@ final class RoomWaitsTest extends ServiceTestCase
         $tables = Type\vec(Type\mixed_dict())->coerce($floor['tables']);
         self::assertSame([$this->tableKey()], Vec\map($tables, static fn (array $one): mixed => $one['key']));
         self::assertSame(['Section A', null], [Type\mixed_dict()->coerce($tables[0]['section'])['name'], $tables[0]['firedAt']]);
-        self::assertCount(Iter\count(self::GUESTS), Type\vec(Type\mixed())->coerce($tables[0]['guests']));
+        $guests = Type\vec(Type\mixed_dict())->coerce($tables[0]['guests']);
+        self::assertSame(
+            [null, 'notHereYet', 'notHereYet', 'notHereYet', 'notHereYet'],
+            Vec\map($guests, static fn (array $one): mixed => $one['noOrder']),
+            'an arrived guest is not fired yet, one still to come is not here yet',
+        );
     }
 
     #[Test]

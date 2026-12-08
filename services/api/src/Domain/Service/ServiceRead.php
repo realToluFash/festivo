@@ -134,7 +134,7 @@ final readonly class ServiceRead
             return [
                 ...$this->place($table, $isYou),
                 'firedAt' => null,
-                'guests' => Vec\map($table->guests, static fn (array $at): array => [...self::seat($at, $named, $needs), 'order' => null, 'noOrder' => null]),
+                'guests' => Vec\map($table->guests, static fn (array $at): array => [...self::seat($at, $named, $needs), 'order' => null, 'noOrder' => self::noOrder($at['guest'], null)?->value]),
                 'plates' => [],
             ];
         });
