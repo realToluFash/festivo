@@ -66,6 +66,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **8 Dec 2026. Shift changes by text** (sc-138485 for sc-96965, `web|mobile:notices.unreachable*|quiet|toldByText|failed|reason.*|cost*|short*|addCredits|footnote`, `messagesCounts:staff.shift_text.*`). The English is kept as built. The reasons after "Not delivered:" are lower case and use the words of Who it reached. A text's `{date}` carries its weekday, so a language whose weekday has a letter outside GSM-7 sends that day's texts as UCS-2.
 - **8 Dec 2026. The credit entries** (sc-138093 for sc-99054, `web:planAndBilling.entries.*`, `messages:billing.credit_entries_before_invalid`). Kept as built. A line of the ledger is a **credit entry**; es, fr and pt use their bank-statement word, a movement of credits (movimiento, mouvement, movimento).
 - **8 Dec 2026. Sending a payer their share** (sc-137753 for sc-1300, `web:payers.send*|opened*|…`, `mobile:eventBudget.payers.*`, `messages:budget_share_card.*`). Kept as built. The state line is about the link and ends in a full stop, so the passphrase sentence can follow it. The message and the preview speak to the payer: "Your share of {event}".
 - **8 Dec 2026. Who is paying in the app** (sc-137287 for sc-30200, `mobile:eventBudget.payers.*`). Kept as built, in the web’s words (`web:payers.*`). The app only reads, so what is changed elsewhere is said as done **on a computer** ("Who pays is chosen on a computer."). A payer removed while open "is no longer a payer on this event".
