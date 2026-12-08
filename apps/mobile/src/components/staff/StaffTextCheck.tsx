@@ -3,9 +3,9 @@ import type { RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View, type ViewInstance } from 'react-native';
 
-import { type CheckLine, checkLines } from '../../kit/staffText.ts';
+import { type CheckLine, checkLines, skipLines } from '../../kit/staffText.ts';
 import { tokens } from '../../theme/tokens.ts';
-import { PrimaryButton, QuietButton } from '../Buttons.tsx';
+import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { AskOwner } from '../messages/WaysPast.tsx';
 import { Sheet, SheetActions } from '../Sheet.tsx';
@@ -22,9 +22,14 @@ export function StaffTextCheck({
   phone,
   sending,
   failed,
+  failedLine,
+  checkLine,
+  countsStopped = true,
+  cost,
   billing,
   event,
   onGo,
+  onCopy,
   onCancel,
   testID,
 }: {
@@ -38,14 +43,24 @@ export function StaffTextCheck({
   phone: boolean;
   sending: boolean;
   failed: boolean;
+  /** The briefing's own words (sc-95657), where the link's do not fit. */
+  failedLine?: string;
+  checkLine?: string;
+  /** The briefing leaves the stopped numbers to its result (sc-95657). */
+  countsStopped?: boolean;
+  /** The briefing's sheet opens as its check starts (sc-95657): the working line until the cost comes, and the failed line with Try again if it does not. */
+  cost?: { failed: boolean; working: string; failedLine: string; onRetry: () => void };
   billing: boolean;
   event: { id: string; organisationId: string } | null;
   onGo: () => void;
+  /** The briefing hands the link out by hand from its check too (sc-95657): Copy link, between Cancel and the confirm. */
+  onCopy?: () => void;
   onCancel: () => void;
   testID: string;
 }) {
   const { t } = useTranslation();
   const lines = check == null ? [] : checkLines(t, check, one);
+  const skips = check == null || one ? [] : skipLines(t, check, countsStopped);
   const waits = check != null && check.waitForCredits > 0;
 
   const line = ({ kind, words }: CheckLine) =>
@@ -80,6 +95,7 @@ export function StaffTextCheck({
     <PrimaryButton
       label={goLabel}
       busy={sending}
+      off={check == null}
       onPress={onGo}
       paired={!phone}
       testID={`${testID}.go`}
@@ -95,9 +111,19 @@ export function StaffTextCheck({
     />
   );
 
+  const copy = onCopy != null && (
+    <SecondaryButton
+      label={t('staffLink.copy')}
+      onPress={onCopy}
+      off={sending}
+      paired={!phone}
+      testID={`${testID}.copy`}
+    />
+  );
+
   return (
     <Sheet
-      open={open && check != null}
+      open={open && (check != null || cost != null)}
       onClose={onCancel}
       scrimLabel={t('staffText.cancel')}
       held={sending}
@@ -109,31 +135,49 @@ export function StaffTextCheck({
         <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
           {title}
         </Text>
-        {!one && <Text size={tokens.typeBodyPhone.size}>{t('staffText.checkLine')}</Text>}
-        {check != null && !one && (check.noMobile > 0 || check.stopped > 0) && (
-          <View style={styles.skips} testID={`${testID}.skips`}>
-            {check.noMobile > 0 && (
-              <Text size={15} style={styles.secondary}>
-                {t('staffText.noMobileCount', { count: check.noMobile })}
+        {check == null && cost != null ? (
+          cost.failed ? (
+            <View style={styles.skips} accessibilityRole="alert" testID={`${testID}.costFailed`}>
+              <Text size={15} weight="semibold" style={styles.broken}>
+                {cost.failedLine}
               </Text>
+              <SecondaryButton
+                label={t('briefing.tryAgain')}
+                onPress={cost.onRetry}
+                testID={`${testID}.retry`}
+              />
+            </View>
+          ) : (
+            <Text size={15} style={styles.secondary} testID={`${testID}.working`}>
+              {cost.working}
+            </Text>
+          )
+        ) : (
+          <>
+            {!one && (
+              <Text size={tokens.typeBodyPhone.size}>{checkLine ?? t('staffText.checkLine')}</Text>
             )}
-            {check.stopped > 0 && (
-              <Text size={15} style={styles.secondary}>
-                {t('staffText.stoppedCount', { count: check.stopped })}
-              </Text>
+            {skips.length > 0 && (
+              <View style={styles.skips} testID={`${testID}.skips`}>
+                {skips.map((words) => (
+                  <Text key={words} size={15} style={styles.secondary}>
+                    {words}
+                  </Text>
+                ))}
+              </View>
             )}
-          </View>
+            <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
+              {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
+              {ways}
+              {quiet != null && line(quiet)}
+            </View>
+          </>
         )}
-        <View style={one ? styles.cost : styles.credits} testID={`${testID}.credits`}>
-          {lines.filter(({ kind }) => kind !== 'quiet').map(line)}
-          {ways}
-          {quiet != null && line(quiet)}
-        </View>
         {failed && (
           <View style={styles.note} accessibilityRole="alert" testID={`${testID}.failed`}>
             <Glyph name="alert" size={18} ink={tokens.colorBrokenText} />
             <Text size={16} weight="semibold" style={[styles.broken, styles.shrink]}>
-              {t('staffLink.notIssued')}
+              {failedLine ?? t('staffLink.notIssued')}
             </Text>
           </View>
         )}
@@ -141,11 +185,13 @@ export function StaffTextCheck({
           {phone ? (
             <>
               {go}
+              {copy}
               {cancel}
             </>
           ) : (
             <>
               {cancel}
+              {copy}
               {go}
             </>
           )}

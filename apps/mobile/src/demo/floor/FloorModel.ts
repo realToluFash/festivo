@@ -150,7 +150,51 @@ const DISHES = [
   'Goat curry',
   'Grilled fish · pepper sauce',
   'Vegetable stew',
+  'Pounded yam',
 ];
+
+export const POUNDED_YAM = 'Pounded yam';
+/** A dish word wider than an iPhone's seat row even at the default size: a dish takes 120 characters (Dish::NAME_MAXIMUM, sc-135108). */
+export const LONG_DISH = 'Internationalisationsorganisationsgesellschaft';
+
+/** ?dish=long renames Pounded yam to a word too wide for its row even at the default size. */
+export function floorDishOf(raw: string | undefined): string {
+  return raw === 'long' ? LONG_DISH : POUNDED_YAM;
+}
+
+export const PEANUT = 'Peanut allergy';
+
+/** ?flag=peanut flags the guest served Pounded yam, so a table's Flagged guests carry the dish (sc-136118). */
+export function floorFlaggedOf(raw: string | undefined): boolean {
+  return raw === 'peanut';
+}
+
+export function withPeanut(f: Floor): Floor {
+  return {
+    ...f,
+    places: f.places.map((p) => ({
+      ...p,
+      seats: p.seats.map((g) =>
+        g.dish === POUNDED_YAM && !g.flags.includes(PEANUT)
+          ? { ...g, flags: [...g.flags, PEANUT] }
+          : g,
+      ),
+    })),
+  };
+}
+
+/** The room with Pounded yam renamed to `dish`, wherever a seat has it. */
+export function withDish(f: Floor, dish: string): Floor {
+  if (dish === POUNDED_YAM) return f;
+
+  return {
+    ...f,
+    places: f.places.map((p) => ({
+      ...p,
+      seats: p.seats.map((g) => (g.dish === POUNDED_YAM ? { ...g, dish } : g)),
+    })),
+  };
+}
 
 function guest(
   seat: number,
@@ -213,12 +257,12 @@ function table2(): Place {
     10,
     'Mains',
     [
-      guest(1, 'Yemi Cole', 'Goat curry', 'To serve'),
+      guest(1, 'Yemi Cole', POUNDED_YAM, 'To serve'),
       guest(2, 'Tari Briggs', 'Jollof rice · chicken', 'Served', {
         owed: [owed('Plantain', 'To follow', 'Mains')],
       }),
       guest(3, 'Adaeze Okafor', 'Grilled fish · pepper sauce', 'To serve', {
-        flags: ['Nut allergy'],
+        flags: ['Tree nut allergy'],
         sentBack: true,
         owed: [
           owed('Grilled fish · pepper sauce', 'Sent back', 'Mains', { reason: 'Allergy concern' }),
@@ -226,7 +270,7 @@ function table2(): Place {
       }),
       guest(4, null, 'Jollof rice · chicken', 'Dishing'),
       guest(5, 'Ada Obi', 'Grilled fish · pepper sauce', 'To serve', {
-        flags: ['Gluten free'],
+        flags: ['Gluten allergy'],
         held: { items: 'Grilled fish', ready: 5, anyReady: true, choice: WAIT_ALL, kept: false },
       }),
       guest(6, null, 'Vegetable stew', 'Checked'),

@@ -110,7 +110,8 @@ final class SeatingPrintTest extends ApiTestCase
         self::assertLessThan(Str\search($html, 'Table 10') ?? 0, Str\search($html, 'Table 2') ?? \PHP_INT_MAX, 'natural order: 2 before 10');
         self::assertLessThan(Str\search($html, 'Ada Obi') ?? 0, Str\search($html, 'Tunde Bello') ?? \PHP_INT_MAX, 'chair 1 before chair 2');
         self::assertStringContainsString('2/10', $html);
-        self::assertStringContainsString('<td>Empty</td>', $html);
+        self::assertStringContainsString('<tr class="quiet"><th class="chair" scope="row">3</th><td><span>Empty</span></td></tr>', $html);
+        self::assertStringContainsString('.quiet td span { display: inline-block; max-width: 100%; transform: skewX(-14deg); }', $html, 'no italic in Instrument Sans, so the word is slanted');
         self::assertStringContainsString('As of Wednesday 11 November, 16:05', $html);
         self::assertStringContainsString("filename*=utf-8''" . \rawurlencode('Owambe – Table lists.pdf'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
     }
@@ -298,7 +299,7 @@ final class SeatingPrintTest extends ApiTestCase
         $this->rename($this->addTable(), $name);
         self::service(ScriptedRenderMaker::class)->real();
 
-        $boxes = $this->pdfWords($this->pdf('table-cards', $paper));
+        $boxes = $this->pageWords($this->pdf('table-cards', $paper))[0] ?? self::fail('no page');
         $height = Type\float()->coerce((Regex\first_match($this->print('table-cards', $paper), '~\.card \{[^}]*height: ([0-9.]+)mm~', Type\shape([1 => Type\string()], true)) ?? self::fail('no card height'))[1]);
         $fold = $height / 2 * 72 / 25.4;
         $page = Iter\first(Vec\filter($boxes, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail('no made line');
@@ -1085,6 +1086,7 @@ final class SeatingPrintTest extends ApiTestCase
                 $pdf = $this->pdf($document, '?paper=' . $paper);
                 self::assertStringContainsString('Instrument-Sans', $this->fonts($pdf), $document . ' on ' . $paper);
                 self::assertStringNotContainsString('Noto', $this->fonts($pdf), $document . ' on ' . $paper);
+                self::assertStringNotContainsString('Oblique', $this->fonts($pdf), $document . ' on ' . $paper . ': an empty chair is slanted, not set in an italic the face lacks');
             }
         }
     }
@@ -1568,10 +1570,54 @@ final class SeatingPrintTest extends ApiTestCase
                 }
             }
             self::assertStringContainsString('Guest 89', $pages[$count - 1], $paper . ': the last name reaches the last page');
+            $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
+            $this->assertOneHeadInTheTags($pdf, $paper);
             $flat = Regex\replace($this->pdftotextRaw($pdf), '~\s+~', ' ');
             self::assertStringContainsString($long, Str\replace($flat, ' Table 1 ', ' '), $paper . ': the long name whole, wrapped in its own column beside where its person sits');
             $this->assertPdfUa($pdf, 'who sits where on ' . $paper);
         }
+    }
+
+    #[Test]
+    public function aHeadThatWrapsPushesTheColumnHeadDownOnEveryPageOfWhoSitsWhere(): void
+    {
+        $this->startPlan();
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => 'Tolu and Adeolu Wedding Reception', 'venue' => 'Eko Hotel and Suites', 'city' => 'Lagos', 'id' => $this->eventId]);
+        self::em()->clear();
+        $tables = Vec\map(Vec\range(1, 8), fn (int $_): string => $this->addTable(12));
+        foreach (Vec\range(0, 89) as $n) {
+            $this->sit($this->guest('Guest ' . Str\format('%02d', $n)), $tables[Math\div($n, 12)], $n % 12 + 1);
+        }
+        self::service(ScriptedRenderMaker::class)->real();
+
+        foreach (['a4', 'letter'] as $paper) {
+            $pdf = $this->pdf('who-sits-where', '?paper=' . $paper);
+            $first = $this->pageWords($pdf)[0] ?? self::fail('no page');
+            $at = static fn (string $text): float => (Iter\first(Vec\filter($first, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
+            self::assertGreaterThan($at('Wedding') + 10, $at('Lagos'), $paper . ': the event\'s line wraps under the title');
+            $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
+            $this->assertOneHeadInTheTags($pdf, $paper);
+            $this->assertPdfUa($pdf, 'who sits where with a head that wraps, on ' . $paper);
+        }
+    }
+
+    #[Test]
+    public function aWordTooLongForTheHeadKeepsTheColumnHeadWhereAnOrdinaryHeadPutsIt(): void
+    {
+        $this->startPlan();
+        $this->sit($this->guest('Guest 01'), $this->addTable(12), 1);
+        self::service(ScriptedRenderMaker::class)->real();
+        $gap = function (): float {
+            $first = $this->pageWords($this->pdf('who-sits-where'))[0] ?? self::fail('no page');
+            $name = (Iter\first(Vec\filter($first, static fn (array $word): bool => 'Name' === $word['text'])) ?? self::fail('no Name'))['yMin'];
+
+            return $name - Math\max(Vec\map(Vec\filter($first, static fn (array $word): bool => $word['yMin'] < $name), static fn (array $word): float => $word['yMax']));
+        };
+        $ordinary = $gap();
+        self::service(Connection::class)->executeStatement('UPDATE events SET venue_name = :venue WHERE id = :id', ['venue' => Str\repeat('Eko', 60), 'id' => $this->eventId]);
+        self::em()->clear();
+
+        self::assertEqualsWithDelta($ordinary, $gap(), 0.5, 'the unseen copy of the head lays the long word out as the drawn head does, so the column head sits as far under the drawn head as it does under an ordinary one');
     }
 
     #[Test]
@@ -2522,8 +2568,36 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
-    /** @return list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float, width: float}> every word on the PDF's pages with its box in points, in the order pdftotext reads them */
-    private function pdfWords(string $pdf): array
+    private function assertOneHeadInTheTags(string $pdf, string $paper): void
+    {
+        $file = Filesystem\create_temporary_file(null, 'seating');
+        File\write($file, $pdf);
+
+        try {
+            $tags = Shell\execute('pdfinfo', ['-struct-text', $file]);
+        } finally {
+            Filesystem\delete_file($file);
+        }
+
+        self::assertCount(1, Regex\every_match($tags, '~^\s*H1\b~m') ?? [], $paper . ': the title is tagged once, not on every page: ' . $tags);
+        self::assertCount(1, Regex\every_match($tags, '~Who sits where~') ?? [], $paper . ': the head is read once: ' . $tags);
+    }
+
+    private function assertColumnHeadUnderTheHeadOnEveryPage(string $pdf, string $paper): void
+    {
+        $gaps = Vec\map($this->pageWords($pdf), static function (array $words): float {
+            $top = static fn (string $text): float => (Iter\first(Vec\filter($words, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
+
+            return $top('Name') - $top('Who');
+        });
+        self::assertGreaterThan(2, Iter\count($gaps), $paper);
+        foreach ($gaps as $index => $gap) {
+            self::assertEqualsWithDelta($gaps[0], $gap, 0.5, $paper . ' page ' . ($index + 1) . ': the column head sits under the head as on page 1');
+        }
+    }
+
+    /** @return list<list<array{text: string, xMin: float, yMin: float, xMax: float, yMax: float, width: float}>> the words on each page, in the order pdftotext reads them, with their boxes and the page's width in points */
+    private function pageWords(string $pdf): array
     {
         $file = Filesystem\create_temporary_file(null, 'seating');
         File\write($file, $pdf);
@@ -2533,11 +2607,17 @@ final class SeatingPrintTest extends ApiTestCase
         } finally {
             Filesystem\delete_file($file);
         }
-        $width = Type\float()->coerce((Regex\first_match($html, '~<page width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? self::fail('no page'))[1]);
 
         return Vec\map(
-            Regex\every_match($html, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
-            static fn (array $match): array => ['text' => \html_entity_decode($match[5], \ENT_QUOTES | \ENT_XML1), 'xMin' => Type\float()->coerce($match[1]), 'yMin' => Type\float()->coerce($match[2]), 'xMax' => Type\float()->coerce($match[3]), 'yMax' => Type\float()->coerce($match[4]), 'width' => $width],
+            Vec\values(Vec\filter(Str\split($html, '</page>'), static fn (string $page): bool => Str\contains($page, '<page '))),
+            static function (string $page): array {
+                $width = Type\float()->coerce((Regex\first_match($page, '~<page width="([0-9.]+)"~', Type\shape([1 => Type\string()], true)) ?? self::fail('no page'))[1]);
+
+                return Vec\map(
+                    Regex\every_match($page, '~<word xMin="([0-9.]+)" yMin="([0-9.]+)" xMax="([0-9.]+)" yMax="([0-9.]+)">([^<]*)</word>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string(), 5 => Type\string()], true)) ?? [],
+                    static fn (array $match): array => ['text' => \html_entity_decode($match[5], \ENT_QUOTES | \ENT_XML1), 'xMin' => Type\float()->coerce($match[1]), 'yMin' => Type\float()->coerce($match[2]), 'xMax' => Type\float()->coerce($match[3]), 'yMax' => Type\float()->coerce($match[4]), 'width' => $width],
+                );
+            },
         );
     }
 
@@ -2990,7 +3070,7 @@ final class SeatingPrintTest extends ApiTestCase
         $room = Regex\first_match($html, '~<div class="room marked" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm;~', Type\shape([1 => Type\string(), 2 => Type\string()], true)) ?? self::fail('no room');
         $left = 36 + (Type\float()->coerce($room[1]) + self::WALL_MM) * $pt;
         $top = 30 + (Type\float()->coerce($room[2]) + self::WALL_MM) * $pt;
-        $words = Vec\map($this->pdfWords($pdf), static fn (array $word): array => [$word['text'], $word['xMin'], $word['yMin'], $word['xMax']]);
+        $words = Vec\map($this->pageWords($pdf)[0] ?? self::fail('no page'), static fn (array $word): array => [$word['text'], $word['xMin'], $word['yMin'], $word['xMax']]);
 
         $labels = Regex\every_match($html, '~<div class="label" style="left: ([-0-9.]+)mm; top: ([-0-9.]+)mm; width: ([0-9.]+)mm;[^"]*"><b>([^<]*)</b>~', Type\shape([1 => Type\string(), 2 => Type\string(), 3 => Type\string(), 4 => Type\string()], true)) ?? [];
         self::assertNotSame([], $labels, 'no table\'s name');

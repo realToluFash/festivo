@@ -63,6 +63,6 @@
     "billingAccount.newPrice": "À partir du {day}, elle est facturée {price} par mois, en {currency}.",
     "billingAccount.newPriceYearly": "À partir du {day}, elle est facturée {price} par an, en {currency}.",
     "billingAccount.linkLabel": "Forfait et facturation",
-    "billingAccount.link": "{label}: {url}",
+    "billingAccount.link": "{label} : {url}",
     "billingAccount.footer": "Vous recevez ce message parce que vous êtes propriétaire de {organisation}."
 }

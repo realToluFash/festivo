@@ -103,7 +103,7 @@ function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
 
 function alertTitle(t: TFunction, alert: RoomAlertRead): string {
   if (alert.kind === 'behind')
-    return t('service.room.alerts.behind', { section: alert.section.name });
+    return t('service.room.alerts.behind', { section: sectionName(t, alert.section) });
 
   return t(`service.room.alerts.${alert.kind}`);
 }
@@ -1082,9 +1082,11 @@ const styles = StyleSheet.create({
   label: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
   sep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
   card: {
-    gap: tokens.spaceMd,
+    gap: tokens.spaceSm,
     padding: tokens.spaceLg,
-    borderRadius: 24,
+    borderRadius: tokens.radiusCardPhone,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
     backgroundColor: tokens.colorCard,
   },
   skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset, marginBottom: tokens.spaceMd },

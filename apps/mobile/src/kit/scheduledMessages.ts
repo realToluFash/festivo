@@ -5,19 +5,10 @@ import {
   type GuestMessageState,
   type GuestMessageSummary,
 } from '@soirely/api-client';
-import { cityWords, formatEventMoment } from '@soirely/domain';
+import { COUNTDOWN_SECONDS, cityWords, formatEventMoment } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
 import type { ToChoice, Written } from './guestMessages.ts';
-
-export const COUNTDOWN_SECONDS = 10;
-
-/** The second the countdown shows: 10 when it starts, never below 1 while it runs. */
-export function secondsLeft(sendsAt: string, now: number): number {
-  const left = Math.ceil((Date.parse(sendsAt) - now) / 1000);
-
-  return Math.min(COUNTDOWN_SECONDS, Math.max(1, left));
-}
 
 /** The moments a countdown's second changes, so a list row counts down with its message rather than on the list's own clock. */
 export function countdownEdges(sendsAts: readonly string[]): number[] {

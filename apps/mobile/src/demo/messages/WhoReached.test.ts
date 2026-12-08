@@ -20,6 +20,20 @@ describe('who it reached is drawn in lines of whole points (sc-129828)', () => {
     ]);
   });
 
+  it("lets a reach line's last Text take the rest of its row", () => {
+    const reachLines = /\{person\.lines\.map\(([\s\S]*?)\n {10}\)\)\}/u.exec(text)?.[1] ?? '';
+    const tags = [...reachLines.matchAll(/(?<![\w.])<Text\b[\s\S]*?>/gu)].map(([tag]) => tag);
+
+    expect(
+      tags,
+      'A Text exactly as wide as it measured drops its last word on an Android tablet on its side (qa2, #135707).',
+    ).toEqual([
+      expect.stringMatching(/line\.reason == null && styles\.roomy/u),
+      expect.stringMatching(/styles\.roomy/u),
+    ]);
+    expect(text).toMatch(/roomy: \{ flexGrow: 1 \}/u);
+  });
+
   it('sets no line height of its own in any style', () => {
     const styles = text.slice(text.indexOf('const styles = StyleSheet.create('));
 

@@ -120,7 +120,7 @@ import {
 } from './SummaryOverlays.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { Text, type TextHandle } from './Text.tsx';
-import type { SeatingOpens } from './seating/EventSeating.tsx';
+import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { GuestSeat } from './seating/GuestSeat.tsx';
 import type { ToastAction } from './Toast.tsx';
 

@@ -16,6 +16,7 @@ use App\Http\EntityTag;
 use App\Http\Exception\ApiException;
 use DateInterval;
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Types\Types;
 use Psl\Json;
@@ -34,11 +35,17 @@ final readonly class ScheduledGuestMessages
     ) {
     }
 
+    /** Cancel in the ten seconds; asked again of a Send now already back to its time, it answers yes as the first did. */
     public function stopCountdown(Event $event, GuestMessage $message): void
     {
         $this->connection->transactional(function () use ($event, $message): void {
             $state = $this->locked($event, $message);
             $due = $state['due'];
+
+            // A Send now an earlier Cancel already took back, whose answer the host's page never had (sc-134174).
+            if (null === $state['refusal'] && null !== $due && GuestMessageDue::LATER === $due['type']) {
+                return;
+            }
 
             if (null === $due || GuestMessageDue::COUNTDOWN !== $due['type']) {
                 throw $this->refused($state['refusal']);
@@ -53,6 +60,30 @@ final readonly class ScheduledGuestMessages
             // Scheduled again with every channel it was written with, whatever a Send without left out.
             $this->connection->executeStatement("UPDATE guest_messages SET dropped_channels = '[]' WHERE id = :id", ['id' => $message->getId()->toRfc4122()]);
             $this->moveDue($due['id'], GuestMessageDue::LATER, $state['goesAt'] ?? $this->clock->now());
+        });
+    }
+
+    /** The host's page shows the countdown (sc-134137): the ten seconds run from now, never past the time it was already due. */
+    public function startCountdown(Event $event, GuestMessage $message): DateTimeImmutable
+    {
+        return $this->connection->transactional(function () use ($event, $message): DateTimeImmutable {
+            $state = $this->locked($event, $message);
+            $due = $state['due'];
+
+            if (null === $due || GuestMessageDue::COUNTDOWN !== $due['type']) {
+                throw $this->refused($state['refusal']);
+            }
+
+            $dueAt = new DateTimeImmutable(Type\string()->coerce($this->connection->fetchOne('SELECT due_at FROM scheduled_notifications WHERE id = :id', ['id' => $due['id']])), new DateTimeZone('UTC'));
+            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN));
+
+            if ($at >= $dueAt) {
+                return $dueAt;
+            }
+
+            $this->moveDue($due['id'], GuestMessageDue::COUNTDOWN, $at);
+
+            return $at;
         });
     }
 
@@ -79,7 +110,7 @@ final readonly class ScheduledGuestMessages
     {
         return $this->connection->transactional(function () use ($event, $message, $dropped): DateTimeImmutable {
             $due = $this->waiting($event, $message);
-            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN));
+            $at = $this->clock->now()->add(new DateInterval(GuestMessageSender::COUNTDOWN_UNSHOWN));
             $this->connection->executeStatement('UPDATE guest_messages SET dropped_channels = :dropped WHERE id = :id', [
                 'dropped' => Json\encode(Vec\map($dropped, static fn (GuestChannel $channel): string => $channel->value)),
                 'id' => $message->getId()->toRfc4122(),

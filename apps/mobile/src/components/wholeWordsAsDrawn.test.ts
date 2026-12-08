@@ -36,7 +36,33 @@ describe('whole words on Android, which draws the start smaller than it says (sc
 
   it('fits the pieces on Android in the whole pixels its text layout gives them', () => {
     expect(title).toMatch(
-      /const fitsIn = Platform\.OS === 'android' \? wholePixelRoom\(slot, PixelRatio\.get\(\)\) : slot;/u,
+      /const fitsIn = Platform\.OS === 'android' \? wholePixelRoom\(proven, PixelRatio\.get\(\)\) : proven;/u,
     );
+  });
+
+  it('narrows the room to the lines a drawn text cut a word in, and WholeWords reads its lines back', () => {
+    expect(title).toMatch(
+      /const proven = cut\?\.key === seenKey \? Math\.min\(slot, cut\.width\) : slot;/u,
+    );
+    expect(title).toMatch(/const width = cutRoom\(lines\);/u);
+    const body = title.slice(title.indexOf('export function WholeWords('));
+    expect(body).toMatch(/words\.lines\(event\.nativeEvent\.lines\);/u);
+  });
+});
+
+describe('whole words stepped down on Android at a scale above 100% (sc-131078)', () => {
+  it('hands the caller one drawing, its line height the one that drawing takes', () => {
+    expect(title).toMatch(
+      /const draw = wholeWordsDrawing\(Platform\.OS, fontScale, size, drawn, start, look\.line\);/u,
+    );
+    expect(title).toMatch(/\s+draw,\n/u);
+    expect(title).toMatch(/lineHeight: draw\.lineHeight,/u);
+  });
+
+  it('draws WholeWords with that drawing: its size, its scaling and its line height', () => {
+    const body = title.slice(title.indexOf('export function WholeWords('));
+    expect(body).toMatch(/const \{ lineHeight, \.\.\.draw \} = words\.draw;/u);
+    expect(body).toMatch(/\{\.\.\.draw\}\s+style=\{\[\{ lineHeight \}, rest\.style,/u);
+    expect(body.slice(0, body.indexOf('</Text>'))).not.toMatch(/\ssize=\{/u);
   });
 });

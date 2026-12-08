@@ -180,7 +180,7 @@ final readonly class PhoneCodeDispatch
         }
 
         try {
-            $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->statusCallback($phone));
+            $sid = $this->verificationCodeTexter->send($phone, $code, $this->phoneCodeTextGate->payer($phone), $this->phoneCodeTextGate->statusCallback($phone));
         } catch (TextMessageRefused $refused) {
             if (!$refused->isFinal() || !$this->phoneCodeTextGate->textRefused($phone)) {
                 throw $refused;

@@ -61,6 +61,9 @@ final readonly class GuestMessageSender
 
     public const string COUNTDOWN = 'PT10S';
 
+    /** Until a page shows its countdown, a message in its ten seconds waits this long from the press: the ten seconds and ten more for a slow answer (sc-134137). */
+    public const string COUNTDOWN_UNSHOWN = 'PT20S';
+
     public const int LATER_AHEAD_MINUTES = 5;
 
     public const string LATER_AHEAD = 'PT' . self::LATER_AHEAD_MINUTES . 'M';
@@ -316,7 +319,7 @@ final readonly class GuestMessageSender
         return $this->connection->transactional(function () use ($event, $by, $choice, $guestIds, $conditions, $channels, $dropped, $subject, $message, $id, $conversation, $idempotencyKey, $fingerprint, $goes, $at, $kind, $again): GuestMessageSent {
             $this->assertReachable($this->plan($event, $choice, $guestIds, $conditions, $channels, $dropped, $kind, $again), $kind);
             $now = $this->clock->now();
-            $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : $now->add(new DateInterval(self::COUNTDOWN));
+            $dueAt = GuestMessage::LATER === $goes && null !== $at ? $at : $now->add(new DateInterval(self::COUNTDOWN_UNSHOWN));
             $due = $this->notificationScheduler->schedule(
                 GuestMessage::LATER === $goes ? GuestMessageDue::LATER : GuestMessageDue::COUNTDOWN,
                 self::dueKey($id->toRfc4122()),

@@ -18,7 +18,8 @@ interface Extra {
   mercureUrl?: string;
   googleAuthorizeUrl?: string;
   googleTokenUrl?: string;
-  googleClientId?: string;
+  googleIosClientId?: string;
+  googleWebClientId?: string;
   appleAuthorizeUrl?: string;
   appleTokenUrl?: string;
   appleClientId?: string;
@@ -46,7 +47,9 @@ export const config = {
   google: {
     authorizeUrl: extra.googleAuthorizeUrl ?? `${SANDBOX}/google/authorize`,
     tokenUrl: extra.googleTokenUrl ?? `${SANDBOX}/google/token`,
-    clientId: extra.googleClientId ?? 'soirely-app',
+    clientId: extra.googleIosClientId ?? 'soirely-app',
+    /** Android only: the web client, the audience Credential Manager's token carries; unset, Android keeps the browser and the sandbox. */
+    serverClientId: extra.googleWebClientId === '' ? undefined : extra.googleWebClientId,
   },
   /** Off iOS, where the native sheet is used, Apple runs in the browser like Google. */
   apple: {

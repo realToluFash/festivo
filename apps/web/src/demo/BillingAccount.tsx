@@ -358,7 +358,7 @@ function alertWords(said: Said, lang: Lang, locale: string): string | null {
   const w = BA_WORDS[lang].said;
   switch (said.kind) {
     case 'keep403':
-      return said.leaver ? w.keep403Leaver(said.org) : w.keep403Payer(said.org);
+      return said.leaverAsked ? w.keep403Leaver(said.org) : w.keep403Payer(said.org);
     case 'keep409Kept':
       return w.keep409Kept(said.org);
     case 'keep409Past':
@@ -525,6 +525,7 @@ function Question({
         keep={refusal == null ? w.keep : w.close}
         go={refusal == null ? w.leaveGo(org.name) : undefined}
         red={false}
+        fits
         busy={busy ? w.taking : undefined}
         onKeep={onKeep}
         onGo={onGo}
@@ -555,6 +556,7 @@ function Question({
       keep={refusal == null ? w.cancel : w.close}
       go={refusal == null ? w.addGo(org.name) : undefined}
       red={false}
+      fits
       titleFirst={refusal == null}
       busy={busy ? w.adding : undefined}
       onKeep={onKeep}

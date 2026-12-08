@@ -32,3 +32,16 @@ export function tapOutcome({
 
   return taken ? 'swap' : 'seat';
 }
+
+/** What a guest's Seat card opens Seating on: them picked on the List, the tray open only for a guest with no seat. */
+export type SeatingOpens = { guestId: string; seated: boolean };
+
+/** How Seating starts from a Seat card: never on a sheet, and nobody picked without seating.manage. */
+export function seatingOpening(
+  opens: SeatingOpens | null,
+  manages: boolean,
+): { picked: string | null; sheet: null; trayOpen: boolean } {
+  if (opens == null || !manages) return { picked: null, sheet: null, trayOpen: false };
+
+  return { picked: opens.guestId, sheet: null, trayOpen: !opens.seated };
+}

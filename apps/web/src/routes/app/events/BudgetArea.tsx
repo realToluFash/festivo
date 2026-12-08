@@ -19,10 +19,15 @@ import {
   realtimeTopic,
 } from '@soirely/api-client';
 import {
+  categoriesOf,
   formatTimeOfDay,
   listFormat,
+  liveWords,
   moneyLanguage,
   numberFormat,
+  rateWords,
+  reasonWords,
+  rowLine,
   typedAmount,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -61,20 +66,16 @@ import { can, canOn, useSession } from '../../../session.ts';
 import { Toast } from '../../../components/Toast.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import {
+  budgetWords,
   NOTE_MAX,
   WHAT_MAX,
   basisLine,
-  categoriesOf,
   characters,
   currencySign,
   lineState,
-  liveWords,
   priceProblem,
   priceProblemWords,
-  rateWords,
-  reasonWords,
   removedWords,
-  rowLine,
   sentPrice,
   minorMoney,
   WASH_MS,
@@ -107,6 +108,7 @@ import {
   budgetPath,
   budgetView,
   againstPlanPath,
+  startFromPath,
   payersPath,
   staffRatesPath,
   cardDue,
@@ -117,6 +119,12 @@ import {
 } from './quotesArea.ts';
 import { AgainstPlanArea, AgainstPlanBlock } from './AgainstPlanArea.tsx';
 import { PayersArea, WhoIsPaying } from './PayersArea.tsx';
+import {
+  CalibrationArea,
+  OtherEventsBlock,
+  SaveTemplateDialog,
+  StartFromArea,
+} from './TemplatesArea.tsx';
 import { ShareArea } from './ShareArea.tsx';
 import { sharePath } from './shareArea.ts';
 import { StaffLine, StaffRatesArea } from './StaffRatesArea.tsx';
@@ -160,6 +168,8 @@ export function BudgetArea({ event }: { event: OrganisationEvent }) {
   if (kind === 'payers') return <PayersArea event={event} />;
   if (kind === 'staffRates') return <StaffRatesArea event={event} />;
   if (kind === 'plan') return <AgainstPlanArea event={event} />;
+  if (kind === 'start') return <StartFromArea event={event} />;
+  if (kind === 'calibration') return <CalibrationArea event={event} />;
   if (kind === 'share') return <ShareArea event={event} />;
 
   return <BudgetHome event={event} />;
@@ -213,6 +223,8 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const [making, setMaking] = useState(false);
   const [marked, setMarked] = useState<string | null>(null);
   const [deleted, setDeleted] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [sourcesFound, setSourcesFound] = useState(false);
   const viewed = useRef(false);
   const quotes = quotesLoad.kind === 'loaded' ? quotesLoad.quotes : null;
   const shownQuote =
@@ -288,6 +300,21 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.budget(event.id), load.kind === 'loaded' ? load.budget : null);
 
+  const sourcesReader = canOn(event, 'budget.manage');
+
+  useEffect(() => {
+    if (!sourcesReader) return;
+    let current = true;
+    api.budgetSources(event.id).then(
+      (read) => current && setSourcesFound(read.groups.length > 0),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, sourcesReader, attempt, answeredAgain]);
+
   /** Refused plan_required on a plan without margin: then nothing says it is missing (sc-92). */
   const readMargin = useCallback(() => {
     if (!marginReader) return;
@@ -355,7 +382,8 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     api.budget(event.id).then(
       (budget) => {
         const was = shown.current;
-        const words = was == null ? null : liveWords(t, was, budget, locale, known.current);
+        const words =
+          was == null ? null : liveWords(budgetWords(t), was, budget, locale, known.current);
         adopt(budget);
         if (own.current > 0 || words == null) return;
         setLive(words);
@@ -403,6 +431,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const home = budgetPath(event.id);
   const vendorAt = (vendorId: string) => vendorPagePath(event.id, vendorId);
   const writes = quotes != null && quotes.entitled && canOn(event, 'budget.manage');
+  const manages = canOn(event, 'budget.manage');
   const readOnly = quotes != null && !quotes.entitled && quotes.quotes.length > 0;
   const quotesShown =
     quotesLoad.kind === 'failed' || (quotes != null && (quotes.entitled || readOnly));
@@ -641,6 +670,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       {plan?.entitled === true && <AgainstPlanBlock plan={plan} to={againstPlanPath(event.id)} />}
       {whoIsPaying}
       {quotesShown && vendorsQuoted}
+      <OtherEventsBlock
+        eventId={event.id}
+        saves={manages}
+        calibrates={plan?.entitled === true}
+        onSave={() => setSaving(true)}
+      />
     </div>
   );
 
@@ -751,7 +786,12 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
               {budget.lines.length === 0 && undoBar}
               {budget.lines.length === 0 ? (
                 <>
-                  <FirstCard event={event} budget={budget} onAdd={openAdd} />
+                  <FirstCard
+                    event={event}
+                    budget={budget}
+                    start={manages && sourcesFound}
+                    onAdd={openAdd}
+                  />
                   <div className="ev-columns">
                     <div className="ev-left">{whoIsPaying}</div>
                     <div className="ev-right">
@@ -835,7 +875,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                         setToRow(line.id);
                       }}
                       onSaveFailed={(line) => {
-                        const rate = rateWords(t, line, locale);
+                        const rate = rateWords(budgetWords(t), line, locale);
                         const words =
                           lineState(line) === 'notPriced' || rate == null
                             ? t('budget.notSavedPrice')
@@ -974,6 +1014,15 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                 setToRow(added.id);
               }
             }}
+          />
+        )}
+        {saving && budget != null && (
+          <SaveTemplateDialog
+            eventId={event.id}
+            costs={budget.lines.length}
+            currency={budget.currency}
+            onDismiss={() => setSaving(false)}
+            onSaved={() => setSaving(false)}
           />
         )}
         {markupOpening != null && margin != null && (
@@ -1139,10 +1188,12 @@ function SummaryCard({
 function FirstCard({
   event,
   budget,
+  start,
   onAdd,
 }: {
   event: OrganisationEvent;
   budget: EventBudget;
+  start: boolean;
   onAdd: () => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -1164,6 +1215,11 @@ function FirstCard({
       <OnCard>{t('budget.knows', { facts: sentence })}</OnCard>
       <div className="bt-card-foot">
         <CardStep label={t('budget.addFirst')} onClick={onAdd} />
+        {start && (
+          <Link className="bt-card-link" to={startFromPath(event.id)}>
+            {t('budgetTemplates.startFrom')}
+          </Link>
+        )}
       </div>
     </CoverCard>
   );
@@ -1202,7 +1258,7 @@ function Costs({
     <section className="desk-block bt-block" aria-labelledby={id}>
       <Head title={<span id={id}>{t('budget.costs')}</span>} />
       {bar}
-      {categoriesOf(budget.lines).map((category) => (
+      {categoriesOf(VENDOR_CATEGORIES, budget.lines).map((category) => (
         <div key={category} className="bt-cat">
           <div className="bt-category">
             <h3>{t(`vendors.categories.${category}`)}</h3>
@@ -1236,7 +1292,7 @@ function Costs({
                       aria-expanded={false}
                       onClick={() => onOpen(one.id)}
                     >
-                      <RowWords title={one.label} lines={[rowLine(t, one, locale)]} />
+                      <RowWords title={one.label} lines={[rowLine(budgetWords(t), one, locale)]} />
                       <CostEnd line={one} />
                       <Chevron />
                     </button>
@@ -1293,7 +1349,7 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
   const state = lineState(line);
   const quantity =
     line.quantity.count === 0
-      ? reasonWords(t, line.quantity.reason)
+      ? reasonWords(budgetWords(t), line.quantity.reason)
       : line.basis === 'fixed'
         ? t('budget.source.fixed')
         : `${numberFormat(locale).format(line.quantity.count)}, ${t(`budget.source.${line.quantity.source}`)}`;
@@ -1303,7 +1359,8 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
       : state === 'nothingYet'
         ? t('budget.notCounted')
         : wholeMoney(line.cost.confirmed, line.currency, locale);
-  const rate = state === 'notPriced' ? t('budget.addPrice') : rateWords(t, line, locale);
+  const rate =
+    state === 'notPriced' ? t('budget.addPrice') : rateWords(budgetWords(t), line, locale);
 
   return [
     line.label,
@@ -1455,7 +1512,7 @@ function OpenedCost({
           })
         : fixed
           ? t('budget.openedNote.fixed')
-          : rowLine(t, line, locale);
+          : rowLine(budgetWords(t), line, locale);
 
   return (
     <div className="bt-opened">

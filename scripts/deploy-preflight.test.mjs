@@ -104,7 +104,8 @@ describe('the pre-flight', () => {
 
   describe('the QA mark (sc-127942)', () => {
     const channelKeys = [
-      'SMS_AUTH_TOKEN',
+      'SMS_CODES_AUTH_TOKEN',
+      'SMS_EVENTS_AUTH_TOKEN',
       'WHATSAPP_ACCESS_TOKEN',
       'STORAGE_KEY',
       'ASSISTANT_API_KEY',
@@ -148,7 +149,9 @@ describe('the pre-flight', () => {
     });
 
     it('does not say a channel is off while one of its keys is set', () => {
-      expect(qa('SMS_AUTH_TOKEN=\nSMS_FROM=+15550001111\n')).not.toContain('ok    SMS is off (QA)');
+      expect(qa('SMS_CODES_AUTH_TOKEN=\nSMS_EVENTS_FROM=+15550001111\n')).not.toContain(
+        'ok    SMS is off (QA)',
+      );
     });
 
     it.each(['APP_HOST', 'MAILER_DSN'])('still refuses %s empty under qa', (key) => {

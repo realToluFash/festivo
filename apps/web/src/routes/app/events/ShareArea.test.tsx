@@ -130,7 +130,7 @@ describe('Share on Budget (sc-94)', () => {
     const row = screen.getByText('Mr and Mrs Obi’s share').closest('li')!;
     expect(within(row).getByText('Live')).toBeTruthy();
     expect(row.textContent).toMatch(
-      /One payer’s share · No end date · Opened 3 times, last on (2 Nov|Nov 2) · Made by Folake Adeyemi/u,
+      /One payer’s share · No end date · Opened 3 times, last on Mon,? (2 Nov|Nov 2) · Made by Folake Adeyemi/u,
     );
     expect(within(row).getByRole('button', { name: 'Revoke' })).toBeTruthy();
   });

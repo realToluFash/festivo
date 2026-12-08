@@ -39,7 +39,9 @@ import { useTranslation } from 'react-i18next';
 import {
   Pressable,
   ScrollView,
+  type StyleProp,
   StyleSheet,
+  type TextStyle,
   View,
   type ViewInstance,
   useWindowDimensions,
@@ -61,6 +63,7 @@ import { scrollInsets } from '../kit/keyboard.ts';
 import { type QuickWords } from '../kit/quickWords.ts';
 import { floorTitle } from '../kit/serviceTabs.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { atAccessibilitySizes, capInDisc } from '../layout/textSize.ts';
 import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
@@ -74,6 +77,7 @@ import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
+import { ScaledWords } from './Title.tsx';
 import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
@@ -121,6 +125,11 @@ interface Undoable {
   until: Date;
   reverses: FloorReversed;
 }
+
+const SEAT_DISC = 36;
+const SEAT_NUMBER = 15;
+const OWED_RULE = 2;
+const OWED_INSET = tokens.spaceMd + OWED_RULE;
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -722,8 +731,14 @@ export function Moved({ line, testID }: { line: string; testID: string }) {
   );
 }
 
-/** sc-4028's strip, shared by every tab inside the service. */
-export function Strip({ freshness }: { freshness: Freshness }) {
+/** sc-4028's strip, shared by every tab inside the service. `marksNotStarted`: Service's strip draws Not started yet with the warning mark, as the room's demo does (sc-4026); Floor's has none. */
+export function Strip({
+  freshness,
+  marksNotStarted = false,
+}: {
+  freshness: Freshness;
+  marksNotStarted?: boolean;
+}) {
   const { t } = useTranslation();
   if (!showsStrip(freshness)) return null;
   const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
@@ -733,6 +748,9 @@ export function Strip({ freshness }: { freshness: Freshness }) {
       {freshness.state === 'connected' && <View style={styles.live} {...hidden} />}
       {freshness.state === 'noConnection' && (
         <Glyph name="wifiOff" size={16} ink={tokens.colorInk} />
+      )}
+      {marksNotStarted && freshness.state === 'notStarted' && (
+        <Glyph name="warn" size={16} ink={tokens.colorInk} />
       )}
       <Text
         size={14}
@@ -1185,29 +1203,7 @@ function TableView({
       {flagged.length > 0 && (
         <Part title={t('service.floor.flaggedGuests')}>
           {flagged.map((guest) => (
-            <View
-              key={guest.id}
-              style={styles.flagged}
-              testID={`floor.flagged.${String(guest.seat)}`}
-            >
-              <View style={styles.wrap}>
-                <Text size={16} weight="bold">
-                  {seatName(t, guest)}
-                </Text>
-                {guest.name != null && (
-                  <Text size={14} weight="medium" style={styles.secondary}>
-                    {t('service.floor.seat', { seat: guest.seat })}
-                  </Text>
-                )}
-              </View>
-              <FlagWords guest={guest} />
-              {guest.order != null && (
-                <Text size={14} weight="medium">
-                  {itemsOf(guest.order, t)}
-                </Text>
-              )}
-              <WordLine {...stageSaid(t, guest)} size={14} />
-            </View>
+            <Flagged key={guest.id} guest={guest} />
           ))}
         </Part>
       )}
@@ -1265,6 +1261,59 @@ function TableView({
   );
 }
 
+/** A flagged guest's name, seat, dish and stage keep every word whole as a seat's do, measured against the box's own line (sc-136118). */
+function Flagged({ guest }: { guest: FloorGuest }) {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.flagged} testID={`floor.flagged.${String(guest.seat)}`}>
+      <View
+        style={styles.flaggedText}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <GuestWords guest={guest} room={room} dishSize={14} waits={false} />
+      </View>
+    </View>
+  );
+}
+
+/** A guest's name, seat, flags, dish and stage: one rule for a seat's row and a flagged guest's, each at its own dish size (sc-135108, sc-136118). */
+function GuestWords({
+  guest,
+  room,
+  dishSize,
+  waits,
+}: {
+  guest: FloorGuest;
+  room: number;
+  dishSize: number;
+  waits: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <View style={styles.wrap}>
+        <SeatWords size={16} weight="bold" room={room}>
+          {seatName(t, guest)}
+        </SeatWords>
+        {guest.name != null && (
+          <SeatWords size={14} weight="medium" style={styles.secondary} room={room}>
+            {t('service.floor.seat', { seat: guest.seat })}
+          </SeatWords>
+        )}
+      </View>
+      <FlagWords guest={guest} />
+      {guest.order != null && (
+        <SeatWords size={dishSize} weight="medium" room={room}>
+          {itemsOf(guest.order, t)}
+        </SeatWords>
+      )}
+      <SeatStage {...stageSaid(t, guest)} waits={waits} />
+    </>
+  );
+}
+
 function Seat({
   guest,
   table,
@@ -1293,39 +1342,25 @@ function Seat({
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
+  const [room, setRoom] = useState(0);
 
   return (
     <View style={styles.seat} testID={`floor.seat.${String(guest.seat)}`}>
       <View style={styles.badge} {...hidden}>
-        <Text size={15} weight="bold" accessible={false}>
+        <Text
+          size={SEAT_NUMBER}
+          weight="bold"
+          maxFontSizeMultiplier={capInDisc(SEAT_DISC, SEAT_NUMBER)}
+          accessible={false}
+        >
           {String(guest.seat)}
         </Text>
       </View>
-      <View style={[styles.grow, styles.seatText]}>
-        <View style={styles.wrap}>
-          <Text size={16} weight="bold">
-            {name}
-          </Text>
-          {guest.name != null && (
-            <Text size={14} weight="medium" style={styles.secondary}>
-              {t('service.floor.seat', { seat: guest.seat })}
-            </Text>
-          )}
-        </View>
-        <FlagWords guest={guest} />
-        {order != null && (
-          <Text size={15} weight="medium">
-            {itemsOf(order, t)}
-          </Text>
-        )}
-        <View style={styles.wrap}>
-          <WordLine {...stageSaid(t, guest)} size={14} />
-          {orderWaits(guest, keptOn) && (
-            <Text size={13} weight="semibold" style={styles.chip}>
-              {t('service.waitingToSend')}
-            </Text>
-          )}
-        </View>
+      <View
+        style={[styles.grow, styles.seatText]}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
         {held != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={styles.secondary}>
@@ -1385,7 +1420,7 @@ function Seat({
         )}
         {guest.owed.map((plate) => (
           <View key={plate.id} style={styles.owed}>
-            <Text size={14} weight="medium">
+            <SeatWords size={14} weight="medium" room={Math.max(0, room - OWED_INSET)}>
               {[
                 ...(plate.courseId === table.courseId ? [] : [courseOf(plate.courseId)]),
                 t(`service.owed.${plate.owedReason ?? 'toFollow'}`),
@@ -1394,18 +1429,12 @@ function Seat({
                   : []),
                 itemsOf(plate, t),
               ].join(' · ')}
-            </Text>
-            <View style={styles.wrap}>
-              <ShapeMark shape={SHAPE_OF_STAGE[plate.stage]} />
-              <Text size={14} weight="semibold">
-                {t(`service.stage.${plate.stage}`)}
-              </Text>
-              {keptOn.has(plate.id) && (
-                <Text size={13} weight="semibold" style={styles.chip}>
-                  {t('service.waitingToSend')}
-                </Text>
-              )}
-            </View>
+            </SeatWords>
+            <SeatStage
+              shape={SHAPE_OF_STAGE[plate.stage]}
+              said={t(`service.stage.${plate.stage}`)}
+              waits={keptOn.has(plate.id)}
+            />
             {sendable(plate) && (
               <View style={styles.start}>
                 <SecondaryButton
@@ -1421,6 +1450,62 @@ function Seat({
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** A seat's text: as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). */
+function SeatWords({
+  size,
+  weight,
+  style,
+  room,
+  children,
+}: {
+  size: number;
+  weight: 'medium' | 'semibold' | 'bold';
+  style?: StyleProp<TextStyle>;
+  room: number;
+  children: string;
+}) {
+  const { fontScale } = useWindowDimensions();
+
+  if (!atAccessibilitySizes(fontScale)) {
+    return (
+      <Text size={size} weight={weight} style={style}>
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <ScaledWords size={size} scale={fontScale} weight={weight} style={style} room={room}>
+      {children}
+    </ScaledWords>
+  );
+}
+
+/** A seat's stage: its shape, its word as a seat's text in the room beside the shape, and Waiting to send after them while it waits. */
+function SeatStage({ shape, said, waits }: { shape: Shape; said: string; waits: boolean }) {
+  const { t } = useTranslation();
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.wrap}>
+      <ShapeMark shape={shape} />
+      <View
+        style={waits ? styles.shrinks : styles.grow}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <SeatWords size={14} weight="semibold" room={room}>
+          {said}
+        </SeatWords>
+      </View>
+      {waits && (
+        <Text size={13} weight="semibold" style={styles.chip}>
+          {t('service.waitingToSend')}
+        </Text>
+      )}
     </View>
   );
 }
@@ -1621,12 +1706,12 @@ const styles = StyleSheet.create({
   flagText: { color: tokens.colorBrokenText },
   part: { gap: tokens.spaceSm },
   flagged: {
-    gap: 4,
     paddingVertical: tokens.spaceLg,
     paddingHorizontal: 14,
     borderRadius: 16,
     backgroundColor: tokens.colorBrokenTint,
   },
+  flaggedText: { gap: 4 },
   tray: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1661,14 +1746,15 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   badge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: SEAT_DISC,
+    height: SEAT_DISC,
+    borderRadius: SEAT_DISC / 2,
     backgroundColor: tokens.colorInset,
     alignItems: 'center',
     justifyContent: 'center',
   },
   seatText: { gap: tokens.spaceXs },
+  shrinks: { flexShrink: 1, minWidth: 0 },
   held: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
@@ -1687,7 +1773,7 @@ const styles = StyleSheet.create({
   owed: {
     gap: tokens.spaceXs,
     paddingLeft: tokens.spaceMd,
-    borderLeftWidth: 2,
+    borderLeftWidth: OWED_RULE,
     borderLeftColor: tokens.colorControlBorder,
   },
   onIt: {

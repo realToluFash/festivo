@@ -335,11 +335,14 @@ export function NewComposer({
   onPreview,
   onSend,
   editing,
+  held = false,
 }: {
   written: Written;
   refused: FieldWords;
   tight: boolean;
   busy: boolean;
+  /** Read in full ink, nothing typed taken, while Soirely answers the check's Send (sc-134695). */
+  held?: boolean;
   /** Without Send while the check is up, which has its own. */
   tools: boolean;
   autoFocus: boolean;
@@ -377,6 +380,7 @@ export function NewComposer({
         <TextField
           {...focus}
           ref={subjectRef}
+          submitting={held}
           wrong={refused.subject != null}
           value={written.subject}
           onChangeText={(subject) => onWrite({ subject })}
@@ -397,6 +401,7 @@ export function NewComposer({
       <TokenField
         {...focus}
         fieldRef={bodyRef}
+        submitting={held}
         wrong={refused.message != null}
         wire={written.message}
         braces={braces}

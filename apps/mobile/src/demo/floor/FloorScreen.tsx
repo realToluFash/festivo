@@ -12,7 +12,12 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from '../../components/Sheet.tsx';
+import {
+  SHEET_GRABBER_STRIP,
+  Sheet,
+  SheetActions,
+  SheetScrollView,
+} from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useSystemBack } from '../../components/useSystemBack.ts';
 import { useLayout } from '../../layout/useLayout.ts';
@@ -29,7 +34,7 @@ import {
   TextAction,
   shared,
 } from '../service/HowItsGoingParts.tsx';
-import { DockedUndo, FitTabBar, useFoot } from '../undoDock/UndoDock.tsx';
+import { DockedUndo, FitTabBar, WholeText, useFoot } from '../undoDock/UndoDock.tsx';
 import {
   type ServiceTab,
   type TabLanguage,
@@ -39,6 +44,14 @@ import {
   undoScale,
   undoSizeOf,
 } from '../undoDock/undoDockRules.ts';
+import {
+  flagIn,
+  flaggedTitleIn,
+  seatLabelIn,
+  seatNumberSize,
+  seatWordIn,
+  seatsTitleIn,
+} from '../undoDock/wholeWordsRules.ts';
 import {
   EVENT,
   type Floor,
@@ -57,10 +70,11 @@ import {
   dismissNotSent,
   flaggedLine,
   flaggedOpen,
+  floorDishOf,
+  floorFlaggedOf,
   floorSeed,
   floorStateOf,
   groupsOf,
-  guestName,
   headerLine,
   heldLine,
   loseConnection,
@@ -85,6 +99,8 @@ import {
   undo,
   wordOf,
   wordSaid,
+  withDish,
+  withPeanut,
   cancelSendBack,
 } from './FloorModel.ts';
 
@@ -93,31 +109,39 @@ const CHEVRON_RIGHT = ['m9 6 6 6-6 6'];
 const CHEVRON_LEFT = ['m15 6-6 6 6 6'];
 const CHECK = ['m5 12 5 5 9-10'];
 
+const OWED_INSET = tokens.spaceMd + 2;
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line and the tabs, ?lang=fr for the tabs' words (sc-126439). */
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line, the tabs and a table's seats, ?lang=fr for their words (sc-126439, sc-135108). ?dish=long renames Pounded yam to a word too wide for its row; ?flag=peanut flags the guest it is served to, so Flagged guests carry it (sc-136118). */
 export function FloorRoute() {
   const params = useLocalSearchParams<{
     state?: string;
     from?: string;
     size?: string;
     lang?: string;
+    dish?: string;
+    flag?: string;
   }>();
   const state = floorStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
+  const dish = floorDishOf(params.dish);
+  const peanut = floorFlaggedOf(params.flag);
 
   return (
     <FloorDemo
-      key={`${state}:${params.from ?? ''}:${size}:${language}`}
+      key={`${state}:${params.from ?? ''}:${size}:${language}:${dish}:${String(peanut)}`}
       start={state}
       back={wayBackOf(params.from)}
       size={size}
       language={language}
       manage={params.size != null}
+      dish={dish}
+      peanut={peanut}
     />
   );
 }
@@ -128,12 +152,16 @@ function FloorDemo({
   size,
   language,
   manage,
+  dish,
+  peanut,
 }: {
   start: ReturnType<typeof floorStateOf>;
   back: string | null;
   size: UndoSize;
   language: TabLanguage;
   manage: boolean;
+  dish: string;
+  peanut: boolean;
 }) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
@@ -144,7 +172,11 @@ function FloorDemo({
   const docked = undoDocks(scale);
   const [room, setRoom] = useState(0);
   const { foot, onBand } = useFoot();
-  const [f, setF] = useState<Floor>(() => floorSeed(start));
+  const [f, setF] = useState<Floor>(() => {
+    const seed = floorSeed(start);
+
+    return withDish(peanut ? withPeanut(seed) : seed, dish);
+  });
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
   const shown = shownPlace(f);
@@ -220,6 +252,8 @@ function FloorDemo({
                   headingRef={headingRef}
                   openerRef={openerRef}
                   docked={docked}
+                  scale={scale}
+                  language={language}
                 />
                 {footSpace}
               </ScrollView>
@@ -532,6 +566,8 @@ function TableView({
   headingRef,
   openerRef,
   docked,
+  scale,
+  language,
 }: {
   f: Floor;
   p: Place;
@@ -541,9 +577,10 @@ function TableView({
   headingRef: React.RefObject<ViewInstance | null>;
   openerRef: React.RefObject<ViewInstance | null>;
   docked: boolean;
+  scale: number;
+  language: TabLanguage;
 }) {
   const flagged = flaggedOpen(p);
-  const names = namesShown(f, p);
   return (
     <>
       <View style={styles.header}>
@@ -574,29 +611,9 @@ function TableView({
       <NotSent f={f} setF={setF} />
       {!docked && <UndoLine f={f} setF={setF} />}
       {flagged.length > 0 && (
-        <Part title="Flagged guests">
+        <Part title={flaggedTitleIn(language)}>
           {flagged.map((g) => (
-            <View key={g.seat} style={styles.flagged} testID={`floor.flagged.${g.seat}`}>
-              <View style={shared.wrap}>
-                <Text size={16} weight="bold">
-                  {guestName(f, p, g)}
-                </Text>
-                {names && g.name != null && (
-                  <Text size={14} weight="medium" style={shared.secondary}>
-                    {`Seat ${g.seat}`}
-                  </Text>
-                )}
-              </View>
-              {g.flags.map((fl) => (
-                <FlagLine key={fl} flag={fl} />
-              ))}
-              {g.dish != null && (
-                <Text size={14} weight="medium">
-                  {g.dish}
-                </Text>
-              )}
-              <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
-            </View>
+            <Flagged key={g.seat} f={f} p={p} g={g} scale={scale} language={language} />
           ))}
         </Part>
       )}
@@ -612,10 +629,20 @@ function TableView({
           ))}
         </Part>
       )}
-      <Part title="Seats">
+      <Part title={seatsTitleIn(language)}>
         <View style={styles.seats}>
           {p.seats.map((g) => (
-            <Seat key={g.seat} f={f} p={p} g={g} setF={setF} phone={phone} openerRef={openerRef} />
+            <Seat
+              key={g.seat}
+              f={f}
+              p={p}
+              g={g}
+              setF={setF}
+              phone={phone}
+              openerRef={openerRef}
+              scale={scale}
+              language={language}
+            />
           ))}
         </View>
       </Part>
@@ -628,6 +655,94 @@ function TableView({
   );
 }
 
+/** A flagged guest's name, seat, dish and stage each keep every word whole, as a seat's do (sc-136118); the flags keep their own growth. */
+function Flagged({
+  f,
+  p,
+  g,
+  scale,
+  language,
+}: {
+  f: Floor;
+  p: Place;
+  g: Guest;
+  scale: number;
+  language: TabLanguage;
+}) {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.flagged} testID={`floor.flagged.${String(g.seat)}`}>
+      <View style={styles.flaggedText} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
+        <GuestWords
+          f={f}
+          p={p}
+          g={g}
+          scale={scale}
+          room={room}
+          language={language}
+          dishSize={14}
+          kept={false}
+        />
+      </View>
+    </View>
+  );
+}
+
+/** A guest's name, seat, flags, dish and stage, every word whole at any size: one rule for a seat's row and a flagged guest's, at their own dish size (sc-136118). */
+function GuestWords({
+  f,
+  p,
+  g,
+  scale,
+  room,
+  language,
+  dishSize,
+  kept,
+}: {
+  f: Floor;
+  p: Place;
+  g: Guest;
+  scale: number;
+  room: number;
+  language: TabLanguage;
+  dishSize: number;
+  kept: boolean;
+}) {
+  const named = namesShown(f, p) && g.name != null;
+
+  return (
+    <>
+      <View style={shared.wrap}>
+        <WholeText
+          words={named && g.name != null ? g.name : seatLabelIn(g.seat, language)}
+          size={16}
+          scale={scale}
+          room={room}
+          weight="bold"
+        />
+        {named && (
+          <WholeText
+            words={seatLabelIn(g.seat, language)}
+            size={14}
+            scale={scale}
+            room={room}
+            weight="medium"
+            style={shared.secondary}
+          />
+        )}
+      </View>
+      {g.flags.map((fl) => (
+        <FlagLine key={fl} flag={flagIn(fl, language)} />
+      ))}
+      {g.dish != null && (
+        <WholeText words={g.dish} size={dishSize} scale={scale} room={room} weight="medium" />
+      )}
+      <SeatWordLine word={seatWord(g)} scale={scale} language={language} kept={kept} />
+    </>
+  );
+}
+
 function Seat({
   f,
   p,
@@ -635,6 +750,8 @@ function Seat({
   setF,
   phone,
   openerRef,
+  scale,
+  language,
 }: {
   f: Floor;
   p: Place;
@@ -642,52 +759,43 @@ function Seat({
   setF: (f: Floor) => void;
   phone: boolean;
   openerRef: React.RefObject<ViewInstance | null>;
+  scale: number;
+  language: TabLanguage;
 }) {
+  const [room, setRoom] = useState(0);
   const can = mayWrite(f, p);
   const buttonsRef = useRef(new Map<string, ViewInstance | null>());
   const press = (key: string, owedAt: number | null) => {
     openerRef.current = buttonsRef.current.get(key) ?? null;
     setF(openSendBack(f, p.name, g.seat, owedAt));
   };
-  const named = namesShown(f, p) && g.name != null;
   const h = g.held;
   return (
     <View style={styles.seat} testID={`floor.seat.${g.seat}`}>
       <View style={styles.badge} {...hidden}>
-        <Text size={15} weight="bold" accessible={false}>
+        <Text
+          size={seatNumberSize(scale)}
+          weight="bold"
+          allowFontScaling={false}
+          accessible={false}
+        >
           {String(g.seat)}
         </Text>
       </View>
-      <View style={[shared.grow, styles.seatText]}>
-        <View style={shared.wrap}>
-          <Text size={16} weight="bold">
-            {guestName(f, p, g)}
-          </Text>
-          {named && (
-            <Text size={14} weight="medium" style={shared.secondary}>
-              {`Seat ${g.seat}`}
-            </Text>
-          )}
-        </View>
-        {g.flags.map((fl) => (
-          <FlagLine key={fl} flag={fl} />
-        ))}
-        {g.dish != null && (
-          <Text size={15} weight="medium">
-            {g.dish}
-          </Text>
-        )}
-        {g.kept ? (
-          <View style={shared.wrap}>
-            <Shape word={seatWord(g)} />
-            <Text size={14} weight="semibold">
-              {seatWord(g)}
-            </Text>
-            <Chip word="Waiting to send" paths={SEND} tone="outline" />
-          </View>
-        ) : (
-          <WordLine word={seatWord(g)} said={seatWord(g)} size={14} />
-        )}
+      <View
+        style={[shared.grow, styles.seatText]}
+        onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
+      >
+        <GuestWords
+          f={f}
+          p={p}
+          g={g}
+          scale={scale}
+          room={room}
+          language={language}
+          dishSize={15}
+          kept={g.kept}
+        />
         {h != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={shared.secondary}>
@@ -737,16 +845,14 @@ function Seat({
         )}
         {g.owed.map((o, i) => (
           <View key={`${String(o.id)}.${String(i)}`} style={styles.owed}>
-            <Text size={14} weight="medium">
-              {owedLine(p, o)}
-            </Text>
-            <View style={shared.wrap}>
-              <Shape word={o.stage} />
-              <Text size={14} weight="semibold">
-                {o.stage}
-              </Text>
-              {o.kept && <Chip word="Waiting to send" paths={SEND} tone="outline" />}
-            </View>
+            <WholeText
+              words={owedLine(p, o)}
+              size={14}
+              scale={scale}
+              room={Math.max(0, room - OWED_INSET)}
+              weight="medium"
+            />
+            <SeatWordLine word={o.stage} scale={scale} language={language} kept={o.kept} />
             {canSendBackOwed(f, p, o) && (
               <View style={styles.start}>
                 <SecondaryButton
@@ -762,6 +868,40 @@ function Seat({
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** A seat's stage: its shape, then its word at the text size, each word whole on as many lines as it needs (sc-135108). */
+function SeatWordLine({
+  word,
+  scale,
+  language,
+  kept,
+}: {
+  word: string;
+  scale: number;
+  language: TabLanguage;
+  kept: boolean;
+}) {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={shared.wrap}>
+      <Shape word={word} />
+      <View
+        style={kept ? styles.keptWord : shared.grow}
+        onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
+      >
+        <WholeText
+          words={seatWordIn(word, language)}
+          size={14}
+          scale={scale}
+          room={room}
+          weight="semibold"
+        />
+      </View>
+      {kept && <Chip word="Waiting to send" paths={SEND} tone="outline" />}
     </View>
   );
 }
@@ -802,7 +942,13 @@ function SendBackSheet({
     />
   );
   return (
-    <View style={styles.sheet} testID="floor.sendBack.sheet">
+    <SheetScrollView
+      holdsHeading
+      style={styles.sheetScroll}
+      contentContainerStyle={styles.sheet}
+      bounces={false}
+      testID="floor.sendBack.sheet"
+    >
       <View style={styles.header}>
         <Text size={22} weight="bold" accessibilityRole="header">
           {what.title}
@@ -851,7 +997,7 @@ function SendBackSheet({
           </>
         )}
       </SheetActions>
-    </View>
+    </SheetScrollView>
   );
 }
 
@@ -933,11 +1079,13 @@ const styles = StyleSheet.create({
   notFired: { width: 14, height: 14, borderRadius: 3, backgroundColor: tokens.colorTrack },
   part: { gap: tokens.spaceSm },
   flagged: {
-    gap: 4,
     paddingVertical: tokens.spaceLg,
     paddingHorizontal: 14,
     borderRadius: 16,
     backgroundColor: tokens.colorBrokenTint,
+  },
+  flaggedText: {
+    gap: 4,
   },
   tray: {
     flexDirection: 'row',
@@ -973,6 +1121,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   seatText: { gap: tokens.spaceXs },
+  keptWord: { flexShrink: 1, minWidth: 0 },
   held: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
@@ -1021,6 +1170,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusInset,
   },
   undoShown: { backgroundColor: tokens.colorInset },
+  sheetScroll: { flexShrink: 1 },
   sheet: {
     gap: tokens.spaceLg,
     paddingTop: 27 - SHEET_GRABBER_STRIP,
