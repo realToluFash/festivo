@@ -88,6 +88,18 @@ final class AnswerReminderChannelsTest extends ApiTestCase
             $this->textTo('+447700900002'),
             'the invitation was its first text, so no stop line',
         );
+        self::assertSame(
+            [['line' => 'guests', 'texts' => 2], ['line' => 'reminders', 'texts' => 2]],
+            self::connection()->fetchAllAssociative("SELECT line, COUNT(*)::int AS texts FROM usage_records WHERE kind = 'sms' GROUP BY line ORDER BY line"),
+            'the invitations under Messages to guests, the reminders under Reminders to answer (sc-134121)',
+        );
+
+        self::connection()->executeStatement('DELETE FROM scheduled_notifications');
+        self::assertSame(
+            ['guests', 'guests', 'reminders', 'reminders'],
+            self::connection()->fetchFirstColumn("SELECT line FROM usage_records WHERE kind = 'sms' ORDER BY line"),
+            'a message keeps its line once what it was sent for is gone, never moving to Other',
+        );
     }
 
     #[Test]

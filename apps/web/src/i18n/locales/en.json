@@ -8493,6 +8493,14 @@
     "seatsUnlimited_other": "{{count, number}} team seats · Unlimited",
     "emailIncluded": "Included · {{sent, number}} sent",
     "noneIncluded": "None included · {{sent, number}} sent from credits",
+    "usageLines": {
+      "guests": "Messages to guests",
+      "reminders": "Reminders to answer",
+      "cues": "Cue links",
+      "staffLink": "Staff link",
+      "briefing": "Staff briefing",
+      "other": "Other"
+    },
     "draftsOf_one": "{{used, number}} of {{count, number}} assistant draft",
     "draftsOf_other": "{{used, number}} of {{count, number}} assistant drafts",
     "draftsUnlimited_one": "{{count, number}} assistant draft · Unlimited",

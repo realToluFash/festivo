@@ -20,6 +20,13 @@ framework:
             limit: 30
             interval: '15 minutes'
 
+        sso_unanswered:
+            # Per organisation and IP: a SAML post with no sign-in of ours behind it writes an audit
+            # line, and past this a script posting in a loop writes nothing more over the real failures.
+            policy: fixed_window
+            limit: 10
+            interval: '15 minutes'
+
         address_lookup:
             # Per IP. An autocomplete field fires on keystrokes, so the budget is
             # generous — but a budget that cannot be exhausted is a provider bill

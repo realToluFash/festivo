@@ -116,9 +116,9 @@ final class BriefingTextTest extends ApiTestCase
     {
         $this->send('unsent');
         $this->work();
-        $records = self::service(Connection::class)->fetchAllAssociative('SELECT kind, quantity FROM usage_records');
+        $records = self::service(Connection::class)->fetchAllAssociative('SELECT kind, quantity, line FROM usage_records');
 
-        self::assertSame([['kind' => 'sms', 'quantity' => 2]], $records, 'a first text to a Nigerian number ends on the stop link: two parts');
+        self::assertSame([['kind' => 'sms', 'quantity' => 2, 'line' => 'briefing']], $records, 'a first text to a Nigerian number ends on the stop link: two parts, under Staff briefing (sc-134121)');
         self::assertLessThan(100000, $this->credits());
     }
 

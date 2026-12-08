@@ -107,6 +107,17 @@ final readonly class PlanAndBillingController
             'included' => $reading->of($kind)->included->amount,
             'fromCredits' => $reading->of($kind)->fromCredits,
         ];
+        // `sent` counts parts or messages beyond the plan, never credits, so it does not share `fromCredits`'s name; the row is the lines' sum (sc-134121).
+        $paid = function (UsageKind $kind) use ($id, $reading): array {
+            $lines = $this->usageReader->lines($id, $reading->period, $kind);
+
+            return [
+                'used' => $reading->of($kind)->used,
+                'included' => $reading->of($kind)->included->amount,
+                'sent' => Math\sum(Vec\values($lines)),
+                'lines' => Vec\map_with_key($lines, static fn (string $line, int $sent): array => ['line' => $line, 'sent' => $sent]),
+            ];
+        };
 
         return new JsonResponse([
             'periodStart' => $reading->period->start->format(\DATE_ATOM),
@@ -124,8 +135,8 @@ final readonly class PlanAndBillingController
                 'plan' => null !== $allowed(CatalogueLimit::GuestsPerEvent),
             ],
             'email' => $metered(UsageKind::Email),
-            'sms' => $metered(UsageKind::Sms),
-            'whatsapp' => $metered(UsageKind::WhatsApp),
+            'sms' => $paid(UsageKind::Sms),
+            'whatsapp' => $paid(UsageKind::WhatsApp),
             'assistantDrafts' => $metered(UsageKind::AiRequest),
             'storageBytes' => $metered(UsageKind::StorageBytes),
         ]);

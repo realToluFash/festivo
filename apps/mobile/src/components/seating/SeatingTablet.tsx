@@ -110,6 +110,7 @@ export function SeatingTablet({
   bar,
   summary,
   titleRef,
+  onView,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -136,6 +137,7 @@ export function SeatingTablet({
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
+  onView: (was: SeatingView, now: SeatingView) => void;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -174,6 +176,7 @@ export function SeatingTablet({
   }, []);
 
   const pickView = (next: SeatingView) => {
+    onView(view, next);
     setView(next);
     keepView(next);
   };

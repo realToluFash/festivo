@@ -6,6 +6,7 @@ namespace App\Domain\Staff\ShiftNotice;
 
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -15,6 +16,7 @@ use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
+use App\Enum\UsageLine;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -25,7 +27,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** Removed from the event (sc-4333): one last push, or text to one push cannot reach (sc-96965), to somebody taken off the roster after their briefing went, with no link and nothing after it. It still goes once the event is Finished. */
-final readonly class StaffRemovedNotice implements NotificationTypeInterface, PaidTextInterface
+final readonly class StaffRemovedNotice implements NotificationTypeInterface, PaidTextInterface, UsageLineInterface
 {
     public const string NAME = 'staff.removed_from_event';
 
@@ -91,6 +93,11 @@ final readonly class StaffRemovedNotice implements NotificationTypeInterface, Pa
     public function reachesSuppressed(): bool
     {
         return false;
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Briefing;
     }
 
     public function isGuestMessage(): bool

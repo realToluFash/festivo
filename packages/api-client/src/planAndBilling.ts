@@ -34,6 +34,26 @@ export interface BillingMetered {
   fromCredits: number;
 }
 
+/** What a paid message was for (sc-134121), in the order Usage this period lists them. */
+export const USAGE_LINES = [
+  'guests',
+  'reminders',
+  'cues',
+  'staff_link',
+  'briefing',
+  'other',
+] as const;
+
+export type UsageLine = (typeof USAGE_LINES)[number];
+
+/** SMS or WhatsApp: `sent` counts the parts or messages sent beyond the plan, never credits, and `lines` splits it by what they were for, every line present, adding up to it. */
+export interface BillingPaid {
+  used: number;
+  included: number | null;
+  sent: number;
+  lines: { line: UsageLine; sent: number }[];
+}
+
 /** Usage this period's card (sc-3934); `periodEnd` is the instant the next period starts. */
 export interface BillingUsage {
   periodStart: string;
@@ -48,8 +68,8 @@ export interface BillingUsage {
     plan: boolean;
   };
   email: BillingMetered;
-  sms: BillingMetered;
-  whatsapp: BillingMetered;
+  sms: BillingPaid;
+  whatsapp: BillingPaid;
   assistantDrafts: BillingMetered;
   storageBytes: BillingMetered;
 }
@@ -187,6 +207,21 @@ const asMetered = (raw: unknown): BillingMetered => {
   };
 };
 
+const asPaid = (raw: unknown): BillingPaid => {
+  const body = record(raw);
+  const lines = Array.isArray(body.lines) ? body.lines.map(record) : [];
+
+  return {
+    used: whole(body.used),
+    included: wholeOrNull(body.included),
+    sent: whole(body.sent),
+    lines: USAGE_LINES.map((line) => ({
+      line,
+      sent: whole(lines.find((one) => one.line === line)?.sent),
+    })),
+  };
+};
+
 export function asBillingUsage(raw: unknown): BillingUsage {
   const body = record(raw);
   if (typeof body.periodStart !== 'string' || typeof body.periodEnd !== 'string')
@@ -209,8 +244,8 @@ export function asBillingUsage(raw: unknown): BillingUsage {
       plan: people.plan === true,
     },
     email: asMetered(body.email),
-    sms: asMetered(body.sms),
-    whatsapp: asMetered(body.whatsapp),
+    sms: asPaid(body.sms),
+    whatsapp: asPaid(body.whatsapp),
     assistantDrafts: asMetered(body.assistantDrafts),
     storageBytes: asMetered(body.storageBytes),
   };
