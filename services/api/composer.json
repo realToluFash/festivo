@@ -30,6 +30,7 @@
         "minishlink/web-push": "^9",
         "nelmio/cors-bundle": "^2.5",
         "nyholm/psr7": "^1.8",
+        "onelogin/php-saml": "^4.6",
         "php-standard-library/php-standard-library": "^6.3",
         "sentry/sentry": "^4.10",
         "spomky-labs/otphp": "^11.3",

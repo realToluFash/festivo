@@ -9024,12 +9024,12 @@
     "emailIncluded": "Inclus · Envoyés : {{sent, number}}",
     "noneIncluded": "Non inclus · Envoyés avec des crédits : {{sent, number}}",
     "usageLines": {
-      "guests": "Messages to guests",
-      "reminders": "Reminders to answer",
-      "cues": "Cue links",
-      "staffLink": "Staff link",
-      "briefing": "Staff briefing",
-      "other": "Other"
+      "guests": "Messages aux invités",
+      "reminders": "Rappels de réponse",
+      "cues": "Liens de consignes",
+      "staffLink": "Lien du personnel",
+      "briefing": "Briefing du personnel",
+      "other": "Autres"
     },
     "draftsOf_one": "Brouillons de l’assistant : {{used, number}} sur {{count, number}}",
     "draftsOf_other": "Brouillons de l’assistant : {{used, number}} sur {{count, number}}",

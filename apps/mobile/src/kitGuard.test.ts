@@ -2089,6 +2089,16 @@ describe('a notice answering a send comes into view (sc-24496)', () => {
     expect(seating).toMatch(/bar:\s*\{\s*position:\s*'absolute',\s*bottom:\s*tokens\.spaceSm,/u);
   });
 
+  it('lifts the budget Send bar clear of the phone tab bar, as it sits outside the event body (sc-1300)', () => {
+    const budget = readFileSync(join('src', 'components', 'budget', 'EventBudget.tsx'), 'utf8');
+
+    expect(budget).toMatch(
+      /styles\.sendBar,\s*\{\s*bottom:\s*phoneTabBarClearance\(insets\.bottom\)\s*\+\s*tokens\.spaceMd\s*\}/u,
+    );
+    expect(budget).toMatch(/<\/Screen>\s*\{bar\}/u);
+    expect(budget).not.toContain('useUnderTabs');
+  });
+
   it('notices a notice left where it shows', () => {
     expect(answersInView('<ReadOut words={failed} interrupts>', 'words={failed}')).toBe(false);
     expect(
