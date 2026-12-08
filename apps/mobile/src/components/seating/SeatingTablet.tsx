@@ -106,6 +106,7 @@ export function SeatingTablet({
   reload,
   tell,
   list,
+  sheets,
   bar,
   summary,
   titleRef,
@@ -131,6 +132,7 @@ export function SeatingTablet({
   reload: () => void;
   tell: (said: Said | null) => void;
   list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
@@ -433,6 +435,7 @@ export function SeatingTablet({
           </ScrollView>
         </View>
         {deleteAsk}
+        {sheets(presence.rings)}
       </View>
     );
 
@@ -471,6 +474,7 @@ export function SeatingTablet({
         </>
       )}
       {deleteAsk}
+      {sheets(presence.rings)}
     </View>
   );
 }

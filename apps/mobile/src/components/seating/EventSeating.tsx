@@ -99,6 +99,7 @@ const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
 const NO_RINGS: readonly ColleagueRing[] = [];
+const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 /** The phone's List shows no colleague (sc-4027); only the tablet passes them. */
 const NO_COLLEAGUES: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 
@@ -662,7 +663,7 @@ export function EventSeating({
       </>
     );
 
-  const sheets = (
+  const sheetsWith = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => (
     <Sheet
       open={plan != null && sheetRow != null}
       onClose={close}
@@ -674,6 +675,7 @@ export function EventSeating({
         <PlaceSheet
           plan={plan}
           row={sheetRow}
+          rings={rings[sheetRow.id] ?? NO_RINGS}
           party={party}
           chair={chair}
           refused={refused}
@@ -775,8 +777,8 @@ export function EventSeating({
             )
           }
           titleRef={titleRef}
+          sheets={sheetsWith}
         />
-        {sheets}
       </View>
     );
 
@@ -804,7 +806,7 @@ export function EventSeating({
           {barInside}
         </View>
       )}
-      {sheets}
+      {sheetsWith(NO_ROOM_RINGS)}
     </View>
   );
 }
