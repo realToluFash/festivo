@@ -34,7 +34,7 @@ export function roomSections(floor: FloorRead, locale: string): RoomSection[] {
       name: table.section?.name ?? '',
       people: [],
       tables: [],
-      behind: floor.room?.sections.find((one) => one.id === id)?.behind === true,
+      behind: floor.room?.sections.find((one) => (one.id ?? '') === id)?.behind === true,
     };
     section.tables.push(table);
     for (const person of table.people)

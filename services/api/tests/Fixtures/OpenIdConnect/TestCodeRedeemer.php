@@ -16,7 +16,7 @@ final class TestCodeRedeemer implements CodeRedeemerInterface
     /** @var array<string, array{verifier: string, idToken: string}> */
     private array $codes = [];
 
-    /** @var list<array{code: string, redirectUri: string}> */
+    /** @var list<array{code: string, redirectUri: string, appReturn: bool}> */
     public array $redeemed = [];
 
     public function issue(string $code, #[SensitiveParameter] string $verifier, #[SensitiveParameter] string $idToken): void
@@ -32,6 +32,22 @@ final class TestCodeRedeemer implements CodeRedeemerInterface
         string $codeVerifier,
         string $redirectUri,
     ): string {
+        return $this->redeemed($code, $codeVerifier, $redirectUri, false);
+    }
+
+    public function redeemAppReturn(
+        IdentityProvider $provider,
+        #[SensitiveParameter]
+        string $code,
+        #[SensitiveParameter]
+        string $codeVerifier,
+        string $redirectUri,
+    ): string {
+        return $this->redeemed($code, $codeVerifier, $redirectUri, true);
+    }
+
+    private function redeemed(string $code, #[SensitiveParameter] string $codeVerifier, string $redirectUri, bool $appReturn): string
+    {
         $issued = $this->codes[$code] ?? null;
         unset($this->codes[$code]);
 
@@ -39,7 +55,7 @@ final class TestCodeRedeemer implements CodeRedeemerInterface
             throw new ApiException(ErrorCode::OAuthTokenInvalid, 'The provider would not redeem that code.');
         }
 
-        $this->redeemed[] = ['code' => $code, 'redirectUri' => $redirectUri];
+        $this->redeemed[] = ['code' => $code, 'redirectUri' => $redirectUri, 'appReturn' => $appReturn];
 
         return $issued['idToken'];
     }

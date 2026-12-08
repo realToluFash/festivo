@@ -213,5 +213,9 @@
     "nothing_waiting": "This organisation isn’t joining this account.",
     "only_organisation": "This is the only organisation on this account, so it has no other to pay separately from.",
     "already_staying": "This organisation is already staying on this account.",
-    "paid_separately": "This organisation already pays separately."
+    "paid_separately": "This organisation already pays separately.",
+    "guest_erased": "This guest has been erased.",
+    "covered_records_changed": "The records this covers have changed.",
+    "contact_required": "Enter their email address or mobile number.",
+    "contact_invalid": "Enter an email address, or a mobile number with its country code."
 }

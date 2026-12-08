@@ -20,6 +20,7 @@ use Anthropic\Messages\TextBlock;
 use Anthropic\Messages\TextBlockParam;
 use Anthropic\Messages\Tool;
 use Anthropic\Messages\Tool\InputSchema;
+use Anthropic\Messages\ToolChoiceAuto;
 use Anthropic\Messages\ToolResultBlockParam;
 use Anthropic\Messages\ToolUseBlock;
 use Anthropic\Messages\ToolUseBlockParam;
@@ -100,6 +101,7 @@ final readonly class AnthropicAssistant implements AssistantInterface
                 outputConfig: ['effort' => $this->effort],
                 system: $this->system($prompt),
                 thinking: ['type' => 'adaptive'],
+                toolChoice: [] === $ask->tools ? null : ToolChoiceAuto::with(disableParallelToolUse: true),
                 tools: $this->tools($ask),
             );
         } catch (APIException $e) {
@@ -161,14 +163,23 @@ final readonly class AnthropicAssistant implements AssistantInterface
         $in = $response->usage->inputTokens;
         $out = $response->usage->outputTokens;
 
-        foreach ($response->content as $block) {
-            if ($block instanceof ToolUseBlock) {
-                return Answer::call(
-                    new ToolCall(name: $block->name, args: $block->input, callId: $block->id),
-                    $in,
-                    $out,
-                );
+        $calls = Vec\filter_nulls(Vec\map(
+            $response->content,
+            static fn (mixed $block): ?ToolUseBlock => $block instanceof ToolUseBlock ? $block : null,
+        ));
+
+        if ([] !== $calls) {
+            $call = $calls[0];
+            $dropped = Vec\drop($calls, 1);
+
+            if ([] !== $dropped) {
+                $this->logger->warning('The assistant answered with more than one tool call; only the first is returned.', [
+                    'returned' => ['name' => $call->name, 'id' => $call->id],
+                    'dropped' => Vec\map($dropped, static fn (ToolUseBlock $block): array => ['name' => $block->name, 'id' => $block->id]),
+                ]);
             }
+
+            return Answer::call(new ToolCall(name: $call->name, args: $call->input, callId: $call->id), $in, $out);
         }
 
         foreach ($response->content as $block) {

@@ -252,11 +252,17 @@ describe('the Budget page at a desk in A (sc-31779)', () => {
     );
     expect(unknown.closest('li')?.textContent).toContain('Counted at its quote, £1,000');
     expect(unknown.closest('li')?.textContent).not.toContain('Took');
+    const afterPayments = screen.getByRole('region', { name: 'Margin after payments' });
+    expect(within(afterPayments).getAllByRole('listitem')).toHaveLength(5);
+    expect(afterPayments.textContent).toMatch(
+      /Savour Kitchen.*Bloom & Co.*Beat Collective.*Harbour Boats.*Delta Frames/su,
+    );
     cleanup();
     await open(at('margin_before_paid'));
     const card = screen.getByRole('region', { name: 'Budget' }).textContent ?? '';
     expect(card).toContain('Client total');
     expect(card).not.toContain('Margin after payments');
+    expect(screen.queryByRole('region', { name: 'Margin after payments' })).toBeNull();
     cleanup();
     await open(at('free', '&plan=free'));
     expect(screen.getByRole('region', { name: 'Budget' }).textContent).not.toContain(

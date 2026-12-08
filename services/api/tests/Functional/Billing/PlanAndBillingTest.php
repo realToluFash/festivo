@@ -87,6 +87,9 @@ final class PlanAndBillingTest extends ApiTestCase
             'packs' => [['credits' => 1000, 'price' => 900], ['credits' => 5000, 'price' => 4000], ['credits' => 20000, 'price' => 14500]],
             'includedEachPeriod' => 50,
             'rise' => null,
+            'timeZone' => 'Europe/London',
+            'lines' => [],
+            'more' => false,
         ], $this->read('credits'));
     }
 

@@ -11,6 +11,15 @@ export interface StaffLinkText {
   until: string | null;
 }
 
+/** Send the briefing to {n} texts `unsent`, Send to {n} changed `changed` (sc-95657). */
+export type BriefingTextScope = 'unsent' | 'changed';
+
+/** What a briefing send started, and who it held for credits, each with their own Copy link. */
+export interface BriefingTextSent {
+  result: StaffTextResult;
+  heldPeople: { id: string; fullName: string }[];
+}
+
 /** sc-3931's check before Text the link or Text links to {n} (sc-77904); `people` is the {n}. */
 export interface StaffTextCheck {
   people: number;
@@ -73,6 +82,20 @@ export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
         ? null
         : { people: quiet.people as number, until: quiet.until as string | null },
   };
+}
+
+export function asBriefingTextSent(raw: unknown): BriefingTextSent | null {
+  if (!isRecord(raw) || !Array.isArray(raw.heldPeople)) return null;
+  const result = asStaffTextResult(raw.result);
+  const heldPeople = raw.heldPeople.flatMap((one: unknown) =>
+    isRecord(one) && typeof one.id === 'string' && typeof one.fullName === 'string'
+      ? [{ id: one.id, fullName: one.fullName }]
+      : [],
+  );
+
+  return result == null || heldPeople.length !== raw.heldPeople.length
+    ? null
+    : { result, heldPeople };
 }
 
 export function asStaffTextResult(raw: unknown): StaffTextResult | null {
@@ -143,10 +166,35 @@ export interface StaffChange {
   count: number;
 }
 
-/** Where a person's change notice stands (sc-4333), for the roster's Briefing column; null before their briefing went and whenever push has not reached them, so the row stays sc-3917's. */
+/** Where a person's change notice stands (sc-4333), for the roster's Briefing column; null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's. By text (sc-96965), `quiet` is held for quiet hours until `goesAt`, with the recipient's own offset, and `failed` was not delivered while the row reads Changed since sent. */
 export type StaffNotice =
   | { state: 'waiting'; goesAt: string; changes: StaffChange[] }
-  | { state: 'told'; at: string; channel: string; ending: StaffNoticeEnding | null };
+  | { state: 'quiet'; goesAt: string }
+  | { state: 'told'; at: string; channel: string; ending: StaffNoticeEnding | null }
+  | { state: 'failed'; reason: StaffNoticeFailure; code: string | null };
+
+/** Why a change notice's text was not delivered: no credits left, or the carrier's reason as sc-3946 words it. */
+export type StaffNoticeFailure =
+  | 'no_credits'
+  | 'number_not_in_use'
+  | 'number_cannot_receive_texts'
+  | 'phone_off'
+  | 'blocked_by_network'
+  | 'no_reason_given';
+
+const NOTICE_FAILURES: readonly StaffNoticeFailure[] = [
+  'no_credits',
+  'number_not_in_use',
+  'number_cannot_receive_texts',
+  'phone_off',
+  'blocked_by_network',
+  'no_reason_given',
+];
+
+/** How a change notice reaches a person (sc-96965): push, else a text, never both; `stopped` is a number that stopped texts, `none` neither push nor a number. */
+export type StaffNoticeReach = 'push' | 'text' | 'stopped' | 'none';
+
+const NOTICE_REACHES: readonly StaffNoticeReach[] = ['push', 'text', 'stopped', 'none'];
 
 /** The call-off's or End now's notice, when that is what told them. */
 export type StaffNoticeEnding = 'called_off' | 'ended';
@@ -207,6 +255,7 @@ export interface StaffEntry {
   notice: StaffNotice | null;
   /** Signed in to the app with notifications allowed, so a change notice reaches them by push (sc-4333). */
   inApp: boolean;
+  noticeReach: StaffNoticeReach;
 }
 
 export interface StaffJob {
@@ -374,6 +423,16 @@ function asNotice(raw: unknown): StaffNotice | null | undefined {
         ? { state: 'waiting', goesAt: raw.goesAt, changes }
         : undefined;
     }
+    case 'quiet':
+      return typeof raw.goesAt === 'string' ? { state: 'quiet', goesAt: raw.goesAt } : undefined;
+    case 'failed': {
+      const reason = NOTICE_FAILURES.find((one) => one === raw.reason);
+      const code = raw.code ?? null;
+
+      return reason != null && (code === null || typeof code === 'string')
+        ? { state: 'failed', reason, code }
+        : undefined;
+    }
     case 'told': {
       const ending = raw.ending ?? null;
 
@@ -438,6 +497,14 @@ function asJobRef(raw: unknown): { id: string; name: string } | null | undefined
   return { id: raw.id, name: raw.name };
 }
 
+/** An answer from before sc-96965 names no reach: push for one in the app, else a text to a number that has not stopped them. */
+function reachOf(inApp: unknown, mobile: unknown, stopped: unknown): StaffNoticeReach {
+  if (inApp === true) return 'push';
+  if (typeof mobile !== 'string') return 'none';
+
+  return stopped === true ? 'stopped' : 'text';
+}
+
 export function asStaffEntry(raw: unknown): StaffEntry | null {
   if (!isRecord(raw)) return null;
   const {
@@ -462,6 +529,10 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
   const job = asJobRef(raw.job);
   const briefingCopy = asBriefingCopy(raw.briefingCopy);
   const notice = asNotice(raw.notice);
+  const noticeReach =
+    raw.noticeReach === undefined
+      ? reachOf(inApp, mobile, textsStopped)
+      : NOTICE_REACHES.find((one) => one === raw.noticeReach);
   const station = raw.station === null ? null : asStationRef(raw.station);
   const stations = every(raw.stations, asStationRef);
   const shifts = Array.isArray(raw.shifts) ? raw.shifts.map(asEntryShift) : null;
@@ -490,7 +561,8 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     briefingCopy === undefined ||
     notice === undefined ||
     typeof contactsErased !== 'boolean' ||
-    typeof inApp !== 'boolean'
+    typeof inApp !== 'boolean' ||
+    noticeReach == null
   )
     return null;
 
@@ -518,6 +590,7 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     contactsErased,
     notice,
     inApp,
+    noticeReach,
   };
 }
 
@@ -735,6 +808,19 @@ export interface StaffReminder {
   unreachable: number;
   sent: { date: string; count: number } | null;
   concluded: 'called_off' | 'ended' | null;
+  /** The next reminder's texts, priced by sc-3931's preview, until one has gone (sc-96965); `short` how many the credits do not cover. */
+  texts: { count: number; credits: number; short: number } | null;
+}
+
+function asTexts(raw: unknown): StaffReminder['texts'] | undefined {
+  if (raw === null || raw === undefined) return null;
+  if (!isRecord(raw)) return undefined;
+
+  return typeof raw.count === 'number' &&
+    typeof raw.credits === 'number' &&
+    typeof raw.short === 'number'
+    ? { count: raw.count, credits: raw.credits, short: raw.short }
+    : undefined;
 }
 
 function asDayCount(raw: unknown): { date: string; count: number } | null | undefined {
@@ -751,8 +837,10 @@ export function asStaffReminder(raw: unknown): StaffReminder | null {
   const { on, time, notBriefed, unreachable, concluded } = raw;
   const next = asDayCount(raw.next);
   const sent = asDayCount(raw.sent);
+  const texts = asTexts(raw.texts);
 
   if (
+    texts === undefined ||
     typeof on !== 'boolean' ||
     typeof time !== 'string' ||
     next === undefined ||
@@ -763,5 +851,5 @@ export function asStaffReminder(raw: unknown): StaffReminder | null {
   )
     return null;
 
-  return { on, time, next, notBriefed, unreachable, sent, concluded };
+  return { on, time, next, notBriefed, unreachable, sent, concluded, texts };
 }

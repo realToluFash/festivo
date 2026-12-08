@@ -1,4 +1,4 @@
-import { type ComponentProps, useCallback, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -13,7 +13,7 @@ import {
 } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
-import { WholeWords, useMeasuredAt } from './Title.tsx';
+import { ScaledWords, useMeasuredAt } from './Title.tsx';
 
 const BAND_PAD = tokens.spaceMd;
 const BAND_GAP = tokens.spaceSm;
@@ -28,15 +28,6 @@ const unseen = {
   importantForAccessibility: 'no-hide-descendants',
   accessible: false,
 } as const;
-
-/** A text at its size × the text size, its words wrapping whole, hidden until fitted to `room` (sc-92315). */
-function BandWords({
-  size,
-  scale,
-  ...rest
-}: Omit<ComponentProps<typeof WholeWords>, 'start' | 'breakAfterHyphens'> & { scale: number }) {
-  return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
-}
 
 /** The tallest band shown since the screen opened, kept as room at the list's foot so the band going pulls nothing down. */
 export function useBandFoot() {
@@ -84,10 +75,10 @@ export function UndoBand({
         onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         testID="floor.undo.words"
       >
-        <BandWords size={LINE_SIZE} scale={scale} room={width} weight="semibold">
+        <ScaledWords size={LINE_SIZE} scale={scale} room={width} weight="semibold">
           {line}
-        </BandWords>
-        <BandWords
+        </ScaledWords>
+        <ScaledWords
           size={UNTIL_SIZE}
           scale={scale}
           room={width}
@@ -95,11 +86,11 @@ export function UndoBand({
           style={styles.secondary}
         >
           {until}
-        </BandWords>
+        </ScaledWords>
         {kept && (
-          <BandWords size={UNTIL_SIZE} scale={scale} room={width} weight="semibold">
+          <ScaledWords size={UNTIL_SIZE} scale={scale} room={width} weight="semibold">
             {t('service.waitingToSend')}
-          </BandWords>
+          </ScaledWords>
         )}
       </ScrollView>
       <Pressable
@@ -112,7 +103,7 @@ export function UndoBand({
       >
         <Glyph name="undo" size={glyph} ink={tokens.colorAccentText} />
         <View style={styles.grow}>
-          <BandWords
+          <ScaledWords
             size={LINE_SIZE}
             scale={scale}
             room={Math.max(0, width - glyph - BAND_GAP)}
@@ -120,7 +111,7 @@ export function UndoBand({
             style={styles.accent}
           >
             {t('service.floor.undo')}
-          </BandWords>
+          </ScaledWords>
         </View>
       </Pressable>
     </View>

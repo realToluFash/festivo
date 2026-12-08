@@ -30,6 +30,7 @@ const SHARE = {
     sharedBy: 'Ireti Events',
     updatedAt: '2026-11-03T14:32:00+00:00',
     heads: { coming: 96, ifAllCome: 127, stillToAnswer: 31 },
+    days: 3,
     total: { confirmed: '18400.00', potential: '21900.00' },
     notPriced: 0,
     perHead: { confirmed: '191.67', potential: '172.44' },

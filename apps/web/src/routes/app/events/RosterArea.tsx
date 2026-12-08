@@ -380,6 +380,7 @@ function Roster({
     manage,
     finished,
     onEntry: (entry) => relinked(entry),
+    onRoster: onStaff,
     onRules: (rules) => onPlan({ ...plan, rules }),
     reload: onConcluded,
     focus: (id) => {
@@ -882,6 +883,7 @@ function Roster({
                       ))}
                     </tbody>
                   </table>
+                  {!finished && <p className="sv-footnote">{t('notices.footnote')}</p>}
                 </div>
               )}
             </section>
@@ -955,6 +957,7 @@ function Roster({
           {briefing.panel}
         </div>
       </div>
+      {briefing.check}
       {checking != null && check != null && (
         <Dialog
           title={

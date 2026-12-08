@@ -101,6 +101,8 @@ export interface Problem {
   archived?: boolean;
   /** On a schedule item's `precondition_failed`: the item as it is stored now, which `asScheduleItem` reads (sc-3893). */
   current?: unknown;
+  /** On `covered_records_changed`: Their data as a guest's request covers it now, which `asTheirDataPage` reads (sc-30193). */
+  page?: unknown;
   /** On `payer_covers_costs` (sc-91): the costs the payer covers, in the budget's order, and how many. */
   lineIds?: string[];
   /** And on `menu_change_asks` (sc-3913): how many people the change asks again, for `course`, `whom` they are, and on `allergen` the added allergens they have recorded. */
@@ -112,6 +114,8 @@ export interface Problem {
   superseded_by?: { name: string; at: string };
   /** On `paid_separately` (sc-3944): the renewal from which the organisation has paid on its own. */
   since?: string;
+  /** On Keep it on this account's `billing_manage_required` (sc-3944): whether the leaving organisation chose Pay separately itself or another on the account did. */
+  chosenBy?: 'itself' | 'another';
   /** On a 422 whose violation is `invitation_unreachable` (sc-3971): every guest the invitation would go to, none of whom a ticked channel reaches, with `count`. */
   guests?: {
     guestId: string;

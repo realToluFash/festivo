@@ -12,7 +12,7 @@ import {
 
 import { waitingRoomUnder, wholeTileAlone } from '../layout/pillFit.ts';
 import { ROOMS, rowPad } from '../layout/sidebarSize.ts';
-import { piecesIn, wholeLineHeight, wordsIn } from '../layout/textSize.ts';
+import { piecesIn, wordsIn } from '../layout/textSize.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
 import { OrgMark } from './OrgMark.tsx';
@@ -166,8 +166,9 @@ export function WholeOpenerWords({
           accessible={false}
           room={given}
           breakAfterHyphens
+          line={NAME_LINE}
           onDrawn={setNamed}
-          style={[ink, named != null && { lineHeight: wholeLineHeight(NAME, named, NAME_LINE) }]}
+          style={ink}
         >
           {titleWithInkRoom(name, Platform.OS)}
         </CappedWholeWords>
@@ -181,11 +182,9 @@ export function WholeOpenerWords({
               accessible={false}
               under={named}
               room={given == null ? undefined : waitingRoomUnder(given)}
+              line={WAITING_LINE}
               onDrawn={setLine}
-              style={[
-                ink,
-                line != null && { lineHeight: wholeLineHeight(WAITING, line, WAITING_LINE) },
-              ]}
+              style={ink}
             >
               {waiting}
             </CappedWholeWords>

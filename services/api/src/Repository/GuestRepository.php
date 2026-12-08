@@ -294,7 +294,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
     }
 
     /**
-     * Hosts on the list among these ids, locked for the action that acts on them; any other id is not a guest it can act on (sc-3776).
+     * Hosts on the list among these ids, locked for the action that acts on them; any other id, an erased guest's included (sc-30193), is not a guest it can act on (sc-3776).
      *
      * @param list<string> $ids
      *
@@ -313,6 +313,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->where('g.event = :event')
             ->andWhere('g.host IS NULL')
             ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
             ->andWhere('g.id IN (:ids)')
             ->setParameter('event', $event->getId(), 'uuid')
             ->setParameter('ids', Vec\map($valid, static fn (string $id): string => Uuid::fromString($id)->toRfc4122()))

@@ -10,6 +10,7 @@ use App\Domain\Budget\VendorRules;
 use App\Entity\Organisation;
 use App\Entity\Vendor;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
 use App\Http\Access\Policy\InOrganisation;
 use App\Http\Exception\ApiException;
 use App\Http\Input;
@@ -22,7 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /** Settings › Vendors' writes (sc-82); the directory itself is read through API Platform, `VendorDirectory`. */
-#[InOrganisation(Permission::VendorsManage)]
+#[InOrganisation(Permission::VendorsManage, feature: PlanFeature::Vendors, featureHeldByLiveEvents: true)]
 final readonly class VendorsController
 {
     public function __construct(

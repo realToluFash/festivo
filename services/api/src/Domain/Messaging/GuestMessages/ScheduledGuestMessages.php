@@ -35,11 +35,17 @@ final readonly class ScheduledGuestMessages
     ) {
     }
 
+    /** Cancel in the ten seconds; asked again of a Send now already back to its time, it answers yes as the first did. */
     public function stopCountdown(Event $event, GuestMessage $message): void
     {
         $this->connection->transactional(function () use ($event, $message): void {
             $state = $this->locked($event, $message);
             $due = $state['due'];
+
+            // A Send now an earlier Cancel already took back, whose answer the host's page never had (sc-134174).
+            if (null === $state['refusal'] && null !== $due && GuestMessageDue::LATER === $due['type']) {
+                return;
+            }
 
             if (null === $due || GuestMessageDue::COUNTDOWN !== $due['type']) {
                 throw $this->refused($state['refusal']);

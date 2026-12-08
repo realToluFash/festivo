@@ -410,10 +410,17 @@ permit = [
 # companion place given, is held to the plan's people per event and the ceiling (sc-3930).
 # An organisation that has not paid adds no guest to an event that is not live (sc-3937).
 # An import writes its people many rows to a statement (sc-134129).
+# A guest's request (sc-30193) is prepared and handed over as Export all data's file is, ends the
+# assistant's text for the events it covers (sc-127459), and keeps its record of erasures in the
+# private bucket, outside the database (sc-30204).
 [[guard.perimeter.rules]]
 namespace = "App\\Domain\\Guest\\"
 permit = [
     "App\\Domain\\Billing\\Interfaces\\HardLimitsInterface",
+    "App\\Domain\\Organisation\\Export\\PreparedFiles",
+    "App\\Domain\\Organisation\\Export\\DownloadedArchive",
+    "App\\AI\\InteractionEraser",
+    "App\\Storage\\ObjectStore",
     "App\\Domain\\Billing\\Interfaces\\BillingReadOnlyInterface",
     "@layer:native",
     "@layer:external",

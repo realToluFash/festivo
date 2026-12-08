@@ -172,9 +172,12 @@ function dialogOf(state: string): Dialog {
 }
 
 function openedOf(state: string): string | null {
-  if (state.startsWith('rate_') && state !== 'rate_saved' && state !== 'rate_failed')
+  if (
+    state.startsWith('rate_') &&
+    !['rate_saved', 'rate_failed', 'rate_first_price'].includes(state)
+  )
     return 'dinner';
-  if (state === 'add_price') return 'arch';
+  if (state === 'add_price' || state === 'rate_first_price') return 'arch';
   if (state === 'margin') return 'dj';
 
   return null;
@@ -182,10 +185,9 @@ function openedOf(state: string): string | null {
 
 const LIVE_WORDS: Readonly<Record<string, string>> = {
   live_heads: '2 more guests said yes, so the settled total went up by £180.',
-  ceiling_live_set: 'Julien Moreau set a ceiling of £22,000 for the whole event.',
-  ceiling_live_changed:
-    'Julien Moreau changed the whole event’s ceiling to £24,000, so it is now Close.',
-  ceiling_live_cleared: 'Julien Moreau cleared the ceilings.',
+  ceiling_live_set: 'The ceiling for the whole event was set in another tab at £22,000.',
+  ceiling_live_changed: 'The ceiling for the whole event was changed in another tab to £24,000.',
+  ceiling_live_cleared: 'The ceilings were cleared in another tab.',
   margin_live: 'Julien Moreau changed Photography’s markup to 25%, so the margin went up by £240.',
 };
 
@@ -568,6 +570,7 @@ export function BudgetHomeContent({
                 markups={markups}
                 lines={lines}
                 feePriced={!feeLine && planningFee != null}
+                paid={first !== 'margin_before_paid'}
                 onMarkup={(start) => {
                   setMarkupStart(start);
                   setDialog('markup');
@@ -1029,6 +1032,7 @@ const UNIT: Record<CostLine['basis'], string | undefined> = {
 };
 
 function startRate(first: string, line: CostLine): string {
+  if (first === 'rate_first_price' && line.id === 'arch') return '1000';
   if (line.id !== 'dinner') return line.rate == null ? '' : (line.rate / 100).toFixed(2);
 
   return (
@@ -1211,9 +1215,9 @@ function warningOf(
   heads: Heads,
   ceilings: Partial<Record<CeilingKey, number>>,
 ): readonly [string, string] | null {
-  if (rateProblem(typed) != null || line.rate == null) return null;
+  if (rateProblem(typed) != null) return null;
   const rate = minorOf(typed);
-  if (rate <= line.rate) return null;
+  if (rate <= (line.rate ?? 0)) return null;
   const changed = lines.map((one) => (one.id === line.id ? { ...one, rate } : one));
   const said = whole(rate);
   const over = (what: string, ceiling: number | undefined, mine: readonly CostLine[]) => {
@@ -1439,11 +1443,13 @@ function MarginBlocks({
   markups,
   lines,
   feePriced,
+  paid,
   onMarkup,
 }: {
   markups: Markups;
   lines: readonly CostLine[];
   feePriced: boolean;
+  paid: boolean;
   onMarkup: (start: MarkupStart) => void;
 }) {
   const shown = (percent: number) => (percent === 0 ? 'At cost, chosen' : `${percent}% markup`);
@@ -1488,51 +1494,53 @@ function MarginBlocks({
           ))}
         </Rows>
       </Block>
-      <Block title="Margin after payments">
-        <Rows>
-          <li>
-            <BudgetRow
-              title="Bloom & Co"
-              lead={<DownArrow />}
-              lines={['Took £350 out of the margin: £1,200 against £850 planned']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Savour Kitchen"
-              lead={<DownArrow />}
-              lines={[
-                'Took £360 out of the margin: £9,000 against £8,640 planned',
-                'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
-              ]}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Beat Collective"
-              lead={<UpArrow />}
-              lines={['Added £100 to the margin: £800 against £900 planned']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Delta Frames"
-              lead={<DownArrow />}
-              lines={['Took £300 out of the margin: it covers no planned cost']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Harbour Boats"
-              lead={<DashedMark />}
-              lines={[
-                `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
-                'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
-              ]}
-            />
-          </li>
-        </Rows>
-      </Block>
+      {paid && (
+        <Block title="Margin after payments">
+          <Rows>
+            <li>
+              <BudgetRow
+                title="Savour Kitchen"
+                lead={<DownArrow />}
+                lines={[
+                  'Took £360 out of the margin: £9,000 against £8,640 planned',
+                  'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
+                ]}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Bloom & Co"
+                lead={<DownArrow />}
+                lines={['Took £350 out of the margin: £1,200 against £850 planned']}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Beat Collective"
+                lead={<UpArrow />}
+                lines={['Added £100 to the margin: £800 against £900 planned']}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Harbour Boats"
+                lead={<DashedMark />}
+                lines={[
+                  `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
+                  'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
+                ]}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Delta Frames"
+                lead={<DownArrow />}
+                lines={['Took £300 out of the margin: it covers no planned cost']}
+              />
+            </li>
+          </Rows>
+        </Block>
+      )}
     </>
   );
 }

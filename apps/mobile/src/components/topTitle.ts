@@ -6,10 +6,10 @@ const { size, lineHeight } = tokens.typeTitleFrame;
 /** Events, the Calendar and Settings title their tops alike in every layout (sc-39471): 34, as a large title is. */
 export const TOP_TITLE = size;
 
-export const topTitle = {
-  lineHeight: size * lineHeight,
-  letterSpacing: tracking(tokens.typeTitleFrame),
-};
+/** The top title's line as a share of its size, given to whole words as their `line`. */
+export const TOP_TITLE_LINE = lineHeight;
+
+export const topTitle = { letterSpacing: tracking(tokens.typeTitleFrame) };
 
 const PAGE_SIZE = 30;
 const PANE_SIZE = 28;

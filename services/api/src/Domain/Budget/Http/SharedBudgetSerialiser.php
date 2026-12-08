@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Http;
 
-use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\EventEntitlements;
 use App\Domain\Budget\BudgetRange;
 use App\Domain\Budget\Model\LineCost;
 use App\Domain\Budget\Model\PayerShare;
@@ -45,7 +45,7 @@ final readonly class SharedBudgetSerialiser
         private QuantityResolver $quantityResolver,
         private StaffCosts $staffCosts,
         private EventSerialiser $eventSerialiser,
-        private Entitlements $entitlements,
+        private EventEntitlements $eventEntitlements,
         private ClockInterface $clock,
     ) {
     }
@@ -83,6 +83,7 @@ final readonly class SharedBudgetSerialiser
                 'ifAllCome' => $facts->ifAllCome,
                 'stillToAnswer' => Math\maxva(0, $facts->ifAllCome - $facts->accepted),
             ],
+            'days' => $facts->eventDays,
             'perHead' => null,
             'category' => null,
             'payer' => null,
@@ -204,7 +205,7 @@ final readonly class SharedBudgetSerialiser
     /** @param list<ScheduledPayment> $payments */
     private function paymentsShown(Event $event, array $payments): bool
     {
-        return $this->entitlements->of($event->getOrganisation()->getId())->unlocks(PlanFeature::Vendors)
+        return $this->eventEntitlements->unlocks($event, PlanFeature::Vendors)
             || Iter\any($payments, static fn (ScheduledPayment $payment): bool => null !== $payment->getPaidAmountMinor() && !$payment->isCancelled());
     }
 

@@ -132,6 +132,8 @@ export function stackConfig(
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
+    // Google lists localhost, never 127.0.0.1; the emulator reaches either through adb reverse (sc-135116).
+    OAUTH_GOOGLE_RETURN_URI: `http://localhost:${ports.API_PORT}/api/auth/oauth/google/return`,
     DEFAULT_URI: urls.api,
     SSO_SERVICE_ORIGIN: urls.api,
     SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
@@ -196,8 +198,18 @@ export function qaConfig(
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
+  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
+  overrides.COMPOSE_PROFILES = 'scheduler';
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
+  const android = lan ? androidRoute(ports, new URL(urls.api).hostname) : null;
+  if (android) {
+    // The sandbox signs a token with the address the phone reached it at, which the API accepts.
+    for (const key of ['OAUTH_GOOGLE_ISSUERS', 'OAUTH_APPLE_ISSUERS']) {
+      const provider = key.includes('GOOGLE') ? 'google' : 'apple';
+      overrides[key] = `${android.urls.oidc}/${provider},${overrides[key]}`;
+    }
+  }
   const label = lan ? 'Soirely QA LAN' : tester === 1 ? 'Soirely QA' : `Soirely QA${tester}`;
   const simulators = {
     phone: { name: `${label} iPhone`, type: 'iPhone 17 Pro' },
@@ -217,6 +229,7 @@ export function qaConfig(
     project,
     ports,
     urls,
+    android,
     browser,
     browserHost: host,
     overrides,
@@ -241,6 +254,35 @@ export const PROXIED = {
   STORAGE_PORT: 'storage:4566',
   MAILPIT_UI_PORT: 'mailpit:8025',
 };
+// Android ignores a CA the person installs, so Expo Go there reaches the three services the app
+// calls over plain http, on a port of its own: the https port plus 1000 (sc-137927). The web and
+// Mailpit have none.
+export const PLAIN_OFFSET = 1000;
+export const PLAIN_PROXIED = ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT'];
+
+export function androidRoute(ports, address) {
+  const plain = Object.fromEntries(
+    [...PLAIN_PROXIED, 'METRO_PORT'].map((key) => [key, ports[key] + PLAIN_OFFSET]),
+  );
+  const host = `http://${address}`;
+  const urls = {
+    api: `${host}:${plain.API_PORT}`,
+    mercure: `${host}:${plain.MERCURE_PORT}/.well-known/mercure`,
+    oidc: `${host}:${plain.OIDC_PORT}`,
+    metro: `exp://${address}:${plain.METRO_PORT}`,
+  };
+  const app = {
+    EXPO_PUBLIC_API_URL: urls.api,
+    EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
+    EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
+    EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
+    EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    REACT_NATIVE_PACKAGER_HOSTNAME: address,
+  };
+  return { ports: plain, urls, app };
+}
+
 const PROXY_IMAGE = 'caddy:2.11.9-alpine';
 const PROXY_HEALTH_PORT = 8000;
 export const LAN_PROXY_COMPOSE = '.qa/lan/compose.tls.yaml';
@@ -254,10 +296,14 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ([key, upstream]) =>
       `https://:${ports[key]} {\n\ttls /certs/server.crt /certs/server.key\n\treverse_proxy ${upstream}\n}`,
   );
+  const plainSites = PLAIN_PROXIED.map(
+    (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
+  );
   const caddyfile = [
     `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
+    ...plainSites,
     '',
   ].join('\n\n');
   const services = Object.values(PROXIED).map((upstream) => upstream.split(':')[0]);
@@ -280,6 +326,10 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ...services.map((name) => `      - ${name}`),
     '    ports:',
     ...Object.keys(PROXIED).map((key) => `      - '${ports[key]}:${ports[key]}'`),
+    ...PLAIN_PROXIED.map((key) => {
+      const port = ports[key] + PLAIN_OFFSET;
+      return `      - '${port}:${port}'`;
+    }),
     '    volumes:',
     // Compose resolves a path in every file from the project directory, not the file's own.
     `      - ./${dirname(LAN_PROXY_COMPOSE)}/Caddyfile:/etc/caddy/Caddyfile:ro`,
@@ -1414,7 +1464,7 @@ function setup() {
         console.log(id ? `  ${sim.name}: created ${id}` : `  ${sim.name}: could not create one`);
       }
     }
-    withSoftwareKeyboard(qaSimulatorIds());
+    withOnScreenKeys();
   }
 
   step('The emulators');
@@ -1918,10 +1968,103 @@ function withSoftwareKeyboard(udids) {
   }
 }
 
-const qaSimulatorIds = () =>
-  Object.values(CONFIG.simulators)
-    .map((sim) => simulatorId(sim.name))
-    .filter(Boolean);
+// Xcode 27 replaced Simulator.app with DeviceHub, which reads neither preference above. Its
+// keyboard switch is CoreSimulator's own, per device, and reaches a headless simulator too.
+export const HARDWARE_KEYBOARD_SCRIPT = `function run([udid, connected, developer]) {
+  ObjC.import('Foundation');
+  $.NSBundle.bundleWithPath('/Library/Developer/PrivateFrameworks/CoreSimulator.framework').load;
+  const context = $.NSClassFromString('SimServiceContext').sharedServiceContextForDeveloperDirError(developer, null);
+  const device = context.defaultDeviceSetWithError(null).devicesByUDID.objectForKey($.NSUUID.alloc.initWithUUIDString(udid));
+  if (device.isNil()) throw new Error('no simulator ' + udid);
+  if (!device.setHardwareKeyboardEnabledKeyboardTypeError(connected === 'on', 0, null)) throw new Error('the keyboard did not switch on ' + udid);
+  return 'ok';
+}`;
+
+export const hardwareKeyboardCommand = (udid, connected, developer) => [
+  'osascript',
+  ['-l', 'JavaScript', '-e', HARDWARE_KEYBOARD_SCRIPT, udid, connected ? 'on' : 'off', developer],
+];
+
+export const usesDeviceHub = (xcodeVersion) =>
+  Number(/Xcode (\d+)/.exec(xcodeVersion ?? '')?.[1]) >= 27;
+
+const xcodeVersion = () => capture('xcodebuild', ['-version']);
+
+function connectHardwareKeyboard(udid, connected) {
+  const developer = capture('xcode-select', ['-p']);
+  const [command, args] = hardwareKeyboardCommand(udid, connected, developer);
+  return capture(command, args) === 'ok';
+}
+
+export function onScreenKeysSteps(xcodeVersion, own, developer) {
+  if (!usesDeviceHub(xcodeVersion))
+    return [{ simulatorPreferences: own.map((device) => device.udid) }];
+  return own
+    .filter((device) => device.state === 'Booted')
+    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, false, developer) }));
+}
+
+function withOnScreenKeys() {
+  const steps = onScreenKeysSteps(xcodeVersion(), ownSimulators(), capture('xcode-select', ['-p']));
+  for (const { simulatorPreferences, device, command } of steps) {
+    if (simulatorPreferences) {
+      withSoftwareKeyboard(simulatorPreferences);
+      continue;
+    }
+    if (capture(...command) !== 'ok')
+      console.log(
+        `  ${device.name}: the on-screen keys did not switch on; carrying on.` +
+          ` Try qa-env keys on${device.key === 'phone' ? '' : ` --${device.key}`}.`,
+      );
+  }
+}
+
+const ownSimulators = () =>
+  Object.entries(CONFIG.simulators).flatMap(([key, sim]) => {
+    const device = simulatorDevice(sim.name);
+    return device ? [{ key, name: sim.name, udid: device.udid, state: device.state }] : [];
+  });
+
+export const KEYS_USAGE =
+  'usage: qa-env keys off|on [--se | --ipad | <UDID>]  (neither names the iPhone)';
+
+export function keysRequest(args, own) {
+  const [action, ...named] = args;
+  if (!['off', 'on'].includes(action)) return { refused: KEYS_USAGE };
+  const listing = own.map(
+    (device) =>
+      `  ${device.name}  ${device.key === 'phone' ? '(no flag)' : `--${device.key}`}  ${device.udid}`,
+  );
+  const known = () => [`not one of this tester's iOS simulators. Yours:`, ...listing].join('\n');
+  if (named.length > 1) return { refused: `${named.join(' ')}: ${known()}` };
+  const [asked] = named;
+  const key = asked === undefined ? 'phone' : /^--(se|ipad)$/.exec(asked)?.[1];
+  const device = key
+    ? own.find((d) => d.key === key)
+    : own.find((d) => d.udid.toLowerCase() === asked.toLowerCase());
+  if (!device) return { refused: `${asked ?? '--phone'}: ${known()}` };
+  if (device.state !== 'Booted') {
+    const flag = device.key === 'phone' ? '' : ` --${device.key}`;
+    return { refused: `${device.name} is not booted. Run qa-env ios${flag} first.` };
+  }
+  return { device, connected: action === 'off' };
+}
+
+function keys(args) {
+  const asked = keysRequest(args, ownSimulators());
+  if (asked.refused) {
+    console.error(asked.refused);
+    process.exit(2);
+  }
+  const { device, connected } = asked;
+  if (!connectHardwareKeyboard(device.udid, connected))
+    throw new Error(`the keyboard on ${device.name} did not switch`);
+  console.log(
+    connected
+      ? `${device.name}: on-screen keys off, as with a hardware keyboard, until keys on or the next ios.`
+      : `${device.name}: on-screen keys on.`,
+  );
+}
 
 const appVersion = (app) =>
   capture('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(app, 'Info.plist')]);
@@ -2049,7 +2192,7 @@ async function ios(args) {
     approveExpoGoLinks(udid);
     devices.push(udid);
   }
-  withSoftwareKeyboard(qaSimulatorIds());
+  withOnScreenKeys();
   run('open', ['-a', 'Simulator'], { optional: true });
 
   for (const command of iosExpoGoStops(args, devices)) run('xcrun', command, { optional: true });
@@ -2119,9 +2262,9 @@ export function bundlerSpawnOptions(root, env, log) {
 }
 
 // Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
-export function bundlerLog(root) {
+export function bundlerLog(root, suffix = '') {
   mkdirSync(join(root, '.qa'), { recursive: true });
-  return openSync(join(root, '.qa/metro.log'), 'a');
+  return openSync(join(root, `.qa/metro${suffix}.log`), 'a');
 }
 
 async function startBundler(root, env = process.env, args = []) {
@@ -2198,9 +2341,9 @@ function stopBundler() {
   console.log(groups.length ? `Stopped the bundler on ${port}.` : `No bundler on ${port}.`);
 }
 
-async function bundlerUp(seconds = 120) {
+async function bundlerUp(seconds = 120, port = CONFIG.ports.METRO_PORT) {
   for (let i = 0; i < seconds; i++) {
-    if (await bundlerAnswers()) return true;
+    if (await bundlerAnswers(port)) return true;
     await pause(1000);
   }
   return false;
@@ -2305,13 +2448,35 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const unit = `${CONFIG.project}-metro`;
-  const pidFile = join(root, '.qa/metro.pid');
-  const port = String(CONFIG.ports.METRO_PORT);
   const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
+  const iphone = await serveBundler(root, npx, env, CONFIG.ports.METRO_PORT, '');
+  const { toQR } = await import('toqr');
+  const qr = join(root, '.qa/expo-go-qr.png');
+  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
+  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${iphone.stop}`);
+
+  // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
+  if (CONFIG.android) {
+    const android = CONFIG.android;
+    const androidEnv = bundlerEnv(
+      { PATH: process.env.PATH, HOME: homedir() },
+      { ...CONFIG.app, ...android.app },
+    );
+    const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
+    const androidQr = join(root, '.qa/expo-go-android-qr.png');
+    writeFileSync(androidQr, qrPng(toQR(android.urls.metro)));
+    console.log(
+      `\nAndroid: ${android.urls.metro}\nQR code: ${androidQr}\nTo stop it: ${started.stop}`,
+    );
+  }
+}
+
+async function serveBundler(root, npx, env, port, suffix) {
+  const unit = `${CONFIG.project}-metro${suffix}`;
+  const pidFile = join(root, `.qa/metro${suffix}.pid`);
   if (usesSystemd()) {
     run('systemctl', ['--user', 'stop', unit], { optional: true });
     run('systemd-run', [
@@ -2327,7 +2492,7 @@ async function serve() {
       'expo',
       'start',
       '--port',
-      port,
+      String(port),
     ]);
   } else {
     if (existsSync(pidFile)) {
@@ -2337,25 +2502,23 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = bundlerLog(root);
+    const log = bundlerLog(root, suffix);
     const metro = spawn(
       npx,
-      ['expo', 'start', '--port', port],
+      ['expo', 'start', '--port', String(port)],
       serveSpawnOptions(root, env, process.env, log),
     );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
-  if (!(await bundlerUp())) {
-    const logs = usesSystemd() ? `journalctl --user -u ${unit}` : join(root, '.qa/metro.log');
+  if (!(await bundlerUp(120, port))) {
+    const logs = usesSystemd()
+      ? `journalctl --user -u ${unit}`
+      : join(root, `.qa/metro${suffix}.log`);
     throw new Error(`the bundler did not answer on port ${port}: see ${logs}`);
   }
-
-  const { toQR } = await import('toqr');
-  const qr = join(root, '.qa/expo-go-qr.png');
-  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
   const stop = usesSystemd() ? `systemctl --user stop ${unit}` : `kill -- -$(cat ${pidFile})`;
-  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${stop}`);
+  return { stop };
 }
 
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
@@ -3975,6 +4138,75 @@ export function serviceStatement({ change, event, course = '', table = '' }) {
   }[change];
 }
 
+// A colleague with the seating plan open (sc-133063): a second account, made a member of the
+// event's organisation, holds a hub line on the plan's topic, which the hub lists, and says it is
+// here every beat. `gone` closes the line and takes the membership away again.
+export const COLLEAGUE_BEAT_MS = 5_000;
+
+export function colleagueOnPlan({ member, colleague, hub, open, every }) {
+  let held = null;
+  const leave = async () => {
+    if (held === null) return;
+    const { stop, org, email } = held;
+    held = null;
+    stop();
+    const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+    const mine = members.find((m) => m.user.email === email)?.id;
+    if (mine) await member(`/api/orgs/${org}/members/${mine}`, { method: 'DELETE' });
+  };
+  return {
+    here: async (event) => {
+      if (!UUID.test(event)) throw new Error(`on whose plan? /colleague?event=<id> gave ${event}`);
+      await leave();
+      const {
+        event: { organisationId: org },
+      } = await member(`/api/events/${event}`, { method: 'GET' });
+      const { email, session } = await colleague();
+      const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+      if (!members.some((m) => m.user.email === email)) {
+        const { roles } = await member(`/api/orgs/${org}/roles`, { method: 'GET' });
+        const roleId = roles.find((r) => r.seededAs === 'administrator').id;
+        const { invitation } = await member(`/api/orgs/${org}/members/invite`, {
+          body: { email, roleId },
+        });
+        await session(`/api/invitations/${invitation.id}/accept`, {});
+      }
+      const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
+      const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
+      const beat = () =>
+        session(`/api/events/${event}/seating-plan/here`, {}).catch(() => undefined);
+      await beat();
+      const stopBeating = every(COLLEAGUE_BEAT_MS, beat);
+      held = {
+        org,
+        email,
+        stop: () => {
+          stopBeating();
+          close();
+        },
+      };
+      const { id: userId } = await session('/api/auth/me', { method: 'GET' });
+      return { colleague: email, userId };
+    },
+    gone: async () => {
+      await leave();
+      return { colleague: 'gone' };
+    },
+  };
+}
+
+// The hub's answer is read and dropped: the line only has to stay open to be listed.
+function openHubLine(url, token) {
+  const stop = new AbortController();
+  fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal })
+    .then(async (response) => {
+      const reader = response.body?.getReader();
+      while (reader && !(await reader.read()).done);
+    })
+    .catch(() => undefined);
+  return () => stop.abort();
+}
+
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
 export function membershipChanges({ email, member, ownerOf, sql, alone }) {
@@ -4245,6 +4477,13 @@ export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
 // the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
 const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
 
+export const DB_STATES = ['up', 'down'];
+
+const DB_MOVES = {
+  down: ['stop', 'postgres'],
+  up: ['up', '-d', '--wait', '--no-recreate', 'postgres'],
+};
+
 export function apiMoves(from, to) {
   if (from === to) return [];
   if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
@@ -4281,11 +4520,37 @@ export function apiControl({
   read,
   healthy = async () => true,
   unreached = (moves) => moves(),
+  workers = () => [],
 }) {
   let state;
+  let dbHeld = false;
   let moving = Promise.resolve();
-  const move = (to) => {
-    const next = moving.then(async () => {
+  const queued = (step) => {
+    const next = moving.then(step);
+    moving = next.catch(() => {});
+    return next;
+  };
+  const compose = async (args) => {
+    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+  };
+  // A worker that lost the database exits and then polls for it every 15 s: restarting it ends
+  // that wait. Only after a hold, or a check asking `up` again would restart them each time.
+  const database = async (to) => {
+    const restored = to === 'up' && dbHeld;
+    // Held before the stop runs: one that half works still has to be undone.
+    if (to === 'down') dbHeld = true;
+    await compose(DB_MOVES[to]);
+    const services = restored ? workers() : [];
+    if (services.length) {
+      await compose(['restart', ...services]);
+      await compose(['up', '-d', '--wait', '--no-recreate', ...services]);
+    }
+    dbHeld = to === 'down';
+  };
+  const move = (to) =>
+    queued(async () => {
+      const restore = to === 'up' && dbHeld;
+      if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
@@ -4305,15 +4570,12 @@ export function apiControl({
                   : 'up';
         }
       });
-      if (moves.length && state === 'up' && !(await healthy())) {
+      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
         state = undefined;
         throw new Error('the api came back but never answered /api/health');
       }
     });
-    moving = next.catch(() => {});
-    return next;
-  };
-  return { move, state: () => state };
+  return { move, db: (to) => queued(() => database(to)), state: () => state };
 }
 
 // On Android the app reaches the API through adb reverse, so taking that one port away refuses
@@ -4342,6 +4604,7 @@ const composeApi = (root, onAndroid) =>
   apiControl({
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
@@ -4407,6 +4670,7 @@ export function startHelper({
   device,
   onAndroid,
   changeMembership,
+  colleague,
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
@@ -4503,6 +4767,13 @@ export function startHelper({
         if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
         return reply(200, { api: to });
       }
+      if (url.pathname === '/db') {
+        const to = url.searchParams.get('to');
+        if (!DB_STATES.includes(to))
+          throw new Error(`no database state ${to}: ${DB_STATES.join(', ')}`);
+        if (!(await within(8000, apiState.db(to)))) return reply(200, { wait: true });
+        return reply(200, { db: to });
+      }
       if (url.pathname === '/membership') {
         if (!changeMembership && url.searchParams.get('change') === 'clear')
           return reply(200, { membership: 'clear' });
@@ -4511,6 +4782,19 @@ export function startHelper({
         return reply(
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
+        );
+      }
+      if (url.pathname === '/colleague') {
+        if (!colleague) throw new Error('this batch puts no colleague on a plan');
+        const to = url.searchParams.get('to');
+        if (to !== 'here' && to !== 'gone')
+          throw new Error(`no colleague change ${to}: here, gone`);
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        return reply(
+          200,
+          to === 'here'
+            ? await colleague.here(url.searchParams.get('event') ?? '')
+            : await colleague.gone(),
         );
       }
       if (url.pathname === '/service') {
@@ -4668,6 +4952,8 @@ async function batch(args) {
   });
 
   const apiState = composeApi(root, onAndroid);
+  // A batch killed while a check held the database left it stopped.
+  await apiState.db('up');
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;
@@ -4695,6 +4981,21 @@ async function batch(args) {
         cwd: root,
       });
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
+    },
+  });
+  let colleagueAccount = null;
+  const colleague = colleagueOnPlan({
+    member,
+    colleague: () =>
+      (colleagueAccount ??= accountColleague(root).catch((error) => {
+        colleagueAccount = null;
+        throw error;
+      })),
+    hub: CONFIG.urls.mercure,
+    open: openHubLine,
+    every: (ms, tick) => {
+      const id = setInterval(tick, ms);
+      return () => clearInterval(id);
     },
   });
   // The setup a check just finished holds a key of its own, and a sign-in and a disable each
@@ -4726,6 +5027,7 @@ async function batch(args) {
     device,
     onAndroid,
     changeMembership,
+    colleague,
     readSchedule: (event) => member(`/api/events/${event}/schedule`, { method: 'GET' }),
     out,
   });
@@ -4804,6 +5106,9 @@ async function batch(args) {
     await apiState
       .move('up')
       .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await colleague
+      .gone()
+      .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
@@ -5032,6 +5337,14 @@ async function organisationOwner(root, { fresh }) {
   return apiSession(email, password, null);
 }
 
+async function accountColleague(root) {
+  const { email, password } = await keptAccount(root, 'qa-colleague.json', {
+    signIn: (account) => signIn(account.email, account.password, null),
+    register: () => founder(root, 'QA Colleague'),
+  });
+  return { email, session: apiSession(email, password, null) };
+}
+
 // One a failed batch left in an organisation is alone no longer, so another is registered.
 async function accountAlone(root) {
   const { email, password } = await keptAccount(root, 'qa-alone.json', {
@@ -5182,15 +5495,7 @@ function stackSql(root, statement) {
   return answer.stdout.trim();
 }
 
-function sellPlansSelfServe(root, console_) {
-  step('Contract plans, sold self-serve on this stack');
-  const current = stackSql(root, CURRENT_PLANS_SQL);
-  const terms = current ? selfServePlans(JSON.parse(current)) : null;
-  if (!terms) {
-    console.log('  every plan is already self-serve');
-    return;
-  }
-  const name = `qa-self-serve-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+function publishPlans(root, console_, terms, name, note) {
   const file = join(root, 'services/api/var', `${name}.json`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(terms));
@@ -5204,13 +5509,88 @@ function sellPlansSelfServe(root, console_) {
         name,
         `var/${name}.json`,
         '--agent=qa-env',
-        '--note=QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+        `--note=${note}`,
       ],
       { cwd: root },
     );
   } finally {
     rmSync(file, { force: true });
   }
+}
+
+function stamp() {
+  return new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+}
+
+function sellPlansSelfServe(root, console_) {
+  step('Contract plans, sold self-serve on this stack');
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  const terms = current ? selfServePlans(JSON.parse(current)) : null;
+  if (!terms) {
+    console.log('  every plan is already self-serve');
+    return;
+  }
+  publishPlans(
+    root,
+    console_,
+    terms,
+    `qa-self-serve-${stamp()}`,
+    'QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+  );
+}
+
+export const PLAN_SALES = ['contract', 'self_serve'];
+
+export function parsePlans(args) {
+  if (args.length === 0) throw new Error(`plans <plan>=<${PLAN_SALES.join('|')}> …`);
+  return Object.fromEntries(
+    args.map((arg) => {
+      const [plan, sales] = arg.split('=');
+      if (!plan || !PLAN_SALES.includes(sales)) {
+        throw new Error(`"${arg}" is not <plan>=<${PLAN_SALES.join('|')}>`);
+      }
+      return [plan, sales];
+    }),
+  );
+}
+
+export function plansSoldAs(terms, sales) {
+  const unknown = Object.keys(sales).filter((plan) => !(plan in terms));
+  if (unknown.length > 0) {
+    throw new Error(
+      `no plan ${unknown.join(', ')}; the plans are ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (Object.entries(sales).every(([plan, sold]) => terms[plan].sales === sold)) return null;
+  return Object.fromEntries(
+    Object.entries(terms).map(([plan, plan_]) => [
+      plan,
+      plan in sales ? { ...plan_, sales: sales[plan] } : plan_,
+    ]),
+  );
+}
+
+async function plans(args) {
+  const sales = parsePlans(args);
+  const root = qaWorktree();
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  if (!current) throw new Error('this stack has no plans published; run setup first');
+  const terms = plansSoldAs(JSON.parse(current), sales);
+  const asked = Object.entries(sales)
+    .map(([plan, sold]) => `${plan} ${sold}`)
+    .join(', ');
+  if (!terms) {
+    console.log(`already sold so: ${asked}`);
+    return;
+  }
+  publishPlans(
+    root,
+    ['compose', 'exec', '-T', 'api', 'php', 'bin/console'],
+    terms,
+    `qa-plans-${stamp()}`,
+    `QA stack: ${asked} (sc-136043)`,
+  );
+  console.log(`published: ${asked}. setup sells contract plans self-serve again.`);
 }
 
 export const PADDLE_EVENTS = [
@@ -5419,6 +5799,7 @@ const COMMANDS = {
   status,
   serve,
   ios,
+  keys,
   android,
   release,
   push,
@@ -5432,6 +5813,7 @@ const COMMANDS = {
   'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  plans,
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

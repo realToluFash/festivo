@@ -875,7 +875,7 @@
   max-width: min(86%, 500px);
   color: var(--colorInk);
   font: 500 14px/1.45 var(--fontFamily);
-  text-align: right;
+  text-align: start;
   overflow-wrap: anywhere;
 }
 
@@ -2447,10 +2447,4 @@
 .mg-linked-said {
   flex: none;
   padding: 22px var(--spaceXxl) 0;
-}
-
-.mg-refused {
-  display: flex;
-  flex-direction: column;
-  gap: 18px;
 }

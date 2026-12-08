@@ -1311,9 +1311,13 @@ export function reduce(m: Messages, action: Action): Messages {
             },
       );
     case 'subject':
-      return withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
+      return m.draft != null && answering(m.draft)
+        ? m
+        : withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
     case 'body':
-      return withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
+      return m.draft != null && answering(m.draft)
+        ? m
+        : withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
     case 'preview':
       return m.preview?.nobodyLeft == null && m.draft != null && !matchesNobody(m.draft)
         ? stepped(m, ['write'], 'preview')

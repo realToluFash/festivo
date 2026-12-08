@@ -44,7 +44,7 @@ import { SettingsListBody } from '../../components/SettingsList.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { LegalLinks } from '../LegalLinks.tsx';
 import { PausedHere } from '../OrgSwitcher.tsx';
-import { PAGE_TITLE, TOP_TITLE, topTitle } from '../../components/topTitle.ts';
+import { PAGE_TITLE, TOP_TITLE, TOP_TITLE_LINE, topTitle } from '../../components/topTitle.ts';
 
 type Listed = Exclude<ShellSection, 'account'>;
 
@@ -221,7 +221,13 @@ export function SettingsHome({
   // As the product's frame: the title keeps its words whole, and nothing under it draws larger than it drew (sc-13496, sc-67338).
   const titleCap = useTitleCap(`${shell.layout}|${t('settings.title')}`, PAGE_TITLE);
   const title = (
-    <Title size={TOP_TITLE} accessibilityRole="header" style={topTitle} onDrawn={titleCap.onDrawn}>
+    <Title
+      size={TOP_TITLE}
+      accessibilityRole="header"
+      line={TOP_TITLE_LINE}
+      style={topTitle}
+      onDrawn={titleCap.onDrawn}
+    >
       {t('settings.title')}
     </Title>
   );
@@ -459,7 +465,7 @@ export function SettingsColumn({ onSignOut, onDemo }: Handlers) {
               accessibilityRole="header"
               numberOfLines={1}
               adjustsFontSizeToFit
-              style={[styles.grow, topTitle]}
+              style={[styles.grow, topTitle, { lineHeight: TOP_TITLE * TOP_TITLE_LINE }]}
             >
               {t('settings.title')}
             </Text>

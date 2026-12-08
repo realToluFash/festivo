@@ -58,7 +58,12 @@ export function writtenDay(day: string, locale: string): string {
 }
 
 function lineRow(t: TFunction, share: SharedBudget, line: SharedLine, locale: string): Row {
-  const how = line.basis === 'per_head' ? t('sharedBudget.forEachGuest') : null;
+  const how =
+    line.basis === 'per_head'
+      ? t('sharedBudget.forEachGuest')
+      : line.basis === 'per_day'
+        ? t('sharedBudget.forEachDay', { count: share.days })
+        : null;
 
   return {
     title: line.label,

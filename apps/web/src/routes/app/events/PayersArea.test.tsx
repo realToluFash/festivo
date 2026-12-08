@@ -1055,3 +1055,195 @@ describe('Who is paying while others change it (sc-91, Live)', () => {
     ).toContain('is-washed');
   });
 });
+
+describe('Send to a payer (sc-1300)', () => {
+  const never = { state: 'never', opens: 0, lastOpenedAt: null, passphrase: false };
+  const withSending = (obi: Record<string, unknown>) =>
+    json(payers({ payers: [{ ...OBI, sending: obi }, { ...BAKARE, sending: never }, FUNMI] }));
+  const link = (fields: Record<string, unknown> = {}) => ({
+    id: 'l_1',
+    scope: 'payer',
+    category: null,
+    payer: { id: 'obi', name: 'Mr and Mrs Obi' },
+    endsOn: null,
+    passphrase: false,
+    opens: 0,
+    lastOpenedAt: null,
+    createdBy: 'Folake Adeyemi',
+    createdAt: '2030-11-01T10:00:00+00:00',
+    revokedAt: null,
+    live: true,
+    ...fields,
+  });
+  const madeLink = () =>
+    json({ link: link(), token: 'tok', url: 'https://soirely.test/b/tok', made: true }, 201);
+  const pane = async () => await screen.findByRole('region', { name: 'Mr and Mrs Obi' });
+
+  afterEach(() => {
+    Reflect.deleteProperty(navigator, 'share');
+    Reflect.deleteProperty(navigator, 'clipboard');
+  });
+
+  it('says Not sent yet., makes the link on Send to, copies it where there is no share sheet, and then reads Send again', async () => {
+    signedIn();
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const sent = serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': madeLink,
+    });
+
+    const obi = await pane();
+    expect(within(obi).getByText('Not sent yet.')).toBeTruthy();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    expect(await within(obi).findByText('Link copied. Paste it into a chat.')).toBeTruthy();
+    expect(writeText).toHaveBeenCalledWith('https://soirely.test/b/tok');
+    expect(writes(sent).map((one) => one.line)).toEqual([
+      'POST /api/events/ev_1/budget/payers/obi/send',
+    ]);
+    expect(
+      within(obi).getByRole('button', { name: 'Send again to Mr and Mrs Obi' }).textContent,
+    ).toBe('Send again');
+    expect(within(obi).getByText('Sent, not opened yet.')).toBeTruthy();
+  });
+
+  it('opens the browser’s share sheet with the message and the link, and keeps the link when it is dismissed', async () => {
+    signedIn();
+    const share = vi.fn(() => Promise.reject(new DOMException('dismissed', 'AbortError')));
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': madeLink,
+    });
+
+    const obi = await pane();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    expect(
+      await within(obi).findByRole('button', { name: 'Send again to Mr and Mrs Obi' }),
+    ).toBeTruthy();
+    expect(share).toHaveBeenCalledWith({
+      text: 'Your share of Adaeze and Tunde, kept up to date.',
+      url: 'https://soirely.test/b/tok',
+    });
+    expect(within(obi).queryByText('Link copied. Paste it into a chat.')).toBeNull();
+  });
+
+  it('shows the link selected with the house line when the browser refuses the copy', async () => {
+    signedIn();
+    const writeText = vi.fn(() => Promise.reject(new Error('refused')));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': madeLink,
+    });
+
+    const obi = await pane();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    const field = await within(obi).findByLabelText('The link');
+    expect((field as HTMLInputElement).value).toBe('https://soirely.test/b/tok');
+    expect(
+      within(obi).getByText(
+        'Could not copy here. The link is selected: press Ctrl+C or Command+C.',
+      ),
+    ).toBeTruthy();
+    expect(within(obi).getByRole('button', { name: 'Send again to Mr and Mrs Obi' })).toBeTruthy();
+  });
+
+  it('shows the link selected, trying no copy, when the share sheet is refused after a slow send', async () => {
+    signedIn();
+    const share = vi.fn(() => Promise.reject(new DOMException('no activation', 'NotAllowedError')));
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': madeLink,
+    });
+
+    const obi = await pane();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    const field = await within(obi).findByLabelText('The link');
+    expect((field as HTMLInputElement).value).toBe('https://soirely.test/b/tok');
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
+  it('says nothing was sent when the link was not created, and stays Send to', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': () => problem(500, 'server_error'),
+    });
+
+    const obi = await pane();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    expect((await within(obi).findByRole('alert')).textContent).toBe(
+      'The link was not created, so nothing has been sent. Try again.',
+    );
+    expect(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' })).toBeTruthy();
+  });
+
+  it('reads the payers again when the payer was removed meanwhile', async () => {
+    signedIn();
+    const sent = serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': () => problem(404, 'not_found'),
+    });
+
+    const obi = await pane();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    await waitFor(() =>
+      expect(sent.filter((one) => one.line === 'GET /api/events/ev_1/budget/payers')).toHaveLength(
+        2,
+      ),
+    );
+    expect(within(obi).queryByRole('alert')).toBeNull();
+  });
+
+  it('says how often an opened link was opened, and that it asks for a passphrase', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/payers': () =>
+        withSending({
+          state: 'opened',
+          opens: 3,
+          lastOpenedAt: '2030-11-09T21:14:00+00:00',
+          passphrase: true,
+        }),
+    });
+
+    const obi = await pane();
+
+    expect(
+      within(obi).getByText(/^Opened 3 times\. Last on .+ at 21:14\. Asks for a passphrase\.$/u),
+    ).toBeTruthy();
+    expect(within(obi).getByRole('button', { name: 'Send again to Mr and Mrs Obi' })).toBeTruthy();
+  });
+
+  it('offers Send to with no state line once every link has ended', async () => {
+    signedIn();
+    serve({
+      'GET /api/events/ev_1/budget/payers': () =>
+        withSending({ state: 'ended', opens: 0, lastOpenedAt: null, passphrase: false }),
+    });
+
+    const obi = await pane();
+
+    expect(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' })).toBeTruthy();
+    expect(within(obi).queryByText(/Not sent yet|Sent, not opened|Opened/u)).toBeNull();
+  });
+
+  it('leaves the footer out for someone who cannot send', async () => {
+    signedIn();
+    serve({});
+
+    const obi = await pane();
+
+    expect(within(obi).queryByRole('button', { name: /^Send/u })).toBeNull();
+  });
+});

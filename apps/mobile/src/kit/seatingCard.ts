@@ -1,12 +1,13 @@
 import type { FloorBox } from '@soirely/domain';
 
-/** What the room card knows of an item to place its name: the floor it takes, in cm, and whether it is a table. */
+/** What the room card knows of an item to place its name: the floor it takes, in cm, whether it is a table, and the px box a colleague's ring about it reaches, which its name keeps outside. */
 export interface CardItem {
   id: string;
   name: string;
   yCm: number;
   box: FloorBox;
   table: boolean;
+  ring?: Box;
 }
 
 export interface CardView {
@@ -15,7 +16,7 @@ export interface CardView {
   oy: number;
 }
 
-interface Box {
+export interface Box {
   x: number;
   y: number;
   w: number;
@@ -25,16 +26,46 @@ interface Box {
 export const CARD_NAME_SIZE = 12;
 const CARD_LINE = 16;
 const ROW_SLACK = 20;
+const TIE = 1e-6;
 
 export function nameWidth(name: string): number {
   return name.length * CARD_NAME_SIZE * 0.56;
 }
 
-function overlapArea(a: Box, b: Box): number {
+export function overlapArea(a: Box, b: Box): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
 
   return w > 0 && h > 0 ? w * h : 0;
+}
+
+function union(a: Box, b: Box): Box {
+  const x = Math.min(a.x, b.x);
+  const y = Math.min(a.y, b.y);
+
+  return {
+    x,
+    y,
+    w: Math.max(a.x + a.w, b.x + b.w) - x,
+    h: Math.max(a.y + a.h, b.y + b.h) - y,
+  };
+}
+
+/** The first place, a w × h top left, that meets none of the words, else the one that covers least of them. */
+export function clearPlace(
+  places: readonly { x: number; y: number }[],
+  w: number,
+  h: number,
+  words: readonly Box[],
+): { x: number; y: number } {
+  const first = places[0] ?? { x: 0, y: 0 };
+  const covered = (p: { x: number; y: number }) =>
+    words.reduce((n, b) => n + overlapArea({ ...p, w, h }, b), 0);
+
+  return (
+    places.find((p) => covered(p) === 0) ??
+    places.reduce((a, p) => (covered(p) < covered(a) ? p : a), first)
+  );
 }
 
 function grow(b: Box, n: number): Box {
@@ -53,12 +84,16 @@ export function cardNames(
     w: room.widthCm * v.s - 2,
     h: room.lengthCm * v.s - 2,
   };
-  const bodies = items.map(({ box }) => ({
-    x: v.ox + box.x0 * v.s,
-    y: v.oy + box.y0 * v.s,
-    w: (box.x1 - box.x0) * v.s,
-    h: (box.y1 - box.y0) * v.s,
-  }));
+  const bodies = items.map(({ box, ring }) => {
+    const body = {
+      x: v.ox + box.x0 * v.s,
+      y: v.oy + box.y0 * v.s,
+      w: (box.x1 - box.x0) * v.s,
+      h: (box.y1 - box.y0) * v.s,
+    };
+
+    return ring == null ? body : union(body, ring);
+  });
   const sides = (i: number): Box[][] => {
     const item = items[i];
     const body = bodies[i];
@@ -89,7 +124,7 @@ export function cardNames(
     row.reduce<{ boxes: Box[]; cost: number }>(
       (sum, i) => {
         const now = [...placed, ...sum.boxes];
-        const best = places(i).reduce((a, b) => (cost(i, b, now) < cost(i, a, now) ? b : a));
+        const best = places(i).reduce((a, b) => (cost(i, b, now) < cost(i, a, now) - TIE ? b : a));
 
         return { boxes: [...sum.boxes, best], cost: sum.cost + cost(i, best, now) };
       },
@@ -124,7 +159,7 @@ export function cardNames(
         ? [settle(row, (i) => sides(i).flat(), placed)]
         : [0, 1].map((side) => settle(row, (i) => sides(i)[side] ?? [], placed));
     const pick =
-      tries.find((t) => t.cost === 0) ?? tries.reduce((a, b) => (b.cost < a.cost ? b : a));
+      tries.find((t) => t.cost < TIE) ?? tries.reduce((a, b) => (b.cost < a.cost - TIE ? b : a));
 
     row.forEach((i, k) => {
       const item = items[i];

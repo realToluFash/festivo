@@ -2,8 +2,9 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
+import { cssRule, mediaBlock, stylesheet } from '../../test-styles.ts';
 import { routes } from '../index.tsx';
-import { startCountry } from './pricing.ts';
+import { FEATURES_BEFORE_LOAD, startCountry } from './pricing.ts';
 
 const LIMITS = {
   liveEvents: 1,
@@ -210,6 +211,40 @@ describe('Pricing (sc-131639)', () => {
     expect(screen.queryByRole('region', { name: 'Enterprise' })).toBeNull();
   });
 
+  it('draws each loading plan with the lines and rows the country will show, so nothing moves when they arrive', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.UTC(2026, 11, 7) });
+    const shape = (plans: Element[]) =>
+      plans.map((one) => ({
+        lines: [...one.querySelectorAll('.pr-price > p')].map((line) => line.className),
+        offer: one.querySelector('.pr-offer') != null,
+        talk: one.querySelector('.pr-talk') != null,
+        rows: [...one.querySelectorAll('.pr-row dt')].map((dt) => dt.textContent),
+      }));
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    const loading = open(['en-GB']);
+    const before = shape([...document.querySelectorAll('.pr-plan-loading')]);
+    loading.unmount();
+    vi.restoreAllMocks();
+
+    answering((country) => pricing(country, { features: FEATURES_BEFORE_LOAD }));
+    open(['en-GB']);
+    await screen.findByRole('region', { name: 'Enterprise' });
+
+    expect(before).toEqual(shape([...document.querySelectorAll('.pr-plan')]));
+    expect(before[1]?.lines).toEqual(['pr-month', 'pr-year', 'pr-contract', 'pr-tax']);
+    expect(before[1]?.offer).toBe(true);
+  });
+
+  it('draws no tax line and no offer on a loading Enterprise in the United States', () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(() => new Promise(() => {}));
+    open(['en-US']);
+
+    const enterprise = document.querySelectorAll('.pr-plan-loading')[1];
+    expect(enterprise?.querySelector('.pr-tax')).toBeNull();
+    expect(enterprise?.querySelector('.pr-offer')).toBeNull();
+    expect(enterprise?.querySelector('.pr-month')?.textContent).toContain('plus sales tax');
+  });
+
   it('shows placeholders while the prices load, and gives up after 10 seconds', async () => {
     vi.useFakeTimers();
     vi.spyOn(globalThis, 'fetch').mockImplementation(
@@ -238,5 +273,20 @@ describe('The front page (sc-131639)', () => {
     render(<RouterProvider router={createMemoryRouter(routes, { initialEntries: ['/'] })} />);
 
     expect(screen.getByRole('link', { name: 'Pricing' }).getAttribute('href')).toBe('/pricing');
+  });
+});
+
+describe('The plans’ buttons (sc-131639)', () => {
+  const PRICING = stylesheet(import.meta.dirname, 'pricing.css');
+
+  it('are the button’s own 44 at a desk, though the sign-in column makes its buttons 40', () => {
+    expect(cssRule('.auth-column .button')).toContain('--buttonHit: var(--sizeControlDesktop)');
+    expect(cssRule('.pr-plan .button.pr-go', PRICING)).toContain('--buttonHit: var(--sizeHit)');
+  });
+
+  it('are 48 on a phone', () => {
+    expect(cssRule('.pr-plan .button.pr-go', mediaBlock('(width <= 40rem)', PRICING))).toContain(
+      '--buttonHit: var(--sizeHitPhonePrimary)',
+    );
   });
 });
