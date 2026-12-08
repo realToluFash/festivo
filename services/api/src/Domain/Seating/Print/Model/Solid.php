@@ -45,11 +45,21 @@ final readonly class Solid
         return null === $this->radius ? $box->gapTo($this->box) : Math\maxva(0.0, $this->fromCentre($box) - $this->radius);
     }
 
+    /** Read for every spot a reference is tried at, so in plain comparisons rather than Psl's (sc-124567). */
     private function fromCentre(Box $box): float
     {
-        $centre = $this->box->centre();
-        $dx = Math\maxva($box->x0 - $centre->x, 0.0, $centre->x - $box->x1);
-        $dy = Math\maxva($box->y0 - $centre->y, 0.0, $centre->y - $box->y1);
+        $cx = ($this->box->x0 + $this->box->x1) / 2;
+        $cy = ($this->box->y0 + $this->box->y1) / 2;
+        $dx = match (true) {
+            $box->x0 > $cx => $box->x0 - $cx,
+            $cx > $box->x1 => $cx - $box->x1,
+            default => 0.0,
+        };
+        $dy = match (true) {
+            $box->y0 > $cy => $box->y0 - $cy,
+            $cy > $box->y1 => $cy - $box->y1,
+            default => 0.0,
+        };
 
         return Math\sqrt($dx ** 2 + $dy ** 2);
     }

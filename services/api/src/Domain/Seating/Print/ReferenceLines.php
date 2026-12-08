@@ -40,7 +40,7 @@ final class ReferenceLines
 
     private const int BEARINGS = 64;
 
-    /** @var array{list<array{float, float, float}>, list<array{float, float, float}>}|null */
+    /** @var array{list<array{float, float, float, float, float}>, list<array{float, float, float, float, float}>}|null */
     private static ?array $offsets = null;
 
     /** @var Grid<Part> */
@@ -82,21 +82,25 @@ final class ReferenceLines
         $this->boxes->add($grown, $grown);
     }
 
-    /** @return array{Box, list<Point>}|null */
-    public function route(Point $dot, float $w, float $h, string $owner, Closure $boxClear): ?array
-    {
-        [$close, $far] = self::offsets();
-
-        return $this->nearest($close, $dot, $w, $h, $owner, $boxClear)
-            ?? $this->nearest($far, $dot, $w, $h, $owner, $boxClear);
-    }
-
     /**
-     * @param list<array{float, float, float}> $offsets
+     * @param Box $bounds where the reference may print, checked before $boxClear for the many spots off the sheet or the part
      *
      * @return array{Box, list<Point>}|null
      */
-    private function nearest(array $offsets, Point $dot, float $w, float $h, string $owner, Closure $boxClear): ?array
+    public function route(Point $dot, float $w, float $h, string $owner, Box $bounds, Closure $boxClear): ?array
+    {
+        [$close, $far] = self::offsets();
+
+        return $this->nearest($close, $dot, $w, $h, $owner, $bounds, $boxClear)
+            ?? $this->nearest($far, $dot, $w, $h, $owner, $bounds, $boxClear);
+    }
+
+    /**
+     * @param list<array{float, float, float, float, float}> $offsets
+     *
+     * @return array{Box, list<Point>}|null
+     */
+    private function nearest(array $offsets, Point $dot, float $w, float $h, string $owner, Box $bounds, Closure $boxClear): ?array
     {
         $best = null;
         $bestCost = \INF;
@@ -111,22 +115,27 @@ final class ReferenceLines
             return $alongBlocked[$x . ',' . $y] ??= $this->blockedNearDot([new Point($dot->x + $x * self::PIECE, $dot->y + $y * self::PIECE), $dot], $owner);
         };
         $bearings = $this->bearingsFrom($dot, $owner);
+        $turnedAt = [];
 
-        foreach ($offsets as [$dx, $dy, $reach]) {
+        foreach ($offsets as [$dx, $dy, $reach, $adx, $ady]) {
             if (null !== $best && $reach > $bestCost) {
                 break;
             }
-            if (Math\abs($dx) < $w / 2 + self::DOT_R + 1 && Math\abs($dy) < $h / 2 + self::DOT_R + 1) {
+            if ($adx < $w / 2 + self::DOT_R + 1 && $ady < $h / 2 + self::DOT_R + 1) {
                 continue;
             }
-            $spot = new Point($dot->x + $dx, $dot->y + $dy);
-            $box = Box::around($spot->x, $spot->y, $w, $h);
+            $x = $dot->x + $dx;
+            $y = $dot->y + $dy;
+            if ($x - $w / 2 < $bounds->x0 || $x + $w / 2 > $bounds->x1 || $y - $h / 2 < $bounds->y0 || $y + $h / 2 > $bounds->y1) {
+                continue;
+            }
+            $box = Box::around($x, $y, $w, $h);
             if (!$boxClear($box)) {
                 continue;
             }
             $options = [[[self::exitOf($box, $dot), $dot], $reach]];
-            $bent = Math\abs($dx) + Math\abs($dy) + self::BEND;
-            foreach ([new Point($spot->x, $dot->y), new Point($dot->x, $spot->y)] as $corner) {
+            $bent = $adx + $ady + self::BEND;
+            foreach ([new Point($x, $dot->y), new Point($dot->x, $y)] as $corner) {
                 if (!$blockedAlong($corner) && !$box->grown(1.0)->contains($corner) && !$corner->is($dot)) {
                     $options[] = [[self::exitOf($box, $corner), $corner, $dot], $bent];
                 }
@@ -136,10 +145,21 @@ final class ReferenceLines
                 if (null !== $best && $cost >= $bestCost) {
                     break;
                 }
-                if (self::length($path) < self::SHORTEST || (2 === Iter\count($path) && $this->onBearing($bearings, $path[0], $dot, $owner))) {
+                if (self::length($path) < self::SHORTEST) {
                     continue;
                 }
-                $squeezed = $this->clearOf($path, $owner);
+                if (2 === Iter\count($path)) {
+                    $at = self::bearingOf($path[0], $dot);
+                    $line = new Segment($path[0], $dot);
+                    $turned = isset($turnedAt[$at]) && $this->turnsAway($line, self::boxOf($line, self::PART_ROOM + self::SQUEEZE), $owner, $turnedAt[$at])
+                        ? $turnedAt[$at]
+                        : $this->onBearing($bearings[$at] ?? [], $path[0], $dot, $owner);
+                    if (null !== $turned) {
+                        $turnedAt[$at] = $turned;
+                        continue;
+                    }
+                }
+                $squeezed = $this->clearOf($path, $owner, $bestCost - $cost);
                 if ($squeezed >= 0 && $cost + $squeezed * self::SQUEEZE_COST < $bestCost) {
                     $best = [$box, $path];
                     $bestCost = $cost + $squeezed * self::SQUEEZE_COST;
@@ -152,10 +172,11 @@ final class ReferenceLines
 
     /**
      * @param list<Point> $path
+     * @param float       $under what the squeezes must cost less than for the line to beat the best so far
      *
-     * @return int how many other items the line squeezes past, or -1 when it is not clear
+     * @return int how many other items the line squeezes past, or -1 when it is not clear or cannot beat the best
      */
-    private function clearOf(array $path, string $owner): int
+    private function clearOf(array $path, string $owner, float $under): int
     {
         if ($this->blockedNearDot($path, $owner)) {
             return -1;
@@ -178,18 +199,14 @@ final class ReferenceLines
                 }
                 if ($gap < self::PART_ROOM + self::SQUEEZE) {
                     $squeezed[$part->owner] = true;
+                    if (Iter\count($squeezed) * self::SQUEEZE_COST >= $under) {
+                        return -1;
+                    }
                 }
             }
             $reach = self::boxOf($segment, 0.0);
-            foreach ($this->boxes->near($reach) as $box) {
-                if ($segment->cuts($box)) {
-                    return -1;
-                }
-            }
-            foreach ($this->lines->near($reach) as $other) {
-                if ($segment->near($other, self::LINE_ROOM)) {
-                    return -1;
-                }
+            if (null !== $this->boxes->first($reach, $segment->cuts(...)) || null !== $this->lines->first($reach, static fn (Segment $other): bool => $segment->near($other, self::LINE_ROOM))) {
+                return -1;
             }
         }
 
@@ -219,12 +236,12 @@ final class ReferenceLines
                     new Point($segment->to->x + $dx * $i / $pieces, $segment->to->y + $dy * $i / $pieces),
                     new Point($segment->to->x + $dx * ($i + 1) / $pieces, $segment->to->y + $dy * ($i + 1) / $pieces),
                 ), 0.0);
-                foreach ([...$this->parts->near($reach->grown(self::PART_ROOM)), ...$this->boxes->near($reach), ...$this->lines->near($reach)] as $one) {
-                    if ($this->turnsAway($segment, $span, $owner, $one)) {
-                        $this->blockers = [$one, ...Vec\take(Vec\filter($this->blockers, static fn (object $kept): bool => $kept !== $one), self::BLOCKERS - 1)];
+                $turns = fn (Part|Box|Segment $one): bool => $this->turnsAway($segment, $span, $owner, $one);
+                $one = $this->parts->first($reach->grown(self::PART_ROOM), $turns) ?? $this->boxes->first($reach, $turns) ?? $this->lines->first($reach, $turns);
+                if (null !== $one) {
+                    $this->blockers = [$one, ...Vec\take(Vec\filter($this->blockers, static fn (object $kept): bool => $kept !== $one), self::BLOCKERS - 1)];
 
-                        return true;
-                    }
+                    return true;
                 }
             }
         }
@@ -268,14 +285,22 @@ final class ReferenceLines
         return $sectors;
     }
 
-    /** @param array<int, list<Part|Box|Segment>> $bearings */
-    private function onBearing(array $bearings, Point $from, Point $dot, string $owner): bool
+    private static function bearingOf(Point $from, Point $dot): int
     {
-        $at = ((int) Math\floor((Math\atan2($from->y - $dot->y, $from->x - $dot->x) + \M_PI) / (2 * \M_PI / self::BEARINGS))) % self::BEARINGS;
+        return ((int) Math\floor((Math\atan2($from->y - $dot->y, $from->x - $dot->x) + \M_PI) / (2 * \M_PI / self::BEARINGS))) % self::BEARINGS;
+    }
+
+    /**
+     * @param list<Part|Box|Segment> $onBearing what lies near the dot on the line's bearing
+     *
+     * @return Part|Box|Segment|null the first of them that turns the straight line away
+     */
+    private function onBearing(array $onBearing, Point $from, Point $dot, string $owner): Part|Box|Segment|null
+    {
         $segment = new Segment($from, $dot);
         $span = self::boxOf($segment, self::PART_ROOM + self::SQUEEZE);
 
-        return Iter\any($bearings[$at] ?? [], fn (Part|Box|Segment $one): bool => $this->turnsAway($segment, $span, $owner, $one));
+        return Iter\search($onBearing, fn (Part|Box|Segment $one): bool => $this->turnsAway($segment, $span, $owner, $one));
     }
 
     /** @return bool whether clearOf turns a line with this segment away for the part, reference or line */
@@ -298,12 +323,9 @@ final class ReferenceLines
 
     public static function boxOf(Segment $segment, float $room): Box
     {
-        return new Box(
-            Math\minva($segment->from->x, $segment->to->x) - $room,
-            Math\minva($segment->from->y, $segment->to->y) - $room,
-            Math\maxva($segment->from->x, $segment->to->x) + $room,
-            Math\maxva($segment->from->y, $segment->to->y) + $room,
-        );
+        [$ax, $bx, $ay, $by] = [$segment->from->x, $segment->to->x, $segment->from->y, $segment->to->y];
+
+        return new Box(($ax < $bx ? $ax : $bx) - $room, ($ay < $by ? $ay : $by) - $room, ($ax > $bx ? $ax : $bx) + $room, ($ay > $by ? $ay : $by) + $room);
     }
 
     private static function exitOf(Box $box, Point $toward): Point
@@ -313,7 +335,9 @@ final class ReferenceLines
         $hh = ($box->y1 - $box->y0) / 2 + 1;
         $dx = $toward->x - $centre->x;
         $dy = $toward->y - $centre->y;
-        $t = Math\minva(0.0 === $dx ? \INF : $hw / Math\abs($dx), 0.0 === $dy ? \INF : $hh / Math\abs($dy));
+        $across = 0.0 === $dx ? \INF : $hw / ($dx < 0 ? -$dx : $dx);
+        $down = 0.0 === $dy ? \INF : $hh / ($dy < 0 ? -$dy : $dy);
+        $t = $across < $down ? $across : $down;
 
         return new Point($centre->x + $dx * $t, $centre->y + $dy * $t);
     }
@@ -329,7 +353,7 @@ final class ReferenceLines
         return $sum;
     }
 
-    /** @return array{list<array{float, float, float}>, list<array{float, float, float}>} every spot to try round a dot, nearest first, fine steps close in and coarse ones further out: those close by, then the rest, tried only when none close by is clear */
+    /** @return array{list<array{float, float, float, float, float}>, list<array{float, float, float, float, float}>} every spot to try round a dot, nearest first, fine steps close in and coarse ones further out: those close by, then the rest, tried only when none close by is clear */
     private static function offsets(): array
     {
         if (null !== self::$offsets) {
@@ -351,12 +375,12 @@ final class ReferenceLines
         $all = [];
         foreach ($steps(30.0, 160.0, 1.2, 4.0) as $dx) {
             foreach ($steps(30.0, 200.0, 1.5, 4.0) as $dy) {
-                $all[] = [$dx, $dy, Math\sqrt($dx ** 2 + $dy ** 2)];
+                $all[] = [$dx, $dy, Math\sqrt($dx ** 2 + $dy ** 2), Math\abs($dx), Math\abs($dy)];
             }
         }
 
         $all = Vec\sort($all, static fn (array $a, array $b): int => $a[2] <=> $b[2]);
-        $close = /** @param array{float, float, float} $one */ static fn (array $one): bool => Math\abs($one[0]) <= 40 && Math\abs($one[1]) <= 60;
+        $close = /** @param array{float, float, float, float, float} $one */ static fn (array $one): bool => Math\abs($one[0]) <= 40 && Math\abs($one[1]) <= 60;
 
         return self::$offsets = [Vec\filter($all, $close), Vec\filter($all, static fn (array $one): bool => !$close($one))];
     }
