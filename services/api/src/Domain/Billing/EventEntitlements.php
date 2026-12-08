@@ -13,6 +13,7 @@ use App\Enum\Plan;
 use App\Enum\PlanFeature;
 use App\Enum\SubscriptionChangeKind;
 use App\Repository\CatalogueVersionRepository;
+use App\Repository\EventRepository;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
 use Psl\Iter;
@@ -28,6 +29,7 @@ final readonly class EventEntitlements
         private SubscriptionRepository $subscriptionRepository,
         private Catalogue $catalogue,
         private CatalogueVersionRepository $catalogueVersionRepository,
+        private EventRepository $eventRepository,
         private ClockInterface $clock,
     ) {
     }
@@ -49,6 +51,15 @@ final readonly class EventEntitlements
     public function unlocks(Event $event, PlanFeature $feature): bool
     {
         return Iter\contains($this->of($event), $feature);
+    }
+
+    /** Whether one of the organisation's live events keeps the feature, for an organisation-wide setting the event depends on. */
+    public function heldInOrganisation(Uuid $organisationId, PlanFeature $feature): bool
+    {
+        return Iter\any(
+            $this->eventRepository->findUnderwayIn($organisationId, $this->clock->now()),
+            fn (Event $event): bool => $this->isLive($event) && Iter\contains($this->termsAt($organisationId, $event->getStartsAt())->features(), $feature),
+        );
     }
 
     private function termsAt(Uuid $organisationId, DateTimeImmutable $at): PlanTerms

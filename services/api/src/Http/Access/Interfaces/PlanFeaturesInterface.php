@@ -15,4 +15,7 @@ interface PlanFeaturesInterface
 
     /** On one event, which keeps while it is live what the plan held when it began (sc-97). */
     public function unlocksOn(Event $event, PlanFeature $feature): bool;
+
+    /** Whether any of the organisation's live events began under a plan that switched it on (sc-97). */
+    public function heldByALiveEvent(Uuid $organisationId, PlanFeature $feature): bool;
 }

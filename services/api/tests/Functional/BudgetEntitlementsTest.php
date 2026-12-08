@@ -118,9 +118,12 @@ final class BudgetEntitlementsTest extends ApiTestCase
         self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
         self::assertTrue($this->as('GET', $this->budget('/quotes'))['entitled'] ?? null);
         $this->refusedForThePlan('POST', $this->budget('/payments/' . $draftPayment . '/paid', $draft), ['amount' => '1000', 'currency' => 'GBP', 'paidOn' => '2027-06-12'], 'vendors');
+        $this->as('POST', $this->vendors(), ['name' => 'Late Blooms', 'category' => 'flowers']);
+        self::assertSame(201, $this->statusCode(), 'the directory a live event quotes from stays open: ' . Json\encode($this->last()));
 
         self::mockTime(new DateTimeImmutable('2027-06-13T00:30:00Z'));
         $this->refusedForThePlan('DELETE', $this->budget('/payments/' . $payment . '/paid'), null, 'vendors');
+        $this->refusedForThePlan('POST', $this->vendors(), ['name' => 'After Hours', 'category' => 'flowers'], 'vendors');
     }
 
     #[Test]

@@ -23,7 +23,7 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 /** Settings › Vendors' writes (sc-82); the directory itself is read through API Platform, `VendorDirectory`. */
-#[InOrganisation(Permission::VendorsManage, feature: PlanFeature::Vendors)]
+#[InOrganisation(Permission::VendorsManage, feature: PlanFeature::Vendors, featureHeldByLiveEvents: true)]
 final readonly class VendorsController
 {
     public function __construct(

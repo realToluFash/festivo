@@ -26,4 +26,9 @@ final readonly class PlanFeatures implements PlanFeaturesInterface
     {
         return $this->eventEntitlements->unlocks($event, $feature);
     }
+
+    public function heldByALiveEvent(Uuid $organisationId, PlanFeature $feature): bool
+    {
+        return $this->eventEntitlements->heldInOrganisation($organisationId, $feature);
+    }
 }
