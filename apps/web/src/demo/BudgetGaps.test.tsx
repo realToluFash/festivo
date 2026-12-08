@@ -74,16 +74,20 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     async () => {
       await open(at('ceiling_live_set'));
       expect(
-        screen.getByText('Julien Moreau set a ceiling of £22,000 for the whole event.'),
+        screen.getByText('The ceiling for the whole event was set in another tab at £22,000.'),
       ).toBeTruthy();
+      expect(screen.queryByText(/Julien Moreau/u)).toBeNull();
       cleanup();
 
       await open(at('ceiling_live_changed'));
       expect(section('Ceiling').textContent).toContain('Close');
+      expect(
+        screen.getByText('The ceiling for the whole event was changed in another tab to £24,000.'),
+      ).toBeTruthy();
       cleanup();
 
       await open(at('ceiling_live_cleared'));
-      expect(screen.getByText('Julien Moreau cleared the ceilings.')).toBeTruthy();
+      expect(screen.getByText('The ceilings were cleared in another tab.')).toBeTruthy();
       expect(
         within(section('Ceiling')).getByRole('button', { name: 'Set a ceiling' }),
       ).toBeTruthy();
