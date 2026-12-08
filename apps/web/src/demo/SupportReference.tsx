@@ -16,6 +16,7 @@ export function SupportReference({
   const { i18n } = useTranslation();
   const words = referenceWords(i18n.language);
   const [copied, setCopied] = useState(false);
+  const [presses, setPresses] = useState(0);
 
   if (reference == null) return null;
 
@@ -30,7 +31,10 @@ export function SupportReference({
         className={desk ? 'desk-text' : 'link-button demo-link demo-reference-copy'}
         onClick={() =>
           void copyText(reference).then(
-            () => setCopied(true),
+            () => {
+              setCopied(true);
+              setPresses((n) => n + 1);
+            },
             () => setCopied(false),
           )
         }
@@ -39,7 +43,7 @@ export function SupportReference({
         {copied ? words.copied : words.copy}
       </button>
       <span className="visually-hidden" role="status">
-        {copied ? words.copied : ''}
+        <span key={presses}>{copied ? words.copied : ''}</span>
       </span>
     </div>
   );

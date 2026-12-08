@@ -42,6 +42,21 @@ describe('a refusal that sends you to Soirely support (sc-138902)', () => {
     expect(screen.getByRole('link', { name: 'Email support@soirely.com' })).toBeDefined();
   });
 
+  it('says Copied again on a second press, with a fresh node in the status region', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    await open(twoFactorAt('nobody', 'refused-send'), LINE);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy reference' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Copied'));
+    const first = screen.getByRole('status').firstElementChild;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copied' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(screen.getByRole('status').firstElementChild).not.toBe(first));
+    expect(screen.getByRole('status').textContent).toBe('Copied');
+  });
+
   it('reaches it from Send the codes once nobody is left to confirm', async () => {
     await open(twoFactorAt('start'), 'Send the codes');
     fireEvent.click(screen.getByRole('switch', { name: 'Demo: nobody left to confirm' }));
