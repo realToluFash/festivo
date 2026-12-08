@@ -53,6 +53,7 @@ function budget(fields: Partial<EventBudget> = {}): EventBudget {
     },
     lines: [line()],
     staff: { total: '0', countedMinutes: 0, scheduledMinutes: 0, unrated: [] },
+    ceiling: { whole: null, categories: [] },
     ...fields,
   };
 }

@@ -6726,6 +6726,55 @@
         "countedAgainst": "descontado da margem: {{cost}}",
         "counted": "Conta-se o valor da cotação, {{quoted}}, porque os pagamentos agendados só somam {{scheduled}}. Se o valor final for inferior, reveja a cotação."
       }
+    },
+    "ceiling": {
+      "title": "Ceiling",
+      "set": "Set a ceiling",
+      "change": "Change the ceiling",
+      "none": "No ceiling yet. Set one for the whole event, a category, or both.",
+      "row": "{{name}} · {{amount}}",
+      "whole": "Whole event",
+      "wholeHelp": "Optional. 0 is allowed.",
+      "eachCategory": "Each category, optional",
+      "save": "Save the ceiling",
+      "saved": "Ceiling saved.",
+      "notSaved_one": "One field needs fixing, so nothing was saved.",
+      "notSaved_other": "{{count, number}} fields need fixing, so nothing was saved.",
+      "negative": "The ceiling cannot be below 0. Enter 0 or more.",
+      "wrongCurrency": "Enter the ceiling in {{currency}}, the currency this event uses.",
+      "decimals": "That has too many decimal places for this event’s currency. Enter the ceiling like {{example}}.",
+      "number": "Enter the ceiling as a number, like {{example}}.",
+      "state": {
+        "within": "Within",
+        "close": "Close",
+        "over_if_all_come": "Over if all come",
+        "over": "Over"
+      },
+      "sentence": {
+        "over": "Settled, it is {{settled}} against {{ceiling}}.",
+        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "nothingYet": "Nothing is costed here yet.",
+        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+      },
+      "difference": {
+        "less": "The category ceilings come to {{total}}, {{difference}} less than the event’s ceiling.",
+        "more": "The category ceilings come to {{total}}, {{difference}} more than the event’s ceiling."
+      },
+      "crossing": {
+        "event": "This would take the event over its ceiling.",
+        "category": "This would take {{category}} over its ceiling."
+      },
+      "figure": {
+        "settled": "Settled, it would be {{total}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{total}} against {{ceiling}}."
+      },
+      "rate": {
+        "event": "{{rate}} takes the event over its ceiling.",
+        "category": "{{rate}} takes {{category}} over its ceiling.",
+        "settled": "Settled, it would be {{total}} against {{ceiling}}. You can still save it.",
+        "ifAll": "If everyone comes, it would be {{total}} against {{ceiling}}. You can still save it."
+      }
     }
   },
   "payers": {

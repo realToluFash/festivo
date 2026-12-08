@@ -20,6 +20,8 @@ import {
 } from '@soirely/api-client';
 import {
   categoriesOf,
+  ceilingSentence,
+  ceilingStateWord,
   formatTimeOfDay,
   listFormat,
   liveWords,
@@ -91,6 +93,14 @@ import {
 } from './BudgetMargin.tsx';
 import { listedOnMarginFace } from './budgetMargin.ts';
 import { MoneyField } from './BudgetParts.tsx';
+import {
+  CategoryCeiling,
+  CeilingBlock,
+  CeilingDialog,
+  CeilingRing,
+  RateWarning,
+} from './CeilingParts.tsx';
+import { rateCrossing } from './ceilingArea.ts';
 import { PaymentDialog, QuoteDialog } from './QuoteForms.tsx';
 import { CancelDialog, MadeDialog, MarkPaidDialog } from './PaymentForms.tsx';
 import {
@@ -225,6 +235,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const [deleted, setDeleted] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [sourcesFound, setSourcesFound] = useState(false);
+  const [ceilingOpen, setCeilingOpen] = useState(false);
   const viewed = useRef(false);
   const quotes = quotesLoad.kind === 'loaded' ? quotesLoad.quotes : null;
   const shownQuote =
@@ -665,9 +676,18 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       />
     );
   const whoIsPaying = <WhoIsPaying payers={payers} to={payersPath(event.id)} />;
+  const ceilingBlock = budget != null && (
+    <CeilingBlock
+      budget={budget}
+      washed={washed > 0}
+      manages={manages}
+      onChange={() => setCeilingOpen(true)}
+    />
+  );
   const quoteColumn = (
     <div className="ev-right">
       {quotesShown && dueNext}
+      {ceilingBlock}
       {plan?.entitled === true && <AgainstPlanBlock plan={plan} to={againstPlanPath(event.id)} />}
       {whoIsPaying}
       {quotesShown && vendorsQuoted}
@@ -797,6 +817,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                     <div className="ev-left">{whoIsPaying}</div>
                     <div className="ev-right">
                       {quotesShown && dueNext}
+                      {ceilingBlock}
                       {quotesShown && vendorsQuoted}
                     </div>
                   </div>
@@ -1017,6 +1038,21 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
             }}
           />
         )}
+        {ceilingOpen && budget != null && (
+          <CeilingDialog
+            eventId={event.id}
+            budget={budget}
+            onDismiss={() => setCeilingOpen(false)}
+            onSaved={(next) => {
+              adopt(next);
+              setCeilingOpen(false);
+              setLive(null);
+              setHeard(t('budget.ceiling.saved'));
+              setTold(t('budget.ceiling.saved'));
+              setWashed((n) => n + 1);
+            }}
+          />
+        )}
         {saving && budget != null && (
           <SaveTemplateDialog
             eventId={event.id}
@@ -1130,6 +1166,7 @@ function SummaryCard({
           figure: money(perHead.amount),
           sub: t('budget.coming', { count: perHead.heads }),
         };
+  const whole = budget.ceiling.whole;
   const pairs = [
     pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
     pair(t('budget.perHeadIfAll'), budget.perHead.potential),
@@ -1137,12 +1174,20 @@ function SummaryCard({
 
   return (
     <CoverCard event={event}>
-      {budget.notPriced > 0 && (
+      {(budget.notPriced > 0 || whole != null) && (
         <ul className={washed ? 'desk-glass-tags is-washed' : 'desk-glass-tags'}>
-          <li className="desk-glass">
-            <span className="bt-dashed is-glass" aria-hidden="true" />
-            {t('budget.notPricedCount', { count: budget.notPriced })}
-          </li>
+          {whole != null && (
+            <li className="desk-glass">
+              <CeilingRing state={whole.state} glass />
+              {ceilingStateWord(budgetWords(t), whole.state)}
+            </li>
+          )}
+          {budget.notPriced > 0 && (
+            <li className="desk-glass">
+              <span className="bt-dashed is-glass" aria-hidden="true" />
+              {t('budget.notPricedCount', { count: budget.notPriced })}
+            </li>
+          )}
         </ul>
       )}
       <p className="bt-head">{t('budget.willCost')}</p>
@@ -1171,15 +1216,17 @@ function SummaryCard({
           </p>
           <CardStep label={t('quotes.markPaid')} onClick={() => onMark(next)} />
         </div>
+      ) : step && budget.notPriced > 0 ? (
+        <div className="bt-card-foot bt-card-foot-stack">
+          <p className="bt-card-strong">{t('budget.addPriceLine', { count: budget.notPriced })}</p>
+          <CardStep label={t('budget.addPrice')} onClick={onPrice} />
+        </div>
       ) : (
         step &&
-        budget.notPriced > 0 && (
-          <div className="bt-card-foot bt-card-foot-stack">
-            <p className="bt-card-strong">
-              {t('budget.addPriceLine', { count: budget.notPriced })}
-            </p>
-            <CardStep label={t('budget.addPrice')} onClick={onPrice} />
-          </div>
+        whole != null && (
+          <p className="bt-card-strong">
+            {ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
+          </p>
         )
       )}
     </CoverCard>
@@ -1263,6 +1310,7 @@ function Costs({
         <div key={category} className="bt-cat">
           <div className="bt-category">
             <h3>{t(`vendors.categories.${category}`)}</h3>
+            <CategoryCeiling budget={budget} category={category} />
           </div>
           <ul className="desk-rows bt-rows">
             {budget.lines
@@ -1503,6 +1551,8 @@ function OpenedCost({
     }
   }
 
+  const typedPrice = staff ? null : sentPrice(typed, language, line.currency);
+  const crossing = typedPrice == null ? null : rateCrossing(budget, line, typedPrice);
   const note =
     state === 'notPriced'
       ? t('budget.openedNote.notPriced')
@@ -1536,6 +1586,9 @@ function OpenedCost({
               if (problem != null) setProblem(check(value));
             }}
           />
+        )}
+        {crossing != null && typedPrice != null && problem == null && (
+          <RateWarning crossing={crossing} rate={typedPrice} currency={line.currency} />
         )}
         <p className="desk-note">{note}</p>
         <div className="bt-opened-actions">
