@@ -75,6 +75,7 @@ function openLine(url: string): Line {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
   let failed = 0;
+  let openedAt: number | undefined;
 
   const line: Line = {
     followers,
@@ -100,6 +101,8 @@ function openLine(url: string): Line {
     timer = setTimeout(() => void connect(), after);
   };
   const againAfterFailing = (): void => {
+    if (openedAt !== undefined && Date.now() - openedAt >= RETRY_MS) failed = 0;
+    openedAt = undefined;
     again(SOON_AFTER_FAILING_MS[failed] ?? RETRY_MS);
     failed += 1;
   };
@@ -129,7 +132,7 @@ function openLine(url: string): Line {
 
     current.addEventListener('open', () => {
       if (source !== current) return;
-      failed = 0;
+      openedAt = Date.now();
       line.open = true;
       each((follower) => follower.onGap());
     });
