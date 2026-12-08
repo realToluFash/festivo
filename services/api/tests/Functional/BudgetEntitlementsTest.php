@@ -17,10 +17,12 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\File;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Type;
 use Psl\Vec;
+use SensitiveParameter;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /** The three budget entitlements against a test plan that lacks them, since no real plan does (sc-97). */
@@ -128,8 +130,8 @@ final class BudgetEntitlementsTest extends ApiTestCase
         self::assertSame(403, ErrorCode::PlanRequired->status());
 
         foreach (['en', 'es', 'fr', 'pt'] as $locale) {
-            $errors = Type\dict(Type\string(), Type\string())->coerce(Json\decode((string) file_get_contents(self::translations('errors.' . $locale . '.json'))));
-            $messages = Type\dict(Type\string(), Type\string())->coerce(Json\decode((string) file_get_contents(self::translations('messages.' . $locale . '.json'))));
+            $errors = Type\dict(Type\string(), Type\string())->coerce(Json\decode(File\read(self::translations('errors.' . $locale . '.json'))));
+            $messages = Type\dict(Type\string(), Type\string())->coerce(Json\decode(File\read(self::translations('messages.' . $locale . '.json'))));
 
             self::assertNotSame($errors['plan_required'] ?? null, $errors['permission_required'] ?? null, $locale);
             self::assertNotSame($messages['access.plan_required'] ?? null, $messages['access.permission_required'] ?? null, $locale);
@@ -175,7 +177,7 @@ final class BudgetEntitlementsTest extends ApiTestCase
         return [$read['link']['id'], $read['token']];
     }
 
-    private function openShare(#[\SensitiveParameter] string $token): void
+    private function openShare(#[SensitiveParameter] string $token): void
     {
         $this->client->request('POST', '/api/budget-shares/page', server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'], content: Json\encode(['token' => $token]));
     }
@@ -228,6 +230,7 @@ final class BudgetEntitlementsTest extends ApiTestCase
         return '/api/orgs/' . $this->organisation->getId()->toRfc4122() . '/vendors';
     }
 
+    /** @return non-empty-string */
     private static function translations(string $file): string
     {
         return \dirname(__DIR__, 2) . '/translations/' . $file;
