@@ -19,9 +19,11 @@ import { PrimaryButton, QuietButton, SecondaryButton } from '../Buttons.tsx';
 import { Field } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { ListPicker } from '../ListPicker.tsx';
+import { NoteBox } from '../EventEdits.tsx';
 import { BoxField } from '../MomentPick.tsx';
 import { Card, Shift, YourLead } from '../MyNightScreen.tsx';
 import { readOut } from '../ReadOut.tsx';
+import { SheetActions, SheetScrollView } from '../Sheet.tsx';
 import { Skeleton } from '../Skeleton.tsx';
 import { Text } from '../Text.tsx';
 import { BriefMark } from './BriefingCard.tsx';
@@ -40,7 +42,7 @@ function say(words: string): void {
   readOut(words, { interrupts: true });
 }
 
-/** The briefing's panel (sc-95654): docked beside the roster on a tablet on its side, a centred dialog upright. One body for both. */
+/** The briefing's panel (sc-95654): docked beside the roster on a tablet on its side, a centred dialog upright, and on a phone a bottom sheet whose whole content, heading and all, scrolls (sc-138190). One body for each. */
 export function BriefingPanel({
   eventId,
   side,
@@ -52,6 +54,7 @@ export function BriefingPanel({
   onRules,
   onClose,
   docked,
+  phone,
 }: {
   eventId: string;
   side: BriefingSide;
@@ -66,6 +69,7 @@ export function BriefingPanel({
   onClose: () => void;
   /** Beside the roster, the panel fills the frame; upright it sizes to its content. */
   docked: boolean;
+  phone: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const title =
@@ -75,42 +79,63 @@ export function BriefingPanel({
         ? t('briefing.rules')
         : t('briefing.previewAs');
 
+  const top = (
+    <View style={styles.top}>
+      <View style={styles.shrink}>
+        <Text size={12} weight="semibold" style={styles.eyebrow}>
+          {t('briefing.card').toLocaleUpperCase(i18n.language)}
+        </Text>
+        <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
+          {title}
+        </Text>
+      </View>
+      <QuietButton label={t('briefing.close')} onPress={onClose} testID="briefing.close" />
+    </View>
+  );
+  const body = (
+    <>
+      {side.kind === 'copy' && (
+        <CopyList people={people} acts={acts} state={copying} onClose={onClose} />
+      )}
+      {side.kind === 'rules' && (
+        <Rules
+          eventId={eventId}
+          rules={rules ?? ''}
+          editing={side.editing}
+          acts={acts}
+          phone={phone}
+          onEdit={(editing) => onSide({ kind: 'rules', editing })}
+          onRules={onRules}
+        />
+      )}
+      {side.kind === 'preview' && (
+        <Preview
+          eventId={eventId}
+          people={people}
+          id={side.id}
+          onPick={(id) => onSide({ kind: 'preview', id })}
+        />
+      )}
+    </>
+  );
+
+  if (phone)
+    return (
+      <SheetScrollView
+        holdsHeading
+        style={styles.shrink}
+        contentContainerStyle={styles.phoneBody}
+        testID="briefing.panel"
+      >
+        {top}
+        {body}
+      </SheetScrollView>
+    );
+
   return (
     <View style={[styles.panel, docked && styles.panelDocked]} testID="briefing.panel">
-      <View style={styles.top}>
-        <View style={styles.shrink}>
-          <Text size={12} weight="semibold" style={styles.eyebrow}>
-            {t('briefing.card').toLocaleUpperCase(i18n.language)}
-          </Text>
-          <Text size={tokens.typeTitleSection.size} weight="bold" accessibilityRole="header">
-            {title}
-          </Text>
-        </View>
-        <QuietButton label={t('briefing.close')} onPress={onClose} testID="briefing.close" />
-      </View>
-      <ScrollView contentContainerStyle={styles.body}>
-        {side.kind === 'copy' && (
-          <CopyList people={people} acts={acts} state={copying} onClose={onClose} />
-        )}
-        {side.kind === 'rules' && (
-          <Rules
-            eventId={eventId}
-            rules={rules ?? ''}
-            editing={side.editing}
-            acts={acts}
-            onEdit={(editing) => onSide({ kind: 'rules', editing })}
-            onRules={onRules}
-          />
-        )}
-        {side.kind === 'preview' && (
-          <Preview
-            eventId={eventId}
-            people={people}
-            id={side.id}
-            onPick={(id) => onSide({ kind: 'preview', id })}
-          />
-        )}
-      </ScrollView>
+      {top}
+      <ScrollView contentContainerStyle={styles.body}>{body}</ScrollView>
     </View>
   );
 }
@@ -199,6 +224,7 @@ function Rules({
   rules,
   editing,
   acts,
+  phone,
   onEdit,
   onRules,
 }: {
@@ -206,6 +232,7 @@ function Rules({
   rules: string;
   editing: boolean;
   acts: boolean;
+  phone: boolean;
   onEdit: (editing: boolean) => void;
   onRules: (rules: string | null) => void;
 }) {
@@ -297,10 +324,27 @@ function Rules({
       </View>
     );
 
+  const Box = phone ? NoteBox : BoxField;
+  const cancel = (
+    <QuietButton
+      label={t('briefing.cancel')}
+      onPress={() => onEdit(false)}
+      testID="briefing.rules.cancel"
+    />
+  );
+  const confirm = (
+    <PrimaryButton
+      label={t('briefing.save')}
+      busy={saving}
+      onPress={() => void save()}
+      testID="briefing.rules.save"
+    />
+  );
+
   return (
     <View style={styles.list} testID="briefing.rules.editing">
       <Field label={t('briefing.rules')} error={wrong}>
-        <BoxField
+        <Box
           value={draft}
           wrong={wrong != null}
           onChangeText={typed}
@@ -333,19 +377,17 @@ function Rules({
           </Text>
         </View>
       )}
-      <View style={styles.actions}>
-        <QuietButton
-          label={t('briefing.cancel')}
-          onPress={() => onEdit(false)}
-          testID="briefing.rules.cancel"
-        />
-        <PrimaryButton
-          label={t('briefing.save')}
-          busy={saving}
-          onPress={() => void save()}
-          testID="briefing.rules.save"
-        />
-      </View>
+      {phone ? (
+        <SheetActions>
+          {confirm}
+          {cancel}
+        </SheetActions>
+      ) : (
+        <View style={styles.actions}>
+          {cancel}
+          {confirm}
+        </View>
+      )}
     </View>
   );
 }
@@ -464,6 +506,11 @@ const styles = StyleSheet.create({
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
   eyebrow: { color: tokens.colorInkSecondary, letterSpacing: 1 },
   body: { gap: tokens.spaceLg, paddingBottom: tokens.spaceXl },
+  phoneBody: {
+    gap: tokens.spaceLg,
+    paddingVertical: tokens.space3xl,
+    paddingHorizontal: tokens.spaceXl,
+  },
   secondary: { color: tokens.colorInkSecondary },
   attention: { color: tokens.colorAttentionText },
   accent: { color: tokens.colorAccentText },

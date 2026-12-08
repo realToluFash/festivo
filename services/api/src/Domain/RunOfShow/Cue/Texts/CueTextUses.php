@@ -9,6 +9,7 @@ use App\Domain\Messaging\Sms\SmsSegmentCounter;
 use App\Entity\VerificationChallenge;
 use App\Enum\GuestChannel;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Enum\WhatsAppCategory;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
@@ -25,15 +26,15 @@ final readonly class CueTextUses
     public function code(GuestChannel $channel, string $country, string $locale): MeteredUse
     {
         return GuestChannel::WhatsApp === $channel
-            ? new MeteredUse(UsageKind::WhatsApp, 1, $country, WhatsAppCategory::Utility)
-            : new MeteredUse(UsageKind::Sms, $this->codeParts($locale), $country);
+            ? new MeteredUse(UsageKind::WhatsApp, 1, $country, WhatsAppCategory::Utility, line: UsageLine::Cues)
+            : new MeteredUse(UsageKind::Sms, $this->codeParts($locale), $country, line: UsageLine::Cues);
     }
 
     public function text(GuestChannel $channel, string $country): MeteredUse
     {
         return GuestChannel::WhatsApp === $channel
-            ? new MeteredUse(UsageKind::WhatsApp, 1, $country, WhatsAppCategory::Utility)
-            : new MeteredUse(UsageKind::Sms, self::TEXT_PARTS, $country);
+            ? new MeteredUse(UsageKind::WhatsApp, 1, $country, WhatsAppCategory::Utility, line: UsageLine::Cues)
+            : new MeteredUse(UsageKind::Sms, self::TEXT_PARTS, $country, line: UsageLine::Cues);
     }
 
     /** @return int<1, max> the code's text is the same length whatever its digits */

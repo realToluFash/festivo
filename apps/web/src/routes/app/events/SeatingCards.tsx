@@ -1,4 +1,4 @@
-import type { SeatingPlan } from '@soirely/api-client';
+import { type ColleagueRing, type SeatingPlan, chosenBy } from '@soirely/api-client';
 import {
   CHAIR_RADIUS_CM,
   chairsOf,
@@ -7,14 +7,17 @@ import {
   rowSeatsOf,
   tableExtent,
 } from '@soirely/domain';
-import { type KeyboardEvent, useState } from 'react';
+import { type KeyboardEvent, useContext, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { currentLocale } from '../../../i18n/index.ts';
 import { f, sectionOf, turned } from './seatingDraw.ts';
 import { type ChairState, chairStateOf, takenAt } from './seatingGuests.ts';
 import { type FloorItem, floorItems, itemName, seatsOf } from './seatingItems.ts';
 import { CardNotes, useNotes } from './SeatingNotes.tsx';
 import { Swatch } from './SeatingParts.tsx';
+import { ColleagueOutline } from './SeatingPresence.tsx';
+import { RingsContext, sayChosen } from './seatingRings.ts';
 import { ChairMark, chairStateWord } from './SeatingTables.tsx';
 import { hasProposed } from './autoSeat.ts';
 
@@ -142,10 +145,12 @@ function chairsFit(item: FloorItem): boolean {
 function CardDrawing({
   plan,
   item,
+  rings,
   chairs: does,
 }: {
   plan: SeatingPlan;
   item: FloorItem;
+  rings: readonly ColleagueRing[];
   chairs: CardChairs | null;
 }) {
   const { t } = useTranslation();
@@ -210,6 +215,26 @@ function CardDrawing({
               />
             </g>
           );
+        })}
+        {chairs.flatMap((chair) => {
+          const [px, py] = turned([chair.x, chair.y], rotation);
+
+          return rings
+            .filter((ring) => ring.chair === chair.seat)
+            .map((ring, step) => (
+              <ColleagueOutline
+                key={`${chair.seat}:${ring.userId}`}
+                ring={ring}
+                step={step}
+                round
+                cx={cx + px * s}
+                cy={cy + py * s}
+                ex={r}
+                ey={r}
+                rotation={0}
+                pad={2}
+              />
+            ));
         })}
       </g>
       {does != null &&
@@ -277,6 +302,7 @@ export function TablesView({
 }) {
   const { t } = useTranslation();
   const notes = useNotes();
+  const ringsOn = useContext(RingsContext);
   const [hover, setHover] = useState<{ id: string; seat: number | null } | null>(null);
   const items = inCardOrder(plan).filter(
     (item) => section == null || item.one.sectionId === section,
@@ -328,6 +354,8 @@ export function TablesView({
           const counted = `${itemName(t, item)}, ${t('seating.takenOf', { taken, seats: seatsOf(item) })}`;
           const name = proposed ? t('autoSeat.tableProposed', { name: counted }) : counted;
           const broken = notes?.byPlace.get(item.one.id) ?? [];
+          const rings = ringsOn[item.one.id] ?? [];
+          const named = at == null ? name : t('seating.inSection', { name, section: at.name });
 
           return (
             <li key={item.one.id} className="st-card-slot" data-card={item.one.id}>
@@ -335,6 +363,7 @@ export function TablesView({
                 className={[
                   'st-card',
                   on && 'is-lit',
+                  rings.length > 0 && 'is-marked',
                   proposed && 'is-proposed',
                   broken.length > 0 && 'snote-card-broken',
                 ]
@@ -344,9 +373,7 @@ export function TablesView({
                 <button
                   type="button"
                   className="st-card-hit"
-                  aria-label={
-                    at == null ? name : t('seating.inSection', { name, section: at.name })
-                  }
+                  aria-label={chosenBy(sayChosen(t), currentLocale(), named, rings)}
                   aria-pressed={pressed}
                   onPointerEnter={() => setHover({ id: item.one.id, seat: null })}
                   onPointerLeave={() =>
@@ -367,9 +394,18 @@ export function TablesView({
                   <Swatch colour={at?.colour ?? null} size={12} />
                   {at?.name ?? t('seating.noSection')}
                 </span>
-                <CardDrawing plan={plan} item={item} chairs={chairsOn(item, on)} />
+                <CardDrawing plan={plan} item={item} rings={rings} chairs={chairsOn(item, on)} />
                 <CardNotes broken={broken} />
               </div>
+              {rings.map((ring, step) => (
+                <span
+                  key={ring.userId}
+                  className={`st-card-ring is-k${Math.min(step, 3)} p${ring.tone}`}
+                  aria-hidden="true"
+                >
+                  <span className="st-who">{ring.initials}</span>
+                </span>
+              ))}
             </li>
           );
         })}

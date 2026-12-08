@@ -22,6 +22,7 @@ use App\Entity\UsageHoldRelease;
 use App\Entity\UsageRecord;
 use App\Entity\UsageReservation;
 use App\Enum\UsageKind;
+use App\Enum\UsageLine;
 use App\Enum\UsagePayer;
 use App\Repository\SubscriptionRepository;
 use DateTimeImmutable;
@@ -97,6 +98,7 @@ final readonly class UsageMeter
                 $creditUnits,
                 $now,
                 $untilDue ? null : $now,
+                $use->line,
             );
             $this->entityManager->persist($reservation);
             $this->entityManager->flush();
@@ -428,7 +430,7 @@ final readonly class UsageMeter
             $record = $this->recordUnder($organisation->getId(), UsageKind::StorageBytes, $key);
 
             if (null === $record) {
-                $record = new UsageRecord($organisation, $account, UsageKind::StorageBytes, $key, $bytes, null, null, $now, $period->start, UsagePayer::Included, $bytes, 0, null, 0, null, false);
+                $record = new UsageRecord($organisation, $account, UsageKind::StorageBytes, $key, $bytes, null, null, $now, $period->start, UsagePayer::Included, $bytes, 0, null, 0, null, false, UsageLine::Other);
                 $this->entityManager->persist($record);
             } else {
                 $record->remeasure($bytes, $now, $period->start);
@@ -578,6 +580,7 @@ final readonly class UsageMeter
             $creditsPerUnit,
             $reservation,
             false,
+            $reservation?->getLine() ?? $use->line,
         );
         $this->entityManager->persist($record);
         $this->entityManager->flush();

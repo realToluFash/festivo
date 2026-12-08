@@ -311,13 +311,12 @@ export function TablesView() {
                 />
                 <CardNotes broken={broken.get(item.id) ?? []} needs={needsAt(needs, item.id)} />
               </div>
-              {marks.map(({ who }, k) => (
-                <span
-                  key={k}
-                  className={`st-card-ring is-k${Math.min(k, 3)} p${who.tone}`}
-                  aria-hidden="true"
-                >
+              {marks.slice(0, CARD_RINGS).map(({ who }, k) => (
+                <span key={k} className={`st-card-ring is-k${k} p${who.tone}`} aria-hidden="true">
                   <span className="st-who">{who.initials}</span>
+                  {k === CARD_RINGS - 1 && marks.length > CARD_RINGS && (
+                    <span className="st-who is-more">+{marks.length - CARD_RINGS}</span>
+                  )}
                 </span>
               ))}
             </li>
@@ -327,6 +326,9 @@ export function TablesView() {
     </div>
   );
 }
+
+/** A card has room for four colleagues' rings before the next card's; from the fifth they are a +n on the fourth ring, as the header's chips end in +n (sc-60717). */
+const CARD_RINGS = 4;
 
 function tabOf(ui: { listTab: ListTab | null; plan: Plan }): ListTab {
   if (ui.listTab != null) return ui.listTab;

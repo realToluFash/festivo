@@ -1,4 +1,5 @@
 import {
+  CARD_RINGS,
   type Pad,
   type Point,
   type Room,
@@ -105,6 +106,7 @@ export const SEATING_STATES = [
   'presenceSeatList',
   'presenceTwoTables',
   'presenceTwoList',
+  'presenceFiveTables',
   'presenceBothTables',
   'reconnecting',
   'left',
@@ -130,6 +132,11 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listSwap',
+  'listChair',
+  'listRefused',
+  'listReadOnly',
+  'listShort',
   'print',
   'printPreparing',
   'printDone',
@@ -198,6 +205,14 @@ export type Rings = Readonly<Record<string, readonly Choice[]>>;
 export function choicesOn(m: Seating, id: string): readonly Choice[] {
   if (m.presence === 'reconnecting') return [];
   return (m.rings[id] ?? []).filter((one) => !one.who.viewer);
+}
+
+/** What a Tables card draws for its colleagues: a ring for each of the first four, in the order they chose it, and how many more the fourth ring's +n counts (sc-138508). */
+export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[]; more: number } {
+  return {
+    rings: choices.slice(0, CARD_RINGS),
+    more: Math.max(0, choices.length - CARD_RINGS),
+  };
 }
 
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */
@@ -275,6 +290,8 @@ export interface Seating {
   snap: boolean;
   listTab: ListTab;
   listOpen: string | null;
+  /** Where a screen reader goes once the open row leaves its tab: the next row, the one before, or the tab's empty line (sc-138425). */
+  listFocus: { to: string; n: number } | null;
   tableFilter: string | null;
   trayOpen: boolean;
   search: string;

@@ -7,6 +7,7 @@ namespace App\Domain\Staff\ShiftNotice;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -21,6 +22,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\ShiftChangeKind;
+use App\Enum\UsageLine;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -32,7 +34,7 @@ use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
 /** By push (sc-4333), or by text to a person push cannot reach (sc-96965), never both: the audience decides which as it goes. */
-final readonly class ShiftChangeNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface
+final readonly class ShiftChangeNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface, UsageLineInterface
 {
     public const string NAME = 'staff.shift_changed';
 
@@ -113,6 +115,11 @@ final readonly class ShiftChangeNotice implements NotificationTypeInterface, Fol
     public function reachesSuppressed(): bool
     {
         return false;
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Briefing;
     }
 
     public function isGuestMessage(): bool

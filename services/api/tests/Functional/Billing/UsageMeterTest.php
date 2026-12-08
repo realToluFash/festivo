@@ -119,7 +119,7 @@ final class UsageMeterTest extends FunctionalTestCase
 
         $this->expectException(DriverException::class);
         $connection->executeStatement(
-            "INSERT INTO usage_records (id, organisation_id, billing_account_id, kind, key_scope, idempotency_key, quantity, occurred_at, period_start, paid_by, included_quantity, credits_taken, credits_per_unit, late) VALUES (:id, :organisation, :account, 'sms', 'message', 'message-1', 1, now(), now(), 'credits', 0, 62, 62, false)",
+            "INSERT INTO usage_records (id, organisation_id, billing_account_id, kind, key_scope, idempotency_key, quantity, occurred_at, period_start, paid_by, included_quantity, credits_taken, credits_per_unit, late, line) VALUES (:id, :organisation, :account, 'sms', 'message', 'message-1', 1, now(), now(), 'credits', 0, 62, 62, false, 'other')",
             ['id' => Uuid::v7()->toRfc4122(), 'organisation' => $row['organisation_id'], 'account' => $row['billing_account_id']],
         );
     }
@@ -133,7 +133,7 @@ final class UsageMeterTest extends FunctionalTestCase
 
         $this->expectException(DriverException::class);
         $connection->executeStatement(
-            "INSERT INTO usage_records (id, organisation_id, billing_account_id, kind, key_scope, idempotency_key, quantity, occurred_at, period_start, paid_by, included_quantity, credits_taken, credits_per_unit, late) VALUES (:id, :organisation, :account, 'sms', 'sms', 'message-1', 1, now(), now(), 'credits', 0, 62, 62, false)",
+            "INSERT INTO usage_records (id, organisation_id, billing_account_id, kind, key_scope, idempotency_key, quantity, occurred_at, period_start, paid_by, included_quantity, credits_taken, credits_per_unit, late, line) VALUES (:id, :organisation, :account, 'sms', 'sms', 'message-1', 1, now(), now(), 'credits', 0, 62, 62, false, 'other')",
             ['id' => Uuid::v7()->toRfc4122(), 'organisation' => $row['organisation_id'], 'account' => $row['billing_account_id']],
         );
     }
