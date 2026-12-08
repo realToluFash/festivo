@@ -5,6 +5,17 @@ export const CHAIR_R = 22;
 const GAP_TABLE = 28;
 const GAP_COCKTAIL = 24;
 
+export const CARD_RING_STEP = 5;
+export const RING_BORDER = 3;
+export const PILL_W = 30;
+export const PILL_H = 22;
+const PILL_STEP = 44;
+
+/** Card-relative left of the k-th colleague's pill, 14 px from inside the ring's border as the web's `.st-card-ring .st-who` measures it. */
+export function cardPillLeft(k: number): number {
+  return RING_BORDER + 14 + PILL_STEP * k - CARD_RING_STEP * (k + 1);
+}
+
 export interface Point {
   x: number;
   y: number;
