@@ -5683,7 +5683,20 @@
       "rowLine_many": "{{count, number}} payers · {{amount}} has no payer yet",
       "count_many": "{{count, number}} payers",
       "outOfNone_many": "Has a payer, out of {{range}}. {{none}} across {{count, number}} costs has no payer yet.",
-      "costCount_many": "{{count, number}} costs"
+      "costCount_many": "{{count, number}} costs",
+      "sendTo": "Send to {{name}}",
+      "sendAgain": "Send again",
+      "sendAgainTo": "Send again to {{name}}",
+      "sending": "Sending…",
+      "notSent": "Not sent yet.",
+      "sentNotOpened": "Sent, not opened yet.",
+      "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+      "opened_other": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+      "opened_many": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+      "asksPassphrase": "{{line}} Asks for a passphrase.",
+      "notCreated": "The link was not created, so nothing has been sent. Try again.",
+      "needsConnection": "Sending a link needs a connection.",
+      "message": "Your share of {{event}}, kept up to date."
     },
     "reminder": {
       "loading": "Cargando los pagos…",
