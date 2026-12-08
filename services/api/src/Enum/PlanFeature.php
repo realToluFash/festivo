@@ -22,4 +22,5 @@ enum PlanFeature: string
     case Margin = 'margin';
     case Branding = 'branding';
     case Api = 'api';
+    case Enquiries = 'enquiries';
 }

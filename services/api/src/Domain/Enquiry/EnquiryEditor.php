@@ -1,0 +1,287 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Enquiry;
+
+use App\Audit\Auditor;
+use App\Domain\Enquiry\Model\EnquiryFields;
+use App\Domain\Enquiry\Model\EnquiryViewer;
+use App\Entity\Enquiry;
+use App\Entity\EnquiryNote;
+use App\Entity\Membership;
+use App\Entity\Organisation;
+use App\Enum\Actor;
+use App\Enum\EnquiryLostReason;
+use App\Enum\EnquiryStatus;
+use App\Enum\MembershipStatus;
+use App\Http\Exception\ApiException;
+use App\Locale\Money;
+use App\Repository\EnquiryNoteRepository;
+use App\Repository\MembershipRepository;
+use DateTimeImmutable;
+use DateTimeZone;
+use Doctrine\ORM\EntityManagerInterface;
+use Psl\Dict;
+use Psl\Iter;
+use Psr\Clock\ClockInterface;
+use Symfony\Component\Uid\Uuid;
+
+/** @phpstan-import-type TypedEnquiry from EnquiryRules */
+final readonly class EnquiryEditor
+{
+    public const string CREATED = 'enquiry.created';
+    public const string UPDATED = 'enquiry.updated';
+    public const string ASSIGNED = 'enquiry.assigned';
+    public const string CLOSED_AS_LOST = 'enquiry.closed_as_lost';
+    public const string REOPENED = 'enquiry.reopened';
+
+    /** The audit trail outlives sc-31235's erasure, so an edit to one of these is recorded without its values. */
+    private const array ERASED = ['clientName', 'phone', 'email', 'where'];
+
+    public function __construct(
+        private EnquiryRules $enquiryRules,
+        private MembershipRepository $membershipRepository,
+        private EnquiryNoteRepository $enquiryNoteRepository,
+        private EntityManagerInterface $entityManager,
+        private Auditor $auditor,
+        private ClockInterface $clock,
+    ) {
+    }
+
+    /** @param TypedEnquiry $typed */
+    public function create(Organisation $organisation, EnquiryViewer $viewer, array $typed, ?string $mind, ?string $assignedTo): Enquiry
+    {
+        $fields = $this->enquiryRules->check($typed, true, $this->today($viewer));
+        $note = $this->enquiryRules->note($mind, 'note');
+        $assignee = $viewer->manages && null !== $assignedTo ? $this->assignee($organisation, $assignedTo) : $viewer->membership;
+        $now = $this->clock->now();
+
+        $enquiry = new Enquiry($organisation, $fields->clientName, $viewer->user, $now);
+        self::apply($enquiry, $fields);
+        $enquiry->setAssignedTo($assignee);
+        $this->entityManager->persist($enquiry);
+
+        if (null !== $note) {
+            $this->entityManager->persist(new EnquiryNote($enquiry, $viewer->user, $note, $now));
+        }
+
+        $this->record(self::CREATED, $enquiry, $viewer);
+        $this->entityManager->flush();
+
+        return $enquiry;
+    }
+
+    /** @param array<string, mixed> $sent */
+    public function edit(Enquiry $enquiry, EnquiryViewer $viewer, array $sent): void
+    {
+        $this->mayEdit($enquiry, $viewer);
+        $held = self::typed($enquiry);
+        /** @var TypedEnquiry $typed */
+        $typed = [...$held, ...Dict\intersect_by_key($sent, $held)];
+        $dateChanged = Iter\contains_key($sent, 'date') && $sent['date'] !== $held['date'];
+        $fields = $this->enquiryRules->check($typed, $dateChanged, $this->today($viewer));
+
+        $before = self::snapshot($enquiry);
+        $enquiry->setClientName($fields->clientName);
+        self::apply($enquiry, $fields);
+        $changes = Auditor::diff($before, self::snapshot($enquiry));
+
+        foreach (self::ERASED as $field) {
+            if (Iter\contains_key($changes, $field)) {
+                $changes[$field] = [null, null];
+            }
+        }
+
+        if ([] !== $changes) {
+            $enquiry->setChangedAt($this->clock->now());
+            $this->record(self::UPDATED, $enquiry, $viewer, $changes);
+        }
+
+        $this->entityManager->flush();
+    }
+
+    public function assign(Enquiry $enquiry, EnquiryViewer $viewer, ?string $assignedTo): void
+    {
+        if (!$viewer->manages) {
+            throw ApiException::forbidden('enquiries.assign_refused');
+        }
+
+        $was = $enquiry->getAssignedTo();
+        $now = null === $assignedTo ? null : $this->assignee($enquiry->getOrganisation(), $assignedTo);
+
+        if ($was?->getId()->toRfc4122() === $now?->getId()->toRfc4122()) {
+            return;
+        }
+
+        $enquiry->setAssignedTo($now);
+        $enquiry->setChangedAt($this->clock->now());
+        $this->record(self::ASSIGNED, $enquiry, $viewer, ['assignedTo' => [$was?->getId()->toRfc4122(), $now?->getId()->toRfc4122()]]);
+        $this->entityManager->flush();
+    }
+
+    /** Flushing is the caller's. */
+    public function unassign(Enquiry $enquiry, Membership $from, Actor $actor, ?Uuid $actorId, ?string $actorLabel): void
+    {
+        $enquiry->setAssignedTo(null);
+        $this->auditor->record(self::ASSIGNED, 'Enquiry', $enquiry->getId(), $actor, $actorId, $actorLabel, ['assignedTo' => [$from->getId()->toRfc4122(), null]]);
+    }
+
+    public function addNote(Enquiry $enquiry, EnquiryViewer $viewer, ?string $typed): EnquiryNote
+    {
+        $this->mayEdit($enquiry, $viewer);
+        $text = $this->enquiryRules->note($typed, 'text') ?? throw ApiException::validation([$this->enquiryRules->violation('text', 'validation.enquiry_note_required')]);
+        $now = $this->clock->now();
+        $note = new EnquiryNote($enquiry, $viewer->user, $text, $now);
+        $this->entityManager->persist($note);
+        $enquiry->setChangedAt($now);
+        $this->entityManager->flush();
+
+        return $note;
+    }
+
+    public function editNote(Enquiry $enquiry, EnquiryViewer $viewer, string $noteId, ?string $typed): void
+    {
+        $this->mayEdit($enquiry, $viewer);
+        $note = $this->enquiryNoteRepository->findOneOn($enquiry, $noteId) ?? throw ApiException::notFound('enquiries.note_not_found');
+
+        if (!($note->getAuthor()?->getId()->equals($viewer->user->getId()) ?? false)) {
+            throw ApiException::forbidden('enquiries.note_not_yours');
+        }
+
+        $text = $this->enquiryRules->note($typed, 'text') ?? throw ApiException::validation([$this->enquiryRules->violation('text', 'validation.enquiry_note_required')]);
+
+        if ($text === $note->getText()) {
+            return;
+        }
+
+        $now = $this->clock->now();
+        $note->setText($text, $now);
+        $enquiry->setChangedAt($now);
+        $this->entityManager->flush();
+    }
+
+    public function closeAsLost(Enquiry $enquiry, EnquiryViewer $viewer, EnquiryLostReason $reason, ?string $typedLine): void
+    {
+        $this->mayEdit($enquiry, $viewer);
+        $line = $this->enquiryRules->lostLine($typedLine);
+
+        if (EnquiryStatus::Open !== $enquiry->getStatus()) {
+            throw ApiException::conflict('enquiries.not_open');
+        }
+
+        $enquiry->setStatus(EnquiryStatus::Lost);
+        $enquiry->setLost($reason, $line);
+        $enquiry->setChangedAt($this->clock->now());
+        $this->record(self::CLOSED_AS_LOST, $enquiry, $viewer, [
+            'status' => [EnquiryStatus::Open->value, EnquiryStatus::Lost->value],
+            'lostReason' => [null, $reason->value],
+        ]);
+        $this->entityManager->flush();
+    }
+
+    public function reopen(Enquiry $enquiry, EnquiryViewer $viewer): void
+    {
+        $this->mayEdit($enquiry, $viewer);
+
+        if (EnquiryStatus::Lost !== $enquiry->getStatus()) {
+            throw ApiException::conflict('enquiries.not_lost');
+        }
+
+        $reason = $enquiry->getLostReason();
+        $enquiry->setStatus(EnquiryStatus::Open);
+        $enquiry->setLost(null, null);
+        $enquiry->setChangedAt($this->clock->now());
+        $this->record(self::REOPENED, $enquiry, $viewer, [
+            'status' => [EnquiryStatus::Lost->value, EnquiryStatus::Open->value],
+            'lostReason' => [$reason?->value, null],
+        ]);
+        $this->entityManager->flush();
+    }
+
+    private function mayEdit(Enquiry $enquiry, EnquiryViewer $viewer): void
+    {
+        if (!$viewer->sees($enquiry)) {
+            throw ApiException::notFound('enquiries.not_found');
+        }
+    }
+
+    private function assignee(Organisation $organisation, string $membershipId): Membership
+    {
+        $membership = Uuid::isValid($membershipId) ? $this->membershipRepository->findOneBy(['id' => $membershipId, 'organisation' => $organisation]) : null;
+
+        if (null === $membership || MembershipStatus::Active !== $membership->getStatus()) {
+            throw ApiException::validation([$this->enquiryRules->violation('assignedTo', 'validation.enquiry_assignee_invalid')]);
+        }
+
+        return $membership;
+    }
+
+    private function today(EnquiryViewer $viewer): DateTimeImmutable
+    {
+        $zone = $viewer->user->getTimezone();
+
+        return $this->clock->now()->setTimezone(new DateTimeZone(null === $zone || '' === $zone ? 'UTC' : $zone));
+    }
+
+    private static function apply(Enquiry $enquiry, EnquiryFields $fields): void
+    {
+        $enquiry->setPhone($fields->phone?->number, $fields->phone?->countryCode);
+        $enquiry->setEmail($fields->email);
+        $enquiry->setBestWay($fields->bestWay);
+        $enquiry->setEventType($fields->eventType);
+        $enquiry->setDate($fields->date);
+        $enquiry->setGuests($fields->guests);
+        $enquiry->setWhere($fields->where);
+        $enquiry->setBudget($fields->budgetMinor, $fields->budgetCurrency);
+        $enquiry->setFoundVia($fields->foundVia);
+    }
+
+    /** @return TypedEnquiry */
+    private static function typed(Enquiry $enquiry): array
+    {
+        $minor = $enquiry->getBudgetMinor();
+        $currency = $enquiry->getBudgetCurrency();
+
+        return [
+            'clientName' => $enquiry->getClientName(),
+            'phoneNumber' => $enquiry->getPhone(),
+            'phoneCountryCode' => $enquiry->getPhoneCountryCode(),
+            'email' => $enquiry->getEmail(),
+            'bestWay' => $enquiry->getBestWay(),
+            'eventType' => $enquiry->getEventType(),
+            'date' => $enquiry->getDate()?->format('Y-m-d'),
+            'guests' => $enquiry->getGuests(),
+            'where' => $enquiry->getWhere(),
+            'budgetAmount' => null === $minor || null === $currency ? null : Money::written($minor, $currency),
+            'budgetCurrency' => $currency,
+            'foundVia' => $enquiry->getFoundVia(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private static function snapshot(Enquiry $enquiry): array
+    {
+        $minor = $enquiry->getBudgetMinor();
+        $currency = $enquiry->getBudgetCurrency();
+
+        return [
+            'clientName' => $enquiry->getClientName(),
+            'phone' => $enquiry->getPhone(),
+            'email' => $enquiry->getEmail(),
+            'where' => $enquiry->getWhere(),
+            'bestWay' => $enquiry->getBestWay()?->value,
+            'eventType' => $enquiry->getEventType()?->value,
+            'date' => $enquiry->getDate()?->format('Y-m-d'),
+            'guests' => $enquiry->getGuests(),
+            'budget' => null === $minor || null === $currency ? null : Money::written($minor, $currency) . ' ' . $currency,
+            'foundVia' => $enquiry->getFoundVia()?->value,
+        ];
+    }
+
+    /** @param array<string, array{0: mixed, 1: mixed}> $changes */
+    private function record(string $action, Enquiry $enquiry, EnquiryViewer $viewer, array $changes = []): void
+    {
+        $this->auditor->record($action, 'Enquiry', $enquiry->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), $changes);
+    }
+}

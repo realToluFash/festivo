@@ -931,5 +931,22 @@
     "audit.what.organisation.billing_leave_withdrawn": "A gardé {target} sur son compte de facturation partagé",
     "audit.what.organisation.billing_account_leave_withdrawn": "A gardé une autre organisation sur le compte de facturation de {target}",
     "audit.what.organisation.billing_left": "{target} a commencé à payer séparément à son renouvellement",
-    "audit.what.organisation.billing_account_left": "Une autre organisation a commencé à payer séparément du compte de facturation de {target} à son renouvellement"
+    "audit.what.organisation.billing_account_left": "Une autre organisation a commencé à payer séparément du compte de facturation de {target} à son renouvellement",
+    "validation.enquiry_budget_decimals": "{count, plural, =0 {{currency} takes no decimal places.} one {{currency} takes # decimal place.} other {{currency} takes # decimal places.}}",
+    "audit.what.enquiry.created": "Recorded enquiry {target}",
+    "audit.what.enquiry.updated": "Edited enquiry {target}",
+    "audit.what.enquiry.assigned": "Assigned enquiry {target}",
+    "audit.what.enquiry.closed_as_lost": "Closed enquiry {target} as lost",
+    "audit.what.enquiry.reopened": "Reopened enquiry {target}",
+    "audit.field.clientName": "Client’s name",
+    "audit.field.phone": "Phone",
+    "audit.field.where": "Where",
+    "audit.field.bestWay": "Best way to reach them",
+    "audit.field.eventType": "Event type",
+    "audit.field.date": "Date",
+    "audit.field.guests": "Guests",
+    "audit.field.budget": "Budget they mentioned",
+    "audit.field.foundVia": "How they found you",
+    "audit.field.assignedTo": "Assigned to",
+    "audit.field.lostReason": "Reason"
 }

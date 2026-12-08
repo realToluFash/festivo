@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Domain\Enquiry\Http;
+
+use App\Domain\Enquiry\Model\EnquiryViewer;
+use App\Entity\Enquiry;
+use App\Entity\EnquiryNote;
+use App\Entity\Membership;
+use App\Locale\Money;
+use App\Repository\EnquiryNoteRepository;
+use DateTimeInterface;
+use Psl\Vec;
+
+/** An enquiry as both clients read it (sc-31226): what the viewer may do with it travels with it, so neither client works out a rule of its own. */
+final readonly class EnquirySerialiser
+{
+    public function __construct(
+        private EnquiryNoteRepository $enquiryNoteRepository,
+    ) {
+    }
+
+    /** @return array<string, mixed> a row of the list */
+    public function row(Enquiry $enquiry, EnquiryViewer $viewer): array
+    {
+        return [
+            'id' => $enquiry->getId()->toRfc4122(),
+            'status' => $enquiry->getStatus()->value,
+            'clientName' => $enquiry->getClientName(),
+            'eventType' => $enquiry->getEventType()?->value,
+            'date' => $enquiry->getDate()?->format('Y-m-d'),
+            'assignedTo' => $this->person($enquiry->getAssignedTo(), $viewer),
+            'changedAt' => $enquiry->getChangedAt()->format(DateTimeInterface::ATOM),
+        ];
+    }
+
+    /** @return array<string, mixed> the whole page, notes newest first */
+    public function enquiry(Enquiry $enquiry, EnquiryViewer $viewer): array
+    {
+        $minor = $enquiry->getBudgetMinor();
+        $currency = $enquiry->getBudgetCurrency();
+        $phone = $enquiry->getPhone();
+        $lostReason = $enquiry->getLostReason();
+
+        return [
+            ...$this->row($enquiry, $viewer),
+            'phone' => null === $phone ? null : ['number' => $phone, 'countryCode' => $enquiry->getPhoneCountryCode()],
+            'email' => $enquiry->getEmail(),
+            'bestWay' => $enquiry->getBestWay()?->value,
+            'guests' => $enquiry->getGuests(),
+            'where' => $enquiry->getWhere(),
+            'budget' => null === $minor || null === $currency ? null : ['amount' => Money::written($minor, $currency), 'currency' => $currency],
+            'foundVia' => $enquiry->getFoundVia()?->value,
+            'lost' => null === $lostReason ? null : ['reason' => $lostReason->value, 'line' => $enquiry->getLostLine()],
+            'createdAt' => $enquiry->getCreatedAt()->format(DateTimeInterface::ATOM),
+            'notes' => Vec\map($this->enquiryNoteRepository->findOn($enquiry), fn (EnquiryNote $note): array => $this->note($note, $viewer)),
+            'may' => [
+                'edit' => $viewer->sees($enquiry),
+                'assign' => $viewer->manages,
+            ],
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public function note(EnquiryNote $note, EnquiryViewer $viewer): array
+    {
+        $author = $note->getAuthor();
+
+        return [
+            'id' => $note->getId()->toRfc4122(),
+            'text' => $note->getText(),
+            'author' => null === $author ? null : ['name' => $author->getName(), 'you' => $author->getId()->equals($viewer->user->getId())],
+            'writtenAt' => $note->getWrittenAt()->format(DateTimeInterface::ATOM),
+            'editedAt' => $note->getEditedAt()?->format(DateTimeInterface::ATOM),
+        ];
+    }
+
+    /** @return ?array{membershipId: string, name: string, you: bool} null is Not assigned */
+    public function person(?Membership $membership, EnquiryViewer $viewer): ?array
+    {
+        return null === $membership ? null : [
+            'membershipId' => $membership->getId()->toRfc4122(),
+            'name' => $membership->getUser()->getName(),
+            'you' => $membership->getId()->equals($viewer->membership->getId()),
+        ];
+    }
+}
