@@ -149,6 +149,8 @@ final class OrganisationExportTest extends ApiTestCase
         'doctrine_migration_versions' => "Soirely's own records",
         'email_soft_bounces' => "Soirely's own records",
         'email_suppressions' => "Soirely's own records",
+        'enquiries' => 'not in the archive until pm settles whether it holds them (asked on sc-31226)',
+        'enquiry_notes' => 'not in the archive until pm settles whether it holds them (asked on sc-31226)',
         'event_changes' => 'change history',
         'event_covers' => 'photos',
         'event_links' => 'a link that opens without signing in',
