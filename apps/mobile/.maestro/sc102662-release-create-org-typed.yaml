@@ -1,0 +1,22 @@
+# Create an organisation with a name typed, in the release build (sc-102662). Needs ${NAME}, ${EMAIL} and ${PASSWORD}.
+appId: com.soirely.app
+---
+- runFlow: release-sign-in.yaml
+- tapOn:
+    id: 'frame.organisation|home.switchOrganisation'
+- scrollUntilVisible:
+    element:
+      id: 'switcher.tile.create'
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    id: 'switcher.tile.create'
+- extendedWaitUntil:
+    visible:
+      id: 'createWalk.name'
+    timeout: 30000
+- tapOn:
+    id: 'createWalk.name'
+- inputText: ${NAME}
+- hideKeyboard
+- takeScreenshot: create-typed
