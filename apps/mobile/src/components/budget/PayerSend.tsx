@@ -82,7 +82,6 @@ export function usePayerSends({
   };
 }
 
-/** The link's state as a shape and a word: a ring with a bar, a hollow ring, a tick. */
 export function SendLine({ sends, sending }: { sends: PayerSends; sending: PayerSending }) {
   const { t } = useTranslation();
   const words = sendingLine(t, sending, sends.timeZone, sends.locale);
@@ -101,7 +100,6 @@ export function SendLine({ sends, sending }: { sends: PayerSends; sending: Payer
   );
 }
 
-/** A tablet card's foot: the link's state, then Send, or the line that says it needs a connection. */
 export function SendFoot({ sends, payer }: { sends: PayerSends; payer: Payer }) {
   const { t } = useTranslation();
   const sending = sends.sendingOf(payer);

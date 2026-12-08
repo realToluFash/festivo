@@ -50,11 +50,7 @@ final readonly class PayerSends
         });
     }
 
-    /**
-     * What each payer's footer says, by payer id: `never` with no link ever made for them, `sent` or `opened` for their live link, `ended` once every one is revoked or ended.
-     *
-     * @return array<string, Sending>
-     */
+    /** @return array<string, Sending> by payer id: `never` with no link ever made, `sent` or `opened` for the live link, `ended` once every one has ended */
     public function states(Event $event): array
     {
         $today = PaymentReminders::today($event, $this->clock->now());
@@ -91,9 +87,9 @@ final readonly class PayerSends
         return ['state' => 'never', 'opens' => 0, 'lastOpenedAt' => null, 'passphrase' => false];
     }
 
-    /** @param list<BudgetShareLink> $newestFirst */
-    private static function live(array $newestFirst, string $today): ?BudgetShareLink
+    /** @param list<BudgetShareLink> $links newest first */
+    private static function live(array $links, string $today): ?BudgetShareLink
     {
-        return Iter\first(Vec\filter($newestFirst, static fn (BudgetShareLink $link): bool => ShareLinkRules::opens($link, $today)));
+        return Iter\first(Vec\filter($links, static fn (BudgetShareLink $link): bool => ShareLinkRules::opens($link, $today)));
     }
 }

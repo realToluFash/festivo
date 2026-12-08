@@ -6831,8 +6831,8 @@
     "notSent": "Not sent yet.",
     "sentNotOpened": "Sent, not opened yet.",
     "opened_one": "Opened once. Last on {{day}} at {{time}}.",
-    "opened_other": "Opened {{count}} times. Last on {{day}} at {{time}}.",
-    "opened_many": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "opened_many": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
     "asksPassphrase": "{{line}} Asks for a passphrase.",
     "notCreated": "The link was not created, so nothing has been sent. Try again.",
     "message": "Your share of {{event}}, kept up to date."
