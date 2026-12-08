@@ -173,7 +173,7 @@ import {
   TraySwitch,
 } from './SeatingNotes.tsx';
 import { Presence } from './SeatingPresence.tsx';
-import { RingsContext } from './seatingRings.ts';
+import { ownChoiceOf, RingsContext } from './seatingRings.ts';
 import {
   type Fold,
   type GridDraft,
@@ -1011,12 +1011,10 @@ function Plan({
   const chosenItems = several.length > 1 ? several.flatMap((id) => itemOf(id) ?? []) : [];
   const ownLead = shownPanel?.kind === 'chair' ? null : (chosenIds[0] ?? null);
   const ownKind = ownLead == null ? null : (itemOf(ownLead)?.kind ?? null);
-  const ownChoice: OwnChoice | null =
-    shownPanel?.kind === 'chair'
-      ? { kind: 'table', id: shownPanel.id, chair: shownPanel.seat }
-      : ownLead == null || ownKind == null
-        ? null
-        : { kind: ownKind, id: ownLead, chair: null };
+  const ownChoice = ownChoiceOf(
+    shownPanel,
+    ownLead == null || ownKind == null ? null : { id: ownLead, kind: ownKind },
+  );
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => onChosen(ownChoice));
 

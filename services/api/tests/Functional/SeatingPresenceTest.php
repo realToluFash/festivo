@@ -179,6 +179,17 @@ final class SeatingPresenceTest extends ApiTestCase
     }
 
     #[Test]
+    public function oneOfARowsSeatsIsToldAsThatSeat(): void
+    {
+        $row = Type\string()->coerce($this->as($this->owner, 'POST', $this->plan() . '/rows')['rowId'] ?? null);
+
+        $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'row', 'id' => $row, 'chair' => 3]]);
+
+        self::assertSame(200, $this->statusCode());
+        self::assertSame(['kind' => 'row', 'id' => $row, 'chair' => 3], $this->lastChoice()['chosen']);
+    }
+
+    #[Test]
     public function clearingAChoiceIsToldAsNothingChosen(): void
     {
         $answer = $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => null, 'since' => '2026-12-08T17:00:00.000+00:00']);

@@ -461,7 +461,7 @@ final readonly class SeatingPlanController
         ]);
     }
 
-    /** What an editor has chosen, a table, row or seat, with `chair` for one of a table's chairs, or null for nothing; told to everyone with the plan open and kept nowhere (sc-4719). A viewer's choice is not shared, so this is refused them. `since` is when the choice was first made: absent for a new choice, and the `since` this answered when the same choice is told again, so colleagues keep the order people chose in (sc-60717). */
+    /** What an editor has chosen, a table, row or seat, with `chair` for one of a table's chairs or a row's seats, or null for nothing; told to everyone with the plan open and kept nowhere (sc-4719). A viewer's choice is not shared, so this is refused them. `since` is when the choice was first made: absent for a new choice, and the `since` this answered when the same choice is told again, so colleagues keep the order people chose in (sc-60717). */
     #[Route('/api/events/{eventId}/seating-plan/chosen', name: 'seating_plan_choose', methods: ['PUT'])]
     #[InEvent(Permission::SeatingManage)]
     public function choose(Request $request, string $eventId): JsonResponse

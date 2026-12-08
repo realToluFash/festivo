@@ -1389,14 +1389,14 @@ final readonly class SeatingPlanEditor
     /**
      * Tells everyone with the plan open what this editor has chosen and since when, or that they chose nothing; kept nowhere, so it is never a lock (sc-4719). Returns the `since` told, or null for nothing.
      *
-     * @param array{kind: 'table'|'row'|'seat', id: string, chair?: int|null}|null $chosen `chair` is one of a table's chairs, by its number
+     * @param array{kind: 'table'|'row'|'seat', id: string, chair?: int|null}|null $chosen `chair` is one of a table's chairs or a row's seats, by its number
      * @param DateTimeImmutable|null                                               $since  when a choice told again was first made, so it keeps its place among colleagues' (sc-60717); never later than now
      */
     public function announceChoice(Event $event, SeatingPlan $plan, User $user, ?array $chosen, ?DateTimeImmutable $since = null): ?DateTimeImmutable
     {
         $item = null === $chosen ? null : $this->itemIn($plan, $chosen['kind'], $chosen['id']);
-        $chair = $item instanceof SeatingTable ? $chosen['chair'] ?? null : null;
-        if ($item instanceof SeatingTable && null !== $chair && ($chair < 1 || $chair > $item->getSeats())) {
+        $chair = $item instanceof SeatingTable || $item instanceof SeatingRow ? $chosen['chair'] ?? null : null;
+        if (($item instanceof SeatingTable || $item instanceof SeatingRow) && null !== $chair && ($chair < 1 || $chair > $item->getSeats())) {
             throw ApiException::notFound('seating.no_such_item');
         }
 
