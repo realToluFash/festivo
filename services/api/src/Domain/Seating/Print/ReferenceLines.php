@@ -32,6 +32,10 @@ final class ReferenceLines
 
     private const float SHORTEST = 4.0;
 
+    private const float PIECE = 8.0;
+
+    private const int BLOCKERS = 4;
+
     /** @var array{list<array{float, float, float}>, list<array{float, float, float}>}|null */
     private static ?array $offsets = null;
 
@@ -43,6 +47,9 @@ final class ReferenceLines
 
     /** @var Grid<Box> */
     private Grid $boxes;
+
+    /** @var list<Part|Box|Segment> what last turned a line away, tried first on the next, which mostly runs beside it */
+    private array $blockers = [];
 
     /** @param list<Part> $parts */
     public function __construct(array $parts)
@@ -89,6 +96,16 @@ final class ReferenceLines
     {
         $best = null;
         $bestCost = \INF;
+        $alongBlocked = [];
+        $blockedAlong = function (Point $corner) use ($dot, $owner, &$alongBlocked): bool {
+            $x = $corner->x <=> $dot->x;
+            $y = $corner->y <=> $dot->y;
+            if (Math\abs($corner->x - $dot->x) + Math\abs($corner->y - $dot->y) < self::PIECE) {
+                return false;
+            }
+
+            return $alongBlocked[$x . ',' . $y] ??= $this->blockedNearDot([new Point($dot->x + $x * self::PIECE, $dot->y + $y * self::PIECE), $dot], $owner);
+        };
 
         foreach ($offsets as [$dx, $dy, $reach]) {
             if (null !== $best && $reach > $bestCost) {
@@ -109,13 +126,12 @@ final class ReferenceLines
                     $options[] = [[self::exitOf($box, $corner), $corner, $dot], $bent];
                 }
             }
-            $options = Vec\sort($options, static fn (array $a, array $b): int => $a[1] <=> $b[1]);
 
             foreach ($options as [$path, $cost]) {
                 if (null !== $best && $cost >= $bestCost) {
                     break;
                 }
-                if (self::length($path) < self::SHORTEST) {
+                if (self::length($path) < self::SHORTEST || (3 === Iter\count($path) && $blockedAlong($path[1]))) {
                     continue;
                 }
                 $squeezed = $this->clearOf($path, $owner);
@@ -136,6 +152,9 @@ final class ReferenceLines
      */
     private function clearOf(array $path, string $owner): int
     {
+        if ($this->blockedNearDot($path, $owner)) {
+            return -1;
+        }
         $squeezed = [];
 
         foreach (Segment::path($path) as $segment) {
@@ -170,6 +189,52 @@ final class ReferenceLines
         }
 
         return Iter\count($squeezed);
+    }
+
+    /**
+     * @param list<Point> $path
+     *
+     * @return bool whether something clearOf turns the line away for lies on it, found from the dot outwards in short pieces, so a line into a crowd is turned away without reading everything beside its whole length
+     */
+    private function blockedNearDot(array $path, string $owner): bool
+    {
+        foreach (Vec\reverse(Segment::path($path)) as $segment) {
+            $span = self::boxOf($segment, self::PART_ROOM + self::SQUEEZE);
+            foreach ($this->blockers as $blocker) {
+                if ($this->turnsAway($segment, $span, $owner, $blocker)) {
+                    return true;
+                }
+            }
+            $dx = $segment->from->x - $segment->to->x;
+            $dy = $segment->from->y - $segment->to->y;
+            $pieces = (int) Math\ceil(Math\maxva(Math\abs($dx), Math\abs($dy), 1.0) / self::PIECE);
+
+            for ($i = 0; $i < $pieces; ++$i) {
+                $reach = self::boxOf(new Segment(
+                    new Point($segment->to->x + $dx * $i / $pieces, $segment->to->y + $dy * $i / $pieces),
+                    new Point($segment->to->x + $dx * ($i + 1) / $pieces, $segment->to->y + $dy * ($i + 1) / $pieces),
+                ), 0.0);
+                foreach ([...$this->parts->near($reach->grown(self::PART_ROOM)), ...$this->boxes->near($reach), ...$this->lines->near($reach)] as $one) {
+                    if ($this->turnsAway($segment, $span, $owner, $one)) {
+                        $this->blockers = [$one, ...Vec\take(Vec\filter($this->blockers, static fn (object $kept): bool => $kept !== $one), self::BLOCKERS - 1)];
+
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /** @return bool whether clearOf turns a line with this segment away for the part, reference or line */
+    private function turnsAway(Segment $segment, Box $span, string $owner, Part|Box|Segment $one): bool
+    {
+        return match (true) {
+            $one instanceof Part => $one->owner !== $owner && $span->crosses($one->box) && ($one->round ? $segment->distanceTo(new Point($one->x, $one->y)) - $one->r < self::PART_ROOM : $segment->cuts($one->box->grown(self::PART_ROOM))),
+            $one instanceof Box => $segment->cuts($one),
+            default => $segment->near($one, self::LINE_ROOM),
+        };
     }
 
     /** @param list<Point>|null $leader */
