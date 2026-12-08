@@ -7,9 +7,7 @@ using namespace facebook::react;
 
 namespace {
 
-// The flags the app already runs on (Stable: app.config.ts sets no ReactNativeReleaseLevel),
-// with only the accessibility order turned on. A release level other than Stable would be
-// replaced by Stable here, so moving off Stable means changing this base too.
+// Replaces the app's release level with Stable: moving off Stable means changing this base.
 class StableWithAccessibilityOrder : public ReactNativeFeatureFlagsOverridesOSSStable {
  public:
   bool enableAccessibilityOrder() override
@@ -26,9 +24,6 @@ class StableWithAccessibilityOrder : public ReactNativeFeatureFlagsOverridesOSSS
 {
   static dispatch_once_t once;
   dispatch_once(&once, ^{
-    // The factory has already chosen the Stable flags, and RN allows one `override`, so this
-    // replaces them. It runs on the main thread before any React Native host starts, so no
-    // other thread holds the flags it replaces.
     auto read = ReactNativeFeatureFlags::dangerouslyForceOverride(
         std::make_unique<StableWithAccessibilityOrder>());
     if (read.has_value() && read->find("enableAccessibilityOrder") != std::string::npos) {

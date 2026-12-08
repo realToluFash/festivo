@@ -237,8 +237,7 @@ function PersonHead({
     done == null ? null : (
       <View
         nativeID={DONE_ID}
-        // Under, the slot is as wide as the row it measured, so the wrapping row has to put it on
-        // a line of its own. A 100% basis did not: Yoga left it beside the words, squeezed (sc-105887).
+        // A 100% basis leaves Done beside the words, squeezed; the measured row wraps it (sc-105887).
         style={
           under ? [styles.doneUnder, { minWidth: row }] : big ? undefined : styles.doneBesideName
         }
