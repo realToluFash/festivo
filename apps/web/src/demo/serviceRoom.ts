@@ -39,6 +39,10 @@ export const KEY: readonly { word: Word; label: string }[] = WORD_ORDER.map((w) 
     w === 'behind' ? `Behind: waiting ${BEHIND_AFTER} min or more, nothing on its way` : WORD[w],
 }));
 
+export function keyOf(tables: readonly RoomTable[]): readonly { word: Word; label: string }[] {
+  return KEY.filter((k) => k.word !== 'choice' || tables.some((t) => t.has.choice === true));
+}
+
 export const FLAGGED_KEY = 'Flagged: the number of guests with a flag still to serve';
 
 export type Stage = 'To serve' | 'Dishing' | 'Checked' | 'On its way' | 'Served';
