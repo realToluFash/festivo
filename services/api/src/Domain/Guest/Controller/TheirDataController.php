@@ -128,7 +128,11 @@ final readonly class TheirDataController
     {
         $first = null === $start->guestId ? null : $this->coveredRecords->startGuest($organisation, $start->guestId);
         $withErased = $this->coveredRecords->of($organisation, $start, erased: true);
-        $erasure = $this->guestErasureRepository->latestCovering(null === $first ? CoveredRecords::ids(Vec\filter($withErased, static fn (CoveredRecord $record): bool => $record->erased)) : ($first->erased ? [$first->id] : []));
+        $erasure = $this->guestErasureRepository->latestCovering(match (true) {
+            null === $first => CoveredRecords::ids(Vec\filter($withErased, static fn (CoveredRecord $record): bool => $record->erased)),
+            $first->erased => [$first->id],
+            default => [],
+        });
         $erasing = null !== $erasure && !$erasure->isFinished();
         $records = $erasing
             ? Vec\filter($withErased, static fn (CoveredRecord $record): bool => Iter\contains($erasure->getGuestIds(), $record->id))
