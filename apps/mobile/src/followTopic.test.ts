@@ -145,6 +145,54 @@ describe('opening a line again (sc-106642)', () => {
   });
 });
 
+describe('asking again soon after a failure (sc-133063)', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    sources.length = 0;
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('asks again after half a second, then a second and a half, then every 5 seconds', async () => {
+    const asked = vi.fn(() => Promise.reject(new Error('Network request failed')));
+    const line = followTopic('topic', { subscribe: asked, onData: vi.fn(), onGap: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(asked).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(500);
+    expect(asked).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(1_499);
+    expect(asked).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveBeenCalledTimes(3);
+
+    await vi.advanceTimersByTimeAsync(4_999);
+    expect(asked).toHaveBeenCalledTimes(3);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked).toHaveBeenCalledTimes(4);
+
+    line.stop();
+  });
+
+  it('opens a fresh line half a second after a line that opened drops', async () => {
+    const line = followTopic('topic', { subscribe, onData: vi.fn(), onGap: vi.fn() });
+    await vi.advanceTimersByTimeAsync(0);
+    sources[0]!.listeners.get('error')!();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sources).toHaveLength(2);
+
+    sources[1]!.listeners.get('open')!();
+    sources[1]!.listeners.get('error')!();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(sources).toHaveLength(3);
+
+    line.stop();
+  });
+});
+
 const SERVICE = realtimeTopic('EventService', 'e1');
 
 describe('one line for views following the same topics (sc-106642)', () => {
