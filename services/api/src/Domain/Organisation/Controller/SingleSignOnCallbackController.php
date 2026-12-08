@@ -82,7 +82,7 @@ final readonly class SingleSignOnCallbackController
 
         if (null === $attempt || SsoProtocol::Saml !== $attempt->getProvider()->getProtocol() || !$attempt->getProvider()->getOrganisation()->getId()->equals($organisation->getId())) {
             $live = SsoProtocol::Saml === $this->ssoProviderRepository->findLive($organisation)?->getProtocol();
-            if ($live && $this->ssoUnansweredLimiter->create($organisation->getId()->toRfc4122() . '|' . $request->getClientIp())->consume()->isAccepted()) {
+            if ($live && $this->ssoUnansweredLimiter->create($organisation->getId()->toRfc4122() . '|' . ($request->getClientIp() ?? ''))->consume()->isAccepted()) {
                 // A RelayState names a sign-in we started; one that is gone was answered already, or pruned.
                 $this->singleSignIn->refuseUnanswerable($organisation, '' !== $state);
             }
