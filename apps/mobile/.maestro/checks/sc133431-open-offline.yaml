@@ -1,0 +1,9 @@
+# sc-133431: with the API stopped, open LINK and record the loading and failed states. Pass LINK.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/${LINK}
+- takeScreenshot: at-once
+- extendedWaitUntil:
+    visible: '.*Try again.*'
+    timeout: 40000
+- takeScreenshot: failed
