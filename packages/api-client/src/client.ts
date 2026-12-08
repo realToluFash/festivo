@@ -4195,12 +4195,18 @@ export class ApiClient {
     );
   }
 
-  /** Tells everyone with the plan open what you have chosen, or `null` for nothing; refused 403 to a viewer, whose choice is not shared (sc-4719). */
+  /** Tells everyone with the plan open what you have chosen, or `null` for nothing, answering when it was first chosen; `since` is that answer when the same choice is told again. Refused 403 to a viewer, whose choice is not shared (sc-4719, sc-60717). */
   async chooseOnPlan(
     eventId: string,
     chosen: { kind: 'table' | 'row' | 'seat'; id: string; chair?: number | null } | null,
-  ): Promise<void> {
-    await this.put<undefined>(`${this.seatingPath(eventId)}/chosen`, { chosen });
+    since: string | null = null,
+  ): Promise<{ since: string | null }> {
+    const body = await this.put<{ since?: unknown }>(
+      `${this.seatingPath(eventId)}/chosen`,
+      since == null ? { chosen } : { chosen, since },
+    );
+
+    return { since: typeof body?.since === 'string' ? body.since : null };
   }
 
   /** Tells everyone with the plan open that you still have it open, editor or viewer (sc-4719). */

@@ -1668,6 +1668,11 @@
     "startTitleBoth": "Get back in without your passkeys or authenticator",
     "startIntroBoth": "For when you have lost your passkeys, your authenticator app and your recovery codes."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "recoveryRequests": {
     "cardTitle": "Requests to get back in",
     "cardNote": "Only owners and admins see this. A request leaves it once somebody answers or it ends.",

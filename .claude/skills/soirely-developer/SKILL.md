@@ -21,8 +21,10 @@ what to pick up, in what order, and what has to be true before you hand it on.
 | `/soirely-developer dev2` | developer 2 | `dev2` | `[dev2]`, `(from dev2)` | `~/Projects/soirely-dev2`, `soirely-dev2` | dev + 40000: API 48080, web 45173 |
 | `/soirely-developer dev3` | developer 3 | `dev3` | `[dev3]`, `(from dev3)` | `~/Projects/soirely-dev3`, `soirely-dev3` | dev + 25000: API 33080, web 30173 |
 | `/soirely-developer dev4` | developer 4 | `dev4` | `[dev4]`, `(from dev4)` | `~/Projects/soirely-dev4`, `soirely-dev4` | dev + 35000: API 43080, web 40173 |
+| `/soirely-developer dev5` | developer 5 | `dev5` | `[dev5]`, `(from dev5)` | `~/Projects/soirely-dev5`, `soirely-dev5` | dev + 5300: API 13380, web 10473  |
 
 Developer N's ports are `STACKS` in `scripts/dev-env.mjs`.
+dev5 runs on tolu-mac and takes only `needs xcode` stories.
 
 **The label is the claim.** A story carrying your label is yours from the moment you claim
 it to its merge: you build it, you answer the lead's review, you fix what QA fails, and you

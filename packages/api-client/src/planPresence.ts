@@ -196,14 +196,23 @@ function without(
   return { ...next, tabs, quiet, chosen, spoken, arrived: arrive(next, tab.userId) };
 }
 
-/** An editor's choice; a viewer's is never shared, and is dropped should one arrive. */
+function madeAt(choice: ColleagueChoice): number {
+  const at = choice.since == null ? Number.NaN : Date.parse(choice.since);
+
+  return Number.isNaN(at) ? Number.POSITIVE_INFINITY : at;
+}
+
+/** An editor's choice, kept in the order the choices were first made, so one told again to a newcomer stays where it was; a viewer's is never shared, and is dropped should one arrive. */
 export function chose(state: PresenceState, choice: ColleagueChoice): PresenceState {
   const by = hereNow(state.tabs, choice.userId);
   if (by != null && !by.editor) return state;
 
   const others = state.chosen.filter((one) => one.userId !== choice.userId);
+  const at = madeAt(choice);
+  const after = others.findIndex((one) => madeAt(one) > at);
+  const place = after === -1 ? others.length : after;
 
-  return { ...state, chosen: [...others, choice] };
+  return { ...state, chosen: [...others.slice(0, place), choice, ...others.slice(place)] };
 }
 
 export function colleaguesOf(state: PresenceState, me: string): Colleague[] {

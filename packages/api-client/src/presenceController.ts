@@ -53,12 +53,14 @@ export interface PresenceWiring {
   eventId: string;
   me: string;
   editor: boolean;
-  choose: (chosen: OwnChoice | null) => Promise<unknown>;
+  /** Answers the API's `since` for the choice, which a re-tell of the same choice sends back. */
+  choose: (chosen: OwnChoice | null, since: string | null) => Promise<unknown>;
   sayHere: () => Promise<unknown>;
   say: SayPresence;
   timers: PresenceTimers;
   update: (change: (was: PresenceState) => PresenceState) => void;
   chosen?: OwnChoice | null;
+  since?: string | null;
   now?: () => number;
 }
 
@@ -67,6 +69,8 @@ export interface PresenceController {
   /** Tells colleagues your choice once per change; a viewer's goes nowhere. */
   tell: (chosen: OwnChoice | null) => void;
   chosen: () => OwnChoice | null;
+  /** When the API first heard your choice, for a controller made again to carry on with. */
+  since: () => string | null;
   /** Beats and watches until the returned stop, which leaves the plan. */
   start: () => () => void;
   /** A line is being made: one that never opens is replaced with `reconnect` once silent for SILENT_MS. */
@@ -84,11 +88,18 @@ export function subscribersOn(hub: string, topic: string, token: string): Promis
   );
 }
 
+function sinceIn(answer: unknown): string | null {
+  if (typeof answer !== 'object' || answer === null || !('since' in answer)) return null;
+
+  return typeof answer.since === 'string' ? answer.since : null;
+}
+
 export function presenceController(wiring: PresenceWiring): PresenceController {
   const { me, editor, say, timers, update } = wiring;
   const now = wiring.now ?? Date.now;
   const topic = realtimeTopic('EventSeating', wiring.eventId);
   let mine: OwnChoice | null = wiring.chosen ?? null;
+  let since: string | null = mine == null ? null : (wiring.since ?? null);
   let told = 'null';
   let running = false;
   let line: PresenceLine | null = null;
@@ -100,13 +111,21 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   let stops: (() => void)[] = [];
 
   const send = (chosen: OwnChoice | null, again: boolean): void => {
-    mine = chosen;
     const key = JSON.stringify(chosen);
+    if (key !== JSON.stringify(mine)) since = null;
+    mine = chosen;
     if (!editor || (!again && key === told)) return;
     told = key;
-    wiring.choose(chosen).catch(() => {
-      told = 'unsent';
-    });
+    wiring.choose(chosen, since).then(
+      (answer) => {
+        const got = sinceIn(answer);
+        if (JSON.stringify(mine) !== key || got == null) return;
+        if (since == null || Date.parse(got) < Date.parse(since)) since = got;
+      },
+      () => {
+        told = 'unsent';
+      },
+    );
   };
   const tellAgain = (): void => {
     if (mine != null) send(mine, true);
@@ -171,6 +190,7 @@ export function presenceController(wiring: PresenceWiring): PresenceController {
   return {
     tell: (chosen) => send(chosen, false),
     chosen: () => mine,
+    since: () => since,
     start: () => {
       if (!running) {
         running = true;

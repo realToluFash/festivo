@@ -655,13 +655,13 @@ final class OrganisationExportTest extends ApiTestCase
 
         $body = $this->as($this->owner, 'GET', $this->path(''));
         $shown = Type\dict(Type\string(), Type\mixed())->coerce($body['export']);
-        self::assertSame(['ready', true, 'Folake Adeyemi', 'Sunday 18 Oct at 14:20 WAT'], [$shown['state'], $shown['mine'], $shown['askedBy'], $shown['expires']]);
-        self::assertSame(['2026-10-18T13:20:00+00:00', 'Sunday 18 Oct at 14:21 WAT'], [$body['nextAllowedAt'], $body['nextAllowed']]);
+        self::assertSame(['ready', true, 'Folake Adeyemi', 'Sunday 18 Oct at 14:20 GMT+1'], [$shown['state'], $shown['mine'], $shown['askedBy'], $shown['expires']]);
+        self::assertSame(['2026-10-18T13:20:00+00:00', 'Sunday 18 Oct at 14:21 GMT+1'], [$body['nextAllowedAt'], $body['nextAllowed']]);
 
         $mail = $this->mailTo('folake@ire.events');
         self::assertSame('Your export of Ìrè Events is ready', $mail->getSubject());
-        self::assertStringContainsString('which you asked for on Saturday 17 Oct at 14:20 WAT, is ready.', (string) $mail->getTextBody());
-        self::assertStringContainsString('It downloads once, until Sunday 18 Oct at 14:20 WAT, and only for you, signed in.', (string) $mail->getTextBody());
+        self::assertStringContainsString('which you asked for on Saturday 17 Oct at 14:20 GMT+1, is ready.', (string) $mail->getTextBody());
+        self::assertStringContainsString('It downloads once, until Sunday 18 Oct at 14:20 GMT+1, and only for you, signed in.', (string) $mail->getTextBody());
         self::assertStringContainsString('/app/settings/data-and-control/export?download=' . $export->getId()->toRfc4122(), (string) $mail->getTextBody());
     }
 
@@ -737,10 +737,10 @@ final class OrganisationExportTest extends ApiTestCase
         $this->as($this->owner, 'POST', $this->path(''));
 
         self::assertSame([429, ErrorCode::TooManyAttempts->type()], [$this->statusCode(), $this->last()['type'] ?? null]);
-        self::assertSame('Sunday 18 Oct at 14:21 WAT', $this->last()['retryAt'] ?? null);
+        self::assertSame('Sunday 18 Oct at 14:21 GMT+1', $this->last()['retryAt'] ?? null);
         self::assertGreaterThan(0, Str\to_int((string) $this->client->getResponse()->headers->get('Retry-After')));
         self::assertCount(1, self::em()->getRepository(OrganisationExport::class)->findAll());
-        self::assertSame('Sunday 18 Oct at 14:21 WAT', $this->as($this->owner, 'GET', $this->path(''))['nextAllowed']);
+        self::assertSame('Sunday 18 Oct at 14:21 GMT+1', $this->as($this->owner, 'GET', $this->path(''))['nextAllowed']);
 
         self::mockTime(new DateTimeImmutable('2026-10-18T13:20:00+00:00'));
         $this->as($this->owner, 'POST', $this->path(''));
@@ -923,7 +923,7 @@ final class OrganisationExportTest extends ApiTestCase
     /** @return iterable<string, array{?string, string}> */
     public static function readers(): iterable
     {
-        yield 'Lagos' => ['Africa/Lagos', 'Sunday 18 Oct at 14:20 WAT'];
+        yield 'Lagos' => ['Africa/Lagos', 'Sunday 18 Oct at 14:20 GMT+1'];
         yield 'London' => ['Europe/London', 'Sunday 18 Oct at 14:20 BST'];
         yield 'no zone' => [null, 'Sunday 18 Oct at 13:20 UTC'];
     }

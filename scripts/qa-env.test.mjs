@@ -36,6 +36,8 @@ import {
   emulatorJournalArgs,
   emulatorUnitGone,
   waitForBoot,
+  bootTries,
+  maestroDriverEnv,
   apiControl,
   withoutReverse,
   apiMoves,
@@ -5316,6 +5318,19 @@ describe('the owner a batch makes organisations as', () => {
   });
 });
 
+describe('maestroDriverEnv', () => {
+  const host = { ssh: 'me@laptop' };
+
+  it('gives the driver two minutes to start on another computer', () => {
+    expect(maestroDriverEnv(host, {})).toEqual({ MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' });
+  });
+
+  it('keeps what the caller set, and leaves a local emulator to Maestro', () => {
+    expect(maestroDriverEnv(host, { MAESTRO_DRIVER_STARTUP_TIMEOUT: '300000' })).toEqual({});
+    expect(maestroDriverEnv(null, {})).toEqual({});
+  });
+});
+
 describe('waitForBoot', () => {
   const pause = async () => {};
 
@@ -5335,10 +5350,21 @@ describe('waitForBoot', () => {
     expect(passes).toBe(5);
   });
 
-  it('still gives up after its tries when the emulator neither boots nor stops', async () => {
+  it.each([
+    ['a local emulator', null, 180, 3],
+    ['one on another computer', { ssh: 'me@laptop' }, 360, 6],
+  ])('gives %s its own wait, and names it', async (_, host, passes, minutes) => {
+    let pauses = 0;
     await expect(
-      waitForBoot({ name: 'qa_pixel', booted: () => false, gone: () => null, pause, tries: 3 }),
-    ).rejects.toThrow('qa_pixel did not boot within three minutes');
+      waitForBoot({
+        name: 'qa_pixel',
+        booted: () => false,
+        gone: () => null,
+        pause: async () => void pauses++,
+        tries: bootTries(host),
+      }),
+    ).rejects.toThrow(`qa_pixel did not boot within ${minutes} minutes`);
+    expect(pauses).toBe(passes);
   });
 
   it('names an unauthorized device and the adb-key step, not a boot timeout', async () => {
