@@ -75,6 +75,7 @@ const UPRIGHT_ROOM = 560;
 const UPRIGHT_ROOM_LEAST = 160;
 const UPRIGHT_PANEL_END = tokens.space6xl * 3;
 const VIEWS_TOP = 76;
+const VIEWS_TOP_UNDER_BAR = 140;
 const ADD_SHAPES: readonly TableShape[] = ['round', 'rectangular', 'head', 'cocktail'];
 const SHAPE_KEY = {
   round: 'seating.shapeRound',
@@ -156,6 +157,7 @@ export function SeatingTablet({
   const [panelNeed, setPanelNeed] = useState(0);
   const [viewsEnd, setViewsEnd] = useState(0);
   const [barBox, setBarBox] = useState<RoomCaption['bar']>(null);
+  const viewsTop = bar != null || arrange.placing != null ? VIEWS_TOP_UNDER_BAR : VIEWS_TOP;
   const formUp =
     keysTop != null &&
     roomTop > 0 &&
@@ -250,12 +252,12 @@ export function SeatingTablet({
         plan={plan}
         rows={rows}
         lit={lit}
-        top={VIEWS_TOP}
+        top={viewsTop}
         rings={presence.rings}
         onTap={onTapPlace}
       />
     ) : (
-      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: VIEWS_TOP }]}>
+      <ScrollView contentContainerStyle={[styles.listView, { paddingTop: viewsTop }]}>
         {list(presence.rings)}
       </ScrollView>
     );
@@ -1060,7 +1062,7 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXxl,
   },
   uprightPanel: { paddingHorizontal: tokens.space3xl, paddingBottom: UPRIGHT_PANEL_END },
-  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg },
+  listView: { padding: tokens.spaceXl, gap: tokens.spaceLg, backgroundColor: tokens.colorCard },
   topLeft: { position: 'absolute', left: tokens.spaceXl, top: tokens.spaceXl },
   bars: { position: 'absolute', left: tokens.spaceXl, right: tokens.spaceXl, maxWidth: 520 },
   bottomLeft: {
