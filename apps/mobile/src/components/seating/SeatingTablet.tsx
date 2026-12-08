@@ -504,6 +504,7 @@ function RoomPlan({
   };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<RoomView | null>(null);
+  const [zoomWidth, setZoomWidth] = useState(0);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fittedFor = useRef<string | null>(null);
 
@@ -555,7 +556,7 @@ function RoomPlan({
         />
       )}
       {builds && (
-        <View style={styles.bottomLeft}>
+        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
           {arrange.placing != null && (
             <Pressable
               onPress={() => arrange.setAnother(!arrange.another)}
@@ -583,7 +584,7 @@ function RoomPlan({
           {pct >= SMALL_MAP_FROM && (
             <SeatingMiniMap plan={plan} rows={rows} view={view} box={box} />
           )}
-          <View style={styles.pill}>
+          <View style={styles.pill} onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}>
             <RoundTool
               label={t('seating.zoomOut')}
               name="minus"
