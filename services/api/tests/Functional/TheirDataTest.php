@@ -4,17 +4,33 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Domain\Guest\Headcount\HeadcountCalculator;
 use App\Domain\Guest\TheirData\GuestErasures;
 use App\Domain\Guest\TheirData\Model\RequestStart;
+use App\Domain\Messaging\GuestMessages\GuestEmailUnsubscribe;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Entity\AssistantInteraction;
+use App\Entity\Event;
+use App\Entity\Guest;
+use App\Entity\KitchenCopy;
+use App\Entity\MealAnswer;
 use App\Entity\Membership;
+use App\Entity\MenuCourse;
+use App\Entity\MenuDish;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\SeatAssignment;
+use App\Entity\SeatingPlan;
+use App\Entity\SeatingTable;
 use App\Entity\User;
+use App\Enum\Actor;
 use App\Enum\EventRole;
+use App\Enum\MealAnswerKind;
 use App\Enum\MembershipStatus;
 use App\Enum\SeededRole;
+use App\Enum\TableShape;
+use App\Locale\NameNormaliser;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -210,7 +226,7 @@ final class TheirDataTest extends ApiTestCase
     #[Test]
     public function anExportHoldsEveryCoveredRecordInJsonAndCsvWithTimesInUtc(): void
     {
-        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567', ['Obi Okonkwo']);
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, '0803 123 4567', ['Obi Okonkwo'], ['allergies' => ['peanuts'], 'note' => 'Sits near the door']);
         $this->add($this->party, 'Adaeze O.', self::EMAIL, null);
         $this->add($this->party, 'Not covered', 'someone@example.com', null);
 
@@ -226,6 +242,8 @@ final class TheirDataTest extends ApiTestCase
         self::assertMatchesRegularExpression('/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/', Type\string()->coerce($json['guests'][0]['added_at']));
         self::assertStringContainsString(self::ADAEZE, $zip['guests.csv'] ?? '');
         self::assertStringNotContainsString('Not covered', $zip['guests.csv'] ?? '');
+        self::assertStringContainsString('Sits near the door', $zip['guests.csv'] ?? '');
+        self::assertStringContainsString($adaeze . ',allergen,peanuts', $zip['needs.csv'] ?? '');
         self::assertArrayHasKey('messages.csv', $zip);
         self::assertArrayHasKey('opt_outs.csv', $zip);
     }
@@ -312,6 +330,62 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(1, $this->rows('guest_erasures WHERE finished_at IS NOT NULL'));
         self::assertSame([], self::service(Connection::class)->fetchFirstColumn("SELECT id FROM audit_entries WHERE CAST(changes AS TEXT) ILIKE '%adaeze%' OR target ILIKE '%adaeze%'"));
         self::assertSame(1, $this->rows("audit_entries WHERE action = '" . GuestErasures::ERASED . "'"));
+    }
+
+    #[Test]
+    public function anErasureTakesTheirNeedsTheAssistantsTextAndTheKitchensNamesAndKeepsSeatMealArrivalCountsAndOptOut(): void
+    {
+        $body = $this->as($this->owner, 'POST', '/api/events/' . $this->wedding . '/guests', [
+            'fullName' => self::ADAEZE,
+            'email' => self::EMAIL,
+            'needs' => ['allergies' => ['peanuts', 'other'], 'diet' => ['halal'], 'otherAllergy' => 'Kiwi', 'note' => 'Sits near the door'],
+            'companions' => [['fullName' => 'Obi Okonkwo', 'needs' => ['access' => ['other'], 'otherAccess' => 'A chair by the door']]],
+        ]);
+        self::assertSame(201, $this->statusCode(), Json\encode($body));
+        $adaeze = Type\shape(['id' => Type\string()], true)->coerce($body['guest'] ?? null)['id'];
+        $other = $this->add($this->wedding, 'Bisi Adewale', 'bisi@example.com', null);
+        $funeral = $this->live("Baba's funeral");
+        $this->reply($this->token($this->wedding, $adaeze), 'coming');
+        $optOut = self::service(GuestEmailUnsubscribe::class)->token(Uuid::fromString($adaeze), $this->organisation->getId());
+        $this->anonymous('PUT', '/api/your-messages', ['token' => $optOut, 'channel' => 'email', 'on' => false]);
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        self::service(Connection::class)->executeStatement('UPDATE guests SET arrived_at = :at WHERE id = :id', ['at' => '2026-11-05 13:00:00', 'id' => $adaeze]);
+        $this->seatAndFeed($adaeze);
+        $copy = $this->kitchenCopy($adaeze, $other);
+        $covered = $this->turn($this->wedding);
+        $elsewhere = $this->turn($funeral);
+        $counts = $this->counts($this->wedding);
+        $obi = Type\string()->coerce($this->records($this->page('guest', $adaeze))[1]['id']);
+
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $adaeze, 'records' => $this->ids($this->page('guest', $adaeze))]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($this->last()));
+        $connection = self::service(Connection::class);
+        $ids = ['ids' => [$adaeze, $obi]];
+        self::assertSame(0, $this->rows("guest_needs WHERE guest_id IN ('" . $adaeze . "', '" . $obi . "')"));
+        self::assertSame([[null, null, null, null], [null, null, null, null]], Vec\map(
+            $connection->fetchAllAssociative('SELECT other_allergy, other_diet, other_access, needs_note FROM guests WHERE id IN (:ids)', $ids, ['ids' => ArrayParameterType::STRING]),
+            static fn (array $row): array => Vec\values($row),
+        ));
+        self::assertSame(['coming', '2026-11-05 13:00:00'], Vec\values(Type\dict(Type\string(), Type\mixed())->coerce($connection->fetchAssociative('SELECT reply, arrived_at FROM guests WHERE id = :id', ['id' => $adaeze]))));
+        self::assertSame(1, $this->rows("seat_assignments WHERE guest_id = '" . $adaeze . "'"));
+        self::assertSame(1, $this->rows("meal_answers WHERE guest_id = '" . $adaeze . "'"));
+        self::assertSame($counts, $this->counts($this->wedding));
+        self::assertSame([null, null, null, null], $this->turnText($covered));
+        self::assertSame(['system', 'Is Adaeze seated?', 'Guest: Adaeze', 'At table 4.'], $this->turnText($elsewhere));
+        $sheet = Type\string()->coerce($connection->fetchOne('SELECT sheet::text FROM kitchen_copies WHERE id = :id', ['id' => $copy]));
+        self::assertStringNotContainsString($adaeze, $sheet);
+        self::assertStringNotContainsString(self::ADAEZE, $sheet);
+        self::assertStringContainsString('Bisi Adewale', $sheet);
+        $suppressions = $connection->fetchAllAssociative('SELECT channel, reason FROM guest_suppressions');
+        self::assertSame([['channel' => 'email', 'reason' => 'unsubscribed']], $suppressions);
+        self::assertStringNotContainsString('adaeze', Json\encode($connection->fetchAllAssociative('SELECT * FROM guest_suppressions')));
+        $messages = $this->anonymous('POST', '/api/your-messages', ['token' => $optOut]);
+        self::assertSame(200, $this->statusCode(), Json\encode($messages));
+        self::assertSame([false, false, false], Vec\map(
+            Vec\values(Type\shape(['channels' => Type\dict(Type\string(), Type\shape(['onRecord' => Type\bool()], true))], true)->coerce($messages)['channels']),
+            static fn (array $channel): bool => $channel['onRecord'],
+        ));
     }
 
     #[Test]
@@ -480,14 +554,18 @@ final class TheirDataTest extends ApiTestCase
         return Vec\map($this->records($page), static fn (array $record): string => Type\string()->coerce($record['id']));
     }
 
-    /** @param list<string> $companions */
-    private function add(string $event, string $name, ?string $email, ?string $mobile, array $companions = []): string
+    /**
+     * @param list<string>         $companions
+     * @param array<string, mixed> $needs
+     */
+    private function add(string $event, string $name, ?string $email, ?string $mobile, array $companions = [], array $needs = []): string
     {
         $body = $this->as($this->owner, 'POST', '/api/events/' . $event . '/guests', [
             'fullName' => $name,
             'email' => $email ?? '',
             'mobile' => ['countryCode' => 'NG', 'number' => $mobile ?? ''],
             'companions' => Vec\map($companions, static fn (string $companion): array => ['fullName' => $companion]),
+            ...[] === $needs ? [] : ['needs' => $needs],
         ]);
         self::assertSame(201, $this->statusCode(), Json\encode($body));
 
@@ -517,6 +595,95 @@ final class TheirDataTest extends ApiTestCase
         );
 
         return $id;
+    }
+
+    private function seatAndFeed(string $guestId): void
+    {
+        $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
+        $plan = new SeatingPlan($guest->getEvent(), null, 2000, 2000, null);
+        $table = new SeatingTable($plan, 'Table 4', NameNormaliser::key('Table 4'), TableShape::Round, 100, 100, null);
+        $main = new MenuCourse($guest->getEvent(), 'Main', null, 0);
+        $jollof = new MenuDish($main, null, 'Jollof rice', null, ['celery'], [], 0);
+        self::em()->persist($plan);
+        self::em()->persist($table);
+        self::em()->persist($main);
+        self::em()->persist($jollof);
+        self::em()->persist(new SeatAssignment($guest, $table, 1));
+        self::em()->persist(new MealAnswer($guest, $main, MealAnswerKind::Chosen, $jollof, null, [], []));
+        self::em()->flush();
+    }
+
+    private function kitchenCopy(string $guestId, string $otherId): string
+    {
+        $event = self::em()->find(Event::class, $this->wedding) ?? self::fail('no event');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner');
+        $copy = new KitchenCopy($event, new DateTimeImmutable(), $owner, true, [
+            'allergic' => [['id' => $guestId, 'name' => self::ADAEZE], ['id' => $otherId, 'name' => 'Bisi Adewale']],
+            'people' => [['id' => $guestId, 'name' => self::ADAEZE]],
+            'changes' => ['lines' => [['guest' => $guestId, 'who' => self::ADAEZE]]],
+        ]);
+        self::em()->persist($copy);
+        self::em()->flush();
+
+        return $copy->getId()->toRfc4122();
+    }
+
+    private function turn(string $event): string
+    {
+        $turn = new AssistantInteraction(
+            actorType: Actor::System,
+            actorId: null,
+            actorLabel: null,
+            sessionId: 'session-abc',
+            organisationId: $this->organisation->getId(),
+            eventId: Uuid::fromString($event),
+            context: 'organiser',
+            usageFeature: 'assistant.organiser',
+            provider: 'scripted',
+            model: 'scripted-1',
+            locale: 'en',
+            outcome: 'answered',
+            systemPrompt: 'system',
+            userPrompt: 'Is Adaeze seated?',
+            resourceContext: 'Guest: Adaeze',
+            toolsOffered: [],
+            toolCalled: null,
+            response: 'At table 4.',
+            inputTokens: 1200,
+            outputTokens: 340,
+        );
+        self::em()->persist($turn);
+        self::em()->flush();
+
+        return $turn->getId()->toRfc4122();
+    }
+
+    /** @return list<mixed> */
+    private function turnText(string $id): array
+    {
+        $row = self::service(Connection::class)->fetchAssociative('SELECT system_prompt, user_prompt, resource_context, response FROM assistant_interactions WHERE id = :id', ['id' => $id]) ?: self::fail('no turn');
+
+        return Vec\values($row);
+    }
+
+    /** @return array<string, mixed> */
+    private function counts(string $event): array
+    {
+        self::em()->clear();
+
+        return Type\dict(Type\string(), Type\mixed())->coerce(self::service(HeadcountCalculator::class)->forEvent(self::em()->find(Event::class, $event) ?? self::fail('no event'))['counts']);
+    }
+
+    /**
+     * @param array<string, mixed> $body
+     *
+     * @return array<string, mixed>
+     */
+    private function anonymous(string $method, string $path, array $body): array
+    {
+        $this->client->request($method, $path, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT_LANGUAGE' => 'en'], content: Json\encode($body));
+
+        return $this->last();
     }
 
     /** @return array{mixed, mixed} the address and the state */
