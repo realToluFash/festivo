@@ -82,20 +82,32 @@ class Probe(Watched):
         self.assertEqual((self.started, self.restarted, self.said), ([], [], []))
         self.assertEqual(self.items(DAY + 20 * MINUTE), [])
 
-    def test_a_probe_that_times_out_restarts_once_with_one_journal_line(self):
-        self.engine.probe = None
-        self.ticks(DAY, DAY + 4 * MINUTE)
-        self.assertEqual(self.restarted, [DAY])
+    def test_a_timeout_a_pass_and_a_timeout_restart_nothing(self):
+        for at, hung in enumerate((None, 0, None)):
+            self.engine.probe = hung
+            self.probe(DAY + at * FIVE)
+        self.assertEqual(self.restarted, [])
         self.assertEqual(self.said, [
-            "restarted Docker Desktop: `docker run --rm busybox:1.36 true` had not finished "
-            "within 60 seconds while its socket answered"])
+            "the Docker probe timed out, nothing restarted: `docker run --rm busybox:1.36 true` "
+            "had not finished within 60 seconds"] * 2)
 
-    def test_a_probe_that_fails_again_after_the_restart_files_one_item_and_no_restart(self):
+    def test_two_timeouts_in_a_row_restart_once_and_name_both(self):
+        self.engine.probe = None
+        self.ticks(DAY, DAY + 9 * MINUTE)
+        self.assertEqual(self.restarted, [DAY + FIVE])
+        self.assertEqual(len(self.said), 2)
+        self.assertIn("nothing restarted", self.said[0])
+        self.assertRegex(self.said[1], r"^restarted Docker Desktop: the probes at \d\d:\d\d and "
+                                       r"\d\d:\d\d both timed out: .* while its socket answered$")
+
+    def test_two_timeouts_after_the_restart_file_one_item_and_no_restart(self):
         self.engine = Engine(probe=None, created="qa-api-1\nqa-db-1\n")
-        self.ticks(DAY, DAY + 40 * MINUTE)
-        self.assertEqual(self.restarted, [DAY])
+        self.ticks(DAY, DAY + 14 * MINUTE)
+        self.assertEqual(self.items(DAY + 14 * MINUTE), [])
+        self.ticks(DAY + 15 * MINUTE, DAY + 40 * MINUTE)
+        self.assertEqual(self.restarted, [DAY + FIVE])
         [item] = self.items(DAY + 40 * MINUTE)
-        self.assertEqual(item["fingerprint"], f"ops@tolu-linux:docker-desktop:{DAY + FIVE}")
+        self.assertEqual(item["fingerprint"], f"ops@tolu-linux:docker-desktop:{DAY + 3 * FIVE}")
         self.assertEqual(item["priority"], work.PULL_REQUEST)
         self.assertIn("containers left in Created: qa-api-1, qa-db-1", item["reason"])
 
@@ -104,20 +116,47 @@ class Probe(Watched):
         self.ticks(DAY, DAY + 20 * MINUTE)
         self.close(DAY + 20 * MINUTE)
         self.probe(DAY + 25 * MINUTE)
-        self.assertEqual(self.restarted, [DAY, DAY + 25 * MINUTE])
+        self.assertEqual(self.restarted, [DAY + FIVE, DAY + 25 * MINUTE])
         self.assertEqual(self.items(DAY + 25 * MINUTE), [])
 
     def test_a_restart_that_worked_leaves_the_next_one_fifteen_minutes_off(self):
         self.engine.probe = None
         self.probe(DAY)
-        self.engine.probe = 0
         self.probe(DAY + FIVE)
-        self.engine.probe = None
+        self.engine.probe = 0
         self.probe(DAY + 2 * FIVE)
-        self.assertEqual(self.restarted, [DAY])
+        self.engine.probe = None
         self.probe(DAY + 3 * FIVE)
-        self.assertEqual(self.restarted, [DAY, DAY + 3 * FIVE])
-        self.assertEqual(self.items(DAY + 3 * FIVE), [])
+        self.assertEqual(self.restarted, [DAY + FIVE])
+        self.probe(DAY + 4 * FIVE)
+        self.assertEqual(self.restarted, [DAY + FIVE, DAY + 4 * FIVE])
+        self.assertEqual(self.items(DAY + 4 * FIVE), [])
+
+    def test_a_probe_that_fails_quickly_ends_the_run_of_timeouts(self):
+        for at, result in enumerate((None, 125, None)):
+            self.engine.probe = result
+            self.probe(DAY + at * FIVE)
+        self.assertEqual(self.restarted, [])
+
+    def test_a_start_ends_the_run_of_timeouts(self):
+        self.engine.probe = None
+        self.probe(DAY)
+        self.engine.answers = False
+        self.wake(DAY + MINUTE)
+        self.engine.answers = True
+        self.wake(DAY + 2 * MINUTE)
+        self.probe(DAY + FIVE)
+        self.assertEqual(self.restarted, [])
+
+    def test_a_restart_for_a_silent_socket_ends_the_run_of_timeouts(self):
+        self.engine.probe = None
+        self.probe(DAY)
+        self.engine.answers = False
+        self.ticks(DAY + MINUTE, DAY + 6 * MINUTE)
+        self.engine.answers = True
+        self.ticks(DAY + 7 * MINUTE, DAY + 11 * MINUTE)
+        self.assertEqual(self.restarted, [DAY + 6 * MINUTE])
+        self.assertEqual(self.items(DAY + 11 * MINUTE), [])
 
     def test_a_pass_removes_the_containers_a_hung_probe_left(self):
         self.engine.created = "hung_probe\n"

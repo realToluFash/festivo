@@ -3,8 +3,9 @@ session: a Desktop a Claude run starts is quit when the run ends (sc-46912), so 
 or restarts it.
 
 A socket that does not answer is started, then restarted if that start did not bring it back.
-A socket that answers while no container starts is restarted. A restart that mends neither
-files one `machine` item, and nothing restarts again while it is open (sc-119708)."""
+A socket that answers while no container starts is restarted once two probes in a row hang: a
+busy engine can hold one start for minutes. A restart that mends neither files one `machine`
+item, and nothing restarts again while it is open (sc-119708)."""
 
 import os
 import pathlib
@@ -137,6 +138,7 @@ def may_restart(state, now):
 def restart_desktop(db, state, now, restart, why, say):
     """Remembered before it runs, so a tick killed part way never restarts twice."""
     state.pop("started", None)
+    state.pop("hung", None)
     state.update(restarted=now, tried=now, probed=now, unproven=True, back=False)
     save(db, state)
     try:
@@ -174,6 +176,7 @@ def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=N
         restart_desktop(db, state, now, restart or desktop.restart,
                         f"the start at {at} did not bring its socket back", say)
         return True
+    state.pop("hung", None)
     state.update(started=started or now, tried=now)
     save(db, state)
     try:
@@ -209,9 +212,9 @@ def image_missing(sock, run):
 
 def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
                  restart=None):
-    """Starts a tiny container at most every five minutes, and restarts Desktop when that has
-    not finished in a minute while the socket still answers. `ps` and `info` answer through
-    such a wedge, so only a start shows it."""
+    """Starts a tiny container at most every five minutes, and restarts Desktop when two in a
+    row have not finished in a minute while the socket still answers. `ps` and `info` answer
+    through such a wedge, so only a start shows it."""
     desktop = installed(system, app)
     if not desktop:
         return
@@ -230,6 +233,8 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
         return
     except subprocess.TimeoutExpired:
         done = None
+    if done and state.pop("hung", None):
+        save(db, state)
     if done and done.returncode:
         say(f"warning: the Docker probe failed without hanging: {done.stderr.strip()}")
         return
@@ -248,10 +253,17 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
     if image_missing(sock, run) or not answers():
         return
     hung = f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
-    if state.get("unproven"):
+    before, state["hung"] = state.get("hung"), now
+    save(db, state)
+    if before and state.get("unproven"):
         left = ", ".join(created(sock, run)) or "none"
-        file_item(state, now, f"{hung}; containers left in Created: {left}", say)
+        file_item(state, now, f"two probes in a row: {hung}; containers left in Created: {left}",
+                  say)
         save(db, state)
-    elif may_restart(state, now):
+    elif before and may_restart(state, now):
+        first, second = (time.strftime("%H:%M", time.localtime(at)) for at in (before, now))
         restart_desktop(db, state, now, restart or desktop.restart,
-                        f"{hung} while its socket answered", say)
+                        f"the probes at {first} and {second} both timed out: {hung} while its "
+                        "socket answered", say)
+    else:
+        say(f"the Docker probe timed out, nothing restarted: {hung}")

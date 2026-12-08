@@ -403,7 +403,7 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
 | Docker's build cache over 20 GB (read every 30 minutes) | urgent: `just prune-build-cache`                                                                         |
 | once a day                                              | the sweep: disk, Docker, the stacks, the manager                                                         |
 | Docker Desktop's socket not answering                   | no work: the tick starts it, then restarts it if it is still silent 5 minutes after that start           |
-| a container that does not start in 60 seconds           | no work: the tick restarts Docker Desktop (probed at most every 5 minutes)                               |
+| two probes in a row over 60 seconds                     | no work: the tick restarts Docker Desktop (probed at most every 5 minutes)                               |
 | a restart that mended neither                           | urgent: one `docker-desktop` item; no further restart while it is open                                   |
 | free disk under twice `minFreeGb`                       | not urgent: the five largest workspace folders, the simulators and `~/.android/avd`, measured once a day |
 
@@ -418,10 +418,12 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   seconds. When it does not, the tick starts it, at most every 5 minutes, with
   `open -a Docker` on a Mac and `systemctl --user start docker-desktop` on Linux. While it
   does, the tick runs `docker run --rm busybox:1.36 true` at most every 5 minutes and gives
-  it 60 seconds.
+  it 60 seconds. One probe that times out is only written in the journal: a busy engine can
+  hold one start for minutes.
 - **The tick restarts it** (quit and start, never a reset) when a start did not bring the
-  socket back or the probe hung, at most once every 15 minutes, and says why in the journal.
-  If the next check fails too it files the item and leaves Desktop alone until ops closes it.
+  socket back or two probes in a row hung, at most once every 15 minutes, and says why in the
+  journal. A probe that finishes, a start and a restart each reset that count. If the check
+  after a restart fails too it files the item and leaves Desktop alone until ops closes it.
 - **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
   run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
   minute tick runs outside every session and does it instead; a run that finds Docker
