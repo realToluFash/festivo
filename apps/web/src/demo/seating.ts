@@ -2286,6 +2286,26 @@ export const SEATING_STATES = [
     name: 'Paper: floor plan, US Letter, a 120-character one-word name and venue (sc-137985)',
     group: 'Print and paper',
   },
+  {
+    key: 'paperCardLongWord',
+    name: 'Paper: a table card, Table 12, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordLetter',
+    name: 'Paper: a table card, Table 12, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordName',
+    name: 'Paper: a table card, a 30-character one-word table name, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordNameLetter',
+    name: 'Paper: a table card, a 30-character one-word table name, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
   { key: 'autoAsk', name: 'The confirmation: who it seats', group: AUTO_GROUP },
   { key: 'autoNobody', name: 'Nobody to seat: the button disabled', group: AUTO_GROUP },
