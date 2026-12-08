@@ -45,6 +45,7 @@ use Psl\Dict;
 use Psl\Html;
 use Psl\Iter;
 use Psl\Math;
+use Psl\Regex;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -481,7 +482,7 @@ final readonly class FloorPlanPaper
         $mm = $fit->s / self::PT;
         $edge = $page->frame->grown(2.0);
         $size = self::size($roomW * $mm, $roomL * $mm);
-        $grey = Str\join(Vec\map($page->grey, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), '');
+        $grey = self::unread(Str\join(Vec\map($page->grey, static fn (PlanItem $item): string => $drawOf[$item->id]($mm, false)), ''));
         $marks = null === $marksAt ? '' : self::featureMarks($marksAt($fit->s), $roomW * $fit->s, $roomL * $fit->s);
         $walled = '<div class="room" style="left: ' . self::mm(($fit->ox - $edge->x0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; top: ' . self::mm(($fit->oy - $edge->y0) / self::PT - self::WALL_PT * self::PT_MM) . 'mm; ' . $size . '">' . $marks . '<div class="grey">' . $grey . '</div></div>';
         $clip = '<div class="clip" style="left: ' . self::pt($edge->x0 - self::SIDE_PT) . 'pt; top: ' . self::pt($edge->y0 - self::HEAD_PT) . 'pt; width: ' . self::pt($edge->x1 - $edge->x0) . 'pt; height: ' . self::pt($edge->y1 - $edge->y0) . 'pt;">' . $walled . '</div>';
@@ -1016,6 +1017,12 @@ final readonly class FloorPlanPaper
     private static function mm(float $value): string
     {
         return Str\format_number($value, 2);
+    }
+
+    /** A neighbour's items, as the demo's aria-hidden grey: each svg drawn as a background, which the render service draws as an artifact. An svg it tags as a Figure inside the grey's opacity group never reaches the structure tree, and fails PDF/UA. */
+    private static function unread(string $html): string
+    {
+        return Regex\replace_with($html, '~<svg class="([a-z]+)" (xmlns="[^"]+")(?: style="([^"]*)")? (viewBox="[^"]+")>(?:<title>[^<]*</title>)?(.*?)</svg>~', static fn (array $svg): string => '<span class="' . $svg[1] . '" style="' . ('' === $svg[3] ? '' : $svg[3] . ' ') . self::drawn('<svg ' . $svg[2] . ' ' . $svg[4] . '>' . $svg[5] . '</svg>') . ' background-size: 100% 100%;"></span>');
     }
 
     private static function drawn(string ...$svgs): string
