@@ -374,6 +374,8 @@
     "audit.what.payer.removed": "Quitó el pagador {target}",
     "audit.what.payer.put_back": "Volvió a añadir el pagador {target}",
     "audit.what.budget_markup.set": "Fijó un recargo",
+    "audit.what.budget_ceiling.set": "Set the budget’s ceiling",
+    "audit.what.budget_ceiling.cleared": "Cleared the budget’s ceiling",
     "audit.what.budget_markup.cleared": "Quitó un recargo",
     "audit.what.quote.added": "Añadió la cotización de un proveedor",
     "audit.what.quote.revised": "Revisó la cotización de un proveedor",

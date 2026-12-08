@@ -86,6 +86,7 @@ import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
 import { UNDO_DOCK_BOARDS } from '../../src/demo/undoDock/UndoDockBoards.ts';
 import { WHOLE_WORDS_BOARDS } from '../../src/demo/undoDock/WholeWordsBoards.ts';
 import { FLAGGED_WORDS_BOARDS } from '../../src/demo/undoDock/FlaggedWordsBoards.ts';
+import { REQUESTS_WORDS_BOARDS } from '../../src/demo/undoDock/RequestsWordsBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
@@ -3177,6 +3178,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Service · a table’s Flagged guests at the accessibility text sizes, every word whole (sc-136118) · phone, tablet portrait and landscape',
     boards: FLAGGED_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Service · a table’s Requests at the accessibility text sizes: the heading, its count and Add request whole (sc-137720) · phone, tablet portrait and landscape',
+    boards: REQUESTS_WORDS_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,

@@ -103,6 +103,8 @@ import {
   withPeanut,
   cancelSendBack,
 } from './FloorModel.ts';
+import { FloorRequestsPart } from './FloorRequestsPart.tsx';
+import { floorRequestsOf } from './floorRequests.ts';
 
 const SEND = ['M12 19V5', 'm6 11 6-6 6 6'];
 const CHEVRON_RIGHT = ['m9 6 6 6-6 6'];
@@ -116,7 +118,7 @@ const hidden = {
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line, the tabs and a table's seats, ?lang=fr for their words (sc-126439, sc-135108). ?dish=long renames Pounded yam to a word too wide for its row; ?flag=peanut flags the guest it is served to, so Flagged guests carry it (sc-136118). */
+/** ?from= for the way in it opened from (sc-98893): its ‹ names Overview or Your night. ?size= stands in for the device's text size on the Undo line, the tabs and a table's seats, ?lang=fr for their words (sc-126439, sc-135108). ?dish=long renames Pounded yam to a word too wide for its row; ?flag=peanut flags the guest it is served to, so Flagged guests carry it (sc-136118). ?requests=2 or 0 draws the table's Requests part (sc-137720). */
 export function FloorRoute() {
   const params = useLocalSearchParams<{
     state?: string;
@@ -125,16 +127,18 @@ export function FloorRoute() {
     lang?: string;
     dish?: string;
     flag?: string;
+    requests?: string;
   }>();
   const state = floorStateOf(params.state);
   const size = undoSizeOf(params.size);
   const language = tabLanguageOf(params.lang);
   const dish = floorDishOf(params.dish);
   const peanut = floorFlaggedOf(params.flag);
+  const requests = floorRequestsOf(params.requests);
 
   return (
     <FloorDemo
-      key={`${state}:${params.from ?? ''}:${size}:${language}:${dish}:${String(peanut)}`}
+      key={`${state}:${params.from ?? ''}:${size}:${language}:${dish}:${String(peanut)}:${String(requests)}`}
       start={state}
       back={wayBackOf(params.from)}
       size={size}
@@ -142,6 +146,7 @@ export function FloorRoute() {
       manage={params.size != null}
       dish={dish}
       peanut={peanut}
+      requests={requests}
     />
   );
 }
@@ -154,6 +159,7 @@ function FloorDemo({
   manage,
   dish,
   peanut,
+  requests,
 }: {
   start: ReturnType<typeof floorStateOf>;
   back: string | null;
@@ -162,6 +168,7 @@ function FloorDemo({
   manage: boolean;
   dish: string;
   peanut: boolean;
+  requests: number | null;
 }) {
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
@@ -254,6 +261,7 @@ function FloorDemo({
                   docked={docked}
                   scale={scale}
                   language={language}
+                  requests={requests}
                 />
                 {footSpace}
               </ScrollView>
@@ -568,6 +576,7 @@ function TableView({
   docked,
   scale,
   language,
+  requests,
 }: {
   f: Floor;
   p: Place;
@@ -579,6 +588,7 @@ function TableView({
   docked: boolean;
   scale: number;
   language: TabLanguage;
+  requests: number | null;
 }) {
   const flagged = flaggedOpen(p);
   return (
@@ -616,6 +626,9 @@ function TableView({
             <Flagged key={g.seat} f={f} p={p} g={g} scale={scale} language={language} />
           ))}
         </Part>
+      )}
+      {requests != null && (
+        <FloorRequestsPart count={requests} scale={scale} language={language} phone={phone} />
       )}
       {p.trays.length > 0 && (
         <Part title="Trays">

@@ -31,6 +31,7 @@ const figures = {
   },
   plan: { entitled: false },
   quotes: { currency: 'GBP', timeZone: 'Europe/London', entitled: true, quotes: [], due: [] },
+  payers: { currency: 'GBP', payers: [], lines: [] },
   at: '2026-12-07T09:32:00.000Z',
 } as never;
 
@@ -44,6 +45,23 @@ describe('the figures kept on this device (sc-93)', () => {
     expect(again?.at).toBe('2026-12-07T09:32:00.000Z');
     expect(again?.budget.confirmed).toBe('100');
     expect(again?.budget.notPriced).toBe(1);
+  });
+
+  it('keep who is paying from the same moment as the rest (sc-30200)', async () => {
+    await keepFigures('evt-1', 'org-1', {
+      ...(figures as object),
+      payers: { currency: 'GBP', payers: [{ id: 'p-1', name: 'Mum', note: null }], lines: [] },
+    } as never);
+    const again = await keptFigures('evt-1');
+
+    expect(again?.payers.payers.map((one) => one.name)).toEqual(['Mum']);
+  });
+
+  it('kept before who is paying was, are not shown as an event with no payers', async () => {
+    const { payers: _, ...before } = figures as unknown as Record<string, unknown>;
+    kept.set('budget.figures.evt-1', JSON.stringify({ ...before, organisationId: 'org-1' }));
+
+    expect(await keptFigures('evt-1')).toBeNull();
   });
 
   it('are deleted for an event its reader can no longer read', async () => {

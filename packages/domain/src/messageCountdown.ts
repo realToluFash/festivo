@@ -5,8 +5,8 @@ export const COUNTDOWN_SECONDS = 10;
 /** A message in its ten seconds, as both clients hold it: Soirely's time for it, which moves sooner once its countdown shows (sc-134137). */
 export type Counting = { id: string; sendsAt: string | null };
 
-/** Each countdown this page has shown: when its ten seconds end, and Soirely's time for it when it showed. */
-const shownHere = new Map<string, { until: number; from: number }>();
+/** Each countdown this page has shown: when its ten seconds end, Soirely's time for it when it showed, and the clock's offset then, which it keeps so a later measure of the clock never moves it. */
+const shownHere = new Map<string, { until: number; from: number; offset: number }>();
 
 /** The second a Cancel on its way holds a countdown at, and Soirely's time for it then, by message. */
 const heldHere = new Map<string, { at: number; upTo: number }>();
@@ -29,6 +29,7 @@ export function countdownShows(message: Counting): void {
   shownHere.set(message.id, {
     until: Math.min(from, serverClock.now().getTime() + COUNTDOWN_SECONDS * 1000),
     from,
+    offset: serverClock.offset(),
   });
 }
 
@@ -60,10 +61,39 @@ export function countdownLeft(until: string, now: number, lowest = 0): number {
   return Math.min(COUNTDOWN_SECONDS, Math.max(lowest, left));
 }
 
-export function countdownReads(message: Counting, now: number, { lowest = 0 } = {}): number {
-  const until = countdownDeadline(message);
+/** Read from the clock itself, so a caller's earlier `now` never meets a newer offset: a countdown already showing runs on the device's seconds from the offset it showed with (sc-134137). */
+export function countdownReads(message: Counting, { lowest = 0 } = {}): number {
+  const held = countdownHeld(message);
+  if (held != null) return held;
 
-  return countdownHeld(message) ?? (until == null ? lowest : countdownLeft(until, now, lowest));
+  const shown = shownOf(message);
+  if (shown != null)
+    return countdownLeft(
+      new Date(shown.until).toISOString(),
+      serverClock.device() + shown.offset,
+      lowest,
+    );
+
+  return message.sendsAt == null
+    ? lowest
+    : countdownLeft(message.sendsAt, serverClock.now().getTime(), lowest);
+}
+
+/** The moments each countdown's second changes, on Soirely's clock as it now reads, so a list row times them with `serverClock.now()` and counts down with its message. */
+export function countdownEdges(messages: readonly Counting[]): number[] {
+  return messages.flatMap((message) => {
+    const shown = shownOf(message);
+    const end =
+      shown != null
+        ? shown.until - shown.offset + serverClock.offset()
+        : message.sendsAt == null
+          ? null
+          : Date.parse(message.sendsAt);
+
+    return end == null
+      ? []
+      : Array.from({ length: COUNTDOWN_SECONDS - 1 }, (_, back) => end - (back + 1) * 1000);
+  });
 }
 
 export function forgetCountdowns(): void {

@@ -265,7 +265,12 @@ import {
   asCalibration,
   asSourcePreview,
 } from './budgetSources.ts';
-import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
+import {
+  type BudgetCeilingTyped,
+  type BudgetLineTyped,
+  type EventBudget,
+  asEventBudget,
+} from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
 import {
@@ -6290,6 +6295,11 @@ export class ApiClient {
   /** The range, per head, the count not priced, what each basis counts today and every line with its cost (sc-84, sc-85); 403 without budget.read. */
   async budget(eventId: string): Promise<EventBudget> {
     return asEventBudget(await this.get<unknown>(this.budgetPath(eventId)));
+  }
+
+  /** Every ceiling at once (sc-90), answered with the budget as `budget` reads it. Refused 422 `validation_failed` naming each field, 403 without budget.manage. */
+  async setBudgetCeiling(eventId: string, typed: BudgetCeilingTyped): Promise<EventBudget> {
+    return asEventBudget(await this.put<unknown>(`${this.budgetPath(eventId)}/ceiling`, typed));
   }
 
   /** Planned against committed and paid (sc-89); without `vendors` only the count of costs not priced yet. 403 without budget.read. */

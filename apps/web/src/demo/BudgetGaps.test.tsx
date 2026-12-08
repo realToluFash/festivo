@@ -128,6 +128,15 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     expect(screen.queryByText(/over its ceiling\./)).toBeNull();
   });
 
+  it('warns on a first price, an upward edit from no price (8 Dec)', SLOW, async () => {
+    await open(at('rate_first_price'));
+    expect(screen.getByLabelText('Amount for Aisle arch')).toHaveProperty('value', '1000');
+    expect(screen.getByText('£1,000 takes Flowers over its ceiling.')).toBeTruthy();
+    expect(
+      screen.getByText(/Settled, it would be £1,850 against £1,500\. You can still save it\./),
+    ).toBeTruthy();
+  });
+
   it('adds Catering’s line to the decision’s answer', SLOW, async () => {
     await open(at('decide_category'));
     expect(

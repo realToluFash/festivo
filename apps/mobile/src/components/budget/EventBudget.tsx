@@ -3,17 +3,22 @@ import {
   type BudgetLine,
   type DuePayment,
   type OrganisationEvent,
+  type Payer,
   VENDOR_CATEGORIES,
+  type VendorCategory,
 } from '@soirely/api-client';
 import {
   type EventPhase,
   categoriesOf,
+  ceilingSentence,
+  ceilingStateWord,
   lineState,
   liveWords,
   minorMoney,
   paymentRefusal,
   rowLine,
   wallDay,
+  wholeMoney,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -46,6 +51,7 @@ import {
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
+import { type BudgetPage, pageAfter, pageKeyOf, payersNews } from '../../kit/payersView.ts';
 import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import { type BudgetSeen, useBudget } from '../../kit/useBudget.ts';
 import type { Shown } from '../../kit/eventsList.ts';
@@ -55,7 +61,8 @@ import { tokens } from '../../theme/tokens.ts';
 import { bodyEdges } from '../bodyEdges.ts';
 import { CardBackdrop } from '../EventCard.tsx';
 import { readOut } from '../ReadOut.tsx';
-import type { ScreenReaderTarget } from '../screenReaderFocus.ts';
+import type { PageBack } from '../messages/EventMessages.tsx';
+import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Screen } from '../Screen.tsx';
 import {
   CardSays,
@@ -76,6 +83,7 @@ import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import {
   Amount,
   CapsHead,
+  CeilingMark,
   InfoLine,
   LiveLine,
   LiveMark,
@@ -84,12 +92,14 @@ import {
   OverdueTag,
   PlanLine,
   RingMark,
+  StateTag,
   Strip,
   UndoMark,
   Wash,
 } from './BudgetParts.tsx';
 import { DueNow } from './DueNow.tsx';
 import { MarkPaid, type MarkOpen, type MarkSent } from './MarkPaid.tsx';
+import { PayerDetail, PayersRow, type PayersWash, WhoIsPaying } from './Payers.tsx';
 
 interface Marked {
   payment: DuePayment;
@@ -114,6 +124,15 @@ interface News {
   moved: Moved;
   words: string | null;
   said: boolean;
+  /** The same change as Who is paying says it: whose share moved, and by how much. */
+  payers: { words: string | null; wash: PayersWash };
+  /** The page it arrived on, where it washes and is read out; null once that page is left, so no page replays it. */
+  on: string | null;
+}
+
+export interface BudgetBack extends PageBack {
+  /** Budget chosen again in the event's nav: the tab itself, from either page. */
+  toTab: () => void;
 }
 
 const FIGURE: Record<LayoutKind, number> = { phone: 30, tabletPortrait: 32, tabletLandscape: 34 };
@@ -126,6 +145,8 @@ export function EventBudget({
   now,
   titleRef,
   onEventStale,
+  opensPayers = false,
+  onBack,
   opensDue = false,
   onDueOpened,
 }: {
@@ -135,12 +156,21 @@ export function EventBudget({
   now: Date;
   titleRef: RefObject<TextHandle | null>;
   onEventStale: () => void;
+  /** Opened by a link to Who is paying. */
+  opensPayers?: boolean;
+  /** Who is paying's way back, which the frame draws as Messages' is. */
+  onBack: (back: BudgetBack | null) => void;
   /** Opened by a reminder's Everything due on <event>: Everything due opens once there is one (sc-102309). */
   opensDue?: boolean;
   onDueOpened?: () => void;
 }) {
   const { t } = useTranslation();
   const { seen, retry } = useBudget(event);
+  const [page, setPage] = useState<BudgetPage>(() =>
+    opensPayers ? { kind: 'payers' } : { kind: 'tab' },
+  );
+  /** The payer removed on the web while their page was open, said on the list until it is left. */
+  const [removed, setRemoved] = useState<string | null>(null);
   const locale = dateLocale();
   const phone = kind === 'phone';
   const shown = sidebarCardOf(event, phase);
@@ -176,17 +206,74 @@ export function EventBudget({
     return () => away.remove();
   }, []);
 
+  const pageKey = pageKeyOf(page);
   // A change saved elsewhere: what moved washes, and one line names it, read out as it arrives (Decided, 7 Dec 2026).
   if (change != null && changed != null && change.seq !== news?.seq) {
     for (const line of change.was.budget.lines) known.add(line.id);
     const moved = movedOf(change.was, changed);
     const words = liveWords(budgetWords(t), change.was.budget, changed.budget, locale, known);
-    setNews({ seq: change.seq, moved, words: words ?? news?.words ?? null, said: words != null });
-  }
+    const payers = payersNews(t, change.was.payers, changed.payers, locale);
+    setNews({
+      seq: change.seq,
+      moved,
+      words: words ?? news?.words ?? null,
+      said: words != null,
+      payers: {
+        words: payers.words ?? news?.payers.words ?? null,
+        wash: { seq: change.seq, ids: payers.ids },
+      },
+      on: pageKey,
+    });
+  } else if (news?.on != null && news.on !== pageKey) setNews({ ...news, on: null });
+  const fresh = news?.on === pageKey ? news : null;
   for (const line of changed?.budget.lines ?? []) known.add(line.id);
+  const onTab = page.kind === 'tab';
   useEffect(() => {
-    if (news?.said === true && news.words != null) readOut(news.words);
-  }, [news]);
+    if (fresh == null) return;
+    if (!onTab) {
+      if (fresh.payers.words != null && fresh.payers.wash.ids.size > 0) readOut(fresh.payers.words);
+      return;
+    }
+    if (fresh.said && fresh.words != null) readOut(fresh.words);
+  }, [fresh, onTab]);
+
+  const payerList = seen.kind === 'shown' ? seen.figures.payers.payers : null;
+  const openPayer =
+    page.kind === 'payer' ? (payerList?.find((one) => one.id === page.id) ?? null) : null;
+  const after = pageAfter(page, payerList);
+  if (after != null) {
+    if (after.removed != null) setRemoved(after.removed);
+    setPage(after.page);
+  }
+
+  useEffect(() => {
+    const toTab = () => {
+      setRemoved(null);
+      setPage({ kind: 'tab' });
+    };
+    onBack(
+      page.kind === 'tab'
+        ? null
+        : page.kind === 'payers'
+          ? { label: t('eventNav.budget'), go: toTab, toTab, ownBar: false }
+          : {
+              label: t('eventBudget.payers.title'),
+              go: () => setPage({ kind: 'payers' }),
+              toTab,
+              ownBar: false,
+            },
+    );
+  }, [page.kind, onBack, t]);
+  useEffect(() => () => onBack(null), [onBack]);
+
+  const firstPage = useRef(true);
+  useEffect(() => {
+    if (firstPage.current) {
+      firstPage.current = false;
+      return;
+    }
+    moveScreenReaderFocus(titleRef.current);
+  }, [pageKey, titleRef]);
 
   const figures = seen.kind === 'shown' ? seen.figures : null;
   const notUpdated = seen.kind === 'shown' && seen.failed === true;
@@ -294,11 +381,15 @@ export function EventBudget({
           ref={titleRef}
           style={[pageTitle, styles.grow]}
         >
-          {t('eventNav.budget')}
+          {page.kind === 'tab'
+            ? t('eventNav.budget')
+            : page.kind === 'payers'
+              ? t('eventBudget.payers.title')
+              : (openPayer?.name ?? page.name)}
         </BodyTitle>
         {seen.kind === 'shown' && seen.live && <LiveMark word={t('eventBudget.liveMark')} />}
       </View>
-      {phone && (
+      {phone && onTab && (
         <Text size={15} weight="medium" style={styles.secondary}>
           {event.name}
         </Text>
@@ -308,9 +399,15 @@ export function EventBudget({
 
   return (
     <>
-      <Screen edges={bodyEdges(kind)} contentStyle={phone ? styles.phone : styles.tablet}>
+      <Screen
+        key={pageKey}
+        edges={bodyEdges(kind)}
+        contentStyle={phone ? styles.phone : styles.tablet}
+      >
         {heading}
-        {seen.kind === 'shown' && news?.words != null && <LiveLine words={news.words} />}
+        {seen.kind === 'shown' && (onTab ? news?.words : news?.payers.words) != null && (
+          <LiveLine words={(onTab ? news?.words : news?.payers.words) ?? ''} />
+        )}
         <Body
           seen={seen}
           retry={retry}
@@ -320,7 +417,15 @@ export function EventBudget({
           now={now}
           locale={locale}
           marks={marks}
-          news={news}
+          news={fresh}
+          page={page.kind === 'payer' && openPayer == null ? { kind: 'payers' } : page}
+          openPayer={openPayer}
+          removed={removed}
+          onPayers={() => setPage({ kind: 'payers' })}
+          onPayer={(payer) => {
+            setRemoved(null);
+            setPage({ kind: 'payer', id: payer.id, name: payer.name });
+          }}
         />
       </Screen>
       <MarkPaid
@@ -371,6 +476,11 @@ function Body({
   locale,
   marks,
   news,
+  page,
+  openPayer,
+  removed,
+  onPayers,
+  onPayer,
 }: {
   seen: BudgetSeen;
   retry: () => void;
@@ -381,6 +491,11 @@ function Body({
   locale: string;
   marks: Marks;
   news: News | null;
+  page: BudgetPage;
+  openPayer: Payer | null;
+  removed: string | null;
+  onPayers: () => void;
+  onPayer: (payer: Payer) => void;
 }) {
   const { t } = useTranslation();
   const big = useAccessibilitySizes();
@@ -388,7 +503,11 @@ function Body({
     news != null && moved(news.moved) ? news.seq : null;
 
   if (seen.kind === 'loading' || seen.kind === 'refused')
-    return <LoadingBlock words={t('eventBudget.loading')} />;
+    return (
+      <LoadingBlock
+        words={t(page.kind === 'tab' ? 'eventBudget.loading' : 'eventBudget.payers.loading')}
+      />
+    );
   if (seen.kind === 'never') return <Line text={t('eventBudget.neverLoaded')} size={16} />;
   if (seen.kind === 'failed')
     return (
@@ -418,6 +537,32 @@ function Body({
     </>
   );
 
+  if (page.kind === 'payer' && openPayer != null)
+    return (
+      <PayerDetail
+        figures={figures}
+        payer={openPayer}
+        shown={shown}
+        locale={locale}
+        notices={notices}
+        wash={news?.payers.wash ?? null}
+      />
+    );
+  if (page.kind !== 'tab')
+    return (
+      <WhoIsPaying
+        figures={figures}
+        shown={shown}
+        kind={kind}
+        locale={locale}
+        notices={notices}
+        removed={removed}
+        wash={news?.payers.wash ?? null}
+        onPayer={onPayer}
+      />
+    );
+  const payersRow = <PayersRow figures={figures} locale={locale} onOpen={onPayers} />;
+
   if (figures.budget.lines.length === 0)
     return (
       <>
@@ -431,6 +576,7 @@ function Body({
           <CardSays text={t('eventBudget.noCosts')} heading />
           <OnCard text={t('eventBudget.costsOnComputer')} />
         </SummaryCard>
+        {payersRow}
       </>
     );
 
@@ -477,8 +623,9 @@ function Body({
       />
     );
   const plan = <AgainstPlan figures={figures} locale={locale} wash={washOf((one) => one.plan)} />;
+  const ceiling = <Ceiling figures={figures} locale={locale} wash={washOf((one) => one.ceiling)} />;
   const costs = (
-    <Costs figures={figures} locale={locale} washed={news?.moved.lines} seq={news?.seq ?? null} />
+    <Costs figures={figures} locale={locale} moved={news?.moved} seq={news?.seq ?? null} />
   );
 
   if (stacked)
@@ -489,7 +636,9 @@ function Body({
         {after}
         {perHead}
         {due}
+        {ceiling}
         {plan}
+        {payersRow}
         {costs}
       </>
     );
@@ -503,8 +652,10 @@ function Body({
       <View style={[styles.columns, { gap: side ? tokens.space5xl : tokens.space3xl }]}>
         <View style={[styles.right, { width: side ? 340 : 306 }]}>
           {perHead}
+          {ceiling}
           {due}
           {plan}
+          {payersRow}
         </View>
         <View style={styles.left}>{costs}</View>
       </View>
@@ -532,13 +683,16 @@ function BudgetCard({
   const { budget, quotes } = figures;
   const next = marks.can ? cardPayment(quotes.due) : null;
   const early = quotes.quotes.every((quote) => quote.payments.length === 0);
+  const whole = budget.ceiling.whole;
   const says = !marks.can
     ? null
     : next != null
       ? cardSentence(t, next, budget.currency, locale, wallDay(now, quotes.timeZone || 'UTC'))
       : early && budget.notPriced > 0
         ? t('eventBudget.card.notPriced', { count: budget.notPriced })
-        : null;
+        : whole != null
+          ? ceilingSentence(budgetWords(t), whole, budget.currency, locale)
+          : null;
 
   return (
     <SummaryCard
@@ -557,13 +711,22 @@ function BudgetCard({
       }
       testID="budget.card"
     >
-      {budget.notPriced > 0 && (
+      {(budget.notPriced > 0 || whole != null) && (
         <View style={styles.tags}>
-          <GlassTag
-            word={t('eventBudget.notPricedCount', { count: budget.notPriced })}
-            shape={<RingMark dashed side={13} ink={tokens.colorInkOnDark} />}
-            testID="budget.card.notPriced"
-          />
+          {whole != null && (
+            <GlassTag
+              word={ceilingStateWord(budgetWords(t), whole.state)}
+              shape={<CeilingMark state={whole.state} side={13} ink={tokens.colorInkOnDark} />}
+              testID="budget.card.ceiling"
+            />
+          )}
+          {budget.notPriced > 0 && (
+            <GlassTag
+              word={t('eventBudget.notPricedCount', { count: budget.notPriced })}
+              shape={<RingMark dashed side={13} ink={tokens.colorInkOnDark} />}
+              testID="budget.card.notPriced"
+            />
+          )}
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
@@ -780,15 +943,65 @@ function AgainstPlan({
   );
 }
 
+/** The whole event's ceiling with its state and sentence, read only: the apps set nothing (sc-90, sc-93). */
+function Ceiling({
+  figures,
+  locale,
+  wash,
+}: {
+  figures: BudgetFigures;
+  locale: string;
+  wash: number | null;
+}) {
+  const { t } = useTranslation();
+  const { budget } = figures;
+  const whole = budget.ceiling.whole;
+  if (whole == null) return null;
+  const ink = whole.state === 'within' ? tokens.colorInkSecondary : tokens.colorAttentionText;
+  const word = ceilingStateWord(budgetWords(t), whole.state);
+
+  return (
+    <Section title={t('eventBudget.ceiling.title')}>
+      <Wash on={wash}>
+        <MoneyRow
+          title={t('eventBudget.ceiling.row', {
+            amount: wholeMoney(whole.amount, budget.currency, locale),
+          })}
+          line={ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
+          lead={<CeilingMark state={whole.state} side={22} ink={ink} />}
+          tag={{ node: null, word }}
+          trail={<StateTag state={whole.state} word={word} />}
+          testID="budget.ceiling"
+        />
+      </Wash>
+    </Section>
+  );
+}
+
+function CategoryState({
+  figures,
+  category,
+}: {
+  figures: BudgetFigures;
+  category: VendorCategory;
+}) {
+  const { t } = useTranslation();
+  const held = figures.budget.ceiling.categories.find((one) => one.category === category);
+
+  return held == null ? null : (
+    <StateTag state={held.state} word={ceilingStateWord(budgetWords(t), held.state)} />
+  );
+}
+
 function Costs({
   figures,
   locale,
-  washed,
+  moved,
   seq,
 }: {
   figures: BudgetFigures;
   locale: string;
-  washed: ReadonlySet<string> | undefined;
+  moved: Moved | undefined;
   seq: number | null;
 }) {
   const { t } = useTranslation();
@@ -798,14 +1011,19 @@ function Costs({
     <Section title={t('eventBudget.costs')}>
       {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => (
         <View key={category}>
-          <CapsHead title={t(`eventBudget.category.${category}`)} />
+          <Wash on={moved?.categories.has(category) === true ? seq : null}>
+            <CapsHead
+              title={t(`eventBudget.category.${category}`)}
+              right={<CategoryState figures={figures} category={category} />}
+            />
+          </Wash>
           <RowList
             items={lines
               .filter((line) => line.category === category)
               .map((line) => ({
                 key: line.id,
                 row: (
-                  <Wash on={washed?.has(line.id) === true ? seq : null}>
+                  <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
                     <CostRow line={line} locale={locale} />
                   </Wash>
                 ),

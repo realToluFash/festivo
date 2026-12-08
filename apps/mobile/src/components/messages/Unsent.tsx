@@ -6,7 +6,6 @@ import {
   formatEventClock,
   formatEventDate,
   holdCountdown,
-  serverClock,
 } from '@soirely/domain';
 import { type Ref, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -62,7 +61,7 @@ export function CountdownLine({
   const [seconds, setSeconds] = useState(() => {
     countdownShows(message);
 
-    return countdownReads(message, serverClock.now().getTime(), { lowest: 1 });
+    return countdownReads(message, { lowest: 1 });
   });
   const [left] = useState(() => new Animated.Value(seconds / 10));
   const round = 2 * Math.PI * 12;
@@ -82,9 +81,8 @@ export function CountdownLine({
   useEffect(() => {
     let ended = false;
     const timer = setInterval(() => {
-      const now = serverClock.now().getTime();
-      setSeconds(countdownReads(counting.current, now, { lowest: 1 }));
-      if (ended || countdownReads(counting.current, now) > 0) return;
+      setSeconds(countdownReads(counting.current, { lowest: 1 }));
+      if (ended || countdownReads(counting.current) > 0) return;
       ended = true;
       over.current?.();
     }, TICK_MS);
@@ -95,7 +93,7 @@ export function CountdownLine({
   useEffect(() => {
     readOut(
       t('eventMessages.sendingIn', {
-        count: countdownReads(counting.current, serverClock.now().getTime(), { lowest: 1 }),
+        count: countdownReads(counting.current, { lowest: 1 }),
       }),
     );
   }, [id, t]);

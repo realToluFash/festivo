@@ -117,6 +117,7 @@ final class OrganisationExportTest extends ApiTestCase
         'staff_item_stations' => ['course_id', 'item_key', 'station_id'],
         'cost_lines' => ['id', 'event_id', 'label', 'category', 'basis', 'price_minor', 'price_currency', 'note', 'markup_tenths', 'client_price_minor', 'client_price_currency', 'created_at', 'updated_at'],
         'cost_markups' => ['id', 'event_id', 'category', 'markup_tenths', 'created_at', 'updated_at'],
+        'cost_ceilings' => ['id', 'event_id', 'category', 'amount_minor', 'amount_currency', 'created_at', 'updated_at'],
         'quotes' => ['id', 'event_id', 'vendor_id', 'covers', 'amount_minor', 'amount_currency', 'quoted_on', 'reference', 'superseded_at', 'created_at'],
         'scheduled_payments' => ['id', 'event_id', 'vendor_id', 'description', 'amount_minor', 'amount_currency', 'due_on', 'created_at'],
         'payers' => ['id', 'event_id', 'name', 'note', 'created_at', 'updated_at'],
@@ -352,6 +353,8 @@ final class OrganisationExportTest extends ApiTestCase
         $connection->insert('staff_shift_people', ['shift_id' => $shift, 'staff_member_id' => $staff]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Catering', 'category' => 'catering', 'basis' => 'per_head', 'price_minor' => 4800, 'note' => 'Three courses', 'client_price_minor' => 560000, 'created_at' => $at, 'updated_at' => '2026-10-16 10:00:00']);
         $this->row('budget_markups', ['event_id' => $eventId, 'category' => 'venue', 'markup_tenths' => 0, ...$stamps]);
+        $this->row('budget_ceilings', ['event_id' => $eventId, 'category' => 'catering', 'amount_minor' => 700000, ...$stamps]);
+        $this->row('budget_ceilings', ['event_id' => $eventId, 'category' => null, 'amount_minor' => 2000000, ...$stamps]);
         $this->row('budget_lines', ['event_id' => $eventId, 'label' => 'Staff', 'category' => 'staffing', 'basis' => 'per_staff_hour', 'price_minor' => null, 'note' => null, ...$stamps]);
         $currency = Type\string()->coerce($connection->fetchOne('SELECT currency FROM events WHERE id = ?', [$eventId]));
         $template = $this->row('budget_templates', ['organisation_id' => $this->organisation->getId()->toRfc4122(), 'name' => 'Wedding, 150', 'type' => 'wedding', 'currency' => 'NGN', ...$stamps]);
@@ -403,6 +406,7 @@ final class OrganisationExportTest extends ApiTestCase
             Vec\map($table('cost_lines'), static fn (array $row): array => Vec\values(Dict\drop($row, 2))),
         );
         self::assertSame([['venue', 0]], Vec\map($table('cost_markups'), static fn (array $row): array => [$row['category'], $row['markup_tenths']]));
+        self::assertSame([[null, 2000000, $currency], ['catering', 700000, $currency]], Vec\map($table('cost_ceilings'), static fn (array $row): array => [$row['category'], $row['amount_minor'], $row['amount_currency']]));
         self::assertSame([[$template, 'Wedding, 150', 'wedding', 'NGN']], Vec\map($table('budget_templates'), static fn (array $row): array => Vec\values(Dict\take($row, 4))));
         self::assertSame(
             [['Catering', 'per_head', 4800, 'NGN', 150, null, null], ['Staff', 'per_staff_hour', null, null, null, null, null]],
