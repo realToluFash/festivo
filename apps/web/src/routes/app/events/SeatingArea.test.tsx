@@ -4691,6 +4691,25 @@ describe('Who else is on the plan (sc-4719)', () => {
       expect(document.querySelector('.st-who.is-more')).toBeNull();
     });
 
+    it('keeps a card’s four rings and the +n inside its own slot, clear of the next card’s', () => {
+      const sheet = stylesheet(import.meta.dirname, 'seating.css');
+      const px = (body: string, prop: string) =>
+        (new RegExp(`(?:^|\\s)${prop}: ([^;]+);`, 'u').exec(body)?.[1] ?? '')
+          .match(/\d+(?=px)/gu)
+          ?.map(Number) ?? [];
+      const [top = 0, side = 0, bottom = 0] = px(cssRule('.st-card-slot', sheet), 'padding');
+      const [fourth = 0] = px(cssRule('.st-card-ring.is-k3', sheet), '--out');
+      const [pillTop = 0] = px(cssRule('.st-card-ring .st-who', sheet), 'top');
+      const [track = 0] = px(cssRule('.st-cards', sheet), 'grid-template-columns');
+      const [card = 0] = px(cssRule('.st-card', sheet), 'width');
+
+      expect(fourth).toBe(20);
+      expect(Math.min(side, bottom)).toBeGreaterThanOrEqual(fourth);
+      expect(top).toBeGreaterThanOrEqual(fourth + pillTop);
+      expect(px(cssRule('.st-card-ring', sheet), 'inset').slice(0, 3)).toEqual([top, side, bottom]);
+      expect(track).toBe(card + 2 * side);
+    });
+
     it('rings all five colleagues about a chair and in the List row, uncapped', async () => {
       const TOM = tab('urn:uuid:t1', 'u_tom', 'Tom Baker');
       const NGOZI = tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze');
