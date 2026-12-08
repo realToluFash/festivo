@@ -360,17 +360,16 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   }, [m.listFocus]);
   return (
     <ScrollView contentContainerStyle={[styles.views, styles.list, { paddingTop: top }]}>
-      <View style={styles.listTabs}>
-        <Segments
-          items={LIST_TABS.map((tab) => ({
-            key: tab,
-            label: say.tab(tab, listed(m.items, tab).length),
-          }))}
-          on={m.listTab}
-          onPick={(tab) => go({ type: 'listTab', tab })}
-          testID="seating.listTab"
-        />
-      </View>
+      <Segments
+        items={LIST_TABS.map((tab) => ({
+          key: tab,
+          label: say.tab(tab, listed(m.items, tab).length),
+        }))}
+        on={m.listTab}
+        onPick={(tab) => go({ type: 'listTab', tab })}
+        fit
+        testID="seating.listTab"
+      />
       {shown.length === 0 && m.items.length > 0 && m.listTab !== 'All' && (
         <View
           ref={(view) => {
@@ -825,7 +824,6 @@ const styles = StyleSheet.create({
   shortRow: { paddingVertical: tokens.spaceSm },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   cardSection: { flexDirection: 'row', alignItems: 'center', gap: 7 },
-  listTabs: { maxWidth: 420 },
   header: { minHeight: 32, flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
   listRow: {
     minHeight: 56,

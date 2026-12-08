@@ -199,6 +199,7 @@ export function Segments<K extends string>({
   onPick,
   height = 44,
   glyphs,
+  fit = false,
   testID,
 }: {
   items: readonly { key: K; label: string }[];
@@ -206,10 +207,17 @@ export function Segments<K extends string>({
   onPick: (key: K) => void;
   height?: number;
   glyphs?: Partial<Record<K, keyof typeof ICONS>>;
+  fit?: boolean;
   testID: string;
 }) {
   return (
-    <View style={[styles.segments, { minHeight: height, borderRadius: height / 2 }]}>
+    <View
+      style={[
+        styles.segments,
+        fit && styles.segmentsFit,
+        { minHeight: height, borderRadius: height / 2 },
+      ]}
+    >
       {items.map(({ key, label }) => {
         const lit = key === on;
         const glyph = glyphs?.[key];
@@ -219,6 +227,7 @@ export function Segments<K extends string>({
             onPress={() => onPick(key)}
             style={[
               styles.segment,
+              fit && styles.segmentFit,
               { minHeight: height - 8, borderRadius: (height - 8) / 2 },
               lit && styles.segmentOn,
             ]}
@@ -671,6 +680,8 @@ const styles = StyleSheet.create({
     gap: tokens.spaceXs,
     paddingHorizontal: tokens.spaceMd,
   },
+  segmentsFit: { alignSelf: 'flex-start' },
+  segmentFit: { flex: 0 },
   segmentOn: {
     backgroundColor: tokens.colorCard,
     ...tokens.elevationNative.card.ios,

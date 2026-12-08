@@ -176,6 +176,11 @@ function focusAfter(before: readonly Item[], shown: readonly Item[], gone: strin
   return after?.id ?? earlier?.id ?? LIST_EMPTY;
 }
 
+/** Closing Move to… from an open List row leaves the chair chosen (pm, 8 Dec, #138456). */
+function closesListMove(m: Seating, next: Seating['sheet']): boolean {
+  return next == null && m.sheet?.kind === 'move' && m.view === 'List' && m.listOpen === m.sheet.id;
+}
+
 function serial(m: Seating, prefix: string): [string, Seating] {
   return [`${prefix}-${m.serial}`, { ...m, serial: m.serial + 1 }];
 }
@@ -1084,7 +1089,7 @@ function act(m: Seating, a: Action): Seating {
       return {
         ...m,
         sheet: a.sheet,
-        chair: a.sheet?.kind === 'move' ? m.chair : null,
+        chair: a.sheet?.kind === 'move' || closesListMove(m, a.sheet) ? m.chair : null,
         fields: NO_FIELDS,
       };
     case 'sheetChair':

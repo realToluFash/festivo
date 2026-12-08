@@ -1459,6 +1459,16 @@ describe('the iPad List’s rows open in place (sc-138425)', () => {
     expect(out.bar?.undo).toBe(true);
   });
 
+  it('closes Move to… with no choice to the row still open and the chair still chosen', () => {
+    const m = startOf('listChair', 'landscape');
+    const out = run(
+      m,
+      { type: 'sheet', sheet: { kind: 'move', id: 't4', chair: 1 } },
+      { type: 'sheet', sheet: null },
+    );
+    expect([out.sheet, out.listOpen, out.chair, out.items]).toEqual([null, 't4', 1, m.items]);
+  });
+
   it('refuses Mark unusable on a taken chair, saying who is there', () => {
     const m = startOf('listRefused', 'landscape');
     const who = item(m, 't4').chairs[1]?.who ?? '';
