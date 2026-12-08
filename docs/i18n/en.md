@@ -66,6 +66,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **8 Dec 2026. A contract’s refused join and Keep’s spoken name on the billing account** (sc-137036 for sc-3944, `web:planAndBilling.account.keepName|refused.add409Contract`). Kept as built. `keepName` is the visible **Keep it on this account**, a colon, then the name, so it starts with what is seen (WCAG 2.5.3). `add409Contract` should say "cannot", being a refusal; it keeps "can’t" until a [dev] change moves `BillingAccountCard.test.tsx`, which pins it.
 - **7 Dec 2026. No possessive on an organisation’s name in the billing history** (sc-133587, qa2 #136203 on sc-3944, the API’s `audit.what.organisation.billing_account_*`). A name can end in s ("Ire Events’s"), so the six lines say "the billing account of {target}". The two renewal lines open with "At its renewal", so that "its" is not read as {target}’s: it is the other organisation’s renewal.
 
 - **4 Dec 2026. The key on a crowded printed Floor plan** (sc-125439 for sc-111738, the API’s `seating_print.key_heading|key_on_plan|key_name|key_seated|no_section`). Kept as built. The key lists **Tables, rows and seats** (seats being single seats) under **On the plan** (the item's short reference), **Name** and **Seated** (taken of seats, "3/8"). The group of items in no section is **No section**, the Seating screen's words (`web:seating.noSection`).
