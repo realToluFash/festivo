@@ -5,7 +5,7 @@ import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
-import { dayWords } from '../../kit/budgetView.ts';
+import { dayWords, staleOf } from '../../kit/budgetView.ts';
 import { dueNowSettled, dueNowState } from '../../kit/dueNow.ts';
 import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
@@ -27,7 +27,9 @@ interface DueCommon {
   can: boolean;
   live: boolean;
   getting: boolean;
-  /** "No connection. Payments as of …", while the figures are not live. */
+  /** Soirely answered the last refresh with an error, not a lost connection. */
+  failed: boolean;
+  /** "No connection. Payments as of …", or "The payments did not update. …" after an error, while the figures are not live. */
   asOf: string;
   currency: string;
   today: string;
@@ -362,7 +364,8 @@ function DueList({
   on: RowActions;
 }) {
   const { t } = useTranslation();
-  const { quotes, can, live, getting, asOf } = common;
+  const { quotes, can, live, getting, failed, asOf, retry } = common;
+  const stale = staleOf({ live, getting, failed });
   const ids = payments.map((payment) => payment.id);
   const settled = dueNowSettled(quotes, ids, Object.keys(marked));
 
@@ -379,10 +382,22 @@ function DueList({
           {t('eventBudget.dueNow.nothingLeft')}
         </Text>
       )}
-      {!live && <Strip words={asOf} />}
-      {!live && !getting && <InfoLine text={t('eventBudget.dueNow.needsConnection')} status />}
-      {!live && getting && (
+      {stale != null && <Strip words={asOf} />}
+      {stale?.tryAgain === true && (
+        <TextAction label={t('frame.tryAgain')} onPress={retry} testID="budget.payments.tryAgain" />
+      )}
+      {stale?.getting === true && (
         <InfoLine text={t('eventBudget.dueNow.reconnecting')} glyph="refresh" status />
+      )}
+      {stale != null && (stale.notUpdated || !stale.getting) && (
+        <InfoLine
+          text={t(
+            stale.notUpdated
+              ? 'eventBudget.dueNow.whenCurrent'
+              : 'eventBudget.dueNow.needsConnection',
+          )}
+          status={!stale.notUpdated}
+        />
       )}
       <RowList
         items={payments.map((payment) => ({
