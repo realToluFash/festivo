@@ -69,6 +69,81 @@ describe('held for credits', () => {
     ]);
   });
 
+  describe('after a top-up, by what still waits (Decided, 8 Dec)', () => {
+    const emailed = (guestId: string) => ({
+      guestId,
+      channel: 'email',
+      state: 'delivered',
+      held: null,
+    });
+    const released = (guestId: string, state: string) => ({
+      guestId,
+      channel: 'sms',
+      state,
+      held: 'credits',
+    });
+    const en = (key: string, { count }: { count: number }) =>
+      ({
+        'eventMessages.held.smsAlone':
+          count === 1
+            ? '1 SMS message is waiting for credits.'
+            : `${count} SMS messages are waiting for credits.`,
+        'eventMessages.held.emailsSent':
+          count === 1 ? 'The email was sent.' : 'The emails were sent.',
+      })[key] ?? key;
+
+    it('reads the 2 SMS line before any credits arrive', () => {
+      expect(
+        heldSentLines(
+          heldCountsOf([held('ana', 'sms'), held('ben', 'sms'), emailed('ana'), emailed('ben')]),
+          en,
+        ),
+      ).toEqual(['2 SMS messages are waiting for credits. The emails were sent.']);
+    });
+
+    it('counts down to the 1 SMS line when a top-up covers one of two held texts', () => {
+      expect(
+        heldSentLines(
+          heldCountsOf([
+            held('ana', 'sms'),
+            released('ben', 'sent'),
+            emailed('ana'),
+            emailed('ben'),
+          ]),
+          en,
+        ),
+      ).toEqual(['1 SMS message is waiting for credits. The email was sent.']);
+    });
+
+    it('counts a released text waiting for quiet hours as no longer waiting for credits', () => {
+      expect(
+        heldSentLines(
+          heldCountsOf([
+            held('ana', 'sms'),
+            { guestId: 'ben', channel: 'sms', state: 'queued', held: null },
+            emailed('ana'),
+            emailed('ben'),
+          ]),
+          en,
+        ),
+      ).toEqual(['1 SMS message is waiting for credits. The email was sent.']);
+    });
+
+    it('leaves no line when a top-up covers both', () => {
+      expect(
+        heldSentLines(
+          heldCountsOf([
+            released('ana', 'delivered'),
+            released('ben', 'sent'),
+            emailed('ana'),
+            emailed('ben'),
+          ]),
+          en,
+        ),
+      ).toEqual([]);
+    });
+  });
+
   it('gives the row each channel that waits, SMS first', () => {
     expect(heldListLine([{ channel: 'whatsapp' }, { channel: 'sms' }, { channel: 'sms' }], t)).toBe(
       'eventMessages.held.lineBoth:{"sms":2,"whatsapp":1}',
