@@ -833,6 +833,12 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
   the shortest limit is the strictest rule. People who can manage are « les personnes qui
   peuvent gérer les membres, les rôles… », each noun with its article.
 
+- **8 déc. 2026. L’espace insécable repassée sur tous les catalogues** (sc-139069, qa2
+  #139066). 265 valeurs avaient repris une espace simple ; aucun garde-fou ne le vérifie.
+  Gardent l’espace simple, tous les SMS : `emailCounts:verification.text` et, dans
+  `messagesCounts`, `sms.*`, `staff.link_text.*`, `staff.briefing_text.*`,
+  `staff.shift_text.*`, `invitation.sms*`, `answer_reminder.sms.*` et `cue_texts.text*`. Les
+  `::` d’ICU (`{n, number, ::group-auto}`) sont de la syntaxe : l’espace devant reste simple.
 - **18 Oct 2026. One non-breaking space, U+00A0, before `: ; ? !` and inside « »** (sc-2504),
   so that a colon, a question mark or a closing guillemet never starts a line on a phone:
   « Quand : {when} », « « Mot de passe oublié ? » ». Never the narrow U+202F that the
