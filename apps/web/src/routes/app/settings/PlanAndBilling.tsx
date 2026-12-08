@@ -557,6 +557,16 @@ function UsageRow({ row }: { row: Row }) {
           {line}
         </span>
       ))}
+      {row.parts != null && row.parts.length > 0 && (
+        <ul className="pb-parts">
+          {row.parts.map((part) => (
+            <li key={part.key} className="pb-part">
+              <span className="pb-part-name">{part.name}</span>
+              <span className="pb-part-count">{part.count}</span>
+            </li>
+          ))}
+        </ul>
+      )}
       {row.meter != null && (
         <span className={row.over == null ? 'pb-meter' : 'pb-meter is-over'} aria-hidden="true">
           <span className={`pb-fill w${String(fillStep(row.meter.used, row.meter.of))}`} />

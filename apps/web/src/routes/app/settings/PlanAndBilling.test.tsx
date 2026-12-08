@@ -55,6 +55,8 @@ const metered = (used: number, included: number | null, fromCredits = 0) => ({
   fromCredits,
 });
 
+const paid = (used: number, included: number | null, sent = 0) => ({ used, included, sent });
+
 const USAGE = {
   periodStart: '2026-11-02T09:00:00+00:00',
   periodEnd: '2026-12-02T09:00:00+00:00',
@@ -63,8 +65,8 @@ const USAGE = {
   teamSeats: { used: 7, allowed: null },
   peoplePerEvent: { largest: { name: 'Board dinner', people: 1 }, allowed: 10_000, plan: false },
   email: metered(1840, null),
-  sms: metered(126, 0, 126),
-  whatsapp: metered(318, 0, 318),
+  sms: { ...paid(126, 0, 126), lines: [] },
+  whatsapp: { ...paid(318, 0, 318), lines: [] },
   assistantDrafts: metered(63, 100),
   storageBytes: metered(18.4 * GB, 100 * GB),
 };
@@ -327,6 +329,44 @@ describe('Plan and billing (sc-3934)', () => {
     expect(within(usage).getAllByText('All used')).toHaveLength(1);
     expect(within(usage).getByText('1.9 GB of 2 GB storage')).toBeTruthy();
     expect(within(usage).getByText('Largest event: 100 of 100 people · Wedding')).toBeTruthy();
+  });
+
+  it('splits SMS and WhatsApp by what the credits paid for, in order, leaving out a line at 0 and a row at 0 (sc-134121)', async () => {
+    const lines = (counts: Record<string, number>) =>
+      ['guests', 'reminders', 'cues', 'staff_link', 'briefing', 'other'].map((line) => ({
+        line,
+        sent: counts[line] ?? 0,
+      }));
+    signedIn();
+    answering({
+      usage: () =>
+        json({
+          ...USAGE,
+          sms: {
+            ...paid(1520, 0, 12_460),
+            lines: lines({ guests: 10_000, staff_link: 1_860, briefing: 400, other: 200 }),
+          },
+          whatsapp: { ...paid(0, 0, 0), lines: lines({}) },
+        }),
+    });
+    open();
+
+    const usage = await screen.findByRole('region', { name: 'Usage this period' });
+    const sms = (
+      await within(usage).findByText('None included · 12,460 sent from credits')
+    ).closest('li');
+    if (sms == null) throw new Error('no SMS row');
+    const parts = within(sms)
+      .getAllByRole('listitem')
+      .map((part) => [...part.children].map((one) => one.textContent));
+    expect(parts).toEqual([
+      ['Messages to guests', '10,000'],
+      ['Staff link', '1,860'],
+      ['Staff briefing', '400'],
+      ['Other', '200'],
+    ]);
+    const whatsapp = within(usage).getByText('None included · 0 sent from credits').closest('li');
+    expect(whatsapp?.querySelector('ul')).toBeNull();
   });
 
   it('names a past-due card plan Payment failed and a contract Payment overdue, paid by invoice', async () => {

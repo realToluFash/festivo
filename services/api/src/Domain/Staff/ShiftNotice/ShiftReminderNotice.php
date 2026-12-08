@@ -9,6 +9,7 @@ use App\Domain\Event\EventVenue;
 use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
+use App\Domain\Messaging\Interfaces\UsageLineInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
@@ -24,6 +25,7 @@ use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\StaffBriefStatus;
+use App\Enum\UsageLine;
 use App\Repository\ShiftAbsenceRepository;
 use App\Repository\StaffShiftRepository;
 use DateTimeImmutable;
@@ -38,7 +40,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** S3, the reminder the day before (sc-4333): one a person for each day on which a shift of theirs starts, carrying that day's first start they have not marked Can't make it (sc-112434). By push, or by text to one push cannot reach (sc-96965), at 10:00 the event's time without quiet hours. */
-final readonly class ShiftReminderNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface
+final readonly class ShiftReminderNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface, UsageLineInterface
 {
     public const string NAME = 'staff.shift_reminder';
 
@@ -117,6 +119,11 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface, F
     public function reachesSuppressed(): bool
     {
         return false;
+    }
+
+    public function usageLine(array $payload): UsageLine
+    {
+        return UsageLine::Briefing;
     }
 
     public function isGuestMessage(): bool

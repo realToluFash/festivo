@@ -134,8 +134,8 @@ final class CreditLinesTest extends ApiTestCase
         $id = Uuid::v7()->toRfc4122();
         self::em()->getConnection()->executeStatement(
             <<<'SQL'
-                INSERT INTO usage_records (id, organisation_id, billing_account_id, kind, key_scope, idempotency_key, quantity, occurred_at, period_start, paid_by, included_quantity, credits_taken, credits_per_unit)
-                VALUES (:id, :organisation, :account, :kind, :scope, :id, :quantity, :at, :at, 'credits', :included, :taken, 1)
+                INSERT INTO usage_records (id, organisation_id, billing_account_id, kind, key_scope, idempotency_key, quantity, occurred_at, period_start, paid_by, included_quantity, credits_taken, credits_per_unit, line)
+                VALUES (:id, :organisation, :account, :kind, :scope, :id, :quantity, :at, :at, 'credits', :included, :taken, 1, 'other')
                 SQL,
             [
                 'id' => $id,
