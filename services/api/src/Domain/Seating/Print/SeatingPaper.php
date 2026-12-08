@@ -99,8 +99,9 @@ final readonly class SeatingPaper
         .face.bottom { bottom: 0; }
         .fold { position: absolute; left: 0; right: 0; top: 50%%; border-top: 1px dashed #808080; }
         .fold-word { position: absolute; right: 12pt; top: -18pt; line-height: 1; color: #595959; }
-        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; display: flex; gap: 12pt; margin: 0; line-height: 1.3; color: #333; }
-        .made .file { flex: 1; min-width: 0; }
+        .made { position: absolute; left: 36pt; right: 36pt; bottom: 16pt; display: flex; align-items: flex-end; gap: 12pt; margin: 0; line-height: 1.3; color: #333; }
+        .made .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+        .made .number { flex: none; white-space: nowrap; }
         CSS;
 
     private const float PT_MM = 25.4 / 72;
@@ -375,7 +376,7 @@ final readonly class SeatingPaper
     {
         $name = '<h1' . (Str\length($table) > 14 ? ' class="long"' : '') . '>' . InstrumentSans::html($table) . '</h1>';
 
-        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span>' . InstrumentSans::html($page) . '</span></p></section>';
+        return '<section class="card"><div class="face top">' . $name . '</div><div class="fold"><span class="fold-word">' . InstrumentSans::html($this->word('fold', $locale)) . '</span></div><div class="face bottom">' . $name . '</div><p class="made"><span class="file">' . InstrumentSans::html($foot) . '</span><span class="number">' . InstrumentSans::html($page) . '</span></p></section>';
     }
 
     private function headLine(Event $event, string $locale): string
