@@ -194,11 +194,11 @@ final class UsageLinesTest extends ApiTestCase
     #[Test]
     public function aMessageMeteredBeforeTheLinesCountsInItsMessagesLineAndUnderOtherOnceItIsGone(): void
     {
-        $kept = $this->send(UsageKind::Sms, UsageLine::Other, 'placeholder-kept');
-        $gone = $this->send(UsageKind::Sms, UsageLine::Other, 'placeholder-gone', 2);
         $connection = self::em()->getConnection();
         $scheduled = Uuid::v7()->toRfc4122();
         $delivery = Uuid::v7()->toRfc4122();
+        $this->send(UsageKind::Sms, UsageLine::Other, $delivery);
+        $this->send(UsageKind::Sms, UsageLine::Other, Uuid::v7()->toRfc4122(), 2);
         $connection->executeStatement(<<<'SQL'
             INSERT INTO scheduled_notifications (id, type, cancellation_key, source_id, trigger, due_at, audience, payload, priority, status, created_at)
             VALUES (?, 'guests.answer_reminder', 'reminder', 'reminder', '{}', '2026-11-24 10:00:00', '{}', '{}', 1, 'fanned_out', '2026-11-24 10:00:00')
@@ -207,8 +207,6 @@ final class UsageLinesTest extends ApiTestCase
             INSERT INTO notification_deliveries (id, scheduled_notification_id, type, source_id, recipient_kind, recipient_id, channel, priority, status, due_at, next_attempt_at, created_at)
             VALUES (?, ?, 'guests.answer_reminder', 'reminder', 'guest', ?, 'sms', 1, 'sent', '2026-11-24 10:00:00', '2026-11-24 10:00:00', '2026-11-24 10:00:00')
             SQL, [$delivery, $scheduled, Uuid::v7()->toRfc4122()]);
-        $connection->executeStatement('UPDATE usage_records SET idempotency_key = ? WHERE id = ?', [$delivery, $kept->getId()->toRfc4122()]);
-        $connection->executeStatement('UPDATE usage_records SET idempotency_key = ? WHERE id = ?', [Uuid::v7()->toRfc4122(), $gone->getId()->toRfc4122()]);
         $connection->executeStatement('ALTER TABLE usage_records DROP line');
         $connection->executeStatement('ALTER TABLE usage_reservations DROP line');
 

@@ -38,6 +38,8 @@ final class Version20261208220000 extends AbstractMigration
             WHERE  d.channel IN ('sms', 'whatsapp')
             SQL);
 
+        // The records are never edited (sc-3929); their line is new, so this backfill alone sets it on them.
+        $this->addSql('ALTER TABLE usage_records DISABLE TRIGGER usage_records_never_change');
         $this->addSql(<<<'SQL'
             UPDATE usage_records r
             SET    line = d.line
@@ -52,6 +54,7 @@ final class Version20261208220000 extends AbstractMigration
             WHERE  r.kind IN ('sms', 'whatsapp')
               AND  r.idempotency_key = c.id::text
             SQL);
+        $this->addSql('ALTER TABLE usage_records ENABLE TRIGGER usage_records_never_change');
 
         $this->addSql(<<<'SQL'
             UPDATE usage_reservations u
