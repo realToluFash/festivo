@@ -31,6 +31,9 @@ appId: host.exp.Exponent
 - swipe:
     direction: DOWN
 - waitForAnimationToEnd
+- extendedWaitUntil:
+    visible: '.*(Still to settle|Por ver|À régler).*'
+    timeout: 20000
 - assertVisible:
     id: 'service.tab.next'
 - takeScreenshot: tray-1
