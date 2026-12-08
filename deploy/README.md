@@ -264,9 +264,9 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 
 A step that fails stops the script with the API still closed, and says so. The record
 of erasures (sc-30193) is kept in the private bucket, outside the database: each guest
-erasure's guest ids and time, and nothing else, for 36 days. Step 4's
-`app:erase-requested-guests` replays it, so every guest erased after the backup was
-taken is erased again before step 5.
+erasure's guest ids and time, and nothing else, for 36 days. Step 4 ends with
+`app:replay-guest-erasures`, which replays it, so every guest erased after the backup
+was taken is erased again before step 5. Only a restore runs it; the scheduler does not.
 
 ### Rehearsed
 

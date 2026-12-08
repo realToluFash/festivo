@@ -60,7 +60,8 @@ final readonly class GuestErasures
     /** @param list<string> $shown */
     public function erase(Organisation $organisation, User $by, RequestStart $start, array $shown): GuestErasure
     {
-        $erasure = $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $start, $shown): GuestErasure {
+        /** @var array{GuestErasure, list<string>} $confirmed */
+        $confirmed = $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $start, $shown): array {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $records = $this->theirDataExports->covered($organisation, $start, $shown);
             $now = $this->clock->now();
@@ -78,13 +79,16 @@ final readonly class GuestErasures
                 ['cancelled' => NotificationDeliveryStatus::Cancelled->value, 'now' => $now, 'guest' => NotificationAudienceKind::Guest->value, 'ids' => $ids, 'pending' => NotificationDeliveryStatus::Pending->value],
                 ['now' => Types::DATETIME_IMMUTABLE, 'ids' => ArrayParameterType::STRING],
             );
+            $ended = $this->guestDataExportRepository->endCovering($ids, $now);
             $erasure = new GuestErasure($organisation, $by, $now, $ids, CoveredRecords::events($records));
             $this->entityManager->persist($erasure);
             $this->auditor->record(self::ERASED, TheirDataExports::SUBJECT, $organisation->getId(), Actor::User, $by->getId(), $by->getName(), TheirDataExports::counted($records));
             $this->entityManager->flush();
 
-            return $erasure;
+            return [$erasure, $ended];
         });
+        [$erasure, $ended] = $confirmed;
+        $this->theirDataExports->discard($ended);
 
         $this->afterResponse->defer(fn () => $this->run($erasure));
 
@@ -106,8 +110,6 @@ final readonly class GuestErasures
 
             return false;
         }
-
-        $this->theirDataExports->discard($this->guestDataExportRepository->endCovering($erasure->getGuestIds(), $this->clock->now()));
 
         foreach ($erasure->getEventIds() as $eventId) {
             $this->guestListPublisher->publish($this->event($eventId));
@@ -134,11 +136,20 @@ final readonly class GuestErasures
             }
         }
 
+        return $finished;
+    }
+
+    /** A restore's step only (deploy/restore.sh): every guest the record of erasures names is erased again, should the backup restored predate their erasure. */
+    public function replayKept(): int
+    {
+        $replayed = 0;
+
         foreach ($this->erasureRecords->kept() as $record) {
             $this->replay($record['guests'], $record['events']);
+            ++$replayed;
         }
 
-        return $finished;
+        return $replayed;
     }
 
     /**

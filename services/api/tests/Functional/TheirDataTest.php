@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Guest\TheirData\GuestErasures;
+use App\Domain\Guest\TheirData\Model\RequestStart;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\Membership;
@@ -281,7 +282,10 @@ final class TheirDataTest extends ApiTestCase
         $page = $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $adaeze, 'records' => $this->ids($this->page('guest', $adaeze))]);
 
         self::assertSame(202, $this->statusCode(), Json\encode($page));
-        self::assertTrue($page['erased'] ?? null);
+        self::assertSame([false, true, '2026-11-05T14:20:07+00:00'], [$page['erased'] ?? null, $page['erasing'] ?? null, $page['erasedAt'] ?? null]);
+        self::assertSame([self::ADAEZE, 'Obi Okonkwo', 'Adaeze O.'], Vec\map($this->records($page), static fn (array $record): mixed => $record['name']));
+        $after = $this->page('guest', $adaeze);
+        self::assertSame([true, false, '2026-11-05T14:20:07+00:00', []], [$after['erased'] ?? null, $after['erasing'] ?? null, $after['erasedAt'] ?? null, $after['records'] ?? null]);
         $erased = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce(self::service(Connection::class)->fetchAllAssociative('SELECT full_name, email, mobile, link_token, erased_at, reply FROM guests WHERE id IN (:ids) OR host_id = :host', ['ids' => [$adaeze, $kemi], 'host' => $adaeze], ['ids' => ArrayParameterType::STRING]));
         self::assertCount(3, $erased);
 
@@ -297,6 +301,10 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame([null, 'sent'], $this->deliveryRow($delivery));
         self::assertSame(['bisi@example.com', 'sent'], $this->deliveryRow($otherDelivery));
         self::assertSame('Bisi Adewale', $this->details($this->party, $other)['fullName'] ?? null);
+        $details = $this->details($this->wedding, $adaeze);
+        self::assertSame(['Erased guest', ['Erased guest']], [$details['fullName'] ?? null, Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($details['companions'] ?? null), static fn (array $companion): mixed => $companion['fullName'] ?? null)]);
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', '/api/events/' . $this->party . '/guests')['guests'] ?? null);
+        self::assertSame(['Erased guest', 'Bisi Adewale'], Vec\map($listed, static fn (array $guest): mixed => $guest['fullName'] ?? null));
         $this->open($token);
         self::assertNotSame(200, $this->statusCode());
         $this->download($this->owner, $preparing);
@@ -304,6 +312,21 @@ final class TheirDataTest extends ApiTestCase
         self::assertSame(1, $this->rows('guest_erasures WHERE finished_at IS NOT NULL'));
         self::assertSame([], self::service(Connection::class)->fetchFirstColumn("SELECT id FROM audit_entries WHERE CAST(changes AS TEXT) ILIKE '%adaeze%' OR target ILIKE '%adaeze%'"));
         self::assertSame(1, $this->rows("audit_entries WHERE action = '" . GuestErasures::ERASED . "'"));
+    }
+
+    #[Test]
+    public function anErasureStartedFromTheirAddressReadsErasingOverItsRecordsUntilItHasRun(): void
+    {
+        $this->add($this->wedding, self::ADAEZE, self::EMAIL, null, ['Obi Okonkwo']);
+        $records = $this->ids($this->page('contact', self::EMAIL));
+
+        $page = $this->as($this->owner, 'POST', $this->path() . '/erasures', ['contact' => self::EMAIL, 'records' => $records]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($page));
+        self::assertSame([false, true, '2026-11-05T14:20:07+00:00'], [$page['erased'] ?? null, $page['erasing'] ?? null, $page['erasedAt'] ?? null]);
+        self::assertSame($records, $this->ids($page));
+        $after = $this->page('contact', self::EMAIL);
+        self::assertSame([false, false, []], [$after['erased'] ?? null, $after['erasing'] ?? null, $after['records'] ?? null]);
     }
 
     #[Test]
@@ -331,6 +354,43 @@ final class TheirDataTest extends ApiTestCase
     }
 
     #[Test]
+    public function anActionOnManyGuestsLeavesAnErasedGuestOutAndStillActsOnTheRest(): void
+    {
+        $group = Type\shape(['id' => Type\string()], true)->coerce($this->as($this->owner, 'POST', '/api/events/' . $this->wedding . '/guest-groups', ['name' => 'Bride’s family'])['group'] ?? null)['id'];
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
+        $bisi = $this->add($this->wedding, 'Bisi Adewale', 'bisi@example.com', null);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->wedding . '/guests/group-moves', ['guestIds' => [$adaeze, $bisi], 'group' => ['id' => $group]]);
+        $this->as($this->owner, 'POST', $this->path() . '/erasures', ['guest' => $adaeze, 'records' => $this->ids($this->page('guest', $adaeze))]);
+
+        $marked = $this->as($this->owner, 'POST', '/api/events/' . $this->wedding . '/guests/invitations', ['guestIds' => [$adaeze, $bisi], 'how' => 'inPerson']);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($marked));
+        self::assertSame([1, 1], [$marked['marked'] ?? null, $marked['gone'] ?? null]);
+        self::assertNull($this->details($this->wedding, $adaeze)['invitation'] ?? null);
+        self::assertNotNull($this->details($this->wedding, $bisi)['invitation'] ?? null);
+
+        $this->as($this->owner, 'DELETE', '/api/events/' . $this->wedding . '/guest-groups/' . $group);
+
+        self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
+        self::assertSame([null, null], [$this->details($this->wedding, $adaeze)['group'] ?? null, $this->details($this->wedding, $bisi)['group'] ?? null]);
+    }
+
+    #[Test]
+    public function anExportOfACoveredGuestEndsWhenTheErasureIsConfirmedBeforeItHasRun(): void
+    {
+        $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
+        $this->ask($adaeze);
+        $shown = $this->ids($this->page('guest', $adaeze));
+        $organisation = self::em()->find(Organisation::class, $this->organisation->getId()) ?? self::fail('no organisation');
+        $owner = self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no user');
+
+        $erasure = self::service(GuestErasures::class)->erase($organisation, $owner, RequestStart::guest($adaeze), $shown);
+
+        self::assertFalse($erasure->isFinished());
+        self::assertSame(0, $this->rows('guest_data_exports WHERE ended_at IS NULL'));
+    }
+
+    #[Test]
     public function aGuestAddedAfterTheErasureIsNotCovered(): void
     {
         $adaeze = $this->add($this->wedding, self::ADAEZE, self::EMAIL, null);
@@ -350,7 +410,8 @@ final class TheirDataTest extends ApiTestCase
         self::service(Connection::class)->executeStatement("UPDATE guests SET full_name = 'Restored name', erased_at = NULL WHERE host_id = :id", ['id' => $adaeze]);
         self::service(Connection::class)->executeStatement("UPDATE guests SET full_name = 'Restored name', email = :email, erased_at = NULL, link_token = 'a-restored-token', check_in_code = 'RESTORED' WHERE id = :id", ['email' => self::EMAIL, 'id' => $adaeze]);
 
-        self::service(GuestErasures::class)->runDue();
+        self::assertSame(0, self::service(GuestErasures::class)->runDue());
+        self::assertGreaterThanOrEqual(1, self::service(GuestErasures::class)->replayKept());
 
         self::assertSame(0, $this->rows("guests WHERE full_name IS NOT NULL AND (id = '" . $adaeze . "' OR host_id = '" . $adaeze . "')"));
         self::assertSame(2, $this->rows("guests WHERE erased_at IS NOT NULL AND (id = '" . $adaeze . "' OR host_id = '" . $adaeze . "')"));

@@ -75,13 +75,11 @@ steps='php bin/console doctrine:migrations:migrate --no-interaction --allow-no-m
 test -f config/crontab
 for command in $(grep -oE "app:(prune|erase)-[a-z-]+" config/crontab | sort -u); do
   echo "Running $command." && php bin/console "$command" --no-interaction
-done'
+done
+echo "Replaying the record of erasures."
+php bin/console app:replay-guest-erasures --no-interaction'
 echo "Migrating the restored database to this commit's schema, then pruning and erasing it."
 "${compose[@]}" run --rm --no-deps api sh -ec "$steps"
-
-# The record of erasures is replayed by app:erase-requested-guests, one of the erasures
-# above, so every guest erased since the backup was taken is erased again before the
-# API serves (sc-30193, sc-30204).
 
 echo "Opening ${present[*]}."
 "${compose[@]}" up -d --wait "${present[@]}"

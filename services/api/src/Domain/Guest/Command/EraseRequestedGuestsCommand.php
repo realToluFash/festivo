@@ -10,8 +10,8 @@ use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
-/** Run every five minutes, and by a restore before the API serves (deploy/restore.sh runs every `app:erase-*` in the crontab): each unfinished erasure tried again, then the record of erasures replayed (sc-30193, sc-30204). */
-#[AsCommand(name: 'app:erase-requested-guests', description: 'Finish each guest erasure asked for, and erase again any erased guest a restore brought back')]
+/** Run every five minutes, and by a restore before the API serves (deploy/restore.sh runs every `app:erase-*` in the crontab): each unfinished erasure tried again (sc-30193). */
+#[AsCommand(name: 'app:erase-requested-guests', description: 'Finish each guest erasure asked for')]
 final readonly class EraseRequestedGuestsCommand
 {
     public function __construct(
