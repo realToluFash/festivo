@@ -1110,7 +1110,7 @@ const styles = StyleSheet.create({
     borderTopColor: tokens.colorBorder,
   },
   actions: { flexDirection: 'row', flexWrap: 'wrap', columnGap: 20 },
-  strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
+  strip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceXxs },
   stripSeat: {
     width: CHAIR_HIT,
     minHeight: 52,

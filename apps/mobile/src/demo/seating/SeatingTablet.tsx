@@ -367,9 +367,9 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
-function ZoomTools({ go, p }: { go: Go; p: number }) {
+function ZoomTools({ go, p, onWidth }: { go: Go; p: number; onWidth?: (w: number) => void }) {
   return (
-    <View style={styles.pill}>
+    <View style={styles.pill} onLayout={(e) => onWidth?.(e.nativeEvent.layout.width)}>
       <RoundTool
         label={W.zoomOut}
         glyph="minus"
@@ -416,6 +416,7 @@ function RoomOverlays({
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
+  const [zoomWidth, setZoomWidth] = useState(0);
   return (
     <>
       <View
@@ -442,7 +443,7 @@ function RoomOverlays({
         </View>
       )}
       {plan && !m.readOnly && (
-        <View style={styles.bottomLeft}>
+        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
           <AddTools m={m} go={go} />
         </View>
       )}
@@ -451,7 +452,7 @@ function RoomOverlays({
           {p >= 200 && m.shown != null && m.size != null && (
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           )}
-          <ZoomTools go={go} p={p} />
+          <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
         </View>
       )}
       <Pop m={m} go={go} out={false} />
@@ -883,7 +884,12 @@ export function SeatingTablet({
   const top = (
     <>
       <View style={styles.titleRow}>
-        <Title size={30} accessibilityRole="header" style={[styles.titleGrow, styles.title30]}>
+        <Title
+          size={30}
+          line={34 / 30}
+          accessibilityRole="header"
+          style={[styles.titleGrow, styles.title30]}
+        >
           {W.seating}
         </Title>
         <HeadParts m={m} go={go} />
@@ -1004,7 +1010,7 @@ const styles = StyleSheet.create({
   },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
-  title30: { letterSpacing: 30 * -0.02, lineHeight: 34 },
+  title30: { letterSpacing: 30 * -0.02 },
   body: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },

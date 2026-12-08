@@ -708,6 +708,15 @@ export function roomShared(): { payers: Payer[]; vendorPayers: VendorPayers } {
   };
 }
 
+/** sc-91's live line: the payers' read names no colleague, so it says whose share moved and by how much. */
+export function roomSharedWords(locale: string): string {
+  const after = roomShared().payers;
+  const was = shareOf(payerOf('obi', PAYERS), LINES, PAYERS).settled;
+  const now = shareOf(payerOf('obi', after), LINES, after).settled;
+  const obi = payerOf('obi', PAYERS).name;
+  return say.shareMoved(obi, money(Math.abs(now - was), locale), now > was);
+}
+
 /** Only what an arriving change moved washes Tint (sc-85, sc-93); a rate also moves the ceiling's sentence. */
 export function washes(m: BudgetModel, part: 'totals' | 'ceiling' | 'payer'): boolean {
   if (part === 'totals') return m.wash === 'rate';
@@ -1047,7 +1056,7 @@ export type BudgetAction =
   | { type: 'send'; key: PayerKey }
   | { type: 'linkMade'; key: PayerKey }
   | { type: 'told'; words: string | null }
-  | { type: 'ceilingChanged'; words: string }
+  | { type: 'ceilingChanged' }
   | { type: 'payersChanged'; words: string }
   | { type: 'openReminder' };
 
@@ -1222,8 +1231,6 @@ export function reduce(m: BudgetModel, action: BudgetAction): BudgetModel {
             ceilingLive: null,
             wash: 'ceiling',
             showLive: true,
-            news: action.words,
-            told: told(action.words),
           };
     case 'payersChanged': {
       const shared = roomShared();

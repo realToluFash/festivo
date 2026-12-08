@@ -346,6 +346,8 @@ node .qa/bin/qa-env.mjs release [--offline] [--ipad | --se] [--link <url>] # a r
 node .qa/bin/qa-env.mjs maestro sign-in EMAIL=… PASSWORD=…        # one flow, on the phone
 node .qa/bin/qa-env.mjs maestro sign-in --ipad EMAIL=… PASSWORD=… # on the tablet
 node .qa/bin/qa-env.mjs hierarchy [--ipad | --se | --android]    # what is on screen, for writing a flow
+node .qa/bin/qa-env.mjs keys off [--ipad | --se | <UDID>]   # no on-screen keys on that booted simulator, as with a hardware keyboard (run after ios)
+node .qa/bin/qa-env.mjs keys on [--ipad | --se | <UDID>]    # the full keys back; the next ios also puts them back
 ```
 
 Never a bare `maestro --device …` on iOS. Maestro's iOS driver answers on one port, so a

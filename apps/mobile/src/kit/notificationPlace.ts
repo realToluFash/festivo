@@ -25,6 +25,8 @@ export function appPlace(place: string | null, tablet = false): Href | null {
   const changed = /^\/app\/events\/([^/?#]+)\/guests\?filter=changed&since=([^&#]*)$/.exec(place);
   if (changed?.[1] != null && changed[2] != null)
     return `/events/${changed[1]}?area=guests&filter=changed&since=${changed[2]}` as Href;
+  const due = /^\/app\/due\/([^/?#]+)$/.exec(place);
+  if (due?.[1] != null) return `/due/${due[1]}` as Href;
   if (place === '/app/events') return '/events';
   if (place === '/app/account/notifications') return SECTION_HREF.notifications;
 

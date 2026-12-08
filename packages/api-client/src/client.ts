@@ -264,7 +264,12 @@ import {
   asCalibration,
   asSourcePreview,
 } from './budgetSources.ts';
-import { type BudgetLineTyped, type EventBudget, asEventBudget } from './budget.ts';
+import {
+  type BudgetCeilingTyped,
+  type BudgetLineTyped,
+  type EventBudget,
+  asEventBudget,
+} from './budget.ts';
 import { type StaffRateTyped, type StaffRates, asStaffRates } from './staffRates.ts';
 import { type BudgetMargin, type LineCharge, asBudgetMargin } from './margin.ts';
 import {
@@ -275,6 +280,8 @@ import {
   type ShareOpening,
   asShareLink,
   asShareLinkMade,
+  asPayerSent,
+  type PayerSent,
   asShareLinks,
   asShareOpening,
 } from './budgetShares.ts';
@@ -6226,6 +6233,11 @@ export class ApiClient {
     return asEventBudget(await this.get<unknown>(this.budgetPath(eventId)));
   }
 
+  /** Every ceiling at once (sc-90), answered with the budget as `budget` reads it. Refused 422 `validation_failed` naming each field, 403 without budget.manage. */
+  async setBudgetCeiling(eventId: string, typed: BudgetCeilingTyped): Promise<EventBudget> {
+    return asEventBudget(await this.put<unknown>(`${this.budgetPath(eventId)}/ceiling`, typed));
+  }
+
   /** Planned against committed and paid (sc-89); without `vendors` only the count of costs not priced yet. 403 without budget.read. */
   async againstPlan(eventId: string): Promise<AgainstPlan> {
     return asAgainstPlan(await this.get<unknown>(`${this.budgetPath(eventId)}/against-plan`));
@@ -6356,6 +6368,11 @@ export class ApiClient {
       ),
       (raw) => asEventCover(raw) ?? null,
     );
+  }
+
+  /** Send to a payer (sc-1300): 201 with a link just made, 200 with their live link; 404 once the payer is removed, 403 without budget.manage. */
+  async sendToPayer(eventId: string, payerId: string): Promise<PayerSent> {
+    return asPayerSent(await this.post<unknown>(`${this.payerPath(eventId, payerId)}/send`, {}));
   }
 
   /** Who is paying (sc-91): each payer's share, Paid and Still to come, and every cost with its split; 403 without budget.read. */

@@ -6,6 +6,8 @@ import { config } from './config.ts';
 
 const RENEW_BEFORE_MS = 60_000;
 const RETRY_MS = 5_000;
+/** Android's first request after the app comes back to the front can fail at once, and a 5-second wait then keeps a tablet planner off the desk for six (sc-133063). */
+const SOON_AFTER_FAILING_MS = [500, 1_500] as const;
 
 export interface TopicFollower {
   /** Unanswered for 20 seconds, it fails as a refusal does and the signal aborts it: a request on a connection the route cut can wait for minutes. */
@@ -72,6 +74,8 @@ function openLine(url: string): Line {
   let source: EventSource | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  let failed = 0;
+  let openedAt: number | undefined;
 
   const line: Line = {
     followers,
@@ -96,6 +100,12 @@ function openLine(url: string): Line {
     clearTimeout(timer);
     timer = setTimeout(() => void connect(), after);
   };
+  const againAfterFailing = (): void => {
+    if (openedAt !== undefined && Date.now() - openedAt >= RETRY_MS) failed = 0;
+    openedAt = undefined;
+    again(SOON_AFTER_FAILING_MS[failed] ?? RETRY_MS);
+    failed += 1;
+  };
 
   const connect = async (): Promise<void> => {
     const asking = [...followers][0];
@@ -107,7 +117,7 @@ function openLine(url: string): Line {
         () => new Error('The hub subscription went unanswered.'),
       );
     } catch {
-      if (!stopped) again(RETRY_MS);
+      if (!stopped) againAfterFailing();
       return;
     }
     if (stopped) return;
@@ -122,6 +132,7 @@ function openLine(url: string): Line {
 
     current.addEventListener('open', () => {
       if (source !== current) return;
+      openedAt = Date.now();
       line.open = true;
       each((follower) => follower.onGap());
     });
@@ -133,7 +144,7 @@ function openLine(url: string): Line {
       current.close();
       line.open = false;
       each((follower) => follower.onDrop?.());
-      again(RETRY_MS);
+      againAfterFailing();
     });
 
     again(Math.max(Date.parse(subscription.expiresAt) - Date.now() - RENEW_BEFORE_MS, RETRY_MS));

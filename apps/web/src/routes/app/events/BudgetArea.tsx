@@ -19,10 +19,18 @@ import {
   realtimeTopic,
 } from '@soirely/api-client';
 import {
+  categoriesOf,
+  ceilingLiveWords,
+  ceilingSentence,
+  ceilingStateWord,
   formatTimeOfDay,
   listFormat,
+  liveWords,
   moneyLanguage,
   numberFormat,
+  rateWords,
+  reasonWords,
+  rowLine,
   typedAmount,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
@@ -61,20 +69,16 @@ import { can, canOn, useSession } from '../../../session.ts';
 import { Toast } from '../../../components/Toast.tsx';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
 import {
+  budgetWords,
   NOTE_MAX,
   WHAT_MAX,
   basisLine,
-  categoriesOf,
   characters,
   currencySign,
   lineState,
-  liveWords,
   priceProblem,
   priceProblemWords,
-  rateWords,
-  reasonWords,
   removedWords,
-  rowLine,
   sentPrice,
   minorMoney,
   WASH_MS,
@@ -90,6 +94,14 @@ import {
 } from './BudgetMargin.tsx';
 import { listedOnMarginFace } from './budgetMargin.ts';
 import { MoneyField } from './BudgetParts.tsx';
+import {
+  CategoryCeiling,
+  CeilingBlock,
+  CeilingDialog,
+  CeilingRing,
+  RateWarning,
+} from './CeilingParts.tsx';
+import { rateCrossing } from './ceilingArea.ts';
 import { PaymentDialog, QuoteDialog } from './QuoteForms.tsx';
 import { CancelDialog, MadeDialog, MarkPaidDialog } from './PaymentForms.tsx';
 import {
@@ -224,6 +236,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   const [deleted, setDeleted] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [sourcesFound, setSourcesFound] = useState(false);
+  const [ceilingOpen, setCeilingOpen] = useState(false);
   const viewed = useRef(false);
   const quotes = quotesLoad.kind === 'loaded' ? quotesLoad.quotes : null;
   const shownQuote =
@@ -299,21 +312,20 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
   }, [event.id, attempt, answeredAgain]);
   useKeptAsShown(keptKeys.budget(event.id), load.kind === 'loaded' ? load.budget : null);
 
-  const empty = load.kind === 'loaded' && load.budget.lines.length === 0;
-  const startable = empty && canOn(event, 'budget.manage');
+  const sourcesReader = canOn(event, 'budget.manage');
 
   useEffect(() => {
-    if (!startable) return;
+    if (!sourcesReader) return;
     let current = true;
     api.budgetSources(event.id).then(
       (read) => current && setSourcesFound(read.groups.length > 0),
-      () => current && setSourcesFound(false),
+      () => undefined,
     );
 
     return () => {
       current = false;
     };
-  }, [event.id, startable]);
+  }, [event.id, sourcesReader, attempt, answeredAgain]);
 
   /** Refused plan_required on a plan without margin: then nothing says it is missing (sc-92). */
   const readMargin = useCallback(() => {
@@ -382,7 +394,18 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
     api.budget(event.id).then(
       (budget) => {
         const was = shown.current;
-        const words = was == null ? null : liveWords(t, was, budget, locale, known.current);
+        const words =
+          was == null
+            ? null
+            : (liveWords(budgetWords(t), was, budget, locale, known.current) ??
+              ceilingLiveWords(
+                budgetWords(t),
+                was.ceiling,
+                budget.ceiling,
+                (category) => t(`vendors.categories.${category}`),
+                budget.currency,
+                locale,
+              ));
         adopt(budget);
         if (own.current > 0 || words == null) return;
         setLive(words);
@@ -663,9 +686,18 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       />
     );
   const whoIsPaying = <WhoIsPaying payers={payers} to={payersPath(event.id)} />;
+  const ceilingBlock = budget != null && (
+    <CeilingBlock
+      budget={budget}
+      washed={washed > 0}
+      manages={manages}
+      onChange={() => setCeilingOpen(true)}
+    />
+  );
   const quoteColumn = (
     <div className="ev-right">
       {quotesShown && dueNext}
+      {ceilingBlock}
       {plan?.entitled === true && <AgainstPlanBlock plan={plan} to={againstPlanPath(event.id)} />}
       {whoIsPaying}
       {quotesShown && vendorsQuoted}
@@ -795,6 +827,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                     <div className="ev-left">{whoIsPaying}</div>
                     <div className="ev-right">
                       {quotesShown && dueNext}
+                      {ceilingBlock}
                       {quotesShown && vendorsQuoted}
                     </div>
                   </div>
@@ -874,7 +907,7 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
                         setToRow(line.id);
                       }}
                       onSaveFailed={(line) => {
-                        const rate = rateWords(t, line, locale);
+                        const rate = rateWords(budgetWords(t), line, locale);
                         const words =
                           lineState(line) === 'notPriced' || rate == null
                             ? t('budget.notSavedPrice')
@@ -1015,6 +1048,21 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
             }}
           />
         )}
+        {ceilingOpen && budget != null && (
+          <CeilingDialog
+            eventId={event.id}
+            budget={budget}
+            onDismiss={() => setCeilingOpen(false)}
+            onSaved={(next) => {
+              adopt(next);
+              setCeilingOpen(false);
+              setLive(null);
+              setHeard(t('budget.ceiling.saved'));
+              setTold(t('budget.ceiling.saved'));
+              setWashed((n) => n + 1);
+            }}
+          />
+        )}
         {saving && budget != null && (
           <SaveTemplateDialog
             eventId={event.id}
@@ -1128,6 +1176,7 @@ function SummaryCard({
           figure: money(perHead.amount),
           sub: t('budget.coming', { count: perHead.heads }),
         };
+  const whole = budget.ceiling.whole;
   const pairs = [
     pair(t('budget.perHeadSettled'), budget.perHead.confirmed),
     pair(t('budget.perHeadIfAll'), budget.perHead.potential),
@@ -1135,12 +1184,20 @@ function SummaryCard({
 
   return (
     <CoverCard event={event}>
-      {budget.notPriced > 0 && (
+      {(budget.notPriced > 0 || whole != null) && (
         <ul className={washed ? 'desk-glass-tags is-washed' : 'desk-glass-tags'}>
-          <li className="desk-glass">
-            <span className="bt-dashed is-glass" aria-hidden="true" />
-            {t('budget.notPricedCount', { count: budget.notPriced })}
-          </li>
+          {whole != null && (
+            <li className="desk-glass">
+              <CeilingRing state={whole.state} glass />
+              {ceilingStateWord(budgetWords(t), whole.state)}
+            </li>
+          )}
+          {budget.notPriced > 0 && (
+            <li className="desk-glass">
+              <span className="bt-dashed is-glass" aria-hidden="true" />
+              {t('budget.notPricedCount', { count: budget.notPriced })}
+            </li>
+          )}
         </ul>
       )}
       <p className="bt-head">{t('budget.willCost')}</p>
@@ -1169,15 +1226,17 @@ function SummaryCard({
           </p>
           <CardStep label={t('quotes.markPaid')} onClick={() => onMark(next)} />
         </div>
+      ) : step && budget.notPriced > 0 ? (
+        <div className="bt-card-foot bt-card-foot-stack">
+          <p className="bt-card-strong">{t('budget.addPriceLine', { count: budget.notPriced })}</p>
+          <CardStep label={t('budget.addPrice')} onClick={onPrice} />
+        </div>
       ) : (
         step &&
-        budget.notPriced > 0 && (
-          <div className="bt-card-foot bt-card-foot-stack">
-            <p className="bt-card-strong">
-              {t('budget.addPriceLine', { count: budget.notPriced })}
-            </p>
-            <CardStep label={t('budget.addPrice')} onClick={onPrice} />
-          </div>
+        whole != null && (
+          <p className="bt-card-strong">
+            {ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
+          </p>
         )
       )}
     </CoverCard>
@@ -1257,10 +1316,11 @@ function Costs({
     <section className="desk-block bt-block" aria-labelledby={id}>
       <Head title={<span id={id}>{t('budget.costs')}</span>} />
       {bar}
-      {categoriesOf(budget.lines).map((category) => (
+      {categoriesOf(VENDOR_CATEGORIES, budget.lines).map((category) => (
         <div key={category} className="bt-cat">
           <div className="bt-category">
             <h3>{t(`vendors.categories.${category}`)}</h3>
+            <CategoryCeiling budget={budget} category={category} />
           </div>
           <ul className="desk-rows bt-rows">
             {budget.lines
@@ -1291,7 +1351,7 @@ function Costs({
                       aria-expanded={false}
                       onClick={() => onOpen(one.id)}
                     >
-                      <RowWords title={one.label} lines={[rowLine(t, one, locale)]} />
+                      <RowWords title={one.label} lines={[rowLine(budgetWords(t), one, locale)]} />
                       <CostEnd line={one} />
                       <Chevron />
                     </button>
@@ -1348,7 +1408,7 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
   const state = lineState(line);
   const quantity =
     line.quantity.count === 0
-      ? reasonWords(t, line.quantity.reason)
+      ? reasonWords(budgetWords(t), line.quantity.reason)
       : line.basis === 'fixed'
         ? t('budget.source.fixed')
         : `${numberFormat(locale).format(line.quantity.count)}, ${t(`budget.source.${line.quantity.source}`)}`;
@@ -1358,7 +1418,8 @@ function spoken(t: TFunction, line: BudgetLine, locale: string): string {
       : state === 'nothingYet'
         ? t('budget.notCounted')
         : wholeMoney(line.cost.confirmed, line.currency, locale);
-  const rate = state === 'notPriced' ? t('budget.addPrice') : rateWords(t, line, locale);
+  const rate =
+    state === 'notPriced' ? t('budget.addPrice') : rateWords(budgetWords(t), line, locale);
 
   return [
     line.label,
@@ -1500,6 +1561,8 @@ function OpenedCost({
     }
   }
 
+  const typedPrice = staff ? null : sentPrice(typed, language, line.currency);
+  const crossing = typedPrice == null ? null : rateCrossing(budget, line, typedPrice);
   const note =
     state === 'notPriced'
       ? t('budget.openedNote.notPriced')
@@ -1510,7 +1573,7 @@ function OpenedCost({
           })
         : fixed
           ? t('budget.openedNote.fixed')
-          : rowLine(t, line, locale);
+          : rowLine(budgetWords(t), line, locale);
 
   return (
     <div className="bt-opened">
@@ -1533,6 +1596,9 @@ function OpenedCost({
               if (problem != null) setProblem(check(value));
             }}
           />
+        )}
+        {crossing != null && typedPrice != null && problem == null && (
+          <RateWarning crossing={crossing} rate={typedPrice} currency={line.currency} />
         )}
         <p className="desk-note">{note}</p>
         <div className="bt-opened-actions">

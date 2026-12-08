@@ -11,35 +11,21 @@ final class Version20261208090000 extends AbstractMigration
 {
     public function getDescription(): string
     {
-        return 'Each change notice texted to a person on the staff, with what it told them and what they had been told before (sc-96965).';
+        return 'Keeps a share link\'s seed, so Send again can show its token, and its maker\'s language for its preview (sc-1300).';
     }
 
     public function up(Schema $schema): void
     {
+        $this->addSql('ALTER TABLE budget_share_links ADD seed VARCHAR(64) DEFAULT NULL');
         $this->addSql(<<<'SQL'
-            CREATE TABLE shift_texts (
-                id UUID NOT NULL,
-                staff_member_id UUID NOT NULL,
-                delivery_id UUID NOT NULL,
-                state VARCHAR(16) NOT NULL,
-                reason VARCHAR(32) DEFAULT NULL,
-                code VARCHAR(16) DEFAULT NULL,
-                told_before JSON DEFAULT NULL,
-                print_before TEXT DEFAULT NULL,
-                told_after JSON DEFAULT NULL,
-                print_after TEXT DEFAULT NULL,
-                created_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
-                settled_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
-                PRIMARY KEY (id)
-            )
+            ALTER TABLE budget_share_links ADD language VARCHAR(8) NOT NULL DEFAULT 'en'
             SQL);
-        $this->addSql('CREATE UNIQUE INDEX UNIQ_15DBF5E112136921 ON shift_texts (delivery_id)');
-        $this->addSql('CREATE INDEX idx_shift_texts_entry ON shift_texts (staff_member_id, created_at)');
-        $this->addSql('ALTER TABLE shift_texts ADD CONSTRAINT FK_15DBF5E144DB03B1 FOREIGN KEY (staff_member_id) REFERENCES staff_members (id) ON DELETE CASCADE NOT DEFERRABLE');
+        $this->addSql('ALTER TABLE budget_share_links ALTER language DROP DEFAULT');
     }
 
     public function down(Schema $schema): void
     {
-        $this->addSql('DROP TABLE shift_texts');
+        $this->addSql('ALTER TABLE budget_share_links DROP language');
+        $this->addSql('ALTER TABLE budget_share_links DROP seed');
     }
 }

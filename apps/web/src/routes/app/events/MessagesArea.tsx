@@ -963,7 +963,7 @@ function Rows({
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
-  const now = useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
+  useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
     automatic.filter((one) => one.sending),
@@ -986,13 +986,10 @@ function Rows({
     const followUp = followUpBusy(conversation) ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
-      (message.state === 'countdown' &&
-      message.sendsAt != null &&
-      countdownReads(message, now.getTime()) > 0
-        ? [
-            ...followUp,
-            t('eventMessages.sendingIn', { count: countdownReads(message, now.getTime()) }),
-          ].join(' · ')
+      (message.state === 'countdown' && message.sendsAt != null && countdownReads(message) > 0
+        ? [...followUp, t('eventMessages.sendingIn', { count: countdownReads(message) })].join(
+            ' · ',
+          )
         : null) ??
       [
         ...followUp,
@@ -3159,7 +3156,11 @@ function useMessages(
     };
   }, [eventId, key, ask]);
 
-  return ids.map((id) => loaded[id] ?? (known?.id === id ? known : null));
+  return ids.map((id) => {
+    const one = loaded[id];
+
+    return known?.id === id && (one == null || one === 'failed') ? known : (one ?? null);
+  });
 }
 
 /** The day line above a day's first message in a conversation (sc-124596): Today, or the day, in the event's zone. */
@@ -3247,23 +3248,23 @@ function MessagePane({
     }
   }
 
-  /** The countdown holds where it is until Soirely answers, and carries on from Soirely's time when the Cancel did not reach it (sc-134137); a Cancel that did not stop it says so with the message (sc-134174). */
+  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
     desk.miss(null);
-    holdCountdown(one, countdownReads(one, serverClock.now().getTime()));
+    holdCountdown(one, countdownReads(one));
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
         () => {
-          holdCountdown(one, null);
+          if (one.goes !== 'later') holdCountdown(one, null);
           stopped(one);
         },
         (error: unknown) => {
-          holdCountdown(one, null);
           const refusal = cancelRefusal(error);
+          if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
           if (refusal === 'cancelled') return stopped(one);
           desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
           setOver((n) => n + 1);

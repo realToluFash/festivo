@@ -323,6 +323,9 @@ function WheelchairMark({
   );
 }
 
+/** The build's legend key, 3.2 mm square. */
+const KEY_PT = (3.2 / 25.4) * 72;
+
 /** sc-110753: a wheelchair space is sc-4010's rounded square with the symbol, dashed when empty and ink with the symbol knocked out when taken. */
 function SpaceMark({ x, y, r, taken }: { x: number; y: number; r: number; taken: boolean }) {
   const k = r * 1.5;
@@ -757,7 +760,7 @@ export function SheetLegend({
       {spaced && (
         <span>
           <svg width="12" height="12" aria-hidden="true">
-            <SpaceMark x={6} y={6} r={5.5} taken={false} />
+            <SpaceMark x={6} y={6} r={KEY_PT / 2} taken={false} />
           </svg>
           {FW.wheelchairSpace}
         </span>

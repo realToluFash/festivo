@@ -382,6 +382,8 @@
     "audit.what.payer.removed": "Removed the payer {target}",
     "audit.what.payer.put_back": "Put the payer {target} back",
     "audit.what.budget_markup.set": "Set a markup",
+    "audit.what.budget_ceiling.set": "Set the budget’s ceiling",
+    "audit.what.budget_ceiling.cleared": "Cleared the budget’s ceiling",
     "audit.what.budget_markup.cleared": "Cleared a markup",
     "audit.what.quote.added": "Added a vendor’s quote",
     "audit.what.quote.revised": "Revised a vendor’s quote",
@@ -939,5 +941,7 @@
     "audit.what.organisation.billing_leave_withdrawn": "Kept {target} on its shared billing account",
     "audit.what.organisation.billing_account_leave_withdrawn": "Kept another organisation on the billing account of {target}",
     "audit.what.organisation.billing_left": "{target} started paying separately at its renewal",
-    "audit.what.organisation.billing_account_left": "At its renewal, another organisation started paying separately from the billing account of {target}"
+    "audit.what.organisation.billing_account_left": "At its renewal, another organisation started paying separately from the billing account of {target}",
+    "budget_share_card.title": "Your share of {event}",
+    "budget_share_card.description": "Kept up to date. Open to see the latest."
 }

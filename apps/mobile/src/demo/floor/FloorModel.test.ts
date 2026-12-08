@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
+import { flagIn } from '../undoDock/wholeWordsRules.ts';
+
 import {
   type Floor,
   LONG_DISH,
+  PEANUT,
   POUNDED_YAM,
   type Place,
   READY_NOW,
@@ -18,10 +21,12 @@ import {
   floorStateOf,
   flaggedOpen,
   floorDishOf,
+  floorFlaggedOf,
   groupsOf,
   guestName,
   heldLine,
   withDish,
+  withPeanut,
   inOrder,
   loseConnection,
   mayWrite,
@@ -431,5 +436,29 @@ describe('the dish renamed (sc-135108)', () => {
     expect(withDish(f, floorDishOf(undefined))).toBe(f);
     expect(yam(withDish(f, floorDishOf('long')))).toBe(LONG_DISH);
     expect(yam(f)).toBe(POUNDED_YAM);
+  });
+});
+
+describe('the guest served Pounded yam, flagged (sc-136118)', () => {
+  it('flags Yemi Cole with a Peanut allergy only with ?flag=peanut', () => {
+    const yemi = (f: Floor) => at(f, 'Table 2').seats.find((g) => g.name === 'Yemi Cole');
+    const f = floorSeed('table');
+
+    expect(floorFlaggedOf(undefined)).toBe(false);
+    expect(floorFlaggedOf('peanut')).toBe(true);
+    expect(yemi(f)?.flags).toEqual([]);
+    expect(yemi(withPeanut(f))?.flags).toEqual([PEANUT]);
+    expect(flaggedOpen(at(withPeanut(f), 'Table 2')).map((g) => g.seat)).toEqual([1, 3, 5]);
+    expect(yemi(withDish(withPeanut(f), LONG_DISH))?.dish).toBe(LONG_DISH);
+  });
+
+  it('reads every flag at Table 2 in French with ?lang=fr, none left in English', () => {
+    const flags = at(withPeanut(floorSeed('table')), 'Table 2').seats.flatMap((g) => g.flags);
+
+    expect(flags.map((fl) => flagIn(fl, 'fr'))).toEqual([
+      'Allergie à l’arachide',
+      'Allergie aux fruits à coque',
+      'Allergie au gluten',
+    ]);
   });
 });

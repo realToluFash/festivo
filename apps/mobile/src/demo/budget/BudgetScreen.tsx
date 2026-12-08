@@ -32,12 +32,12 @@ import {
   money,
   owed,
   reduce,
+  roomSharedWords,
   startOf,
-  totalsOf,
   withRate,
 } from './BudgetModel.ts';
-import { COLLEAGUE, LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
-import { BudgetHome, ceilingNews, liveWords } from './BudgetHome.tsx';
+import { LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
+import { BudgetHome, liveWords } from './BudgetHome.tsx';
 import { DueNow } from './DueNow.tsx';
 import { MarkPaid } from './MarkPaid.tsx';
 import { PayerPage, PayersList, PayersPad, SendAction } from './Payers.tsx';
@@ -110,22 +110,19 @@ export function BudgetScreen({
   }, [live, locale]);
 
   const ceilingLive = m.ceilingLive;
-  const startLines = m.lines;
   useEffect(() => {
     if (ceilingLive == null) return undefined;
-    const words = ceilingNews(ceilingLive, locale, totalsOf(startLines));
-    const timer = setTimeout(() => go({ type: 'ceilingChanged', words }), LIVE_MS);
+    const timer = setTimeout(() => go({ type: 'ceilingChanged' }), LIVE_MS);
     return () => clearTimeout(timer);
-  }, [ceilingLive, startLines, locale]);
+  }, [ceilingLive]);
 
   const payersLive = state === 'payers_live';
   useEffect(() => {
     if (!payersLive) return undefined;
-    const room = LINES.find((line) => line.key === 'room')?.name ?? '';
-    const words = say.whoPaysChanged(COLLEAGUE, room);
+    const words = roomSharedWords(locale);
     const timer = setTimeout(() => go({ type: 'payersChanged', words }), LIVE_MS);
     return () => clearTimeout(timer);
-  }, [payersLive]);
+  }, [payersLive, locale]);
 
   const dueLoading = m.dueNow?.load === 'loading' && state !== 'due_loading';
   useEffect(() => {

@@ -407,6 +407,13 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, m.event_id, m.id
             SQL,
+        'cost_ceilings' => <<<'SQL'
+            SELECT c.id, c.event_id, c.category, c.amount_minor, ev.currency AS amount_currency, c.created_at, c.updated_at
+              FROM budget_ceilings c
+              JOIN events ev ON ev.id = c.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, c.event_id, c.category NULLS FIRST, c.id
+            SQL,
         'quotes' => <<<'SQL'
             SELECT q.id, e.event_id, e.vendor_id, q.covers, q.amount_minor, ev.currency AS amount_currency,
                    q.quoted_on, q.reference, q.superseded_at, q.created_at

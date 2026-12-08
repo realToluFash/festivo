@@ -1,0 +1,8 @@
+# sc-133431: tap Try again once the API is back, and record what loads.
+appId: host.exp.Exponent
+---
+- tapOn: '.*Try again.*'
+- extendedWaitUntil:
+    notVisible: '.*Try again.*'
+    timeout: 30000
+- takeScreenshot: retried

@@ -289,6 +289,9 @@ services:
         arguments:
             $secret: '%kernel.secret%'
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Budget\Controller\PayerSendController:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Http\LinkTokens:
         arguments:
             $secret: '%kernel.secret%'

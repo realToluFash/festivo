@@ -26,7 +26,8 @@ type List =
   | { kind: 'list'; orgs: readonly AccountCandidate[] }
   | null;
 
-type Refusal = 'add403' | 'add409' | 'needsMethod' | 'settleFirst' | 'leave403' | 'leave409';
+type Refusal =
+  'add403' | 'add409' | 'add409Contract' | 'needsMethod' | 'settleFirst' | 'leave403' | 'leave409';
 
 type Said =
   | { kind: 'cancelled'; org: string }
@@ -34,7 +35,7 @@ type Said =
   | { kind: 'addedOpen'; org: string }
   | { kind: 'left'; org: string; at: string }
   | { kind: 'kept'; org: string; at: string }
-  | { kind: 'keep403'; org: string; leaver: boolean }
+  | { kind: 'keep403'; org: string; leaverAsked: boolean }
   | { kind: 'keep409Kept'; org: string }
   | { kind: 'keep409Past'; org: string; at: string };
 
@@ -157,6 +158,7 @@ export function BillingAccountCard({
     if (kind === 'leave') return 'leave409';
     if (error.is('no_payment_method')) return 'needsMethod';
     if (error.is('open_payment')) return 'settleFirst';
+    if (error.is('on_contract')) return 'add409Contract';
 
     return 'add409';
   };
@@ -228,9 +230,14 @@ export function BillingAccountCard({
       },
       (error: unknown) => {
         if (!live.current) return;
-        if (error instanceof ApiError && error.status === 403)
-          setSaid({ kind: 'keep403', org: org.name, leaver: org.here });
-        else if (error instanceof ApiError && error.is('paid_separately')) {
+        if (error instanceof ApiError && error.status === 403) {
+          const chosenBy = error.problem.chosenBy;
+          setSaid({
+            kind: 'keep403',
+            org: org.name,
+            leaverAsked: chosenBy == null ? org.here : chosenBy === 'itself',
+          });
+        } else if (error instanceof ApiError && error.is('paid_separately')) {
           void load();
           setSaid({ kind: 'keep409Past', org: org.name, at: error.problem.since ?? at });
         } else if (error instanceof ApiError && error.is('already_staying')) {
@@ -314,7 +321,7 @@ export function BillingAccountCard({
   function alertWords(one: Said): string | null {
     switch (one.kind) {
       case 'keep403':
-        return one.leaver
+        return one.leaverAsked
           ? t('planAndBilling.account.said.keep403Leaver', { organisation: one.org })
           : t('planAndBilling.account.said.keep403Payer', { organisation: one.org });
       case 'keep409Kept':
@@ -584,6 +591,7 @@ function Question({
             : undefined
         }
         red={false}
+        fits
         busy={busy ? t('planAndBilling.account.taking') : undefined}
         onKeep={onKeep}
         onGo={onGo}
@@ -624,6 +632,7 @@ function Question({
         refusal == null ? t('planAndBilling.account.addGo', { organisation: org.name }) : undefined
       }
       red={false}
+      fits
       titleFirst={refusal == null}
       busy={busy ? t('planAndBilling.account.adding') : undefined}
       onKeep={onKeep}

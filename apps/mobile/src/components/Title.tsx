@@ -20,6 +20,7 @@ import {
 import { type WeightName } from '../theme/fonts.ts';
 import {
   atAccessibilitySizes,
+  cutRoom,
   type DrawnTitle,
   drawsBelowScale,
   fitAsDrawn,
@@ -165,6 +166,7 @@ export function useWholeWords(
   const [room, setRoom] = useState<{ key: string; width: number } | null>(null);
   const [reported, setReported] = useState<number | null>(null);
   const [seen, setSeen] = useState<{ key: string; width: number } | null>(null);
+  const [cut, setCut] = useState<{ key: string; width: number } | null>(null);
   const widths = words.map((word) => measured[`${start}|${word}`]).filter((width) => width != null);
   const natural = texts.map((text) => measured[`${start}|${text}`]);
   // A text drawn at the start is as wide as its room only when it wrapped, so a narrower reading says nothing of the room.
@@ -184,7 +186,9 @@ export function useWholeWords(
     ? words.map((word) => measured[`at|${start}|${word}`]).filter((width) => width != null)
     : widths;
   const fitted = slot > 0 && widths.length === words.length && atStart.length === words.length;
-  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(slot, PixelRatio.get()) : slot;
+  // A width read back can hide a word the platform's line will not fit, so a word the drawn lines cut narrows the room to them (sc-131074).
+  const proven = cut?.key === seenKey ? Math.min(slot, cut.width) : slot;
+  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(proven, PixelRatio.get()) : proven;
   const drawn = fitted
     ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
     : start;
@@ -242,6 +246,12 @@ export function useWholeWords(
     room: setReported,
     /** The width a text drawn at the start was laid out at, its room if it wrapped. */
     seen: (width: number) => setSeen({ key: seenKey, width }),
+    /** The lines a text drawn with `draw` was laid out in. */
+    lines: (lines: readonly { text: string; width: number }[]) => {
+      const width = cutRoom(lines);
+      if (width != null && !(cut?.key === seenKey && cut.width <= width))
+        setCut({ key: seenKey, width });
+    },
   };
 }
 
@@ -251,6 +261,7 @@ export function WholeWords({
   start,
   children,
   onLayout,
+  onTextLayout,
   onDrawn,
   room,
   breakAfterHyphens,
@@ -283,10 +294,14 @@ export function WholeWords({
         // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
         key={drawnSize}
         {...draw}
-        style={[{ lineHeight }, rest.style, words.pending && styles.pending]}
+        style={[rest.style, { lineHeight }, words.pending && styles.pending]}
         onLayout={(event) => {
           onLayout?.(event);
           if (words.drawnAtStart) words.seen(event.nativeEvent.layout.width);
+        }}
+        onTextLayout={(event) => {
+          onTextLayout?.(event);
+          words.lines(event.nativeEvent.lines);
         }}
       >
         {children}
@@ -302,6 +317,25 @@ export function ScaledWords({
   ...rest
 }: Omit<ComponentProps<typeof WholeWords>, 'start' | 'breakAfterHyphens'> & { scale: number }) {
   return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
+}
+
+/** A text as it was below the accessibility sizes; from AX1 at its size × the text size, wrapping between words, stepping down alone while its widest word is wider than `room`, never under its size (sc-92315, sc-135108). */
+export function GrownWords({ size, room, children, ...rest }: WholeWordsProps & { room: number }) {
+  const { fontScale } = useWindowDimensions();
+
+  if (!atAccessibilitySizes(fontScale)) {
+    return (
+      <Text size={size} {...rest}>
+        {children}
+      </Text>
+    );
+  }
+
+  return (
+    <ScaledWords size={size} scale={fontScale} room={room} {...rest}>
+      {children}
+    </ScaledWords>
+  );
 }
 
 /** Grows with the text up to a title's cap, and no larger than `under` when given, then steps down rather than break a word, never below `size` (sc-67338). */
@@ -329,6 +363,7 @@ export function Title({
 }: WholeWordsProps & {
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
+  line?: number | undefined;
   /** False where a title keeps its default size at every text size, as Guests' on its side with the actions under it (sc-67659). */
   grows?: boolean | undefined;
 }) {
@@ -353,7 +388,11 @@ export function usePageTitleDrawn() {
 
 /** A page's title drawn in the frame's body, as an event area's, which tells the frame the size it drew at (sc-67338). */
 export function BodyTitle(
-  props: WholeWordsProps & { room?: number | undefined; grows?: boolean | undefined },
+  props: WholeWordsProps & {
+    room?: number | undefined;
+    grows?: boolean | undefined;
+    line?: number | undefined;
+  },
 ) {
   return <Title {...props} onDrawn={usePageTitleDrawn()} />;
 }

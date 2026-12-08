@@ -79,6 +79,8 @@ describe('A link to an event’s Messages from another organisation, sc-133431',
     const notice = await screen.findByText(MOVED, undefined, WAIT);
     expect(pill('Casa Lumen Eventos')).toBeTruthy();
     expect(notice.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(notice.closest('.desk-column')).toBeNull();
+    expect(title.closest('.mg-refused')).toBeNull();
     expect(screen.queryByText('This event is not available')).toBeNull();
     expect(screen.queryByRole('link', { name: /^Messages/u })).toBeNull();
     expect(document.querySelector('nav [aria-current="page"]')).toBeNull();
