@@ -257,7 +257,7 @@ function Opened({
 type MarkCommonOf = Parameters<typeof useMarkForm>[1];
 
 /** Paid a different amount on the iPhone: Mark paid's form in the same sheet, as the demo draws it. */
-function FormBody({
+export function FormBody({
   form,
   common,
   onClose,
@@ -294,7 +294,7 @@ function FormBody({
 }
 
 /** Paid a different amount on the iPad: Mark paid's focused screen, its verb Mark paid, as the demo draws it. */
-function PadForm({
+export function PadForm({
   open,
   form,
   common,

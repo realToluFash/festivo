@@ -118,6 +118,8 @@ export function EventBudget({
   now,
   titleRef,
   onEventStale,
+  opensDue = false,
+  onDueOpened,
 }: {
   event: OrganisationEvent;
   phase: EventPhase | null;
@@ -125,6 +127,9 @@ export function EventBudget({
   now: Date;
   titleRef: RefObject<TextHandle | null>;
   onEventStale: () => void;
+  /** Opened by a reminder's Everything due on <event>: Everything due opens once there is one (sc-102309). */
+  opensDue?: boolean;
+  onDueOpened?: () => void;
 }) {
   const { t } = useTranslation();
   const { seen, retry } = useBudget(event);
@@ -258,6 +263,18 @@ export function EventBudget({
       setDue((was) => ({ id: (was?.id ?? 0) + 1, payments: dueSoonestFirst(figures.quotes.due) }));
     },
   };
+
+  const everythingOffered =
+    figures != null &&
+    vendorsGate(figures.plan, figures.quotes) === 'on' &&
+    figures.quotes.due.length > 0;
+  const dueOpened = useRef(false);
+  useEffect(() => {
+    if (!opensDue || !everythingOffered || dueOpened.current) return;
+    dueOpened.current = true;
+    marks.everything();
+    onDueOpened?.();
+  });
 
   const heading = (
     <View style={styles.heading}>

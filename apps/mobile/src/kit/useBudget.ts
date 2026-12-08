@@ -27,7 +27,7 @@ export type BudgetSeen =
     };
 
 /** The topics the web's Budget follows: lines, quotes and schedules, and the headcount and arrivals that move the range. */
-const topicsOf = (eventId: string) => [
+export const topicsOf = (eventId: string) => [
   realtimeTopic('EventBudget', eventId),
   realtimeTopic('EventHeadcount', eventId),
   realtimeTopic('EventQuotes', eventId),

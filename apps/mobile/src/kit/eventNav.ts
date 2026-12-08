@@ -80,3 +80,6 @@ export function guestsHref(eventId: string, filter: string): `/events/${string}`
 export function changeDatesHref(eventId: string): `/events/${string}` {
   return `/events/${encodeURIComponent(eventId)}/edit?${EDIT_AT_PARAM}=starts&${EDIT_LEAVES}=1`;
 }
+
+/** The route param the Budget opens Everything due from: a reminder's Everything due on <event> (sc-102309). */
+export const OPENS_DUE = 'due';
