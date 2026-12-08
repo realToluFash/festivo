@@ -139,7 +139,9 @@ describe('On this account (sc-3944)', () => {
     expect(within(card()).getByText('This organisation')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Pay separately for Acme Events…' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Add an organisation' })).toBeTruthy();
-    expect(counted).toHaveBeenLastCalledWith(3);
+    await waitFor(() => {
+      expect(counted).toHaveBeenLastCalledWith(3);
+    });
   });
 
   it('reads one organisation alone, and shows nothing to press to billing.read', async () => {
