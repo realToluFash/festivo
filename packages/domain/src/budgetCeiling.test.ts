@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 
-import { ceilingDifference, ceilingSentence, crossingWords } from './budgetCeiling.ts';
+import {
+  ceilingDifference,
+  ceilingLiveWords,
+  ceilingSentence,
+  crossingWords,
+} from './budgetCeiling.ts';
 
 const words: Record<string, string> = {
   'ceiling.difference.less':
@@ -17,6 +22,16 @@ const words: Record<string, string> = {
   'ceiling.crossing.category': 'This would take {{category}} over its ceiling.',
   'ceiling.figure.settled': 'Settled, it would be {{amount}} against {{ceiling}}.',
   'ceiling.figure.ifAll': 'If everyone comes, it would be {{amount}} against {{ceiling}}.',
+  'ceiling.live.whole.set': 'The ceiling for the whole event was set in another tab at {{amount}}.',
+  'ceiling.live.whole.changed':
+    'The ceiling for the whole event was changed in another tab to {{amount}}.',
+  'ceiling.live.whole.cleared': 'The ceiling for the whole event was cleared in another tab.',
+  'ceiling.live.category.set': 'The ceiling for {{category}} was set in another tab at {{amount}}.',
+  'ceiling.live.category.changed':
+    'The ceiling for {{category}} was changed in another tab to {{amount}}.',
+  'ceiling.live.category.cleared': 'The ceiling for {{category}} was cleared in another tab.',
+  'ceiling.live.changed': 'The ceilings were changed in another tab.',
+  'ceiling.live.cleared': 'The ceilings were cleared in another tab.',
 };
 
 const t = (key: string, values: Record<string, string | number> = {}) =>
@@ -111,5 +126,57 @@ describe('sc-86’s answer’s line', () => {
       'This would take Catering over its ceiling.',
       'Settled, it would be £13,100 against £13,000.',
     ]);
+  });
+});
+
+describe('the live line for a ceiling (sc-90, decided 8 Dec)', () => {
+  const none = { whole: null, categories: [] };
+  const named = (category: string) => (category === 'venue' ? 'Venue' : category);
+  const live = (was: Parameters<typeof ceilingLiveWords>[1], now: typeof was) =>
+    ceilingLiveWords(t, was, now, named, 'GBP', 'en-GB');
+
+  it('says the whole event’s ceiling was set, changed or cleared, naming no one', () => {
+    expect(live(none, { whole: { amount: '22000.00' }, categories: [] })).toBe(
+      'The ceiling for the whole event was set in another tab at £22,000.',
+    );
+    expect(
+      live(
+        { whole: { amount: '22000.00' }, categories: [] },
+        { whole: { amount: '24000.00' }, categories: [] },
+      ),
+    ).toBe('The ceiling for the whole event was changed in another tab to £24,000.');
+    expect(live({ whole: { amount: '22000.00' }, categories: [] }, none)).toBe(
+      'The ceiling for the whole event was cleared in another tab.',
+    );
+  });
+
+  it('names a category’s ceiling, with the minor unit only when the amount has one', () => {
+    expect(
+      live(none, { whole: null, categories: [{ category: 'venue', amount: '8000.50' }] }),
+    ).toBe('The ceiling for Venue was set in another tab at £8,000.50.');
+  });
+
+  it('says the ceilings were changed, or cleared, when several moved in one save', () => {
+    const both = {
+      whole: { amount: '22000' },
+      categories: [{ category: 'venue', amount: '8000' }],
+    };
+    expect(live(both, none)).toBe('The ceilings were cleared in another tab.');
+    expect(
+      live(both, {
+        whole: { amount: '23000' },
+        categories: [{ category: 'venue', amount: '9000' }],
+      }),
+    ).toBe('The ceilings were changed in another tab.');
+  });
+
+  it('says nothing when no ceiling moved', () => {
+    expect(
+      live(
+        { whole: { amount: '22000.00' }, categories: [] },
+        { whole: { amount: '22000' }, categories: [] },
+      ),
+    ).toBeNull();
+    expect(live(none, none)).toBeNull();
   });
 });

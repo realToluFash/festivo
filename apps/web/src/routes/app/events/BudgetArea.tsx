@@ -20,6 +20,7 @@ import {
 } from '@soirely/api-client';
 import {
   categoriesOf,
+  ceilingLiveWords,
   ceilingSentence,
   ceilingStateWord,
   formatTimeOfDay,
@@ -394,7 +395,17 @@ function BudgetHome({ event }: { event: OrganisationEvent }) {
       (budget) => {
         const was = shown.current;
         const words =
-          was == null ? null : liveWords(budgetWords(t), was, budget, locale, known.current);
+          was == null
+            ? null
+            : (liveWords(budgetWords(t), was, budget, locale, known.current) ??
+              ceilingLiveWords(
+                budgetWords(t),
+                was.ceiling,
+                budget.ceiling,
+                (category) => t(`vendors.categories.${category}`),
+                budget.currency,
+                locale,
+              ));
         adopt(budget);
         if (own.current > 0 || words == null) return;
         setLive(words);

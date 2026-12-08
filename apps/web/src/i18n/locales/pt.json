@@ -6775,6 +6775,20 @@
         "category": "{{rate}} takes {{category}} over its ceiling.",
         "settled": "Settled, it would be {{amount}} against {{ceiling}}. You can still save it.",
         "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}. You can still save it."
+      },
+      "live": {
+        "whole": {
+          "set": "The ceiling for the whole event was set in another tab at {{amount}}.",
+          "changed": "The ceiling for the whole event was changed in another tab to {{amount}}.",
+          "cleared": "The ceiling for the whole event was cleared in another tab."
+        },
+        "category": {
+          "set": "The ceiling for {{category}} was set in another tab at {{amount}}.",
+          "changed": "The ceiling for {{category}} was changed in another tab to {{amount}}.",
+          "cleared": "The ceiling for {{category}} was cleared in another tab."
+        },
+        "changed": "The ceilings were changed in another tab.",
+        "cleared": "The ceilings were cleared in another tab."
       }
     }
   },

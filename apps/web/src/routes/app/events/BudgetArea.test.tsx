@@ -760,6 +760,44 @@ describe('the Budget while others change it (sc-85)', () => {
     expect(screen.getByRole('button', { name: /^Cake\./u })).toBeTruthy();
   });
 
+  it('says a ceiling another tab set, changed or cleared, naming no one (decided 8 Dec)', async () => {
+    signedIn();
+    const held = (amount: string) => ({
+      amount,
+      state: 'within',
+      confirmed: '6528.00',
+      potential: '9044.00',
+    });
+    let now = budget();
+    serve({
+      'GET /api/events/ev_1/budget': () => json(now),
+      'POST /api/events/ev_1/budget/subscriptions': hub,
+    });
+    await screen.findByRole('button', { name: /^Dinner\./u });
+    const hubbed = await source();
+
+    now = budget({ ceiling: { whole: held('22000.00'), categories: [] } });
+    hubbed.publish();
+    expect(
+      await screen.findByText('The ceiling for the whole event was set in another tab at £22,000.'),
+    ).toBeTruthy();
+
+    now = budget({
+      ceiling: {
+        whole: held('22000.00'),
+        categories: [{ category: 'flowers', ...held('900.00') }],
+      },
+    });
+    hubbed.publish();
+    expect(
+      await screen.findByText('The ceiling for Flowers was set in another tab at £900.'),
+    ).toBeTruthy();
+
+    now = budget();
+    hubbed.publish();
+    expect(await screen.findByText('The ceilings were cleared in another tab.')).toBeTruthy();
+  });
+
   it('says a cost another tab put back with Undo was put back, never added (decided 19 Nov)', async () => {
     signedIn();
     let now = budget();

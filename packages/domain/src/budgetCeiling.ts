@@ -89,3 +89,57 @@ export function crossingWords(
     t(crossing.figure === 'settled' ? 'ceiling.figure.settled' : 'ceiling.figure.ifAll', values),
   ];
 }
+
+/** The shape `@soirely/api-client` reads as `BudgetCeiling`; only the amounts the live line compares. */
+export interface CeilingsInput {
+  whole: { amount: string } | null;
+  categories: readonly { category: string; amount: string }[];
+}
+
+/** The live line for ceilings set, changed or cleared elsewhere (sc-90, decided 8 Dec): it names no one; null when no ceiling moved. */
+export function ceilingLiveWords(
+  t: Translate,
+  was: CeilingsInput,
+  now: CeilingsInput,
+  name: (category: string) => string,
+  currency: string,
+  locale: string,
+): string | null {
+  const amounts = (ceilings: CeilingsInput) =>
+    new Map<string | null, number>([
+      ...(ceilings.whole == null
+        ? []
+        : [[null, minorOf(ceilings.whole.amount, currency)] as const]),
+      ...ceilings.categories.map((one) => [one.category, minorOf(one.amount, currency)] as const),
+    ]);
+  const before = amounts(was);
+  const after = amounts(now);
+  const moved = [...new Set([...before.keys(), ...after.keys()])].filter(
+    (key) => before.get(key) !== after.get(key),
+  );
+  const [one] = moved;
+
+  if (moved.length === 0 || one === undefined) return null;
+  if (moved.length > 1)
+    return t(
+      moved.every((key) => !after.has(key)) ? 'ceiling.live.cleared' : 'ceiling.live.changed',
+    );
+
+  const minor = after.get(one);
+  const subject = one == null ? 'whole' : 'category';
+  const values = {
+    category: one == null ? '' : name(one),
+    amount:
+      minor == null
+        ? ''
+        : (minor % minorOf('1', currency) === 0 ? wholeMoney : minorMoney)(
+            amountOfMinor(minor, currency),
+            currency,
+            locale,
+          ),
+  };
+
+  if (minor == null) return t(`ceiling.live.${subject}.cleared`, values);
+
+  return t(`ceiling.live.${subject}.${before.has(one) ? 'changed' : 'set'}`, values);
+}
