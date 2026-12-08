@@ -646,9 +646,9 @@
     "limitedBodyLater": "Pode pedir 3 vezes por dia. Volte a tentar mais tarde."
   },
   "supportReference": {
-    "label": "Reference",
-    "copy": "Copy reference",
-    "copied": "Copied"
+    "label": "Referência",
+    "copy": "Copiar referência",
+    "copied": "Copiada"
   },
   "devices": {
     "title": "Dispositivos com sessão iniciada",

@@ -646,9 +646,9 @@
     "limitedBodyLater": "Vous pouvez le demander 3 fois par jour. Réessayez plus tard."
   },
   "supportReference": {
-    "label": "Reference",
-    "copy": "Copy reference",
-    "copied": "Copied"
+    "label": "Référence",
+    "copy": "Copier la référence",
+    "copied": "Copiée"
   },
   "devices": {
     "title": "Appareils connectés",

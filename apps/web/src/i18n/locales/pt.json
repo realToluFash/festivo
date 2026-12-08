@@ -1724,9 +1724,9 @@
     "startIntroBoth": "Para quando perdeu as chaves de acesso, a aplicação de autenticação e os códigos de recuperação."
   },
   "supportReference": {
-    "label": "Reference",
-    "copy": "Copy reference",
-    "copied": "Copied"
+    "label": "Referência",
+    "copy": "Copiar referência",
+    "copied": "Copiada"
   },
   "recoveryRequests": {
     "cardTitle": "Pedidos para voltar a entrar",
