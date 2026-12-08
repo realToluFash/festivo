@@ -508,7 +508,7 @@ a.desk-row.bud-row:hover {
 }
 
 .bud-ask p {
-  flex: 1;
+  flex: 1 1 16rem;
   min-width: 0;
   color: var(--colorInk);
   font: 600 15px/1.4 var(--fontFamily);
