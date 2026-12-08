@@ -74,13 +74,17 @@ describe('changeDatesHref', () => {
 });
 
 describe('hiddenPlaces', () => {
-  it('shows Staff and Seating to a member who may read them', () => {
-    expect(hiddenPlaces(['staff.read', 'seating.read'])).toEqual([]);
+  it('shows Staff, Seating and Budget to a member who may read them', () => {
+    expect(hiddenPlaces(['staff.read', 'seating.read', 'budget.read'])).toEqual([]);
   });
 
   it('leaves out Seating without seating.read, and Staff without staff.read', () => {
-    expect(hiddenPlaces(['staff.read', 'seating.manage'])).toEqual(['seating']);
-    expect(hiddenPlaces(['seating.read'])).toEqual(['staff']);
-    expect(hiddenPlaces([])).toEqual(['staff', 'seating']);
+    expect(hiddenPlaces(['staff.read', 'seating.manage', 'budget.read'])).toEqual(['seating']);
+    expect(hiddenPlaces(['seating.read', 'budget.read'])).toEqual(['staff']);
+    expect(hiddenPlaces([])).toEqual(['staff', 'seating', 'budget']);
+  });
+
+  it('leaves out Budget without budget.read, so Can edit, Can view and Can check guests in have none (sc-93)', () => {
+    expect(hiddenPlaces(['staff.read', 'seating.read'])).toEqual(['budget']);
   });
 });

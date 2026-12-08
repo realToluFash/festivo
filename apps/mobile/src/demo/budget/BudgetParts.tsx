@@ -4,14 +4,14 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glyph, type GlyphName } from '../../components/Glyph.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
-import { ShapeMark } from '../../components/Summary.tsx';
+import { ShapeMark, TextAction } from '../../components/Summary.tsx';
 import { Text } from '../../components/Text.tsx';
 import { Title } from '../../components/Title.tsx';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PaneBell } from '../events/EventFrame.tsx';
-import type { CeilingState } from './BudgetModel.ts';
-import { say } from './BudgetWords.ts';
+import { type BudgetModel, type CeilingState, staleOf } from './BudgetModel.ts';
+import { W, say } from './BudgetWords.ts';
 
 const hidden = {
   accessibilityElementsHidden: true,
@@ -300,6 +300,30 @@ export function Strip({ words }: { words: string }) {
         {words}
       </Text>
     </View>
+  );
+}
+
+/** Not current: the strip says why and since when; after a server error, with Try again (sc-93). */
+export function StaleNotice({
+  link,
+  of,
+  onRetry,
+}: {
+  link: BudgetModel['link'];
+  of: 'figures' | 'payments';
+  onRetry: () => void;
+}) {
+  const stale = staleOf(link, of);
+  if (stale == null) return null;
+
+  return (
+    <>
+      <Strip words={stale.words} />
+      {stale.tryAgain && (
+        <TextAction label={W.tryAgain} onPress={onRetry} testID={`budget.${of}.tryAgain`} />
+      )}
+      {stale.working != null && <InfoLine text={stale.working} glyph="refresh" status />}
+    </>
   );
 }
 

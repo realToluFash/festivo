@@ -186,8 +186,11 @@ import {
   asStaffLinkWindow,
   asStaffPlan,
   asStaffRoster,
+  asBriefingTextSent,
   asStaffTextCheck,
   asStaffTextResult,
+  type BriefingTextScope,
+  type BriefingTextSent,
   type StaffTextCheck,
   type StaffTextResult,
 } from './staff.ts';
@@ -4176,6 +4179,49 @@ export class ApiClient {
     ).staff;
   }
 
+  /** sc-3931's check before Send the briefing to {n} (`unsent`) or Send to {n} changed (`changed`), sc-95657: `people` is its {n}; refused 409 `event_concluded` once the event is Finished. */
+  async checkBriefingTexts(eventId: string, scope: BriefingTextScope): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(`/api/events/${encodeURIComponent(eventId)}/briefing/texts/check`, {
+        scope,
+      }),
+    );
+  }
+
+  /** Texts the briefing to everyone in the scope as the press finds them, answered with the whole roster and the people held for credits. */
+  async sendBriefingTexts(
+    eventId: string,
+    scope: BriefingTextScope,
+  ): Promise<BriefingTextSent & { staff: StaffEntry[] }> {
+    const body = await this.post<unknown>(
+      `/api/events/${encodeURIComponent(eventId)}/briefing/texts`,
+      { scope },
+    );
+
+    return { ...this.briefingTextSentOf(body), staff: this.staffRosterOf(body) };
+  }
+
+  /** Send again's check; refused 409 `conflict` where Send again would not show on their row. */
+  async checkBriefingTextAgain(eventId: string, staffId: string): Promise<StaffTextCheck> {
+    return this.staffTextCheckOf(
+      await this.post<unknown>(
+        `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text/check`,
+      ),
+    );
+  }
+
+  /** Send again on a changed row; refused 409 `conflict` where it would not show. */
+  async sendBriefingTextAgain(
+    eventId: string,
+    staffId: string,
+  ): Promise<BriefingTextSent & { staff: StaffEntry }> {
+    const body = await this.post<{ staff?: unknown }>(
+      `${this.staffPath(eventId)}/${encodeURIComponent(staffId)}/briefing/text`,
+    );
+
+    return { ...this.briefingTextSentOf(body), staff: this.staffAnswerOf(body).staff };
+  }
+
   /** Blank clears them; refused `validation_failed` on `rules` past STAFF_RULES_MAXIMUM code points. */
   async saveHouseRules(eventId: string, rules: string): Promise<string | null> {
     const body = await this.put<{ rules?: unknown }>(
@@ -4407,6 +4453,18 @@ export class ApiClient {
     }
 
     return check;
+  }
+
+  private briefingTextSentOf(body: unknown): BriefingTextSent {
+    const sent = asBriefingTextSent(body);
+
+    if (sent == null) {
+      throw new Error(
+        'The API answered a briefing send in a shape this client does not know. Check BriefingController in services/api.',
+      );
+    }
+
+    return sent;
   }
 
   private staffTextResultOf(body: unknown): StaffTextResult {

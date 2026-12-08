@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff\Link\Text;
 
 use App\Domain\Messaging\Interfaces\NumberTextsInterface;
+use App\Domain\Staff\Briefing\Briefings;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
 use App\Entity\StaffLinkText;
@@ -12,20 +13,25 @@ use App\Entity\StaffMember;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\StaffLinkStatus;
 use App\Enum\StaffLinkTextState;
+use Closure;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
- * How a text of a person's own link ends (sc-77904). Twilio's `sent` makes the row Link sent, by whoever pressed, unless it already went further. Its `undelivered` or `failed` afterwards puts back what the row read before, while nothing has moved it since, so Text links to {n} counts them again (Decided, 20 Nov, 2). A text withdrawn, too late or refused before Twilio took it never moved the row.
+ * How a text of a person's own link ends (sc-77904). Twilio's `sent` makes the row Link sent, by whoever pressed, unless it already went further, and a briefing text's records the briefing as Mark as sent does (sc-95657). Its `undelivered` or `failed` afterwards puts back what the row read before, while nothing has moved it since, so Text links to {n} counts them again (Decided, 20 Nov, 2). A text withdrawn, too late or refused before Twilio took it never moved the row; a briefing text the event's end stopped is too late however the worker ended it.
  */
 final readonly class StaffLinkTextOutcomes implements NumberTextsInterface
 {
+    /** @param Closure(): Briefings $briefings a closure, since the briefing reaches the scheduler, which lists this notice */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private StaffRosterPublisher $staffRosterPublisher,
+        #[AutowireServiceClosure(Briefings::class)]
+        private Closure $briefings,
         private ClockInterface $clock,
     ) {
     }
@@ -37,7 +43,11 @@ final readonly class StaffLinkTextOutcomes implements NumberTextsInterface
             return;
         }
 
-        $text->settled(NotificationDeliveryStatus::Failed === $status ? StaffLinkTextState::NotDelivered : StaffLinkTextState::NotSent, $this->clock->now());
+        $text->settled(match (true) {
+            NotificationDeliveryStatus::Failed === $status => StaffLinkTextState::NotDelivered,
+            $text->isBriefing() && (NotificationDeliveryStatus::TooLate === $status || NotificationDeliveryStatus::Cancelled === $status) => StaffLinkTextState::TooLate,
+            default => StaffLinkTextState::NotSent,
+        }, $this->clock->now());
         $this->entityManager->flush();
         $this->staffRosterPublisher->publish($text->getStaffMember()->getEvent());
     }
@@ -99,6 +109,10 @@ final readonly class StaffLinkTextOutcomes implements NumberTextsInterface
         if (!$entry->getLinkStatus()->delivered()) {
             $text->movedFrom($entry->getLinkStatus(), $entry->getLinkBy(), $entry->getLinkAt());
             $entry->linkMoved(StaffLinkStatus::Sent, $text->getSentBy(), $now);
+        }
+
+        if ($text->isBriefing()) {
+            ($this->briefings)()->handedOut($entry);
         }
 
         $this->entityManager->flush();
