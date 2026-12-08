@@ -6,6 +6,7 @@ import '../../../i18n/index.ts';
 import { api } from '../../../api.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
+import { saveSheet } from './kitchenSheet.ts';
 import { SeatingPrint } from './SeatingPrint.tsx';
 
 vi.mock('./kitchenSheet.ts', () => ({ saveSheet: vi.fn() }));
@@ -119,7 +120,11 @@ describe('SeatingPrint', () => {
   });
 
   it('offers Who sits where as a PDF, says it is preparing, then names the file it saved', async () => {
-    let made: (file: { name: string; bytes: Uint8Array<ArrayBuffer> }) => void = () => {};
+    let made: (file: {
+      name: string;
+      type: string;
+      bytes: Uint8Array<ArrayBuffer>;
+    }) => void = () => {};
     const make = vi.spyOn(api, 'seatingPrintPdf').mockReturnValue(
       new Promise((resolve) => {
         made = resolve;
@@ -133,10 +138,34 @@ describe('SeatingPrint', () => {
 
     expect((await screen.findByRole('status')).textContent).toBe('Preparing Who sits where…');
     expect(make.mock.calls[0]?.slice(0, 2)).toEqual(['ev_1', 'who-sits-where']);
-    made({ name: 'Owambe – Who sits where.pdf', bytes: new Uint8Array() });
+    made({
+      name: 'Owambe – Who sits where.pdf',
+      type: 'application/pdf',
+      bytes: new Uint8Array(),
+    });
     await waitFor(() =>
       expect(screen.getByRole('status').textContent).toBe(
         'Downloaded: Owambe – Who sits where.pdf',
+      ),
+    );
+  });
+
+  it('saves a parted plan sent with no file name as the .zip the response says it is', async () => {
+    vi.spyOn(api, 'seatingPrintPdf').mockResolvedValue({
+      name: null,
+      type: 'application/zip',
+      bytes: new Uint8Array(),
+    } as never);
+
+    render(<SeatingPrint eventId="ev_1" readOnly={false} />);
+    fireEvent.click(screen.getByRole('button', { name: /print/i }));
+    fireEvent.click(screen.getByRole('button', { name: /floor plan as an image/i }));
+
+    await waitFor(() =>
+      expect(saveSheet).toHaveBeenCalledWith(
+        expect.any(Uint8Array),
+        'Floor plan.zip',
+        'application/zip',
       ),
     );
   });

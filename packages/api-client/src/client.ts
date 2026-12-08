@@ -5078,7 +5078,7 @@ export class ApiClient {
     document: 'table-lists' | 'table-cards' | 'floor-plan' | 'who-sits-where',
     paper?: 'a4' | 'letter',
     format: 'pdf' | 'png' = 'pdf',
-  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+  ): Promise<{ name: string | null; type: string | null; bytes: Uint8Array<ArrayBuffer> }> {
     const parts = [paper == null ? null : `paper=${paper}`, format === 'png' ? 'format=png' : null];
     const query = parts.some((part) => part != null)
       ? `?${parts.filter((part) => part != null).join('&')}`
@@ -5118,11 +5118,12 @@ export class ApiClient {
 
   private async pdfAt(
     path: string,
-  ): Promise<{ name: string | null; bytes: Uint8Array<ArrayBuffer> }> {
+  ): Promise<{ name: string | null; type: string | null; bytes: Uint8Array<ArrayBuffer> }> {
     const response = await this.answered(path, { method: 'POST' });
 
     return {
       name: downloadName(response.headers.get('Content-Disposition')),
+      type: response.headers.get('Content-Type')?.split(';')[0]?.trim() || null,
       bytes: new Uint8Array(await response.arrayBuffer()),
     };
   }
