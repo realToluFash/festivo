@@ -1,3 +1,4 @@
+import { semiBold } from './instrumentSans.ts';
 import { letterEm } from './letterEm.ts';
 import {
   type Feature,
@@ -75,6 +76,10 @@ export function textWidth(text: string, px = 12): number {
 export const NAME_GAP = (1.6 / 25.4) * 72;
 export const SECTION_PITCH = 13.8;
 
+/** The build's single seat (FloorPlanPaper::besideOf): its name starts 6 cm past the chair's edge, and its first line sets 14 cm above the seat's middle. */
+const BESIDE_GAP = 6;
+const BESIDE_HALF = 14;
+
 export interface Label {
   id: string;
   text: string;
@@ -104,8 +109,8 @@ export function labelsOf(plan: Plan, fit: Fit): Label[] {
               fit.s +
             7 +
             NAME_GAP;
-    const x = single ? cx + 8 : cx;
-    const y = cy + below;
+    const x = single ? cx + (CHAIR_R + BESIDE_GAP) * fit.s : cx;
+    const y = single ? cy - BESIDE_HALF * fit.s + SECTION_PITCH / 2 : cy + below;
     const section = item.sec ? { text: sectionName(plan, item), y: y + SECTION_PITCH } : undefined;
     const wide = Math.max(textWidth(text), section ? textWidth(section.text) : 0);
     const x0 = single ? x : x - wide / 2;
@@ -241,7 +246,7 @@ export function chipLines(words: string, most = CHIP_MOST): string[] {
   for (const word of words.split(' ')) {
     const last = lines.at(-1);
 
-    if (last != null && textWidth(`${last} ${word}`) <= most)
+    if (last != null && semiBold(`${last} ${word}`) <= most)
       lines[lines.length - 1] = `${last} ${word}`;
     else lines.push(word);
   }
@@ -309,7 +314,7 @@ export function segmentsOf(leader: readonly Point[] | null): Segment[] {
 function sized(feature: Feature): Pick<Chip, 'lines' | 'w' | 'h'> {
   const exit = feature.kind === 'exit';
   const lines = exit ? [FW.exit] : chipLines(nameOf(feature));
-  const text = Math.max(...lines.map((line) => textWidth(line)));
+  const text = Math.max(...lines.map((line) => semiBold(line)));
 
   return {
     lines,

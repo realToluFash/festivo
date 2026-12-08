@@ -443,15 +443,33 @@ describe('the room’s features on the printed floor plan (sc-110753)', () => {
     expect(Math.abs(bar.y - (fit.oy + 1200 * fit.s))).toBeLessThan(0.01);
   });
 
-  it('keeps a turned oval’s name upright on it', () => {
-    const chip = chipsOn(turnedOval()).find((one) => one.id === 'f7')!;
+  it('sets a turned oval’s name upright above it, as on it the name would cover the Interpreter’s (sc-126590)', () => {
+    const plan = turnedOval();
+    const fit = printFit(plan, A4);
+    const chip = placeChips(plan, fit).find((one) => one.id === 'f7')!;
+    const interpreter = labelsOf(plan, fit)[plan.items.findIndex((item) => item.id === 'interp')]!;
 
-    expect(turnedOval().features?.find((one) => one.id === 'f7')).toMatchObject({
+    expect(plan.features?.find((one) => one.id === 'f7')).toMatchObject({
       shape: 'oval',
       rot: 45,
     });
-    expect(chip.where).toBe('on');
+    expect(chip.where).toBe('beside');
     expect(chip.lines).toEqual(['Cake table']);
+    expect(chip.y).toBeLessThan(fit.oy + 320 * fit.s);
+    expect(hits(chipBox(chip), { round: false, ...interpreter.box })).toBe(false);
+  });
+
+  it('measures a name in the build’s Instrument Sans SemiBold and sets a single seat’s name where the build does', () => {
+    const plan = turnedOval();
+    const fit = printFit(plan, A4);
+    const chip = placeChips(plan, fit).find((one) => one.id === 'f7')!;
+    const at = plan.items.findIndex((item) => item.id === 'interp');
+    const seat = plan.items[at]!;
+    const name = labelsOf(plan, fit)[at]!;
+
+    expect(chip.w).toBeCloseTo(68.5, 1);
+    expect(name.x).toBeCloseTo(fit.ox + (seat.x + 28) * fit.s, 6);
+    expect(name.y).toBeCloseTo(fit.oy + (seat.y - 14) * fit.s + 6.9, 6);
   });
 
   it('prints a long name exactly as typed, wrapped at its spaces and never cut', () => {
