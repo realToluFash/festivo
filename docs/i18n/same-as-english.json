@@ -400,7 +400,8 @@
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
     "web:budgetTemplates.typeGroup.gala",
-    "web:budgetTemplates.typeGroup.baby_shower"
+    "web:budgetTemplates.typeGroup.baby_shower",
+    "mobile:eventBudget.category.transport"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
