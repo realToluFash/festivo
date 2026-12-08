@@ -1,0 +1,22 @@
+# sc-126524 (qa3): Today, pill list, Your events and Filter's Hosted by row, screenshotted.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/
+- extendedWaitUntil: { visible: { id: home.switchOrganisation }, timeout: 30000 }
+- scrollUntilVisible: { element: { text: 'Your events' }, direction: DOWN, timeout: 30000 }
+- swipe: { start: '50%, 70%', end: '50%, 30%' }
+- takeScreenshot: ios-your-events
+- swipe: { start: '50%, 70%', end: '50%, 30%' }
+- takeScreenshot: ios-your-events-2
+- openLink: ${METRO_URL}/--/events
+- extendedWaitUntil: { visible: { id: events.search }, timeout: 30000 }
+- scrollUntilVisible: { element: { id: events.filter }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: events.filter }
+- scrollUntilVisible: { element: { id: events.filter.hosts }, direction: DOWN, timeout: 20000 }
+- tapOn: { id: events.filter.hosts }
+- tapOn: { id: 'events.filter.host.Oluwaseun Adeyemi-Okonkwo' }
+- takeScreenshot: ios-filter-hosts-list
+- tapOn: { id: events.filter.back }
+- scrollUntilVisible:
+    { element: { id: events.filter.hosts.value }, direction: DOWN, timeout: 20000 }
+- takeScreenshot: ios-filter-hosted-row

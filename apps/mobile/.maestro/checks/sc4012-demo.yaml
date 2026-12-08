@@ -1,0 +1,17 @@
+# sc-4012: the app demo's Kitchen station in state ${STATE}, turned ${ORIENT}, top and three scrolls, for the side-by-side pair.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/demo/kitchen-station?state=${STATE}
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: top
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: scrolled
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: scrolled2
+- scroll
+- waitForAnimationToEnd
+- takeScreenshot: scrolled3

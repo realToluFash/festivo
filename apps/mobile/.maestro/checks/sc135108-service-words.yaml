@@ -1,0 +1,44 @@
+# sc-135108: at the device's text size, the Service tab's title, then Floor's ${TABLE} and each of its seats 1 to 5, one screenshot each. Vars: ORIENT (PORTRAIT or LANDSCAPE_LEFT), METRO_URL, EV, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil: { visible: { id: 'service.tab.service' }, timeout: 40000 }
+- tapOn: { id: 'service.tab.service' }
+- extendedWaitUntil: { visible: { id: 'service.tab.service', selected: true }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: a-service
+- tapOn: { id: 'service.tab.floor' }
+- extendedWaitUntil: { visible: { id: 'floor.list' }, timeout: 20000 }
+- scrollUntilVisible:
+    {
+      element: { id: 'floor.row.${TABLE}' },
+      direction: DOWN,
+      timeout: 20000,
+      centerElement: true,
+      visibilityPercentage: 100,
+    }
+- tapOn: { id: 'floor.row.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'floor.table' }, timeout: 20000 }
+- waitForAnimationToEnd
+- takeScreenshot: b-table
+- scrollUntilVisible:
+    { element: { id: 'floor.seat.1' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- assertVisible: { id: 'floor.seat.1' }
+- takeScreenshot: c-seat1
+- scrollUntilVisible:
+    { element: { id: 'floor.seat.2' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- assertVisible: { id: 'floor.seat.2' }
+- takeScreenshot: d-seat2
+- scrollUntilVisible:
+    { element: { id: 'floor.seat.3' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- assertVisible: { id: 'floor.seat.3' }
+- takeScreenshot: e-seat3
+- scrollUntilVisible:
+    { element: { id: 'floor.seat.4' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- assertVisible: { id: 'floor.seat.4' }
+- takeScreenshot: f-seat4
+- scrollUntilVisible:
+    { element: { id: 'floor.seat.5' }, direction: DOWN, timeout: 20000, visibilityPercentage: 100 }
+- assertVisible: { id: 'floor.seat.5' }
+- takeScreenshot: g-seat5
