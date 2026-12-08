@@ -211,6 +211,7 @@ final class SeatingPrintTest extends ApiTestCase
             self::assertNotNull(Regex\first_match($page, '~\bEmpty\b~'), 'page ' . ($index + 1) . ' holds a list, not only its head and foot');
         }
         self::assertTrue(Regex\matches($pages[0], '~Table \d+ +0/10 +Table \d+ +0/10~'), 'two blocks side by side: ' . $pages[0]);
+        $this->assertOneHeadInTheTags($pdf, 'Table lists', 'table lists');
         $this->assertPdfUa($pdf, 'table lists over several pages');
     }
 
@@ -1571,7 +1572,7 @@ final class SeatingPrintTest extends ApiTestCase
             }
             self::assertStringContainsString('Guest 89', $pages[$count - 1], $paper . ': the last name reaches the last page');
             $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
-            $this->assertOneHeadInTheTags($pdf, $paper);
+            $this->assertOneHeadInTheTags($pdf, 'Who sits where', $paper);
             $flat = Regex\replace($this->pdftotextRaw($pdf), '~\s+~', ' ');
             self::assertStringContainsString($long, Str\replace($flat, ' Table 1 ', ' '), $paper . ': the long name whole, wrapped in its own column beside where its person sits');
             $this->assertPdfUa($pdf, 'who sits where on ' . $paper);
@@ -1596,7 +1597,7 @@ final class SeatingPrintTest extends ApiTestCase
             $at = static fn (string $text): float => (Iter\first(Vec\filter($first, static fn (array $word): bool => $text === $word['text'])) ?? self::fail('no ' . $text))['yMin'];
             self::assertGreaterThan($at('Wedding') + 10, $at('Lagos'), $paper . ': the event\'s line wraps under the title');
             $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
-            $this->assertOneHeadInTheTags($pdf, $paper);
+            $this->assertOneHeadInTheTags($pdf, 'Who sits where', $paper);
             $this->assertPdfUa($pdf, 'who sits where with a head that wraps, on ' . $paper);
         }
     }
@@ -2568,7 +2569,7 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
-    private function assertOneHeadInTheTags(string $pdf, string $paper): void
+    private function assertOneHeadInTheTags(string $pdf, string $title, string $paper): void
     {
         $file = Filesystem\create_temporary_file(null, 'seating');
         File\write($file, $pdf);
@@ -2580,7 +2581,7 @@ final class SeatingPrintTest extends ApiTestCase
         }
 
         self::assertCount(1, Regex\every_match($tags, '~^\s*H1\b~m') ?? [], $paper . ': the title is tagged once, not on every page: ' . $tags);
-        self::assertCount(1, Regex\every_match($tags, '~Who sits where~') ?? [], $paper . ': the head is read once: ' . $tags);
+        self::assertCount(1, Regex\every_match($tags, '~' . $title . '~') ?? [], $paper . ': the head is read once: ' . $tags);
         $objects = Str\join(Vec\map(Regex\every_match($pdf, '~stream\r?\n(.*?)\r?\nendstream~s') ?? [], static fn (array $stream): string => \gzuncompress($stream[1]) ?: ''), "\n") . $pdf;
         self::assertCount(1, Regex\every_match($objects, '~/S\s*/H1\b~') ?? [], $paper . ': no H1 left outside the tree for a reader to find through the parent tree');
     }
