@@ -5899,7 +5899,7 @@
     "rowOf_other": "Fila de {{count, number}} lugares",
     "rowOf_many": "Fila de {{count, number}} de lugares",
     "listShortLine": "{{short}}. {{party}}",
-    "beingMoved": "Being moved",
+    "beingMoved": "A mudar de lugar",
     "listFull": "Cheias",
     "listTab": "{{word}} · {{n, number}}",
     "listWithSpace": "Com lugar",
