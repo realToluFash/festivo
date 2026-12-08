@@ -277,6 +277,39 @@ services:
     stop_grace_period: 10s
     restart: unless-stopped
 
+  # Every line of services/api/config/crontab, the file production's scheduler reads, at its
+  # times (sc-135112). QA stacks turn it on with COMPOSE_PROFILES=scheduler (scripts/qa-env.mjs);
+  # a developer's stack adds the same line to its .env to run it too.
+  scheduler:
+    build: *api-build
+    environment: *api-environment
+    volumes: *api-volumes
+    profiles: [scheduler]
+    command:
+      - sh
+      - -c
+      - >-
+        trap 'exit 0' TERM INT;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        exec supercronic -json /app/config/crontab
+    labels:
+      soirely.after-migrations: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Healthy once supercronic has replaced the shell that waits for migrations.
+      test: ['CMD-SHELL', "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^supercronic '"]
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    stop_grace_period: 10s
+    restart: unless-stopped
+
   # Turns the API's HTML into tagged PDFs (sc-5635). Internal: no published port, no volume,
   # no secret, and it fetches nothing. The API reaches it by RENDER_URL on this network.
   render:

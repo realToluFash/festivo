@@ -196,6 +196,8 @@ export function qaConfig(
     if (push.EAS_PROJECT_ID) app.EAS_PROJECT_ID = push.EAS_PROJECT_ID;
   }
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
+  // QA runs the crontab production runs, so nothing scheduled waits on a hand-run (sc-135112).
+  overrides.COMPOSE_PROFILES = 'scheduler';
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
   const label = lan ? 'Soirely QA LAN' : tester === 1 ? 'Soirely QA' : `Soirely QA${tester}`;
