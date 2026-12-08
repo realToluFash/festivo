@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { building, tapOutcome } from './seatingTap.ts';
+import { building, seatingOpening, tapOutcome } from './seatingTap.ts';
 
 const on = { editable: true, arrangeTab: true, floorPlan: true, picking: false };
 
@@ -38,5 +38,34 @@ describe('a tap on a table or a chair', () => {
 
   it('chooses the item while building', () => {
     expect(tapOutcome({ ...tap, builds: true, picking: false })).toBe('choose');
+  });
+});
+
+describe('Seating opened from a guest’s Seat card', () => {
+  it('Change picks the seated guest with the tray folded and no sheet open', () => {
+    expect(seatingOpening({ guestId: 'g1', seated: true }, true)).toEqual({
+      picked: 'g1',
+      sheet: null,
+      trayOpen: false,
+    });
+  });
+
+  it('Seat picks the guest with no seat with the tray open', () => {
+    expect(seatingOpening({ guestId: 'g2', seated: false }, true)).toEqual({
+      picked: 'g2',
+      sheet: null,
+      trayOpen: true,
+    });
+  });
+
+  it('picks nobody and opens nothing without seating.manage', () => {
+    const nothing = { picked: null, sheet: null, trayOpen: false };
+
+    expect(seatingOpening({ guestId: 'g1', seated: true }, false)).toEqual(nothing);
+    expect(seatingOpening({ guestId: 'g2', seated: false }, false)).toEqual(nothing);
+  });
+
+  it('opens as usual when nothing was asked for', () => {
+    expect(seatingOpening(null, true)).toEqual({ picked: null, sheet: null, trayOpen: false });
   });
 });

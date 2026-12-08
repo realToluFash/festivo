@@ -23,7 +23,7 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
-import { tapOutcome } from '../../kit/seatingTap.ts';
+import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -59,9 +59,6 @@ import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTablet } from './SeatingTablet.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
-
-/** What a guest's Seat card opens Seating on: them picked on the List, the tray open only for a guest with no seat. */
-export type SeatingOpens = { guestId: string; seated: boolean };
 
 type Load =
   | { kind: 'loading' }
@@ -119,15 +116,14 @@ export function EventSeating({
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [picked, setPicked] = useState<string | null>(
-    opens != null && manages ? opens.guestId : null,
-  );
-  const [open, setOpen] = useState<Open | null>(null);
+  const [start] = useState(() => seatingOpening(opens, manages));
+  const [picked, setPicked] = useState<string | null>(start.picked);
+  const [open, setOpen] = useState<Open | null>(start.sheet);
   const [chair, setChair] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [tab, setTab] = useState<ListTab | null>(null);
-  const [trayOpen, setTrayOpen] = useState(opens != null && manages && !opens.seated);
+  const [trayOpen, setTrayOpen] = useState(start.trayOpen);
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
   const sending = useRef(false);

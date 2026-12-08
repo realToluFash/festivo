@@ -8,7 +8,7 @@ import { api } from '../../api.ts';
 import { listRows } from '../../kit/seatingList.ts';
 import { kindWords, placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { Row, SectionHead, TextAction } from '../SummaryRows.tsx';
-import type { SeatingOpens } from './EventSeating.tsx';
+import type { SeatingOpens } from '../../kit/seatingTap.ts';
 import { GlyphTile, ShapeTile } from './SeatingMarks.tsx';
 
 /** The Seat card of a guest's details (sc-4027): where they sit with Change, or No seat with Seat. Nothing without a plan, or while they may not be seated. */
