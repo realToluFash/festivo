@@ -73,6 +73,22 @@ export interface CreditPack {
 /** Where the buyer's tab stands with a pack: waiting until the provider's word (sc-3932). */
 export type CreditPackStatus = 'waiting' | 'bought' | 'failed';
 
+/** A channel a day's use line names (sc-99054); email and storage never take credits, so never make one. */
+export type CreditChannel = 'whatsapp' | 'sms' | 'ai_request';
+
+/** One line of the credits list (sc-99054): an entry, or a day's use of one channel summed. A refund adds to the balance when support credits back use, and takes away when a pack's payment is refunded. */
+export type CreditLine = { key: string; at: string; credits: number } & (
+  | { kind: 'bought' | 'included' | 'lapsed' | 'refunded' | 'granted' }
+  | { kind: 'used'; channel: CreditChannel; units: number }
+);
+
+/** A page of All credit entries (sc-99054): `next` names where the following page starts, null on the last. */
+export interface CreditLinePage {
+  timeZone: string;
+  lines: CreditLine[];
+  next: string | null;
+}
+
 /** Credits' card (sc-3934): the balance, what each period includes, and a rise announced and not yet in force. The packs are none where they are not sold (sc-3932). */
 export interface BillingCredits {
   balance: number;
@@ -82,6 +98,11 @@ export interface BillingCredits {
   rise: { effectiveFrom: string; units: CreditRise[] } | null;
   /** How many organisations the billing account pays for now (sc-3944). */
   organisations: number;
+  /** The organisation's, which dates each line (sc-99054). */
+  timeZone: string;
+  /** The last 10, read with the balance so the two always agree (sc-99054). */
+  lines: CreditLine[];
+  more: boolean;
 }
 
 export type PaymentMethodKind = 'card' | 'paypal' | 'apple_pay' | 'google_pay' | string;
@@ -222,6 +243,9 @@ export function asBillingCredits(raw: unknown): BillingCredits {
     ),
     includedEachPeriod: whole(body.includedEachPeriod),
     organisations: typeof body.organisations === 'number' ? body.organisations : 1,
+    timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
+    lines: creditLinesOf(body.lines),
+    more: body.more === true,
     rise:
       typeof rise.effectiveFrom === 'string'
         ? {
@@ -473,4 +497,39 @@ export interface ContractSetUp {
   purchaseOrder: string | null;
   billingContacts: string[];
   reason: string;
+}
+
+const LINE_KINDS = ['bought', 'included', 'lapsed', 'refunded', 'granted'] as const;
+const CHANNELS: readonly CreditChannel[] = ['whatsapp', 'sms', 'ai_request'];
+
+function creditLinesOf(raw: unknown): CreditLine[] {
+  return (Array.isArray(raw) ? raw.map(record) : []).flatMap((line): CreditLine[] => {
+    if (
+      typeof line.key !== 'string' ||
+      typeof line.at !== 'string' ||
+      typeof line.credits !== 'number'
+    )
+      return [];
+    const base = { key: line.key, at: line.at, credits: line.credits };
+    if (line.kind === 'used') {
+      const channel = CHANNELS.find((one) => one === line.channel);
+
+      return channel == null ? [] : [{ ...base, kind: 'used', channel, units: whole(line.units) }];
+    }
+    const kind = LINE_KINDS.find((one) => one === line.kind);
+
+    return kind == null ? [] : [{ ...base, kind }];
+  });
+}
+
+export function asCreditLinePage(raw: unknown): CreditLinePage {
+  const body = record(raw);
+  if (!Array.isArray(body.lines))
+    throw shapeError('/api/orgs/{id}/billing/credits/entries', 'PlanAndBillingController');
+
+  return {
+    timeZone: typeof body.timeZone === 'string' ? body.timeZone : 'UTC',
+    lines: creditLinesOf(body.lines),
+    next: typeof body.next === 'string' ? body.next : null,
+  };
 }
