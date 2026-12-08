@@ -209,15 +209,11 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
     signedIn();
     let erased = false;
     answering({
-      [FIND]: () =>
-        json(
-          erased
-            ? { ...COVERED, records: [], events: 0, erasedAt: '2026-10-19T09:12:00Z' }
-            : COVERED,
-        ),
+      // As the API answers: Erasing… over the records it covers, then, once run, nothing matches what they wrote from.
+      [FIND]: () => json(erased ? { ...COVERED, records: [], events: 0 } : COVERED),
       [ERASE]: () => {
         erased = true;
-        return json({ ...COVERED, erasing: true }, 202);
+        return json({ ...COVERED, erasing: true, erasedAt: '2026-10-19T09:12:00+00:00' }, 202);
       },
     });
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -238,7 +234,9 @@ describe('Data and control › A guest’s request (sc-30193)', () => {
     await vi.advanceTimersByTimeAsync(4000);
     vi.useRealTimers();
 
-    expect(await screen.findByText(/^Erased on .*Their reply, seat and place/)).toBeDefined();
+    expect(
+      await screen.findByText(/^Erased on .*Oct 1[89]\b.*Their reply, seat and place/),
+    ).toBeDefined();
     expect(screen.queryByRole('heading', { name: 'Their data' })).toBeNull();
   });
 

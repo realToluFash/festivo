@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Repository;
 
 use App\Entity\GuestErasure;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 
@@ -22,12 +23,23 @@ final class GuestErasureRepository extends ServiceEntityRepository
         return $this->findBy(['finishedAt' => null], ['askedAt' => 'ASC']);
     }
 
-    /** Whether an erasure of this guest has been confirmed and has not finished. */
-    public function isErasing(string $guestId): bool
+    /**
+     * The latest erasure covering any of these guests, finished or not.
+     *
+     * @param list<string> $guestIds
+     */
+    public function latestCovering(array $guestIds): ?GuestErasure
     {
-        return false !== $this->getEntityManager()->getConnection()->fetchOne(
-            'SELECT 1 FROM guest_erasures WHERE finished_at IS NULL AND jsonb_exists(guest_ids, :id)',
-            ['id' => $guestId],
+        if ([] === $guestIds) {
+            return null;
+        }
+
+        $id = $this->getEntityManager()->getConnection()->fetchOne(
+            'SELECT id FROM guest_erasures WHERE jsonb_exists_any(guest_ids, ARRAY[:ids]::text[]) ORDER BY asked_at DESC LIMIT 1',
+            ['ids' => $guestIds],
+            ['ids' => ArrayParameterType::STRING],
         );
+
+        return false === $id ? null : $this->find($id);
     }
 }

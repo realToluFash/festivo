@@ -83,7 +83,7 @@ final readonly class TheirDataController
         return $this->preparedFiles->response($archive->chunks, TheirDataExports::CONTENT_TYPE, $archive->name, 'their-data.zip');
     }
 
-    /** 202 with the page, Erasing… until it has run; refused as an export is. */
+    /** 202 with the page, Erasing… over the records it covers until it has run; refused as an export is. */
     #[Route('/api/orgs/{organisationId}/their-data/erasures', name: 'orgs_their_data_erase', methods: ['POST'])]
     #[InOrganisation(Permission::OrganisationManage)]
     public function erase(Request $request, string $organisationId): JsonResponse
@@ -127,13 +127,18 @@ final readonly class TheirDataController
     private function page(Organisation $organisation, RequestStart $start, User $user): array
     {
         $first = null === $start->guestId ? null : $this->coveredRecords->startGuest($organisation, $start->guestId);
-        $records = $this->coveredRecords->of($organisation, $start);
-        $erasing = null !== $first && $first->erased && $this->guestErasureRepository->isErasing($first->id);
+        $withErased = $this->coveredRecords->of($organisation, $start, erased: true);
+        $erasure = $this->guestErasureRepository->latestCovering(null === $first ? CoveredRecords::ids(Vec\filter($withErased, static fn (CoveredRecord $record): bool => $record->erased)) : ($first->erased ? [$first->id] : []));
+        $erasing = null !== $erasure && !$erasure->isFinished();
+        $records = $erasing
+            ? Vec\filter($withErased, static fn (CoveredRecord $record): bool => Iter\contains($erasure->getGuestIds(), $record->id))
+            : $this->coveredRecords->of($organisation, $start);
         $export = $this->theirDataExports->latestFor($organisation, $user, $start);
 
         return [
-            'erased' => null !== $first && $first->erased,
+            'erased' => null !== $first && $first->erased && !$erasing,
             'erasing' => $erasing,
+            'erasedAt' => $erasure?->getAskedAt()->format(\DATE_ATOM),
             'records' => Vec\map($records, static fn (CoveredRecord $record): array => [
                 'id' => $record->id,
                 'name' => $record->name,

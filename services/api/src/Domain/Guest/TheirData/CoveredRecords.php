@@ -70,8 +70,8 @@ final readonly class CoveredRecords
         return self::record($row, null);
     }
 
-    /** @return list<CoveredRecord> the start first, then each match, each host with its companions under it */
-    public function of(Organisation $organisation, RequestStart $start): array
+    /** @return list<CoveredRecord> the start first, then each match, each host with its companions under it; with `erased`, the erased records too, as an erasure still running covers them */
+    public function of(Organisation $organisation, RequestStart $start, bool $erased = false): array
     {
         $parameters = ['organisation' => $organisation->getId()->toRfc4122()];
         $first = null;
@@ -81,7 +81,7 @@ final readonly class CoveredRecords
         if (null !== $start->guestId) {
             $first = $this->startGuest($organisation, $start->guestId);
 
-            if ($first->erased) {
+            if ($first->erased && !$erased) {
                 return [];
             }
 
@@ -97,11 +97,11 @@ final readonly class CoveredRecords
         $matches = [];
 
         if (null !== $email) {
-            $matches = [...$matches, ...$this->matching('LOWER(g.email) = :contact', $email, 'email', $parameters)];
+            $matches = [...$matches, ...$this->matching('LOWER(g.email) = :contact', $email, 'email', $parameters, $erased)];
         }
 
         if (null !== $mobile) {
-            $matches = [...$matches, ...$this->matching('g.mobile = :contact', $mobile, 'mobile', $parameters)];
+            $matches = [...$matches, ...$this->matching('g.mobile = :contact', $mobile, 'mobile', $parameters, $erased)];
         }
 
         foreach ($matches as $match) {
@@ -117,7 +117,7 @@ final readonly class CoveredRecords
         $companions = Dict\group_by(
             Vec\map(
                 $this->connection->fetchAllAssociative(
-                    self::RECORD . ' AND g.host_id IN (:hosts) AND g.erased_at IS NULL ORDER BY g.position, g.id',
+                    self::RECORD . ' AND g.host_id IN (:hosts)' . self::unlessErased($erased) . ' ORDER BY g.position, g.id',
                     [...$parameters, 'hosts' => Vec\map($hosts, static fn (CoveredRecord $host): string => $host->id)],
                     ['hosts' => ArrayParameterType::STRING],
                 ),
@@ -156,14 +156,19 @@ final readonly class CoveredRecords
      *
      * @return list<CoveredRecord>
      */
-    private function matching(string $where, string $contact, string $match, array $parameters): array
+    private function matching(string $where, string $contact, string $match, array $parameters, bool $erased): array
     {
         $rows = $this->connection->fetchAllAssociative(
-            self::RECORD . ' AND g.host_id IS NULL AND g.erased_at IS NULL AND ' . $where . ' ORDER BY e.starts_at, g.id',
+            self::RECORD . ' AND g.host_id IS NULL' . self::unlessErased($erased) . ' AND ' . $where . ' ORDER BY e.starts_at, g.id',
             [...$parameters, 'contact' => $contact],
         );
 
         return Vec\map($rows, static fn (array $row): CoveredRecord => self::record($row, $match));
+    }
+
+    private static function unlessErased(bool $erased): string
+    {
+        return $erased ? '' : ' AND g.erased_at IS NULL';
     }
 
     /**

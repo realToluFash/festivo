@@ -1197,13 +1197,15 @@ function GuestView({
       ) : (
         <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
       )}
-      {answers && organisation != null && guest.erased !== true && (
+      {answers && organisation != null && (
         <TheirData
           organisationId={organisation.id}
           organisation={organisation.name}
           start={{ guest: guest.id }}
           level={3}
-          onErased={() => void onReadAgain().catch(() => undefined)}
+          onErased={() => {
+            if (guest.erased !== true) void onReadAgain().catch(() => undefined);
+          }}
         />
       )}
       {shown != null && (

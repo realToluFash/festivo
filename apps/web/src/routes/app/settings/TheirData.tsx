@@ -65,7 +65,7 @@ export function TheirData({
           before.kind === 'loaded' && before.page.erasing && page.records.length === 0
             ? {
                 kind: 'loaded',
-                page: { ...before.page, erasing: false, erased: true, erasedAt: page.erasedAt },
+                page: { ...before.page, erasing: false, erased: true },
               }
             : { kind: 'loaded', page },
         );
