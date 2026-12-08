@@ -27,9 +27,9 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder, call-off or **End now** could not go for want of credits (sc-96965). A date line's values are days, not instants.
+ * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder could not go for want of credits. A call-off or **End now** by text reads `told` only once Twilio reports it sent, at that time, `failed` once it was not delivered, and nothing while Twilio has not reported (sc-96965). A date line's values are days, not instants.
  *
- * @phpstan-type Known array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, array{at: string, channel: string}>, held: array<string, array{at: string, address: string}>, texts: array<string, array{state: string, reason: ?string, code: ?string, at: ?string, change: bool}>, routes: array<string, ShiftNoticeRoute>}
+ * @phpstan-type Known array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, string>, held: array<string, array{at: string, address: string}>, texts: array<string, array{state: string, reason: ?string, code: ?string, at: ?string, change: bool, concluded: bool}>, routes: array<string, ShiftNoticeRoute>}
  */
 final readonly class ShiftNoticeStates
 {
@@ -55,8 +55,8 @@ final readonly class ShiftNoticeStates
             ['type' => ShiftChangeNotice::NAME, 'event' => $eventId, 'sent' => NotificationDeliveryStatus::Sent->value, 'push' => NotificationChannel::Push->value],
         );
         $concluded = $this->connection->fetchAllAssociative(
-            'SELECT DISTINCT ON (source_id) source_id, finished_at, channel FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :sent ORDER BY source_id, finished_at DESC',
-            ['type' => ShiftConcludedNotice::NAME, 'event' => $eventId, 'sent' => NotificationDeliveryStatus::Sent->value],
+            'SELECT DISTINCT ON (source_id) source_id, finished_at FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :sent AND channel = :push ORDER BY source_id, finished_at DESC',
+            ['type' => ShiftConcludedNotice::NAME, 'event' => $eventId, 'sent' => NotificationDeliveryStatus::Sent->value, 'push' => NotificationChannel::Push->value],
         );
         $held = $this->connection->fetchAllAssociative(
             'SELECT DISTINCT ON (recipient_id) recipient_id, next_attempt_at, address FROM notification_deliveries WHERE type = :type AND event_id = :event AND status = :pending AND channel = :sms AND next_attempt_at > :now ORDER BY recipient_id, next_attempt_at',
@@ -79,7 +79,7 @@ final readonly class ShiftNoticeStates
             'sent' => Type\dict(Type\string(), Type\string())->coerce($sent),
             'concluded' => Dict\pull(
                 $concluded,
-                static fn (array $row): array => ['at' => Type\string()->coerce($row['finished_at']), 'channel' => Type\string()->coerce($row['channel'])],
+                static fn (array $row): string => Type\string()->coerce($row['finished_at']),
                 static fn (array $row): string => Type\string()->coerce($row['source_id']),
             ),
             'held' => Dict\pull(
@@ -95,6 +95,7 @@ final readonly class ShiftNoticeStates
                     'code' => Type\nullable(Type\string())->coerce($row['code']),
                     'at' => Type\nullable(Type\string())->coerce($row['settled_at']),
                     'change' => ShiftChangeNotice::NAME === $row['type'],
+                    'concluded' => ShiftConcludedNotice::NAME === $row['type'],
                 ],
                 static fn (array $row): string => Type\string()->coerce($row['staff_member_id']),
             ),
@@ -120,14 +121,20 @@ final readonly class ShiftNoticeStates
         $goesAt = $known['waiting'][$id] ?? null;
         $zone = new DateTimeZone($event->getTimeZone());
         $concluded = $known['concluded'][$id] ?? null;
+        $ending = EventPhase::calledOff($event->getEndedAt(), $event->getStartsAt()) ? ShiftConcludedNotice::CALLED_OFF : ShiftConcludedNotice::ENDED;
 
         if (null !== $concluded) {
-            return [
-                'state' => 'told',
-                'at' => self::instant($concluded['at'])->setTimezone($zone)->format(\DATE_ATOM),
-                'channel' => self::channel($concluded['channel']),
-                'ending' => EventPhase::calledOff($event->getEndedAt(), $event->getStartsAt()) ? ShiftConcludedNotice::CALLED_OFF : ShiftConcludedNotice::ENDED,
-            ];
+            return ['state' => 'told', 'at' => self::instant($concluded)->setTimezone($zone)->format(\DATE_ATOM), 'channel' => 'push', 'ending' => $ending];
+        }
+
+        $text = $known['texts'][$id] ?? null;
+
+        if (null !== $text && $text['concluded']) {
+            return match ($text['state']) {
+                ShiftTextState::Sent->value => ['state' => 'told', 'at' => self::instant(Type\string()->coerce($text['at']))->setTimezone($zone)->format(\DATE_ATOM), 'channel' => 'text', 'ending' => $ending],
+                ShiftTextState::NotDelivered->value => self::failed($text),
+                default => null,
+            };
         }
 
         if (null !== $goesAt && $this->route($entry, $known)->reaches()) {
@@ -147,7 +154,6 @@ final readonly class ShiftNoticeStates
         }
 
         $changed = [] !== $this->toldShifts->changesOf($entry, $shifts);
-        $text = $known['texts'][$id] ?? null;
         $sentAt = $known['sent'][$id] ?? null;
         $textAt = null === $text || null === $text['at'] ? null : self::instant($text['at']);
         $briefedAt = $entry->getBriefCopyAt();
@@ -155,11 +161,7 @@ final readonly class ShiftNoticeStates
 
         if ($textIsLast && null !== $text) {
             if (ShiftTextState::NotDelivered->value === $text['state']) {
-                return $changed || !$text['change'] ? [
-                    'state' => 'failed',
-                    'reason' => ShiftTextOutcomes::NO_CREDITS === $text['reason'] ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($text['code'])->value,
-                    'code' => $text['code'],
-                ] : null;
+                return $changed || !$text['change'] ? self::failed($text) : null;
             }
 
             return ShiftTextState::Sent->value === $text['state'] && !$changed
@@ -186,9 +188,18 @@ final readonly class ShiftNoticeStates
         return $known['routes'][$entry->getId()->toRfc4122()] ?? $this->shiftNoticeReach->route($entry);
     }
 
-    private static function channel(string $channel): string
+    /**
+     * @param array{reason: ?string, code: ?string} $text
+     *
+     * @return array<string, mixed>
+     */
+    private static function failed(array $text): array
     {
-        return NotificationChannel::Sms->value === $channel ? 'text' : 'push';
+        return [
+            'state' => 'failed',
+            'reason' => ShiftTextOutcomes::NO_CREDITS === $text['reason'] ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($text['code'])->value,
+            'code' => $text['code'],
+        ];
     }
 
     /** @return array<string, mixed> */

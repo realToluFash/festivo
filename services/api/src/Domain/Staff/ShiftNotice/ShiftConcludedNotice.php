@@ -166,7 +166,7 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
         return false;
     }
 
-    /** Once it has gone it is the last thing they were told, so a change still waiting at the call-off settles with it and the roster's Changed since sent clears, as ShiftChangeNotice's does. */
+    /** Once it has gone it is the last thing they were told, so a change still waiting at the call-off settles with it and the roster's Changed since sent clears, as ShiftChangeNotice's does. One by text is Told only on Twilio's report (ShiftTextOutcomes). */
     public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
     {
         $entry = $this->entry($payload);
@@ -178,7 +178,9 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
         if (NotificationDeliveryStatus::Sent === $status) {
             $this->toldShifts->settled($entry);
             $this->entityManager->flush();
-        } elseif (null !== $recipient && $recipient->equals($entry->getId())) {
+        }
+
+        if (null !== $recipient && $recipient->equals($entry->getId())) {
             $this->shiftTextOutcomes->finished($entry, $status, self::NAME);
         }
 

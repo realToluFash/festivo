@@ -653,6 +653,31 @@ final class ShiftNoticesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aCallOffByTextIsToldOnlyOnceTwilioReportsItSentAndNotDeliveredOnceItReportsUndelivered(): void
+    {
+        $this->setCredits(100000);
+        $this->live();
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-01T10:05:00Z');
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:05:00Z');
+
+        self::assertCount(1, $this->texts());
+        self::assertSame(['notice' => null, 'briefing' => 'sent'], $this->row($bisi), 'handed over, not yet reported sent');
+
+        $this->at('2027-03-01T10:20:00Z');
+        $this->report(0, 'sent');
+
+        self::assertSame(['notice' => ['state' => 'told', 'at' => '2027-03-01T11:20:00+01:00', 'channel' => 'text', 'ending' => 'called_off'], 'briefing' => 'sent'], $this->row($bisi), 'told at the report, not the handover');
+
+        $this->report(0, 'undelivered', '30003');
+
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'phone_off', 'code' => '30003'], 'briefing' => 'sent'], $this->row($bisi));
+        self::assertCount(1, $this->texts(), 'nothing is sent again by itself');
+    }
+
+    #[Test]
     public function withNoCreditsLeftTheTextIsNotQueuedAndPushStillGoes(): void
     {
         $this->setCredits(0);

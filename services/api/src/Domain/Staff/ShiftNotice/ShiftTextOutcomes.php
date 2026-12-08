@@ -14,6 +14,7 @@ use App\Enum\NotificationChannel;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ShiftTextState;
 use App\Enum\SmsFailureReason;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Iter;
@@ -23,7 +24,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * How a shift notice by text ends (sc-96965). A change notice Handed to Twilio, it is recorded with what it told the person; Twilio's `sent` makes that what they were last told, so Changed since sent clears and the row reads Told, by text. Its `undelivered` or `failed`, then or before, makes the row Not delivered and puts back what they had been told, so their next notice carries this change too. Nothing is sent again by itself. One refused before Twilio took it, or with no credits left, is Not delivered at once. The reminder, the call-off and **End now** tell nothing the row keeps, so only their want of credits is recorded, for the row's Not delivered.
+ * How a shift notice by text ends (sc-96965). A change notice Handed to Twilio, it is recorded with what it told the person; Twilio's `sent` makes that what they were last told, so Changed since sent clears and the row reads Told, by text. Its `undelivered` or `failed`, then or before, makes the row Not delivered and puts back what they had been told, so their next notice carries this change too. Nothing is sent again by itself. One refused before Twilio took it, or with no credits left, is Not delivered at once. A call-off or **End now** by text is followed the same way, though it tells nothing the row keeps: Told only once Twilio reports it sent, Not delivered on its `undelivered` or `failed`. The reminder tells nothing the row keeps either, so only its want of credits is recorded, for the row's Not delivered.
  */
 final readonly class ShiftTextOutcomes implements NumberTextsInterface
 {
@@ -42,8 +43,9 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
     public function finished(StaffMember $entry, NotificationDeliveryStatus $status, string $type = ShiftChangeNotice::NAME): void
     {
         $change = ShiftChangeNotice::NAME === $type;
+        $followed = $change || ShiftConcludedNotice::NAME === $type;
 
-        if (NotificationDeliveryStatus::Failed !== $status && (!$change || NotificationDeliveryStatus::Sent !== $status)) {
+        if (NotificationDeliveryStatus::Failed !== $status && (!$followed || NotificationDeliveryStatus::Sent !== $status)) {
             return;
         }
 
@@ -69,7 +71,8 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
         $code = Type\nullable(Type\string())->coerce($delivery['provider_code']);
 
         $text = match (true) {
-            !$change => DeliveryNotSentReason::NoCredits->value === $notSent ? ShiftText::notSent($entry, Uuid::fromString($id), $now, self::NO_CREDITS, null) : null,
+            !$followed => DeliveryNotSentReason::NoCredits->value === $notSent ? ShiftText::notSent($entry, Uuid::fromString($id), $now, self::NO_CREDITS, null) : null,
+            NotificationDeliveryStatus::Sent === $status && !$change => ShiftText::handedOver($entry, Uuid::fromString($id), $now, null, null, null, null),
             NotificationDeliveryStatus::Sent === $status => ShiftText::handedOver(
                 $entry,
                 Uuid::fromString($id),
@@ -104,8 +107,9 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
         }
 
         $delivery = $this->entityManager->getConnection()->fetchOne(
-            'SELECT id FROM notification_deliveries WHERE provider_message_id = :sid AND type = :type',
-            ['sid' => $sid, 'type' => ShiftChangeNotice::NAME],
+            'SELECT id FROM notification_deliveries WHERE provider_message_id = :sid AND type IN (:types)',
+            ['sid' => $sid, 'types' => [ShiftChangeNotice::NAME, ShiftConcludedNotice::NAME]],
+            ['types' => ArrayParameterType::STRING],
         );
 
         if (false === $delivery) {
@@ -141,8 +145,11 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
             return false;
         }
 
-        $entry->told($text->getToldAfter());
-        $entry->setBrief($entry->getBriefStatus(), $text->getPrintAfter());
+        if (null !== $text->getToldAfter()) {
+            $entry->told($text->getToldAfter());
+            $entry->setBrief($entry->getBriefStatus(), $text->getPrintAfter());
+        }
+
         $text->sent($this->clock->now());
         $this->entityManager->flush();
 
@@ -158,7 +165,7 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
             return false;
         }
 
-        if (ShiftTextState::Sent === $state && Json\encode($entry->getTold()) === Json\encode($text->getToldAfter())) {
+        if (ShiftTextState::Sent === $state && null !== $text->getToldAfter() && Json\encode($entry->getTold()) === Json\encode($text->getToldAfter())) {
             $entry->told($text->getToldBefore());
             $entry->setBrief($entry->getBriefStatus(), $text->getPrintBefore());
         }
