@@ -422,7 +422,10 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   hold one start for minutes.
 - **The tick restarts it** (quit and start, never a reset) when a start did not bring the
   socket back or two probes in a row hung, at most once every 15 minutes, and says why in the
-  journal. A probe that finishes, a start and a restart each reset that count. If the check
+  journal. A probe that finishes, a start and a restart each reset that count. While a Docker
+  build runs (`docker build`, `compose build`, `compose up --build` or `buildx bake` in the
+  process list), hung probes restart nothing and file nothing until they have hung in a row for
+  20 minutes: a start under a heavy build is often slow, not stuck (sc-139038). If the check
   after a restart fails too it files the item and leaves Desktop alone until ops closes it.
 - **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
   run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The

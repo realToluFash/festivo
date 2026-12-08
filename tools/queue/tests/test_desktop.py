@@ -37,6 +37,7 @@ class Watched(unittest.TestCase):
     def setUp(self):
         self.db = store.connect(":memory:")
         self.engine = Engine()
+        self.building = False
         self.started, self.restarted, self.said = [], [], []
 
     def wake(self, now=DAY, system="linux", installed=True):
@@ -49,7 +50,8 @@ class Watched(unittest.TestCase):
     def probe(self, now=DAY):
         desktop.probe_docker(self.db, now, self.said.append, system="linux", app=APP,
                              answers=lambda: self.engine.answers, run=self.engine.run,
-                             restart=lambda: self.restarted.append(now))
+                             restart=lambda: self.restarted.append(now),
+                             building=lambda: self.building)
 
     def ticks(self, first, last):
         for now in range(first, last + 1, MINUTE):
@@ -81,6 +83,63 @@ class Probe(Watched):
                          ["run", "--rm", "--label", "soirely.probe", "busybox:1.36", "true"])
         self.assertEqual((self.started, self.restarted, self.said), ([], [], []))
         self.assertEqual(self.items(DAY + 20 * MINUTE), [])
+
+    def test_a_build_holds_the_restart_for_twenty_minutes_and_no_longer(self):
+        self.engine.probe, self.building = None, True
+        self.ticks(DAY, DAY + 4 * FIVE - MINUTE)
+        self.assertEqual(self.restarted, [])
+        self.assertRegex(self.said[-1], r"nothing restarted while a build runs: .*; "
+                                        r"timing out since \d\d:\d\d$")
+        self.ticks(DAY + 4 * FIVE, DAY + 4 * FIVE)
+        self.assertEqual(self.restarted, [DAY + 4 * FIVE])
+
+    def test_a_build_that_ends_lets_the_next_hung_probe_restart(self):
+        self.engine.probe, self.building = None, True
+        self.probe(DAY)
+        self.probe(DAY + FIVE)
+        self.building = False
+        self.probe(DAY + 2 * FIVE)
+        self.assertEqual(self.restarted, [DAY + 2 * FIVE])
+
+    def test_a_probe_that_passes_starts_the_twenty_minutes_again(self):
+        self.building = True
+        for at, hung in enumerate((None, None, 0, None, None)):
+            self.engine.probe = hung
+            self.probe(DAY + at * FIVE)
+        self.engine.probe = None
+        self.probe(DAY + 5 * FIVE)
+        self.assertEqual(self.restarted, [])
+
+    def test_a_build_holds_the_item_after_a_restart_too(self):
+        self.engine.probe = None
+        self.ticks(DAY, DAY + FIVE)
+        self.building = True
+        self.ticks(DAY + 6 * MINUTE, DAY + 5 * FIVE)
+        self.assertEqual(self.items(DAY + 5 * FIVE), [])
+        self.ticks(DAY + 5 * FIVE + MINUTE, DAY + 6 * FIVE)
+        self.assertEqual((self.restarted, len(self.items(DAY + 6 * FIVE))), ([DAY + FIVE], 1))
+
+    def test_only_a_docker_build_counts_as_one(self):
+        for command in ("docker compose up -d --build --remove-orphans",
+                        "/usr/lib/docker/cli-plugins/docker-compose compose build api",
+                        "docker build -t x .",
+                        "/usr/libexec/docker/cli-plugins/docker-buildx buildx bake"):
+            self.assertTrue(desktop.is_build(command), command)
+        for command in ("docker compose exec -T web npm run build",
+                        "docker run --rm node:22 npm run build",
+                        "docker compose up -d --wait",
+                        "bash -c docker compose build",
+                        "docker-buildx buildx dial-stdio",
+                        ""):
+            self.assertFalse(desktop.is_build(command), command)
+
+    def test_the_process_list_is_where_a_build_is_looked_for(self):
+        def listing(out):
+            return lambda command, **_: subprocess.CompletedProcess(command, 0, out, "")
+
+        self.assertTrue(desktop.build_running(listing("sleep 1\ndocker build .\n")))
+        self.assertFalse(desktop.build_running(listing("sleep 1\n")))
+        self.assertFalse(desktop.build_running(mock.Mock(side_effect=OSError)))
 
     def test_one_timed_out_probe_on_its_own_never_restarts(self):
         self.engine.probe = None
