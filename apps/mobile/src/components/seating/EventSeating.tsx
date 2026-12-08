@@ -748,7 +748,15 @@ export function EventSeating({
               </View>
             )
           }
-          summary={<View style={styles.tabletSummary}>{summary}</View>}
+          summary={
+            manages ? null : (
+              <View style={styles.tabletSummary}>
+                <Text size={14} weight="medium" style={styles.secondary}>
+                  {t('seating.readOnly')}
+                </Text>
+              </View>
+            )
+          }
           titleRef={titleRef}
         />
         {sheets}
