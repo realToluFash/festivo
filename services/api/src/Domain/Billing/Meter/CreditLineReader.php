@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace App\Domain\Billing\Credits;
+namespace App\Domain\Billing\Meter;
 
 use App\Domain\Billing\Model\CreditLine;
 use App\Domain\Billing\Model\CreditLinePage;
