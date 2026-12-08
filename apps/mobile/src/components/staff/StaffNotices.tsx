@@ -8,7 +8,7 @@ import { type NoticeMark, reminderLines } from '@soirely/domain';
 import { api } from '../../api.ts';
 import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
-import { flipReminder } from '../../kit/staffNotices.ts';
+import { flipReminder, shortfallWay } from '../../kit/staffNotices.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { Glyph } from '../Glyph.tsx';
@@ -80,6 +80,7 @@ export function ReminderCard({
 
   if (card == null) return null;
   const lines = reminderLines(card, dateLocale(), t);
+  const way = shortfallWay(billing, organisationId);
 
   async function flip(next: boolean) {
     if (card == null || busy) return;
@@ -185,7 +186,7 @@ export function ReminderCard({
                         {t('notices.short', { count: lines.short })}
                       </Text>
                     </View>
-                    {billing || organisationId == null ? (
+                    {way === 'notInApp' && (
                       <Text
                         size={14}
                         weight="medium"
@@ -194,7 +195,8 @@ export function ReminderCard({
                       >
                         {t('eventMessages.creditsNotInApp')}
                       </Text>
-                    ) : (
+                    )}
+                    {way === 'askOwner' && organisationId != null && (
                       <View style={styles.ask}>
                         <AskOwner event={{ id: eventId, organisationId }} pill testID="reminder" />
                       </View>
