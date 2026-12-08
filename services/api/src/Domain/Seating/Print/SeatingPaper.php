@@ -267,7 +267,7 @@ final readonly class SeatingPaper
         return $guest->getFullName() ?? $this->translator->trans('seating.companion_of', ['name' => $guest->getHost()?->getFullName() ?? ''], 'messages', $locale);
     }
 
-    /** @param 'first'|'over'|'again'|'room' $copy WeasyPrint leaves a running element out of the tags, so page 1's head stays in the body, where its h1 is read once; the room's copy is never drawn, so it is no heading */
+    /** @param 'first'|'over'|'again'|'room' $copy the render service draws a running element as an artifact, so page 1's head stays in the body, where its h1 is read once; the room's copy is never drawn, so it is no heading */
     private function head(Event $event, string $copy, string $title, string $made, string $locale, ?string $count = null): string
     {
         $text = InstrumentSans::html(...);
