@@ -191,7 +191,7 @@ describe('On this account (sc-3944)', () => {
     expect(
       screen.getByRole('button', { name: 'Pay separately: Èkó Nights won’t join' }),
     ).toBeTruthy();
-    expect(counted).toHaveBeenLastCalledWith(2);
+    await waitFor(() => expect(counted).toHaveBeenLastCalledWith(2));
   });
 
   it('fails on its own, then tries again', async () => {
