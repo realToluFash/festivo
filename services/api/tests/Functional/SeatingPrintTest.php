@@ -372,7 +372,7 @@ final class SeatingPrintTest extends ApiTestCase
 
                 self::assertContains(Str\join(Vec\map($name, static fn (array $word): string => $word['text']), ''), ['Table12', $long], $what . ': the table\'s name whole');
                 self::assertSame(Str\format($count, $index + 1), Str\join(Vec\map($number, static fn (array $word): string => $word['text']), ' '), $what . ': "Page n of m" whole on one line');
-                self::assertSame(Str\replace($file, ' ', ''), Str\join(Vec\map($foot, static fn (array $word): string => $word['text']), ''), $what . ': every character of the file name and the time, in order, with no hyphen added');
+                self::assertSame(Regex\replace($file, '~\s~u', ''), Str\join(Vec\map($foot, static fn (array $word): string => $word['text']), ''), $what . ': every character of the file name and the time, in order, with no hyphen added');
                 self::assertGreaterThan(1, Iter\count(Dict\unique(Vec\map($foot, static fn (array $word): float => Math\round($word['yMin'])))), $what . ': the file name takes more than one line');
                 self::assertEqualsWithDelta($page['yMin'], Math\max(Vec\map($foot, static fn (array $word): float => $word['yMin'])), 2.0, $what . ': the file name\'s last line is level with "Page n of m"');
                 foreach ($foot as $word) {
