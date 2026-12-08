@@ -1724,9 +1724,9 @@
     "startIntroBoth": "Si vous avez perdu vos clés d’accès, votre application d’authentification et vos codes de récupération."
   },
   "supportReference": {
-    "label": "Reference",
-    "copy": "Copy reference",
-    "copied": "Copied"
+    "label": "Référence",
+    "copy": "Copier la référence",
+    "copied": "Copiée"
   },
   "recoveryRequests": {
     "cardTitle": "Demandes pour revenir",
