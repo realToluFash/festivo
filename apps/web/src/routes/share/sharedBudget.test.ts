@@ -15,6 +15,7 @@ function share(fields: Record<string, unknown> = {}): SharedBudget {
     sharedBy: 'Ireti Events',
     updatedAt: '2026-11-03T14:32:00+00:00',
     heads: { coming: 96, ifAllCome: 127, stillToAnswer: 31 },
+    days: 3,
     total: { confirmed: '18400.40', potential: '21900.00' },
     notPriced: 0,
     perHead: { confirmed: '191.67', potential: '172.44' },
@@ -105,6 +106,27 @@ describe('what a share shows (sc-94)', () => {
       },
       { title: 'Flowers', line: 'Flowers', value: 'Not priced yet' },
     ]);
+  });
+
+  it('says how many days a per-day line is charged for', () => {
+    const rows =
+      sharedView(
+        t,
+        share({
+          lines: [
+            {
+              label: 'Cars',
+              category: 'transport',
+              basis: 'per_day',
+              notPriced: false,
+              cost: { confirmed: '900.00', potential: '900.00' },
+            },
+          ],
+        }),
+        EN,
+      ).blocks[1]?.rows ?? [];
+
+    expect(rows[0]?.line).toBe('Transport · for each of the 3 days');
   });
 
   it('reads a payer’s share as theirs, with what it covers', () => {

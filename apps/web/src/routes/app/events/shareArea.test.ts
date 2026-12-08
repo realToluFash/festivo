@@ -112,7 +112,7 @@ describe('a link’s row (Budget-A-Share 1)', () => {
         'en-GB',
       ),
     ).toBe(
-      'Ends 7 Nov · Asks for a passphrase · Opened 3 times, last on 2 Nov · Made by Ireti Adebayo',
+      'Ends Sat 7 Nov · Asks for a passphrase · Opened 3 times, last on Mon 2 Nov · Made by Ireti Adebayo',
     );
   });
 
@@ -125,7 +125,9 @@ describe('a link’s row (Budget-A-Share 1)', () => {
         'Europe/London',
         'en-GB',
       ),
-    ).toBe('One payer’s share · Ended 31 Oct · Opened once, on 30 Oct · Made by Ireti Adebayo');
+    ).toBe(
+      'One payer’s share · Ended Sat 31 Oct · Opened once, on Fri 30 Oct · Made by Ireti Adebayo',
+    );
   });
 
   it('titles a link by what it shows', () => {
