@@ -5899,7 +5899,7 @@
     "rowOf_other": "Fila de {{count, number}} asientos",
     "rowOf_many": "Fila de {{count, number}} de asientos",
     "listShortLine": "{{short}}. {{party}}",
-    "beingMoved": "Being moved",
+    "beingMoved": "En traslado",
     "listFull": "Llenas",
     "listTab": "{{word}} · {{n, number}}",
     "listWithSpace": "Con sitio",
