@@ -187,6 +187,27 @@ final class BillingAccountMovesTest extends ApiTestCase
         $this->keep($this->ire, $ireti);
         self::assertSame([409, 'paid_separately'], $this->refusal(), 'a page left open from before');
         self::assertSame('2026-12-01T09:00:00+00:00', $this->answer()['since']);
+
+        $this->paySeparately($this->ire, $ireti);
+        self::assertResponseIsSuccessful('a second press from that page gets the answer the first one did');
+        self::assertNull($this->answer()['at']);
+        self::assertSame([BillingAccountMoves::JOIN_CHOSEN, BillingAccountMoves::LEAVE_CHOSEN], $this->history($ireti), 'and nothing is done twice');
+        self::assertCount(2, Vec\drop($this->mails(), $before));
+    }
+
+    #[Test]
+    public function aPaidOrganisationWithNoRenewalDateStillWaitsToLeave(): void
+    {
+        $this->joined();
+        self::connection()->executeStatement('UPDATE subscriptions SET period_end = NULL WHERE organisation_id = ?', [$this->acme->getId()->toRfc4122()]);
+        self::em()->clear();
+        $shared = $this->accountOf($this->ire);
+
+        $this->paySeparately($this->ire, $this->acme);
+        self::assertResponseIsSuccessful();
+        self::assertSame(['at' => '2026-12-01T09:00:00+00:00'], $this->answer());
+        self::assertSame($shared, $this->accountOf($this->acme), 'only a Free organisation leaves at once');
+        self::assertSame([['kind' => 'leaves', 'at' => '2026-12-01T09:00:00+00:00'], 'keep'], $this->row($this->ire, 'Acme Events'));
     }
 
     #[Test]
