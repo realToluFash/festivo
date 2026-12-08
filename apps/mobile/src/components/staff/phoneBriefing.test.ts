@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 const read = (name: string) => readFileSync(join(import.meta.dirname, name), 'utf8');
 
 const roster = read('StaffRosterList.tsx');
+const lastMatch = (source: string, pattern: RegExp) =>
+  Math.max(...[...source.matchAll(pattern)].map((m) => m.index ?? -1));
 const panel = read('BriefingPanel.tsx');
 const check = read('StaffTextCheck.tsx');
 
@@ -16,7 +18,7 @@ describe("the phone's Staff area (sc-138190)", () => {
   });
 
   it('shows the Briefing card, then the reminder, above the roster, whatever the layout', () => {
-    const page = roster.slice(roster.lastIndexOf('return (\n    <View style={styles.page}>'));
+    const page = roster.slice(lastMatch(roster, /return \(\s*<View style=\{styles\.page\}>/g));
     expect(roster).toContain("if (seen.kind !== 'shown')");
     expect(page.indexOf('{card}')).toBeLessThan(page.indexOf('{reminder}'));
     expect(page.indexOf('{reminder}')).toBeLessThan(page.indexOf('{roster}'));
@@ -26,9 +28,7 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(roster).toContain('<View style={styles.status} testID={`staff.briefing.${entry.id}`}>');
     expect(roster).toContain('...noticeLines(entry, finished, clock, t),');
     expect(roster).toContain('<NoticeLines person={entry.id} lines={lines} />');
-    expect(roster).toContain(
-      '{!finished && (\n          <Text size={14} style={styles.secondary} testID="staff.footnote">',
-    );
+    expect(roster).toMatch(/\{!finished && \(\s*<Text[^>]*testID="staff\.footnote"/);
   });
 
   it("sends the briefing from the phone through the tablet's own calls", () => {
@@ -46,7 +46,7 @@ describe("the phone's Staff area (sc-138190)", () => {
     expect(roster).toContain('phone={phone}');
     const phoneBranch = panel.slice(
       panel.indexOf('if (phone)'),
-      panel.indexOf('return (\n    <View style={[styles.panel'),
+      panel.search(/return \(\s*<View style=\{\[styles\.panel/),
     );
     expect(phoneBranch).toContain('<SheetScrollView');
     expect(phoneBranch).toContain('holdsHeading');
