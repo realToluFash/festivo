@@ -6169,6 +6169,7 @@
     "holdsStaff": "El personal de cada evento: nombre, número de móvil, correo electrónico, el miembro que es y su puesto; y los puestos de cada evento, con el horario de cada turno, cuántas personas necesita y quién lo cubre",
     "holdsCostLines": "Las líneas de coste de cada evento: qué es cada una, su categoría, base de cálculo, tarifa o importe, y nota",
     "holdsVendors": "Los proveedores de la organización: de cada uno, nombre, categoría, persona de contacto, correo electrónico, número de teléfono, sitio web, dirección y nota, también los archivados",
+    "holdsEnquiries": "Enquiries: each client’s name, phone number and email address, the event they have in mind, who it is assigned to, whether it is open, won or lost, and its notes",
     "foot": "Un .zip con un archivo JSON de todo y un CSV por tabla. Todas las fechas y horas están en UTC, salvo la hora de servir de un pase, que es la hora local del evento. No incluye los métodos de inicio de sesión, las sesiones, la verificación en dos pasos ni los teléfonos de su propia cuenta; los enlaces de calendario y de pantalla de sala; los silenciados y la configuración de notificaciones; los envíos de notificaciones; el registro del asistente; las fotos; el historial de cambios de cada evento; ni el registro de auditoría, que se exporta desde Registro de auditoría.",
     "usedLink": "Este enlace de descarga ya se ha usado. Ya no descarga nada.",
     "limited": "La próxima exportación podrá empezar el {{when}}. No se ha iniciado nada.",
