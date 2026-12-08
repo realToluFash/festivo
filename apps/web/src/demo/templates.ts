@@ -1,4 +1,4 @@
-import { type Basis, COST_LINES, CURRENCY, LOCALE, rateWords, shortDay, whole } from './budget.ts';
+import { type Basis, COST_LINES, CURRENCY, LOCALE, rateWords, whole } from './budget.ts';
 import { type DemoGroup, budgetAt } from './budgetSample.ts';
 import { TEMPLATES_WORDS as W } from './templatesWords.ts';
 import { type Category } from './vendors.ts';
@@ -31,7 +31,7 @@ export const TEMPLATES_PAGES: readonly DemoGroup[] = [
       { to: budgetAt('start_not_over'), name: 'Not over yet: planned rates (start_not_over)' },
       {
         to: budgetAt('start_no_type'),
-        name: 'This event has no type: one list, most recent first (start_no_type)',
+        name: 'This event’s type is Other: one list, most recent first (start_no_type)',
       },
       {
         to: budgetAt('start_margin'),
@@ -118,10 +118,19 @@ export const SOURCES: readonly Source[] = [
 
 const IN_WORDS = { GBP: W.inPounds, EUR: W.inEuros } as const;
 
+export function sourceDay(day: string, locale = LOCALE): string {
+  return new Intl.DateTimeFormat(locale, {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+}
+
 export function sourceLine(source: Source): string {
   const said = [
     source.template ? W.aTemplate : null,
-    source.on == null ? null : shortDay(source.on),
+    source.on == null ? null : sourceDay(source.on),
     source.city,
     W.costs(source.costs),
     IN_WORDS[source.currency],
