@@ -279,6 +279,7 @@ export function SectionHead({ title, right }: { title: string; right?: ReactNode
           size={HEAD_SIZE}
           weight="bold"
           accessibilityRole="header"
+          line={1.25}
           style={[styles.headTitle, styles.headTitleStacked]}
         >
           {title}

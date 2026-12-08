@@ -294,7 +294,7 @@ export function WholeWords({
         // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
         key={drawnSize}
         {...draw}
-        style={[{ lineHeight }, rest.style, words.pending && styles.pending]}
+        style={[rest.style, { lineHeight }, words.pending && styles.pending]}
         onLayout={(event) => {
           onLayout?.(event);
           if (words.drawnAtStart) words.seen(event.nativeEvent.layout.width);
@@ -344,6 +344,7 @@ export function Title({
 }: WholeWordsProps & {
   onDrawn?: ((size: number) => void) | undefined;
   room?: number | undefined;
+  line?: number | undefined;
   /** False where a title keeps its default size at every text size, as Guests' on its side with the actions under it (sc-67659). */
   grows?: boolean | undefined;
 }) {
