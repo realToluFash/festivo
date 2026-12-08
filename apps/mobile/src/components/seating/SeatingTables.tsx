@@ -8,10 +8,13 @@ import Svg, { Circle } from 'react-native-svg';
 import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
+  CARD_GAP,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   PILL_HEIGHT,
   PILL_WIDTH,
-  RING_STEP,
-  cardRingAt,
+  type CardMark,
+  cardRingsOf,
   sayChosen,
   seatRingsAt,
 } from '../../kit/seatingPresence.ts';
@@ -29,8 +32,6 @@ const DRAW_HEIGHT = 132;
 const DRAW_MOST = 0.45;
 const SWATCH = 12;
 const CARD_RADIUS = tokens.spaceXxl;
-/** Every card keeps the room for three colleagues' rings and their pills, so a choice arriving live only paints (sc-60717). */
-const RING_ROOM = RING_STEP * 3;
 const NO_RINGS: readonly ColleagueRing[] = [];
 
 function sectionOrder(plan: SeatingPlan, row: ListRow): number {
@@ -201,8 +202,8 @@ function TableCard({
           {s >= CHAIRS_FROM && <SeatRings row={row} v={v} rings={rings} />}
         </View>
       </Pressable>
-      {rings.map((ring, k) => (
-        <CardRing key={ring.userId} k={k} ring={ring} />
+      {cardRingsOf(rings).map((mark) => (
+        <CardRing key={mark.ring.userId} mark={mark} />
       ))}
     </View>
   );
@@ -215,9 +216,11 @@ const unheard = {
 } as const;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, their initials on a pill at its top edge. */
-function CardRing({ k, ring }: { k: number; ring: ColleagueRing }) {
-  const { out, pillTop, pillLeft } = cardRingAt(k);
-
+function CardRing({
+  mark: { ring, out, pillTop, pillLeft, more },
+}: {
+  mark: CardMark<ColleagueRing>;
+}) {
   return (
     <>
       <View
@@ -248,6 +251,20 @@ function CardRing({ k, ring }: { k: number; ring: ColleagueRing }) {
         ]}
       />
       <WhoPill ring={ring} at={{ position: 'absolute', top: pillTop, left: pillLeft }} />
+      {more != null && (
+        <View
+          {...unheard}
+          style={[
+            styles.initials,
+            styles.more,
+            { position: 'absolute', top: pillTop, left: more.left },
+          ]}
+        >
+          <Text size={12} weight="bold" accessible={false}>
+            {more.words}
+          </Text>
+        </View>
+      )}
     </>
   );
 }
@@ -343,10 +360,11 @@ const styles = StyleSheet.create({
   chipOn: { backgroundColor: tokens.colorInk, borderColor: tokens.colorInk },
   swatch: { width: SWATCH, height: SWATCH, borderRadius: 3 },
   swatchNone: { borderWidth: 1.5, borderColor: tokens.seatEdge },
-  cards: { flexDirection: 'row', flexWrap: 'wrap' },
-  cardRoom: { margin: RING_ROOM, marginTop: RING_ROOM + PILL_HEIGHT / 2 },
+  cards: { flexDirection: 'row', flexWrap: 'wrap', gap: CARD_GAP },
+  cardRoom: { margin: CARD_ROOM, marginTop: CARD_ROOM_TOP },
   ring: { position: 'absolute', borderWidth: 3 },
   gap: { position: 'absolute', borderWidth: 2, borderColor: tokens.colorCard },
+  more: { backgroundColor: tokens.colorInset },
   initials: {
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
