@@ -36,6 +36,15 @@ describe('held for credits', () => {
     ).toEqual({ sms: 2, whatsapp: 0, emailed: 0 });
   });
 
+  it('counts a held guest as emailed while their email is still queued', () => {
+    expect(
+      heldCountsOf([
+        held('ana', 'sms'),
+        { guestId: 'ana', channel: 'email', state: 'queued', held: null },
+      ]),
+    ).toEqual({ sms: 1, whatsapp: 0, emailed: 1 });
+  });
+
   it('says a line a channel, with the email sentence once at the end, by the held guests it emailed', () => {
     expect(heldSentLines({ sms: 0, whatsapp: 3, emailed: 3 }, t)).toEqual([
       'eventMessages.held.whatsAppAlone:{"count":3} eventMessages.held.emailsSent:{"count":3}',
