@@ -39,7 +39,7 @@ import {
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
-import { payersNews } from '../../kit/payersView.ts';
+import { type BudgetPage, pageAfter, pageKeyOf, payersNews } from '../../kit/payersView.ts';
 import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import { type BudgetSeen, useBudget } from '../../kit/useBudget.ts';
 import type { Shown } from '../../kit/eventsList.ts';
@@ -112,16 +112,14 @@ interface News {
   said: boolean;
   /** The same change as Who is paying says it: whose share moved, and by how much. */
   payers: { words: string | null; wash: PayersWash };
+  /** The page it arrived on, where it washes and is read out; null once that page is left, so no page replays it. */
+  on: string | null;
 }
 
 export interface BudgetBack extends PageBack {
   /** Budget chosen again in the event's nav: the tab itself, from either page. */
   toTab: () => void;
 }
-
-/** Who is paying is read only and opens from the tab (sc-30200): on the phone, the list then one payer; on a tablet, every payer's card at once. */
-type BudgetPage =
-  { kind: 'tab' } | { kind: 'payers' } | { kind: 'payer'; id: string; name: string };
 
 const FIGURE: Record<LayoutKind, number> = { phone: 30, tabletPortrait: 32, tabletLandscape: 34 };
 
@@ -189,6 +187,7 @@ export function EventBudget({
     return () => away.remove();
   }, []);
 
+  const pageKey = pageKeyOf(page);
   // A change saved elsewhere: what moved washes, and one line names it, read out as it arrives (Decided, 7 Dec 2026).
   if (change != null && changed != null && change.seq !== news?.seq) {
     for (const line of change.was.budget.lines) known.add(line.id);
@@ -204,30 +203,30 @@ export function EventBudget({
         words: payers.words ?? news?.payers.words ?? null,
         wash: { seq: change.seq, ids: payers.ids },
       },
+      on: pageKey,
     });
-  }
+  } else if (news?.on != null && news.on !== pageKey) setNews({ ...news, on: null });
+  const fresh = news?.on === pageKey ? news : null;
   for (const line of changed?.budget.lines ?? []) known.add(line.id);
   const onTab = page.kind === 'tab';
   useEffect(() => {
+    if (fresh == null) return;
     if (!onTab) {
-      if (news?.payers.words != null && news.payers.wash.ids.size > 0) readOut(news.payers.words);
+      if (fresh.payers.words != null && fresh.payers.wash.ids.size > 0) readOut(fresh.payers.words);
       return;
     }
-    if (news?.said === true && news.words != null) readOut(news.words);
-  }, [news, onTab]);
+    if (fresh.said && fresh.words != null) readOut(fresh.words);
+  }, [fresh, onTab]);
 
-  // A payer removed on the web takes their page with them: the list, saying so (sc-30200, Decided 5 Nov).
   const payerList = seen.kind === 'shown' ? seen.figures.payers.payers : null;
   const openPayer =
     page.kind === 'payer' ? (payerList?.find((one) => one.id === page.id) ?? null) : null;
-  if (page.kind === 'payer' && payerList != null && openPayer == null) {
-    setRemoved(page.name);
-    setPage({ kind: 'payers' });
+  const after = pageAfter(page, payerList);
+  if (after != null) {
+    if (after.removed != null) setRemoved(after.removed);
+    setPage(after.page);
   }
-  if (page.kind === 'payer' && openPayer != null && openPayer.name !== page.name)
-    setPage({ ...page, name: openPayer.name });
 
-  const pageKey = page.kind === 'payer' ? `payer.${page.id}` : page.kind;
   useEffect(() => {
     const toTab = () => {
       setRemoved(null);
@@ -386,7 +385,7 @@ export function EventBudget({
           now={now}
           locale={locale}
           marks={marks}
-          news={news}
+          news={fresh}
           page={page.kind === 'payer' && openPayer == null ? { kind: 'payers' } : page}
           openPayer={openPayer}
           removed={removed}

@@ -6,7 +6,9 @@ import en from '../i18n/locales/en.json';
 import type { BudgetFigures } from './budgetStore.ts';
 import {
   coverLine,
+  noCostsLine,
   outOfWords,
+  pageAfter,
   pairWords,
   paidShown,
   payersNews,
@@ -191,5 +193,35 @@ describe('a change from the web on an open Who is paying', () => {
 
     expect(news.words).toBeNull();
     expect(news.ids.size).toBe(0);
+  });
+});
+
+describe('pageAfter', () => {
+  const open = { kind: 'payer', id: 'mum', name: 'Mum' } as const;
+
+  it("takes a removed payer's page back to the list, naming them", () => {
+    expect(pageAfter(open, [mum({ id: 'dad', name: 'Dad' })])).toEqual({
+      page: { kind: 'payers' },
+      removed: 'Mum',
+    });
+  });
+
+  it('follows a rename in place', () => {
+    expect(pageAfter(open, [mum({ name: 'Mother' })])).toEqual({
+      page: { kind: 'payer', id: 'mum', name: 'Mother' },
+      removed: null,
+    });
+  });
+
+  it('leaves the page as it is when the payer is unchanged, or the figures are not in', () => {
+    expect(pageAfter(open, [mum()])).toBeNull();
+    expect(pageAfter(open, null)).toBeNull();
+    expect(pageAfter({ kind: 'payers' }, [])).toBeNull();
+  });
+});
+
+describe('noCostsLine', () => {
+  it("is sc-93's two lines as the tab words them", () => {
+    expect(noCostsLine(t)).toBe(`${en.eventBudget.noCosts}. ${en.eventBudget.costsOnComputer}`);
   });
 });

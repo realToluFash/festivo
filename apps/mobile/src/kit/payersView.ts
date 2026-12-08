@@ -127,3 +127,32 @@ export function payersNews(
     ids: new Set(moved.ids),
   };
 }
+
+/** Budget's pages in the app (sc-30200): the tab, Who is paying, and one payer. */
+export type BudgetPage =
+  { kind: 'tab' } | { kind: 'payers' } | { kind: 'payer'; id: string; name: string };
+
+export function pageKeyOf(page: BudgetPage): string {
+  return page.kind === 'payer' ? `payer.${page.id}` : page.kind;
+}
+
+/** A payer removed on the web takes their page with them, back to the list naming them; a rename follows in place (sc-30200, Decided 5 Nov). Null when the page stands as it is. */
+export function pageAfter(
+  page: BudgetPage,
+  payers: readonly Payer[] | null,
+): { page: BudgetPage; removed: string | null } | null {
+  if (page.kind !== 'payer' || payers == null) return null;
+  const open = payers.find((one) => one.id === page.id);
+  if (open == null) return { page: { kind: 'payers' }, removed: page.name };
+  if (open.name === page.name) return null;
+
+  return { page: { ...page, name: open.name }, removed: null };
+}
+
+/** sc-93's No costs line, from the tab's own two keys. */
+export function noCostsLine(t: TFunction): string {
+  return t('eventBudget.payers.noCosts', {
+    noCosts: t('eventBudget.noCosts'),
+    onComputer: t('eventBudget.costsOnComputer'),
+  });
+}
