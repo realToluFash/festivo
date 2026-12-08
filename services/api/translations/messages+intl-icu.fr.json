@@ -931,5 +931,7 @@
     "audit.what.organisation.billing_leave_withdrawn": "A gardé {target} sur son compte de facturation partagé",
     "audit.what.organisation.billing_account_leave_withdrawn": "A gardé une autre organisation sur le compte de facturation de {target}",
     "audit.what.organisation.billing_left": "{target} a commencé à payer séparément à son renouvellement",
-    "audit.what.organisation.billing_account_left": "Une autre organisation a commencé à payer séparément du compte de facturation de {target} à son renouvellement"
+    "audit.what.organisation.billing_account_left": "Une autre organisation a commencé à payer séparément du compte de facturation de {target} à son renouvellement",
+    "budget_share_card.title": "Your share of {event}",
+    "budget_share_card.description": "Kept up to date. Open to see the latest."
 }

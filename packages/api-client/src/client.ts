@@ -275,6 +275,8 @@ import {
   type ShareOpening,
   asShareLink,
   asShareLinkMade,
+  asPayerSent,
+  type PayerSent,
   asShareLinks,
   asShareOpening,
 } from './budgetShares.ts';
@@ -6356,6 +6358,11 @@ export class ApiClient {
       ),
       (raw) => asEventCover(raw) ?? null,
     );
+  }
+
+  /** Send to a payer (sc-1300): 201 with a link just made, 200 with their live link; 404 once the payer is removed, 403 without budget.manage. */
+  async sendToPayer(eventId: string, payerId: string): Promise<PayerSent> {
+    return asPayerSent(await this.post<unknown>(`${this.payerPath(eventId, payerId)}/send`, {}));
   }
 
   /** Who is paying (sc-91): each payer's share, Paid and Still to come, and every cost with its split; 403 without budget.read. */
