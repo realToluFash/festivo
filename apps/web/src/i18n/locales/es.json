@@ -9207,7 +9207,7 @@
       "payAskName": "Que {{organisation}} pague por separado…",
       "payCancelName": "Pagar por separado: {{organisation}} no se unirá",
       "keep": "Mantenerla en esta cuenta",
-      "keepName": "Mantener {{organisation}} en esta cuenta",
+      "keepName": "Mantenerla en esta cuenta: {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} no se unirá a esta cuenta. No se ha cobrado nada.",
         "added": "{{organisation}} se une a esta cuenta el {{date}}.",
@@ -9257,7 +9257,7 @@
       "refused": {
         "add403": "Solo quien gestione la facturación en ambas organizaciones puede añadir {{organisation}} aquí. No se ha cambiado nada.",
         "add409": "{{organisation}} ya está en una cuenta de facturación o se va a unir a una. No se ha cambiado nada.",
-        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.",
+        "add409Contract": "{{organisation}} ahora paga mediante factura, según un contrato, así que no puede unirse a esta cuenta. No se ha cambiado nada.",
         "leave403": "Solo quien gestione la facturación en {{organisation}} o en una organización de esta cuenta puede hacerlo. No se ha cambiado nada.",
         "leave409": "{{organisation}} es ahora la única organización de esta cuenta, así que no hay otra de la que pagar por separado. No se ha cambiado nada."
       },
