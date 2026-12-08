@@ -48,7 +48,7 @@ export function Countdown({
   const [left, setLeft] = useState(() => {
     countdownShows(message);
 
-    return countdownReads(message, serverClock.now().getTime());
+    return countdownReads(message);
   });
   const said = useRef(left);
   const over = useRef(onOver);
@@ -80,10 +80,7 @@ export function Countdown({
   }, []);
 
   useEffect(() => {
-    const timer = window.setInterval(
-      () => setLeft(countdownReads(counting.current, serverClock.now().getTime())),
-      250,
-    );
+    const timer = window.setInterval(() => setLeft(countdownReads(counting.current)), 250);
 
     return () => window.clearInterval(timer);
   }, []);
