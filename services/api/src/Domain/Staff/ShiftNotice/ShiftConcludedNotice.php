@@ -44,6 +44,7 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
         private StaffRosterPublisher $staffRosterPublisher,
         private TranslatorInterface $translator,
         private ToldShifts $toldShifts,
+        private ShiftTextOutcomes $shiftTextOutcomes,
     ) {
     }
 
@@ -177,6 +178,8 @@ final readonly class ShiftConcludedNotice implements NotificationTypeInterface, 
         if (NotificationDeliveryStatus::Sent === $status) {
             $this->toldShifts->settled($entry);
             $this->entityManager->flush();
+        } elseif (null !== $recipient && $recipient->equals($entry->getId())) {
+            $this->shiftTextOutcomes->finished($entry, $status, self::NAME);
         }
 
         $this->staffRosterPublisher->publish($entry->getEvent());

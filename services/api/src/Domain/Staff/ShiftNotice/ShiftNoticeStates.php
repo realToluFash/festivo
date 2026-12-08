@@ -27,9 +27,9 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent (sc-96965). A date line's values are days, not instants.
+ * Where a person's change notice stands, for the roster's Briefing column: null before their briefing went and whenever nothing has reached them, so the row stays sc-3917's (sc-4333). One by text reads `quiet` while held for quiet hours, `told` once Twilio reports it sent, and `failed` with why while it was not delivered and the row still reads Changed since sent, or while the last reminder, call-off or **End now** could not go for want of credits (sc-96965). A date line's values are days, not instants.
  *
- * @phpstan-type Known array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, array{at: string, channel: string}>, held: array<string, array{at: string, address: string}>, texts: array<string, array{state: string, reason: ?string, code: ?string, at: ?string}>, routes: array<string, ShiftNoticeRoute>}
+ * @phpstan-type Known array{waiting: array<string, string>, sent: array<string, string>, concluded: array<string, array{at: string, channel: string}>, held: array<string, array{at: string, address: string}>, texts: array<string, array{state: string, reason: ?string, code: ?string, at: ?string, change: bool}>, routes: array<string, ShiftNoticeRoute>}
  */
 final readonly class ShiftNoticeStates
 {
@@ -64,7 +64,7 @@ final readonly class ShiftNoticeStates
         );
         $texts = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT DISTINCT ON (t.staff_member_id) t.staff_member_id, t.state, t.reason, COALESCE(t.code, d.provider_code) AS code, t.settled_at
+                SELECT DISTINCT ON (t.staff_member_id) t.staff_member_id, t.state, t.reason, COALESCE(t.code, d.provider_code) AS code, t.settled_at, d.type
                 FROM shift_texts t
                 JOIN staff_members m ON m.id = t.staff_member_id
                 LEFT JOIN notification_deliveries d ON d.id = t.delivery_id
@@ -94,6 +94,7 @@ final readonly class ShiftNoticeStates
                     'reason' => Type\nullable(Type\string())->coerce($row['reason']),
                     'code' => Type\nullable(Type\string())->coerce($row['code']),
                     'at' => Type\nullable(Type\string())->coerce($row['settled_at']),
+                    'change' => ShiftChangeNotice::NAME === $row['type'],
                 ],
                 static fn (array $row): string => Type\string()->coerce($row['staff_member_id']),
             ),
@@ -154,7 +155,7 @@ final readonly class ShiftNoticeStates
 
         if ($textIsLast && null !== $text) {
             if (ShiftTextState::NotDelivered->value === $text['state']) {
-                return $changed ? [
+                return $changed || !$text['change'] ? [
                     'state' => 'failed',
                     'reason' => ShiftTextOutcomes::NO_CREDITS === $text['reason'] ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($text['code'])->value,
                     'code' => $text['code'],

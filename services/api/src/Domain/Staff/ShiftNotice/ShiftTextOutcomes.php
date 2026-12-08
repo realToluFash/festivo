@@ -23,7 +23,7 @@ use Psr\Clock\ClockInterface;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * How a change notice by text ends (sc-96965). Handed to Twilio, it is recorded with what it told the person; Twilio's `sent` makes that what they were last told, so Changed since sent clears and the row reads Told, by text. Its `undelivered` or `failed`, then or before, makes the row Not delivered and puts back what they had been told, so their next notice carries this change too. Nothing is sent again by itself. One refused before Twilio took it, or with no credits left, is Not delivered at once.
+ * How a shift notice by text ends (sc-96965). A change notice Handed to Twilio, it is recorded with what it told the person; Twilio's `sent` makes that what they were last told, so Changed since sent clears and the row reads Told, by text. Its `undelivered` or `failed`, then or before, makes the row Not delivered and puts back what they had been told, so their next notice carries this change too. Nothing is sent again by itself. One refused before Twilio took it, or with no credits left, is Not delivered at once. The reminder, the call-off and **End now** tell nothing the row keeps, so only their want of credits is recorded, for the row's Not delivered.
  */
 final readonly class ShiftTextOutcomes implements NumberTextsInterface
 {
@@ -38,10 +38,12 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
     ) {
     }
 
-    /** The worker finished the person's change notice by text. The caller publishes the roster. */
-    public function finished(StaffMember $entry, NotificationDeliveryStatus $status): void
+    /** The worker finished the person's shift notice of that type by text. The caller publishes the roster. */
+    public function finished(StaffMember $entry, NotificationDeliveryStatus $status, string $type = ShiftChangeNotice::NAME): void
     {
-        if (NotificationDeliveryStatus::Sent !== $status && NotificationDeliveryStatus::Failed !== $status) {
+        $change = ShiftChangeNotice::NAME === $type;
+
+        if (NotificationDeliveryStatus::Failed !== $status && (!$change || NotificationDeliveryStatus::Sent !== $status)) {
             return;
         }
 
@@ -54,7 +56,7 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
                 ORDER BY d.finished_at DESC, d.id DESC
                 LIMIT 1
                 SQL,
-            ['type' => ShiftChangeNotice::NAME, 'entry' => $entry->getId()->toRfc4122(), 'sms' => NotificationChannel::Sms->value, 'status' => $status->value],
+            ['type' => $type, 'entry' => $entry->getId()->toRfc4122(), 'sms' => NotificationChannel::Sms->value, 'status' => $status->value],
         );
 
         if (false === $delivery) {
@@ -67,6 +69,7 @@ final readonly class ShiftTextOutcomes implements NumberTextsInterface
         $code = Type\nullable(Type\string())->coerce($delivery['provider_code']);
 
         $text = match (true) {
+            !$change => DeliveryNotSentReason::NoCredits->value === $notSent ? ShiftText::notSent($entry, Uuid::fromString($id), $now, self::NO_CREDITS, null) : null,
             NotificationDeliveryStatus::Sent === $status => ShiftText::handedOver(
                 $entry,
                 Uuid::fromString($id),

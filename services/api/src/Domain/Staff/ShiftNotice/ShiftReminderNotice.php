@@ -6,18 +6,21 @@ namespace App\Domain\Staff\ShiftNotice;
 
 use App\Domain\Billing\Meter\Model\MeteredUse;
 use App\Domain\Event\EventVenue;
+use App\Domain\Messaging\Interfaces\FollowsDeliveryInterface;
 use App\Domain\Messaging\Interfaces\NotificationTypeInterface;
 use App\Domain\Messaging\Interfaces\PaidTextInterface;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Staff\ShiftClock;
+use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\ShiftAbsence;
 use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
+use App\Enum\NotificationDeliveryStatus;
 use App\Enum\NotificationEventRule;
 use App\Enum\NotificationPriority;
 use App\Enum\StaffBriefStatus;
@@ -35,7 +38,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** S3, the reminder the day before (sc-4333): one a person for each day on which a shift of theirs starts, carrying that day's first start they have not marked Can't make it (sc-112434). By push, or by text to one push cannot reach (sc-96965), at 10:00 the event's time without quiet hours. */
-final readonly class ShiftReminderNotice implements NotificationTypeInterface, PaidTextInterface
+final readonly class ShiftReminderNotice implements NotificationTypeInterface, FollowsDeliveryInterface, PaidTextInterface
 {
     public const string NAME = 'staff.shift_reminder';
 
@@ -47,6 +50,8 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface, P
         private StaffShiftRepository $staffShiftRepository,
         private ShiftAbsenceRepository $shiftAbsenceRepository,
         private ShiftTexts $shiftTexts,
+        private ShiftTextOutcomes $shiftTextOutcomes,
+        private StaffRosterPublisher $staffRosterPublisher,
         private ShiftNoticeWording $shiftNoticeWording,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -205,6 +210,19 @@ final readonly class ShiftReminderNotice implements NotificationTypeInterface, P
     public function waitsForCredits(): bool
     {
         return false;
+    }
+
+    /** One that could not go by text for want of credits reads Not delivered on their row. */
+    public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
+    {
+        $entry = $this->entry($payload);
+
+        if (NotificationDeliveryStatus::Failed !== $status || null === $entry || null === $recipient || !$recipient->equals($entry->getId())) {
+            return;
+        }
+
+        $this->shiftTextOutcomes->finished($entry, $status, self::NAME);
+        $this->staffRosterPublisher->publish($entry->getEvent());
     }
 
     /** Can't make it rides on the push while a shift of theirs starting that day is unmarked and still to start (sc-112423). */

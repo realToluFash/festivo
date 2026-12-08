@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Domain\Messaging\Exception\Unreachable;
+use App\Domain\Messaging\GuestMessages\WhatsAppConsents;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
@@ -12,9 +13,11 @@ use App\Domain\Messaging\PushTargets;
 use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
+use App\Domain\Staff\ShiftNotice\ShiftChangeNotice;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\Guest;
 use App\Entity\NotificationPreference;
 use App\Entity\Organisation;
 use App\Entity\ShiftAttendance;
@@ -24,6 +27,7 @@ use App\Entity\User;
 use App\Enum\NotificationCategory;
 use App\Enum\NotificationChannel;
 use App\Enum\PushTargetKind;
+use App\Enum\WhatsAppConsentHow;
 use App\Repository\StaffLinkTokenRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\Messaging\RecordingPushSender;
@@ -666,6 +670,57 @@ final class ShiftNoticesTest extends ApiTestCase
 
         self::assertSame([], $this->texts(), 'never queued to go late');
         self::assertSame([], $this->metered());
+    }
+
+    #[Test]
+    public function aReminderThatCannotGoByTextForWantOfCreditsReadsNotDeliveredAndPushStillGoes(): void
+    {
+        $this->setCredits(0);
+        $this->briefed($this->ada);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->at('2027-03-05T09:00:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertSame(['Ada Obi'], Vec\map($this->reminders(), static fn (array $one): string => $one[0]));
+        self::assertSame(['notice' => ['state' => 'failed', 'reason' => 'no_credits', 'code' => null], 'briefing' => 'sent'], $this->row($bisi));
+
+        $this->setCredits(100000);
+        $this->at('2027-03-05T12:00:00Z');
+
+        self::assertSame([], $this->texts(), 'never queued to go late');
+        self::assertSame([], $this->metered());
+    }
+
+    #[Test]
+    public function aCallOffThatCannotGoByTextForWantOfCreditsReadsNotDelivered(): void
+    {
+        $this->live();
+        $this->setCredits(0);
+        $this->briefed($this->ada);
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/end');
+        self::assertSame(200, $this->statusCode(), Json\encode($this->last()));
+        $this->at('2027-03-01T10:00:00Z');
+
+        self::assertSame([], $this->texts());
+        self::assertCount(1, $this->pushes());
+        self::assertSame(['state' => 'failed', 'reason' => 'no_credits', 'code' => null], $this->row($bisi)['notice']);
+    }
+
+    #[Test]
+    public function aWhatsAppConsentGivenAsAGuestOnTheSameNumberStillTextsThePersonOnTheStaff(): void
+    {
+        $this->setCredits(100000);
+        $this->guestAgreedToWhatsApp('Bisi Ola', '+2348031110010');
+        $bisi = $this->texted('Bisi Ola', '0803 111 0010');
+        $this->editTimes($this->evening, '2027-03-06T19:00', '2027-03-06T23:00');
+        $this->at('2027-03-01T10:15:00Z');
+
+        self::assertSame(['+2348031110010'], Vec\map($this->texts(), static fn (array $one): string => $one['to']));
+        self::assertSame([NotificationChannel::Sms->value], self::em()->getConnection()->fetchFirstColumn(
+            'SELECT channel FROM notification_deliveries WHERE type = :type AND recipient_id = :entry',
+            ['type' => ShiftChangeNotice::NAME, 'entry' => $bisi],
+        ));
     }
 
     #[Test]
@@ -1432,6 +1487,19 @@ final class ShiftNoticesTest extends ApiTestCase
             'SELECT kind FROM usage_records WHERE organisation_id = ? ORDER BY occurred_at',
             [$this->organisation->getId()->toRfc4122()],
         ));
+    }
+
+    private function guestAgreedToWhatsApp(string $name, string $mobile): void
+    {
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests', ['fullName' => $name, 'email' => 'bisi@example.com']);
+        self::assertSame(201, $this->statusCode(), Json\encode($this->last()));
+        $id = Type\shape(['id' => Type\string()], true)->coerce($this->last()['guest'] ?? null)['id'];
+        self::em()->clear();
+        $guest = self::em()->find(Guest::class, $id) ?? self::fail('no guest');
+        $guest->setMobile($mobile);
+        self::em()->flush();
+        self::service(WhatsAppConsents::class)->byHost($guest, self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'), WhatsAppConsentHow::InPerson);
+        self::em()->clear();
     }
 
     /** A person not signed in to the app, with a number and their briefing gone. */
