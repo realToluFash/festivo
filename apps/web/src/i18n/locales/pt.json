@@ -9922,7 +9922,7 @@
     "ended": "Terminada",
     "revoke": "Revogar",
     "keep": "Manter",
-    "revokeAsk": "Revogar {{title}}? Quem tiver a ligação deixa de ver o que quer que seja a partir de agora.",
+    "revokeAsk": "Revogar a ligação «{{title}}»? Quem a tiver deixa de ver o que quer que seja a partir de agora.",
     "madeBy": "Criada por {{name}}",
     "noEnd": "Sem data de fim",
     "ends": "Termina a {{day}}",
