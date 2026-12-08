@@ -384,7 +384,11 @@ function usePresence(event: OrganisationEvent) {
   });
 
   const controller = useRef<PresenceController | null>(null);
-  const kept = useRef<{ eventId: string; chosen: OwnChoice | null } | null>(null);
+  const kept = useRef<{
+    eventId: string;
+    chosen: OwnChoice | null;
+    since: string | null;
+  } | null>(null);
 
   useEffect(() => {
     const made = presenceController({
@@ -392,7 +396,8 @@ function usePresence(event: OrganisationEvent) {
       me,
       editor,
       chosen: kept.current?.eventId === event.id ? kept.current.chosen : null,
-      choose: (chosen) => api.chooseOnPlan(event.id, chosen),
+      since: kept.current?.eventId === event.id ? kept.current.since : null,
+      choose: (chosen, since) => api.chooseOnPlan(event.id, chosen, since),
       sayHere: () => api.sayHereOnPlan(event.id),
       say: (key, name) => words.current(`seating.${key}`, { name }),
       timers: { every: steadyTicks, after: plainTimers.after },
@@ -402,7 +407,7 @@ function usePresence(event: OrganisationEvent) {
     const stop = made.start();
     return () => {
       stop();
-      kept.current = { eventId: event.id, chosen: made.chosen() };
+      kept.current = { eventId: event.id, chosen: made.chosen(), since: made.since() };
       if (controller.current === made) controller.current = null;
     };
   }, [event.id, me, editor]);
