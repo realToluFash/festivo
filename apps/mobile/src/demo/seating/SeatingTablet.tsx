@@ -367,9 +367,9 @@ function AddTools({ m, go }: { m: Seating; go: Go }) {
   );
 }
 
-function ZoomTools({ go, p }: { go: Go; p: number }) {
+function ZoomTools({ go, p, onWidth }: { go: Go; p: number; onWidth?: (w: number) => void }) {
   return (
-    <View style={styles.pill}>
+    <View style={styles.pill} onLayout={(e) => onWidth?.(e.nativeEvent.layout.width)}>
       <RoundTool
         label={W.zoomOut}
         glyph="minus"
@@ -416,6 +416,7 @@ function RoomOverlays({
 }) {
   const plan = m.view === 'Floor plan';
   const p = m.shown == null ? null : pct(m.shown.s);
+  const [zoomWidth, setZoomWidth] = useState(0);
   return (
     <>
       <View
@@ -442,7 +443,7 @@ function RoomOverlays({
         </View>
       )}
       {plan && !m.readOnly && (
-        <View style={styles.bottomLeft}>
+        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
           <AddTools m={m} go={go} />
         </View>
       )}
@@ -451,7 +452,7 @@ function RoomOverlays({
           {p >= 200 && m.shown != null && m.size != null && (
             <MiniMap m={m} v={m.shown} width={m.size.w} height={m.size.h} />
           )}
-          <ZoomTools go={go} p={p} />
+          <ZoomTools go={go} p={p} onWidth={setZoomWidth} />
         </View>
       )}
       <Pop m={m} go={go} out={false} />

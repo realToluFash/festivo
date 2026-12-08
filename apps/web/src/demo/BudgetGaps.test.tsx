@@ -498,7 +498,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
   );
 
   it(
-    'loads Calibration, fails and tries again, and lists sources for an event with no type',
+    'loads Calibration, fails and tries again, and lists sources for an event of type Other',
     SLOW,
     async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -521,7 +521,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       await open(at('start_no_type'));
       expect(
         screen.getByText(
-          'This event has no type, so every earlier budget is listed, most recent first.',
+          "This event's type is Other, so every earlier budget is listed, most recent first.",
         ),
       ).toBeTruthy();
       expect(screen.queryByText('Weddings')).toBeNull();
