@@ -18,6 +18,7 @@ import {
   dueSoonestFirst,
   notScheduled,
   planRows,
+  staleOf,
   rangeWords,
   vendorsGate,
 } from './budgetView.ts';
@@ -221,5 +222,49 @@ describe('the vendors gate (sc-93, proven here rather than on a device, Decided 
 
   it('says the overdue payment is no longer chased once vendors is lost', () => {
     expect(t('eventBudget.noLongerChased')).toBe('No longer chased.');
+  });
+});
+
+describe('figures that did not update after a server error (sc-93 #136337)', () => {
+  it('shows no strip while live', () => {
+    expect(staleOf({ live: true, getting: false, failed: false })).toBeNull();
+  });
+
+  it('says no connection, with no Try again, when the connection is lost', () => {
+    expect(staleOf({ live: false, getting: false })).toEqual({
+      notUpdated: false,
+      tryAgain: false,
+      getting: false,
+    });
+    expect(staleOf({ live: false, getting: true })?.tryAgain).toBe(false);
+  });
+
+  it('says did not update, with Try again until it is tapped', () => {
+    expect(staleOf({ live: false, getting: false, failed: true })).toEqual({
+      notUpdated: true,
+      tryAgain: true,
+      getting: false,
+    });
+    expect(staleOf({ live: false, getting: true, failed: true })).toEqual({
+      notUpdated: true,
+      tryAgain: false,
+      getting: true,
+    });
+  });
+
+  it('keeps the age in the words, on the Budget and on Due now', () => {
+    const at = { time: '09:32', age: '4 minutes ago' };
+    expect(t('eventBudget.notUpdated', at)).toBe(
+      'The budget did not update. Figures as of 09:32, 4 minutes ago.',
+    );
+    expect(t('eventBudget.dueNow.notUpdated', at)).toBe(
+      'The payments did not update. Payments as of 09:32, 4 minutes ago.',
+    );
+    expect(t('eventBudget.markingWhenCurrent')).toBe(
+      'Marking paid comes back once the figures are up to date.',
+    );
+    expect(t('eventBudget.dueNow.whenCurrent')).toBe(
+      'Marking paid comes back once these payments are up to date.',
+    );
   });
 });

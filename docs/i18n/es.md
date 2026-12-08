@@ -50,6 +50,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **8 dic. 2026. La incorporación rechazada por un contrato y el nombre hablado de Mantenerla** (sc-137036 para sc-3944, `web:planAndBilling.account.keepName|refused.add409Contract`). El nombre para lectores de pantalla es el botón visible, dos puntos y la organización: «Mantenerla en esta cuenta: {{organisation}}» (WCAG 2.5.3). «Pagar mediante factura, según un contrato», como en `planAndBilling.invoice`.
 - **7 dic. 2026. «24 horas» no se parte** (sc-132758, qa2, `web|mobile:eventMessages.notSentStoppedAfterADay`). Un espacio de no separación (U+00A0) entre la cifra y la unidad: en el teléfono la línea saltaba entre «24» y «horas».
 - **7 dic. 2026. Partir de un presupuesto anterior, plantillas y calibración** (sc-30710 para sc-96, `web:budgetTemplates.*`). Template **plantilla**; Calibration **calibración**; «Start from» **Partir de**; lo que se trae de otro presupuesto **se copia**. Un evento «over» **ha terminado**. «From N events» **Basado en N eventos**.
 - **7 dic. 2026. El enlace del personal por SMS** (sc-4286 para sc-77904, `web:roster.text*|trailTexted`, `mobile:staffText.*`, `messages:staff.link_text*`). El botón es «Enviar enlace por SMS»; las líneas bajo la fila hablan del SMS («SMS retenido», «SMS en espera»), con «Ha dejado de recibir SMS» como en Mensajes. Las cuentas de personas nombran «persona»; las de retenidos y en espera cuentan SMS, para no concordar con nadie. El cuerpo del SMS es «Su enlace del personal…», en GSM-7.

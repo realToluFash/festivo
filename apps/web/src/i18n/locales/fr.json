@@ -9207,7 +9207,7 @@
       "payAskName": "Faire payer {{organisation}} séparément…",
       "payCancelName": "Payer séparément : {{organisation}} ne rejoindra pas le compte",
       "keep": "La garder sur ce compte",
-      "keepName": "Garder {{organisation}} sur ce compte",
+      "keepName": "La garder sur ce compte : {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} ne rejoindra pas ce compte. Rien n’a été facturé.",
         "added": "{{organisation}} rejoint ce compte le {{date}}.",
@@ -9257,6 +9257,7 @@
       "refused": {
         "add403": "Seule une personne qui gère la facturation dans les deux organisations peut ajouter {{organisation}} ici. Rien n’a été modifié.",
         "add409": "{{organisation}} est déjà sur un compte de facturation, ou sur le point de le rejoindre. Rien n’a été modifié.",
+        "add409Contract": "{{organisation}} règle désormais par facture, selon un contrat, et ne peut donc pas rejoindre ce compte. Rien n’a été modifié.",
         "leave403": "Seule une personne qui gère la facturation dans {{organisation}} ou dans une organisation de ce compte peut le faire. Rien n’a été modifié.",
         "leave409": "{{organisation}} est désormais la seule organisation de ce compte : il n’y en a pas d’autre dont elle puisse se séparer pour payer. Rien n’a été modifié."
       },

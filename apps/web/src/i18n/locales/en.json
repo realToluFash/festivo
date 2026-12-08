@@ -8656,7 +8656,7 @@
       "payAskName": "Pay separately for {{organisation}}…",
       "payCancelName": "Pay separately: {{organisation}} won’t join",
       "keep": "Keep it on this account",
-      "keepName": "Keep {{organisation}} on this account",
+      "keepName": "Keep it on this account: {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} won’t join this account. Nothing was charged.",
         "added": "{{organisation}} joins this account on {{date}}.",
@@ -8706,6 +8706,7 @@
       "refused": {
         "add403": "Only someone who manages billing in both organisations can add {{organisation}} here. Nothing has changed.",
         "add409": "{{organisation}} is already on or joining a billing account. Nothing has changed.",
+        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.",
         "leave403": "Only someone who manages billing in {{organisation}} or in an organisation on this account can do this. Nothing has changed.",
         "leave409": "{{organisation}} is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed."
       },

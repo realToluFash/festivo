@@ -35,6 +35,7 @@ import {
   dueSoonestFirst,
   planRows,
   rangeWords,
+  staleOf,
   vendorsGate,
 } from '../../kit/budgetView.ts';
 import { sidebarCardOf } from '../../kit/eventTop.ts';
@@ -257,6 +258,7 @@ export function EventBudget({
   }, [pageKey, titleRef]);
 
   const figures = seen.kind === 'shown' ? seen.figures : null;
+  const notUpdated = seen.kind === 'shown' && seen.failed === true;
   const currency = figures?.quotes.currency ?? '';
   const timeZone = figures?.quotes.timeZone || event.timeZone || 'UTC';
   const today = wallDay(now, timeZone);
@@ -415,7 +417,8 @@ export function EventBudget({
           can={can}
           live={seen.kind === 'shown' && seen.live}
           getting={seen.kind === 'shown' && seen.getting}
-          asOf={t('eventBudget.dueNow.asOf', {
+          failed={notUpdated}
+          asOf={t(notUpdated ? 'eventBudget.dueNow.notUpdated' : 'eventBudget.dueNow.asOf', {
             time: asOfTime(new Date(figures.at), event.timeZone, locale),
             age: ageWords(new Date(figures.at), now, locale),
           })}
@@ -485,20 +488,21 @@ function Body({
       />
     );
 
-  const { figures, live, getting, failed = false } = seen;
+  const { figures } = seen;
+  const stale = staleOf(seen);
   const gate = vendorsGate(figures.plan, figures.quotes);
-  const notices = (
+  const notices = stale != null && (
     <>
-      {failed && <InfoLine text={t('eventBudget.failed')} status />}
-      {!live && !failed && (
-        <Strip
-          words={t('eventBudget.asOf', {
-            time: asOfTime(new Date(figures.at), event.timeZone, locale),
-            age: ageWords(new Date(figures.at), now, locale),
-          })}
-        />
+      <Strip
+        words={t(stale.notUpdated ? 'eventBudget.notUpdated' : 'eventBudget.asOf', {
+          time: asOfTime(new Date(figures.at), event.timeZone, locale),
+          age: ageWords(new Date(figures.at), now, locale),
+        })}
+      />
+      {stale.tryAgain && (
+        <TextAction label={t('frame.tryAgain')} onPress={retry} testID="budget.figures.tryAgain" />
       )}
-      {!live && getting && <InfoLine text={t('eventBudget.reconnecting')} glyph="refresh" status />}
+      {stale.getting && <InfoLine text={t('eventBudget.reconnecting')} glyph="refresh" status />}
     </>
   );
 
@@ -557,7 +561,15 @@ function Body({
   );
   const after = (
     <>
-      {!live && gate !== 'without' && <InfoLine text={t('eventBudget.markingNeedsConnection')} />}
+      {stale != null && gate !== 'without' && (
+        <InfoLine
+          text={t(
+            stale.notUpdated
+              ? 'eventBudget.markingWhenCurrent'
+              : 'eventBudget.markingNeedsConnection',
+          )}
+        />
+      )}
       {gate === 'readOnly' && <PlanLine text={t('eventBudget.readOnly')} />}
     </>
   );
