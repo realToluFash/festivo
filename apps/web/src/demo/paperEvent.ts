@@ -34,8 +34,8 @@ export function usePaperEvent(): PaperEvent {
 }
 
 /** The foot's file name: the event's name, the document and the extension. */
-export function footLineOf(event: PaperEvent, doc: string): string {
-  return say(SW.paperFile, { event: event.name, document: doc, ext: 'pdf' });
+export function footLineOf(event: PaperEvent, doc: string, ext = 'pdf'): string {
+  return say(SW.paperFile, { event: event.name, document: doc, ext });
 }
 
 export interface PaperLines {

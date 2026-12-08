@@ -21,7 +21,6 @@ import {
   readerLocale,
   countryName,
   usualPaper,
-  EVENT_NAME,
   ORGANISATION,
   SEATING_AT,
   SW,
@@ -65,6 +64,7 @@ import {
   LONG_WORD_EVENT,
   PaperEventContext,
   SAMPLE_PAPER_EVENT,
+  footLineOf,
   headLineOf,
   usePaperEvent,
 } from './paperEvent.ts';
@@ -178,7 +178,7 @@ export function PrintPanel({ onClose }: { onClose: () => void }) {
           const failed = one.files.find((file) => docs[file.key] === 'failed');
           const refused = one.files.some((file) => docs[file.key] === 'refused');
           const ext = done?.key === 'floorPng' && ui.print.parts ? 'zip' : (done?.ext ?? 'pdf');
-          const name = `${EVENT_NAME} – ${one.name}.${ext}`;
+          const name = footLineOf(SAMPLE_PAPER_EVENT, one.name, ext);
 
           return (
             <li key={one.doc} className="st-doc">
@@ -278,9 +278,7 @@ export function PaperFoot({ doc, page, ext = 'pdf' }: { doc: string; page: strin
 
   return (
     <footer className="sp-foot">
-      <span className="sp-file">
-        {say(SW.paperFile, { event: event.name, document: doc, ext })}
-      </span>
+      <span className="sp-file">{footLineOf(event, doc, ext)}</span>
       <span>{page}</span>
     </footer>
   );
@@ -989,7 +987,7 @@ function CardSheet({ name, page }: { name: string; page: string }) {
       </div>
       <footer className="sp-foot is-card">
         <span className="sp-file">
-          {say(SW.paperFile, { event: EVENT_NAME, document: SW.tableCards, ext: 'pdf' })} ·{' '}
+          {footLineOf(SAMPLE_PAPER_EVENT, SW.tableCards)} ·{' '}
           {say(SW.asOf, { when: asOf(MADE_AT, readerLocale()) })}
         </span>
         <span>{page}</span>
