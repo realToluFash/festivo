@@ -1,9 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { BackHandler, DeviceEventEmitter } from 'react-native';
+import { AppState, BackHandler, DeviceEventEmitter } from 'react-native';
 
 let shutPicker: ((at: number, source: string) => boolean) | null = null;
 
 let holds = 0;
+
+DeviceEventEmitter.addListener('hardwareBackPress', (event?: { timeStamp?: number }) =>
+  traceBack('rn-hardwareBackPress', { at: event?.timeStamp }),
+);
+AppState.addEventListener('change', (state) => traceBack('app-state', { state }));
 
 /** Debug trace for sc-104924's early Back; read with `adb logcat -s ReactNativeJS`. Not for main. */
 export function traceBack(what: string, fields: Record<string, unknown> = {}): void {

@@ -74,7 +74,10 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
 
   private fun passBack() {
     Log.d("sc104924", "passBack window=${System.identityHashCode(dialog?.window)} uptime=${SystemClock.uptimeMillis()}")
-    (appContext.currentActivity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+    val activity = appContext.currentActivity as? ComponentActivity
+    Log.d("sc104924", "passBack enabledCallbacks=${activity?.onBackPressedDispatcher?.hasEnabledCallbacks()} sdk=${android.os.Build.VERSION.SDK_INT}")
+    @Suppress("DEPRECATION")
+    activity?.onBackPressed()
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
