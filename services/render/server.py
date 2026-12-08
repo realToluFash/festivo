@@ -8,6 +8,9 @@ import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from weasyprint import CSS, HTML
+from weasyprint.formatting_structure.boxes import MarginBox
+from weasyprint.pdf import tags
+from weasyprint.pdf.stream import Stream
 from weasyprint.urls import URLFetcher
 
 MAX_BODY = 32 * 1024 * 1024
@@ -27,9 +30,47 @@ class Refusing(URLFetcher):
         raise Refused(url)
 
 
+class Margins:
+    """WeasyPrint 70 gives a page margin's text a structure element outside the tree, which a reader still finds through the parent tree on every page: a running head or foot is an artifact instead (PDF/UA-1 7.8)."""
+
+    marked, build = Stream.marked, tags._build_box_tree
+
+    @staticmethod
+    def boxes(margin):
+        stack = [margin]
+        while stack:
+            box = stack.pop()
+            box = getattr(box, "_box", box)
+            yield box
+            stack.extend(getattr(box, "children", ()))
+
+    @staticmethod
+    def mark(page):
+        for margin in page._page_box.children:
+            if isinstance(margin, MarginBox):
+                for box in Margins.boxes(margin):
+                    box.in_margin = True
+
+    def marked_unless_margin(stream, box, tag):
+        return stream.artifact() if getattr(box, "in_margin", False) else Margins.marked(stream, box, tag)
+
+    def build_outside_margins(box, parent, pdf, page_number, nums, annotations, marks):
+        if not isinstance(box, MarginBox):
+            return Margins.build(box, parent, pdf, page_number, nums, annotations, marks)
+        for inside in Margins.boxes(box):
+            marks.pop(inside, None)
+        return iter(())
+
+
+Stream.marked = Margins.marked_unless_margin
+tags._build_box_tree = Margins.build_outside_margins
+
+
 def render(html, title, language):
     document = HTML(string=html, base_url="about:blank", url_fetcher=Refusing())
     rendered = document.render(stylesheets=[STYLE], pdf_variant="pdf/ua-1")
+    for page in rendered.pages:
+        Margins.mark(page)
     if title:
         rendered.metadata.title = title
     if language:
