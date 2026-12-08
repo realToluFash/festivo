@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Action, reduce, tight, readRoom } from './SeatingActs.ts';
+import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
   CHAIR_HIT,
   CHAIR_R,
@@ -1515,6 +1515,88 @@ describe('the iPad List’s rows open in place (sc-138425)', () => {
       { type: 'confirm' },
     );
     expect(gone.listOpen).toBeNull();
+  });
+});
+
+describe('an open row that stops matching its tab leaves it, closed (sc-138425, pm 8 Dec)', () => {
+  const spaces = { ...startOf('seat', 'landscape'), view: 'List' as const };
+  const full = { ...spaces, listTab: 'Full' as const };
+  const ids = (m: Seating) => listed(m.items, m.listTab).map((it) => it.id);
+
+  it('takes a row filled on With space off the tab, and Undo puts it back closed', () => {
+    const lucia = { ...startOf('listSwap', 'landscape'), listOpen: 't6' };
+    const last = item(lucia, 't6').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(lucia, { type: 'seatAt', id: 't6', chair: last });
+    expect(item(out, 't6').chairs[last]?.who).toBe('Lucía Ortega');
+    expect([out.listOpen, ids(out).includes('t6')]).toEqual([null, false]);
+    expect(out.listFocus?.to).toBe('t7');
+    expect(out.bar?.undo).toBe(true);
+    const back = run(out, { type: 'undo' });
+    expect([back.listOpen, ids(back).includes('t6')]).toEqual([null, true]);
+  });
+
+  it('takes a row off With space when its last Empty chair is marked unusable', () => {
+    const open = run(spaces, { type: 'listOpen', id: 't6' });
+    const last = item(open, 't6').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(
+      open,
+      { type: 'sheetChair', chair: last },
+      { type: 'mark', id: 't6', chair: last },
+    );
+    expect([out.listOpen, out.chair, ids(out).includes('t6')]).toEqual([null, null, false]);
+    expect(out.listFocus?.to).toBe('t7');
+  });
+
+  it('takes a row off Full on Unseat, Move to… and Mark usable', () => {
+    const open = run(full, { type: 'listOpen', id: 't1' });
+    const unseated = run(
+      open,
+      { type: 'sheetChair', chair: 0 },
+      { type: 'unseat', id: 't1', chair: 0 },
+    );
+    expect([unseated.listOpen, ids(unseated).includes('t1')]).toEqual([null, false]);
+    expect(unseated.listFocus?.to).toBe('t2');
+    expect(run(unseated, { type: 'undo' }).listOpen).toBeNull();
+
+    const moved = run(
+      open,
+      { type: 'sheetChair', chair: 0 },
+      { type: 'sheet', sheet: { kind: 'move', id: 't1', chair: 0 } },
+      { type: 'moveTo', id: 't1', chair: 0, to: 't10' },
+    );
+    expect([moved.listOpen, ids(moved).includes('t1')]).toEqual([null, false]);
+
+    const unusable = { ...full, items: run(spaces, { type: 'mark', id: 't6', chair: 9 }).items };
+    const usable = run(
+      unusable,
+      { type: 'listOpen', id: 't6' },
+      { type: 'sheetChair', chair: 9 },
+      { type: 'mark', id: 't6', chair: 9 },
+    );
+    expect([usable.listOpen, ids(usable).includes('t6')]).toEqual([null, false]);
+  });
+
+  it('sends a screen reader to the row before when the last row leaves, or to the empty line', () => {
+    const last = ids(full).at(-1)!;
+    const before = ids(full).at(-2);
+    const out = run(full, { type: 'listOpen', id: last }, { type: 'unseat', id: last, chair: 0 });
+    expect(out.listFocus?.to).toBe(before);
+
+    const alone = { ...full, items: full.items.filter((it) => it.id === last || free(it) > 0) };
+    const none = run(alone, { type: 'listOpen', id: last }, { type: 'unseat', id: last, chair: 0 });
+    expect([none.listOpen, ids(none), none.listFocus?.to]).toEqual([null, [], LIST_EMPTY]);
+  });
+
+  it('moves no row on a Swap, and nobody’s focus on a tab switch', () => {
+    const m = startOf('listSwap', 'landscape');
+    const taken = item(m, 't4').chairs.findIndex((c) => c.state === 'taken');
+    const out = run(
+      m,
+      { type: 'ask', ask: { kind: 'swap', id: 't4', chair: taken } },
+      { type: 'confirm' },
+    );
+    expect([out.listOpen, out.listFocus]).toEqual(['t4', null]);
+    expect(run(m, { type: 'listTab', tab: 'Full' }).listFocus).toBeNull();
   });
 });
 

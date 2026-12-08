@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -10,13 +10,15 @@ import {
 import Svg, { Circle } from 'react-native-svg';
 
 import { Initials } from '../../components/Initials.tsx';
+import { SETTLED_MS } from '../../components/Screen.tsx';
+import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
 import { TextAction, TurningMark } from '../../components/SummaryRows.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
 import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import type { Action } from './SeatingActs.ts';
+import { type Action, LIST_EMPTY } from './SeatingActs.ts';
 import { CHAIR_R, chairPoints, detailOf, extent, free, turn } from './SeatingGeometry.ts';
 import {
   type Choice,
@@ -340,6 +342,14 @@ const LIST_TABS: readonly ListTab[] = ['With space', 'Full', 'All'];
 export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
   const party = partyOf(m, m.picked);
   const manage = editable(m);
+  const shown = listed(m.items, m.listTab);
+  const targets = useRef<Record<string, ViewInstance | null>>({});
+  useEffect(() => {
+    if (m.listFocus == null) return;
+    const { to } = m.listFocus;
+    const timer = setTimeout(() => moveScreenReaderFocus(targets.current[to] ?? null), SETTLED_MS);
+    return () => clearTimeout(timer);
+  }, [m.listFocus]);
   return (
     <ScrollView contentContainerStyle={[styles.views, styles.list, { paddingTop: top }]}>
       <View style={styles.listTabs}>
@@ -353,6 +363,19 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
           testID="seating.listTab"
         />
       </View>
+      {shown.length === 0 && m.items.length > 0 && m.listTab !== 'All' && (
+        <View
+          ref={(view) => {
+            targets.current[LIST_EMPTY] = view;
+          }}
+          accessible
+          testID="seating.list.empty"
+        >
+          <Text size={14.5} weight="medium" style={styles.secondary}>
+            {m.listTab === 'Full' ? W.nothingFull : W.everyFull}
+          </Text>
+        </View>
+      )}
       <View style={styles.header}>
         {[W.name, W.section, W.seats, W.seated].map((word, i) => (
           <Text
@@ -365,12 +388,15 @@ export function ListView({ m, go, top }: { m: Seating; go: Go; top: number }) {
           </Text>
         ))}
       </View>
-      {listed(m.items, m.listTab).map((it) => {
+      {shown.map((it) => {
         const open = m.listOpen === it.id;
         return (
           <View key={it.id}>
             <View style={[styles.listRow, open && styles.rowOpen]}>
               <Pressable
+                ref={(view) => {
+                  targets.current[it.id] = view;
+                }}
                 onPress={() => go({ type: 'listOpen', id: it.id })}
                 style={styles.listMain}
                 accessibilityRole="button"

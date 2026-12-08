@@ -146,15 +146,34 @@ const LOOKS = new Set<Action['type']>([
 
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
-  const next = stillListed(act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
+  const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
 }
 
-/** An open row that leaves the List (another tab, deleted, or full on With space) closes, and none opens in its place (sc-138425). */
-function stillListed(m: Seating): Seating {
-  if (m.listOpen == null || listed(m.items, m.listTab).some((it) => it.id === m.listOpen)) return m;
-  return { ...m, listOpen: null, chair: m.view === 'List' ? null : m.chair };
+/** The tab's empty line, as the place a screen reader goes when the last row leaves it. */
+export const LIST_EMPTY = 'empty';
+
+/** An open row that leaves the List (another tab, deleted, or no longer matching its tab) closes, and none opens in its place (sc-138425). */
+function stillListed(was: Seating, m: Seating): Seating {
+  const shown = listed(m.items, m.listTab);
+  if (m.listOpen == null || shown.some((it) => it.id === m.listOpen)) return m;
+  const closed = { ...m, listOpen: null, chair: m.view === 'List' ? null : m.chair };
+  if (m.view !== 'List' || m.listTab !== was.listTab) return closed;
+  const to = focusAfter(listed(was.items, was.listTab), shown, m.listOpen);
+  return { ...closed, listFocus: { to, n: (m.listFocus?.n ?? 0) + 1 } };
+}
+
+/** The next row on the tab, or the one before when the row was last, or the tab's empty line (WCAG 2.2 §2.4.3). */
+function focusAfter(before: readonly Item[], shown: readonly Item[], gone: string): string {
+  const still = new Set(shown.map((it) => it.id));
+  const at = before.findIndex((it) => it.id === gone);
+  const after = before.slice(at + 1).find((it) => still.has(it.id));
+  const earlier = before
+    .slice(0, Math.max(at, 0))
+    .reverse()
+    .find((it) => still.has(it.id));
+  return after?.id ?? earlier?.id ?? LIST_EMPTY;
 }
 
 function serial(m: Seating, prefix: string): [string, Seating] {

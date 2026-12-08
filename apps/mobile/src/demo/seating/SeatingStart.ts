@@ -83,6 +83,7 @@ export function blank(layout: Layout): Seating {
     snap: true,
     listTab: 'With space',
     listOpen: null,
+    listFocus: null,
     tableFilter: null,
     trayOpen: false,
     search: '',

@@ -67,6 +67,8 @@ export const W = {
   failed: 'Could not load the seating plan.',
   failedLine: 'Check your connection and try again. Nothing on the plan has changed.',
   readOnly: 'You can view and print this plan, but not change it.',
+  nothingFull: 'Nothing is full yet.',
+  everyFull: 'Every table, row and seat is full.',
   placeCentre: 'Place at the centre',
   stopPlacing: 'Stop placing',
   placeAnother: 'Place another',
