@@ -1,7 +1,7 @@
 # sc-137753: with the API stopped, a payer's detail says Sending a link needs a connection.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+  - runScript: { file: ../batch/helper.js, env: { ASK: /api?to=up } }
 ---
 - openLink: ${METRO_URL}/--/events/${EV}?area=budget&budget=payers
 - waitForAnimationToEnd: { timeout: 8000 }
