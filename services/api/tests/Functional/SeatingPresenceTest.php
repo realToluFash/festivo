@@ -258,6 +258,20 @@ final class SeatingPresenceTest extends ApiTestCase
     }
 
     #[Test]
+    public function aSeatPastTheRowsSeatsIsNotFound(): void
+    {
+        $row = Type\string()->coerce($this->as($this->owner, 'POST', $this->plan() . '/rows')['rowId'] ?? null);
+        $before = Iter\count(self::service(RecordingHub::class)->published);
+
+        foreach ([0, 99] as $chair) {
+            $this->as($this->owner, 'PUT', $this->chosen(), ['chosen' => ['kind' => 'row', 'id' => $row, 'chair' => $chair]]);
+            self::assertSame(404, $this->statusCode(), (string) $chair);
+        }
+
+        self::assertCount($before, self::service(RecordingHub::class)->published);
+    }
+
+    #[Test]
     public function anEditorAndAViewerEachSayTheyAreStillHere(): void
     {
         $viewer = $this->member('ada@ire.events', 'Ada Obi', EventRole::CanView);
