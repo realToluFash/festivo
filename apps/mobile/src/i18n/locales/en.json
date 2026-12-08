@@ -5351,6 +5351,19 @@
         "nothingYet": "Nothing is costed here yet.",
         "nothingAllowed": "Nothing is costed here; one amount puts it over."
       }
+    },
+    "reminder": {
+      "loading": "Loading the payments…",
+      "notLoaded": "These payments did not load. Check your connection and try again.",
+      "notFound": "We cannot find these payments.",
+      "goToEvents": "Go to your events",
+      "settled": "Nothing left to pay from this reminder",
+      "everythingDue": "Everything due on {{event}}",
+      "overdueLast": "Overdue · last reminder",
+      "subline_one": "From the reminder sent {{day}} · {{count, number}} payment",
+      "subline_other": "From the reminder sent {{day}} · {{count, number}} payments",
+      "sublineAcross_one": "From the reminder sent {{day}} · {{count, number}} payment across {{events, number}} events",
+      "sublineAcross_other": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events"
     }
   },
   "sso": {

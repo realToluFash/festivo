@@ -116,6 +116,7 @@ const IN_THE_APP = new Set([
   ].map(eventRoute),
   'account',
   'calendar',
+  'due/[reminderId]',
   'events/index',
   'events/new',
   'index',
