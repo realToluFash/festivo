@@ -5159,8 +5159,10 @@
     },
     "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
     "cost_other": "{{count, number}} by text or WhatsApp, using {{credits, number}} of your credits.",
+    "cost_many": "{{count, number}} by text or WhatsApp, using {{credits, number}} of your credits.",
     "short_one": "1 person will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
     "short_other": "{{count, number}} people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "short_many": "{{count, number}} people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
     "addCredits": "Add credits",
     "footnote": "Once a person’s briefing has gone, changes to their shifts are sent to them automatically."
   },
