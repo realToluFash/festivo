@@ -1,4 +1,5 @@
 import type {
+  ColleagueRing,
   OrganisationEvent,
   Seating,
   SeatingMove,
@@ -6,7 +7,7 @@ import type {
   SeatingNumbers,
   SeatingPlan,
 } from '@soirely/api-client';
-import { ApiError } from '@soirely/api-client';
+import { ApiError, chosenBy } from '@soirely/api-client';
 import { type TrayFilter, pickedParty, seatedAt } from '@soirely/domain';
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -14,6 +15,7 @@ import { Pressable, RefreshControl, StyleSheet, View, type ViewInstance } from '
 
 import { api } from '../../api.ts';
 import { dateLocale } from '../../i18n/index.ts';
+import { sayChosen } from '../../kit/seatingPresence.ts';
 import {
   fitting,
   inTheWay,
@@ -58,6 +60,7 @@ import { GlyphTile, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTablet } from './SeatingTablet.tsx';
+import { WhoPill } from './SeatingTables.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
 
 type Load =
@@ -95,6 +98,9 @@ const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
 const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
+const NO_RINGS: readonly ColleagueRing[] = [];
+/** The phone's List shows no colleague (sc-4027); only the tablet passes them. */
+const NO_COLLEAGUES: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 
 /** An event's Seating: on a phone the summary, the room card, Without a seat and the List (sc-4027); on a tablet the room by finger (sc-5033). */
 export function EventSeating({
@@ -412,11 +418,10 @@ export function EventSeating({
   const shownTab = tab ?? opening;
   const listed = tabRows(rows, shownTab);
 
-  const listRow = (row: ListRow) => {
+  const listRow = (row: ListRow, rings: readonly ColleagueRing[]) => {
     const name = placeName(t, row);
-    const line = [`${sectionWords(t, plan!, row)} · ${kindWords(t, row)}`, namesWords(t, row)]
-      .filter(Boolean)
-      .join('\n');
+    const kindLine = `${sectionWords(t, plan!, row)} · ${kindWords(t, row)}`;
+    const line = [kindLine, namesWords(t, row)].filter(Boolean).join('\n');
     const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
     const picked = party != null;
 
@@ -441,25 +446,36 @@ export function EventSeating({
     return (
       <Row
         title={name}
-        line={line}
+        line={rings.length === 0 ? line : undefined}
         lead={<ShapeTile plan={plan!} item={row.item} />}
         selected={lit.includes(row.id)}
-        accessibilityLabel={[name, line, count].join('. ')}
+        accessibilityLabel={[
+          rings.length === 0 ? name : chosenBy(sayChosen(t), dateLocale(), name, rings),
+          line,
+          count,
+        ].join('. ')}
         testID={`seating.row.${row.id}`}
         below={
-          picked ? (
-            <View style={styles.rowButtons}>
-              <RowButton
-                label={t('seating.seatHere')}
-                name={name}
-                on
-                offline={offline}
-                onPress={() => seatAt(row, null)}
-                testID={`seating.act.${row.id}`}
-              />
-              {seats}
-            </View>
-          ) : undefined
+          rings.length === 0 && !picked ? undefined : (
+            <>
+              {rings.length > 0 && (
+                <RowWhos kindLine={kindLine} names={namesWords(t, row)} rings={rings} />
+              )}
+              {picked && (
+                <View style={styles.rowButtons}>
+                  <RowButton
+                    label={t('seating.seatHere')}
+                    name={name}
+                    on
+                    offline={offline}
+                    onPress={() => seatAt(row, null)}
+                    testID={`seating.act.${row.id}`}
+                  />
+                  {seats}
+                </View>
+              )}
+            </>
+          )
         }
         trail={
           <View style={styles.trail}>
@@ -495,7 +511,7 @@ export function EventSeating({
       )}
     </>
   );
-  const list = (
+  const listOf = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => (
     <>
       <SeatingSegments
         items={TABS.map((one) => ({
@@ -516,7 +532,7 @@ export function EventSeating({
             key: row.id,
             inset: TILE_SIDE + tokens.spaceLg,
             selected: lit.includes(row.id),
-            row: listRow(row),
+            row: listRow(row, rings[row.id] ?? NO_RINGS),
           }))}
         />
       )}
@@ -579,7 +595,7 @@ export function EventSeating({
             setPicked(id);
           }}
         />
-        {list}
+        {listOf(NO_COLLEAGUES)}
       </>
     );
   })();
@@ -735,12 +751,13 @@ export function EventSeating({
           onTapPlace={(row) => tap(row, null)}
           onTapChair={tap}
           onMark={mark}
+          opened={open?.kind === 'place' ? { id: open.id, chair } : null}
           setRefused={setRefused}
           refused={refused}
           adopt={adopt}
           reload={reload}
           tell={(said) => setMessage(said)}
-          list={list}
+          list={listOf}
           bar={
             bar == null ? null : (
               <View style={[styles.barBox, ...barTone]} testID="seating.bar">
@@ -792,6 +809,40 @@ export function EventSeating({
   );
 }
 
+/** A tablet List row's kind line with the initials of the colleagues who chose it after it, in the order they chose (sc-60717); the row's name says the same in words. */
+function RowWhos({
+  kindLine,
+  names,
+  rings,
+}: {
+  kindLine: string;
+  names: string | null;
+  rings: readonly ColleagueRing[];
+}) {
+  return (
+    <>
+      <View style={styles.whosLine}>
+        <Text
+          size={14}
+          weight="medium"
+          accessible={false}
+          style={[styles.secondary, styles.shrink]}
+        >
+          {kindLine}
+        </Text>
+        {rings.map((ring) => (
+          <WhoPill key={ring.userId} ring={ring} />
+        ))}
+      </View>
+      {names != null && names !== '' && (
+        <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
+          {names}
+        </Text>
+      )}
+    </>
+  );
+}
+
 function RowButton({
   label,
   name,
@@ -835,6 +886,8 @@ function RowButton({
 }
 
 const styles = StyleSheet.create({
+  whosLine: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 4 },
+  shrink: { flexShrink: 1 },
   grow: { flex: 1, minWidth: 0 },
   secondary: { color: tokens.colorInkSecondary },
   page: {

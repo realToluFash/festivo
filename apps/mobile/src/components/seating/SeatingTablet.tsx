@@ -39,7 +39,7 @@ import {
   percentOf,
   zoomStep,
 } from '../../kit/seatingRoom.ts';
-import { ownChoiceOf } from '../../kit/seatingPresence.ts';
+import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
@@ -99,6 +99,7 @@ export function SeatingTablet({
   onTapPlace,
   onTapChair,
   onMark,
+  opened,
   setRefused,
   refused,
   adopt,
@@ -123,12 +124,13 @@ export function SeatingTablet({
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
   onMark: (row: ListRow, seat: number) => void;
+  opened: { id: string; chair: number | null } | null;
   setRefused: (refused: string | null) => void;
   refused: string | null;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: ReactNode;
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
@@ -185,7 +187,13 @@ export function SeatingTablet({
   const presence = usePlanPresence(event.id, manages);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
-  const ownChoice = ownChoiceOf(rows, builds ? arrange.chosen : null, arrange.chair);
+  const ownChoice = tabletChoiceOf(rows, {
+    builds,
+    arranged: { id: arrange.chosen, chair: arrange.chair },
+    manages,
+    onTables: view === 'tables',
+    opened,
+  });
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => tellChoice(ownChoice));
   useEffect(() => tellChosen(), [tellChoice, ownKey]);
@@ -233,10 +241,17 @@ export function SeatingTablet({
         rings={presence.rings}
       />
     ) : view === 'tables' ? (
-      <SeatingTables plan={plan} rows={rows} lit={lit} top={VIEWS_TOP} onTap={onTapPlace} />
+      <SeatingTables
+        plan={plan}
+        rows={rows}
+        lit={lit}
+        top={VIEWS_TOP}
+        rings={presence.rings}
+        onTap={onTapPlace}
+      />
     ) : (
       <ScrollView contentContainerStyle={[styles.listView, { paddingTop: VIEWS_TOP }]}>
-        {list}
+        {list(presence.rings)}
       </ScrollView>
     );
 
