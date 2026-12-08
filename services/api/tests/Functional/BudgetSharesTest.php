@@ -493,6 +493,22 @@ final class BudgetSharesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aLinkWithNoSeedIsNotSharedAgainAndReadsAsEnded(): void
+    {
+        $mum = $this->addPayer('Mum');
+        $old = $this->send($mum);
+        self::em()->getConnection()->executeStatement('UPDATE budget_share_links SET seed = NULL');
+
+        self::assertSame('ended', $this->sendingState($mum));
+
+        $next = $this->send($mum);
+
+        self::assertSame(201, $this->statusCode(), Json\encode($next));
+        self::assertNotSame($old['link']['id'], $next['link']['id']);
+        self::assertSame('sent', $this->sendingState($mum));
+    }
+
+    #[Test]
     public function eachPayerReadsNeverSentSentOpenedOrNothingOnceEveryLinkHasEnded(): void
     {
         $mum = $this->addPayer('Mum');
@@ -598,6 +614,13 @@ final class BudgetSharesTest extends ApiTestCase
             'url' => Type\string(),
             'made' => Type\bool(),
         ])->coerce($answer);
+    }
+
+    private function sendingState(string $payerId): string
+    {
+        $payers = Type\vec(Type\shape(['id' => Type\string(), 'sending' => Type\shape(['state' => Type\string()], true)], true))->coerce($this->as($this->owner, 'GET', $this->payers())['payers']);
+
+        return Dict\pull($payers, static fn (array $payer): string => $payer['sending']['state'], static fn (array $payer): string => $payer['id'])[$payerId] ?? self::fail('no payer ' . $payerId);
     }
 
     private function card(#[SensitiveParameter] string $token): string

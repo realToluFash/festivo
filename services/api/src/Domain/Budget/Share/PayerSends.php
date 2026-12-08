@@ -20,7 +20,7 @@ use Psl\Vec;
 use Psr\Clock\ClockInterface;
 
 /**
- * Send to a payer (sc-1300): their live link is the most recent of their share's links that still opens, made here or in sc-94's form. Send again shares it; with none, Send makes one with no passphrase and no end date.
+ * Send to a payer (sc-1300): their live link is the most recent of their share's links that still opens and can be shared again, made here or in sc-94's form. Send again shares it; with none, Send makes one with no passphrase and no end date.
  *
  * @phpstan-type Sending array{state: string, opens: int, lastOpenedAt: ?string, passphrase: bool}
  */
@@ -87,9 +87,13 @@ final readonly class PayerSends
         return ['state' => 'never', 'opens' => 0, 'lastOpenedAt' => null, 'passphrase' => false];
     }
 
-    /** @param list<BudgetShareLink> $links newest first */
+    /**
+     * A link made before links kept their seed cannot be shared again, so it is not the payer's live link in either the state or Send.
+     *
+     * @param list<BudgetShareLink> $links newest first
+     */
     private static function live(array $links, string $today): ?BudgetShareLink
     {
-        return Iter\first(Vec\filter($links, static fn (BudgetShareLink $link): bool => ShareLinkRules::opens($link, $today)));
+        return Iter\first(Vec\filter($links, static fn (BudgetShareLink $link): bool => null !== $link->getSeed() && ShareLinkRules::opens($link, $today)));
     }
 }
