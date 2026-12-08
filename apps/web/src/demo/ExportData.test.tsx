@@ -43,10 +43,24 @@ describe('Data and control › Export all data (sc-612)', () => {
       'Each event’s staff',
       'Each event’s cost lines',
       'The organisation’s vendors',
+      'Enquiries',
     ]);
     expect(screen.getByText(/^One \.zip: a JSON file of everything/u).textContent).toContain(
       'notification deliveries; the assistant’s log; photos; each event’s change history; and the audit log, which Audit log exports.',
     );
+  });
+
+  it('keeps the ten rows, with no enquiries, in a Free organisation (sc-31226)', async () => {
+    await exporting('?plan=free');
+
+    const rows = within(
+      screen
+        .getByRole('heading', { level: 2, name: 'What the archive holds' })
+        .closest('section') as HTMLElement,
+    ).getAllByRole('listitem');
+
+    expect(rows).toHaveLength(10);
+    expect(rows.at(-1)?.textContent).toMatch(/^The organisation’s vendors/u);
   });
 
   it('exports, prepares, is ready, and is used up by its one download', async () => {

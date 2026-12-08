@@ -1426,8 +1426,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Members · the domain managed elsewhere',
-        what: 'ire.events is managed by another organisation',
+        what: 'Refused, with Reference A1B2-C3D4',
         href: '/demo/settings/members?state=claimManaged',
+      },
+      {
+        title: 'Members · managed elsewhere, no id',
+        what: 'Refused, no reference line',
+        href: '/demo/settings/members?state=claimManagedNoReference',
       },
       {
         title: 'Members · two requests waiting',
@@ -3557,8 +3562,23 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       { title: 'Replaced', what: 'A newer request', href: '/demo/ending?kind=replaced' },
       {
         title: 'Nobody can confirm',
-        what: 'Contact Soirely support',
+        what: 'Contact Soirely support, on opening: no reference',
         href: '/demo/ending?kind=nobody',
+      },
+      {
+        title: 'Nobody can confirm · send refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=send',
+      },
+      {
+        title: 'Nobody can confirm · ask refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=ask',
+      },
+      {
+        title: 'Nobody can confirm · refused, no id',
+        what: 'No reference line',
+        href: '/demo/ending?kind=nobody&refused=send&reference=none',
       },
       {
         title: 'Set up two-factor again',

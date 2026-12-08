@@ -31,6 +31,7 @@ import {
 } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, StyleSheet, View, type ViewInstance } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../../api.ts';
 
@@ -64,7 +65,7 @@ import { readOut } from '../ReadOut.tsx';
 import type { PageBack } from '../messages/EventMessages.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Screen } from '../Screen.tsx';
-import { useUnderTabs } from '../underTabs.ts';
+import { phoneTabBarClearance } from '../TodayCover.tsx';
 import {
   CardSays,
   FailedBlock,
@@ -290,7 +291,7 @@ export function EventBudget({
     locale,
     retry,
   });
-  const underTabs = useUnderTabs();
+  const insets = useSafeAreaInsets();
   const [barHeight, setBarHeight] = useState(0);
   const can =
     seen.kind === 'shown' &&
@@ -412,7 +413,7 @@ export function EventBudget({
   const bar =
     phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
       <View
-        style={[styles.sendBar, { bottom: underTabs + tokens.spaceMd }]}
+        style={[styles.sendBar, { bottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd }]}
         onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
       >
         <SendBar sends={sends} payer={openPayer} />
