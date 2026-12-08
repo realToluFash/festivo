@@ -855,7 +855,7 @@
     "capFullEmails": "Vous en avez {{most, number}}, le maximum pour un compte. Retirez-en une pour en ajouter une autre.",
     "capFullPhones": "Vous en avez {{most, number}}, le maximum pour un compte. Retirez-en un pour en ajouter un autre.",
     "unverified": "À vérifier",
-    "sendCode": "Envoyer un code",
+    "verify": "Verify…",
     "makePrimary": "Définir comme principale",
     "makePrimaryPhone": "Définir comme principal",
     "remove": "Retirer",
