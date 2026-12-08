@@ -939,6 +939,6 @@
     "audit.what.guest.erased": "Erased a guest",
     "audit.field.guestRecords": "Guest records",
     "audit.field.eventsCovered": "Events",
-    "budget_share_card.title": "Your share of {event}",
-    "budget_share_card.description": "Kept up to date. Open to see the latest."
+    "budget_share_card.title": "Su parte de {event}",
+    "budget_share_card.description": "Siempre actualizada. Ábrala para ver las cifras más recientes."
 }

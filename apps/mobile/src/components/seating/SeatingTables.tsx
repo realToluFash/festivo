@@ -10,7 +10,8 @@ import { placeName, sectionWords } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { SECTION_INK } from './SeatingMarks.tsx';
-import { type ShapeLabel, hidden, placeShape } from './SeatingShapes.tsx';
+import { hidden, placeShape } from './SeatingShapes.tsx';
+import type { ShapeLabel } from '../../kit/seatingRoomWords.ts';
 
 const CARD_WIDTH = 212;
 const DRAW_WIDTH = 188;

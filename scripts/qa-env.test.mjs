@@ -304,6 +304,7 @@ describe('the QA .env against compose.yaml', () => {
   const compose = readFileSync(new URL('../compose.yaml', import.meta.url), 'utf8');
   const readByTheHarness = [
     'COMPOSE_PROJECT_NAME',
+    'COMPOSE_PROFILES',
     'MAILPIT_URL',
     'METRO_PORT',
     'AGENT_GATEWAY_PORT',
@@ -314,6 +315,15 @@ describe('the QA .env against compose.yaml', () => {
       if (readByTheHarness.includes(key)) continue;
       expect(compose, `compose.yaml never reads ${key}`).toMatch(new RegExp(`\\$\\{${key}[:}]`));
     }
+  });
+
+  it('runs the scheduler on every QA stack, and only through its profile', () => {
+    for (const tester of [...TESTERS, LAN]) {
+      expect(qaConfig(tester, '192.168.1.40').overrides.COMPOSE_PROFILES).toBe('scheduler');
+    }
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    expect(scheduler).toContain('profiles: [scheduler]');
+    expect(scheduler).toContain('supercronic -json /app/config/crontab');
   });
 
   it('overrides every default that reaches the development stack', () => {

@@ -1,4 +1,5 @@
-# Read by supercronic in the prod image (Dockerfile); the local stack runs none of it.
+# Read by supercronic: production's scheduler (deploy/compose.yaml) and a QA stack's
+# (compose.yaml, profile scheduler). A developer's stack runs none of it unless it turns that on.
 # Times are UTC. Each prune is safe to run twice at once, and a failed run is
 # logged at error level and leaves the next day's run scheduled.
 0 3 * * * php /app/bin/console app:prune-refresh-tokens --no-interaction
