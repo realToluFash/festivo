@@ -3251,7 +3251,7 @@ function MessagePane({
     }
   }
 
-  /** The countdown holds where it is until Soirely answers, and carries on from Soirely's time when the Cancel did not reach it (sc-134137); a Cancel that did not stop it says so with the message (sc-134174). */
+  /** The countdown holds where it is until Soirely answers, and a stopped Send now until it reads as Scheduled again; it carries on from Soirely's time when the Cancel did not reach it (sc-134137). A Cancel that did not stop it says so with the message (sc-134174). */
   function cancel(one: GuestMessageDetails): void {
     if (stopping.current) return;
     stopping.current = true;
@@ -3262,12 +3262,12 @@ function MessagePane({
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
         () => {
-          holdCountdown(one, null);
+          if (one.goes !== 'later') holdCountdown(one, null);
           stopped(one);
         },
         (error: unknown) => {
-          holdCountdown(one, null);
           const refusal = cancelRefusal(error);
+          if (one.goes !== 'later' || refusal !== 'cancelled') holdCountdown(one, null);
           if (refusal === 'cancelled') return stopped(one);
           desk.miss({ id: one.id, line: refusal, tries: tries + 1 });
           setOver((n) => n + 1);

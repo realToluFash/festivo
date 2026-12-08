@@ -1,3 +1,4 @@
+import { forgetCountdowns } from '@soirely/domain';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import i18next from 'i18next';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -284,6 +285,7 @@ function onMessages(
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  forgetCountdowns();
   signedInTo = IRE;
 });
 
@@ -2632,6 +2634,58 @@ describe('Past too few credits (sc-114844)', () => {
     ).toBeNull();
     expect(screen.queryByRole('textbox', { name: 'Message' })).toBeNull();
   });
+
+  it('keeps a Send now held, never Sending, when its Cancel is answered after the ten seconds (sc-134137)', async () => {
+    signedInTo = MEMBER;
+    const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
+    let now: Record<string, unknown> = scheduled;
+    let answer: (() => void) | undefined;
+    onMessages({
+      'GET /api/events/ev_1/messages': () =>
+        json({ messages: [{ ...scheduled, message: undefined, deliveries: 0, follows: null }] }),
+      'GET /api/events/ev_1/messages/m_1': () => {
+        const read = json({ message: { ...now, deliveries: [], follows: null } });
+
+        return now === scheduled && answer != null
+          ? new Promise<Response>((resolve) => setTimeout(() => resolve(read), 1_000))
+          : read;
+      },
+      'POST /api/events/ev_1/messages/m_1/check': () => json({ ...SHORT, whatsAppHeld: 30 }),
+      'POST /api/events/ev_1/messages/m_1/send-now': () => {
+        const sendsAt = new Date(Date.now() + 1_500).toISOString();
+        now = { ...scheduled, channels: ['email', 'sms'], state: 'countdown', sendsAt };
+
+        return json({ sendsAt });
+      },
+      'DELETE /api/events/ev_1/messages/m_1/countdown': () =>
+        new Promise<Response>((resolve) => {
+          answer = () => {
+            now = scheduled;
+            resolve(new Response(null, { status: 204 }));
+          };
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /Dinner starts at seven/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Send now' }));
+    const check = await screen.findByRole('alertdialog', { name: 'Check it before it goes' });
+    await within(check).findAllByText(/will wait for credits/);
+    fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+
+    let sending = false;
+    const watch = new MutationObserver(() => {
+      sending ||= document.querySelector('.mg-sending') != null;
+    });
+    watch.observe(document.body, { childList: true, subtree: true, characterData: true });
+    act(() => answer?.());
+
+    const sendNow = await screen.findByRole('button', { name: 'Send now' });
+    await waitFor(() => expect(document.activeElement).toBe(sendNow));
+    watch.disconnect();
+    expect(sending).toBe(false);
+  }, 10_000);
 
   describe('with another Scheduled message in the conversation', () => {
     const FIRST = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'], follows: null };
