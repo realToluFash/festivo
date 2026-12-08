@@ -1,9 +1,11 @@
 """The service fetches nothing: its fetcher refuses every URL, so a guest name cannot load one."""
 
+import re
 import threading
 import time
 import unittest
 import urllib.parse
+import zlib
 from unittest import mock
 
 import server
@@ -72,6 +74,36 @@ class Slots(unittest.TestCase):
             for t in threads:
                 t.join(5)
         self.assertEqual(len(started), 3)
+
+
+class Margins(unittest.TestCase):
+    HTML = (
+        "<style>@page { size: A6; margin: 80pt 20pt 40pt; @top-center { content: element(head) } @bottom-center { content: element(foot) } }"
+        " @page :first { margin-top: 20pt; @top-center { content: none } } .again { position: running(head) } footer { position: running(foot) }</style>"
+        '<header class="again"><h1>Running head</h1><p>Event line</p></header><footer><p>Running foot</p></footer>'
+        "<h1>Running head</h1><p>Event line</p>" + "".join(f"<p>Line {n}</p>" for n in range(60))
+    )
+
+    @staticmethod
+    def readable(pdf):
+        parts = [pdf]
+        for body in re.findall(rb"stream\r?\n(.*?)\r?\nendstream", pdf, re.S):
+            try:
+                parts.append(zlib.decompress(body))
+            except zlib.error:
+                pass
+        return b"\n".join(parts)
+
+    def test_a_running_head_and_foot_are_artifacts_and_page_ones_head_is_read_once(self):
+        pdf = self.readable(server.render(self.HTML, "t", "en"))
+        pages = len(re.findall(rb"/Type\s*/Page\b", pdf))
+        self.assertGreater(pages, 2)
+        self.assertEqual(len(re.findall(rb"/S\s*/H1\b", pdf)), 1)
+        self.assertGreaterEqual(len(re.findall(rb"/Artifact\s+BMC", pdf)), 2 * pages - 1)
+
+    def test_the_body_is_still_tagged(self):
+        pdf = self.readable(server.render(self.HTML, "t", "en"))
+        self.assertEqual(len(re.findall(rb"/S\s*/P\b", pdf)), 61)
 
 
 if __name__ == "__main__":
