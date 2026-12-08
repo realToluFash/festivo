@@ -6775,67 +6775,67 @@
       }
     },
     "ceiling": {
-      "title": "Ceiling",
-      "set": "Set a ceiling",
-      "change": "Change the ceiling",
-      "none": "No ceiling yet. Set one for the whole event, a category, or both.",
+      "title": "Teto",
+      "set": "Definir um teto",
+      "change": "Alterar o teto",
+      "none": "Ainda não há teto. Defina um para todo o evento, para uma categoria ou para ambos.",
       "row": "{{name}} · {{amount}}",
-      "whole": "Whole event",
-      "wholeHelp": "Optional. 0 is allowed.",
-      "eachCategory": "Each category, optional",
-      "save": "Save the ceiling",
-      "saved": "Ceiling saved.",
-      "notSaved_one": "One field needs fixing, so nothing was saved.",
-      "notSaved_other": "{{count, number}} fields need fixing, so nothing was saved.",
-      "notSaved_many": "{{count, number}} fields need fixing, so nothing was saved.",
-      "negative": "The ceiling cannot be below 0. Enter 0 or more.",
-      "wrongCurrency": "Enter the ceiling in {{currency}}, the currency this event uses.",
-      "decimals": "That has too many decimal places for this event’s currency. Enter the ceiling like {{example}}.",
-      "number": "Enter the ceiling as a number, like {{example}}.",
+      "whole": "Todo o evento",
+      "wholeHelp": "Opcional. Pode ser 0.",
+      "eachCategory": "Cada categoria, opcional",
+      "save": "Guardar o teto",
+      "saved": "Teto guardado.",
+      "notSaved_one": "Há um campo por corrigir, por isso nada foi guardado.",
+      "notSaved_many": "Há {{count, number}} campos por corrigir, por isso nada foi guardado.",
+      "notSaved_other": "Há {{count, number}} campos por corrigir, por isso nada foi guardado.",
+      "negative": "O teto não pode ser inferior a 0. Introduza 0 ou mais.",
+      "wrongCurrency": "Introduza o teto em {{currency}}, a moeda deste evento.",
+      "decimals": "Tem demasiadas casas decimais para a moeda deste evento. Introduza o teto assim: {{example}}.",
+      "number": "Introduza o teto em algarismos, por exemplo {{example}}.",
       "state": {
-        "within": "Within",
-        "close": "Close",
-        "over_if_all_come": "Over if all come",
-        "over": "Over"
+        "within": "Dentro",
+        "close": "Perto",
+        "over_if_all_come": "Acima se vierem todos",
+        "over": "Acima"
       },
       "sentence": {
-        "over": "Settled, it is {{settled}} against {{ceiling}}.",
-        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "over": "O valor confirmado é de {{settled}}, para um teto de {{ceiling}}.",
+        "overIfAll": "O valor confirmado é de {{settled}}. Se vierem todos, seria de {{ifAll}}, para um teto de {{ceiling}}.",
+        "ifAll": "Se vierem todos, o total seria de {{ifAll}}, para um teto de {{ceiling}}.",
+        "nothingYet": "Ainda não há custos calculados aqui.",
+        "nothingAllowed": "Não há custos calculados aqui; qualquer montante ultrapassa o teto."
       },
       "difference": {
-        "less": "The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.",
-        "more": "The category ceilings come to {{amount}}, {{difference}} more than the event’s ceiling."
+        "less": "Os tetos por categoria somam {{amount}}, menos {{difference}} do que o teto do evento.",
+        "more": "Os tetos por categoria somam {{amount}}, mais {{difference}} do que o teto do evento."
       },
       "crossing": {
-        "event": "This would take the event over its ceiling.",
-        "category": "This would take {{category}} over its ceiling."
+        "event": "Com isto, o evento ultrapassaria o teto.",
+        "category": "Com isto, a categoria {{category}} ultrapassaria o teto."
       },
       "figure": {
-        "settled": "Settled, it would be {{amount}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}."
+        "settled": "O valor confirmado seria de {{amount}}, para um teto de {{ceiling}}.",
+        "ifAll": "Se vierem todos, o total seria de {{amount}}, para um teto de {{ceiling}}."
       },
       "rate": {
-        "event": "{{rate}} takes the event over its ceiling.",
-        "category": "{{rate}} takes {{category}} over its ceiling.",
-        "settled": "Settled, it would be {{amount}} against {{ceiling}}. You can still save it.",
-        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}. You can still save it."
+        "event": "Com {{rate}}, o evento ultrapassa o teto.",
+        "category": "Com {{rate}}, a categoria {{category}} ultrapassa o teto.",
+        "settled": "O valor confirmado seria de {{amount}}, para um teto de {{ceiling}}. Pode guardar mesmo assim.",
+        "ifAll": "Se vierem todos, o total seria de {{amount}}, para um teto de {{ceiling}}. Pode guardar mesmo assim."
       },
       "live": {
         "whole": {
-          "set": "The ceiling for the whole event was set in another tab at {{amount}}.",
-          "changed": "The ceiling for the whole event was changed in another tab to {{amount}}.",
-          "cleared": "The ceiling for the whole event was cleared in another tab."
+          "set": "Foi definido noutro separador um teto de {{amount}} para todo o evento.",
+          "changed": "O teto de todo o evento foi alterado noutro separador para {{amount}}.",
+          "cleared": "O teto de todo o evento foi retirado noutro separador."
         },
         "category": {
-          "set": "The ceiling for {{category}} was set in another tab at {{amount}}.",
-          "changed": "The ceiling for {{category}} was changed in another tab to {{amount}}.",
-          "cleared": "The ceiling for {{category}} was cleared in another tab."
+          "set": "Foi definido noutro separador um teto de {{amount}} para a categoria {{category}}.",
+          "changed": "O teto da categoria {{category}} foi alterado noutro separador para {{amount}}.",
+          "cleared": "O teto da categoria {{category}} foi retirado noutro separador."
         },
-        "changed": "The ceilings were changed in another tab.",
-        "cleared": "The ceilings were cleared in another tab."
+        "changed": "Os tetos foram alterados noutro separador.",
+        "cleared": "Os tetos foram retirados noutro separador."
       }
     }
   },
@@ -6934,7 +6934,19 @@
     "amountWrong": "Introduza um valor superior a 0, como {{example}}.",
     "tooMuch": "Os valores fixos somam {{sum}}, mais do que {{least}}, o mínimo que isto pode custar. Reduza-os para caberem.",
     "leave": "Deixar sem pagador",
-    "stale": "Algo mudou enquanto isto estava aberto, por isso nada foi guardado. Os custos são mostrados como estão agora."
+    "stale": "Algo mudou enquanto isto estava aberto, por isso nada foi guardado. Os custos são mostrados como estão agora.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "opened_many": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Tarifas da equipa",
@@ -10101,9 +10113,9 @@
     "whatItCovers": "O que cobre",
     "whatItIsMadeOf": "De que é feito",
     "forEachGuest": "por cada convidado que disser que sim",
-    "forEachDay_one": "for the {{count, number}} day",
-    "forEachDay_many": "for each of the {{count, number}} days",
-    "forEachDay_other": "for each of the {{count, number}} days",
+    "forEachDay_one": "por um só dia",
+    "forEachDay_many": "por cada um dos {{count, number}} dias",
+    "forEachDay_other": "por cada um dos {{count, number}} dias",
     "nothingYet": "Ainda nada",
     "notPriced": "Ainda sem preço",
     "print": "Imprimir",

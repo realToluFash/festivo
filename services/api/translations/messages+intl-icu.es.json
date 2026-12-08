@@ -374,8 +374,8 @@
     "audit.what.payer.removed": "Quitó el pagador {target}",
     "audit.what.payer.put_back": "Volvió a añadir el pagador {target}",
     "audit.what.budget_markup.set": "Fijó un recargo",
-    "audit.what.budget_ceiling.set": "Set the budget’s ceiling",
-    "audit.what.budget_ceiling.cleared": "Cleared the budget’s ceiling",
+    "audit.what.budget_ceiling.set": "Fijó el tope del presupuesto",
+    "audit.what.budget_ceiling.cleared": "Quitó el tope del presupuesto",
     "audit.what.budget_markup.cleared": "Quitó un recargo",
     "audit.what.quote.added": "Añadió la cotización de un proveedor",
     "audit.what.quote.revised": "Revisó la cotización de un proveedor",
@@ -938,5 +938,7 @@
     "audit.what.guest.data_downloaded": "Downloaded a guest’s data",
     "audit.what.guest.erased": "Erased a guest",
     "audit.field.guestRecords": "Guest records",
-    "audit.field.eventsCovered": "Events"
+    "audit.field.eventsCovered": "Events",
+    "budget_share_card.title": "Your share of {event}",
+    "budget_share_card.description": "Kept up to date. Open to see the latest."
 }

@@ -5646,20 +5646,20 @@
       "notUpdated": "Não foi possível atualizar os pagamentos. Pagamentos atualizados: {{time}}, {{age}}."
     },
     "ceiling": {
-      "title": "Ceiling",
-      "row": "Whole event · {{amount}}",
+      "title": "Teto",
+      "row": "Todo o evento · {{amount}}",
       "state": {
-        "within": "Within",
-        "close": "Close",
-        "over_if_all_come": "Over if all come",
-        "over": "Over"
+        "within": "Dentro",
+        "close": "Perto",
+        "over_if_all_come": "Acima se vierem todos",
+        "over": "Acima"
       },
       "sentence": {
-        "over": "Settled, it is {{settled}} against {{ceiling}}.",
-        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "over": "O valor confirmado é de {{settled}}, para um teto de {{ceiling}}.",
+        "overIfAll": "O valor confirmado é de {{settled}}. Se vierem todos, seria de {{ifAll}}, para um teto de {{ceiling}}.",
+        "ifAll": "Se vierem todos, o total seria de {{ifAll}}, para um teto de {{ceiling}}.",
+        "nothingYet": "Ainda não há custos calculados aqui.",
+        "nothingAllowed": "Não há custos calculados aqui; qualquer montante ultrapassa o teto."
       }
     },
     "payers": {
@@ -5700,7 +5700,20 @@
       "rowLine_many": "{{count, number}} de pagadores · {{amount}} ainda sem pagador",
       "count_many": "{{count, number}} de pagadores",
       "outOfNone_many": "{{range}} no total. {{none}}, repartido por {{count, number}} de custos, ainda não tem pagador.",
-      "costCount_many": "{{count, number}} de custos"
+      "costCount_many": "{{count, number}} de custos",
+      "sendTo": "Send to {{name}}",
+      "sendAgain": "Send again",
+      "sendAgainTo": "Send again to {{name}}",
+      "sending": "Sending…",
+      "notSent": "Not sent yet.",
+      "sentNotOpened": "Sent, not opened yet.",
+      "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+      "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+      "opened_many": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+      "asksPassphrase": "{{line}} Asks for a passphrase.",
+      "notCreated": "The link was not created, so nothing has been sent. Try again.",
+      "needsConnection": "Sending a link needs a connection.",
+      "message": "Your share of {{event}}, kept up to date."
     },
     "reminder": {
       "loading": "A carregar os pagamentos…",

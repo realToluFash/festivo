@@ -6581,7 +6581,18 @@
     "amountWrong": "Enter an amount above 0, like {{example}}.",
     "tooMuch": "The fixed amounts come to {{sum}}, more than {{least}}, the least this can cost. Lower them so they fit.",
     "leave": "Leave with no payer",
-    "stale": "Something changed while this was open, so nothing was saved. The costs are shown as they are now."
+    "stale": "Something changed while this was open, so nothing was saved. The costs are shown as they are now.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Staff rates",
@@ -9488,7 +9499,7 @@
     "whatItCovers": "What it covers",
     "whatItIsMadeOf": "What it is made of",
     "forEachGuest": "for each guest who says yes",
-    "forEachDay_one": "for the {{count, number}} day",
+    "forEachDay_one": "for the one day",
     "forEachDay_other": "for each of the {{count, number}} days",
     "nothingYet": "Nothing yet",
     "notPriced": "Not priced yet",

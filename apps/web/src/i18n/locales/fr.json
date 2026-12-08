@@ -6775,67 +6775,67 @@
       }
     },
     "ceiling": {
-      "title": "Ceiling",
-      "set": "Set a ceiling",
-      "change": "Change the ceiling",
-      "none": "No ceiling yet. Set one for the whole event, a category, or both.",
+      "title": "Plafond",
+      "set": "Fixer un plafond",
+      "change": "Modifier le plafond",
+      "none": "Aucun plafond pour l’instant. Fixez-en un pour tout l’événement, pour une catégorie, ou les deux.",
       "row": "{{name}} · {{amount}}",
-      "whole": "Whole event",
-      "wholeHelp": "Optional. 0 is allowed.",
-      "eachCategory": "Each category, optional",
-      "save": "Save the ceiling",
-      "saved": "Ceiling saved.",
-      "notSaved_one": "One field needs fixing, so nothing was saved.",
-      "notSaved_other": "{{count, number}} fields need fixing, so nothing was saved.",
-      "notSaved_many": "{{count, number}} fields need fixing, so nothing was saved.",
-      "negative": "The ceiling cannot be below 0. Enter 0 or more.",
-      "wrongCurrency": "Enter the ceiling in {{currency}}, the currency this event uses.",
-      "decimals": "That has too many decimal places for this event’s currency. Enter the ceiling like {{example}}.",
-      "number": "Enter the ceiling as a number, like {{example}}.",
+      "whole": "Tout l’événement",
+      "wholeHelp": "Facultatif. 0 est accepté.",
+      "eachCategory": "Chaque catégorie, facultatif",
+      "save": "Enregistrer le plafond",
+      "saved": "Plafond enregistré.",
+      "notSaved_one": "Un champ est à corriger : rien n’a été enregistré.",
+      "notSaved_many": "{{count, number}} champs sont à corriger : rien n’a été enregistré.",
+      "notSaved_other": "{{count, number}} champs sont à corriger : rien n’a été enregistré.",
+      "negative": "Le plafond ne peut pas être inférieur à 0. Saisissez 0 ou plus.",
+      "wrongCurrency": "Saisissez le plafond en {{currency}}, la devise de cet événement.",
+      "decimals": "Il y a trop de décimales pour la devise de cet événement. Saisissez le plafond sous la forme {{example}}.",
+      "number": "Saisissez le plafond en chiffres, par exemple {{example}}.",
       "state": {
-        "within": "Within",
-        "close": "Close",
-        "over_if_all_come": "Over if all come",
-        "over": "Over"
+        "within": "Respecté",
+        "close": "Proche",
+        "over_if_all_come": "Dépassé si tous viennent",
+        "over": "Dépassé"
       },
       "sentence": {
-        "over": "Settled, it is {{settled}} against {{ceiling}}.",
-        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
-        "nothingYet": "Nothing is costed here yet.",
-        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+        "over": "Le montant confirmé est de {{settled}}, pour un plafond de {{ceiling}}.",
+        "overIfAll": "Le montant confirmé est de {{settled}}. Si tous viennent, il serait de {{ifAll}}, pour un plafond de {{ceiling}}.",
+        "ifAll": "Si tous viennent, le total serait de {{ifAll}}, pour un plafond de {{ceiling}}.",
+        "nothingYet": "Rien n’est encore chiffré ici.",
+        "nothingAllowed": "Rien n’est chiffré ici ; le moindre montant dépasserait le plafond."
       },
       "difference": {
-        "less": "The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.",
-        "more": "The category ceilings come to {{amount}}, {{difference}} more than the event’s ceiling."
+        "less": "Les plafonds par catégorie totalisent {{amount}}, soit {{difference}} de moins que le plafond de l’événement.",
+        "more": "Les plafonds par catégorie totalisent {{amount}}, soit {{difference}} de plus que le plafond de l’événement."
       },
       "crossing": {
-        "event": "This would take the event over its ceiling.",
-        "category": "This would take {{category}} over its ceiling."
+        "event": "Le plafond de l’événement serait alors dépassé.",
+        "category": "Le plafond de la catégorie {{category}} serait alors dépassé."
       },
       "figure": {
-        "settled": "Settled, it would be {{amount}} against {{ceiling}}.",
-        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}."
+        "settled": "Le montant confirmé serait de {{amount}}, pour un plafond de {{ceiling}}.",
+        "ifAll": "Si tous viennent, le total serait de {{amount}}, pour un plafond de {{ceiling}}."
       },
       "rate": {
-        "event": "{{rate}} takes the event over its ceiling.",
-        "category": "{{rate}} takes {{category}} over its ceiling.",
-        "settled": "Settled, it would be {{amount}} against {{ceiling}}. You can still save it.",
-        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}. You can still save it."
+        "event": "À {{rate}}, le plafond de l’événement est dépassé.",
+        "category": "À {{rate}}, le plafond de la catégorie {{category}} est dépassé.",
+        "settled": "Le montant confirmé serait de {{amount}}, pour un plafond de {{ceiling}}. Vous pouvez tout de même enregistrer.",
+        "ifAll": "Si tous viennent, le total serait de {{amount}}, pour un plafond de {{ceiling}}. Vous pouvez tout de même enregistrer."
       },
       "live": {
         "whole": {
-          "set": "The ceiling for the whole event was set in another tab at {{amount}}.",
-          "changed": "The ceiling for the whole event was changed in another tab to {{amount}}.",
-          "cleared": "The ceiling for the whole event was cleared in another tab."
+          "set": "Un plafond de {{amount}} a été fixé pour tout l’événement dans un autre onglet.",
+          "changed": "Plafond de tout l’événement modifié dans un autre onglet : {{amount}}.",
+          "cleared": "Le plafond de tout l’événement a été supprimé dans un autre onglet."
         },
         "category": {
-          "set": "The ceiling for {{category}} was set in another tab at {{amount}}.",
-          "changed": "The ceiling for {{category}} was changed in another tab to {{amount}}.",
-          "cleared": "The ceiling for {{category}} was cleared in another tab."
+          "set": "Un plafond de {{amount}} a été fixé pour la catégorie {{category}} dans un autre onglet.",
+          "changed": "Plafond de la catégorie {{category}} modifié dans un autre onglet : {{amount}}.",
+          "cleared": "Le plafond de la catégorie {{category}} a été supprimé dans un autre onglet."
         },
-        "changed": "The ceilings were changed in another tab.",
-        "cleared": "The ceilings were cleared in another tab."
+        "changed": "Les plafonds ont été modifiés dans un autre onglet.",
+        "cleared": "Les plafonds ont été supprimés dans un autre onglet."
       }
     }
   },
@@ -6934,7 +6934,19 @@
     "amountWrong": "Saisissez un montant supérieur à 0, comme {{example}}.",
     "tooMuch": "Les montants fixes font {{sum}}, plus que {{least}}, le minimum que cela peut coûter. Réduisez-les pour qu’ils tiennent.",
     "leave": "Laisser sans payeur",
-    "stale": "Quelque chose a changé pendant que ceci était ouvert : rien n’a été enregistré. Les coûts sont affichés tels qu’ils sont maintenant."
+    "stale": "Quelque chose a changé pendant que ceci était ouvert : rien n’a été enregistré. Les coûts sont affichés tels qu’ils sont maintenant.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "opened_many": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Tarifs du personnel",
@@ -10101,9 +10113,9 @@
     "whatItCovers": "Ce que cela couvre",
     "whatItIsMadeOf": "Ce qui le compose",
     "forEachGuest": "par invité qui dit oui",
-    "forEachDay_one": "for the {{count, number}} day",
-    "forEachDay_many": "for each of the {{count, number}} days",
-    "forEachDay_other": "for each of the {{count, number}} days",
+    "forEachDay_one": "pour un seul jour",
+    "forEachDay_many": "pour chacun des {{count, number}} jours",
+    "forEachDay_other": "pour chacun des {{count, number}} jours",
     "nothingYet": "Rien pour l’instant",
     "notPriced": "Pas encore chiffré",
     "print": "Imprimer",

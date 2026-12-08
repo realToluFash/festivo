@@ -938,5 +938,7 @@
     "audit.what.guest.data_downloaded": "Downloaded a guest’s data",
     "audit.what.guest.erased": "Erased a guest",
     "audit.field.guestRecords": "Guest records",
-    "audit.field.eventsCovered": "Events"
+    "audit.field.eventsCovered": "Events",
+    "budget_share_card.title": "Your share of {event}",
+    "budget_share_card.description": "Kept up to date. Open to see the latest."
 }

@@ -45,6 +45,7 @@ import {
   useContext,
   useEffect,
   useEffectEvent,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -116,6 +117,8 @@ import {
   unsent,
   writtenOf,
 } from '../../kit/scheduledMessages.ts';
+import { draggedAfter, settleTo } from '../../kit/checkSettle.ts';
+import { hiddenAtFoot } from '../../kit/keyboard.ts';
 import { meshFor } from '../../kit/today.ts';
 import { useServerNow, useServerNowAt } from '../../kit/serverNow.ts';
 import { type Stale } from '../../offline.ts';
@@ -128,11 +131,11 @@ import { bodyEdges } from '../bodyEdges.ts';
 import { EventThumb } from '../EventThumb.tsx';
 import { focusChecked } from '../Field.tsx';
 import { KeysClear } from '../KeysClear.tsx';
-import { putKeysAway, useKeysUp } from '../keyboardWatch.ts';
+import { keyboardTopNow, putKeysAway, useKeysUp, watchKeyboardTop } from '../keyboardWatch.ts';
 import { MessageGlyph } from '../MessageMarks.tsx';
 import { OfflineBand } from '../OfflineBand.tsx';
 import { readOut, ReadsAloud } from '../ReadOut.tsx';
-import { Screen } from '../Screen.tsx';
+import { Screen, useWindowOrigin } from '../Screen.tsx';
 import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Back, Pill } from '../SettingsParts.tsx';
 import {
@@ -2794,16 +2797,60 @@ function NewPage({
   // On a phone a check taller than what the keys leave opens at its top, not scrolled past its sentence; the tablet's
   // pane opens it at its foot, Send whole over the composer, as each demo does (sc-126757, qa5's #135036).
   const heldAtTop = phone && checking;
+  // Once the check has been dragged it stays where it was left, as the keys go down or the figures land (sc-137714).
+  const dragged = useRef(false);
   const settle = useCallback(() => {
     const { content, height, checkAt } = view.current;
-    if (!heldAtTop || checkAt == null || height === 0)
-      stream.current?.scrollToEnd({ animated: false });
-    else
+    const to = settleTo({
+      heldAtTop,
+      dragged: dragged.current,
+      measured: checkAt != null && height > 0,
+    });
+    if (to === 'end') stream.current?.scrollToEnd({ animated: false });
+    else if (to === 'checkTop' && checkAt != null)
       stream.current?.scrollTo({
         y: Math.min(checkAt, Math.max(content - height, 0)),
         animated: false,
       });
   }, [heldAtTop]);
+
+  useLayoutEffect(() => {
+    dragged.current = draggedAfter({ kind: 'holdChanged' });
+  }, [heldAtTop]);
+
+  // The check's last row scrolls whole above whatever reaches into the conversation from below, the keys as well as
+  // the composer (ux, #137461 on sc-126757; sc-137714).
+  const origin = useWindowOrigin();
+  const composer = useRef<ViewInstance>(null);
+  const keysTop = useRef<number | null>(null);
+  const [underFoot, setUnderFoot] = useState(0);
+  const measureFoot = useCallback(() => {
+    const scroll = stream.current;
+    const below = composer.current;
+    if (!heldAtTop || scroll == null || below == null) {
+      setUnderFoot(0);
+      return;
+    }
+    scroll.measureInWindow((_x, y, _width, height) => {
+      below.measureInWindow((_belowX, composerTop) => {
+        const hidden = hiddenAtFoot({ y, height }, [composerTop, keysTop.current]);
+        setUnderFoot(hidden < 1 ? 0 : Math.ceil(hidden));
+      });
+    });
+  }, [heldAtTop]);
+
+  useEffect(() => {
+    keysTop.current = keyboardTopNow(origin);
+    measureFoot();
+
+    return watchKeyboardTop(
+      () => origin,
+      (top) => {
+        keysTop.current = top;
+        measureFoot();
+      },
+    );
+  }, [origin, measureFoot]);
 
   const heading = t('eventMessages.newMessage');
   const bar = phone ? (
@@ -2867,11 +2914,18 @@ function NewPage({
       <ScrollView
         ref={stream}
         style={styles.fill}
-        contentContainerStyle={styles.stream}
+        contentContainerStyle={[
+          styles.stream,
+          underFoot > 0 && { paddingBottom: tokens.spaceLg + underFoot },
+        ]}
         keyboardShouldPersistTaps="handled"
+        onScrollBeginDrag={() => {
+          dragged.current = draggedAfter({ kind: 'drag', heldAtTop });
+        }}
         onLayout={(event) => {
           view.current.height = event.nativeEvent.layout.height;
           settle();
+          measureFoot();
         }}
         onContentSizeChange={(_, height) => {
           view.current.content = height;
@@ -2922,25 +2976,27 @@ function NewPage({
         }}
         onClose={() => onPicks(false)}
       />
-      <NewComposer
-        written={written}
-        refused={refused}
-        tight={phone && keysUp}
-        busy={step.kind === 'checking'}
-        tools={step.kind !== 'check'}
-        held={waits(step)}
-        autoFocus={false}
-        subjectRef={subjectRef}
-        bodyRef={bodyRef}
-        sendRef={sendRef}
-        insertRef={insertRef}
-        previewOff={previewOff}
-        onWrite={onWrite}
-        onCaret={onCaret}
-        onInsert={onInsert}
-        onPreview={onPreview}
-        onSend={onSend}
-      />
+      <View ref={composer} collapsable={false} onLayout={measureFoot}>
+        <NewComposer
+          written={written}
+          refused={refused}
+          tight={phone && keysUp}
+          busy={step.kind === 'checking'}
+          tools={step.kind !== 'check'}
+          held={waits(step)}
+          autoFocus={false}
+          subjectRef={subjectRef}
+          bodyRef={bodyRef}
+          sendRef={sendRef}
+          insertRef={insertRef}
+          previewOff={previewOff}
+          onWrite={onWrite}
+          onCaret={onCaret}
+          onInsert={onInsert}
+          onPreview={onPreview}
+          onSend={onSend}
+        />
+      </View>
     </KeysClear>,
   );
 }
