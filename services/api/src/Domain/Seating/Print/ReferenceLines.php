@@ -82,11 +82,7 @@ final class ReferenceLines
         $this->boxes->add($grown, $grown);
     }
 
-    /**
-     * @param Box $bounds where the reference may print, checked before $boxClear for the many spots off the sheet or the part
-     *
-     * @return array{Box, list<Point>}|null
-     */
+    /** @return array{Box, list<Point>}|null */
     public function route(Point $dot, float $w, float $h, string $owner, Box $bounds, Closure $boxClear): ?array
     {
         [$close, $far] = self::offsets();
