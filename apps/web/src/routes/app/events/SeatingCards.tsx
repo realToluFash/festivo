@@ -44,7 +44,7 @@ function stepCard(event: KeyboardEvent<HTMLButtonElement>) {
   cards[(at + (back ? -1 : 1) + cards.length) % cards.length]?.focus();
 }
 const CARD_H = 132;
-/** A card has room for four colleagues' rings before the next card's; from the fifth they are a +n on the fourth ring (sc-60717). */
+/** A card has room for four colleagues' rings before the next card's; from the fifth they are a +n on the fourth ring (sc-138508). */
 const CARD_RINGS = 4;
 
 /** A card's chair is a target of its own at 24 px, the web's floor (WCAG 2.2 SC 2.5.8). */

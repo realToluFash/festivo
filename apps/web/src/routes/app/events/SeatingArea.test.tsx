@@ -4661,6 +4661,64 @@ describe('Who else is on the plan (sc-4719)', () => {
       ).toBe('+1');
     });
 
+    it('counts seven on a card as +3, and rings the fifth when one of the first four clears', async () => {
+      const others = [
+        tab('urn:uuid:t1', 'u_tom', 'Tom Baker'),
+        tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze'),
+        tab('urn:uuid:a1', 'u_ade', 'Ade Okafor'),
+        tab('urn:uuid:l1', 'u_lena', 'Lena Park'),
+      ];
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, ...others]);
+      toView('Tables');
+
+      const order = ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi', 'u_ade', 'u_lena'];
+      for (const userId of order) {
+        source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: null } });
+      }
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker, Ngozi Eze, Ade Okafor and Lena Park`,
+      });
+      expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+3']);
+
+      for (const userId of ['u_ade', 'u_lena']) {
+        source.publish({ userId, chosen: null });
+      }
+      source.publish({ userId: 'u_kemi', chosen: null });
+      await screen.findByRole('button', {
+        name: `${CARD_1}, chosen by Priya Shah, Julien Moreau, Tom Baker and Ngozi Eze`,
+      });
+      expect(cardPills()).toEqual(['PS', 'JM', 'TB', 'NE']);
+      expect(document.querySelector('.st-who.is-more')).toBeNull();
+    });
+
+    it('rings all five colleagues about a chair and in the List row, uncapped', async () => {
+      const TOM = tab('urn:uuid:t1', 'u_tom', 'Tom Baker');
+      const NGOZI = tab('urn:uuid:n1', 'u_ngozi', 'Ngozi Eze');
+      const { source } = await onPlanWith([ME, PRIYA, KEMI, JULIEN, TOM, NGOZI]);
+      toView('Tables');
+
+      for (const userId of ['u_priya', 'u_kemi', 'u_julien', 'u_tom', 'u_ngozi']) {
+        source.publish({ userId, chosen: { kind: 'table', id: 't1', chair: 2 } });
+      }
+      await screen.findByRole('button', { name: new RegExp(`^${CARD_1}, seat 2 chosen by`) });
+      expect(cardPills()).toEqual(['PS', 'KA', 'JM', 'TB', '+1']);
+      expect(
+        [...document.querySelectorAll('[data-card="t1"] .st-card-art .st-initials')].map(
+          (one) => one.textContent,
+        ),
+      ).toEqual(['PS', 'KA', 'JM', 'TB', 'NE']);
+
+      toView('List');
+      const row = await screen.findByRole('button', { name: /^Table 1.*Ngozi Eze/ });
+      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual([
+        'PS',
+        'KA',
+        'JM',
+        'TB',
+        'NE',
+      ]);
+    });
+
     it('keeps every colleague’s choice across the views, with no reload', async () => {
       const { source } = await onPlanWith([ME, PRIYA]);
 
