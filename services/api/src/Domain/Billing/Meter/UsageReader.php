@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Billing\Meter;
 
 use App\Domain\Billing\Meter\Model\KindUsage;
-use App\Domain\Billing\Meter\Model\UsageReading;
 use App\Domain\Billing\Meter\Model\SubscriptionPeriod;
+use App\Domain\Billing\Meter\Model\UsageReading;
 use App\Enum\UsageKind;
 use App\Enum\UsageLine;
 use App\Repository\SubscriptionRepository;
