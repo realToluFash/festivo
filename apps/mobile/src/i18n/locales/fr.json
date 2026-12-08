@@ -645,6 +645,11 @@
     "notNowNote": "Vous pouvez la configurer à tout moment dans Paramètres › Sécurité.",
     "limitedBodyLater": "Vous pouvez le demander 3 fois par jour. Réessayez plus tard."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "devices": {
     "title": "Appareils connectés",
     "count_one": "{{count, number}} appareil",

@@ -155,6 +155,11 @@ export class ApiError extends Error {
     return this.problem.correlationId;
   }
 
+  /** What a person quotes to Soirely support for this refusal, or null when it carries no id. */
+  get reference(): string | null {
+    return referenceOf(this.problem.correlationId);
+  }
+
   is(code: string): boolean {
     return this.code === code;
   }
@@ -176,6 +181,18 @@ export class ApiError extends Error {
 
     return errors;
   }
+}
+
+const REFERENCE_TAIL = /^[0-9a-f]{8}$/i;
+
+/** A correlation id as support searches by it: its last eight characters, in capitals, four and four (sc-138902). */
+export function referenceOf(correlationId: string | null | undefined): string | null {
+  const tail = correlationId?.trim().slice(-8) ?? '';
+  if (!REFERENCE_TAIL.test(tail)) return null;
+
+  const upper = tail.toUpperCase();
+
+  return `${upper.slice(0, 4)}-${upper.slice(4)}`;
 }
 
 /** No answer at all, or a gateway with nothing behind it. Not a refusal, so never a sign-out. */

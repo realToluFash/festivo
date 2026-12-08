@@ -1723,6 +1723,11 @@
     "startTitleBoth": "Voltar a entrar sem as chaves de acesso nem a aplicação de autenticação",
     "startIntroBoth": "Para quando perdeu as chaves de acesso, a aplicação de autenticação e os códigos de recuperação."
   },
+  "supportReference": {
+    "label": "Reference",
+    "copy": "Copy reference",
+    "copied": "Copied"
+  },
   "recoveryRequests": {
     "cardTitle": "Pedidos para voltar a entrar",
     "cardNote": "Só os proprietários e administradores veem isto. Um pedido sai daqui assim que alguém responde ou quando termina.",
