@@ -4,8 +4,9 @@ or restarts it.
 
 A socket that does not answer is started, then restarted if that start did not bring it back.
 A socket that answers while no container starts is restarted once two probes in a row hang: a
-busy engine can hold one start for minutes. A restart that mends neither files one `machine`
-item, and nothing restarts again while it is open (sc-119708)."""
+busy engine can hold one start for minutes, and while a build runs they must hang for twenty
+(sc-139038). A restart that mends neither files one `machine` item, and nothing restarts again
+while it is open (sc-119708)."""
 
 import os
 import pathlib
@@ -21,6 +22,8 @@ PING_SECONDS = 5
 WAKE_SECONDS = 5 * 60
 PROBE_EVERY_SECONDS = 5 * 60
 PROBE_SECONDS = 60
+# A wedge can hold a build too, so a build only delays the restart.
+BUILD_PATIENCE_SECONDS = 20 * 60
 RESTART_SECONDS = 15 * 60
 # systemd gives a wedged unit 90 seconds to stop before it kills it.
 COMMAND_SECONDS = 180
@@ -139,6 +142,7 @@ def restart_desktop(db, state, now, restart, why, say):
     """Remembered before it runs, so a tick killed part way never restarts twice."""
     state["after_start"] = state.pop("started", None) is not None
     state.pop("hung", None)
+    state.pop("hung_since", None)
     state.update(restarted=now, tried=now, probed=now, unproven=True, back=False)
     save(db, state)
     try:
@@ -179,6 +183,7 @@ def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=N
                         f"the start at {at} did not bring its socket back", say)
         return True
     state.pop("hung", None)
+    state.pop("hung_since", None)
     state.update(started=started or now, tried=now)
     save(db, state)
     try:
@@ -212,8 +217,31 @@ def image_missing(sock, run):
         return False
 
 
+def is_build(command):
+    """Whether a command line is a Docker build. A `build` after `run` or `exec` belongs to
+    the program inside the container."""
+    words = command.split()
+    if not words or os.path.basename(words[0]) not in ("docker", "docker-compose",
+                                                       "docker-buildx"):
+        return False
+    for word in words[1:]:
+        if word in ("build", "bake", "--build"):
+            return True
+        if word in ("run", "exec"):
+            return False
+    return False
+
+
+def build_running(run=subprocess.run):
+    try:
+        out = run(["ps", "axww", "-o", "args="], capture_output=True, text=True, timeout=10)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return any(is_build(line) for line in out.stdout.splitlines())
+
+
 def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
-                 restart=None):
+                 restart=None, building=build_running):
     """Starts a tiny container at most every five minutes, and restarts Desktop when two in a
     row have not finished in a minute while the socket still answers. `ps` and `info` answer
     through such a wedge, so only a start shows it."""
@@ -236,6 +264,7 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
     except subprocess.TimeoutExpired:
         done = None
     if done and state.pop("hung", None):
+        state.pop("hung_since", None)
         save(db, state)
     if done and done.returncode:
         say(f"warning: the Docker probe failed without hanging: {done.stderr.strip()}")
@@ -256,8 +285,13 @@ def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=su
         return
     hung = f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
     before, state["hung"] = state.get("hung"), now
+    since = state["hung_since"] = state.get("hung_since", before) if before else now
     save(db, state)
-    if before and state.get("unproven"):
+    if before and now - since < BUILD_PATIENCE_SECONDS and building():
+        at = time.strftime("%H:%M", time.localtime(since))
+        say(f"the Docker probe timed out, nothing restarted while a build runs: {hung}; "
+            f"timing out since {at}")
+    elif before and state.get("unproven"):
         left = ", ".join(created(sock, run)) or "none"
         file_item(state, now, f"two probes in a row: {hung}; containers left in Created: {left}",
                   say)
