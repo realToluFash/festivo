@@ -17,7 +17,7 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
-import { noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
+import { cannotBeReached, noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
 import { briefingDock } from '../../layout/briefingDock.ts';
@@ -43,7 +43,7 @@ import {
   useBriefingCopy,
 } from './BriefingCopy.tsx';
 import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
-import { NoticeLines, ReminderCard } from './StaffNotices.tsx';
+import { NoticeLines, ReminderCard, UnreachableMark } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { openedFrom } from './openedEntry.ts';
@@ -353,6 +353,7 @@ export function StaffRosterList({
             const line = rowLine(t, entry, locale);
             const note = noteOf(entry, t, finished);
             const changed = briefs && entry.briefing === 'changed';
+            const unreachable = cannotBeReached(entry);
             const cants = briefs
               ? rosterLines(t, entry.job?.name ?? null, entry.shifts, locale)
               : [];
@@ -388,7 +389,21 @@ export function StaffRosterList({
                         </View>
                         {briefs && (
                           <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
-                            <BriefWord briefing={entry.briefing} />
+                            {unreachable ? (
+                              <>
+                                <UnreachableMark side={14} />
+                                <Text
+                                  size={14}
+                                  weight="semibold"
+                                  accessible={false}
+                                  style={[styles.shrink, styles.attention]}
+                                >
+                                  {t('notices.unreachable')}
+                                </Text>
+                              </>
+                            ) : (
+                              <BriefWord briefing={entry.briefing} />
+                            )}
                           </View>
                         )}
                         {briefs && note != null && (
@@ -417,7 +432,9 @@ export function StaffRosterList({
                       status: briefs
                         ? [
                             word,
-                            t(BRIEFING_WORDS[entry.briefing]),
+                            unreachable
+                              ? t('notices.unreachable')
+                              : t(BRIEFING_WORDS[entry.briefing]),
                             ...(note == null ? [] : [note]),
                             ...lines.map((one) => one.words),
                           ].join('. ')
@@ -460,6 +477,11 @@ export function StaffRosterList({
             };
           })}
         />
+        {briefs && !finished && (
+          <Text size={14} style={styles.secondary} testID="staff.footnote">
+            {t('notices.footnote')}
+          </Text>
+        )}
       </>
     );
 
@@ -540,7 +562,15 @@ export function StaffRosterList({
       </View>
     );
 
-  const reminder = <ReminderCard eventId={eventId} manages={manages} roster={seen.staff} />;
+  const reminder = (
+    <ReminderCard
+      eventId={eventId}
+      manages={manages}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      organisationId={organisation?.id ?? null}
+      roster={seen.staff}
+    />
+  );
   const card = (
     <BriefingCard
       people={seen.staff}

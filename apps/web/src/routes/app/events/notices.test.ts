@@ -13,6 +13,7 @@ function person(more: Partial<StaffEntry> = {}): StaffEntry {
     fullName: 'Tope Bello',
     briefing: 'sent',
     inApp: true,
+    noticeReach: 'push',
     notice: null,
     ...more,
   } as StaffEntry;
@@ -27,7 +28,9 @@ describe('the removal question’s added line (sc-4333)', () => {
     expect(removalLine(person({ briefing: 'read' }), false, t)).toBe(line);
     expect(removalLine(person({ briefing: 'changed' }), false, t)).toBe(line);
     expect(removalLine(person({ briefing: 'none' }), false, t)).toBeNull();
-    expect(removalLine(person({ inApp: false }), false, t)).toBeNull();
+    expect(removalLine(person({ inApp: false, noticeReach: 'text' }), false, t)).toBe(line);
+    expect(removalLine(person({ inApp: false, noticeReach: 'none' }), false, t)).toBeNull();
+    expect(removalLine(person({ inApp: false, noticeReach: 'stopped' }), false, t)).toBeNull();
     expect(removalLine(person(), true, t)).toBeNull();
   });
 });
