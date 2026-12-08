@@ -35,7 +35,6 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
 use Psl\Str;
-use Psl\TCP;
 use Psl\Vec;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
@@ -493,7 +492,7 @@ final class AssistantTest extends ApiTestCase
     #[Test]
     public function aLostConnectionIsStillBusyAndAlertsNobody(): void
     {
-        $log = $this->anthropicAt(Str\format('http://127.0.0.1:%d', self::closedPort()));
+        $log = $this->anthropicAt(Str\format('http://127.0.0.1:%d', self::freePort()));
 
         $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
 
@@ -667,15 +666,6 @@ final class AssistantTest extends ApiTestCase
         ));
 
         return $log;
-    }
-
-    private static function closedPort(): int
-    {
-        $listener = TCP\listen('127.0.0.1');
-        $port = $listener->getLocalAddress()->port ?? throw new LogicException('No free port.');
-        $listener->close();
-
-        return $port;
     }
 
     /** @return list<LogRecord> */
