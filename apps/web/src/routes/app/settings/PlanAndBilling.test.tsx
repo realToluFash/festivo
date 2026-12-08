@@ -329,6 +329,44 @@ describe('Plan and billing (sc-3934)', () => {
     expect(within(usage).getByText('Largest event: 100 of 100 people · Wedding')).toBeTruthy();
   });
 
+  it('splits SMS and WhatsApp by what the credits paid for, in order, leaving out a line at 0 and a row at 0 (sc-134121)', async () => {
+    const lines = (counts: Record<string, number>) =>
+      ['guests', 'reminders', 'cues', 'staff_link', 'briefing', 'other'].map((line) => ({
+        line,
+        fromCredits: counts[line] ?? 0,
+      }));
+    signedIn();
+    answering({
+      usage: () =>
+        json({
+          ...USAGE,
+          sms: {
+            ...metered(1520, 0, 12_460),
+            lines: lines({ guests: 10_000, staff_link: 1_860, briefing: 400, other: 200 }),
+          },
+          whatsapp: { ...metered(0, 0, 0), lines: lines({}) },
+        }),
+    });
+    open();
+
+    const usage = await screen.findByRole('region', { name: 'Usage this period' });
+    const sms = (
+      await within(usage).findByText('None included · 12,460 sent from credits')
+    ).closest('li');
+    if (sms == null) throw new Error('no SMS row');
+    const parts = within(sms)
+      .getAllByRole('listitem')
+      .map((part) => [...part.children].map((one) => one.textContent));
+    expect(parts).toEqual([
+      ['Messages to guests', '10,000'],
+      ['Staff link', '1,860'],
+      ['Staff briefing', '400'],
+      ['Other', '200'],
+    ]);
+    const whatsapp = within(usage).getByText('None included · 0 sent from credits').closest('li');
+    expect(whatsapp?.querySelector('ul')).toBeNull();
+  });
+
   it('names a past-due card plan Payment failed and a contract Payment overdue, paid by invoice', async () => {
     signedIn();
     answering({
