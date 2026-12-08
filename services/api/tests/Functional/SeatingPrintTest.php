@@ -928,7 +928,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $started = \microtime(true);
         $bytes = $this->pdf('floor-plan', '?paper=a4');
-        self::assertLessThan(10.0, \microtime(true) - $started, 'pdf, of which the render took ' . Math\round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf, of which the render took ' . Math\round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
         $html = self::service(ScriptedRenderMaker::class)->html ?? '';
         $pages = $this->assertPartsClear($html, 200);
         self::assertSame($pages, $this->pageCount($bytes));
@@ -944,7 +944,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $started = \microtime(true);
         $zip = $this->pdf('floor-plan', '?paper=a4&format=png');
-        self::assertLessThan(10.0, \microtime(true) - $started, 'png');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'png');
         $this->assertZipOfPages($zip, $pages);
     }
 
@@ -957,7 +957,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $started = \microtime(true);
         $bytes = $this->pdf('floor-plan', '?paper=a4');
-        self::assertLessThan(10.0, \microtime(true) - $started, 'pdf');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'pdf');
         $html = self::service(ScriptedRenderMaker::class)->html ?? '';
         self::assertSame(1, $this->pageCount($bytes));
         self::assertStringNotContainsString('<section class="sheet"', $html);
@@ -966,7 +966,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $started = \microtime(true);
         $this->pdf('floor-plan', '?paper=a4&format=png');
-        self::assertLessThan(10.0, \microtime(true) - $started, 'png');
+        self::assertLessThan(self::PRINT_TIME_LIMIT, \microtime(true) - $started, 'png');
         self::assertSame('image/png', $this->client->getResponse()->headers->get('Content-Type'));
         self::assertStringContainsString(\rawurlencode('Owambe – Floor plan.png'), (string) $this->client->getResponse()->headers->get('Content-Disposition'));
     }
