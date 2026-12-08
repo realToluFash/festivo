@@ -2,6 +2,7 @@
 
 declare(strict_types=1);
 
+use Psl\File;
 use Psl\IO;
 use Psl\Regex;
 
@@ -15,6 +16,8 @@ if (null === $match) {
 
     return;
 }
+
+File\write(\sys_get_temp_dir() . '/anthropic-request-' . $_SERVER['SERVER_PORT'] . '.json', (string) \file_get_contents('php://input'), File\WriteMode::Truncate);
 
 /** @var array{status: int, headers?: array<string, string>, body: mixed} $answer */
 $answer = \json_decode((string) \file_get_contents(__DIR__ . '/' . $match[1] . '.json'), true, flags: \JSON_THROW_ON_ERROR)['anthropic'];
