@@ -1,6 +1,7 @@
-# sc-138459: on ${EV}'s tablet List (landscape), with ${PICKED} picked from their Guests details, their own chair on the open row ${TABLE} says Being moved where other Taken chairs offer Swap.
+# sc-138459: on ${EV}'s tablet List (landscape), with ${PICKED} picked from their Guests details, their own chair on the open row ${TABLE} says Being moved where other Taken chairs offer Swap. ${PICKED} sits in ${TABLE}'s chair 1 and another guest in chair 2. ORIENT=LANDSCAPE_LEFT (PORTRAIT on a landscape-natural tablet). Vars: METRO_URL, EV, ORIENT, PICKED, TABLE.
 appId: host.exp.Exponent
 ---
+- setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/events/${EV}?area=guests
 - extendedWaitUntil:
     visible:
