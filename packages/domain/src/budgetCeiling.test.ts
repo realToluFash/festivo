@@ -168,6 +168,18 @@ describe('the live line for a ceiling (sc-90, decided 8 Dec)', () => {
         categories: [{ category: 'venue', amount: '9000' }],
       }),
     ).toBe('The ceilings were changed in another tab.');
+    expect(
+      live(
+        {
+          whole: { amount: '22000' },
+          categories: [
+            { category: 'venue', amount: '8000' },
+            { category: 'flowers', amount: '1000' },
+          ],
+        },
+        { whole: null, categories: [{ category: 'flowers', amount: '1000' }] },
+      ),
+    ).toBe('The ceilings were changed in another tab.');
   });
 
   it('says nothing when no ceiling moved', () => {

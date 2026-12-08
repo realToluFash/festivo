@@ -121,9 +121,7 @@ export function ceilingLiveWords(
 
   if (moved.length === 0 || one === undefined) return null;
   if (moved.length > 1)
-    return t(
-      moved.every((key) => !after.has(key)) ? 'ceiling.live.cleared' : 'ceiling.live.changed',
-    );
+    return t(after.size === 0 ? 'ceiling.live.cleared' : 'ceiling.live.changed');
 
   const minor = after.get(one);
   const subject = one == null ? 'whole' : 'category';
