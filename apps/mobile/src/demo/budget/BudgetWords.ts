@@ -146,8 +146,8 @@ export const say = {
   payersLine: (count: number, noPayer: string) =>
     `${count === 1 ? '1 payer' : `${count} payers`} · ${noPayer} has no payer yet`,
   payers: (count: number) => (count === 1 ? '1 payer' : `${count} payers`),
-  hasAPayer: (range: string, noPayer: string, costs: number) =>
-    `Has a payer, out of ${range}. ${noPayer} across ${costs === 1 ? '1 cost' : `${costs} costs`} has no payer yet.`,
+  outOfNoPayer: (range: string, noPayer: string, costs: number) =>
+    `Out of ${range}. ${noPayer} across ${costs === 1 ? '1 cost' : `${costs} costs`} has no payer yet.`,
   outOf: (range: string) => `Out of ${range}`,
   costCount: (count: number) => (count === 1 ? '1 cost' : `${count} costs`),
   rate: (rate: string, basis: 'perHead' | 'perDay' | 'perTable') =>

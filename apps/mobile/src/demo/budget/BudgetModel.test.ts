@@ -556,6 +556,15 @@ describe('Due now (sc-1331): one tap each, no total', () => {
 });
 
 describe('Who is paying (sc-30200): every share adds up', () => {
+  it('hears Has a payer once, and Their share as two sentences', () => {
+    expect(say.outOfNoPayer('£19,730 to £23,060', '£900', 4)).toBe(
+      'Out of £19,730 to £23,060. £900 across 4 costs has no payer yet.',
+    );
+    expect([say.notPricedLine(1), W.rangeLine].join(' ')).toMatch(
+      /^1 cost not priced yet\. The lower/,
+    );
+  });
+
   it('splits the range between the payers and no payer yet', () => {
     const totals = totalsOf();
     const payers = payersOf();

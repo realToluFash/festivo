@@ -114,7 +114,7 @@ export function PayersList({ m, event, locale, onPayer, onWashed, onRetry }: Pay
         event={event}
         count={say.payers(list.length)}
         has={rangeOf(payers.has, (pence) => whole(pence, locale))}
-        line={say.hasAPayer(range, whole(payers.noPayer, locale), payers.noPayerCosts)}
+        line={say.outOfNoPayer(range, whole(payers.noPayer, locale), payers.noPayerCosts)}
       />
       <RowList
         items={list.map((payer) => {
@@ -453,7 +453,7 @@ function PadCard({
                 <MoneyRow
                   title={W.theirShare}
                   line={[
-                    ...(unpriced > 0 ? [say.notPriced(unpriced)] : []),
+                    ...(unpriced > 0 ? [say.notPricedLine(unpriced)] : []),
                     share.settled === share.ifAll ? W.fixedShare : W.rangeLine,
                   ].join(' ')}
                   value={rangeOf(share, (pence) => money(pence, locale))}
