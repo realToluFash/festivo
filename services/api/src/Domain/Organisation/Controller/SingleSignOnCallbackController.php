@@ -18,6 +18,7 @@ use Psl\Str;
 use Symfony\Component\HttpFoundation\RedirectResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 
 /** Where the identity provider sends the browser back (sc-610, sc-107455). Anybody may arrive: only a state we issued does anything, and the way on is configured, never sent. */
@@ -33,6 +34,7 @@ final readonly class SingleSignOnCallbackController
         private SsoAttemptRepository $ssoAttemptRepository,
         private SsoProviderRepository $ssoProviderRepository,
         private SamlSignOnInterface $samlSignOn,
+        private RateLimiterFactoryInterface $ssoUnansweredLimiter,
         private string $webOrigin,
     ) {
     }
@@ -79,7 +81,8 @@ final readonly class SingleSignOnCallbackController
         $attempt = '' === $state ? null : $this->ssoAttemptRepository->findOneBy(['stateHash' => TokenIssuer::hash($state)]);
 
         if (null === $attempt || SsoProtocol::Saml !== $attempt->getProvider()->getProtocol() || !$attempt->getProvider()->getOrganisation()->getId()->equals($organisation->getId())) {
-            if (SsoProtocol::Saml === $this->ssoProviderRepository->findLive($organisation)?->getProtocol()) {
+            $live = SsoProtocol::Saml === $this->ssoProviderRepository->findLive($organisation)?->getProtocol();
+            if ($live && $this->ssoUnansweredLimiter->create($organisation->getId()->toRfc4122() . '|' . $request->getClientIp())->consume()->isAccepted()) {
                 // A RelayState names a sign-in we started; one that is gone was answered already, or pruned.
                 $this->singleSignIn->refuseUnanswerable($organisation, '' !== $state);
             }

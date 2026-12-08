@@ -24,6 +24,7 @@ use App\Enum\Plan;
 use App\Repository\MembershipRepository;
 use App\Repository\UserRepository;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Fixtures\Saml\TestIdentityProvider;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -212,6 +213,17 @@ final class SamlSignOnTest extends ApiTestCase
         [$relayState] = $this->startSignIn('tunde@ire.events', 'verifier');
         self::assertNull($this->signedIn($organisation, $relayState, $this->idp()->response(...$this->addressedTo($organisation, ['inResponseTo' => null]))), 'a RelayState of ours does not make an unrequested response ours');
         self::assertSame(['said' => [null, 'unsolicited']], $this->audited(SingleSignIn::FAILED, $organisation)->getChanges());
+    }
+
+    #[Test]
+    public function postsPastTheBudgetLeaveTheAuditLogAlone(): void
+    {
+        $this->client->disableReboot();
+        [, $organisation] = $this->switchedOn();
+        self::getContainer()->set('limiter.sso_unanswered', new RefusingRateLimiterFactory());
+
+        self::assertNull($this->signedIn($organisation, '', $this->idp()->response(...$this->addressedTo($organisation, ['inResponseTo' => null]))));
+        self::assertNull(self::service(EntityManagerInterface::class)->getRepository(AuditEntry::class)->findOneBy(['action' => SingleSignIn::FAILED, 'subjectId' => $organisation->getId()]));
     }
 
     #[Test]
