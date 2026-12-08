@@ -64,6 +64,7 @@ import { readOut } from '../ReadOut.tsx';
 import type { PageBack } from '../messages/EventMessages.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from '../screenReaderFocus.ts';
 import { Screen } from '../Screen.tsx';
+import { useUnderTabs } from '../underTabs.ts';
 import {
   CardSays,
   FailedBlock,
@@ -100,6 +101,7 @@ import {
 import { DueNow } from './DueNow.tsx';
 import { MarkPaid, type MarkOpen, type MarkSent } from './MarkPaid.tsx';
 import { PayerDetail, PayersRow, type PayersWash, WhoIsPaying } from './Payers.tsx';
+import { type PayerSends, SendBar, usePayerSends } from './PayerSend.tsx';
 
 interface Marked {
   payment: DuePayment;
@@ -280,6 +282,16 @@ export function EventBudget({
   const currency = figures?.quotes.currency ?? '';
   const timeZone = figures?.quotes.timeZone || event.timeZone || 'UTC';
   const today = wallDay(now, timeZone);
+  const sends = usePayerSends({
+    eventId: event.id,
+    eventName: event.name,
+    live: seen.kind === 'shown' && seen.live,
+    timeZone,
+    locale,
+    retry,
+  });
+  const underTabs = useUnderTabs();
+  const [barHeight, setBarHeight] = useState(0);
   const can =
     seen.kind === 'shown' &&
     seen.live &&
@@ -397,6 +409,16 @@ export function EventBudget({
     </View>
   );
 
+  const bar =
+    phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
+      <View
+        style={[styles.sendBar, { bottom: underTabs + tokens.spaceMd }]}
+        onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}
+      >
+        <SendBar sends={sends} payer={openPayer} />
+      </View>
+    ) : null;
+
   return (
     <>
       <Screen
@@ -421,13 +443,16 @@ export function EventBudget({
           page={page.kind === 'payer' && openPayer == null ? { kind: 'payers' } : page}
           openPayer={openPayer}
           removed={removed}
+          sends={sends}
           onPayers={() => setPage({ kind: 'payers' })}
           onPayer={(payer) => {
             setRemoved(null);
             setPage({ kind: 'payer', id: payer.id, name: payer.name });
           }}
         />
+        {bar != null && <View style={{ height: barHeight + tokens.spaceMd }} />}
       </Screen>
+      {bar}
       <MarkPaid
         open={can || opened?.phase !== 'form' ? opened : null}
         kind={kind}
@@ -479,6 +504,7 @@ function Body({
   page,
   openPayer,
   removed,
+  sends,
   onPayers,
   onPayer,
 }: {
@@ -494,6 +520,7 @@ function Body({
   page: BudgetPage;
   openPayer: Payer | null;
   removed: string | null;
+  sends: PayerSends;
   onPayers: () => void;
   onPayer: (payer: Payer) => void;
 }) {
@@ -546,6 +573,7 @@ function Body({
         locale={locale}
         notices={notices}
         wash={news?.payers.wash ?? null}
+        sends={sends}
       />
     );
   if (page.kind !== 'tab')
@@ -558,6 +586,7 @@ function Body({
         notices={notices}
         removed={removed}
         wash={news?.payers.wash ?? null}
+        sends={sends}
         onPayer={onPayer}
       />
     );
@@ -1077,6 +1106,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingTop: tokens.spaceSm,
     paddingBottom: tokens.space3xl,
+  },
+  sendBar: {
+    position: 'absolute',
+    left: tokens.spaceXxl,
+    right: tokens.spaceXxl,
   },
   tablet: {
     gap: 18,

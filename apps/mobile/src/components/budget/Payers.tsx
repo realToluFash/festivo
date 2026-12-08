@@ -1,4 +1,5 @@
 import type { EventPayers, Payer } from '@soirely/api-client';
+import { sendingLine } from '@soirely/domain';
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { StyleSheet, View } from 'react-native';
@@ -13,6 +14,7 @@ import {
   paidShown,
   payersRowLine,
   payersShow,
+  payersWords,
   shareSentence,
   stillWords,
 } from '../../kit/payersView.ts';
@@ -23,6 +25,7 @@ import { CardBackdrop } from '../EventCard.tsx';
 import { CardSays, GlassTag, Line, OnCard, RowList, Section, SummaryCard } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
 import { InfoLine, MarkWord, MoneyRow, RingMark, Wash } from './BudgetParts.tsx';
+import { type PayerSends, SendFoot, SendState } from './PayerSend.tsx';
 
 /** What changed on the web since Who is paying opened: whose share moved washes for a moment. */
 export interface PayersWash {
@@ -67,6 +70,7 @@ interface PayersProps {
   notices: ReactNode;
   removed: string | null;
   wash: PayersWash | null;
+  sends: PayerSends;
   onPayer: (payer: Payer) => void;
 }
 
@@ -112,9 +116,25 @@ export function WhoIsPaying(props: PayersProps) {
   return kind === 'phone' ? <PayersList {...props} /> : <PayersPad {...props} />;
 }
 
-function PayersList({ figures, shown, locale, notices, removed, wash, onPayer }: PayersProps) {
+function PayersList({
+  figures,
+  shown,
+  locale,
+  notices,
+  removed,
+  wash,
+  sends,
+  onPayer,
+}: PayersProps) {
   const { t } = useTranslation();
   const { payers } = figures;
+  const linkLine = (payer: Payer) => {
+    const sending = sends.sendingOf(payer);
+
+    return sending == null
+      ? null
+      : sendingLine(payersWords(t), sending, sends.timeZone, sends.locale);
+  };
 
   return (
     <>
@@ -154,6 +174,7 @@ function PayersList({ figures, shown, locale, notices, removed, wash, onPayer }:
                     .filter((one) => one != null)
                     .join(' · ') || undefined
                 }
+                more={linkLine(payer) ?? undefined}
                 value={pairWords(t, payer.share, payers.currency, locale)}
                 quiet
                 opens
@@ -177,6 +198,7 @@ export function PayerDetail({
   locale,
   notices,
   wash,
+  sends,
 }: {
   figures: BudgetFigures;
   payer: Payer;
@@ -184,6 +206,7 @@ export function PayerDetail({
   locale: string;
   notices: ReactNode;
   wash: PayersWash | null;
+  sends: PayerSends;
 }) {
   const { t } = useTranslation();
   const { payers } = figures;
@@ -217,6 +240,7 @@ export function PayerDetail({
       </Wash>
       {paidShown(payers, payer) && <PaidRows payers={payers} payer={payer} locale={locale} />}
       <CoversList payers={payers} payer={payer} locale={locale} />
+      <SendState sends={sends} payer={payer} />
     </>
   );
 }
@@ -320,7 +344,7 @@ function CoversList({
 }
 
 /** A tablet: what has a payer and what has none, then a card per payer in two columns, one at the accessibility sizes. */
-function PayersPad({ figures, kind, locale, notices, removed, wash }: PayersProps) {
+function PayersPad({ figures, kind, locale, notices, removed, wash, sends }: PayersProps) {
   const { t } = useTranslation();
   const big = useAccessibilitySizes();
   const { payers } = figures;
@@ -363,7 +387,13 @@ function PayersPad({ figures, kind, locale, notices, removed, wash }: PayersProp
       <View style={[styles.cards, { gap }]}>
         {payers.payers.map((payer) => (
           <View key={payer.id} style={big ? styles.cardWhole : styles.cardCell}>
-            <PadCard payers={payers} payer={payer} locale={locale} wash={washOf(wash, payer.id)} />
+            <PadCard
+              payers={payers}
+              payer={payer}
+              locale={locale}
+              wash={washOf(wash, payer.id)}
+              sends={sends}
+            />
           </View>
         ))}
       </View>
@@ -377,11 +407,13 @@ function PadCard({
   payer,
   locale,
   wash,
+  sends,
 }: {
   payers: EventPayers;
   payer: Payer;
   locale: string;
   wash: number | null;
+  sends: PayerSends;
 }) {
   const { t } = useTranslation();
 
@@ -453,6 +485,7 @@ function PadCard({
           })),
         ]}
       />
+      <SendFoot sends={sends} payer={payer} />
     </View>
   );
 }

@@ -5700,7 +5700,20 @@
       "rowLine_many": "{{count, number}} de pagadores · {{amount}} ainda sem pagador",
       "count_many": "{{count, number}} de pagadores",
       "outOfNone_many": "{{range}} no total. {{none}}, repartido por {{count, number}} de custos, ainda não tem pagador.",
-      "costCount_many": "{{count, number}} de custos"
+      "costCount_many": "{{count, number}} de custos",
+      "sendTo": "Send to {{name}}",
+      "sendAgain": "Send again",
+      "sendAgainTo": "Send again to {{name}}",
+      "sending": "Sending…",
+      "notSent": "Not sent yet.",
+      "sentNotOpened": "Sent, not opened yet.",
+      "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+      "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+      "opened_many": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+      "asksPassphrase": "{{line}} Asks for a passphrase.",
+      "notCreated": "The link was not created, so nothing has been sent. Try again.",
+      "needsConnection": "Sending a link needs a connection.",
+      "message": "Your share of {{event}}, kept up to date."
     },
     "reminder": {
       "loading": "A carregar os pagamentos…",

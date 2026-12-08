@@ -37,6 +37,7 @@ const mum = (over: Partial<Payer> = {}): Payer => ({
   notPriced: 0,
   paid: '400.00',
   stillToCome: { confirmed: '800.50', potential: '1400.25' },
+  sending: null,
   covers: [
     {
       lineId: 'cars',
