@@ -9281,7 +9281,7 @@
     "save": {
       "title": "Save as template",
       "name": "Name",
-      "line_one": "It keeps the {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
+      "line_one": "It keeps {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "line_other": "It keeps the {{count, number}} costs and their rates, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "blank": "Enter a name for the template.",
       "long": "Shorten the name to {{max, number}} characters or fewer.",
