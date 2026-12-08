@@ -187,6 +187,58 @@ describe('one person on a desk and a tablet (sc-60716)', () => {
   });
 });
 
+describe('colleagues on one item, in the order they chose it (sc-60717)', () => {
+  const NGOZI = tab('n1', 'u_ngozi', 'Ngozi Eze');
+  const TOM = tab('t1', 'u_tom', 'Tom Baker');
+  const table4 = { kind: 'table' as const, id: 't4', chair: null };
+  const inOrder = (state: PresenceState) => (ringsOf(state, ME)['t4'] ?? []).map((one) => one.name);
+  const both = (): PresenceState =>
+    [
+      { userId: 'u_tom', chosen: table4, since: '2026-12-08T17:00:01.000+00:00' },
+      { userId: 'u_ngozi', chosen: table4, since: '2026-12-08T17:00:02.000+00:00' },
+    ].reduce(chose, listed(NOBODY_ELSE, [SELF, TOM, NGOZI], 0));
+
+  it('keeps a choice told again to a newcomer where it was, whoever tells it again first', () => {
+    const toldAgain = [
+      { userId: 'u_ngozi', chosen: table4, since: '2026-12-08T17:00:02.000+00:00' },
+      { userId: 'u_tom', chosen: table4, since: '2026-12-08T17:00:01.000+00:00' },
+    ].reduce(chose, both());
+
+    expect(inOrder(both())).toEqual(['Tom Baker', 'Ngozi Eze']);
+    expect(inOrder(toldAgain)).toEqual(['Tom Baker', 'Ngozi Eze']);
+  });
+
+  it('orders choices heard in any order by when they were made, so a newcomer sees the same order', () => {
+    const newcomer = [
+      { userId: 'u_ngozi', chosen: table4, since: '2026-12-08T17:00:02.000+00:00' },
+      { userId: 'u_tom', chosen: table4, since: '2026-12-08T17:00:01.000+00:00' },
+    ].reduce(chose, listed(NOBODY_ELSE, [SELF, TOM, NGOZI], 0));
+
+    expect(inOrder(newcomer)).toEqual(['Tom Baker', 'Ngozi Eze']);
+  });
+
+  it('puts a colleague who chooses again, anew, after those already there', () => {
+    const away = chose(both(), {
+      userId: 'u_tom',
+      chosen: { kind: 'table', id: 't5', chair: null },
+      since: '2026-12-08T17:00:03.000+00:00',
+    });
+    const back = chose(away, {
+      userId: 'u_tom',
+      chosen: table4,
+      since: '2026-12-08T17:00:04.000+00:00',
+    });
+
+    expect(inOrder(back)).toEqual(['Ngozi Eze', 'Tom Baker']);
+  });
+
+  it('puts a choice that says nothing of when it was made last, as it is heard', () => {
+    const unsaid = chose(both(), { userId: 'u_tom', chosen: table4 });
+
+    expect(inOrder(unsaid)).toEqual(['Ngozi Eze', 'Tom Baker']);
+  });
+});
+
 describe('who chose an item, in its accessible name (sc-60716)', () => {
   const words: SayChosen = (key, { name, by, seat }) =>
     key === 'chosenBy' ? `${name}, chosen by ${by}` : `${name}, seat ${seat} chosen by ${by}`;

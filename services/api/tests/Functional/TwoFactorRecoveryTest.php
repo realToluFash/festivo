@@ -324,6 +324,12 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         $this->call('POST', '/api/auth/two-factor/recovery', ['challenge' => $challenge]);
         self::assertSame(ErrorCode::RecoveryNobodyToApprove->type(), $this->last()['type']);
         self::assertSame([], self::getMailerMessages());
+
+        $row = $this->foundByReference($this->last());
+        self::assertSame('two_factor_recovery.start_refused', $row->getAction());
+        self::assertSame('User', $row->getSubjectType());
+        self::assertTrue($this->person->getId()->equals($row->getSubjectId()), 'support sees whose press was refused');
+        self::assertNull($row->getOrganisationId(), 'no organisation\'s Audit log shows it');
     }
 
     #[Test]
@@ -449,11 +455,13 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         $this->leaves($this->approver);
 
         $this->prove($handle, $code);
+        $refused = $this->last();
 
-        self::assertSame(ErrorCode::RecoveryNobodyToApprove->type(), $this->last()['type']);
+        self::assertSame(ErrorCode::RecoveryNobodyToApprove->type(), $refused['type']);
         self::assertSame([], $this->mailsTo('bisi@example.com', 'Folake Adeyemi asked to get back into their account'));
         self::assertSame('cancelled', $this->state($handle)['status']);
         self::assertSame(['two_factor_recovery.started', 'two_factor_recovery.nobody_to_approve'], $this->audited());
+        self::assertSame('two_factor_recovery.nobody_to_approve', $this->foundByReference($refused)->getAction());
     }
 
     #[Test]
@@ -497,7 +505,7 @@ final class TwoFactorRecoveryTest extends ApiTestCase
 
         $this->fresh($this->person)->setTimezone('Africa/Lagos');
         self::em()->flush();
-        self::assertSame('Saturday 24 Oct at 14:20 WAT', $ends($this->state($handle)));
+        self::assertSame('Saturday 24 Oct at 14:20 GMT+1', $ends($this->state($handle)));
         $this->fresh($this->person)->setTimezone('Europe/London');
         self::em()->flush();
         self::assertSame('Saturday 24 Oct at 14:20 BST', $ends($this->state($handle)));
@@ -812,6 +820,19 @@ final class TwoFactorRecoveryTest extends ApiTestCase
         $ended = Vec\filter($sessions, static fn (RefreshToken $session): bool => null !== $session->getRevokedAt());
 
         return Vec\map($ended, static fn (RefreshToken $session): string => $session->getId()->toRfc4122());
+    }
+
+    /**
+     * The one row support finds by a refusal's correlation id, which its reference quotes (sc-138902).
+     *
+     * @param array<string, mixed> $refusal
+     */
+    private function foundByReference(array $refusal): AuditEntry
+    {
+        $rows = self::em()->getRepository(AuditEntry::class)->findBy(['correlationId' => Type\string()->coerce($refusal['correlationId'] ?? null)]);
+        self::assertCount(1, $rows);
+
+        return $rows[0];
     }
 
     /** @return list<string> */

@@ -77,22 +77,33 @@ async function settle(): Promise<void> {
   for (let turn = 0; turn < 10; turn += 1) await Promise.resolve();
 }
 
+function answered(send: number): string {
+  return new Date(Date.UTC(2026, 11, 8, 17, 0, send)).toISOString();
+}
+
 function wired(
-  options: { editor?: boolean; chooseFails?: () => boolean; chosen?: OwnChoice | null } = {},
+  options: {
+    editor?: boolean;
+    chooseFails?: () => boolean;
+    chosen?: OwnChoice | null;
+    since?: string | null;
+  } = {},
 ) {
   const time = fakeTime();
   let state: PresenceState = NOBODY_ELSE;
   const sent: (OwnChoice | null)[] = [];
+  const sinces: (string | null)[] = [];
   const said = { here: 0 };
   const controller = presenceController({
     eventId: 'e1',
     me: ME,
     editor: options.editor ?? true,
-    choose: (chosen) => {
+    choose: (chosen, since) => {
       sent.push(chosen);
+      sinces.push(since);
       return options.chooseFails?.() === true
         ? Promise.reject(new Error('down'))
-        : Promise.resolve();
+        : Promise.resolve({ since: chosen == null ? null : answered(sent.length) });
     },
     sayHere: () => {
       said.here += 1;
@@ -104,6 +115,7 @@ function wired(
       state = change(state);
     },
     chosen: options.chosen ?? null,
+    since: options.since ?? null,
     now: time.now,
   });
   const line = { listing: [] as unknown[], listFails: false, lists: 0, reconnects: 0 };
@@ -127,6 +139,7 @@ function wired(
     controller,
     time,
     sent,
+    sinces,
     said,
     line,
     open,
@@ -280,6 +293,45 @@ describe('the plan’s presence, whatever line carries it (sc-133063)', () => {
 
     plan.time.advance(WATCH_MS);
     expect(replaced).toBe(1);
+  });
+
+  it('tells a choice again with when the API first heard it, so colleagues keep the order people chose in (sc-60717)', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open();
+    plan.controller.tell(TABLE);
+    await settle();
+
+    plan.controller.heard(subscription('u_kemi', 'Kemi Adeyemi'));
+    plan.controller.heard(subscription('u_priya', 'Priya Shah'));
+    await settle();
+
+    expect(plan.sent).toEqual([TABLE, TABLE, TABLE]);
+    expect(plan.sinces).toEqual([null, answered(1), answered(1)]);
+    expect(plan.controller.since()).toBe(answered(1));
+  });
+
+  it('tells a new choice as new, and clears when it was made with it (sc-60717)', async () => {
+    const plan = wired();
+    plan.controller.start();
+    await plan.open();
+    plan.controller.tell(TABLE);
+    await settle();
+
+    plan.controller.tell({ kind: 'row', id: 'r1', chair: null });
+    plan.controller.tell(null);
+    await settle();
+
+    expect(plan.sinces).toEqual([null, null, null]);
+    expect(plan.controller.since()).toBeNull();
+  });
+
+  it('carries on with when the choice of the controller it replaces was made (sc-60717)', async () => {
+    const plan = wired({ chosen: TABLE, since: answered(1) });
+    plan.controller.start();
+    await plan.open();
+
+    expect(plan.sinces).toEqual([answered(1)]);
   });
 
   it('tells the choice of the controller it replaces once its line opens', async () => {

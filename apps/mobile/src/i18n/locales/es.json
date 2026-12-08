@@ -645,6 +645,11 @@
     "notNowNote": "Puede configurarla en cualquier momento en Ajustes › Seguridad.",
     "limitedBodyLater": "Puede pedirlo 3 veces al día. Vuelva a intentarlo más tarde."
   },
+  "supportReference": {
+    "label": "Referencia",
+    "copy": "Copiar referencia",
+    "copied": "Copiada"
+  },
   "devices": {
     "title": "Dispositivos con sesión abierta",
     "count_one": "{{count, number}} dispositivo",

@@ -36,7 +36,7 @@ import {
   COURSE,
   EVENT,
   FLAGGED_KEY,
-  KEY,
+  keyOf,
   LEAD,
   NO_MANAGE,
   type Request,
@@ -609,7 +609,7 @@ function Plan({
           KEY
         </Text>
         <View style={styles.keyList}>
-          {KEY.map((k) => (
+          {keyOf(r.tables).map((k) => (
             <View key={k.word} style={shared.wrap}>
               <Shape word={k.word} />
               <Text size={13}>{k.label}</Text>
