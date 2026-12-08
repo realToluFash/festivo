@@ -71,7 +71,9 @@ class EscapeAsBackView(context: Context, appContext: AppContext) : ExpoView(cont
   }
 
   private fun passBack() {
-    (appContext.currentActivity as? ComponentActivity)?.onBackPressedDispatcher?.onBackPressed()
+    // Not the activity's dispatcher: React Native adds its callback there only on Android 16, so on
+    // Android 15 and below the dispatcher's fallback sent the app to the background (sc-104924).
+    @Suppress("DEPRECATION") (appContext.currentActivity as? ComponentActivity)?.onBackPressed()
   }
 
   private inner class BackKeyBeneath(private val inner: Window.Callback) : Window.Callback by inner {
