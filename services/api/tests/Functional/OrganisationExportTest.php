@@ -600,6 +600,8 @@ final class OrganisationExportTest extends ApiTestCase
     public function anEnterpriseOrganisationWithNoEnquiryGetsBothFilesEmpty(): void
     {
         self::mockTime(new DateTimeImmutable());
+        $this->organisation = self::service(OrganisationFounder::class)->found($this->freshUser($this->owner), 'Ìrè Today', 'NG', 'Africa/Lagos');
+        self::em()->flush();
         $this->moveTo(Plan::Enterprise);
 
         $files = $this->archive();
