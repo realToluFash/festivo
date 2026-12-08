@@ -8,6 +8,7 @@ import {
   say,
 } from './seating.ts';
 import { A4, LETTER } from './printParts.ts';
+import { SAMPLE_PAPER_EVENT, headLineOf, headRowsTaken, usePaperEvent } from './paperEvent.ts';
 import { PaperFoot, PaperHead, Sheet } from './SeatingPrint.tsx';
 import type { Paper } from './seatingSeed.ts';
 import { type WhoLine, WHO_ROWS, whoPages, whoSitsWhere } from './whoSitsWhere.ts';
@@ -53,15 +54,17 @@ export function WhoDocument({
   tray: readonly Party[];
   paper: Paper;
 }) {
+  const event = usePaperEvent();
   const letter = paper.endsWith('Letter');
   const size = letter ? LETTER : A4;
   const lines = whoSitsWhere(plan, [...sampleTray(), ...tray], readerLocale());
-  const pages = whoPages(lines, WHO_ROWS[letter ? 'Letter' : 'A4']);
+  const taken = headRowsTaken(headLineOf(event), headLineOf(SAMPLE_PAPER_EVENT));
+  const pages = whoPages(lines, WHO_ROWS[letter ? 'Letter' : 'A4'] - taken);
   const { seated, coming } = planSummary(plan, tray);
   const count = say(SW.whoSeatedOf, { seated, coming });
   const shown = paper.startsWith('whoGuests')
     ? pages.map((_, index) => index)
-    : paper.startsWith('whoEnd')
+    : paper.startsWith('whoEnd') || paper.startsWith('whoLongWordEnd')
       ? [pages.length - 1]
       : [0];
 
@@ -76,13 +79,15 @@ export function WhoDocument({
             size={size}
             label={`${SW.whoSitsWhere}, ${page}, ${letter ? SW.letter : SW.a4}`}
           >
-            <PaperHead doc={SW.whoSitsWhere} count={count} />
-            <div className="sp-who-body">
-              {lines.length === 0 ? (
-                <p className="sp-nobody">{SW.nobodySeated}</p>
-              ) : (
-                <WhoTable lines={pages[at]!} />
-              )}
+            <div className="sp-flow">
+              <PaperHead doc={SW.whoSitsWhere} count={count} />
+              <div className="sp-who-body">
+                {lines.length === 0 ? (
+                  <p className="sp-nobody">{SW.nobodySeated}</p>
+                ) : (
+                  <WhoTable lines={pages[at]!} />
+                )}
+              </div>
             </div>
             <PaperFoot doc={SW.whoSitsWhere} page={page} />
           </Sheet>

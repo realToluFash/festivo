@@ -2251,6 +2251,41 @@ export const SEATING_STATES = [
     name: 'Paper: who sits where, unnamed companions after their host, US Letter',
     group: 'Print and paper',
   },
+  {
+    key: 'paperListsLongWord',
+    name: 'Paper: table lists, page 1, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWord',
+    name: 'Paper: who sits where, page 1, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordLetter',
+    name: 'Paper: who sits where, page 1, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEnd',
+    name: 'Paper: who sits where, last page, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEndLetter',
+    name: 'Paper: who sits where, last page, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWord',
+    name: 'Paper: floor plan, A4, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWordLetter',
+    name: 'Paper: floor plan, US Letter, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
   { key: 'autoAsk', name: 'The confirmation: who it seats', group: AUTO_GROUP },
   { key: 'autoNobody', name: 'Nobody to seat: the button disabled', group: AUTO_GROUP },

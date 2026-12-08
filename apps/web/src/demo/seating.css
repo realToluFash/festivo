@@ -2522,6 +2522,18 @@
   white-space: nowrap;
 }
 
+/* sc-137985: the head in the flow, so a taller head takes the page's body down with it. */
+.sp-flow {
+  position: absolute;
+  top: 30px;
+  right: 36px;
+  left: 36px;
+}
+
+.sp-flow > .sp-head {
+  position: static;
+}
+
 .sp-art {
   position: absolute;
   top: 0;
@@ -2868,10 +2880,7 @@
 }
 
 .sp-columns {
-  position: absolute;
-  top: 110px;
-  right: 36px;
-  left: 36px;
+  margin-top: 10.9px;
   column-count: 2;
   column-gap: var(--spaceLg);
 }
@@ -2926,10 +2935,7 @@
 
 /* sc-5031: Who sits where, a line per person; a long name wraps in its own column. */
 .sp-who-body {
-  position: absolute;
-  top: 104px;
-  right: 36px;
-  left: 36px;
+  margin-top: 4.9px;
 }
 
 .sp-who {
@@ -3466,4 +3472,31 @@
 
 .st-row-line.is-amber {
   color: var(--colorAttentionText);
+}
+
+/* sc-137985: the foot's file name can wrap too, so the legend or note above it stays above it. */
+.sp-base {
+  position: absolute;
+  right: 36px;
+  bottom: 20px;
+  left: 36px;
+}
+
+.sp-base > .sp-legend,
+.sp-base > .sp-note,
+.sp-base > .sp-foot {
+  position: static;
+}
+
+.sp-base > .sp-legend,
+.sp-base > .sp-note {
+  margin-bottom: 8.4px;
+}
+
+.sp-base > .sp-legend.is-keyed {
+  margin-right: 284px;
+}
+
+.sp-base > .sp-legend.is-keyed.is-wide {
+  margin-right: 364px;
 }
