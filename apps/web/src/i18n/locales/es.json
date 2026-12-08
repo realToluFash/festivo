@@ -9922,7 +9922,7 @@
     "ended": "Finalizado",
     "revoke": "Revocar",
     "keep": "Conservar",
-    "revokeAsk": "¿Revocar {{title}}? Quien tenga el enlace ya no verá nada a partir de ahora.",
+    "revokeAsk": "¿Revocar el enlace «{{title}}»? Quien lo tenga ya no verá nada a partir de ahora.",
     "madeBy": "Creado por {{name}}",
     "noEnd": "Sin fecha de fin",
     "ends": "Termina el {{day}}",

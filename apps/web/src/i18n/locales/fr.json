@@ -9922,7 +9922,7 @@
     "ended": "Terminé",
     "revoke": "Révoquer",
     "keep": "Garder",
-    "revokeAsk": "Révoquer {{title}} ? Toute personne qui a le lien ne verra plus rien dès maintenant.",
+    "revokeAsk": "Révoquer le lien « {{title}} » ? Toute personne qui l’a reçu ne verra plus rien dès maintenant.",
     "madeBy": "Créé par {{name}}",
     "noEnd": "Sans date de fin",
     "ends": "Se termine le {{day}}",
@@ -9966,7 +9966,7 @@
   },
   "sharedBudget": {
     "yourShareOf": "Votre part pour {{event}}",
-    "budgetFor": "Le budget de {{event}}",
+    "budgetFor": "Le budget pour {{event}}",
     "categoryFor": "{{category}} pour {{event}}",
     "thisEventWillCost": "Cet événement coûtera",
     "sharedBy": "Partagé par {{organisation}} · Mis à jour le {{day}} à {{time}}",
