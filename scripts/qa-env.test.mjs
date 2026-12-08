@@ -549,6 +549,48 @@ describe('the stack a person tests on', () => {
     expect(configFor(LAN, '/lan', read).browserHost).toBeNull();
   });
 
+  it('serves the API, Mercure and the sandbox over plain http on a port of their own, and nothing else', () => {
+    const { ports, android } = qaConfig(LAN, '192.168.1.40');
+    const { caddyfile, compose } = lanProxy(ports, '192.168.1.40', '/ca', 'AB:CD');
+
+    for (const key of ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT']) {
+      const plain = ports[key] + 1000;
+      expect(caddyfile).toContain(`http://:${plain} {\n\treverse_proxy ${PROXIED[key]}`);
+      expect(compose).toContain(`- '${plain}:${plain}'`);
+    }
+    for (const key of ['WEB_PORT', 'MAILPIT_UI_PORT', 'STORAGE_PORT']) {
+      expect(caddyfile).not.toContain(`http://:${ports[key] + 1000} `);
+      expect(compose).not.toContain(`'${ports[key] + 1000}:`);
+    }
+    expect(caddyfile.match(/^http:\/\/:\d+ /gm)).toHaveLength(4);
+    expect(android.ports.API_PORT).toBe(ports.API_PORT + 1000);
+  });
+
+  it('gives the Android line http addresses on the LAN address for every app URL', () => {
+    const { android, urls } = qaConfig(LAN, '192.168.1.40');
+
+    expect(android.urls.metro).toBe(`exp://192.168.1.40:${android.ports.METRO_PORT}`);
+    expect(android.ports.METRO_PORT).not.toBe(
+      Number(new URL(urls.metro.replace('exp', 'http')).port),
+    );
+    for (const [key, value] of Object.entries(android.app)) {
+      if (!key.startsWith('EXPO_PUBLIC_')) continue;
+      expect(value).toMatch(/^http:\/\/192\.168\.1\.40:\d+/);
+    }
+    expect(Object.keys(android.app).filter((k) => k.startsWith('EXPO_PUBLIC_'))).toHaveLength(6);
+  });
+
+  it('accepts a token the sandbox signed at the Android line address', () => {
+    const { android, overrides } = qaConfig(LAN, '192.168.1.40');
+
+    expect(overrides.OAUTH_GOOGLE_ISSUERS.split(',')).toContain(`${android.urls.oidc}/google`);
+    expect(overrides.OAUTH_APPLE_ISSUERS.split(',')).toContain(`${android.urls.oidc}/apple`);
+  });
+
+  it('has no Android route on the agent stacks', () => {
+    expect(qaConfig(2).android).toBeNull();
+  });
+
   it('puts the proxy on every proxied port and takes those ports off the services', () => {
     const { ports } = qaConfig(LAN, '192.168.1.40');
     const { caddyfile, compose } = lanProxy(ports, '192.168.1.40', '/ca', 'AB:CD');
