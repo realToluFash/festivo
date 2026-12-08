@@ -48,6 +48,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **8 Dez 2026. O teto do orçamento** (sc-30720 para sc-90, `web:budget.ceiling.*`, `mobile:eventBudget.ceiling.*`, `validation.ceiling_*`, `audit.what.budget_ceiling.*`). Ceiling é **teto**, não "limite", que é o dos planos; **define-se**, **altera-se** e **retira-se**. Os estados são "Dentro", "Perto", "Acima se vierem todos" e "Acima", sem concordância, porque rotulam um total, uma categoria ou um teto. "Against" é "para um teto de". `{{category}}` vem sempre depois de "a categoria", para nada concordar com o nome. A recusa ao guardar diz "nada foi guardado".
 - **8 dez. 2026. Quem paga na app** (sc-137287 para sc-30200, `mobile:eventBudget.payers.*`). As palavras da web. O que a app só mostra faz-se **num computador**. O pagador removido enquanto estava aberto: «Pagador {{name}} removido deste evento.». `_many` leva «de».
 - **8 dez. 2026. A adesão recusada por causa de um contrato e o nome lido de Manter** (sc-137036 para sc-3944, `web:planAndBilling.account.keepName|refused.add409Contract`). O nome lido pelo leitor de ecrã é o botão visível, dois pontos e a organização: «Manter nesta conta: {{organisation}}» (WCAG 2.5.3). «Pagar por fatura, ao abrigo de um contrato», como em `planAndBilling.invoice`.
 - **7 dez. 2026. «24 horas» não se parte** (sc-132758, qa2, `web|mobile:eventMessages.notSentStoppedAfterADay`). Um espaço não separável (U+00A0) entre o número e a unidade: no telemóvel, a linha quebrava entre «24» e «horas».
