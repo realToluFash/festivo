@@ -41,7 +41,6 @@ use Psl\Dict;
 use Psl\Html;
 use Psl\Iter;
 use Psl\Math;
-use Psl\Regex;
 use Psl\Str;
 use Psl\Vec;
 use Symfony\Contracts\Translation\TranslatorInterface;
@@ -94,10 +93,6 @@ final readonly class FloorPlanPaper
 
     private const int SCALE_CM = 500;
 
-    private const string EAST_ASIAN = '[\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}]';
-
-    private const string BREAKS = '/(?<=[\s-])|(?<=' . self::EAST_ASIAN . ')|(?=' . self::EAST_ASIAN . ')/u';
-
     /** @var list<string> a section's outline, in millimetres of dash and gap, by the order the sections were added; the plan's own outline has none */
     private const array DASHES = ['', '1.8 1', '0.5 0.8', '3 0.8 0.5 0.8'];
 
@@ -110,7 +105,7 @@ final readonly class FloorPlanPaper
         .head { display: flex; align-items: flex-end; gap: 12pt; padding-bottom: 10pt; margin-bottom: 8pt; border-bottom: 1.5pt solid #000; }
         .head div { flex: 1; min-width: 0; }
         h1 { font-size: 20pt; font-weight: 700; line-height: 1.2; letter-spacing: -0.01em; margin: 0; }
-        .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; }
+        .head p { margin: 0; font-size: 12pt; font-weight: 500; line-height: 1.4; color: #333; overflow-wrap: anywhere; }
         .head .as-of { white-space: nowrap; }
         .room { position: absolute; border: 3pt solid #000; box-sizing: content-box; }
         .item { position: absolute; box-sizing: border-box; }
@@ -123,7 +118,7 @@ final readonly class FloorPlanPaper
         .scale { position: absolute; margin: 0; font-size: 12pt; font-weight: 600; line-height: 5pt; white-space: nowrap; }
         .scale i { display: inline-block; height: 5pt; background: #000; vertical-align: top; margin-right: 6pt; }
         .foot { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: flex-end; gap: 12pt; font-size: 12pt; font-weight: 500; line-height: 1.3; color: #333; }
-        .foot .file { flex: 1; min-width: 0; }
+        .foot .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }
         .foot .number { white-space: nowrap; }
         .label.beside { text-align: left; }
         .label { position: absolute; text-align: center; line-height: 1.15; font-size: 12pt; font-weight: 500; white-space: nowrap; }
@@ -250,12 +245,12 @@ final readonly class FloorPlanPaper
         [$sheetW, $sheetH] = $landscape ? [$sheetH, $sheetW] : [$sheetW, $sheetH];
         $across = $sheetW - 2 * self::SIDE_PT * self::PT_MM;
         $proposed = $this->word('proposed_print', $locale);
-        $beside = $across - self::width($made . '  ', 12);
-        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (self::lines(self::pieces($line), 12, $beside) - 1);
+        $beside = $across - self::set($made) - 12 * self::PT_MM;
+        $top = self::ROOM_TOP_PT + self::HEAD_LINE_PT * (LineBreaks::count($line, $beside, self::set(...)) - 1);
         $states = Vec\map([...['taken', 'held', 'empty', 'unusable'], ...($hasSpaces ? ['wheelchair_space'] : [])], fn (string $state): string => $this->word($state, $locale));
         $legendSections = Vec\map(Vec\values($sections), static fn (array $section): string => $section['name']);
         $page = $this->word('page', $locale, ['n' => 1, 'm' => 1]);
-        $footLines = self::wrapped(Vec\map(self::pieces($file), self::set(...)), $across - self::set($page) - 12 * self::PT_MM);
+        $footLines = LineBreaks::count($file, $across - self::set($page) - 12 * self::PT_MM, self::set(...));
         $legendBottom = self::LEGEND_BOTTOM_PT + self::FOOT_LINE_PT * ($footLines - 1);
         $under = self::under(self::legendLines($states, $legendSections, $proposed, $across), $footLines);
         $scale = Math\minva($across / Math\maxva(1, $plan->getWidthCm()), ($sheetH - ($top + $under) * self::PT_MM) / Math\maxva(1, $plan->getLengthCm()));
@@ -833,12 +828,6 @@ final readonly class FloorPlanPaper
             + self::wrapped([...Vec\flat_map($sections, static fn (string $name): array => $item($name, 8)), ...$item($proposed, -1.5)], $acrossMm);
     }
 
-    /** @param list<string> $items how many lines they take across a width, wrapping between them */
-    private static function lines(array $items, int $points, float $acrossMm): int
-    {
-        return self::wrapped(Vec\map($items, static fn (string $item): float => self::width($item, $points)), $acrossMm);
-    }
-
     /** @param list<float> $widths how many lines items of these widths take across a width, in millimetres, wrapping between them */
     private static function wrapped(array $widths, float $acrossMm): int
     {
@@ -857,22 +846,10 @@ final readonly class FloorPlanPaper
         return $lines;
     }
 
-    /** @return list<string> the text cut wherever the renderer may end a line: after a space or a hyphen, and on either side of an East Asian letter */
-    private static function pieces(string $text): array
-    {
-        return Str\split(Regex\replace($text, self::BREAKS, "\n"), "\n");
-    }
-
     /** How wide the legend and the foot set the text at 500, in millimetres. */
     private static function set(string $text): float
     {
         return InstrumentSans::medium($text, self::LEGEND_TYPE_PT) * self::PT_MM;
-    }
-
-    /** A little over Instrument Sans's average advance, in millimetres; an East Asian wide character counts twice. */
-    private static function width(string $text, int $points): float
-    {
-        return Str\width($text) * 0.55 * $points * self::PT_MM;
     }
 
     private static function size(float $widthMm, float $heightMm): string
