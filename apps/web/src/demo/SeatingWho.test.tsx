@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
 import { resetSample } from './events.ts';
-import { LONG_WORD_EVENT, headRowsTaken } from './paperEvent.ts';
+import { LONG_WORD_EVENT, rowsTaken } from './paperEvent.ts';
 import { type Plan, samplePlan, sampleTray } from './seating.ts';
 import { whoPages, whoSitsWhere } from './whoSitsWhere.ts';
 
@@ -189,15 +189,22 @@ describe('A head with a one-word name and venue (sc-137985)', () => {
     expect(LONG_WORD_EVENT.name).toHaveLength(120);
     expect(LONG_WORD_EVENT.venue).toHaveLength(120);
     expect(`${LONG_WORD_EVENT.name}${LONG_WORD_EVENT.venue}`).not.toMatch(/\s/);
+    expect(`${LONG_WORD_EVENT.name}${LONG_WORD_EVENT.venue}`).not.toMatch(/[-/.]/);
   });
 
-  it('estimates the rows a longer head takes, and none for the sample’s', () => {
-    expect(headRowsTaken('A short line', 'A short line')).toBe(0);
-    expect(headRowsTaken(`${LONG_WORD_EVENT.name} · ${venue}`, 'A short line')).toBeGreaterThan(0);
+  it('estimates the rows a longer head and foot take, and none for the sample’s', () => {
+    const short = { head: 'A short line', foot: 'A short file.pdf' };
+    const longFoot = { head: short.head, foot: `${LONG_WORD_EVENT.name} – Who sits where.pdf` };
+
+    expect(rowsTaken(short, short)).toBe(0);
+    expect(
+      rowsTaken({ ...short, head: `${LONG_WORD_EVENT.name} · ${venue}` }, short),
+    ).toBeGreaterThan(0);
+    expect(rowsTaken(longFoot, short)).toBeGreaterThan(0);
   });
 
   it.each([
-    ['paperWhoLongWord', /Who sits where, Page 1 of 3, A4/],
+    ['paperWhoLongWord', /Who sits where, Page 1 of 4, A4/],
     ['paperWhoLongWordEndLetter', /Who sits where, Page 4 of 4, US Letter/],
     ['paperListsLongWord', /Table lists, Page 1 of 3/],
     ['paperFloorLongWord', /Floor plan, A4/],
@@ -213,7 +220,7 @@ describe('A head with a one-word name and venue (sc-137985)', () => {
 
   it('keeps the count on every page and fits fewer rows under the taller head', SLOW, async () => {
     open('paperWhoLongWord');
-    const sheet = await screen.findByRole('article', { name: /Page 1 of 3, A4/ }, WAIT);
+    const sheet = await screen.findByRole('article', { name: /Page 1 of 4, A4/ }, WAIT);
 
     expect(within(sheet).getByText('83 of 95 seated')).toBeDefined();
     expect(names(sheet).length).toBeLessThan(31);
