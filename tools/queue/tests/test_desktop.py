@@ -119,6 +119,15 @@ class Probe(Watched):
         self.assertEqual(item["priority"], work.PULL_REQUEST)
         self.assertIn("containers left in Created: qa-api-1, qa-db-1", item["reason"])
 
+    def test_a_socket_silent_after_the_probes_restart_is_not_blamed_on_a_start(self):
+        self.engine.probe = None
+        self.ticks(DAY, DAY + FIVE)
+        self.engine.answers = False
+        self.ticks(DAY + 6 * MINUTE, DAY + 2 * FIVE)
+        [item] = self.items(DAY + 2 * FIVE)
+        self.assertIn("its socket did not come back after the restart", item["reason"])
+        self.assertNotIn("start nor", item["reason"])
+
     def test_once_the_item_is_done_the_tick_may_restart_again(self):
         self.engine.probe = None
         self.ticks(DAY, DAY + 20 * MINUTE)

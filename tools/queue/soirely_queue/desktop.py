@@ -137,7 +137,7 @@ def may_restart(state, now):
 
 def restart_desktop(db, state, now, restart, why, say):
     """Remembered before it runs, so a tick killed part way never restarts twice."""
-    state.pop("started", None)
+    state["after_start"] = state.pop("started", None) is not None
     state.pop("hung", None)
     state.update(restarted=now, tried=now, probed=now, unproven=True, back=False)
     save(db, state)
@@ -165,8 +165,10 @@ def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=N
     if state.get("unproven") and not state.get("back"):
         if now - state["restarted"] < WAKE_SECONDS:
             return False
-        file_item(state, now, "its socket came back after neither the start nor the restart",
-                  say)
+        failed = "its socket did not come back after the restart"
+        if state.get("after_start"):
+            failed = "its socket came back after neither the start nor the restart"
+        file_item(state, now, failed, say)
         save(db, state)
     if now - state.get("tried", 0) < WAKE_SECONDS:
         return False
