@@ -198,6 +198,14 @@ export function qaConfig(
   if (lan) overrides.COMPOSE_FILE = `compose.yaml:${LAN_PROXY_COMPOSE}`;
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
+  const android = lan ? androidRoute(ports, new URL(urls.api).hostname) : null;
+  if (android) {
+    // The sandbox signs a token with the address the phone reached it at, which the API accepts.
+    for (const key of ['OAUTH_GOOGLE_ISSUERS', 'OAUTH_APPLE_ISSUERS']) {
+      const provider = key.includes('GOOGLE') ? 'google' : 'apple';
+      overrides[key] = `${android.urls.oidc}/${provider},${overrides[key]}`;
+    }
+  }
   const label = lan ? 'Soirely QA LAN' : tester === 1 ? 'Soirely QA' : `Soirely QA${tester}`;
   const simulators = {
     phone: { name: `${label} iPhone`, type: 'iPhone 17 Pro' },
@@ -217,6 +225,7 @@ export function qaConfig(
     project,
     ports,
     urls,
+    android,
     browser,
     browserHost: host,
     overrides,
@@ -241,6 +250,35 @@ export const PROXIED = {
   STORAGE_PORT: 'storage:4566',
   MAILPIT_UI_PORT: 'mailpit:8025',
 };
+// Android ignores a CA the person installs, so Expo Go there reaches the three services the app
+// calls over plain http, on a port of its own: the https port plus 1000 (sc-137927). The web and
+// Mailpit have none.
+export const PLAIN_OFFSET = 1000;
+export const PLAIN_PROXIED = ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT'];
+
+export function androidRoute(ports, address) {
+  const plain = Object.fromEntries(
+    [...PLAIN_PROXIED, 'METRO_PORT'].map((key) => [key, ports[key] + PLAIN_OFFSET]),
+  );
+  const host = `http://${address}`;
+  const urls = {
+    api: `${host}:${plain.API_PORT}`,
+    mercure: `${host}:${plain.MERCURE_PORT}/.well-known/mercure`,
+    oidc: `${host}:${plain.OIDC_PORT}`,
+    metro: `exp://${address}:${plain.METRO_PORT}`,
+  };
+  const app = {
+    EXPO_PUBLIC_API_URL: urls.api,
+    EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
+    EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
+    EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
+    EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    REACT_NATIVE_PACKAGER_HOSTNAME: address,
+  };
+  return { ports: plain, urls, app };
+}
+
 const PROXY_IMAGE = 'caddy:2.11.9-alpine';
 const PROXY_HEALTH_PORT = 8000;
 export const LAN_PROXY_COMPOSE = '.qa/lan/compose.tls.yaml';
@@ -254,10 +292,14 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ([key, upstream]) =>
       `https://:${ports[key]} {\n\ttls /certs/server.crt /certs/server.key\n\treverse_proxy ${upstream}\n}`,
   );
+  const plainSites = PLAIN_PROXIED.map(
+    (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
+  );
   const caddyfile = [
     `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
+    ...plainSites,
     '',
   ].join('\n\n');
   const services = Object.values(PROXIED).map((upstream) => upstream.split(':')[0]);
@@ -280,6 +322,10 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ...services.map((name) => `      - ${name}`),
     '    ports:',
     ...Object.keys(PROXIED).map((key) => `      - '${ports[key]}:${ports[key]}'`),
+    ...PLAIN_PROXIED.map((key) => {
+      const port = ports[key] + PLAIN_OFFSET;
+      return `      - '${port}:${port}'`;
+    }),
     '    volumes:',
     // Compose resolves a path in every file from the project directory, not the file's own.
     `      - ./${dirname(LAN_PROXY_COMPOSE)}/Caddyfile:/etc/caddy/Caddyfile:ro`,
@@ -2291,9 +2337,9 @@ function stopBundler() {
   console.log(groups.length ? `Stopped the bundler on ${port}.` : `No bundler on ${port}.`);
 }
 
-async function bundlerUp(seconds = 120) {
+async function bundlerUp(seconds = 120, port = CONFIG.ports.METRO_PORT) {
   for (let i = 0; i < seconds; i++) {
-    if (await bundlerAnswers()) return true;
+    if (await bundlerAnswers(port)) return true;
     await pause(1000);
   }
   return false;
@@ -2398,13 +2444,35 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const unit = `${CONFIG.project}-metro`;
-  const pidFile = join(root, '.qa/metro.pid');
-  const port = String(CONFIG.ports.METRO_PORT);
   const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
+  const iphone = await serveBundler(root, npx, env, CONFIG.ports.METRO_PORT, '');
+  const { toQR } = await import('toqr');
+  const qr = join(root, '.qa/expo-go-qr.png');
+  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
+  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${iphone.stop}`);
+
+  // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
+  if (CONFIG.android) {
+    const android = CONFIG.android;
+    const androidEnv = bundlerEnv(
+      { PATH: process.env.PATH, HOME: homedir() },
+      { ...CONFIG.app, ...android.app },
+    );
+    const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
+    const androidQr = join(root, '.qa/expo-go-android-qr.png');
+    writeFileSync(androidQr, qrPng(toQR(android.urls.metro)));
+    console.log(
+      `\nAndroid: ${android.urls.metro}\nQR code: ${androidQr}\nTo stop it: ${started.stop}`,
+    );
+  }
+}
+
+async function serveBundler(root, npx, env, port, suffix) {
+  const unit = `${CONFIG.project}-metro${suffix}`;
+  const pidFile = join(root, `.qa/metro${suffix}.pid`);
   if (usesSystemd()) {
     run('systemctl', ['--user', 'stop', unit], { optional: true });
     run('systemd-run', [
@@ -2420,7 +2488,7 @@ async function serve() {
       'expo',
       'start',
       '--port',
-      port,
+      String(port),
     ]);
   } else {
     if (existsSync(pidFile)) {
@@ -2430,25 +2498,23 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = bundlerLog(root);
+    const log = openSync(join(root, `.qa/metro${suffix}.log`), 'a');
     const metro = spawn(
       npx,
-      ['expo', 'start', '--port', port],
+      ['expo', 'start', '--port', String(port)],
       serveSpawnOptions(root, env, process.env, log),
     );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
-  if (!(await bundlerUp())) {
-    const logs = usesSystemd() ? `journalctl --user -u ${unit}` : join(root, '.qa/metro.log');
+  if (!(await bundlerUp(120, port))) {
+    const logs = usesSystemd()
+      ? `journalctl --user -u ${unit}`
+      : join(root, `.qa/metro${suffix}.log`);
     throw new Error(`the bundler did not answer on port ${port}: see ${logs}`);
   }
-
-  const { toQR } = await import('toqr');
-  const qr = join(root, '.qa/expo-go-qr.png');
-  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
   const stop = usesSystemd() ? `systemctl --user stop ${unit}` : `kill -- -$(cat ${pidFile})`;
-  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${stop}`);
+  return { stop };
 }
 
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
