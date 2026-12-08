@@ -117,7 +117,8 @@
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
     "web:budgetTemplates.typeGroup.gala",
-    "web:budgetTemplates.typeGroup.baby_shower"
+    "web:budgetTemplates.typeGroup.baby_shower",
+    "mobile:eventBudget.category.catering"
   ],
   "fr": [
     "mobile:seating.summaryTables_one",
