@@ -32,6 +32,14 @@ describe('createServerClock', () => {
     expect(clock.now().toISOString()).toBe('2026-11-14T15:20:00.000Z');
   });
 
+  it('says how far the server is ahead of the device', () => {
+    const clock = createServerClock(() => device);
+
+    clock.observe('Sat, 14 Nov 2026 15:10:02 GMT');
+
+    expect(clock.offset()).toBe(2_000);
+  });
+
   it.each([null, '', 'not a date'])('keeps the last offset when the header is %j', (header) => {
     const clock = createServerClock(() => device);
 

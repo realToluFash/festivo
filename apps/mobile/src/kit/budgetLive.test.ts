@@ -1,10 +1,11 @@
-import type {
-  AgainstPlan,
-  BudgetCeiling,
-  BudgetLine,
-  DuePayment,
-  EventBudget,
-  EventQuotes,
+import {
+  type AgainstPlan,
+  type BudgetCeiling,
+  type BudgetLine,
+  type DuePayment,
+  type EventBudget,
+  type EventQuotes,
+  asEventPayers,
 } from '@soirely/api-client';
 import { liveWords } from '@soirely/domain';
 import { createInstance } from 'i18next';
@@ -83,6 +84,7 @@ const figures = (
   budget: over.budget ?? budget(),
   plan: plan(over.paid ?? '0.00'),
   quotes: { currency: 'GBP', timeZone: 'Europe/London', due: over.due ?? [due()] } as EventQuotes,
+  payers: asEventPayers({ currency: 'GBP' }),
   at: '2026-12-07T09:32:00Z',
 });
 

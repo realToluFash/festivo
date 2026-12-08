@@ -32,6 +32,7 @@ import {
   roleHolds,
   serverClock,
   countdownDeadline,
+  countdownEdges,
   countdownReads,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
@@ -109,7 +110,6 @@ import { type AutomaticLoad, entryLineOf } from '../../kit/automaticMessages.ts'
 import {
   type SaveRefusal,
   audienceOf,
-  countdownEdges,
   laterFirst,
   rowMoment,
   saveRefusalOf,
@@ -489,15 +489,7 @@ export function EventMessages({
 
   const rows = useMemo(() => (list.kind === 'loaded' ? list.rows : []), [list]);
   const conversations = useMemo(() => conversationsOf(rows), [rows]);
-  const counting = useServerNowAt(
-    countdownEdges(
-      rows.flatMap((row) => {
-        const until = row.state === 'countdown' ? countdownDeadline(row) : null;
-
-        return until == null ? [] : [until];
-      }),
-    ),
-  );
+  useServerNowAt(countdownEdges(rows.filter((row) => row.state === 'countdown')));
   // A follow-up opens its conversation, at the first message.
   const openId =
     open == null ||
@@ -1546,7 +1538,7 @@ export function EventMessages({
                       ? row.sendsAt == null
                         ? `${audience} · ${t('eventMessages.sending')}`
                         : t('eventMessages.sendingIn', {
-                            count: countdownReads(row, counting.getTime(), { lowest: 1 }),
+                            count: countdownReads(row, { lowest: 1 }),
                           })
                       : rowLine(t, row, first)
                   }`,
