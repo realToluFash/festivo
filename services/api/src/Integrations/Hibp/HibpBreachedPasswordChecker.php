@@ -26,6 +26,9 @@ final readonly class HibpBreachedPasswordChecker implements BreachedPasswordChec
 {
     private const PREFIX_LENGTH = 5;
 
+    /** Seconds from the start of the call to the last byte, so a lookup that never ends costs a person this and no more. */
+    public const int GIVE_UP_SECONDS = 3;
+
     public function __construct(
         private HttpClientInterface $http,
         private LoggerInterface $logger,
@@ -51,7 +54,9 @@ final readonly class HibpBreachedPasswordChecker implements BreachedPasswordChec
                 // entries, so its length does not reveal how many real matches
                 // the prefix has.
                 'headers' => ['Add-Padding' => 'true', 'User-Agent' => 'Soirely (+https://soirely.com)'],
-                'timeout' => 3,
+                // `timeout` alone is an idle limit, which an answer trickling in
+                // or a connection that never completes can hold open indefinitely.
+                'max_duration' => self::GIVE_UP_SECONDS,
             ])->getContent();
         } catch (HttpException $e) {
             // Fail open, loudly. See the interface.
