@@ -670,39 +670,76 @@ function Flagged({
   language: TabLanguage;
 }) {
   const [room, setRoom] = useState(0);
-  const named = namesShown(f, p) && g.name != null;
 
   return (
     <View style={styles.flagged} testID={`floor.flagged.${String(g.seat)}`}>
       <View style={styles.flaggedText} onLayout={(e) => setRoom(e.nativeEvent.layout.width)}>
-        <View style={shared.wrap}>
-          <WholeText
-            words={named && g.name != null ? g.name : seatLabelIn(g.seat, language)}
-            size={16}
-            scale={scale}
-            room={room}
-            weight="bold"
-          />
-          {named && (
-            <WholeText
-              words={seatLabelIn(g.seat, language)}
-              size={14}
-              scale={scale}
-              room={room}
-              weight="medium"
-              style={shared.secondary}
-            />
-          )}
-        </View>
-        {g.flags.map((fl) => (
-          <FlagLine key={fl} flag={flagIn(fl, language)} />
-        ))}
-        {g.dish != null && (
-          <WholeText words={g.dish} size={14} scale={scale} room={room} weight="medium" />
-        )}
-        <SeatWordLine word={seatWord(g)} scale={scale} language={language} kept={false} />
+        <GuestWords
+          f={f}
+          p={p}
+          g={g}
+          scale={scale}
+          room={room}
+          language={language}
+          dishSize={14}
+          kept={false}
+        />
       </View>
     </View>
+  );
+}
+
+/** A guest's name, seat, flags, dish and stage, every word whole at any size: one rule for a seat's row and a flagged guest's, at their own dish size (sc-136118). */
+function GuestWords({
+  f,
+  p,
+  g,
+  scale,
+  room,
+  language,
+  dishSize,
+  kept,
+}: {
+  f: Floor;
+  p: Place;
+  g: Guest;
+  scale: number;
+  room: number;
+  language: TabLanguage;
+  dishSize: number;
+  kept: boolean;
+}) {
+  const named = namesShown(f, p) && g.name != null;
+
+  return (
+    <>
+      <View style={shared.wrap}>
+        <WholeText
+          words={named && g.name != null ? g.name : seatLabelIn(g.seat, language)}
+          size={16}
+          scale={scale}
+          room={room}
+          weight="bold"
+        />
+        {named && (
+          <WholeText
+            words={seatLabelIn(g.seat, language)}
+            size={14}
+            scale={scale}
+            room={room}
+            weight="medium"
+            style={shared.secondary}
+          />
+        )}
+      </View>
+      {g.flags.map((fl) => (
+        <FlagLine key={fl} flag={flagIn(fl, language)} />
+      ))}
+      {g.dish != null && (
+        <WholeText words={g.dish} size={dishSize} scale={scale} room={room} weight="medium" />
+      )}
+      <SeatWordLine word={seatWord(g)} scale={scale} language={language} kept={kept} />
+    </>
   );
 }
 
@@ -732,7 +769,6 @@ function Seat({
     openerRef.current = buttonsRef.current.get(key) ?? null;
     setF(openSendBack(f, p.name, g.seat, owedAt));
   };
-  const named = namesShown(f, p) && g.name != null;
   const h = g.held;
   return (
     <View style={styles.seat} testID={`floor.seat.${g.seat}`}>
@@ -750,32 +786,16 @@ function Seat({
         style={[shared.grow, styles.seatText]}
         onLayout={(e) => setRoom(e.nativeEvent.layout.width)}
       >
-        <View style={shared.wrap}>
-          <WholeText
-            words={named && g.name != null ? g.name : seatLabelIn(g.seat, language)}
-            size={16}
-            scale={scale}
-            room={room}
-            weight="bold"
-          />
-          {named && (
-            <WholeText
-              words={seatLabelIn(g.seat, language)}
-              size={14}
-              scale={scale}
-              room={room}
-              weight="medium"
-              style={shared.secondary}
-            />
-          )}
-        </View>
-        {g.flags.map((fl) => (
-          <FlagLine key={fl} flag={flagIn(fl, language)} />
-        ))}
-        {g.dish != null && (
-          <WholeText words={g.dish} size={15} scale={scale} room={room} weight="medium" />
-        )}
-        <SeatWordLine word={seatWord(g)} scale={scale} language={language} kept={g.kept} />
+        <GuestWords
+          f={f}
+          p={p}
+          g={g}
+          scale={scale}
+          room={room}
+          language={language}
+          dishSize={15}
+          kept={g.kept}
+        />
         {h != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={shared.secondary}>

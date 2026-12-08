@@ -7,7 +7,7 @@ export const FLAGGED_WORDS_BOARDS: readonly { title: string; what: string; href:
   },
   {
     title: 'Floor · Flagged guests · AX5 · French',
-    what: 'Invités signalés: Place 1, Allergie à l’arachide, Pounded yam and À servir, each word whole',
+    what: 'Invités signalés: Place 1, Pounded yam and À servir, each word whole; every flag in French, Allergie à l’arachide, aux fruits à coque, au gluten',
     href: '/demo/floor?state=table&flag=peanut&size=ax5&lang=fr',
   },
   {
@@ -22,7 +22,12 @@ export const FLAGGED_WORDS_BOARDS: readonly { title: string; what: string; href:
   },
   {
     title: 'Floor · Flagged guests · default size',
-    what: 'As on main, in English and with &lang=fr',
+    what: 'As on main, with no flag added: the frame the regression check compares, in English and with &lang=fr',
+    href: '/demo/floor?state=table&size=default',
+  },
+  {
+    title: 'Floor · Flagged guests · default size · flagged',
+    what: 'Yemi Cole’s row added at the default size, nothing else in the pane moved',
     href: '/demo/floor?state=table&flag=peanut&size=default',
   },
   {

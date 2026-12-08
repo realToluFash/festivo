@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { flagIn } from '../undoDock/wholeWordsRules.ts';
+
 import {
   type Floor,
   LONG_DISH,
@@ -448,5 +450,15 @@ describe('the guest served Pounded yam, flagged (sc-136118)', () => {
     expect(yemi(withPeanut(f))?.flags).toEqual([PEANUT]);
     expect(flaggedOpen(at(withPeanut(f), 'Table 2')).map((g) => g.seat)).toEqual([1, 3, 5]);
     expect(yemi(withDish(withPeanut(f), LONG_DISH))?.dish).toBe(LONG_DISH);
+  });
+
+  it('reads every flag at Table 2 in French with ?lang=fr, none left in English', () => {
+    const flags = at(withPeanut(floorSeed('table')), 'Table 2').seats.flatMap((g) => g.flags);
+
+    expect(flags.map((fl) => flagIn(fl, 'fr'))).toEqual([
+      'Allergie à l’arachide',
+      'Allergie aux fruits à coque',
+      'Allergie au gluten',
+    ]);
   });
 });

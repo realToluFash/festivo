@@ -262,7 +262,7 @@ function table2(): Place {
         owed: [owed('Plantain', 'To follow', 'Mains')],
       }),
       guest(3, 'Adaeze Okafor', 'Grilled fish · pepper sauce', 'To serve', {
-        flags: ['Nut allergy'],
+        flags: ['Tree nut allergy'],
         sentBack: true,
         owed: [
           owed('Grilled fish · pepper sauce', 'Sent back', 'Mains', { reason: 'Allergy concern' }),
@@ -270,7 +270,7 @@ function table2(): Place {
       }),
       guest(4, null, 'Jollof rice · chicken', 'Dishing'),
       guest(5, 'Ada Obi', 'Grilled fish · pepper sauce', 'To serve', {
-        flags: ['Gluten free'],
+        flags: ['Gluten allergy'],
         held: { items: 'Grilled fish', ready: 5, anyReady: true, choice: WAIT_ALL, kept: false },
       }),
       guest(6, null, 'Vegetable stew', 'Checked'),
