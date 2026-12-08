@@ -20,6 +20,7 @@ use App\Entity\OrganisationDomain;
 use App\Entity\OwnerClaim;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AuditType;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
@@ -111,6 +112,14 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertResponseStatusCodeSame(409);
         self::assertSame(ErrorCode::OwnerClaimManaged->type(), $body['type'] ?? null);
         self::assertSame('ire.events is managed by another organisation. Contact Soirely support.', $body['detail'] ?? null);
+
+        $rows = self::service(EntityManagerInterface::class)->getRepository(AuditEntry::class)->findBy(['correlationId' => $body['correlationId'] ?? null]);
+        self::assertCount(1, $rows, 'support finds the refusal by its reference');
+        self::assertSame(OwnerClaimHandler::REFUSED_MANAGED, $rows[0]->getAction());
+        self::assertTrue($organisation->getId()->equals($rows[0]->getOrganisationId() ?? self::fail('no organisation')));
+        self::assertTrue($administrator->getId()->equals($rows[0]->getActorId() ?? self::fail('no person')));
+        self::assertSame(['domain' => [null, 'ire.events']], $rows[0]->getChanges());
+        self::assertFalse(AuditType::isListed(OwnerClaimHandler::REFUSED_MANAGED), 'a refusal changed nothing, so the Audit log and its export leave it out');
     }
 
     #[Test]
