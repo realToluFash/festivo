@@ -2480,7 +2480,6 @@ final class SeatingPrintTest extends ApiTestCase
         $this->feature(RoomFeatureKind::Area, 'Cake table', FeatureShape::Rectangle, 150, 150, 2200, 260);
     }
 
-    /** QA's room on sc-5032 (#111625): 60 m by 40 m, and Table 1 to Table 120 of 10 seats each added with Add table. */
     /** Named "Table {n}" and set where Add table sets a table, at the room's centre or the nearest free floor, but already 40 cm with 4 seats: Add table itself piles a full floor's tables on the centre until sc-126260. */
     private function addFortyCentimetreTables(int $count): void
     {
@@ -2496,8 +2495,6 @@ final class SeatingPrintTest extends ApiTestCase
             $tables[] = $table;
         }
         self::em()->flush();
-        $dump = Vec\map($tables, static fn (SeatingTable $t): array => ['id' => $t->getId()->toRfc4122(), 'name' => $t->getName(), 'x' => $t->getXCm(), 'y' => $t->getYCm(), 'd' => 40, 'chairs' => [0, 0, 0, 0]]);
-        File\write('/app/var/api-' . $plan->getWidthCm() . '-' . $count . '.json', Json\encode(['room' => ['w' => $plan->getWidthCm(), 'l' => $plan->getLengthCm()], 'items' => $dump]), File\WriteMode::Truncate);
         self::em()->clear();
     }
 
@@ -2559,6 +2556,7 @@ final class SeatingPrintTest extends ApiTestCase
         }
     }
 
+    /** QA's room on sc-5032 (#111625): 60 m by 40 m, and Table 1 to Table 120 of 10 seats each added with Add table. */
     private function crowdedHall(int $count = 120, int $seats = 10): void
     {
         $this->startPlan(6000, 4000);
