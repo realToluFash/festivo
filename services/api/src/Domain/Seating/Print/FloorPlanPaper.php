@@ -296,6 +296,7 @@ final readonly class FloorPlanPaper
         };
         $t0 = \microtime(true);
         $diag = [];
+        $GLOBALS['diag'] = [];
         $overlapping = $crowdedAt($scale, \INF);
 
         if ($marked && !$overlapping) {
@@ -343,6 +344,7 @@ final readonly class FloorPlanPaper
             $layout = new KeyedSheet($inOrder, $refs, $solids, $plan->getWidthCm(), $plan->getLengthCm(), $top, $keyedUnder, $chipsAt);
             $sectionNames = Dict\map($sections, static fn (array $section): string => $section['name']);
             $keyAt = /** @param list<PlanItem> $of */ fn (array $of, float $px, float $w, float $h, float $from): Key => PlanKey::of($of, $refs, $px, $w, $h, $from, $sectionNames, $this->word('no_section', $locale), $this->word('key_heading', $locale), $locale);
+            $diag['pre'] = \round(\microtime(true) - $t0, 2);
             $one = $layout->tryLayout(static fn (float $px): Key => $keyAt($inOrder, $px, $paperW, $paperH, $top), $paperW, $paperH);
 
             if (null === $one) {
@@ -425,7 +427,7 @@ final readonly class FloorPlanPaper
                 . Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
             $diag['tail'] = \round(\microtime(true) - $t0, 2);
             $sheets = self::sheetOf($landscape, $sheetH * self::PT, $headOf($this->word('overview_head', $locale, ['document' => $title])) . '<div class="' . ($marked ? 'room marked' : 'room') . '" style="' . $room . '">' . $drawn . '</div>' . $bar . $legendOf(null, $hasSpaces, $paperW, $footOf(1), 1, $m));
-            $sheets .= '<!-- diag ' . \json_encode($diag) . ' -->';
+            $sheets .= '<!-- diag ' . \json_encode([...$diag, 'ks' => $GLOBALS['diag']]) . ' -->';
             foreach ($pages as $at => $page) {
                 $sheets .= self::sheetOf($page->landscape(), $page->h, $headOf($this->word('part_head', $locale, ['document' => $title, 'part' => $partName($page->cell->letter)])) . $this->partPage($page, $cols, $rows, $plan->getWidthCm(), $plan->getLengthCm(), $drawOf, $marked ? $marksAt : null, $partName, $locale) . $legendOf($page->key, Iter\any([...$page->own, ...$page->grey], static fn (PlanItem $item): bool => isset($spacedIds[$item->id])), $page->w, $footOf($at + 2), $at + 2, $m));
             }

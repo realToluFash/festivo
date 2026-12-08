@@ -101,23 +101,33 @@ final readonly class KeyedSheet
         $missed = static fn (array $refs): int => Iter\count(Vec\filter($refs, static fn (Ref $ref): bool => !$ref->fits));
 
         foreach (self::KEY_SIZES as $px) {
+            $d0 = \microtime(true);
             $key = $keyAt($px);
+            $GLOBALS['diag'][] = 'key' . $px . '=' . \round(\microtime(true) - $d0, 2) . ($key->fits ? '' : '!');
             if ($key->x0 - PlanKey::GAP <= self::PLAN_LEFT) {
                 continue;
             }
+            $dc = \microtime(true);
             $start = $this->keyedFit($key, $w, $h);
             $could = Iter\count(Vec\filter($tables, fn (PlanItem $item): bool => $this->marks->topHolds($item, $start, $this->refs[$item->id] ?? '', ItemReferences::LEAST_PT)));
 
             if (null !== $best && (!$key->fits || (0 === $fewest && $could <= $most))) {
                 continue;
             }
+            $d0 = \microtime(true);
+            $GLOBALS['diag'][] = 'could=' . $could . '/' . \round($d0 - $dc, 2);
             [$fit, $chips] = $this->chipsBeside($start);
+            $GLOBALS['diag'][] = 'beside=' . \round(\microtime(true) - $d0, 2);
+            $d0 = \microtime(true);
             $refs = $this->marks->place($fit, $chips, 0);
+            $GLOBALS['diag'][] = 'place=' . \round(\microtime(true) - $d0, 2) . '/' . Iter\count($refs);
             $slack = $h - $this->under - ($fit->oy + $this->roomL * $fit->s);
 
             if ($missed($refs) > 0 && $slack > 1) {
                 [$lowerFit, $lowerChips] = $this->chipsBeside($start->with(oy: $start->oy + $slack));
+                $d0 = \microtime(true);
                 $moved = $this->marks->place($lowerFit, $lowerChips, 0);
+                $GLOBALS['diag'][] = 'lower=' . \round(\microtime(true) - $d0, 2);
                 if ($missed($moved) < $missed($refs)) {
                     [$fit, $chips, $refs] = [$lowerFit, $lowerChips, $moved];
                 }
