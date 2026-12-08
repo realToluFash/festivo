@@ -1,0 +1,33 @@
+# sc-132577: ${EV}'s Seating on a tablet in ${ORIENT}: ${TABLE} chosen for Arrange, its fields, a refused seat count and a blank name. Vars: METRO_URL, EV, TABLE (a table, not a row), ORIENT.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- tapOn: { id: 'seating\.tab\.arrange' }
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.field\.seats' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: chosen
+- tapOn: { id: 'seating\.field\.seats' }
+- eraseText: 10
+- inputText: '0'
+- pressKey: Enter
+- waitForAnimationToEnd
+- assertVisible: '(?:Enter a number of seats|Indique un número de asientos|Indiquez un nombre de places|Indique um número de lugares).*'
+- takeScreenshot: seats-refused
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard
+- scrollUntilVisible: { element: { id: 'seating\.field\.name' }, direction: UP, timeout: 5000 }
+- tapOn: { id: 'seating\.field\.name' }
+- eraseText: 60
+- pressKey: Enter
+- waitForAnimationToEnd
+- assertVisible: '{{t:seating.tableBlank}}'
+- takeScreenshot: name-blank
+- runFlow:
+    when: { platform: Android }
+    commands:
+      - hideKeyboard

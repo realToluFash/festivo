@@ -1,0 +1,52 @@
+# sc-99215: on Lost your two-factor on the iPhone SE, once WhatsApp has not reached the person for 30 s and the code was texted (the two-line sent line), a Paste that finds a code leaves the second code's boxes, Paste and the submit above the keys; a wrong email code's refusal raises the keys on the email boxes. The simulator's clipboard must hold a 6-digit code.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- openLink: ${METRO_URL}/--/sign-in
+- extendedWaitUntil: { visible: { id: 'welcome\.email|signIn\.email' }, timeout: 60000 }
+- runFlow:
+    when: { visible: { id: 'welcome.email' } }
+    commands:
+      - tapOn: { id: 'welcome.email', optional: true }
+- extendedWaitUntil: { visible: { id: 'signIn.email' }, timeout: 15000 }
+- tapOn: { id: 'signIn.email' }
+- eraseText: 120
+- inputText: ${EMAIL}
+- tapOn: { id: 'signIn.password' }
+- eraseText: 120
+- inputText: ${PASSWORD}
+- pressKey: Enter
+- extendedWaitUntil: { visible: { id: 'twoFactor.code' }, timeout: 30000 }
+- runFlow: ../sc29072-close-code-pad.yaml
+- scrollUntilVisible: { element: { id: 'twoFactor.lostBoth' } }
+- tapOn: { id: 'twoFactor.lostBoth' }
+- extendedWaitUntil:
+    { visible: { id: 'lostTwoFactor\.send|lostTwoFactor\.emailCode' }, timeout: 30000 }
+- runFlow:
+    when: { notVisible: { id: 'lostTwoFactor.emailCode' } }
+    commands:
+      - scrollUntilVisible: { element: { id: 'lostTwoFactor.send' } }
+      - tapOn: { id: 'lostTwoFactor.send' }
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor.emailCode' }, timeout: 30000 }
+- waitForAnimationToEnd
+- takeScreenshot: codes-open
+- extendedWaitUntil: { visible: { id: 'lostTwoFactor\.sent\.(fallback|texted)' }, timeout: 60000 }
+- takeScreenshot: codes-texted
+- tapOn: { id: 'lostTwoFactor.emailCode' }
+- inputText: '111111'
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 5000, optional: true }
+- takeScreenshot: email-full-keys-up
+- tapOn: { id: 'lostTwoFactor.phoneCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- takeScreenshot: sms-tapped-keys-up
+- tapOn: { id: 'pasteCode' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 3000, optional: true }
+- assertNotVisible: { id: 'pasteCode.nothing' }
+- takeScreenshot: found-code
+- tapOn: { id: 'lostTwoFactor.ask' }
+- waitForAnimationToEnd
+- extendedWaitUntil: { visible: 'zz-never-on-screen-zz', timeout: 5000, optional: true }
+- takeScreenshot: email-refused
