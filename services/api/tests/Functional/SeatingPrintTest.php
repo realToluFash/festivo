@@ -868,7 +868,7 @@ final class SeatingPrintTest extends ApiTestCase
 
         $started = \microtime(true);
         $bytes = $this->pdf('floor-plan', '?paper=a4');
-        self::assertLessThan(10.0, \microtime(true) - $started, 'pdf, of which the render took ' . \round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s');
+        self::assertLessThan(10.0, \microtime(true) - $started, 'pdf, of which the render took ' . \round(self::service(ScriptedRenderMaker::class)->seconds, 2) . ' s' . (Regex\first_match(self::service(ScriptedRenderMaker::class)->html ?? '', '~<!-- diag (.*?) -->~', Type\shape([1 => Type\string()], true))[1] ?? ''));
         $html = self::service(ScriptedRenderMaker::class)->html ?? '';
         $pages = $this->assertPartsClear($html, 200);
         self::assertSame($pages, $this->pageCount($bytes));

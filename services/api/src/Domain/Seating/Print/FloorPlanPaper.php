@@ -294,6 +294,8 @@ final readonly class FloorPlanPaper
                 $paperW,
             );
         };
+        $t0 = \microtime(true);
+        $diag = [];
         $overlapping = $crowdedAt($scale, \INF);
 
         if ($marked && !$overlapping) {
@@ -357,9 +359,12 @@ final readonly class FloorPlanPaper
                     fn (string $letter): string => $this->word('part_name', $locale, ['letter' => $letter]),
                 );
                 [$short, $long] = $paper->millimetres();
+                $diag['onepage'] = \round(\microtime(true) - $t0, 2);
                 $parts = $parted->layout($short * self::PT, $long * self::PT) ?? throw new ApiException(ErrorCode::SeatingPlanTooDense, 'seating.plan_too_dense');
                 $scale = $unkeyedScale;
                 $chips = [];
+                $diag['parts'] = \round(\microtime(true) - $t0, 2);
+                $diag['grid'] = $parts[0] . 'x' . $parts[1];
                 if ($marked) {
                     $placeAt = static fn (float $pt, Sheet $sheet): array => new FeatureChips(
                         $marksAt($pt),
@@ -418,7 +423,9 @@ final readonly class FloorPlanPaper
             $tags = PartedSheet::nameTags(new Frame($pt, 0.0, 0.0, $paperW, $sheetH * self::PT), $cells, Dict\from_keys(Vec\map($cells, static fn (PartCell $cell): string => $cell->letter), $partName), Vec\map($chips, static fn (Chip $chip): Box => $chip->box()), Vec\map($solids, static fn (Solid $solid): Solid => $solid->scaled($pt)));
             $drawn .= self::partEdges($cols, $rows, $plan->getWidthCm() * $pt, $plan->getLengthCm() * $pt)
                 . Str\join(Vec\map_with_key($tags, static fn (string $letter, Box $tag): string => '<span class="tag" style="left: ' . self::pt($tag->x0) . 'pt; top: ' . self::pt($tag->y0) . 'pt; width: ' . self::pt($tag->x1 - $tag->x0) . 'pt; height: ' . self::pt($tag->y1 - $tag->y0) . 'pt;">' . self::text($partName($letter)) . '</span>'), '');
+            $diag['tail'] = \round(\microtime(true) - $t0, 2);
             $sheets = self::sheetOf($landscape, $sheetH * self::PT, $headOf($this->word('overview_head', $locale, ['document' => $title])) . '<div class="' . ($marked ? 'room marked' : 'room') . '" style="' . $room . '">' . $drawn . '</div>' . $bar . $legendOf(null, $hasSpaces, $paperW, $footOf(1), 1, $m));
+            $sheets .= '<!-- diag ' . \json_encode($diag) . ' -->';
             foreach ($pages as $at => $page) {
                 $sheets .= self::sheetOf($page->landscape(), $page->h, $headOf($this->word('part_head', $locale, ['document' => $title, 'part' => $partName($page->cell->letter)])) . $this->partPage($page, $cols, $rows, $plan->getWidthCm(), $plan->getLengthCm(), $drawOf, $marked ? $marksAt : null, $partName, $locale) . $legendOf($page->key, Iter\any([...$page->own, ...$page->grey], static fn (PlanItem $item): bool => isset($spacedIds[$item->id])), $page->w, $footOf($at + 2), $at + 2, $m));
             }
