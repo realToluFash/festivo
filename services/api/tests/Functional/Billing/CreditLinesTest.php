@@ -82,7 +82,7 @@ final class CreditLinesTest extends ApiTestCase
     public function theCardHasTenLinesAndThePageFiftyAtATimeEachAfterTheLastShown(): void
     {
         foreach (Vec\range(1, 60) as $day) {
-            $this->ledger(CreditLedgerKind::Bought, $day, (new DateTimeImmutable('2026-11-01T12:00:00Z'))->modify('+' . $day . ' days')->format(\DATE_ATOM));
+            $this->ledger(CreditLedgerKind::Bought, $day, new DateTimeImmutable('2026-11-01T12:00:00Z')->modify('+' . $day . ' days')->format(\DATE_ATOM));
         }
         $this->signIn($this->owner);
 
@@ -138,7 +138,7 @@ final class CreditLinesTest extends ApiTestCase
                 'kind' => $kind,
                 'scope' => 'ai_request' === $kind ? $kind : 'message',
                 'quantity' => $quantity,
-                'at' => (new DateTimeImmutable($at))->format('Y-m-d H:i:s'),
+                'at' => new DateTimeImmutable($at)->format('Y-m-d H:i:s'),
                 'included' => $included,
                 'taken' => -$credits,
             ],
