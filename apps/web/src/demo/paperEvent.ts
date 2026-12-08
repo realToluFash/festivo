@@ -1,0 +1,63 @@
+import { createContext, useContext } from 'react';
+
+import { CITY, EVENT_DAY, EVENT_NAME, SW, VENUE, eventDay, readerLocale, say } from './seating.ts';
+
+export interface PaperEvent {
+  name: string;
+  venue: string;
+  city: string;
+}
+
+export const SAMPLE_PAPER_EVENT: PaperEvent = { name: EVENT_NAME, venue: VENUE, city: CITY };
+
+/** sc-137985: the longest the event form accepts (sc-3589), a name and a venue of 120 characters each with no space, hyphen, slash or dot in either. */
+export const LONG_WORD_EVENT: PaperEvent = {
+  name: 'AdaezeAndTundesWeddingReceptionAndAfterPartyWithFamilyFriendsAndEveryoneWhoCameFromLagosAbujaLondonTorontoAndAccraToDine',
+  venue:
+    'TheLandmarkLondonGrandBallroomAndWinterGardenOnMaryleboneRoadOppositeMaryleboneStationNearRegentsParkInCityOfWestminster',
+  city: CITY,
+};
+
+/** The head's event line: the event's name, its day, and the venue with its city. */
+export function headLineOf(event: PaperEvent): string {
+  return say(SW.paperHead, {
+    event: event.name,
+    date: eventDay(EVENT_DAY, readerLocale()),
+    venue: `${event.venue}, ${event.city}`,
+  });
+}
+
+export const PaperEventContext = createContext<PaperEvent>(SAMPLE_PAPER_EVENT);
+
+export function usePaperEvent(): PaperEvent {
+  return useContext(PaperEventContext);
+}
+
+/** The foot's file name: the event's name, the document and the extension. */
+export function footLineOf(event: PaperEvent, doc: string, ext = 'pdf'): string {
+  return say(SW.paperFile, { event: event.name, document: doc, ext });
+}
+
+export interface PaperLines {
+  head: string;
+  foot: string;
+}
+
+/** About 56 average Latin characters of Instrument Sans 500 at 12px fit the head's left column on an upright A4 or Letter page, beside "As of …" and the count; about 68 fit the foot's, beside "Page n of m". */
+const HEAD_CHARS = 56;
+const FOOT_CHARS = 68;
+const HEAD_LINE_PX = 12 * 1.4;
+const FOOT_LINE_PX = 12 * 1.3;
+const WHO_ROW_PX = 12 * 1.5 + 2.5;
+
+function linesOf(line: string, chars: number): number {
+  return Math.max(1, Math.ceil(line.length / chars));
+}
+
+/** An estimate, for the demo's page breaks only, of the rows of Who sits where a head and a foot longer than the sample's take from a page; the product measures the rendered head and foot instead. */
+export function rowsTaken(paper: PaperLines, usual: PaperLines): number {
+  const head = Math.max(0, linesOf(paper.head, HEAD_CHARS) - linesOf(usual.head, HEAD_CHARS));
+  const foot = Math.max(0, linesOf(paper.foot, FOOT_CHARS) - linesOf(usual.foot, FOOT_CHARS));
+
+  return Math.ceil((head * HEAD_LINE_PX + foot * FOOT_LINE_PX) / WHO_ROW_PX);
+}
