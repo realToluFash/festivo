@@ -7,6 +7,7 @@ import type { BudgetFigures } from '../../kit/budgetStore.ts';
 import type { Shown } from '../../kit/eventsList.ts';
 import {
   coverLine,
+  noCostsLine,
   outOfWords,
   pairWords,
   paidShown,
@@ -82,7 +83,7 @@ export function WhoIsPaying(props: PayersProps) {
       <>
         {notices}
         {gone}
-        {show === 'neither' && <Line text={t('eventBudget.payers.noCosts')} />}
+        {show === 'neither' && <Line text={noCostsLine(t)} />}
         <Line text={t('eventBudget.payers.noPayers')} size={16} />
       </>
     );
@@ -92,7 +93,7 @@ export function WhoIsPaying(props: PayersProps) {
       <>
         {notices}
         {gone}
-        <Line text={t('eventBudget.payers.noCosts')} />
+        <Line text={noCostsLine(t)} />
         <RowList
           items={figures.payers.payers.map((payer) => ({
             key: payer.id,
