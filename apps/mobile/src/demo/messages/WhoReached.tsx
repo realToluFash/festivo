@@ -217,7 +217,13 @@ function Person({
                 <DeliveryMark mark={line.mark} side={15} />
               </View>
               <View style={styles.lineWords}>
-                <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
+                <Text
+                  size={14}
+                  weight="semibold"
+                  accessible={false}
+                  wholeLines={1.4}
+                  style={line.reason == null && styles.roomy}
+                >
                   {line.word}
                 </Text>
                 {line.reason != null && (
@@ -226,7 +232,7 @@ function Person({
                     weight="medium"
                     accessible={false}
                     wholeLines={1.4}
-                    style={styles.secondary}
+                    style={[styles.secondary, styles.roomy]}
                   >
                     {`· ${line.reason}`}
                   </Text>
@@ -582,6 +588,7 @@ const styles = StyleSheet.create({
   markAt: { paddingTop: tokens.spaceHair },
   updated: { marginTop: tokens.spaceSm },
   lineWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
+  roomy: { flexGrow: 1 },
   fixes: {
     flexDirection: 'row',
     flexWrap: 'wrap',

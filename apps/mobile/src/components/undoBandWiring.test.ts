@@ -9,6 +9,7 @@ const next = read('./NextScreen.tsx');
 const floor = read('./FloorScreen.tsx');
 const tabs = read('./ServiceTabs.tsx');
 const band = read('./UndoBand.tsx');
+const title = read('./Title.tsx');
 
 const AX_SIXTH = 1.235;
 const AX_SEVENTH = 1.353;
@@ -43,7 +44,8 @@ describe('the Undo band at the accessibility sizes (sc-126439)', () => {
   });
 
   it('fits its words with the kit, hidden until fitted', () => {
-    expect(band).toMatch(/<WholeWords size=\{size\} start=\{size \* scale\} breakAfterHyphens/u);
+    expect(band).toMatch(/<ScaledWords size=\{LINE_SIZE\} scale=\{scale\} room=\{width\}/u);
+    expect(title).toMatch(/<WholeWords size=\{size\} start=\{size \* scale\} breakAfterHyphens/u);
     expect(band).not.toMatch(/onLayout=\{\(e\) => onWidth/u);
   });
 });

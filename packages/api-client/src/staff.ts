@@ -11,6 +11,15 @@ export interface StaffLinkText {
   until: string | null;
 }
 
+/** Send the briefing to {n} texts `unsent`, Send to {n} changed `changed` (sc-95657). */
+export type BriefingTextScope = 'unsent' | 'changed';
+
+/** What a briefing send started, and who it held for credits, each with their own Copy link. */
+export interface BriefingTextSent {
+  result: StaffTextResult;
+  heldPeople: { id: string; fullName: string }[];
+}
+
 /** sc-3931's check before Text the link or Text links to {n} (sc-77904); `people` is the {n}. */
 export interface StaffTextCheck {
   people: number;
@@ -73,6 +82,20 @@ export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
         ? null
         : { people: quiet.people as number, until: quiet.until as string | null },
   };
+}
+
+export function asBriefingTextSent(raw: unknown): BriefingTextSent | null {
+  if (!isRecord(raw) || !Array.isArray(raw.heldPeople)) return null;
+  const result = asStaffTextResult(raw.result);
+  const heldPeople = raw.heldPeople.flatMap((one: unknown) =>
+    isRecord(one) && typeof one.id === 'string' && typeof one.fullName === 'string'
+      ? [{ id: one.id, fullName: one.fullName }]
+      : [],
+  );
+
+  return result == null || heldPeople.length !== raw.heldPeople.length
+    ? null
+    : { result, heldPeople };
 }
 
 export function asStaffTextResult(raw: unknown): StaffTextResult | null {

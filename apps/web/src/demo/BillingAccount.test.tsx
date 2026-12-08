@@ -263,7 +263,7 @@ describe('On this account (sc-3944): the card', () => {
 
     expect(within(account()).getByText('Pays separately from Jan 20, 2027')).toBeDefined();
     fireEvent.click(
-      within(account()).getByRole('button', { name: 'Keep Acme Events on this account' }),
+      within(account()).getByRole('button', { name: 'Keep it on this account: Acme Events' }),
     );
     expect(within(account()).queryByText('Pays separately from Jan 20, 2027')).toBeNull();
     expect(
@@ -308,7 +308,7 @@ describe('On this account (sc-3944): the card', () => {
 
     expect(within(account()).getByText('Pays separately from Jan 20, 2027')).toBeDefined();
     expect(
-      within(account()).queryByRole('button', { name: 'Keep Acme Events on this account' }),
+      within(account()).queryByRole('button', { name: 'Keep it on this account: Acme Events' }),
     ).toBeNull();
   });
 
@@ -319,8 +319,34 @@ describe('On this account (sc-3944): the card', () => {
       'Only someone who manages billing in an organisation staying on this account can keep Acme Events on it.',
     );
     expect(
-      within(account()).queryByRole('button', { name: 'Keep Acme Events on this account' }),
+      within(account()).queryByRole('button', { name: 'Keep it on this account: Acme Events' }),
     ).toBeNull();
+  });
+
+  it('words a refused Keep for whoever chose Pay separately, not for whose page it is', async () => {
+    await billing('?state=ba-keep-403-other');
+
+    expect(within(account()).getByRole('alert').textContent).toContain(
+      'Only someone who manages billing in Acme Events can keep it on this account.',
+    );
+  });
+
+  it('words a refused Keep from the leaving side for a staying organisation that asked', async () => {
+    await billing('?state=ba-keep-403-other-acme');
+
+    expect(within(account()).getByRole('alert').textContent).toContain(
+      'Only someone who manages billing in an organisation staying on this account can keep Acme Events on it.',
+    );
+  });
+
+  it('says a join refused for a contract in its own words', async () => {
+    await billing('?state=ba-add-409-contract');
+
+    const ask = screen.getByRole('alertdialog');
+    expect(within(ask).getByRole('alert').textContent).toContain(
+      'Oduduwa Weddings is now paid by invoice under a contract, so it can’t join this account.',
+    );
+    expect(within(ask).getByRole('button', { name: 'Close' })).toBeDefined();
   });
 
   it('names each organisation on an invoice list holding several', async () => {

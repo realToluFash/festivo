@@ -156,6 +156,18 @@ export function wholePixelRoom(slot: number, pixelRatio: number): number {
   return slot > 0 ? Math.max(0, Math.floor(slot * pixelRatio) - 1) / pixelRatio : slot;
 }
 
+/** The room a text's drawn `lines` prove it had when one of them cut a word, the widest line, or null when every word was kept whole. A line ending after a hyphen the text has keeps its word whole, as the AC allows that break on every platform (sc-131074). */
+export function cutRoom(lines: readonly { text: string; width: number }[]): number | null {
+  const cut = lines.some(
+    (line, at) =>
+      at < lines.length - 1 &&
+      /[\p{L}\p{N}\p{M}]$/u.test(line.text) &&
+      /^[\p{L}\p{N}\p{M}]/u.test(lines[at + 1]?.text ?? ''),
+  );
+
+  return cut ? Math.max(...lines.map((line) => line.width)) : null;
+}
+
 /** Whether Android draws a text of `size × scale` smaller than that: from Android 14 its font sizes above 100% grow large text less than small (its non-linear font scaling), and React Native draws the smaller of the two (sc-131074). */
 export function drawsBelowScale(os: PlatformOSType, fontScale: number): boolean {
   return os === 'android' && fontScale > 1;

@@ -413,6 +413,7 @@ node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SEC
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
 node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
+node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
 node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
 ```
 
@@ -426,6 +427,10 @@ subscription, so later events move the same one. `DECLINED=true` makes it a subs
 whose card is declined: a switch to yearly then shows the refused-payment state. Later events
 without `DECLINED` follow the organisation's declined subscription, so a cancel reaches it; pass
 `DECLINED=false` to replace it with a card that pays.
+`plans enterprise=contract` publishes a plans version selling it by contract, for "Sold by
+contract" and the founding price; `setup` sells it self-serve again. Paddle's tax preview
+taxes GB, NG, FR, ES and PT at a fixed rate; any other country, such as US, gets Pricing's
+"plus VAT" form.
 
 A check is a file in `apps/mobile/.maestro/checks/` (its README says how one is written).
 A batch launches Expo Go once, signs in only when it is not already signed in as that account

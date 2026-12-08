@@ -49,7 +49,9 @@ export default function RootLayout() {
     Promise.all([
       initI18n().then(startZoneCities),
       loadInstallId().then((newInstall) => startAfresh(newInstall)),
-      loadAsync(FONT_FACES).then(facesLoaded, () => {}),
+      loadAsync(FONT_FACES).then(facesLoaded, (error: unknown) => {
+        console.warn('A bundled face did not load, so the platform font draws:', error);
+      }),
       loadBoldText().catch(() => {}),
     ])
       .then(() => {

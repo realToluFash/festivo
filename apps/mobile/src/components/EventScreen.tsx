@@ -24,6 +24,7 @@ import { api } from '../api.ts';
 import { NOT_OFFLINE, type ScreenOffline, type Stale, useOffline } from '../offline.ts';
 import { failedReadKeepsPage } from '../leaveHeld.ts';
 import { DESTINATION_HREF } from '../kit/appNav.ts';
+import { forgetFigures } from '../kit/budgetStore.ts';
 import { offersDelete } from '../kit/eventDelete.ts';
 import { offersEdit } from '../kit/eventEdit.ts';
 import { closesOnLatest, partLocked } from '../kit/eventOverview.ts';
@@ -78,6 +79,7 @@ import { ExportButton } from './GuestExport.tsx';
 import { GuestsHeading } from './GuestsHeading.tsx';
 import { EventPeople } from './EventPeople.tsx';
 import { EventMenu } from './EventMenu.tsx';
+import { EventBudget } from './budget/EventBudget.tsx';
 import type { SeatingOpens } from '../kit/seatingTap.ts';
 import { EventSeating } from './seating/EventSeating.tsx';
 import { EventMessages, type PageBack } from './messages/EventMessages.tsx';
@@ -260,6 +262,7 @@ export function EventScreen({
   const event = opened.kind === 'loaded' ? opened.event : null;
   const noStaff = event != null && !event.permissions.includes('staff.read');
   const noSeating = event != null && !event.permissions.includes('seating.read');
+  const noBudget = event != null && !event.permissions.includes('budget.read');
   const hiddenAreas = event == null ? [] : hiddenPlaces(event.permissions);
   const creates = event != null && roleHolds(event, 'events.create');
   const manages = offersEdit(event);
@@ -311,10 +314,18 @@ export function EventScreen({
     navigation.setParams({ [EVENT_AREA]: next, [GUESTS_FILTER]: choice });
   const staffClosed = noStaff && area === 'staff';
   const seatingClosed = noSeating && area === 'seating';
+  const budgetClosed = noBudget && area === 'budget';
 
   useEffect(() => {
-    if (staffClosed || seatingClosed) navigation.setParams({ [EVENT_AREA]: 'overview' });
-  }, [staffClosed, seatingClosed, navigation]);
+    if (staffClosed || seatingClosed || budgetClosed)
+      navigation.setParams({ [EVENT_AREA]: 'overview' });
+  }, [staffClosed, seatingClosed, budgetClosed, navigation]);
+
+  // Nothing from an event's budget stays on a device that can no longer read it (sc-93).
+  const budgetGone = noBudget || opened.kind === 'notFound';
+  useEffect(() => {
+    if (budgetGone) void forgetFigures(eventId);
+  }, [budgetGone, eventId]);
 
   const [seatingOpens, setSeatingOpens] = useState<SeatingOpens | null>(null);
   const seatingOpened = useCallback(() => setSeatingOpens(null), []);
@@ -499,6 +510,7 @@ export function EventScreen({
   const guests = area === 'guests' && event != null;
   const menu = area === 'menu' && event != null;
   const messages = area === 'messages' && event != null;
+  const budget = area === 'budget' && event != null && !noBudget;
   const seating = area === 'seating' && event != null && !noSeating;
   const refreshing =
     opened.refreshing || (guests && guestsOffline.refreshing) ? (
@@ -541,7 +553,7 @@ export function EventScreen({
     besideBackRow === 'givingWay' && area === 'overview' && !refreshingBesideBack
       ? refreshing
       : null;
-  const titledInList = areaTitled || guests || menu || messages || seating;
+  const titledInList = areaTitled || guests || menu || messages || seating || budget;
   const comingArea = event != null && !seating && COMING_AREAS.includes(area);
   const frameBack = !backs
     ? undefined
@@ -669,6 +681,16 @@ export function EventScreen({
           titleRef={title}
           onGuests={() => chooseArea('guests')}
           switched={switched}
+        />
+      ) : budget && event != null ? (
+        <EventBudget
+          key={event.id}
+          event={event}
+          phase={phase}
+          kind={kind}
+          now={now}
+          titleRef={title}
+          onEventStale={reload}
         />
       ) : seating && event != null ? (
         <EventSeating
@@ -1016,7 +1038,7 @@ const PEOPLE_UNDER_NAME = StyleSheet.create({
   tabletLandscape: { paddingTop: tokens.spaceXl - tokens.spaceLg },
 });
 
-const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'budget', 'reports'];
+const COMING_AREAS: readonly EventPlace[] = ['seating', 'schedule', 'reports'];
 
 /** An area still coming has its event 16 under the title on a phone, 34 upright and 18 under the title's row on its side, as its demo's AreaPage draws it; the frame's own foot counts towards it. */
 const COMING_UNDER_TITLE = StyleSheet.create({

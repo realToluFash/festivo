@@ -1,4 +1,12 @@
-import { createContext, type ReactNode, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  type ComponentProps,
+  createContext,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+} from 'react';
 import {
   PixelRatio,
   Platform,
@@ -12,6 +20,7 @@ import {
 import { type WeightName } from '../theme/fonts.ts';
 import {
   atAccessibilitySizes,
+  cutRoom,
   type DrawnTitle,
   drawsBelowScale,
   fitAsDrawn,
@@ -157,6 +166,7 @@ export function useWholeWords(
   const [room, setRoom] = useState<{ key: string; width: number } | null>(null);
   const [reported, setReported] = useState<number | null>(null);
   const [seen, setSeen] = useState<{ key: string; width: number } | null>(null);
+  const [cut, setCut] = useState<{ key: string; width: number } | null>(null);
   const widths = words.map((word) => measured[`${start}|${word}`]).filter((width) => width != null);
   const natural = texts.map((text) => measured[`${start}|${text}`]);
   // A text drawn at the start is as wide as its room only when it wrapped, so a narrower reading says nothing of the room.
@@ -176,7 +186,9 @@ export function useWholeWords(
     ? words.map((word) => measured[`at|${start}|${word}`]).filter((width) => width != null)
     : widths;
   const fitted = slot > 0 && widths.length === words.length && atStart.length === words.length;
-  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(slot, PixelRatio.get()) : slot;
+  // A width read back can hide a word the platform's line will not fit, so a word the drawn lines cut narrows the room to them (sc-131074).
+  const proven = cut?.key === seenKey ? Math.min(slot, cut.width) : slot;
+  const fitsIn = Platform.OS === 'android' ? wholePixelRoom(proven, PixelRatio.get()) : proven;
   const drawn = fitted
     ? fitAsDrawn(size, start, Math.max(...widths), Math.max(...atStart), fitsIn)
     : start;
@@ -234,6 +246,12 @@ export function useWholeWords(
     room: setReported,
     /** The width a text drawn at the start was laid out at, its room if it wrapped. */
     seen: (width: number) => setSeen({ key: seenKey, width }),
+    /** The lines a text drawn with `draw` was laid out in. */
+    lines: (lines: readonly { text: string; width: number }[]) => {
+      const width = cutRoom(lines);
+      if (width != null && !(cut?.key === seenKey && cut.width <= width))
+        setCut({ key: seenKey, width });
+    },
   };
 }
 
@@ -243,6 +261,7 @@ export function WholeWords({
   start,
   children,
   onLayout,
+  onTextLayout,
   onDrawn,
   room,
   breakAfterHyphens,
@@ -280,11 +299,24 @@ export function WholeWords({
           onLayout?.(event);
           if (words.drawnAtStart) words.seen(event.nativeEvent.layout.width);
         }}
+        onTextLayout={(event) => {
+          onTextLayout?.(event);
+          words.lines(event.nativeEvent.lines);
+        }}
       >
         {children}
       </Text>
     </>
   );
+}
+
+/** A text at its size × the text size, its words wrapping whole, hidden until fitted to `room` (sc-92315). */
+export function ScaledWords({
+  size,
+  scale,
+  ...rest
+}: Omit<ComponentProps<typeof WholeWords>, 'start' | 'breakAfterHyphens'> & { scale: number }) {
+  return <WholeWords size={size} start={size * scale} breakAfterHyphens {...rest} />;
 }
 
 /** Grows with the text up to a title's cap, and no larger than `under` when given, then steps down rather than break a word, never below `size` (sc-67338). */

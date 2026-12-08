@@ -3975,6 +3975,75 @@ export function serviceStatement({ change, event, course = '', table = '' }) {
   }[change];
 }
 
+// A colleague with the seating plan open (sc-133063): a second account, made a member of the
+// event's organisation, holds a hub line on the plan's topic, which the hub lists, and says it is
+// here every beat. `gone` closes the line and takes the membership away again.
+export const COLLEAGUE_BEAT_MS = 5_000;
+
+export function colleagueOnPlan({ member, colleague, hub, open, every }) {
+  let held = null;
+  const leave = async () => {
+    if (held === null) return;
+    const { stop, org, email } = held;
+    held = null;
+    stop();
+    const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+    const mine = members.find((m) => m.user.email === email)?.id;
+    if (mine) await member(`/api/orgs/${org}/members/${mine}`, { method: 'DELETE' });
+  };
+  return {
+    here: async (event) => {
+      if (!UUID.test(event)) throw new Error(`on whose plan? /colleague?event=<id> gave ${event}`);
+      await leave();
+      const {
+        event: { organisationId: org },
+      } = await member(`/api/events/${event}`, { method: 'GET' });
+      const { email, session } = await colleague();
+      const { members } = await member(`/api/orgs/${org}/members`, { method: 'GET' });
+      if (!members.some((m) => m.user.email === email)) {
+        const { roles } = await member(`/api/orgs/${org}/roles`, { method: 'GET' });
+        const roleId = roles.find((r) => r.seededAs === 'administrator').id;
+        const { invitation } = await member(`/api/orgs/${org}/members/invite`, {
+          body: { email, roleId },
+        });
+        await session(`/api/invitations/${invitation.id}/accept`, {});
+      }
+      const { token } = await session(`/api/events/${event}/seating-plan/subscriptions`, {});
+      const close = open(`${hub}?topic=${encodeURIComponent(`events/${event}/seating`)}`, token);
+      const beat = () =>
+        session(`/api/events/${event}/seating-plan/here`, {}).catch(() => undefined);
+      await beat();
+      const stopBeating = every(COLLEAGUE_BEAT_MS, beat);
+      held = {
+        org,
+        email,
+        stop: () => {
+          stopBeating();
+          close();
+        },
+      };
+      const { id: userId } = await session('/api/auth/me', { method: 'GET' });
+      return { colleague: email, userId };
+    },
+    gone: async () => {
+      await leave();
+      return { colleague: 'gone' };
+    },
+  };
+}
+
+// The hub's answer is read and dropped: the line only has to stay open to be listed.
+function openHubLine(url, token) {
+  const stop = new AbortController();
+  fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: stop.signal })
+    .then(async (response) => {
+      const reader = response.body?.getReader();
+      while (reader && !(await reader.read()).done);
+    })
+    .catch(() => undefined);
+  return () => stop.abort();
+}
+
 // Owners are registered as few as possible: sign-ups are limited to ten an hour per address.
 // `alone` joins a second account instead, one in no other organisation, that the check signs in as.
 export function membershipChanges({ email, member, ownerOf, sql, alone }) {
@@ -4407,6 +4476,7 @@ export function startHelper({
   device,
   onAndroid,
   changeMembership,
+  colleague,
   readSchedule,
   turnTwoFactorOff,
   waitMs = 8000,
@@ -4511,6 +4581,19 @@ export function startHelper({
         return reply(
           200,
           await changeMembership(url.searchParams.get('change'), url.searchParams.get('org')),
+        );
+      }
+      if (url.pathname === '/colleague') {
+        if (!colleague) throw new Error('this batch puts no colleague on a plan');
+        const to = url.searchParams.get('to');
+        if (to !== 'here' && to !== 'gone')
+          throw new Error(`no colleague change ${to}: here, gone`);
+        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        return reply(
+          200,
+          to === 'here'
+            ? await colleague.here(url.searchParams.get('event') ?? '')
+            : await colleague.gone(),
         );
       }
       if (url.pathname === '/service') {
@@ -4697,6 +4780,21 @@ async function batch(args) {
       if (answer !== 'UPDATE 1') throw new Error(`the database changed no membership: ${answer}`);
     },
   });
+  let colleagueAccount = null;
+  const colleague = colleagueOnPlan({
+    member,
+    colleague: () =>
+      (colleagueAccount ??= accountColleague(root).catch((error) => {
+        colleagueAccount = null;
+        throw error;
+      })),
+    hub: CONFIG.urls.mercure,
+    open: openHubLine,
+    every: (ms, tick) => {
+      const id = setInterval(tick, ms);
+      return () => clearInterval(id);
+    },
+  });
   // The setup a check just finished holds a key of its own, and a sign-in and a disable each
   // spend a step of it, so each waits for the step after the last.
   const turnTwoFactorOff = async (key) => {
@@ -4726,6 +4824,7 @@ async function batch(args) {
     device,
     onAndroid,
     changeMembership,
+    colleague,
     readSchedule: (event) => member(`/api/events/${event}/schedule`, { method: 'GET' }),
     out,
   });
@@ -4804,6 +4903,9 @@ async function batch(args) {
     await apiState
       .move('up')
       .catch((error) => console.error(`\nThe API is still held: ${error.message}`));
+    await colleague
+      .gone()
+      .catch((error) => console.error(`\nA colleague is left on a plan: ${error.message}`));
     await changeMembership('clear').catch((error) =>
       console.error(`\nAn organisation this batch joined is left: ${error.message}`),
     );
@@ -5032,6 +5134,14 @@ async function organisationOwner(root, { fresh }) {
   return apiSession(email, password, null);
 }
 
+async function accountColleague(root) {
+  const { email, password } = await keptAccount(root, 'qa-colleague.json', {
+    signIn: (account) => signIn(account.email, account.password, null),
+    register: () => founder(root, 'QA Colleague'),
+  });
+  return { email, session: apiSession(email, password, null) };
+}
+
 // One a failed batch left in an organisation is alone no longer, so another is registered.
 async function accountAlone(root) {
   const { email, password } = await keptAccount(root, 'qa-alone.json', {
@@ -5182,15 +5292,7 @@ function stackSql(root, statement) {
   return answer.stdout.trim();
 }
 
-function sellPlansSelfServe(root, console_) {
-  step('Contract plans, sold self-serve on this stack');
-  const current = stackSql(root, CURRENT_PLANS_SQL);
-  const terms = current ? selfServePlans(JSON.parse(current)) : null;
-  if (!terms) {
-    console.log('  every plan is already self-serve');
-    return;
-  }
-  const name = `qa-self-serve-${new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '')}`;
+function publishPlans(root, console_, terms, name, note) {
   const file = join(root, 'services/api/var', `${name}.json`);
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, JSON.stringify(terms));
@@ -5204,13 +5306,88 @@ function sellPlansSelfServe(root, console_) {
         name,
         `var/${name}.json`,
         '--agent=qa-env',
-        '--note=QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+        `--note=${note}`,
       ],
       { cwd: root },
     );
   } finally {
     rmSync(file, { force: true });
   }
+}
+
+function stamp() {
+  return new Date().toISOString().slice(0, 19).replace(/[-:T]/g, '');
+}
+
+function sellPlansSelfServe(root, console_) {
+  step('Contract plans, sold self-serve on this stack');
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  const terms = current ? selfServePlans(JSON.parse(current)) : null;
+  if (!terms) {
+    console.log('  every plan is already self-serve');
+    return;
+  }
+  publishPlans(
+    root,
+    console_,
+    terms,
+    `qa-self-serve-${stamp()}`,
+    'QA stack: contract plans sold self-serve, so checkout reaches the Paddle mock (sc-117564)',
+  );
+}
+
+export const PLAN_SALES = ['contract', 'self_serve'];
+
+export function parsePlans(args) {
+  if (args.length === 0) throw new Error(`plans <plan>=<${PLAN_SALES.join('|')}> …`);
+  return Object.fromEntries(
+    args.map((arg) => {
+      const [plan, sales] = arg.split('=');
+      if (!plan || !PLAN_SALES.includes(sales)) {
+        throw new Error(`"${arg}" is not <plan>=<${PLAN_SALES.join('|')}>`);
+      }
+      return [plan, sales];
+    }),
+  );
+}
+
+export function plansSoldAs(terms, sales) {
+  const unknown = Object.keys(sales).filter((plan) => !(plan in terms));
+  if (unknown.length > 0) {
+    throw new Error(
+      `no plan ${unknown.join(', ')}; the plans are ${Object.keys(terms).join(', ')}`,
+    );
+  }
+  if (Object.entries(sales).every(([plan, sold]) => terms[plan].sales === sold)) return null;
+  return Object.fromEntries(
+    Object.entries(terms).map(([plan, plan_]) => [
+      plan,
+      plan in sales ? { ...plan_, sales: sales[plan] } : plan_,
+    ]),
+  );
+}
+
+async function plans(args) {
+  const sales = parsePlans(args);
+  const root = qaWorktree();
+  const current = stackSql(root, CURRENT_PLANS_SQL);
+  if (!current) throw new Error('this stack has no plans published; run setup first');
+  const terms = plansSoldAs(JSON.parse(current), sales);
+  const asked = Object.entries(sales)
+    .map(([plan, sold]) => `${plan} ${sold}`)
+    .join(', ');
+  if (!terms) {
+    console.log(`already sold so: ${asked}`);
+    return;
+  }
+  publishPlans(
+    root,
+    ['compose', 'exec', '-T', 'api', 'php', 'bin/console'],
+    terms,
+    `qa-plans-${stamp()}`,
+    `QA stack: ${asked} (sc-136043)`,
+  );
+  console.log(`published: ${asked}. setup sells contract plans self-serve again.`);
 }
 
 export const PADDLE_EVENTS = [
@@ -5432,6 +5609,7 @@ const COMMANDS = {
   'whatsapp-delivered': whatsappDelivered,
   chrome,
   paddle,
+  plans,
 };
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

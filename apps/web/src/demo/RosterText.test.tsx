@@ -146,6 +146,14 @@ describe('texting staff links on the web roster (sc-77904)', () => {
     ).toBeTruthy();
   });
 
+  it('shows sc-3946’s wait line for one text, with its clock', async () => {
+    await open('textCheckQuiet');
+    const dialog = await screen.findByRole('dialog');
+    const line = within(dialog).getByText('The text to 1 person waits until 09:00, their time.');
+    expect(line.classList.contains('mg-sms-wait')).toBe(true);
+    expect(line.querySelector('svg')).not.toBeNull();
+  });
+
   it('counts no mobile number after Text links to 1, as its check did', async () => {
     await open('smsOn');
     for (const name of ['Tolu Bello', 'Amina Yusuf', 'Kunle Ajayi', 'Emeka Obi']) {

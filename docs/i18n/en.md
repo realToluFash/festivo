@@ -66,6 +66,8 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **7 Dec 2026. No possessive on an organisation’s name in the billing history** (sc-133587, qa2 #136203 on sc-3944, the API’s `audit.what.organisation.billing_account_*`). A name can end in s ("Ire Events’s"), so the six lines say "the billing account of {target}". The two renewal lines open with "At its renewal", so that "its" is not read as {target}’s: it is the other organisation’s renewal.
+
 - **4 Dec 2026. The key on a crowded printed Floor plan** (sc-125439 for sc-111738, the API’s `seating_print.key_heading|key_on_plan|key_name|key_seated|no_section`). Kept as built. The key lists **Tables, rows and seats** (seats being single seats) under **On the plan** (the item's short reference), **Name** and **Seated** (taken of seats, "3/8"). The group of items in no section is **No section**, the Seating screen's words (`web:seating.noSection`).
 - **3 Dec 2026. Next, the waiter's tray** (sc-124902 for sc-1361, `mobile:service.next.*`, `messages:service.tray_paused|plates_per_trip_*`). Kept as built. The tab is **Next**; the tray being carried is the **tray in hand**; a tray stops and restarts with **Pause the tray** and **Carry on**; the limit is **plates per trip**. A thing still unmarked at the check is **still to settle**. Marks and stages are Floor's, so the two tabs change together.
 - **2 Dec 2026. What an audit entry was done to** (sc-118832 for sc-71986, `web:auditLog.on` and `mobile:auditLog.labels.on`). **On** labels a guest, a dish, an event or a section of an event. The API’s `audit.what.dish.added|edited|deleted` name both the dish and the organisation that owns it.

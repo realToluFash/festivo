@@ -119,6 +119,7 @@ export function titleInSentence(
 
 export function shortDay(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {
+    weekday: 'short',
     day: 'numeric',
     month: 'short',
     timeZone: 'UTC',
