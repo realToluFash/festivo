@@ -1489,9 +1489,15 @@ function androidTools() {
     emulator: join(sdk, 'emulator/emulator'),
     avdmanager: join(sdk, 'cmdline-tools/latest/bin/avdmanager'),
     vars,
-    env: { ...process.env, ...vars },
+    env: { ...process.env, ...vars, ...maestroDriverEnv(remoteHost(), process.env) },
   };
 }
+
+// An emulator on another computer boots, and starts Maestro's driver, far more slowly under load (sc-138873).
+export const bootTries = (host) => (host ? 360 : 180);
+
+export const maestroDriverEnv = (host, env) =>
+  host && !env.MAESTRO_DRIVER_STARTUP_TIMEOUT ? { MAESTRO_DRIVER_STARTUP_TIMEOUT: '120000' } : {};
 
 export function missingCmdlineTools({ sdk, avdmanager }, tester = CONFIG.tester) {
   return [
@@ -2771,6 +2777,7 @@ async function bootEmulator(tools, name) {
     booted: () => adbOut(tools, ['shell', 'getprop', 'sys.boot_completed']) === '1',
     gone,
     pause,
+    tries: bootTries(host),
     unauthorized: () =>
       (capture(tools.adb, ['devices'], { env: tools.env }) ?? '').includes(
         `${emulatorSerial()}\tunauthorized`,
@@ -2815,7 +2822,7 @@ export async function waitForBoot({
     }
     await pause(everyMs);
   }
-  throw new Error(`${name} did not boot within three minutes`);
+  throw new Error(`${name} did not boot within ${(tries * everyMs) / 60_000} minutes`);
 }
 
 const mobileExpoRange = (root) =>

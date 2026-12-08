@@ -563,6 +563,10 @@ Windows ends the emulator with it; the next `android` boots it again. An unreach
 fails within a minute, naming it; ssh waits up to 30 s for the handshake, which a host on
 Wi-Fi can take more than 10 s over.
 
+A busy host is slow, so `android` waits six minutes for its boot (three for a local one), and
+every Maestro run qa-env starts there gets `MAESTRO_DRIVER_STARTUP_TIMEOUT=120000`, unless the
+caller set its own.
+
 What the other computer needs, once:
 
 - **Windows, with OpenSSH Server** running (Settings > System > Optional features), and this
