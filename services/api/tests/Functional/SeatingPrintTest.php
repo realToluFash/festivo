@@ -2581,6 +2581,8 @@ final class SeatingPrintTest extends ApiTestCase
 
         self::assertCount(1, Regex\every_match($tags, '~^\s*H1\b~m') ?? [], $paper . ': the title is tagged once, not on every page: ' . $tags);
         self::assertCount(1, Regex\every_match($tags, '~Who sits where~') ?? [], $paper . ': the head is read once: ' . $tags);
+        $objects = Str\join(Vec\map(Regex\every_match($pdf, '~stream\r?\n(.*?)\r?\nendstream~s') ?? [], static fn (array $stream): string => \gzuncompress($stream[1]) ?: ''), "\n") . $pdf;
+        self::assertCount(1, Regex\every_match($objects, '~/S\s*/H1\b~') ?? [], $paper . ': no H1 left outside the tree for a reader to find through the parent tree');
     }
 
     private function assertColumnHeadUnderTheHeadOnEveryPage(string $pdf, string $paper): void
