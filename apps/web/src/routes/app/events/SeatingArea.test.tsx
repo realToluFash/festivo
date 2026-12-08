@@ -4723,6 +4723,33 @@ describe('Who else is on the plan (sc-4719)', () => {
       fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
       expect(cardPills()).toEqual(['PS']);
     });
+
+    it('hides a mark with its row behind With space, and shows it again on Full', async () => {
+      const oneFull = {
+        ...withGuests(
+          [guest({ seat: { kind: 'table', id: 't2', seat: 1 } })],
+          table(),
+          table({ id: 't2', name: 'Table 2', xCm: 400, seats: 1 }),
+        ),
+        sections: [],
+      };
+      const { source } = await onPlanWith([ME, PRIYA], OWNER_PERMISSIONS, {
+        'GET /api/events/ev_1/seating-plan': () => seating(oneFull),
+      });
+
+      source.publish({ userId: 'u_priya', chosen: { kind: 'table', id: 't2', chair: null } });
+      await screen.findByRole('button', { name: /^Table 2, .*chosen by Priya Shah$/ });
+      toView('List');
+      expect(
+        screen.getByRole('button', { name: 'With space · 1' }).getAttribute('aria-pressed'),
+      ).toBe('true');
+      expect(screen.queryByRole('button', { name: /^Table 2/ })).toBeNull();
+      expect(document.querySelector('.st-who')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Full · 1' }));
+      const row = screen.getByRole('button', { name: /^Table 2.*chosen by Priya Shah/ });
+      expect([...row.querySelectorAll('.st-who')].map((one) => one.textContent)).toEqual(['PS']);
+    });
   });
 
   const seatingSources = () =>
