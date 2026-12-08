@@ -13,6 +13,7 @@ use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
@@ -44,7 +45,7 @@ final readonly class StaffRatesController
 
     /** `kind` hourly or flat, `amount` an hour or for each person, `currency` the event's. */
     #[Route('/api/events/{eventId}/budget/staff-rates/jobs/{jobId}', name: 'budget_staff_rate_job_set', methods: ['PUT'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function setForJob(Request $request, #[InThisEvent('jobId')] StaffJob $job): JsonResponse
     {
         $rate = $this->staffRateRules->rate(Input::body($request, StaffRateRules::sent()), $job->getEvent()->getCurrency());
@@ -55,7 +56,7 @@ final readonly class StaffRatesController
 
     /** Back to No rate yet: its hours are not counted until it has one. */
     #[Route('/api/events/{eventId}/budget/staff-rates/jobs/{jobId}', name: 'budget_staff_rate_job_remove', methods: ['DELETE'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function removeForJob(#[InThisEvent('jobId')] StaffJob $job): JsonResponse
     {
         $this->staffRateEditor->removeForJob($job, $this->user());
@@ -65,7 +66,7 @@ final readonly class StaffRatesController
 
     /** A person's own rate instead of their job's; refused while they have no job. */
     #[Route('/api/events/{eventId}/budget/staff-rates/people/{memberId}', name: 'budget_staff_rate_person_set', methods: ['PUT'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function setForPerson(Request $request, #[InThisEvent('memberId')] StaffMember $person): JsonResponse
     {
         $rate = $this->staffRateRules->rate(Input::body($request, StaffRateRules::sent()), $person->getEvent()->getCurrency());
@@ -76,7 +77,7 @@ final readonly class StaffRatesController
 
     /** Back on their job's rate. */
     #[Route('/api/events/{eventId}/budget/staff-rates/people/{memberId}', name: 'budget_staff_rate_person_remove', methods: ['DELETE'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function removeForPerson(#[InThisEvent('memberId')] StaffMember $person): JsonResponse
     {
         $this->staffRateEditor->removeForPerson($person, $this->user());

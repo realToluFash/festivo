@@ -10,6 +10,7 @@ use App\Entity\Payer;
 use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
+use App\Enum\PlanFeature;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
@@ -32,7 +33,7 @@ final readonly class PayerSendController
 
     /** 201 with a link just made, 200 with the payer's live link. The token is in this answer and nowhere else. */
     #[Route('/api/events/{eventId}/budget/payers/{payerId}/send', name: 'budget_payers_send', methods: ['POST'])]
-    #[InEvent(Permission::BudgetManage)]
+    #[InEvent(Permission::BudgetManage, feature: PlanFeature::Budget)]
     public function send(#[InThisEvent('payerId')] Payer $payer): JsonResponse
     {
         $user = $this->security->getUser();

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Http;
 
-use App\Domain\Billing\Entitlements;
+use App\Domain\Billing\EventEntitlements;
 use App\Domain\Budget\BudgetRange;
 use App\Domain\Budget\Model\PayerShare;
 use App\Domain\Budget\Model\SplitLine;
@@ -38,7 +38,7 @@ final readonly class PayersSerialiser
         private PayerPartRepository $payerPartRepository,
         private ScheduledPaymentRepository $scheduledPaymentRepository,
         private QuantityResolver $quantityResolver,
-        private Entitlements $entitlements,
+        private EventEntitlements $eventEntitlements,
         private PayerSends $payerSends,
     ) {
     }
@@ -57,7 +57,7 @@ final readonly class PayersSerialiser
         $budget = BudgetRange::of($this->budgetLineRepository->findOnEvent($event), $this->quantityResolver->factsFor($event));
         $payments = $this->scheduledPaymentRepository->findOnEvent($event);
         $shares = PayerShares::of($budget, $this->payerRepository->findOnEvent($event), $this->payerPartRepository->findOnEvent($event), $payments);
-        $paidShown = $this->entitlements->of($event->getOrganisation()->getId())->unlocks(PlanFeature::Vendors)
+        $paidShown = $this->eventEntitlements->unlocks($event, PlanFeature::Vendors)
             || Iter\any($payments, static fn (ScheduledPayment $payment): bool => null !== $payment->getPaidAmountMinor() && !$payment->isCancelled());
         $sum = static fn (array $lines, bool $potential): Number => PayerShares::sum(Vec\map($lines, static fn (SplitLine $line): Number => $potential ? $line->cost->potentialMinor : $line->cost->confirmedMinor));
         $with = $shares->withPayer();

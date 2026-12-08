@@ -105,6 +105,23 @@ final class EventRepository extends ServiceEntityRepository
             ->getSingleScalarResult();
     }
 
+    /** @return list<Event> Live or Paused, begun and not yet at their end: what keeps the plan it began under (sc-97). */
+    public function findUnderwayIn(Uuid $organisationId, DateTimeImmutable $now): array
+    {
+        $now = $now->setTimezone(new DateTimeZone('UTC'));
+
+        return Type\vec(Type\instance_of(Event::class))->coerce($this->createQueryBuilder('e')
+            ->andWhere('e.organisation = :organisation')
+            ->andWhere('e.status IN (:active)')
+            ->andWhere('e.startsAtUtc <= :now')
+            ->andWhere('e.endsAtUtc > :now')
+            ->setParameter('organisation', $organisationId, 'uuid')
+            ->setParameter('active', [EventStatus::Live->value, EventStatus::Paused->value])
+            ->setParameter('now', $now, 'datetime_immutable')
+            ->getQuery()
+            ->getResult());
+    }
+
     /**
      * Of the events not yet finished, drafts included, the one with the most guests and companions, whatever their reply: People per event's row on Plan and billing (sc-3934).
      *
