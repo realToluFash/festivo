@@ -41,7 +41,6 @@ import {
   taxLineShows,
 } from './pricing.ts';
 import '../routes/public/pricing.css';
-import './pricingLoading.css';
 
 const COMPARE = 'planAndBilling.compare';
 const AMOUNT = '\u2063';
