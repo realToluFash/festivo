@@ -16,6 +16,7 @@ use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
 use IntlDatePatternGenerator;
+use Psl\Math;
 use Psl\Str;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
@@ -190,7 +191,22 @@ final readonly class UserMailer
         $named = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, $local->getTimezone()->getName(), null, 'z')
             ?? IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, 'GMT' . $local->format('P'), null, 'z');
 
-        return $named?->format($local) ?: 'GMT' . $local->format('P');
+        return $named?->format($local) ?: self::offset($local);
+    }
+
+    /** "GMT", "GMT+1", "GMT+5:30", as ICU writes an offset it cannot name. */
+    private static function offset(DateTimeImmutable $local): string
+    {
+        $seconds = $local->getOffset();
+        if (0 === $seconds) {
+            return 'GMT';
+        }
+
+        $minutes = Math\div(Math\abs($seconds), 60);
+        $hours = Math\div($minutes, 60);
+        $rest = $minutes % 60;
+
+        return 'GMT' . ($seconds < 0 ? '-' : '+') . $hours . (0 === $rest ? '' : ':' . Str\format('%02d', $rest));
     }
 
     /**

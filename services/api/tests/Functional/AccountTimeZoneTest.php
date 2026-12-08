@@ -78,6 +78,8 @@ final class AccountTimeZoneTest extends ApiTestCase
         yield 'Dubai in Portuguese' => ['Asia/Dubai', '2026-01-15 12:00:00 UTC', 'pt', 'GMT+4'];
         yield 'London in July on an en-US screen' => ['Europe/London', '2026-07-15 12:00:00 UTC', 'en-US', 'GMT+1'];
         yield 'Dubai on an en-US screen' => ['Asia/Dubai', '2026-07-15 12:00:00 UTC', 'en-US', 'GMT+4'];
+        yield 'Coyhaique, a zone the ICU may not know, in English' => ['America/Coyhaique', '2026-01-15 12:00:00 UTC', 'en', 'GMT-3'];
+        yield 'Coyhaique, a zone the ICU may not know, in French' => ['America/Coyhaique', '2026-01-15 12:00:00 UTC', 'fr', "UTC\u{2212}3"];
     }
 
     #[Test]
