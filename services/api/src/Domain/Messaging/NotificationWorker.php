@@ -1127,6 +1127,19 @@ final class NotificationWorker implements StopsReleasedInterface
             ['id' => $id, 'codeTypes' => $this->notificationRegistry->codeTypes()],
             ['codeTypes' => ArrayParameterType::STRING],
         );
+
+        // A removed person's number and name outlive their roster entry only until nothing of the removal is left to send: each delivery carries its own address.
+        $this->connection->executeStatement(
+            <<<'SQL'
+                UPDATE scheduled_notifications s
+                SET audience = jsonb_set(s.audience, '{conditions}', (s.audience -> 'conditions') || '{"mobile": null, "name": ""}'::jsonb)
+                FROM notification_deliveries d
+                WHERE d.id = :id AND s.id = d.scheduled_notification_id
+                  AND s.audience -> 'conditions' ->> 'removed' IS NOT NULL
+                  AND NOT EXISTS (SELECT 1 FROM notification_deliveries p WHERE p.scheduled_notification_id = s.id AND p.status = :pending)
+                SQL,
+            ['id' => $id, 'pending' => NotificationDeliveryStatus::Pending->value],
+        );
     }
 
     private function finishScheduled(string $id, ScheduledNotificationStatus $status, ?string $outcome): void

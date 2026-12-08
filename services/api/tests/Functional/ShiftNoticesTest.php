@@ -14,6 +14,7 @@ use App\Domain\Messaging\Sms\SmsKeywordAnswerer;
 use App\Domain\Messaging\Webhook\SmsStatusWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\Staff\ShiftNotice\ShiftChangeNotice;
+use App\Domain\Staff\ShiftNotice\StaffRemovedNotice;
 use App\Domain\User\TokenIssuer;
 use App\Domain\User\UserRegistrar;
 use App\Domain\User\Verification\RecordingTextMessageSender;
@@ -896,6 +897,14 @@ final class ShiftNoticesTest extends ApiTestCase
         $this->at('2027-03-05T09:00:00Z');
 
         self::assertSame(['Ìrè Events: you are no longer on the staff for Owambe on Saturday 6 Mar.'], Vec\map($this->texts(), static fn (array $one): string => Str\before($one['body'], "\n") ?? $one['body']));
+        self::assertSame(
+            [['mobile' => null, 'name' => '']],
+            Vec\map(
+                self::em()->getConnection()->fetchFirstColumn("SELECT audience -> 'conditions' FROM scheduled_notifications WHERE type = :type", ['type' => StaffRemovedNotice::NAME]),
+                static fn (mixed $conditions): array => Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce(Json\decode(Type\string()->coerce($conditions))), ['mobile', 'name']),
+            ),
+            'the number and name go once nothing of the removal is left to send',
+        );
     }
 
     #[Test]
