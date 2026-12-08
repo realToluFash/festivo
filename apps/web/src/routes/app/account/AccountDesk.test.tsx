@@ -414,6 +414,22 @@ describe('Your account at a desk, summary first (sc-30411)', () => {
     });
   });
 
+  it('opens the code dialog from an unverified row’s Verify… without sending a code', async () => {
+    const sent = answering({
+      'GET /api/auth/me': () =>
+        json({ ...ME, emailAddresses: [PRIMARY, { ...OTHER, verified: false }] }),
+      'GET /api/auth/verify/resend': () => json({ cooldownSeconds: 30, codeState: 'live' }),
+    });
+    open();
+
+    fireEvent.click(await screen.findByRole('button', { name: /folake\.adeyemi@gmail\.com/ }));
+    const offers = screen.getByRole('group', { name: 'folake.adeyemi@gmail.com' });
+    fireEvent.click(within(offers).getByRole('button', { name: 'Verify…' }));
+
+    expect(within(dialog()).getByRole('heading', { name: 'Check your email' })).toBeDefined();
+    expect(sent.some((one) => one.call === 'POST /api/auth/verify/resend')).toBe(false);
+  });
+
   it('says a wrong code on the field, and a spent one in its place', async () => {
     let tries = 0;
     answering({
