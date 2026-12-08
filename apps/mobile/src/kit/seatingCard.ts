@@ -32,7 +32,7 @@ export function nameWidth(name: string): number {
   return name.length * CARD_NAME_SIZE * 0.56;
 }
 
-function overlapArea(a: Box, b: Box): number {
+export function overlapArea(a: Box, b: Box): number {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
 
