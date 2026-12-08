@@ -326,6 +326,14 @@ describe('the QA .env against compose.yaml', () => {
     expect(scheduler).toContain('supercronic -json /app/config/crontab');
   });
 
+  it("prints the crontab's job lines before the scheduler hands over to supercronic", () => {
+    const scheduler = /\n {2}scheduler:\n([\s\S]*?)\n\n/.exec(compose)?.[1] ?? '';
+    const print = scheduler.indexOf("grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;");
+    expect(print).toBeGreaterThan(-1);
+    expect(print).toBeLessThan(scheduler.indexOf('exec supercronic'));
+    expect(scheduler).not.toContain('$');
+  });
+
   it('overrides every default that reaches the development stack', () => {
     const defaults = [...compose.matchAll(/\$\{([A-Z][A-Z0-9_]*):-([^}]*)/g)];
     const local = defaults.filter(([, , value]) => value.includes('localhost'));
