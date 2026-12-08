@@ -1,0 +1,257 @@
+"""Docker Desktop on this machine, watched by the minute tick, which runs outside every
+session: a Desktop a Claude run starts is quit when the run ends (sc-46912), so no run starts
+or restarts it.
+
+A socket that does not answer is started, then restarted if that start did not bring it back.
+A socket that answers while no container starts is restarted. A restart that mends neither
+files one `machine` item, and nothing restarts again while it is open (sc-119708)."""
+
+import os
+import pathlib
+import socket
+import subprocess
+import sys
+import time
+import typing
+
+from . import store
+
+PING_SECONDS = 5
+WAKE_SECONDS = 5 * 60
+PROBE_EVERY_SECONDS = 5 * 60
+PROBE_SECONDS = 60
+RESTART_SECONDS = 15 * 60
+# systemd gives a wedged unit 90 seconds to stop before it kills it.
+COMMAND_SECONDS = 180
+QUIT_SECONDS = 60
+IMAGE = "busybox:1.36"
+LABEL = "soirely.probe"
+KEY = "docker-desktop"
+
+
+def open_docker(command):
+    subprocess.run(command, capture_output=True, timeout=COMMAND_SECONDS, check=True)
+
+
+def restart_linux():
+    open_docker(["systemctl", "--user", "restart", "docker-desktop"])
+
+
+def restart_mac(run=subprocess.run, sleep=time.sleep):
+    """Quit, then open. A wedged app can ignore the request to quit, and `open` only brings a
+    running one forward, so a backend still there after a minute is killed."""
+    def quietly(*command):
+        try:
+            return run(list(command), capture_output=True, timeout=30).returncode
+        except subprocess.TimeoutExpired:
+            return None
+
+    quietly("osascript", "-e", 'quit app "Docker"')
+    for _ in range(QUIT_SECONDS // 2):
+        if quietly("pgrep", "-x", "com.docker.backend") == 1:
+            break
+        sleep(2)
+    else:
+        quietly("pkill", "-9", "-x", "com.docker.backend")
+        quietly("pkill", "-9", "-x", "Docker Desktop")
+    open_docker(["open", "-a", "Docker"])
+
+
+class Desktop(typing.NamedTuple):
+    app: pathlib.Path
+    socket: str
+    start: list
+    restart: typing.Callable
+
+
+DOCKER_DESKTOP = {
+    "darwin": Desktop(pathlib.Path("/Applications/Docker.app"), "~/.docker/run/docker.sock",
+                      ["open", "-a", "Docker"], restart_mac),
+    "linux": Desktop(pathlib.Path("/opt/docker-desktop"), "~/.docker/desktop/docker.sock",
+                     ["systemctl", "--user", "start", "docker-desktop"], restart_linux),
+}
+
+
+def docker_answers(sock, seconds=PING_SECONDS):
+    """Whether `GET /_ping` returns 200 in time. Desktop's backend holds the socket open after
+    the engine behind it has stopped, so a connection that opens says nothing."""
+    deadline = time.monotonic() + seconds
+    reply = b""
+    try:
+        with socket.socket(socket.AF_UNIX) as conn:
+            conn.settimeout(seconds)
+            conn.connect(os.path.expanduser(sock))
+            conn.sendall(b"GET /_ping HTTP/1.1\r\nHost: docker\r\nConnection: close\r\n\r\n")
+            while b"\r\n" not in reply:
+                conn.settimeout(max(deadline - time.monotonic(), 0.001))
+                chunk = conn.recv(1024)
+                if not chunk:
+                    return False
+                reply += chunk
+    except OSError:
+        return False
+    status = reply.split(b"\r\n", 1)[0].split()
+    return len(status) > 1 and status[1] == b"200"
+
+
+def installed(system, app):
+    desktop = DOCKER_DESKTOP.get(system or sys.platform)
+    return desktop if desktop and (app or desktop.app).exists() else None
+
+
+def load(db):
+    """What the watch remembers. An item ops has closed is forgotten, so the tick may restart
+    again."""
+    state = store.get_meta(db, KEY) or {}
+    item = state.get("item")
+    if item and db.execute("select 1 from work where status = 'done' and kind = 'machine' "
+                           "and fingerprint like ?",
+                           (f"%:{KEY}:{item['period']}",)).fetchone():
+        del state["item"]
+    return state
+
+
+def save(db, state):
+    store.set_meta(db, KEY, state)
+
+
+def finding(db):
+    """The machine item a failed restart asks for, while it is open."""
+    item = load(db).get("item")
+    if not item:
+        return None
+    return {"key": KEY, "urgent": True, "period": item["period"], "failed": item["failed"]}
+
+
+def file_item(state, now, failed, say):
+    state["unproven"] = False
+    if "item" not in state:
+        state["item"] = {"period": int(now), "failed": failed}
+        say(f"Docker Desktop is still failing after its restart: {failed}")
+
+
+def may_restart(state, now):
+    return "item" not in state and now - state.get("restarted", 0) >= RESTART_SECONDS
+
+
+def restart_desktop(db, state, now, restart, why, say):
+    """Remembered before it runs, so a tick killed part way never restarts twice."""
+    state.pop("started", None)
+    state.update(restarted=now, tried=now, probed=now, unproven=True, back=False)
+    save(db, state)
+    try:
+        restart()
+    except (OSError, subprocess.SubprocessError) as error:
+        say(f"Docker Desktop would not restart: {why}: {error}")
+        return
+    say(f"restarted Docker Desktop: {why}")
+
+
+def wake_docker(db, now, say=print, system=None, app=None, answers=None, start=None,
+                restart=None):
+    """Docker Desktop, started from this tick when its socket does not answer, and restarted
+    at the next try when that start did not bring it back. True when it did either."""
+    desktop = installed(system, app)
+    if not desktop:
+        return False
+    state = load(db)
+    if (answers or (lambda: docker_answers(desktop.socket)))():
+        state.pop("started", None)
+        state["back"] = True
+        save(db, state)
+        return False
+    if state.get("unproven") and not state.get("back"):
+        if now - state["restarted"] < WAKE_SECONDS:
+            return False
+        file_item(state, now, "its socket came back after neither the start nor the restart",
+                  say)
+        save(db, state)
+    if now - state.get("tried", 0) < WAKE_SECONDS:
+        return False
+    started = state.get("started")
+    if started and may_restart(state, now):
+        at = time.strftime("%H:%M", time.localtime(started))
+        restart_desktop(db, state, now, restart or desktop.restart,
+                        f"the start at {at} did not bring its socket back", say)
+        return True
+    state.update(started=started or now, tried=now)
+    save(db, state)
+    try:
+        (start or (lambda: open_docker(desktop.start)))()
+    except (OSError, subprocess.SubprocessError) as error:
+        say(f"Docker is down on this machine and would not start: {error}")
+        return False
+    say("Docker was down on this machine: started Docker Desktop")
+    return True
+
+
+def docker(sock, *args, seconds=10, run=subprocess.run):
+    return run(["docker", "--host", f"unix://{os.path.expanduser(sock)}", *args],
+               capture_output=True, text=True, timeout=seconds)
+
+
+def created(sock, run, *filters):
+    """The names of the containers left in Created, none when Docker will not say."""
+    try:
+        out = docker(sock, "ps", "-a", "--filter", "status=created", *filters,
+                     "--format", "{{.Names}}", run=run)
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    return out.stdout.split() if not out.returncode else []
+
+
+def image_missing(sock, run):
+    try:
+        return docker(sock, "image", "inspect", IMAGE, run=run).returncode != 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+
+
+def probe_docker(db, now, say=print, system=None, app=None, answers=None, run=subprocess.run,
+                 restart=None):
+    """Starts a tiny container at most every five minutes, and restarts Desktop when that has
+    not finished in a minute while the socket still answers. `ps` and `info` answer through
+    such a wedge, so only a start shows it."""
+    desktop = installed(system, app)
+    if not desktop:
+        return
+    answers = answers or (lambda: docker_answers(desktop.socket))
+    state = load(db)
+    if now - state.get("probed", 0) < PROBE_EVERY_SECONDS or not answers():
+        return
+    state["probed"] = now
+    save(db, state)
+    sock = desktop.socket
+    try:
+        done = docker(sock, "run", "--rm", "--label", LABEL, IMAGE, "true",
+                      seconds=PROBE_SECONDS, run=run)
+    except OSError as error:
+        say(f"warning: could not probe Docker: {error}")
+        return
+    except subprocess.TimeoutExpired:
+        done = None
+    if done and done.returncode:
+        say(f"warning: the Docker probe failed without hanging: {done.stderr.strip()}")
+        return
+    if done:
+        state["unproven"] = False
+        save(db, state)
+        # A probe that hung leaves its container in Created, which --rm never removes.
+        left = created(sock, run, "--filter", f"label={LABEL}")
+        if left:
+            try:
+                docker(sock, "rm", *left, run=run)
+            except (OSError, subprocess.TimeoutExpired):
+                pass
+        return
+    # A first pull on a slow line is not a hung start, and a dead socket is wake_docker's.
+    if image_missing(sock, run) or not answers():
+        return
+    hung = f"`docker run --rm {IMAGE} true` had not finished within {PROBE_SECONDS} seconds"
+    if state.get("unproven"):
+        left = ", ".join(created(sock, run)) or "none"
+        file_item(state, now, f"{hung}; containers left in Created: {left}", say)
+        save(db, state)
+    elif may_restart(state, now):
+        restart_desktop(db, state, now, restart or desktop.restart,
+                        f"{hung} while its socket answered", say)
