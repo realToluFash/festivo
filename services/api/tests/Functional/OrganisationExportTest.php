@@ -176,6 +176,8 @@ final class OrganisationExportTest extends ApiTestCase
         'notification_items' => "notifications: one person's, or deliveries",
         'notification_preferences' => "notifications: one person's, or deliveries",
         'organisation_exports' => "Soirely's own records",
+        'guest_data_exports' => "Soirely's own records: a guest's request, which hands over its own archive (sc-30193)",
+        'guest_erasures' => "Soirely's own records: ids only, no name or contact detail (sc-30193, sc-30204)",
         'organisation_sso_attempts' => 'short-lived sign-in state',
         'organisation_sso_handoffs' => 'short-lived sign-in state',
         'owner_claims' => 'change history',

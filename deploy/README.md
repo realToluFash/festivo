@@ -263,8 +263,10 @@ RESTORE_KEY=… RESTORE_SECRET=… deploy/restore.sh <YYYY-MM-DD> <identity file
 5. Starts what it stopped and waits for every health check.
 
 A step that fails stops the script with the API still closed, and says so. The record
-of erasures, and replaying it before step 5, arrives with sc-30193's erasure; until then
-a restore has no erasures to replay.
+of erasures (sc-30193) is kept in the private bucket, outside the database: each guest
+erasure's guest ids and time, and nothing else, for 36 days. Step 4's
+`app:erase-requested-guests` replays it, so every guest erased after the backup was
+taken is erased again before step 5.
 
 ### Rehearsed
 

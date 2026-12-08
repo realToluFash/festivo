@@ -36,6 +36,8 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { type Mesh } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
+import { can, useSession } from '../../../session.ts';
+import { TheirData } from '../settings/TheirData.tsx';
 import {
   ChoseNote,
   CompanionField,
@@ -665,6 +667,10 @@ function GuestView({
   const [unmark, setUnmark] = useState<Unmark>({ kind: 'none' });
   const [reopening, setReopening] = useState<'busy' | 'failed' | null>(null);
   const [removing, setRemoving] = useState<Removing | null>(null);
+  const session = useSession();
+  const organisation = session.organisation;
+  // A guest's request is answered by an Owner or an Admin, whatever their role on the event (sc-30193).
+  const answers = can(session, 'organisation.manage');
   const shown: Removing | null =
     gone && removing?.kind === 'asking' && !removing.busy ? { kind: 'gone' } : removing;
   const notFound = useEffectEvent(onNotFound);
@@ -973,7 +979,7 @@ function GuestView({
       {seatSection}
       <section className="desk-block" aria-labelledby={`${heading}-details`}>
         <Head level={3} title={<span id={`${heading}-details`}>{t('guestList.details')}</span>}>
-          {manages && (
+          {manages && guest.erased !== true && (
             <button type="button" className="desk-text" data-focus="edit" onClick={onEdit}>
               {t('guestList.edit')}
             </button>
@@ -1190,6 +1196,15 @@ function GuestView({
         />
       ) : (
         <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
+      )}
+      {answers && organisation != null && guest.erased !== true && (
+        <TheirData
+          organisationId={organisation.id}
+          organisation={organisation.name}
+          start={{ guest: guest.id }}
+          level={3}
+          onErased={() => void onReadAgain().catch(() => undefined)}
+        />
       )}
       {shown != null && (
         <RemoveAsk

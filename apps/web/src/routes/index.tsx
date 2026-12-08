@@ -37,6 +37,7 @@ import { DataAndControl } from './app/settings/DataAndControl.tsx';
 import { EmailDomains } from './app/settings/EmailDomains.tsx';
 import { ExportAllData } from './app/settings/ExportAllData.tsx';
 import { General } from './app/settings/General.tsx';
+import { GuestRequest } from './app/settings/GuestRequest.tsx';
 import { Members } from './app/settings/Members.tsx';
 import { PaymentReminders } from './app/settings/PaymentReminders.tsx';
 import { PlanAndBilling } from './app/settings/PlanAndBilling.tsx';
@@ -131,6 +132,7 @@ const appPages: RouteObject[] = [
       { path: 'settings/data-and-control/export', element: <ExportAllData /> },
       { path: 'settings/data-and-control/email-domains', element: <EmailDomains /> },
       { path: 'settings/data-and-control/audit-log', element: <AuditLog /> },
+      { path: 'settings/data-and-control/guest-request', element: <GuestRequest /> },
     ],
   },
 ];
