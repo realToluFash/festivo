@@ -194,6 +194,7 @@ const RING_STEP = 5;
 const RING_ROOM = RING_STEP * 3;
 const PILL_W = 30;
 const PILL_H = 22;
+const PILL_STEP = 44;
 const CARD_RADIUS = tokens.spaceXxl;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, each later chooser 5 px further out, their initials on a pill at the ring's top left, stepped right so no pill covers another. */
@@ -237,7 +238,7 @@ function CardRing({ k, who }: { k: number; who: Choice['who'] }) {
         at={{
           position: 'absolute',
           top: 1.5 - out - PILL_H / 2,
-          left: 16 + (PILL_W + 4) * k - out,
+          left: 14 + PILL_STEP * k - out,
         }}
       />
     </>
