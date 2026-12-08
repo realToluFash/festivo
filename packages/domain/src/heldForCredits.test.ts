@@ -80,7 +80,7 @@ describe('held for credits', () => {
       guestId,
       channel: 'sms',
       state,
-      held: 'credits',
+      held: null,
     });
     const en = (key: string, { count }: { count: number }) =>
       ({
