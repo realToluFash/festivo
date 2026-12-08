@@ -121,11 +121,33 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
         return $contacts;
     }
 
-    /** @return list<Guest> {@see findOnList} from `$offset`, at most `$limit` of it */
-    public function findOnListPage(Event $event, int $offset, int $limit): array
+    /** @return list<Guest> the list's hosts after `$after` in its order, at most `$limit` of them */
+    public function findHostsOnListAfter(Event $event, ?Guest $after, int $limit): array
     {
         /** @var list<Guest> */
-        return $this->onList($event)->setFirstResult($offset)->setMaxResults($limit)->getQuery()->getResult();
+        return $this->after($this->onList($event)->andWhere('g.host IS NULL'), $after)->setMaxResults($limit)->getQuery()->getResult();
+    }
+
+    /**
+     * @param list<Guest> $hosts
+     *
+     * @return list<Guest> their companions still on the list, each in its place
+     */
+    public function findCompanionsOnListOf(array $hosts): array
+    {
+        if ([] === $hosts) {
+            return [];
+        }
+
+        /** @var list<Guest> */
+        return $this->createQueryBuilder('g')
+            ->where('g.host IN (:hosts)')
+            ->andWhere('g.removedAt IS NULL')
+            ->setParameter('hosts', $hosts)
+            ->orderBy('g.position', 'ASC')
+            ->addOrderBy('g.id', 'ASC')
+            ->getQuery()
+            ->getResult();
     }
 
     /**
@@ -272,7 +294,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
     }
 
     /**
-     * Hosts on the list among these ids, locked for the action that acts on them; any other id is not a guest it can act on (sc-3776).
+     * Hosts on the list among these ids, locked for the action that acts on them; any other id, an erased guest's included (sc-30193), is not a guest it can act on (sc-3776).
      *
      * @param list<string> $ids
      *
@@ -291,6 +313,7 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->where('g.event = :event')
             ->andWhere('g.host IS NULL')
             ->andWhere('g.removedAt IS NULL')
+            ->andWhere('g.erasedAt IS NULL')
             ->andWhere('g.id IN (:ids)')
             ->setParameter('event', $event->getId(), 'uuid')
             ->setParameter('ids', Vec\map($valid, static fn (string $id): string => Uuid::fromString($id)->toRfc4122()))
@@ -399,6 +422,15 @@ final class GuestRepository extends ServiceEntityRepository implements EventScop
             ->orderBy('g.position', 'ASC')
             ->getQuery()
             ->getResult();
+    }
+
+    /** Past a guest in the list's order, by where they stood: a page read after them is not moved by a guest added or removed before it. */
+    private function after(QueryBuilder $query, ?Guest $after): QueryBuilder
+    {
+        return null === $after ? $query : $query
+            ->andWhere('g.position > :position OR (g.position = :position AND g.id > :after)')
+            ->setParameter('position', $after->getPosition())
+            ->setParameter('after', $after->getId(), 'uuid');
     }
 
     private function onList(Event $event): QueryBuilder

@@ -276,7 +276,7 @@ export function EventScreen({
   budget?: BudgetState | null;
   /** The Staff area's roster state (sc-77903). */
   staff?: RosterState | null;
-  /** sc-3917: the briefing above the roster, on a tablet. */
+  /** sc-3917: the briefing above the roster, on every layout (sc-138190). */
   briefing?: BriefingState | null;
   /** sc-4333: the reminder card and each person's shift notices, on every layout. */
   shift?: ShiftState | null;
@@ -288,7 +288,7 @@ export function EventScreen({
   guestsFrom?: ListFilter | null;
   without?: AreaKey | undefined;
   origin?: OriginState | null;
-  /** Opened from its link (sc-80863): a move into the event's organisation is said at the head of Overview, until the person leaves it. */
+  /** Opened from its link (sc-80863): a move into the event's organisation is said at the head of the area it opened, Overview or Messages (sc-133431), until the person leaves it. */
   linked?: boolean;
   /** The event did not load, and Try again reads it again (sc-80863). */
   failed?: (() => void) | null;
@@ -368,7 +368,8 @@ export function EventScreen({
     return (isTellKind(messages) ? fieldEvents(messages, sample)?.told : null) ?? sample;
   });
   const [more, setMore] = useState(state === 'more');
-  const [leftOverview, setLeftOverview] = useState(false);
+  const [leftLinked, setLeftLinked] = useState(false);
+  const [linkedAt] = useState(at);
   const [edit, setEdit] = useState<EditPart | null>(editOf(state));
   const [round, setRound] = useState(0);
   const [part, setPart] = useState<EditPart>(editOf(state) ?? 'dates');
@@ -781,7 +782,7 @@ export function EventScreen({
               : null,
         };
 
-  if (linked && at !== 'overview' && !leftOverview) setLeftOverview(true);
+  if (linked && at !== linkedAt && !leftLinked) setLeftLinked(true);
   // Every area's frame opens the page's bell, the areas drawn by their own screen included (sc-84453).
   const lend = (node: ReactNode) => (
     <EventBellAt.Provider value={bell}>{node}</EventBellAt.Provider>
@@ -897,6 +898,7 @@ export function EventScreen({
         onArea={setAt}
         onChanged={openChanged}
         auto={auto}
+        linked={linked && !leftLinked}
         start={{
           fix: messages === 'fix',
           push: messages === 'bell',
@@ -926,7 +928,7 @@ export function EventScreen({
         card={
           <BellRow>
             {top.ownLine}
-            {linked && !leftOverview ? (
+            {linked && !leftLinked ? (
               <View style={styles.headed}>
                 <SwitchedNotice />
                 {card}

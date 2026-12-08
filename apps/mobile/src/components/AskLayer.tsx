@@ -1,24 +1,19 @@
 import { type ReactNode, useEffect, useRef, useState } from 'react';
 import {
   type LayoutChangeEvent,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
-  TextInput,
-  Keyboard,
-  type TextInputInstance,
   useWindowDimensions,
   View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from './Glyph.tsx';
-import { focusKeysDown, inertUnderAsk, raiseKeysOn } from './keyboardWatch.ts';
+import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { ANDROID_RAISE_LOOK_MS, ANDROID_RAISE_LOOKS, holdKeysForAsk } from '../kit/keyboard.ts';
 import { type TextHandle, Text } from './Text.tsx';
 import { Title, useWholeWords } from './Title.tsx';
 import { useLayout } from '../layout/useLayout.ts';
@@ -165,32 +160,7 @@ export function AskLayer({
 
   // The keys go down as the ask opens, so its buttons show whole, and on Android the field under it takes no focus while it is open (sc-117893). They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
   useEffect(() => {
-    const giveKeysBack = holdKeysForAsk<TextInputInstance>({
-      focused: () => TextInput.State.currentlyFocusedInput() as TextInputInstance | null,
-      up: () => Keyboard.isVisible(),
-      putDown: () => Keyboard.dismiss(),
-      raise: (field) => raiseKeysOn(field),
-      inert: Platform.OS === 'android' ? inertUnderAsk : undefined,
-      focusKeysDown: Platform.OS === 'android' ? focusKeysDown : undefined,
-      retry:
-        Platform.OS === 'android'
-          ? {
-              everyMs: ANDROID_RAISE_LOOK_MS,
-              times: ANDROID_RAISE_LOOKS,
-              later: (run, afterMs) => {
-                const timer = setTimeout(run, afterMs);
-
-                return () => clearTimeout(timer);
-              },
-              onShown: (shown) => {
-                const listener = Keyboard.addListener('keyboardDidShow', shown);
-
-                return () => listener.remove();
-              },
-              mounted: (field) => (field as unknown as { isConnected: boolean }).isConnected,
-            }
-          : undefined,
-    });
+    const giveKeysBack = holdKeysUnderLayer();
 
     return () => {
       const field = giveKeysBack(kept.current && !confirmed.current);
@@ -226,6 +196,7 @@ export function AskLayer({
         size={18}
         room={widths.room}
         accessibilityRole="header"
+        line={1.3}
         style={styles.askTitle}
       >
         {title}
@@ -334,7 +305,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceLg,
   },
   body: { gap: tokens.spaceMd },
-  askTitle: { letterSpacing: 18 * -0.01, lineHeight: 18 * 1.3 },
+  askTitle: { letterSpacing: 18 * -0.01 },
   askLine: { lineHeight: 15 * 1.45 },
   askActions: {
     flexDirection: 'row',

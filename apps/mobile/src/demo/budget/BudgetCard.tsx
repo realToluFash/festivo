@@ -122,6 +122,7 @@ export function PayersCard({
       <View style={styles.tags}>
         <CardTag word={count} />
       </View>
+      <OnCard text={W.hasAPayer} />
       <CardSays text={has} size={28} heading />
       <OnCard text={line} />
     </Card>

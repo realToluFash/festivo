@@ -52,7 +52,7 @@ import { type Previewing, previewStart } from './PreviewModel.ts';
 import { BRACED_BODY, DATED_BODY, PLAIN_BODY } from './PreviewSample.ts';
 import { type Refusal, TYPED_EDIT, refusalOf, reloaded, sayNobody } from './ScheduledSave.ts';
 import { EDGE } from './TokenText.ts';
-import { WAITS_STARTS, type Waits } from './CheckWaits.ts';
+import { WAITS_STARTS, type Waits, type WaitsCheck } from './CheckWaits.ts';
 import {
   NO_STOPS,
   STOP_STATES,
@@ -90,6 +90,13 @@ import { sayNotice } from './NoticeWords.ts';
 import { reasonPerson } from './ReasonsSample.ts';
 import { SMS_STATES, smsStart } from './Sms.ts';
 import { BELL_STATES } from './BellStates.ts';
+import {
+  HELD_STATES,
+  type HeldAfterSend,
+  type HeldState,
+  heldAfterSendOf,
+  isHeldState,
+} from './Held.ts';
 import { TAP_STATES, type TapCase, isTapState, tapStart } from './TapStates.ts';
 import {
   REASON_STATES,
@@ -101,6 +108,13 @@ import {
 
 /** sc-107762: the title row in French on a tablet on its side, live, a draft and long finished; + Nouveau goes round where Messages, it and the bell do not all fit (sc-51444). */
 export const TITLE_FR_STATES = ['titleFr', 'titleFrDraft', 'titleFrEnded'] as const;
+
+/** sc-134174: a follow-up whose Cancel did not stop it, in the app's demo. */
+export const NOT_CANCELLED_STATES = [
+  'notCancelledOffline',
+  'notCancelledRetry',
+  'notCancelledWent',
+] as const;
 
 /** Every state of Messaging B, each a `?state=` in both demos (spec §7 and §7b), in the spec's order. */
 export const MESSAGES_STATES = [
@@ -215,8 +229,14 @@ export const MESSAGES_STATES = [
   'automaticSentLoading',
   'automaticSentBoth',
   'checkNoTicks',
+  'checkWaiting',
+  'checkOffline',
+  'checkRefused',
+  'cancelHeld',
   ...TITLE_FR_STATES,
   ...BELL_STATES,
+  ...HELD_STATES,
+  ...NOT_CANCELLED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGES_STATES)[number];
@@ -263,6 +283,8 @@ export type LongField = 'subject' | 'body';
 /** Why an event can't send (sc-3942's 409): a Draft, or finished more than 30 days ago. */
 export type Closed = 'draft' | 'ended';
 export const SENDING_SECONDS = 3;
+/** sc-134137: the demo's stand-in for Soirely's answer to Send to {count} people, and to a Cancel. */
+export const ANSWER_SECONDS = 2;
 
 export interface Moment {
   date: string;
@@ -295,7 +317,18 @@ export interface Draft {
   zero: readonly ToGroup[];
   /** The fields over their limit at the last Send, kept until each is short enough. */
   over: readonly LongField[];
+  /** sc-134174: the Cancel did not stop it; said under the message until the next send. */
+  notCancelled?: NotCancelled | undefined;
+  /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
+  going?: 'waiting' | 'offline' | 'refused';
+  /** sc-134137: seconds until Soirely answers the press, or a Cancel on its way while the countdown holds. */
+  answerIn?: number;
 }
+
+export type NotCancelled = 'offline' | 'retry' | 'went';
+
+/** sc-134174: the seconds left when a refused Cancel's state opens, as the board draws it. */
+export const LEFT_AT_OPEN = 7;
 
 /** A conversation of the hosts' own messages: `base` is the sample message it follows up, `earlier` what it already sent. */
 export interface Thread {
@@ -423,6 +456,9 @@ export interface Messages {
   autoSentLoading?: boolean;
   /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
   autoBoth?: boolean;
+  /** sc-3932: what waits for credits, and the WhatsApp messages the send just held. */
+  held?: HeldState;
+  heldAfterSend?: HeldAfterSend | undefined;
 }
 
 export function blankDraft(): Draft {
@@ -538,6 +574,10 @@ const DRAFTED: Partial<Record<MessagesState, Draft>> = {
   check: sampleDraft('check'),
   countdown: sampleDraft('countdown'),
   cancelled: { ...sampleDraft('write'), cancelled: true },
+  checkWaiting: { ...sampleDraft('check'), going: 'waiting', answerIn: ANSWER_SECONDS },
+  checkOffline: { ...sampleDraft('check'), going: 'offline' },
+  checkRefused: { ...sampleDraft('check'), going: 'refused' },
+  cancelHeld: { ...sampleDraft('countdown'), seconds: 1, answerIn: ANSWER_SECONDS },
   sending: sampleDraft('sending'),
   sent: sampleDraft('sent'),
   failed: sampleDraft('failed'),
@@ -657,6 +697,28 @@ function tellStart(state: TellKind, open: Open): Messages {
   }
 }
 
+/** sc-134174: a follow-up whose Cancel was refused offline or for another reason, counting at 7, or gone before it reached Soirely. */
+function notCancelledStart(
+  state: 'notCancelledOffline' | 'notCancelledRetry' | 'notCancelledWent',
+): Messages {
+  const follow = { ...sampleDraft('sent'), subject: '', body: FOLLOW_UP, time: '10:05' };
+
+  return {
+    ...BASE,
+    open: { kind: 'draft' },
+    thread: { ...NEW_THREAD, earlier: [{ ...sampleDraft('sent'), seen: 41 }] },
+    draft:
+      state === 'notCancelledWent'
+        ? { ...follow, notCancelled: 'went' }
+        : {
+            ...follow,
+            step: 'countdown',
+            seconds: LEFT_AT_OPEN,
+            notCancelled: state === 'notCancelledOffline' ? 'offline' : 'retry',
+          },
+  };
+}
+
 export function startOf(state: MessagesState | null, wide: boolean): Messages {
   const drafted = state == null ? undefined : DRAFTED[state];
   if (drafted != null)
@@ -686,6 +748,12 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
     return {
       ...scheduledStart({ ...SCHEDULED_AS.scheduledEdit, body: TYPED_EDIT }),
       refusedSave: refused,
+    };
+  if (isHeldState(state))
+    return {
+      ...(heldAfterSendOf(state) == null ? BASE : startOf('sent', wide)),
+      held: state,
+      heldAfterSend: heldAfterSendOf(state),
     };
   const titleIn = TITLE_FR_STATES.some((one) => one === state) ? 'fr' : 'en';
   const closed = state == null ? undefined : CLOSED[state];
@@ -855,6 +923,10 @@ export function startOf(state: MessagesState | null, wide: boolean): Messages {
           time: '10:05',
         },
       };
+    case 'notCancelledOffline':
+    case 'notCancelledRetry':
+    case 'notCancelledWent':
+      return notCancelledStart(state);
     case 'tell':
       return { ...BASE, telling: true };
     case 'tellPlace':
@@ -1027,15 +1099,56 @@ export function ended(draft: Draft): boolean {
 }
 
 export function onItsWay(draft: Draft): boolean {
-  return draft.step === 'countdown' || (draft.step === 'sending' && draft.wait != null);
+  return (
+    draft.step === 'countdown' ||
+    (draft.step === 'sending' && draft.wait != null) ||
+    answering(draft)
+  );
+}
+
+/** sc-134137: the check greyed while Soirely answers Send to {count} people. */
+export function answering(draft: Draft): boolean {
+  return draft.step === 'check' && draft.going === 'waiting';
+}
+
+/** sc-134137: a Cancel on its way; the countdown holds at its number until Soirely answers. */
+export function holding(draft: Draft): boolean {
+  return draft.step === 'countdown' && draft.answerIn != null;
+}
+
+function answered(draft: Draft): Draft {
+  const { going: _going, answerIn: _answerIn, ...rest } = draft;
+
+  return rest;
 }
 
 export function tickDraft(draft: Draft): Draft {
+  if (answering(draft) || holding(draft)) {
+    const left = (draft.answerIn ?? 1) - 1;
+    if (left > 0) return { ...draft, answerIn: left };
+
+    return answering(draft)
+      ? {
+          ...answered(draft),
+          step: 'countdown',
+          seconds: COUNTDOWN_SECONDS,
+          cancelled: false,
+          at: null,
+          time: NOW,
+        }
+      : { ...answered(draft), step: 'write', cancelled: true };
+  }
   if (draft.step === 'countdown') {
     const seconds = Math.max(draft.seconds - 1, 0);
 
     return seconds === 0
-      ? { ...draft, seconds, step: 'sending', wait: SENDING_SECONDS }
+      ? {
+          ...draft,
+          seconds,
+          step: 'sending',
+          wait: SENDING_SECONDS,
+          notCancelled: draft.notCancelled == null ? undefined : 'went',
+        }
       : { ...draft, seconds };
   }
   if (draft.step === 'sending' && draft.wait != null)
@@ -1130,6 +1243,23 @@ function followedUp(m: Messages, base: ManyKey | null): Messages {
   };
 }
 
+function unsaid(draft: Draft): Draft {
+  return draft.notCancelled == null ? draft : { ...draft, notCancelled: undefined };
+}
+
+/** sc-134174: the next send takes every Not cancelled line away, as the web's `go` does. */
+function unsaidAll(m: Messages): Messages {
+  return {
+    ...m,
+    ...(m.thread == null ? {} : { thread: { ...m.thread, earlier: m.thread.earlier.map(unsaid) } }),
+    kept: m.kept.map((kept) => ({
+      ...kept,
+      earlier: kept.earlier.map(unsaid),
+      draft: unsaid(kept.draft),
+    })),
+  };
+}
+
 function back(open: Open): Open {
   if (open?.kind !== 'reached') return null;
   if (open.of === 'draft') return { kind: 'draft' };
@@ -1172,14 +1302,22 @@ export function reduce(m: Messages, action: Action): Messages {
       return rest;
     }
     case 'channel':
-      return withDraft(m, (draft) => ({
-        ...draft,
-        channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
-      }));
+      return withDraft(m, (draft) =>
+        answering(draft)
+          ? draft
+          : {
+              ...draft,
+              channels: { ...draft.channels, [action.key]: !draft.channels[action.key] },
+            },
+      );
     case 'subject':
-      return withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
+      return m.draft != null && answering(m.draft)
+        ? m
+        : withDraft(m, (draft) => stillOver({ ...draft, subject: action.text }));
     case 'body':
-      return withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
+      return m.draft != null && answering(m.draft)
+        ? m
+        : withDraft(m, (draft) => stillOver({ ...draft, body: action.text, cancelled: false }));
     case 'preview':
       return m.preview?.nobodyLeft == null && m.draft != null && !matchesNobody(m.draft)
         ? stepped(m, ['write'], 'preview')
@@ -1207,20 +1345,18 @@ export function reduce(m: Messages, action: Action): Messages {
       return stepped(m, ['write', 'preview'], 'check');
     }
     case 'changeIt':
-      return stepped(m, ['check'], 'write');
-    case 'confirm':
       return withDraft(m, (draft) =>
-        draft.step === 'check'
-          ? {
-              ...draft,
-              step: 'countdown',
-              seconds: COUNTDOWN_SECONDS,
-              cancelled: false,
-              at: null,
-              time: NOW,
-            }
+        draft.step === 'check' && !answering(draft) ? { ...answered(draft), step: 'write' } : draft,
+      );
+    case 'confirm': {
+      if (m.draft?.step !== 'check' || answering(m.draft)) return m;
+
+      return withDraft(unsaidAll(m), (draft) =>
+        draft.step === 'check' && !answering(draft)
+          ? { ...draft, going: 'waiting', answerIn: ANSWER_SECONDS, notCancelled: undefined }
           : draft,
       );
+    }
     case 'tick':
       return {
         ...withDraft(m, tickDraft),
@@ -1235,7 +1371,9 @@ export function reduce(m: Messages, action: Action): Messages {
       };
     case 'cancelCountdown':
       return withDraft(m, (draft) =>
-        draft.step === 'countdown' ? { ...draft, step: 'write', cancelled: true } : draft,
+        draft.step === 'countdown' && !holding(draft)
+          ? { ...draft, answerIn: ANSWER_SECONDS, notCancelled: undefined }
+          : draft,
       );
     case 'retry':
       return withDraft(m, (draft) =>
@@ -1653,6 +1791,11 @@ export function checkOf(draft: Draft): Check {
     ...(draft.channels.wa ? { reach: whatsAppLine(draft.to) } : {}),
     ...(instead == null ? {} : { instead }),
   };
+}
+
+/** At 0 credits the check keeps its reach lines under the chips, as the web's does (sc-126757). */
+export function shownCheckOf(draft: Draft, waiting: WaitsCheck | null): Check {
+  return { ...checkOf(draft), ...waiting?.check };
 }
 
 export function toChip(to: ToGroup, zero: readonly ToGroup[] = []): string {

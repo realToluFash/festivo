@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
+import { hexOf, mixed, rgbOf } from '../../kit/scrim.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Glyph, type GlyphName } from '../Glyph.tsx';
 import { Text } from '../Text.tsx';
@@ -133,6 +134,24 @@ export const SECTION_INK: Record<SectionColour, string> = {
   teal: tokens.optionTeal,
 };
 
+function mix(over: string, share: number, under: string): string {
+  return hexOf(mixed(rgbOf(under), rgbOf(over), share));
+}
+
+/** sc-4719's six colleagues' colours, a chip's and its ring's, in the order they arrived: mixed from the tokens as the desk's seating.css mixes them, so a colleague is one colour on both. */
+const PRESENCE_INK = [
+  mix(mix(tokens.optionBlue, 0.7, tokens.optionTeal), 0.75, tokens.colorInk),
+  mix(tokens.colorAccent, 0.85, tokens.colorBroken),
+  mix(mix(tokens.colorBroken, 0.45, tokens.colorAccent), 0.95, tokens.colorInk),
+  mix(mix(tokens.colorBroken, 0.85, tokens.colorAccent), 0.85, tokens.colorInk),
+  mix(mix(tokens.optionTeal, 0.5, tokens.colorInk), 0.75, tokens.optionBlue),
+  mix(mix(tokens.optionBlue, 0.15, tokens.colorAccent), 0.65, tokens.colorInk),
+];
+
+export function presenceInk(tone: number): string {
+  return PRESENCE_INK[tone % PRESENCE_INK.length] ?? tokens.colorInk;
+}
+
 /** A table's, row's or seat's shape on a tile, drawn in its section's colour. */
 export function ShapeTile({ plan, item }: { plan: SeatingPlan; item: FloorItem }) {
   const shape = item.kind === 'table' ? item.one.shape : item.kind;
@@ -153,6 +172,51 @@ export function ShapeTile({ plan, item }: { plan: SeatingPlan; item: FloorItem }
         {SHAPES[shape]}
       </Svg>
     </View>
+  );
+}
+
+const ICONS = {
+  minus: ['M5 12h14'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  fit: [
+    'M4 9V5a1 1 0 0 1 1-1h4',
+    'M15 4h4a1 1 0 0 1 1 1v4',
+    'M20 15v4a1 1 0 0 1-1 1h-4',
+    'M9 20H5a1 1 0 0 1-1-1v-4',
+  ],
+  map: ['M9 4 3 6v14l6-2 6 2 6-2V4l-6 2z', 'M9 4v14', 'M15 6v14'],
+  list: ['M8 6h13', 'M8 12h13', 'M8 18h13', 'M3.5 6h.01', 'M3.5 12h.01', 'M3.5 18h.01'],
+  cards: ['M3 3h8v8H3z', 'M13 3h8v8h-8z', 'M3 13h8v8H3z', 'M13 13h8v8h-8z'],
+  chevdown: ['m6 9 6 6 6-6'],
+} as const;
+
+export function SeatIcon({
+  name,
+  shape,
+  size = 18,
+  ink,
+  weight = 2.1,
+}: {
+  name?: keyof typeof ICONS;
+  shape?: TableShape | 'row' | 'seat';
+  size?: number;
+  ink: string;
+  weight?: number;
+}) {
+  return (
+    <Svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke={ink}
+      strokeWidth={weight}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      {...hidden}
+    >
+      {shape != null ? SHAPES[shape] : ICONS[name ?? 'plus'].map((d) => <Path key={d} d={d} />)}
+    </Svg>
   );
 }
 

@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -104,7 +104,8 @@ describe('the pre-flight', () => {
 
   describe('the QA mark (sc-127942)', () => {
     const channelKeys = [
-      'SMS_AUTH_TOKEN',
+      'SMS_CODES_AUTH_TOKEN',
+      'SMS_EVENTS_AUTH_TOKEN',
       'WHATSAPP_ACCESS_TOKEN',
       'STORAGE_KEY',
       'ASSISTANT_API_KEY',
@@ -148,7 +149,9 @@ describe('the pre-flight', () => {
     });
 
     it('does not say a channel is off while one of its keys is set', () => {
-      expect(qa('SMS_AUTH_TOKEN=\nSMS_FROM=+15550001111\n')).not.toContain('ok    SMS is off (QA)');
+      expect(qa('SMS_CODES_AUTH_TOKEN=\nSMS_EVENTS_FROM=+15550001111\n')).not.toContain(
+        'ok    SMS is off (QA)',
+      );
     });
 
     it.each(['APP_HOST', 'MAILER_DSN'])('still refuses %s empty under qa', (key) => {
@@ -168,6 +171,70 @@ describe('the pre-flight', () => {
       expect(preflight(`DEPLOY_KIND=${value}\n`)).toContain(
         'ok    DEPLOY_KIND is qa: the paid channels may be off, and mail is caught in the inbox',
       );
+    });
+  });
+
+  describe('the alerts and the log (sc-86645)', () => {
+    const dsn = 'https://0123abcd@o4508.ingest.de.sentry.io/4509';
+
+    it('refuses a server without the Sentry key, in production and under qa', () => {
+      expect(preflight('')).toContain('FAIL  SENTRY_DSN is set');
+      expect(preflight('SENTRY_DSN=\n')).toContain('FAIL  SENTRY_DSN is not empty');
+      expect(
+        preflight('DEPLOY_KIND=qa\nINBOX_HOST=inbox.example.com\nINBOX_PASSWORD=pw\nSENTRY_DSN=\n'),
+      ).toContain('FAIL  SENTRY_DSN is not empty');
+    });
+
+    it("passes a DSN on Sentry's EU region", () => {
+      expect(preflight(`SENTRY_DSN=${dsn}\n`)).toContain(
+        "ok    SENTRY_DSN is a project on Sentry's EU region",
+      );
+    });
+
+    it.each([
+      'https://0123abcd@o4508.ingest.us.sentry.io/4509',
+      'https://0123abcd@o4508.ingest.sentry.io/4509',
+      'not-a-dsn',
+    ])("refuses %s, which is not on Sentry's EU region", (value) => {
+      expect(preflight(`SENTRY_DSN=${value}\n`)).toContain(
+        "FAIL  SENTRY_DSN is not a DSN on Sentry's EU region (https://<key>@o<n>.ingest.de.sentry.io/<project>)",
+      );
+    });
+
+    it('passes Axiom off with no token', () => {
+      const lines = preflight('AXIOM_ENABLED=false\nAXIOM_TOKEN=\n');
+      expect(lines).toContain('ok    AXIOM_ENABLED is false: the log is shipped nowhere');
+      expect(lines.filter((line) => /^FAIL {2}AXIOM_(ENABLED|TOKEN)/.test(line))).toEqual([]);
+    });
+
+    it('refuses Axiom on with no token, naming the key', () => {
+      expect(preflight('AXIOM_ENABLED=true\nAXIOM_TOKEN=\n')).toContain(
+        'FAIL  AXIOM_TOKEN is empty: AXIOM_ENABLED is true, so the log shipper needs it',
+      );
+    });
+
+    it('passes Axiom on with a token and an address', () => {
+      expect(
+        preflight(
+          'AXIOM_ENABLED=true\nAXIOM_TOKEN=xaat-1\nAXIOM_URL=https://eu-central-1.aws.edge.axiom.co/v1/ingest/soirely\n',
+        ),
+      ).toContain(
+        'ok    AXIOM_ENABLED is true: every line is shipped to https://eu-central-1.aws.edge.axiom.co/v1/ingest/soirely',
+      );
+      // The token is a secret, so the pre-flight searches the whole history for it.
+    }, 60_000);
+
+    it('refuses a setting that is neither true nor false', () => {
+      expect(preflight('AXIOM_ENABLED=yes\n')).toContain(
+        "FAIL  AXIOM_ENABLED is 'yes': it accepts only true or false",
+      );
+    });
+
+    it("sends Axiom's address, by default, to its EU Central 1 edge", () => {
+      expect(readFileSync('deploy/env.example', 'utf8')).toMatch(
+        /^AXIOM_URL=https:\/\/eu-central-1\.aws\.edge\.axiom\.co\/v1\/ingest\/soirely$/m,
+      );
+      expect(readFileSync('deploy/env.example', 'utf8')).toMatch(/^AXIOM_ENABLED=false /m);
     });
   });
 });

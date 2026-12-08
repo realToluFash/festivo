@@ -533,3 +533,93 @@ class Budget(unittest.TestCase):
         with mock.patch.object(sync, "sync_github"), mock.patch.object(sync, "pr_stories"):
             sync.sync(self.db, NOW, budget=None, client=self.client(False))
         self.assertIsNone(self.made[0].deadline)
+
+
+class CatchUp(unittest.TestCase):
+    """A sync cut at its budget keeps the stories it read, so a backlog clears over ticks."""
+
+    ID = {name: i for i, name in enumerate(roles.QUEUE_STATES, 1)}
+
+    def board(self, count, reads, state="To Do", branch=None, history=()):
+        """A fake holding `count` changed stories, that answers `reads` story reads a tick."""
+        test, left, updates = self, [0], []
+
+        class Board(FakeShortcut):
+            def find(self, **filters):
+                super().find(**filters)
+                if filters.get("archived") or "workflow_state_id" in filters:
+                    return []
+                return [{"id": i, "updated_at": "t1"} for i in range(1, count + 1)]
+
+            def story(self, story_id):
+                if not (branch and story_id == 1):
+                    if left[0] <= 0:
+                        raise sync.OutOfTime("out of time: Shortcut timed out")
+                    left[0] -= 1
+                raw = {"id": story_id, "name": "s", "updated_at": "t1",
+                       "workflow_state_id": test.ID[state]}
+                if branch and story_id == 1:
+                    raw["branches"] = [{"name": branch, "pull_requests": []}]
+                return raw
+
+            def history(self, story_id):
+                return list(history)
+
+            def update(self, story_id, **fields):
+                updates.append((story_id, fields))
+                return dict(self.story(story_id), **fields)
+        self.refill = lambda: left.__setitem__(0, reads)
+        self.updates = updates
+        return Board()
+
+    def tick(self, db, shortcut, now):
+        self.refill()
+        try:
+            sync.sync_shortcut(db, shortcut, now)
+        except sync.OutOfTime:
+            return False
+        return True
+
+    def test_a_backlog_of_a_thousand_is_read_over_ticks_and_ends_whole(self):
+        db, shortcut = store.connect(":memory:"), self.board(1000, 150)
+        ticks = 0
+        while not self.tick(db, shortcut, NOW + 60 * ticks):
+            ticks += 1
+            self.assertIsNone(store.get_meta(db, "shortcut_at"))
+            self.assertFalse(store.get_meta(db, "full_at"))
+            self.assertLess(ticks, 10)
+        self.assertEqual(len(store.stories(db)), 1000)
+        self.assertEqual(store.get_meta(db, "full_at"), NOW + 60 * ticks)
+
+    def test_a_cut_keeps_what_it_read_so_the_next_tick_reads_only_the_rest(self):
+        db, shortcut = store.connect(":memory:"), self.board(100, 40)
+        self.assertFalse(self.tick(db, shortcut, NOW))
+        self.assertEqual(len(store.stories(db)), 40)
+
+    def test_a_story_a_cut_stored_still_gets_the_ux_push_check_later(self):
+        pushed = {"actions": [{"changes": {"workflow_state_id": {
+            "old": self.ID["Needs Design"], "new": self.ID["Ready For Dev"]}}}],
+            "references": [{"entity_type": "branch", "id": 7, "name": "ux/sc-1-pill"}]}
+        db = store.connect(":memory:")
+        shortcut = self.board(5, 1, state="Ready For Dev", branch="ux/sc-1-pill",
+                              history=[pushed])
+        self.assertFalse(self.tick(db, shortcut, NOW))
+        self.assertIsNone(store.story(db, 1)["updated_at"])
+        self.assertEqual(self.updates, [])
+        self.assertTrue(self.tick(db, shortcut, NOW + 60) or self.tick(db, shortcut, NOW + 120)
+                        or self.tick(db, shortcut, NOW + 180))
+        self.assertEqual(self.updates, [(1, {"workflow_state_id": self.ID["Needs Design"]})])
+
+
+class Stall(unittest.TestCase):
+    def test_no_stall_inside_fifteen_minutes_and_none_after_a_whole_sync(self):
+        db = store.connect(":memory:")
+        store.set_meta(db, "synced_ok_at", NOW)
+        self.assertIsNone(sync.stalled(db, NOW + 14 * 60))
+        self.assertIn("completed 12 Jan", sync.stalled(db, NOW + 15 * 60))
+
+    def test_it_names_each_part_the_last_tick_cut(self):
+        db = store.connect(":memory:")
+        store.set_meta(db, "synced_ok_at", NOW)
+        store.set_meta(db, "sync_report", {"at": NOW, "took": {}, "cut": ["shortcut", "github"]})
+        self.assertTrue(sync.stalled(db, NOW + 3600).endswith("the last tick cut shortcut, github"))

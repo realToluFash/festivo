@@ -3,49 +3,61 @@ appId: host.exp.Exponent
 ---
 - setOrientation: ${ORIENT}
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveChecking&as=member
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { text: 'Leave .*' }, timeout: 30000 }
+- swipe: { start: '75%, 80%', end: '75%, 35%' }
+- scrollUntilVisible: { element: { text: 'Checking what you lead…' }, timeout: 20000, speed: 90 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=leave-checking'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveLoadFailed&as=member
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { text: 'What you lead did not load.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=leave-failed'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveNoWork&as=member
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { id: 'organisation.leave.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=leave-nowork'
 - openLink: ${METRO_URL}/--/demo/settings/organisation?state=leaveOne&as=member
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { text: 'You lead 1 event.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=leave-one'
 - openLink: ${METRO_URL}/--/demo/settings/members?state=removeChecking
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { id: 'members.person.PS' }, timeout: 30000 }
+- swipe: { start: '75%, 80%', end: '75%, 35%' }
+- scrollUntilVisible: { element: { text: 'Checking what .* leads…' }, timeout: 20000, speed: 90 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=remove-checking'
 - openLink: ${METRO_URL}/--/demo/settings/members?state=handoverLoadFailed
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { text: 'What .* leads did not load.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=remove-failed'
 - openLink: ${METRO_URL}/--/demo/settings/members?state=removingNoWork
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { id: 'members.remove.confirm' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:
       ASK: '/shot?name=remove-nowork'
 - openLink: ${METRO_URL}/--/demo/settings/members?state=handoverOne
-- evalScript: ${(function(){var t=Date.now()+3500;while(Date.now()<t){}return 0})()}
+- extendedWaitUntil: { visible: { text: '.* leads 1 event.*' }, timeout: 30000 }
+- waitForAnimationToEnd: { timeout: 4000 }
 - runScript:
     file: ../batch/helper.js
     env:

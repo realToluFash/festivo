@@ -636,7 +636,7 @@ export function alertsOf(tables: readonly RoomTable[]): Alert[] {
 }
 
 export type View = 'going' | 'plan' | 'list';
-export type Strip = 'connected' | 'offline' | 'notStarted' | 'refreshing' | 'unreachable';
+export type Strip = 'connected' | 'offline' | 'notStarted';
 
 export function stripLine(strip: Strip): string {
   switch (strip) {
@@ -646,10 +646,6 @@ export function stripLine(strip: Strip): string {
       return `No connection · as of ${AS_OF}`;
     case 'notStarted':
       return 'Not started yet';
-    case 'refreshing':
-      return 'Refreshing';
-    case 'unreachable':
-      return `As of ${AS_OF} · couldn’t refresh, trying again`;
   }
 }
 
@@ -679,8 +675,6 @@ export const ROOM_STATES = [
   'notStarted',
   'offline',
   'loading',
-  'refreshing',
-  'unreachable',
 ] as const;
 
 export type RoomStateName = (typeof ROOM_STATES)[number];
@@ -717,8 +711,6 @@ export const ROOM_STATE_WHAT: Record<RoomStateName, string> = {
   notStarted: 'Before service starts',
   offline: 'No connection: request buttons refused',
   loading: 'Loading',
-  refreshing: 'Refreshing',
-  unreachable: 'Couldn’t refresh, trying again',
 };
 
 export interface Room {
@@ -843,17 +835,13 @@ export function roomSeed(name: RoomStateName): Room {
     case 'earlier':
       return { ...base, open: 5 };
     case 'noPlan':
-      return { ...base, view: 'list', hasPlan: false };
+      return { ...base, view: 'list', hasPlan: false, tables: [] };
     case 'notStarted':
       return { ...base, tables: notStartedRoom(), strip: 'notStarted', started: false };
     case 'offline':
       return { ...t9, strip: 'offline' };
     case 'loading':
       return { ...base, loading: true };
-    case 'refreshing':
-      return { ...base, strip: 'refreshing' };
-    case 'unreachable':
-      return { ...base, strip: 'unreachable' };
   }
 }
 

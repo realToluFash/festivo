@@ -39,7 +39,7 @@ final readonly class SeatingPrintController
     }
 
     /** `paper` is a4 or letter and, left out, the usual size where the organisation is; the Floor plan alone is also an image (`format=png`, 300 dpi), drawn from the same PDF, and a .zip of one per page when it prints on several (sc-124567). */
-    #[Route('/api/events/{eventId}/seating/print/{document}', name: 'seating_print', requirements: ['document' => 'table-lists|table-cards|floor-plan'], methods: ['POST'])]
+    #[Route('/api/events/{eventId}/seating/print/{document}', name: 'seating_print', requirements: ['document' => 'table-lists|table-cards|floor-plan|who-sits-where'], methods: ['POST'])]
     #[InEvent(Permission::SeatingRead)]
     public function print(Request $request, string $eventId, string $document): Response
     {
@@ -62,15 +62,9 @@ final readonly class SeatingPrintController
         $locale = \is_string($locale) ? $locale : SupportedLocales::DEFAULT;
 
         try {
-            $t0 = \microtime(true);
             $html = $this->seatingPaper->html($event, $kind, $paper, $locale, $format);
-            \error_log('HTML ' . \round(\microtime(true) - $t0, 2) . ' ' . \strlen($html));
-            $t0 = \microtime(true);
             $pdf = $this->pdfMaker->make($html);
-            \error_log('PDF ' . \round(\microtime(true) - $t0, 2));
-            $t0 = \microtime(true);
             $images = 'png' === $format ? $this->pngMaker->pages($pdf, 300) : [];
-            \error_log('PNG ' . \round(\microtime(true) - $t0, 2));
         } catch (PdfNotMade $failure) {
             throw new ApiException(ErrorCode::ServiceUnavailable, 'The PDF could not be made.', [], $failure);
         }

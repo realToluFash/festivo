@@ -267,7 +267,7 @@ function AccountPage({ start }: { start: AccountStart }) {
             waiting == null
               ? null
               : {
-                  label: t('contacts.sendCode'),
+                  label: t('contacts.verify'),
                   onPress: () => verify(waiting.kind, waiting.row, 'step'),
                   testID: 'account.step',
                   ref: targets.step,

@@ -740,7 +740,6 @@ export function briefingFor(shift: ShiftStart): BriefingStart {
     access: shift.manage ? 'manage' : 'read',
     live: true,
     finished: !sendsOffered(shift.finished),
-    anyLayout: true,
     rules: RULES,
     draft: null,
     cut: false,

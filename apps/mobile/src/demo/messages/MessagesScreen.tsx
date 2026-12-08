@@ -28,6 +28,7 @@ import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -114,6 +115,8 @@ import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
 import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
 import { AutomaticCard } from './AutomaticScreen.tsx';
+import { heldCounts, heldOf, heldOpens } from './Held.ts';
+import { HeldPage } from './HeldPage.tsx';
 import { AutoSentPage } from './AutomaticSent.tsx';
 import {
   AW,
@@ -186,6 +189,7 @@ export function MessagesScreen({
   start,
   extra,
   auto = null,
+  linked = false,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -200,6 +204,8 @@ export function MessagesScreen({
   extra?: ReactNode;
   /** Automatic messages open at this state (sc-3974, #107681): in the pane in landscape, else on its own screen. */
   auto?: AutoStateName | null;
+  /** Opened from its link in another organisation, the account moved (sc-133431): Now working in ‹name›. at the head of Messages, until the person moves on. */
+  linked?: boolean;
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
@@ -274,6 +280,7 @@ export function MessagesScreen({
     if (autoStarted) dispatch({ type: 'back' });
   }, [autoStarted, dispatch]);
   const openAutomatic = () => {
+    setHeldOpen(false);
     from('row.automatic');
     if (m.open != null) dispatch({ type: 'back' });
     setAutoOpen(true);
@@ -282,6 +289,22 @@ export function MessagesScreen({
   const closeAutomatic = () => {
     setAutoOpen(false);
     setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
+  };
+  const heldList = heldOf(m.held);
+  const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const [movedOn, setMovedOn] = useState(false);
+  if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
+  const notice = linked && !movedOn ? <SwitchedNotice /> : null;
+  const openHeld = () => {
+    from('row.held');
+    if (m.open != null) dispatch({ type: 'back' });
+    setAutoOpen(false);
+    setHeldOpen(true);
+    if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
+  const closeHeld = () => {
+    setHeldOpen(false);
+    setTimeout(() => moveScreenReaderFocus(refs.current['row.held'] ?? null), 350);
   };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
@@ -324,6 +347,16 @@ export function MessagesScreen({
 
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
+  // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const wasStep = useRef(step);
+  useEffect(() => {
+    const was = wasStep.current;
+    wasStep.current = step;
+    if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [step, draft?.cancelled, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -419,6 +452,7 @@ export function MessagesScreen({
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
   const open = (id: RowId) => {
+    setHeldOpen(false);
     setAutoOpen(false);
     from(`row.${rowName(id)}`);
     if (id.kind === 'guest' && id.key === 'unknown') {
@@ -551,12 +585,7 @@ export function MessagesScreen({
     },
     onRetry: () => dispatch({ type: 'retry' }),
     onConfirm: () => dispatch({ type: 'confirm' }),
-    onCancelCountdown: () => {
-      dispatch({ type: 'cancelCountdown' });
-      if (phone) dispatch({ type: 'told', words: W.cancelled });
-      else readOut(W.cancelled);
-      setTimeout(() => focusChecked(bodyRef), 350);
-    },
+    onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
       dispatch({ type: 'changeIt' });
       setTimeout(() => moveScreenReaderFocus(refs.current.send ?? null), 350);
@@ -636,7 +665,17 @@ export function MessagesScreen({
         selected: shell.layout === 'landscape' && autoOpen,
         onPress: openAutomatic,
       }}
+      held={
+        heldList.length === 0
+          ? null
+          : {
+              line: heldCounts(heldList),
+              selected: shell.layout === 'landscape' && heldOpen,
+              onPress: openHeld,
+            }
+      }
       onLoadAgain={() => dispatch({ type: 'loadAgain' })}
+      said={shell.layout === 'portrait' ? null : notice}
     />
   );
   const autoSentOpen = m.open?.kind === 'many' && m.open.key === 'auto';
@@ -648,19 +687,26 @@ export function MessagesScreen({
       headRef={headRef}
     />
   );
-  const automaticPage = autoOpen && shell.layout !== 'landscape' && (
-    <AutomaticCard
-      s={automatic}
-      onChange={setAutomatic}
-      manage={!reading}
-      wide={false}
-      pushed
-      headRef={headRef}
-    />
+  const heldPage = heldOpen && shell.layout !== 'landscape' && (
+    <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
   );
-  const messagesBack = autoOpen
-    ? { label: AW.title, onPress: closeAutomatic }
-    : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
+  const pushedPage =
+    heldPage ||
+    (autoOpen && shell.layout !== 'landscape' && (
+      <AutomaticCard
+        s={automatic}
+        onChange={setAutomatic}
+        manage={!reading}
+        wide={false}
+        pushed
+        headRef={headRef}
+      />
+    ));
+  const messagesBack = heldOpen
+    ? { label: AW.title, onPress: closeHeld }
+    : autoOpen
+      ? { label: AW.title, onPress: closeAutomatic }
+      : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
   const focusPerson = (person: ReachPerson) =>
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
@@ -884,7 +930,7 @@ export function MessagesScreen({
     </>
   );
 
-  const phonePage = automaticPage || (autoSentOpen && autoSent(true));
+  const phonePage = pushedPage || (autoSentOpen && autoSent(true));
 
   if (phone)
     return (
@@ -946,7 +992,7 @@ export function MessagesScreen({
         }
       >
         {m.forbidden ? (
-          <Refusal />
+          <Refusal said={notice} />
         ) : phonePage === false ? (
           <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
         ) : (
@@ -959,6 +1005,8 @@ export function MessagesScreen({
   let pane: ReactNode;
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
+  else if (heldOpen && landscape)
+    pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
   else if (autoOpen && landscape)
     pane = <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />;
   else if (m.open == null)
@@ -1003,8 +1051,8 @@ export function MessagesScreen({
       onArea={onArea}
       more={more}
       onMore={onMore}
-      fill={automaticPage === false}
-      back={automaticPage === false ? null : messagesBack}
+      fill={pushedPage === false}
+      back={pushedPage === false ? null : messagesBack}
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -1015,15 +1063,16 @@ export function MessagesScreen({
       }
       overlay={overlays}
     >
-      {automaticPage !== false && !m.forbidden ? (
-        automaticPage
+      {pushedPage !== false && !m.forbidden ? (
+        pushedPage
       ) : m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
-          <Refusal />
+          <Refusal said={notice} />
         </View>
       ) : (
         <>
           {band}
+          {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
           <View style={[styles.panes, !landscape && styles.panesUp]}>
             <ScrollView
               style={[styles.listPane, { width: landscape ? 330 : 320 }]}
@@ -1050,9 +1099,9 @@ export function MessagesScreen({
   );
 }
 
-/** Without messages.read (sc-3976, Decided 1 Nov, point 3): the app's refusal, with no button, no count and no list. */
-function Refusal() {
-  return (
+/** Without messages.read (sc-3976, Decided 1 Nov, point 3): the app's refusal, with no button, no count and no list. A link that moved the account says so above it (sc-133431). */
+function Refusal({ said = null }: { said?: ReactNode }) {
+  const refusal = (
     <View style={styles.refusal} testID="messages.forbidden">
       <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
         {W.forbiddenTitle}
@@ -1060,6 +1109,15 @@ function Refusal() {
       <Text size={15} weight="medium" style={[styles.secondary, styles.refusalBody]}>
         {W.forbiddenBody}
       </Text>
+    </View>
+  );
+
+  if (said == null) return refusal;
+
+  return (
+    <View style={styles.fill}>
+      <View style={styles.across}>{said}</View>
+      {refusal}
     </View>
   );
 }
@@ -1444,6 +1502,7 @@ const styles = StyleSheet.create({
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
+  across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },

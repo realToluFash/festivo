@@ -13,7 +13,7 @@ import {
   menuCourseOf,
   waitingSplit,
 } from '@soirely/domain';
-import { type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, RefreshControl, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -71,11 +71,14 @@ export function EventMenu({
   kind,
   titleRef,
   onGuests,
+  switched = null,
 }: {
   event: OrganisationEvent;
   kind: LayoutKind;
   titleRef: RefObject<TextHandle | null>;
   onGuests: () => void;
+  /** Now working in ‹name›. under the title, once a link from another organisation moved the account here (sc-133431). */
+  switched?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
@@ -256,6 +259,7 @@ export function EventMenu({
         }
       >
         {heading}
+        {switched}
         {body}
       </Screen>
       <Sheet

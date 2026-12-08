@@ -5,10 +5,13 @@ declare(strict_types=1);
 namespace App\Integrations\Paddle;
 
 use App\Domain\Billing\Contract\ContractPayments;
+use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Model\ChangedBy;
 use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
+use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
+use App\Repository\BillingAccountMoveRepository;
 use App\Repository\SubscriptionRepository;
 use Closure;
 use DateTimeImmutable;
@@ -56,6 +59,8 @@ final readonly class PaddleEvents
         #[AutowireServiceClosure(PaddleApi::class)]
         private Closure $paddleApi,
         private ClockInterface $clock,
+        private PackPayments $packPayments,
+        private BillingAccountMoveRepository $billingAccountMoveRepository,
     ) {
     }
 
@@ -86,6 +91,8 @@ final readonly class PaddleEvents
             } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
             } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
+                $this->pack($event['event_type'], $occurredAt, $event['data']);
+
                 if ('transaction.completed' === $event['event_type']) {
                     $this->paymentMethod($event['data']);
                     $this->paid($event['event_id'], $occurredAt, $event['data']);
@@ -116,6 +123,25 @@ final readonly class PaddleEvents
         );
     }
 
+    /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
+    private function pack(string $type, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['credits' => Type\optional(Type\positive_int())], true))),
+        ], true)->coerce($data);
+
+        if (null === ($transaction['custom_data']['credits'] ?? null)) {
+            return;
+        }
+
+        if ('transaction.paid' === $type || 'transaction.completed' === $type) {
+            $this->packPayments->paid($transaction['id'], $occurredAt);
+        } elseif ('transaction.payment_failed' === $type) {
+            $this->packPayments->failed($transaction['id'], $occurredAt);
+        }
+    }
+
     /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). */
     private function paid(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
     {
@@ -137,9 +163,9 @@ final readonly class PaddleEvents
     private function invoice(mixed $data): bool
     {
         $subscriptionRef = Type\shape(['subscription_id' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['subscription_id'] ?? null;
-        $account = $this->accountOf($subscriptionRef, $data);
+        $subscription = $this->subscriptionOf($subscriptionRef, $data);
 
-        if (null === $account || !$this->paddleInvoices->record($account, $data)) {
+        if (null === $subscription || !$this->paddleInvoices->record($this->payerOf($subscription), $data, $subscription->getOrganisation())) {
             return false;
         }
 
@@ -207,11 +233,26 @@ final readonly class PaddleEvents
     /** By the transaction's own subscription or organisation, never its customer: one founder's email is the customer of each organisation they found. */
     private function accountOf(?string $subscriptionRef, mixed $data): ?BillingAccount
     {
+        $subscription = $this->subscriptionOf($subscriptionRef, $data);
+
+        return null === $subscription ? null : $this->payerOf($subscription);
+    }
+
+    /** A join due by now is the joining account's, though the renewal is not carried out yet (sc-3944). */
+    private function payerOf(Subscription $subscription): BillingAccount
+    {
+        $move = $this->billingAccountMoveRepository->findOf($subscription);
+        $due = $move?->getDueAt();
+
+        return null !== $move && $move->isJoin() && null !== $due && $due <= $this->clock->now() ? $move->getBillingAccount() : $subscription->getBillingAccount();
+    }
+
+    private function subscriptionOf(?string $subscriptionRef, mixed $data): ?Subscription
+    {
         $organisationId = self::organisationOf($data);
         $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
-        $subscription ??= null === $organisationId ? null : $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]);
 
-        return $subscription?->getBillingAccount();
+        return $subscription ?? (null === $organisationId ? null : $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]));
     }
 
     /** Paddle gives a card's details only for a card, and a wallet's name alone (Transactions, `payments[].method_details`). */

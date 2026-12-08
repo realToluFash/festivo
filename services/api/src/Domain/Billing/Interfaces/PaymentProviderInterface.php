@@ -4,11 +4,13 @@ declare(strict_types=1);
 
 namespace App\Domain\Billing\Interfaces;
 
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Model\SubscriptionState;
 use App\Domain\Billing\PlanChange\Exception\PaymentRefused;
 use App\Domain\Billing\Tax\Exception\TaxIdRejected;
 use App\Domain\Billing\Tax\Exception\TaxIdUnchecked;
+use App\Entity\BillingAccount;
 use App\Entity\Subscription;
 use App\Enum\BillingInterval;
 use App\Enum\Plan;
@@ -18,6 +20,13 @@ interface PaymentProviderInterface
 {
     /** @return string the reference the web opens the provider's hosted checkout with */
     public function checkout(Subscription $subscription, Plan $plan, Price $price, BillingInterval $interval): string;
+
+    /**
+     * A one-off transaction for a pack of credits, the pack's count on its price so the invoice list reads it (sc-3932, sc-3940).
+     *
+     * @return string the reference the web opens the provider's hosted checkout with
+     */
+    public function packCheckout(Subscription $subscription, CreditPack $pack, int $price): string;
 
     /** @return string the reference the web opens the provider's hosted page for a new payment method with */
     public function paymentMethodUpdate(Subscription $subscription): string;
@@ -53,6 +62,9 @@ interface PaymentProviderInterface
     public function keepSubscription(Subscription $subscription): void;
 
     /** What the provider holds for the subscription now, or null when it holds nothing. */
+    /** From now the account is billed for the subscription, in its currency at `$price`, nothing charged for the change: the next charge is the renewal (sc-3944). */
+    public function moveSubscription(Subscription $subscription, BillingAccount $to, ?Price $price): void;
+
     public function subscriptionState(Subscription $subscription): ?SubscriptionState;
 
     /** @return list<string> the events the provider gave up delivering after its last retry */
@@ -69,6 +81,11 @@ interface PaymentProviderInterface
 
     public function invoicePdf(string $invoiceRef): string;
 
-    /** @return list<int> each amount with the tax the provider charges in the account's country, in the same order */
-    public function withTax(Subscription $subscription, array $amounts): array;
+    /**
+     * @param list<int> $amounts in the currency's minor unit, before tax
+     * @param ?float    $within  the seconds the provider may take, its answer included, before the call fails
+     *
+     * @return list<int> each amount with the tax the provider charges a buyer with no tax ID in the country, in the same order
+     */
+    public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array;
 }

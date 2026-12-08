@@ -3,14 +3,23 @@ import type {
   GuestMessageCheck,
   GuestMessageDetails,
 } from '@soirely/api-client';
-import { byGuest, dayLineWords, initials, messageDayAt, numberFormat } from '@soirely/domain';
-import { type Ref, type RefObject, useEffect, useState } from 'react';
+import {
+  byGuest,
+  dayLineWords,
+  heldCountsOf,
+  initials,
+  messageDayAt,
+  numberFormat,
+} from '@soirely/domain';
+import { type ReactNode, type Ref, type RefObject, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { currentLocale } from '../../i18n/index.ts';
 import {
+  answering,
   cantBeTold,
+  type Going,
   plainWords,
   reachPeople,
   type ReachLine,
@@ -18,15 +27,17 @@ import {
 } from '../../kit/guestMessages.ts';
 import { morningWait, toldWords } from '../../kit/channelLines.ts';
 import { creditLines } from '../../kit/checkCredits.ts';
+import type { NotCancelled } from '../../kit/notCancelled.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { ReadOutAlertLine } from '../AlertLine.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { DeliveryMark, type MarkKey, MessageGlyph } from '../MessageMarks.tsx';
-import { ReadOut } from '../ReadOut.tsx';
-import { moveScreenReaderFocus } from '../screenReaderFocus.ts';
+import { readOut } from '../ReadOut.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { TextAction, TurningMark } from '../Summary.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { ChannelTicks, ReachLines } from './LetThemKnowBy.tsx';
+import { HeldSentLine } from './HeldPage.tsx';
 import { WaysPast } from './WaysPast.tsx';
 
 const INK2 = tokens.colorInkSecondary;
@@ -168,14 +179,80 @@ export function SendingLine({ words }: { words: string }) {
   );
 }
 
-/** One sent message: its words, how far it has got, and Who it reached. */
+/** What a step just did, said on screen where the next thing to write is: Cancel in the ten seconds on an iPad, as the demo's `cancelled`. */
+export function StatusLine({ words }: { words: string }) {
+  return (
+    <View style={styles.status} testID="messages.status">
+      <View style={styles.statusMark}>
+        <Glyph name="info" size={15} ink={INK2} weight={2.2} />
+      </View>
+      <Text size={14} weight="medium" style={[styles.grow, styles.statusWords]}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+const NOT_CANCELLED_KEY = {
+  offline: 'eventMessages.notCancelledOffline',
+  retry: 'eventMessages.notCancelledRetry',
+  went: 'eventMessages.notCancelledWent',
+} as const;
+
+/** What each message's line last said, so the line moving from under the countdown to above the receipt is not said twice. */
+const saidLines = new Map<string, string>();
+
+/** No line on the screen, or the screen left: the next Cancel that fails is said, even with the words and count of an earlier one. */
+export function forgetSaidLines(): void {
+  saidLines.clear();
+}
+
+/** A Cancel that did not stop it (sc-134174): under the countdown, then above who it reached. Said once as its words change, and again for each Cancel that fails (`tries`). */
+export function NotCancelledLine({
+  id,
+  line,
+  tries,
+}: {
+  id: string;
+  line: NotCancelled;
+  tries: number;
+}) {
+  const { t } = useTranslation();
+  const words = t(NOT_CANCELLED_KEY[line]);
+  const key = `${tries} ${words}`;
+
+  useEffect(() => {
+    if (saidLines.get(id) === key) return undefined;
+    saidLines.set(id, key);
+    readOut(words);
+
+    return undefined;
+  }, [id, key, words]);
+
+  return (
+    <View style={styles.right} testID="messages.notCancelled">
+      <View style={styles.notCancelled}>
+        <View style={styles.statusMark}>
+          <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
+        </View>
+        <Text size={14} weight="medium" style={[styles.statusWords, styles.shrink]}>
+          {words}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** One sent message: its words, how far it has got, a Cancel that did not stop it, and Who it reached. */
 export function SentMessage({
   message,
   timeZone,
+  notCancelled = null,
   onWho,
 }: {
   message: GuestMessageDetails;
   timeZone: string;
+  notCancelled?: ReactNode;
   onWho: () => void;
 }) {
   const { t } = useTranslation();
@@ -197,6 +274,11 @@ export function SentMessage({
           }
         />
       ) : (
+        notCancelled
+      )}
+      {message.sending ? (
+        notCancelled
+      ) : (
         <View style={styles.right}>
           <View style={styles.receipt}>
             <ReachBar
@@ -217,42 +299,7 @@ export function SentMessage({
           testID="messages.who"
         />
       </View>
-    </View>
-  );
-}
-
-/** A Send whose answer never came: said as an alert, with focus on Try again. */
-export function LostSend({ onRetry }: { onRetry: () => void }) {
-  const { t } = useTranslation();
-  const [retry, setRetry] = useState<ViewInstance | null>(null);
-
-  useEffect(() => {
-    if (retry == null) return undefined;
-    const later = setTimeout(() => moveScreenReaderFocus(retry), 350);
-
-    return () => clearTimeout(later);
-  }, [retry]);
-
-  return (
-    <View style={styles.right}>
-      <ReadOut
-        words={t('eventMessages.lost')}
-        interrupts
-        accessibilityRole="alert"
-        style={styles.lost}
-      >
-        <Glyph name="alert" size={15} ink={tokens.colorBroken} weight={2.2} />
-        <Text size={14} weight="medium" style={[styles.broken, styles.shrink]}>
-          {t('eventMessages.lost')}
-        </Text>
-      </ReadOut>
-      <TextAction
-        ref={setRetry}
-        label={t('eventMessages.tryAgain')}
-        glyph="refresh"
-        onPress={onRetry}
-        testID="messages.retry"
-      />
+      {!message.sending && <HeldSentLine counts={heldCountsOf(message.deliveries)} />}
     </View>
   );
 }
@@ -271,6 +318,7 @@ export function CheckCard({
   ticked = channels,
   onChannels,
   busy = false,
+  going,
   waysPast,
 }: {
   check: GuestMessageCheck;
@@ -282,6 +330,8 @@ export function CheckCard({
   onChannels?: ((next: GuestMessageChannel[]) => void) | undefined;
   /** Send waits while the figures for a tick are still being counted. */
   busy?: boolean | undefined;
+  /** Send to {count} people pressed: everything greyed until Soirely answers, then the line saying why it was not sent (sc-134695). */
+  going?: Going | undefined;
   headRef: RefObject<TextHandle | null>;
   onGo: () => void;
   onChange: () => void;
@@ -312,6 +362,8 @@ export function CheckCard({
       ? check.cantBeTold.filter((one) => one.smsOff).length
       : 0;
   const morning = told ? morningWait(check, channels, t, currentLocale()) : null;
+  const waiting = answering(going);
+  const notSent = going?.notSent ?? null;
 
   return (
     <View style={styles.card} testID="messages.check">
@@ -321,7 +373,9 @@ export function CheckCard({
       <Text size={14} weight="medium" style={styles.secondary}>
         {instead ?? `${t('eventMessages.goesOnPage')} ${toldWords(channels, t, currentLocale())}`}
       </Text>
-      {onChannels != null && <ChannelTicks channels={ticked} onChange={onChannels} at="check" />}
+      {onChannels != null && (
+        <ChannelTicks channels={ticked} onChange={onChannels} at="check" off={waiting} />
+      )}
       <View style={styles.pills}>
         {channels.includes('email') && check.toldByEmail > 0 && (
           <View style={styles.pill}>
@@ -408,7 +462,9 @@ export function CheckCard({
           </View>
         ),
       )}
-      {waysPast != null && <WaysPast check={check} channels={channels} busy={busy} {...waysPast} />}
+      {waysPast != null && (
+        <WaysPast check={check} channels={channels} busy={busy} off={waiting} {...waysPast} />
+      )}
       {morning != null && (
         <View style={styles.waitRow} testID="messages.check.quiet">
           <View style={styles.markTop}>
@@ -422,11 +478,15 @@ export function CheckCard({
       <View style={styles.actions}>
         <Pressable
           onPress={onGo}
-          disabled={busy}
-          style={({ pressed }) => [styles.big, busy && styles.bigOff, pressed && styles.pressed]}
+          disabled={busy || waiting}
+          style={({ pressed }) => [
+            styles.big,
+            (busy || waiting) && styles.bigOff,
+            pressed && styles.pressed,
+          ]}
           accessibilityRole="button"
           accessibilityLabel={send}
-          accessibilityState={{ disabled: busy, busy }}
+          accessibilityState={{ disabled: busy || waiting, busy }}
           testID="messages.check.go"
         >
           <Text size={16} weight="semibold" accessible={false} style={styles.onAccent}>
@@ -438,15 +498,20 @@ export function CheckCard({
             ref={laterRef}
             label={t('eventMessages.later')}
             onPress={onLater}
+            off={waiting}
             testID="messages.check.later"
           />
         )}
         <TextAction
           label={changeLabel ?? t('eventMessages.changeIt')}
           onPress={onChange}
+          off={waiting}
           testID={changeLabel == null ? 'messages.check.change' : 'messages.check.keep'}
         />
       </View>
+      {notSent != null && (
+        <ReadOutAlertLine key={notSent} text={notSent} testID="messages.check.notSent" />
+      )}
     </View>
   );
 }
@@ -522,6 +587,17 @@ export function Reached({
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  status: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceSm,
+    paddingVertical: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 14,
+    backgroundColor: tokens.colorInset,
+  },
+  statusMark: { paddingTop: tokens.spaceHair },
+  statusWords: { lineHeight: 14 * 1.45 },
   shrink: { flexShrink: 1 },
   secondary: { color: INK2 },
   day: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
@@ -536,7 +612,6 @@ const styles = StyleSheet.create({
   },
   dim: { opacity: 0.6 },
   greyed: { backgroundColor: tokens.colorInset },
-  broken: { color: tokens.colorBroken },
   figures: { fontVariant: ['tabular-nums'] },
   pressed: { opacity: tokens.opacityPressed },
   end: { textAlign: 'right' },
@@ -555,6 +630,12 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorAccent,
   },
   receipt: { width: '86%', maxWidth: 500 },
+  notCancelled: {
+    maxWidth: '86%',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceXs,
+  },
   bar: {
     flexDirection: 'row',
     gap: tokens.spaceHair,
@@ -569,7 +650,6 @@ const styles = StyleSheet.create({
     flexWrap: 'wrap',
     gap: tokens.spaceSm,
   },
-  lost: { maxWidth: '86%', flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   card: {
     width: '100%',
     maxWidth: 520,

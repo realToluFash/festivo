@@ -4,10 +4,12 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const source = readFileSync(join('src', 'components', 'AskLayer.tsx'), 'utf8');
+const watch = readFileSync(join('src', 'components', 'keyboardWatch.ts'), 'utf8');
 
 describe('an ask lowers the keys and gives them back only when it is kept (sc-108268)', () => {
   it('holds the keys as it mounts', () => {
-    expect(source).toMatch(/useEffect\(\(\) => \{\s*const giveKeysBack = holdKeysForAsk/u);
+    expect(source).toMatch(/useEffect\(\(\) => \{\s*const giveKeysBack = holdKeysUnderLayer\(\);/u);
+    expect(watch).toMatch(/holdKeysUnderLayer\(\)[^{]*\{\s*return holdKeysForAsk/u);
   });
 
   it('gives them back as it closes once Keep editing or the escape was used, and not when its verb was pressed or something else closed it', () => {
@@ -24,11 +26,11 @@ describe('an ask lowers the keys and gives them back only when it is kept (sc-10
   });
 
   it('makes the field under it inert on Android only, so it takes no typing while the ask is open (sc-117893)', () => {
-    expect(source).toMatch(/inert: Platform\.OS === 'android' \? inertUnderAsk : undefined,/u);
+    expect(watch).toMatch(/inert: Platform\.OS === 'android' \? inertUnderAsk : undefined,/u);
   });
 
   it('gives the field its focus back on Android when the keys were down, leaving them down (sc-123319)', () => {
-    expect(source).toMatch(
+    expect(watch).toMatch(
       /focusKeysDown: Platform\.OS === 'android' \? focusKeysDown : undefined,/u,
     );
   });

@@ -4,6 +4,7 @@ import {
   type ImportColumn,
   type ImportContext,
   type ReadSheet,
+  type Refusals,
   analyse,
   chooseMeaning,
   closestGroup,
@@ -23,8 +24,10 @@ import {
   shownProblems,
   stillRefused,
   undecide,
+  goneGuests,
   undecideRefused,
   withRefusals,
+  addRefusals,
 } from './guestImport.ts';
 
 const CONTEXT: ImportContext = {
@@ -46,6 +49,17 @@ function analysed(...rows: string[][]) {
   const sheet = sheetOf(...rows);
 
   return analyse(sheet.rows, columnsOf(sheet), CONTEXT);
+}
+
+function refusedIn(rows: string[][], refused: Refusals) {
+  const sheet = sheetOf(...rows);
+
+  return withRefusals(
+    analyse(sheet.rows, columnsOf(sheet), CONTEXT),
+    refused,
+    sheet.rows,
+    columnsOf(sheet),
+  );
 }
 
 const FINE = ['Ada Obi', 'ada@mail.com', '+44 7700 900123', 'Friends', '1', 'Vegetarian', ''];
@@ -360,28 +374,65 @@ describe('importVerbOf', () => {
 
 describe('withRefusals', () => {
   it('reopens a row the API refused, which the device found nothing wrong with', () => {
-    const analysis = withRefusals(analysed(FINE), new Map([[2, new Set(['email'])]]));
+    const analysis = refusedIn(
+      [FINE],
+      addRefusals(new Map(), new Map([[2, new Set(['email'])]]), 'update'),
+    );
 
     expect(analysis.problems).toMatchObject([
-      { id: '2:refused:email', kind: 'refused', detail: { field: 'email' } },
+      { id: '2:refused:email', kind: 'refused', detail: { field: 'email', verb: 'update' } },
     ]);
     expect(planOf(analysis, {}).open).toBe(1);
   });
 
   it('reopens a row decided as an update when the API refuses one of its fields', () => {
-    const analysis = withRefusals(
-      analysed(['Emeka Obi', '', '+44 7700 900789', '', '', '', '']),
-      new Map([[2, new Set(['mobile'])]]),
+    const analysis = refusedIn(
+      [['Emeka Obi', '', '+44 7700 900789', '', '', '', '']],
+      new Map([[2, new Map([['mobile', 'update' as const]])]]),
     );
 
     expect(analysis.problems.map((one) => one.id)).toEqual(['2:onList', '2:refused:mobile']);
     expect(planOf(analysis, { '2:onList': 'update' }).openRows).toEqual([2]);
   });
 
-  it('adds no second problem for a field the device already found wrong', () => {
+  it('shows a refused mobile as the file has it, not as it was sent', () => {
+    const analysis = refusedIn(
+      [['Bisi Adeyemi', '', '+44 7700 900456', '', '', '', '']],
+      new Map([[2, new Map([['mobile', 'create' as const]])]]),
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+  });
+
+  it('shows a refused mobile from the first phone column alone, the one that was sent', () => {
+    const headings = ['Name', 'Mobile', 'Phone'];
+    const rows = [{ row: 2, cells: ['Bisi Adeyemi', '+44 7700 900456', '+44 20 7946 0000'] }];
+    const columns = columnsOf({ headings, rows });
     const analysis = withRefusals(
-      analysed(['Ada Obi', 'ada@', '', '', '', '', '']),
-      new Map([[2, new Set(['email'])]]),
+      analyse(rows, columns, CONTEXT),
+      new Map([[2, new Map([['mobile', 'create' as const]])]]),
+      rows,
+      columns,
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe('+44 7700 900456');
+  });
+
+  it('shows refused needs in the file’s own words, diet and notes together', () => {
+    const analysis = refusedIn(
+      [['Bisi Adeyemi', '', '', '', '', 'Vegetarian', 'step-free access']],
+      new Map([[2, new Map([['needs', 'create' as const]])]]),
+    );
+
+    expect(analysis.problems.find((one) => one.kind === 'refused')?.inFile).toBe(
+      'Vegetarian, step-free access',
+    );
+  });
+
+  it('adds no second problem for a field the device already found wrong', () => {
+    const analysis = refusedIn(
+      [['Ada Obi', 'ada@', '', '', '', '', '']],
+      new Map([[2, new Map([['email', 'create' as const]])]]),
     );
 
     expect(analysis.problems.map((one) => one.kind)).toEqual(['email']);
@@ -390,14 +441,109 @@ describe('withRefusals', () => {
   it('reopens a field the host decided a fix for when the API refuses it', () => {
     const sheet = sheetOf(['Ada Obi', '', '07700 900123', '', '', '', '']);
     const analysis = analyse(sheet.rows, columnsOf(sheet), { ...CONTEXT, homeCountry: 'GB' });
-    const refused = new Map([[2, new Set(['mobile'])]]);
+    const rows = new Map([[2, new Set(['mobile'])]]);
+    const refused = addRefusals(new Map(), rows, 'create');
     const decided = { '2:noCode': 'addCode' };
-    expect(planOf(withRefusals(analysis, refused), decided).openRows).toEqual([]);
+    const columns = columnsOf(sheet);
+    expect(planOf(withRefusals(analysis, refused, sheet.rows, columns), decided).openRows).toEqual(
+      [],
+    );
 
-    const decisions = undecideRefused(analysis, decided, refused);
+    const decisions = undecideRefused(analysis, decided, rows);
 
     expect(decisions).toEqual({});
-    expect(planOf(withRefusals(analysis, refused), decisions).openRows).toEqual([2]);
+    expect(
+      planOf(withRefusals(analysis, refused, sheet.rows, columns), decisions).openRows,
+    ).toEqual([2]);
+  });
+});
+
+describe('addRefusals (sc-132259)', () => {
+  it('keeps every earlier refusal, each with the press that refused it', () => {
+    const first = addRefusals(
+      new Map(),
+      new Map([
+        [3, new Set(['mobile'])],
+        [4, new Set(['mobile'])],
+      ]),
+      'create',
+    );
+    const both = addRefusals(first, new Map([[2, new Set(['email'])]]), 'update');
+
+    expect(both).toEqual(
+      new Map([
+        [3, new Map([['mobile', 'create']])],
+        [4, new Map([['mobile', 'create']])],
+        [2, new Map([['email', 'update']])],
+      ]),
+    );
+    expect(first.has(2)).toBe(false);
+  });
+
+  it('keeps both refusals of a row refused on one field and then another', () => {
+    const once = addRefusals(new Map(), new Map([[2, new Set(['mobile'])]]), 'create');
+    const twice = addRefusals(once, new Map([[2, new Set(['email'])]]), 'update');
+    const analysis = refusedIn(
+      [['Ada Obi', 'ada@example.com', '+44 7700 900123', '', '', '', '']],
+      twice,
+    );
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:refused:mobile', detail: { verb: 'create' } },
+      { id: '2:refused:email', detail: { verb: 'update' } },
+    ]);
+    expect(planOf(analysis, { '2:refused:mobile': 'phoneEmpty' }).openRows).toEqual([2]);
+    expect(
+      planOf(analysis, { '2:refused:mobile': 'phoneEmpty', '2:refused:email': 'emailEmpty' })
+        .rows[0],
+    ).toMatchObject({ email: null, mobile: null });
+  });
+});
+
+describe('a row whose guest was deleted before Update (sc-129650)', () => {
+  const EMEKA_ROW = ['Emeka Obi', '', '+44 7700 900789', '', '', '', ''];
+  const refused = new Map([[2, new Set(['update'])]]);
+
+  it('names the guest each refused update was updating', () => {
+    const analysis = analysed(EMEKA_ROW);
+
+    expect(goneGuests(analysis, { '2:onList': 'update' }, refused)).toEqual(
+      new Map([[2, 'g_emeka']]),
+    );
+    expect(goneGuests(analysis, { '2:onList': 'skip' }, refused)).toEqual(new Map());
+  });
+
+  it('reopens a row matching nobody as gone, undecided, even while the list still holds them', () => {
+    const sheet = sheetOf(EMEKA_ROW);
+    const analysis = analyse(sheet.rows, columnsOf(sheet), {
+      ...CONTEXT,
+      gone: new Map([[2, 'g_emeka']]),
+    });
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:gone', kind: 'gone', inFile: '+44 7700 900789', fixes: [{ key: 'addNew' }] },
+    ]);
+    expect(planOf(analysis, {}).openRows).toEqual([2]);
+    expect(planOf(analysis, { '2:gone': 'addNew' })).toMatchObject({ created: 1, updated: 0 });
+    expect(planOf(analysis, { '2:gone': 'addNew' }).rows[0]).not.toHaveProperty('update');
+    expect(planOf(analysis, { '2:gone': 'drop' })).toMatchObject({ rows: [], dropped: 1 });
+  });
+
+  it('matches another guest with the same number, and undoes the Update decided for the first', () => {
+    const sheet = sheetOf(EMEKA_ROW);
+    const analysis = analyse(sheet.rows, columnsOf(sheet), {
+      ...CONTEXT,
+      guests: [
+        ...CONTEXT.guests,
+        { id: 'g_ada', fullName: 'Ada Okafor', email: null, mobile: '+447700900789' },
+      ],
+      gone: new Map([[2, 'g_emeka']]),
+    });
+
+    expect(analysis.problems).toMatchObject([
+      { id: '2:onList', kind: 'onList', detail: { listed: 'Ada Okafor' } },
+    ]);
+    expect(undecideRefused(analysis, { '2:onList': 'update' }, refused)).toEqual({});
   });
 });
 

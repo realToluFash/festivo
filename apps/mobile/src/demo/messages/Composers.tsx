@@ -77,6 +77,23 @@ export function SendButton({
   );
 }
 
+/** A follow-up's To, the first message's audience: the chip with no mark, and nothing to open. */
+export function FixedToChip({ text, ref }: { text: string; ref?: Ref<ViewInstance> | undefined }) {
+  return (
+    <View
+      ref={ref}
+      style={styles.toChip}
+      accessible
+      accessibilityLabel={`${W.to}, ${text}`}
+      testID="messages.to"
+    >
+      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 /** To's chip: the group and how many it reaches, with a mark that says it opens a choice. */
 export function ToChip({
   text,
@@ -114,16 +131,19 @@ export function ChannelTick({
   channel,
   on,
   onPress,
+  off = false,
   testID,
 }: {
   channel: ChannelKey;
   on: boolean;
   onPress: () => void;
+  off?: boolean;
   testID: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.tick,
         on ? styles.tickOn : styles.tickOff,
@@ -131,7 +151,7 @@ export function ChannelTick({
       ]}
       accessibilityRole="checkbox"
       accessibilityLabel={CHANNEL_WORD[channel]}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
       {on && <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />}
@@ -174,20 +194,7 @@ export function ToHead({
           </Text>
         </View>
         {locked ? (
-          <View
-            style={styles.toChip}
-            accessible
-            accessibilityLabel={`${W.to}, ${toChip(draft.to, draft.zero)}`}
-          >
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={[styles.accent, styles.figures]}
-            >
-              {toChip(draft.to, draft.zero)}
-            </Text>
-          </View>
+          <FixedToChip ref={toRef} text={toChip(draft.to, draft.zero)} />
         ) : (
           <ToChip ref={toRef} text={toChip(draft.to, draft.zero)} onPress={onTo} open={picking} />
         )}
@@ -245,9 +252,12 @@ export function NewComposer({
   previewOff,
   onSend,
   editing,
+  held = false,
 }: {
   draft: Draft;
   tools?: boolean;
+  /** sc-134695: read in full ink, not typed in, while Soirely answers the check. */
+  held?: boolean;
   autoFocus?: boolean;
   locale?: string;
   subjectRef?: RefObject<TextInputInstance | null>;
@@ -284,6 +294,7 @@ export function NewComposer({
         <TextField
           {...focus}
           ref={subjectRef}
+          submitting={held}
           wrong={subjectOver}
           value={draft.subject}
           onChangeText={onSubject}
@@ -307,6 +318,7 @@ export function NewComposer({
         wrong={bodyOver}
         text={draft.body}
         fieldRef={bodyRef}
+        submitting={held}
         onText={onBody}
         onCaret={onCaret}
         placeholder={W.writeToGuests}
@@ -634,6 +646,7 @@ export function MiniComposer({
   placeholder,
   off = false,
   reason,
+  locked = false,
   onOpen,
 }: {
   to: string;
@@ -641,6 +654,8 @@ export function MiniComposer({
   off?: boolean;
   /** Why nothing can be sent from this event, shown over the composer it turns off. */
   reason?: string | null | undefined;
+  /** Write a follow-up under a sent message: To is the first message's audience and does not open. */
+  locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
   const closed = reason != null;
@@ -652,7 +667,11 @@ export function MiniComposer({
         <Text size={13.5} weight="semibold" style={styles.secondary}>
           {W.to}
         </Text>
-        <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        {locked ? (
+          <FixedToChip text={to} />
+        ) : (
+          <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        )}
       </View>
       <View style={styles.miniRow}>
         <Pressable

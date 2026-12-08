@@ -84,7 +84,7 @@ export function OrganisationCard({
   const { t } = useTranslation();
   const words = cardWords(t, details, said);
 
-  useReadOut(words.said ? `${words.says}. ${words.line}` : null, { quietAtMount: true });
+  useReadOut(words.read, { quietAtMount: true });
 
   return (
     <SummaryCard
@@ -101,7 +101,7 @@ export function OrganisationCard({
       }
       testID="organisation.card"
     >
-      {words.said ? (
+      {words.read != null ? (
         <>
           <CardSays text={words.says} size={pane ? 26 : 24} heading />
           <OnCard text={words.line} />

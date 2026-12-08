@@ -36,6 +36,7 @@ import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
 import { ServiceRoomView } from './ServiceRoomView.tsx';
 import { useServiceRoom } from './useServiceRoom.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
 import './service.css';
@@ -135,6 +136,7 @@ export function ServiceArea({ event }: { event: OrganisationEvent }) {
           </nav>
           {desk.bell}
         </div>
+        <MovedHere />
         {seen.kind === 'loading' && (
           <Skeleton words={t('service.run.loading')} shape="rows" rowHeight={56} rows={3} />
         )}
@@ -578,9 +580,16 @@ function Status({ freshness }: { freshness: Freshness }) {
   });
 
   return (
-    <div className="sf-status" role="status" data-offline={off || undefined}>
+    <div
+      className="sf-status"
+      role="status"
+      data-offline={off || undefined}
+      data-not-started={freshness.state === 'notStarted' || undefined}
+    >
       {off ? (
         <Glyph name="wifiOff" size={16} />
+      ) : freshness.state === 'notStarted' ? (
+        <Glyph name="info" size={16} />
       ) : (
         <span className="sf-status-dot" aria-hidden="true" />
       )}

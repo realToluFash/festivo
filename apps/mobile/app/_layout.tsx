@@ -49,7 +49,9 @@ export default function RootLayout() {
     Promise.all([
       initI18n().then(startZoneCities),
       loadInstallId().then((newInstall) => startAfresh(newInstall)),
-      loadAsync(FONT_FACES).then(facesLoaded, () => {}),
+      loadAsync(FONT_FACES).then(facesLoaded, (error: unknown) => {
+        console.warn('A bundled face did not load, so the platform font draws:', error);
+      }),
       loadBoldText().catch(() => {}),
     ])
       .then(() => {
@@ -121,6 +123,11 @@ export default function RootLayout() {
                     ? {}
                     : { presentation: 'transparentModal', animation: 'fade', gestureEnabled: false }
                 }
+              />
+              {/* A reminder's Due now is a sheet over the screen that was open when its push or bell item was tapped (sc-102309). */}
+              <Stack.Screen
+                name="due/[reminderId]"
+                options={{ presentation: 'transparentModal', animation: 'none' }}
               />
             </Stack>
             <LandingToast />

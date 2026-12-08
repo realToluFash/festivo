@@ -13,6 +13,7 @@ import {
   BLANK,
   answerFor,
   cantBeTold,
+  checkLine,
   countedFor,
   deliveryLines,
   firstOver,
@@ -26,8 +27,11 @@ import {
   reachPeople,
   rowLine,
   rowWhen,
+  sendFailed,
   sendKey,
   sendProblem,
+  answering,
+  WAITING,
   toWords,
   toggled,
 } from './guestMessages.ts';
@@ -122,6 +126,41 @@ describe('a refused check or Send (sc-32077)', () => {
   });
 });
 
+describe('a Send to {count} people that fails keeps the check (sc-134695)', () => {
+  const said = (error: unknown) => sendFailed(sendProblem(error), t);
+
+  it('greys the check only while the press waits on Soirely', () => {
+    expect(answering(WAITING)).toBe(true);
+    expect(answering({ notSent: 'eventMessages.sendOffline' })).toBe(false);
+    expect(answering(undefined)).toBe(false);
+  });
+
+  it('says Not sent. Check your connection when the press never reaches Soirely', () => {
+    expect(said(new NotReached())).toEqual({ kind: 'notSent', words: 'eventMessages.sendOffline' });
+  });
+
+  it('says the refusals the app words, Soirely’s own conflict, and Try again in a moment for the rest', () => {
+    expect(said(refusal(403))).toEqual({ kind: 'notSent', words: 'eventMessages.failRole' });
+    expect(said(refusal(404))).toEqual({ kind: 'notSent', words: 'eventMessages.failDeleted' });
+    expect(said(refusal(409))).toEqual({ kind: 'notSent', words: 'Said by the API' });
+    expect(said(refusal(500))).toEqual({ kind: 'notSent', words: 'eventMessages.failRefused' });
+  });
+
+  it('keeps today’s answer for nobody matching and for a refused subject or message', () => {
+    expect(said(refusal(422, [{ propertyPath: 'audience', code: 'no_guests' }]))).toEqual({
+      kind: 'nobody',
+    });
+    expect(said(refusal(422, [{ propertyPath: 'message' }]))).toMatchObject({ kind: 'fields' });
+  });
+
+  it('sends a press repeated with nothing changed under the same key, so the message goes once', () => {
+    const written = { ...BLANK, message: 'Parking is at the back' };
+    const first = sendKey(null, written, () => 'first');
+
+    expect(sendKey(first, { ...written }, () => 'second').key).toBe('first');
+  });
+});
+
 describe('the limits (sc-32077)', () => {
   it('lets 150 and 10,000 code points through, and not one more', () => {
     const at = { ...BLANK, subject: ` ${'👍'.repeat(150)} `, message: 'a'.repeat(10_000) };
@@ -132,6 +171,29 @@ describe('the limits (sc-32077)', () => {
     expect(firstOver({ ...at, subject: 'a'.repeat(151), message: 'a'.repeat(10_001) })).toBe(
       'subject',
     );
+  });
+});
+
+describe('the line a phone’s check shows for To (sc-126757, qa3’s #131502)', () => {
+  const words = ((key: string, values?: Record<string, unknown>) =>
+    ({
+      'eventMessages.toAudience': `To ${String(values?.audience)}`,
+      'eventMessages.headEmail': 'Email',
+      'eventMessages.sms': 'SMS',
+      'eventMessages.whatsApp': 'WhatsApp',
+    })[key] ?? key) as unknown as TFunction;
+
+  it('folds To, its chip and what is ticked into one line, as the demo has it', () => {
+    expect(checkLine(words, 'Coming · 96', ['email', 'sms'], 'en')).toBe(
+      'To Coming · 96 · Email and SMS',
+    );
+    expect(checkLine(words, 'All guests · 96', ['email', 'sms', 'whatsapp'], 'en')).toBe(
+      'To All guests · 96 · Email, SMS and WhatsApp',
+    );
+  });
+
+  it('names only who it goes to when nothing is ticked', () => {
+    expect(checkLine(words, 'Coming · 96', [], 'en')).toBe('To Coming · 96');
   });
 });
 
@@ -486,6 +548,12 @@ describe('Who it reached, by email and by text (sc-105367)', () => {
       ['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentTooLate']],
     ]);
   });
+
+  it('a text whose credits were given back after 24 hours reads Not sent: stopped after 24 hours, with no time (sc-127811)', () => {
+    expect(
+      linesOf([{ ...text, state: 'not_sent', reason: 'stopped_after_24h', at: '18:25' }]),
+    ).toEqual([['Chidi Okonkwo', ['eventMessages.sms · eventMessages.notSentStoppedAfterADay']]]);
+  });
 });
 
 describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
@@ -520,6 +588,64 @@ describe('Who it reached, by WhatsApp with no text (sc-129828)', () => {
   it('a WhatsApp message that bounced reads Failed beside the bounced cross, with no time, code or number', () => {
     expect(linesOf([{ ...whatsApp, state: 'bounced', code: '131026', at: '18:25' }])).toEqual([
       ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+    ]);
+  });
+
+  it.each([
+    ['no_whatsapp_consent', 'eventMessages.stateNotSent'],
+    ['too_late', 'eventMessages.notSentTooLate'],
+    ['stopped_after_24h', 'eventMessages.notSentStoppedAfterADay'],
+  ] as const)(
+    'a WhatsApp message not sent (%s) has no time after it, as on the web',
+    (reason, word) => {
+      const [line] = linesOf([{ ...whatsApp, state: 'not_sent', reason, at: '18:25' }]);
+
+      expect(line?.slice(0, 2)).toEqual(['notsent', `eventMessages.whatsApp · ${word}`]);
+      expect(line).not.toContain('18:25');
+    },
+  );
+
+  it.each(['failed', null, 'bouncing', 'complained', 'unsubscribed', 'provider_blocked'] as const)(
+    'a WhatsApp message Soirely tried and could not send (%s) reads Failed beside the bounced cross, with nothing after it (sc-132216)',
+    (reason) => {
+      expect(linesOf([{ ...whatsApp, state: 'not_sent', reason, at: '18:25' }])).toEqual([
+        ['bounced', 'eventMessages.whatsApp · eventMessages.receipt.failed'],
+      ]);
+    },
+  );
+
+  it.each([
+    ['opted_out', 'optout', 'eventMessages.stoppedWhatsApp'],
+    ['no_address', 'notsent', 'eventMessages.noPhone'],
+    ['no_whatsapp_consent', 'notsent', 'eventMessages.hasNotAgreedWhatsApp'],
+  ] as const)(
+    'a WhatsApp message not sent (%s) gives its WhatsApp reason, never an email one (sc-132216)',
+    (reason, mark, why) => {
+      expect(linesOf([{ ...whatsApp, state: 'not_sent', reason, at: null }])).toEqual([
+        [mark, 'eventMessages.whatsApp · eventMessages.stateNotSent', why],
+      ]);
+    },
+  );
+
+  it('an email Soirely could not send still reads We could not send this email (sc-132216)', () => {
+    const email = {
+      guestId: 'g1',
+      name: 'Chidi Okonkwo',
+      channel: 'email' as const,
+      state: 'not_sent' as const,
+      reason: 'failed' as const,
+      code: null,
+      at: null,
+      address: 'chidi@example.com',
+    };
+
+    expect(linesOf([email])).toEqual([
+      [
+        'notsent',
+        'eventMessages.stateNotSent',
+        'eventMessages.couldNotSendEmail',
+        'chidi@example.com',
+      ],
     ]);
   });
 

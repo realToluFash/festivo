@@ -44,6 +44,10 @@ interface Item {
 
 /** The right pane's top row with the bell at its end, whatever the pane shows (sc-125908). */
 export function BellRow({ children }: { children?: ReactNode }) {
+  const { onePane } = useInbox();
+
+  if (onePane && children == null) return null;
+
   return (
     <div className="mg-bell-row">
       {children}
@@ -52,9 +56,16 @@ export function BellRow({ children }: { children?: ReactNode }) {
   );
 }
 
+/** Under 1024 px only the one pane's top row has the bell, whatever the pane shows (sc-131250). */
+export function MessagesBell({ top = false }: { top?: boolean }) {
+  const { onePane } = useInbox();
+
+  return onePane && !top ? null : <Bell />;
+}
+
 /** The bell at a desk (sc-83081): each item with its category's mark, and every state the product has, in the B frame. */
-export function MessagesBell() {
-  const { act, focus, say, bell, inbox } = useInbox();
+function Bell() {
+  const { act, focus, say, bell, inbox, remember } = useInbox();
   const navigate = useNavigate();
   const [open, setOpen] = useState(bell.takeFirst);
   const [start] = useState<BellStart>(() => bellStartOf(bell.state));
@@ -213,6 +224,7 @@ export function MessagesBell() {
     }
     setOpen(false);
     if (item.key === 'missed') {
+      remember('title');
       act({ kind: 'reached', of: reachedOfThread('parking', inbox), thread: 'parking' });
       focus('heading');
     } else if (item.key === 'replies') {

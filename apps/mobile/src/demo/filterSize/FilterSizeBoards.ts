@@ -101,3 +101,32 @@ export const FILTER_DRILLED_BOARDS: readonly FilterSizeBoard[] = [
     href: '/demo/filter-size?size=ax5&lang=fr&level=hosts&picks=longHost',
   },
 ];
+
+/** The states sc-131078 asks of the Filter menu: a 320dp Android phone at 200% and 180%, English and Portuguese, the AC's host in Hosted by, and that host renamed too wide for any line. */
+export const FILTER_ANDROID_BOARDS: readonly FilterSizeBoard[] = [
+  {
+    title: 'Filter menu · 320dp · 200% · Portuguese · nothing chosen',
+    what: 'Every value whole beside or under its title, the menu scrolling to Hosted by',
+    href: '/demo/filter-size?width=narrow&size=android200&lang=pt',
+  },
+  {
+    title: 'Hosted by · 320dp · 200% · English · Adeyemi-Okonkwo',
+    what: 'Oluwaseun Adeyemi- / Okonkwo beside its tick, every word whole',
+    href: '/demo/filter-size?width=narrow&size=android200&lang=en&level=hosts&picks=hyphenHost',
+  },
+  {
+    title: 'Hosted by · 320dp · 200% · Portuguese · Adeyemi-Okonkwo',
+    what: 'The host beside its tick under Anfitriões, the list scrolling inside the menu',
+    href: '/demo/filter-size?width=narrow&size=android200&lang=pt&level=hosts&picks=hyphenHost',
+  },
+  {
+    title: 'Hosted by · 320dp · 180% · Portuguese · Adeyemi-Okonkwo',
+    what: 'The same test one step below the largest',
+    href: '/demo/filter-size?width=narrow&size=android180&lang=pt&level=hosts&picks=hyphenHost',
+  },
+  {
+    title: 'Hosted by · 320dp · 200% · English · a host too wide',
+    what: 'Oluwaseunfunmilayo-Adeyemiokonkwo at its default size, breaking only where the line ends',
+    href: '/demo/filter-size?width=narrow&size=android200&lang=en&level=hosts&picks=renamedHost',
+  },
+];

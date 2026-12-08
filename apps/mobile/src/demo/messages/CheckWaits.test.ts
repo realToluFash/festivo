@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import {
@@ -11,13 +14,18 @@ import {
 } from './CheckWaits.ts';
 import { MESSAGES_BOARDS } from './MessagesBoards.ts';
 import {
+  ANSWER_SECONDS,
+  type Action,
   COUNTDOWN_SECONDS,
   type Messages,
   blankDraft,
   channelsWords,
   checkOf,
   reduce,
+  shownCheckOf,
+  smsLine,
   startOf,
+  whatsAppLine,
 } from './MessagesModel.ts';
 import { say } from './MessagesWords.ts';
 
@@ -131,6 +139,35 @@ describe('the check at 0 credits (sc-3963)', () => {
       ),
     ).toBeNull();
   });
+
+  it('keeps the reach lines under the chips for each ticked phone channel, as the web does', () => {
+    for (const state of CHECKS) {
+      const draft = startOf(state, false).draft ?? blankDraft();
+      const view = shown(state);
+      const check = shownCheckOf(draft, view);
+
+      expect(check.smsReach).toBe(draft.channels.sms ? smsLine('coming') : undefined);
+      expect(check.reach).toBe(draft.channels.wa ? whatsAppLine('coming') : undefined);
+      expect(check.told).toEqual(view.check.told);
+    }
+    const both = startOf('checkWaitsBoth', false).draft ?? blankDraft();
+    expect(shownCheckOf(both, shown('checkWaitsBoth')).instead).toBe(checkOf(both).instead);
+    expect(checkOf(both).instead).toBeDefined();
+  });
+
+  it('draws the card from that check, so the lines reach the screen', () => {
+    const card = readFileSync(join(import.meta.dirname, 'CheckCard.tsx'), 'utf8');
+
+    expect(card).toMatch(/const check = shownCheckOf\(draft, waiting\);/);
+    expect(card).not.toMatch(/waiting\?\.check \?\? checkOf\(/);
+    expect(card).toMatch(
+      /check\.smsReach != null && <ChannelReach channel="sms" line=\{check\.smsReach\} \/>/,
+    );
+    expect(card).toMatch(
+      /check\.reach != null && <ChannelReach channel="wa" line=\{check\.reach\} \/>/,
+    );
+    expect(card).toMatch(/check\.instead != null && <InsteadLine line=\{check\.instead\} \/>/);
+  });
 });
 
 describe('the check with credits enough (pm #36950)', () => {
@@ -183,7 +220,10 @@ describe('who reads it', () => {
 
 describe('Send without', () => {
   const run = (m: Messages, drops: Parameters<typeof sendWithout>[0]) =>
-    sendWithout(drops).reduce(reduce, m);
+    [
+      ...sendWithout(drops),
+      ...Array.from({ length: ANSWER_SECONDS }, (): Action => ({ type: 'tick' })),
+    ].reduce(reduce, m);
 
   it('drops SMS and goes straight into the ten seconds, told by Email', () => {
     const m = startOf('checkWaitsSms', false);

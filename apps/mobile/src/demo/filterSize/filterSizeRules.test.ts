@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 
-import { datesStacked, drilledSize, drilledStart, filterScale } from './filterSizeRules.ts';
+import {
+  datesStacked,
+  drilledSize,
+  drilledStart,
+  filterScale,
+  filterShortSide,
+} from './filterSizeRules.ts';
 
 const AX1 = filterScale('ax1', 1);
 const AX5 = filterScale('ax5', 1);
@@ -44,5 +50,17 @@ describe('datesStacked', () => {
   it('keeps From and To side by side at the standard sizes and stacks them from AX1', () => {
     expect(datesStacked(filterScale('seventh', 1))).toBe(false);
     expect(datesStacked(AX1)).toBe(true);
+  });
+});
+
+describe('the Android stand-ins (sc-131078)', () => {
+  it('counts Android’s 180% and 200% as accessibility sizes, so the drilled rules hold there', () => {
+    expect(datesStacked(filterScale('android180', 1))).toBe(true);
+    expect(drilledStart(16, filterScale('android200', 1), 40)).toBe(32);
+  });
+
+  it('caps the title by a 320dp phone’s width when that width is chosen', () => {
+    expect(filterShortSide('narrow', 402)).toBe(320);
+    expect(filterShortSide('device', 402)).toBe(402);
   });
 });

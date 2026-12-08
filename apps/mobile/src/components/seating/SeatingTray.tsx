@@ -14,6 +14,7 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { trayChips, withoutSeat } from '../../kit/seatingList.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Field, TextField } from '../Field.tsx';
+import { Glyph } from '../Glyph.tsx';
 import { OnOffSwitch } from '../OnOffSwitch.tsx';
 import { Avatar } from '../SettingsParts.tsx';
 import { Row, RowList, TextAction } from '../SummaryRows.tsx';
@@ -24,6 +25,7 @@ import { Text } from '../Text.tsx';
 export function SeatingTray({
   plan,
   open,
+  fixed = false,
   filter,
   picked,
   readOnly,
@@ -33,6 +35,7 @@ export function SeatingTray({
 }: {
   plan: SeatingPlan;
   open: boolean;
+  fixed?: boolean;
   filter: TrayFilter;
   picked: string | null;
   readOnly: boolean;
@@ -102,18 +105,27 @@ export function SeatingTray({
           testID="seating.unsure"
         />
       </View>
-      <Pressable
-        onPress={() => onOpen(false)}
-        style={styles.head}
-        accessibilityRole="button"
-        accessibilityLabel={heading}
-        accessibilityState={{ expanded: true }}
-        testID="seating.without"
-      >
-        <Text size={17} weight="bold" accessible={false} style={styles.figures}>
+      {fixed ? (
+        <Text size={17} weight="bold" accessibilityRole="header" style={styles.figures}>
           {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
         </Text>
-      </Pressable>
+      ) : (
+        <Pressable
+          onPress={() => onOpen(false)}
+          style={styles.head}
+          accessibilityRole="button"
+          accessibilityLabel={heading}
+          accessibilityState={{ expanded: true }}
+          testID="seating.without"
+        >
+          <Text size={17} weight="bold" accessible={false} style={[styles.grow, styles.figures]}>
+            {t('seating.listTab', { word: t('seating.withoutSeat'), n: count })}
+          </Text>
+          <View style={styles.foldMark}>
+            <Glyph name="chevron" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+          </View>
+        </Pressable>
+      )}
       {filter.unsure && undecided > 0 && (
         <Text size={14} weight="medium" style={styles.secondary}>
           {t('seating.moreUnsure', { count: undecided })}
@@ -226,7 +238,13 @@ const styles = StyleSheet.create({
   gap: { gap: tokens.spaceSm },
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
-  head: { minHeight: tokens.sizeHitPhonePrimary, justifyContent: 'center' },
+  head: {
+    minHeight: tokens.sizeHitPhonePrimary,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceSm,
+  },
+  foldMark: { transform: [{ rotate: '-90deg' }] },
   switchRow: {
     minHeight: tokens.sizeHitPhonePrimary,
     flexDirection: 'row',

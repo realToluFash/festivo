@@ -1,5 +1,11 @@
-import type { SeatingPlan, SeatingRow, SeatingTable, SingleSeat } from '@soirely/api-client';
-import { type FloorBox, type Footprint, floorBox } from './seatingFloor.ts';
+import type {
+  SeatingArrangement,
+  SeatingPlan,
+  SeatingRow,
+  SeatingTable,
+  SingleSeat,
+} from '@soirely/api-client';
+import { type FloorBox, type Footprint, floorBox, overlapping } from './seatingFloor.ts';
 import { rowExtent } from './seatingRows.ts';
 import { CHAIR_RADIUS_CM, isRoundShape, tableExtent } from './seatingTables.ts';
 
@@ -7,6 +13,16 @@ export type FloorItem =
   | { kind: 'table'; one: SeatingTable }
   | { kind: 'row'; one: SeatingRow }
   | { kind: 'seat'; one: SingleSeat };
+
+export function placementOf(item: FloorItem): SeatingArrangement {
+  return {
+    kind: item.kind,
+    id: item.one.id,
+    xCm: item.one.xCm,
+    yCm: item.one.yCm,
+    version: item.one.version,
+  };
+}
 
 export function floorItems(plan: SeatingPlan): FloorItem[] {
   return [
@@ -60,4 +76,19 @@ export function inReadingOrder(items: readonly FloorItem[]): FloorItem[] {
     for (const item of line) left.splice(left.indexOf(item), 1);
   }
   return out;
+}
+
+/** Every item that overlaps another, outlined on the floor. */
+export function overlappingIds(plan: SeatingPlan): Set<string> {
+  const items = floorItems(plan).map((item) => ({ id: item.one.id, at: footprintOf(item) }));
+  const over = new Set<string>();
+
+  items.forEach((a, index) => {
+    for (const b of items.slice(index + 1))
+      if (overlapping(a.at, b.at)) {
+        over.add(a.id);
+        over.add(b.id);
+      }
+  });
+  return over;
 }

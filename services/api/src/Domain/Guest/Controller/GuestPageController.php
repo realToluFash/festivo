@@ -130,15 +130,15 @@ final readonly class GuestPageController
         return $this->answered($guest);
     }
 
-    /** When to ask a Not sure yet guest again (sc-1363): `when` is one of the options the page offers now, `never` among them. Refused 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and 422 for an option not offered now, with nothing saved; answers the page as it now stands. */
+    /** When to ask a Not sure yet guest again (sc-1363): `when` is one of the options the page offers now, `never` among them, and `on` the day the page showed under it (null for `never`). Refused 409 `reply_changed` once the reply is no longer Not sure yet, 409 by the event's phase, and 422 for an option not offered now or whose day is no longer `on`, with nothing saved; answers the page as it now stands. */
     #[Route('/api/guest-links/ask-again', name: 'guest_links_ask_again', methods: ['POST'])]
     #[PublicAccess]
     public function askAgain(Request $request): JsonResponse
     {
-        $body = Input::body($request, Type\shape(['token' => Type\string(), 'when' => Type\string()]));
+        $body = Input::body($request, Type\shape(['token' => Type\string(), 'when' => Type\string(), 'on' => Type\nullable(Type\string())]));
         $guest = $this->invitationLinks->guestFor($body['token']) ?? throw ApiException::notFound('access.not_found');
 
-        $this->guestAskAgain->choose($guest, $body['when']);
+        $this->guestAskAgain->choose($guest, $body['when'], $body['on']);
 
         return $this->answered($guest);
     }

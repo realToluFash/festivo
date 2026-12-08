@@ -14,6 +14,7 @@ import {
   talkBackWaitMs,
 } from '../kit/readOut.ts';
 import { onceKeysDownThen } from './keyboardWatch.ts';
+import { handedToVoiceOver } from './voiceOverSaying.ts';
 
 const talkBack = { saidUntil: 0, waiting: 0, holdsLast: 0 };
 
@@ -59,6 +60,7 @@ export function readOut(
     settle();
     onSaid?.();
     if (Platform.OS === 'ios') {
+      handedToVoiceOver(words);
       AccessibilityInfo.announceForAccessibilityWithOptions(words, { queue: !interrupts });
     } else if (android) {
       AccessibilityInfo.announceForAccessibility(words);

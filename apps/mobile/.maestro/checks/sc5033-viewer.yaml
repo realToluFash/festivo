@@ -1,0 +1,15 @@
+# sc-5033: ${EV}'s Floor plan for a can_view member, in ${ORIENT}: no Arrange or Seat tab, no add bar; a tap on ${TABLE} opens its sheet. Vars: METRO_URL, EV, ORIENT, TABLE.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EV}?area=seating
+- extendedWaitUntil: { visible: { id: 'seating\.roomSurface' }, timeout: 40000 }
+- waitForAnimationToEnd
+- assertNotVisible: { id: 'seating\.tab\.arrange' }
+- assertNotVisible: { id: 'seating\.addTable' }
+- takeScreenshot: viewer-floor
+- tapOn: { id: 'seating\.item\.${TABLE}' }
+- extendedWaitUntil: { visible: { id: 'seating\.sheet' }, timeout: 10000 }
+- waitForAnimationToEnd
+- takeScreenshot: viewer-sheet
+- tapOn: { id: 'seating\.sheet\.close' }

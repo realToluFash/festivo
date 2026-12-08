@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\Price;
 use App\Domain\Billing\Contract\Exception\InvoiceRefused;
 use App\Domain\Billing\Contract\Exception\InvoiceUnread;
@@ -76,6 +77,31 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
             'currency_code' => $account->getCurrency(),
             'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'plan' => $plan->value],
             'items' => self::items($plan, $price, $interval, $account->getCurrency()),
+        ]);
+
+        return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
+    }
+
+    public function packCheckout(Subscription $subscription, CreditPack $pack, int $price): string
+    {
+        $account = $subscription->getBillingAccount();
+        $customer = $this->customer($account);
+
+        $transaction = $this->call('POST', '/transactions', [
+            'customer_id' => $customer,
+            'address_id' => $this->address($customer, $account->getCountryCode()),
+            ...(null === $account->getProviderTaxRef() ? [] : ['business_id' => $account->getProviderTaxRef()]),
+            'currency_code' => $account->getCurrency(),
+            'custom_data' => ['organisation_id' => $subscription->getOrganisation()->getId()->toRfc4122(), 'credits' => $pack->credits],
+            'items' => [[
+                'quantity' => 1,
+                'price' => [
+                    'description' => 'credits ' . $pack->credits,
+                    'unit_price' => ['amount' => (string) $price, 'currency_code' => $account->getCurrency()],
+                    'custom_data' => ['credits' => $pack->credits],
+                    'product' => ['name' => 'Soirely credits', 'tax_category' => 'standard'],
+                ],
+            ]],
         ]);
 
         return Type\shape(['id' => Type\string()], true)->coerce($transaction)['id'];
@@ -271,6 +297,21 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
         $this->call('PATCH', $this->subscriptionPath($subscription), ['scheduled_change' => null]);
     }
 
+    public function moveSubscription(Subscription $subscription, BillingAccount $to, ?Price $price): void
+    {
+        $customer = $this->customer($to);
+        $interval = $subscription->getBillingInterval();
+
+        $this->call('PATCH', $this->subscriptionPath($subscription), [
+            'customer_id' => $customer,
+            'address_id' => $this->address($customer, $to->getCountryCode()),
+            'business_id' => $to->getProviderTaxRef(),
+            'currency_code' => $to->getCurrency(),
+            ...(null === $price || null === $interval ? [] : ['items' => self::items($subscription->getPlan(), $price, $interval, $to->getCurrency())]),
+            'proration_billing_mode' => 'do_not_bill',
+        ]);
+    }
+
     public function subscriptionState(Subscription $subscription): ?SubscriptionState
     {
         $reference = $subscription->getExternalRef();
@@ -386,25 +427,24 @@ final readonly class PaddleApi implements PaymentProviderInterface, InvoiceProvi
     }
 
     /** One preview of each amount as a one-off item, taxed for the account's country as the checkout would tax it. */
-    public function withTax(Subscription $subscription, array $amounts): array
+    public function withTax(string $countryCode, string $currency, array $amounts, ?float $within = null): array
     {
         if ([] === $amounts) {
             return [];
         }
 
-        $account = $subscription->getBillingAccount();
         $preview = $this->call('POST', '/transactions/preview', [
-            'currency_code' => $account->getCurrency(),
-            'address' => ['country_code' => $account->getCountryCode()],
+            'currency_code' => $currency,
+            'address' => ['country_code' => $countryCode],
             'items' => Vec\map($amounts, static fn (int $amount): array => [
                 'quantity' => 1,
                 'price' => [
                     'description' => 'Price shown',
-                    'unit_price' => ['amount' => (string) $amount, 'currency_code' => $account->getCurrency()],
+                    'unit_price' => ['amount' => (string) $amount, 'currency_code' => $currency],
                     'product' => ['name' => 'Soirely', 'tax_category' => 'standard'],
                 ],
             ]),
-        ]);
+        ], within: $within);
         $lines = Type\shape(['details' => Type\shape(['line_items' => Type\vec(Type\shape([
             'totals' => Type\shape(['total' => Type\numeric_string()], true),
         ], true))], true)], true)->coerce($preview)['details']['line_items'];

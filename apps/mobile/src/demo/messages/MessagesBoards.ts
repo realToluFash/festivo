@@ -6,6 +6,27 @@ import { BELL_BOARDS } from './BellStates.ts';
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
+  heldList: [
+    'waiting for credits',
+    'Six held, in the order held; Credits cannot be added in the app',
+  ],
+  heldAsk: ['waiting for credits, Ask an owner', 'Bisi Okafor, Admin, without billing.manage'],
+  heldAskSending: ['Ask an owner, sending', 'A second press sends nothing more'],
+  heldAskSent: ['Ask an owner, sent', 'The owners have been sent the link to Plan and billing.'],
+  heldAskSentOne: [
+    'Ask an owner, one owner',
+    'The owner has been sent the link to Plan and billing.',
+  ],
+  heldAskFailed: ['Ask an owner, not sent', 'Not sent. Try again in a moment., in an alert'],
+  heldArrived: ['credits arrived, some went', '50 credits: the 18 went, the 124 is still first'],
+  heldSent: ['after a send, held', '3 WhatsApp messages are waiting for credits'],
+  heldSentOne: ['after a send, one held', '1 WhatsApp message is waiting for credits'],
+  heldSentSms: ['after a send, SMS held', '2 SMS messages are waiting for credits'],
+  heldSentSmsOne: ['after a send, one SMS held', '1 SMS message is waiting for credits'],
+  heldSentBoth: ['after a send, both held', 'Two lines, SMS first, for three guests'],
+  heldSentBothOne: ['after a send, one of each held', 'Two guests: The emails were sent.'],
+  heldSentBothSame: ['after a send, one guest on both', 'One guest: The email was sent.'],
+  heldNone: ['nothing waiting', 'No Waiting for credits row'],
   loading: ['loading', 'The list and the conversation as quiet shapes'],
   notLoaded: ['the list did not load', 'Automatic messages stays above Try again'],
   automaticSent: ['an automatic send', 'Automatic · Reminders to answer, its own row in Done'],
@@ -35,6 +56,19 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   check: ['the check', 'Sending to 96 people cannot be undone'],
   countdown: ['ten seconds', 'The bubble counts down, with Cancel'],
   cancelled: ['cancelled', 'Nothing was sent; the words back in the box'],
+  checkWaiting: [
+    'the check, waiting for Soirely',
+    'Its buttons greyed; the ten seconds start once it answers',
+  ],
+  checkOffline: [
+    'the check, not sent: no connection',
+    'Not sent. Check your connection and try again.',
+  ],
+  checkRefused: ['the check, not sent: refused', 'Not sent. Try again in a moment.'],
+  cancelHeld: [
+    'Cancel on its way',
+    'The countdown holds at 1 until Soirely answers, then cancelled',
+  ],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
@@ -82,6 +116,18 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ],
   noSubject: ['no subject', 'Named by its first line, shortened'],
   followUp: ['a follow-up', 'Under the first message, to the same 96'],
+  notCancelledOffline: [
+    'a follow-up, Cancel refused offline',
+    'Not cancelled. Check your connection and try again.',
+  ],
+  notCancelledRetry: [
+    'a follow-up, Cancel refused for another reason',
+    'Not cancelled. Try again in a moment.',
+  ],
+  notCancelledWent: [
+    'a follow-up that went before its Cancel reached Soirely',
+    'Not cancelled. It went before your Cancel reached Soirely.',
+  ],
   tellPlace: ['tell guests, a new place', 'The venue is now Rosewood London'],
   added: [
     'after Add an email address',

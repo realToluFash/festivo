@@ -110,7 +110,8 @@ export interface ServiceCourseRead {
 /** Each table's wait and Behind, each section's Behind, and the floor lead's alerts, as the API works them out (sc-4026). */
 export interface RoomWaitsRead {
   tables: { key: string; wait: number | null; behind: boolean }[];
-  sections: { id: string; behind: boolean }[];
+  /** Tables in no section are one section, with no id. */
+  sections: { id: string | null; behind: boolean }[];
   /** The wait in minutes from which a table with nothing on its way is Behind. */
   behindAfter: number;
   /** Null without service.manage; newest first. */
@@ -122,7 +123,8 @@ export type RoomAlertRead =
       kind: 'behind';
       id: string;
       table: string;
-      section: { id: string; name: string };
+      /** Null for the tables in no section. */
+      section: { id: string; name: string } | null;
       wait: number;
       since: string;
     }
@@ -132,6 +134,8 @@ export type RoomAlertRead =
 export interface FloorRead {
   event: string;
   courses: ServiceCourseRead[];
+  /** The tables while the menu has no course; empty once it has one, whose read carries them (sc-4026). */
+  tables?: ServiceTableRead[];
   yours: { id: string; name: string }[];
   floorLead: string | null;
   you?: string;
@@ -191,7 +195,8 @@ export interface FloorTable {
   /** Flagged guests with a plate not yet served, in any fired course, each once. */
   flagged: FloorGuest[];
   trays: FloorTray[];
-  courseId: string;
+  /** Null while the menu has no course. */
+  courseId: string | null;
   mayWrite: boolean;
 }
 
@@ -296,9 +301,8 @@ function stillToServe(guest: ServiceGuestRead): boolean {
 export function floorTables(floor: FloorRead): FloorTable[] {
   const room = roomCourse(floor);
   const first = floor.courses[0];
-  if (first == null) return [];
 
-  return first.tables.map((any) => {
+  return (first?.tables ?? floor.tables ?? []).map((any) => {
     const reads = floor.courses.map((course) => ({
       course,
       table: course.tables.find((t) => t.key === any.key) ?? any,
@@ -343,8 +347,8 @@ export function floorTables(floor: FloorRead): FloorTable[] {
       word,
       wait: waits?.wait ?? null,
       earlierCourse:
-        fired.length > 0 && room != null && latest.course.course.id !== room.course.id
-          ? latest.course.course.name
+        fired.length > 0 && room != null && latest.course?.course.id !== room.course.id
+          ? (latest.course?.course.name ?? null)
           : null,
       served: ordered.filter((g) => g.order?.stage === 'served').length,
       // A table with no course fired counts its guests, so it reads "0 of 10 served", never "0 of 0" (Design).
@@ -358,7 +362,7 @@ export function floorTables(floor: FloorRead): FloorTable[] {
         stage: seated.flatMap(plates).find((plate) => plate.trayId === tray.id)?.stage ?? null,
         paused: tray.paused != null,
       })),
-      courseId: latest.course.course.id,
+      courseId: latest.course?.course.id ?? null,
       mayWrite: mayWriteAt(floor, any),
     };
   });
@@ -387,6 +391,14 @@ export function stageLeftBy(
   reverses: FloorReversed,
 ): PlateStage {
   return reverses.kind === 'sendBack' ? 'toServe' : plate.stage;
+}
+
+/** A step the server refused, or dropped behind one it refused, was never made, so it has nothing to undo. */
+export function undoStanding<U extends { tapKey: string }>(
+  undo: U | null,
+  unsaved: ReadonlySet<string>,
+): U | null {
+  return undo != null && unsaved.has(undo.tapKey) ? null : undo;
 }
 
 export interface FloorKeptTap {

@@ -40,6 +40,7 @@ import {
   refusalSeedOf,
 } from './messagesRefusals.ts';
 import { EMAIL_ONLY, WAITS_STATES, waitsTicksOf } from './messagesWaits.ts';
+import { HELD_STATES, type HeldAfterSend, heldAfterSendOf, isHeldState } from './messagesHeld.ts';
 import {
   OTHER_MEMBER,
   type Stop,
@@ -99,6 +100,15 @@ import type { DemoLink } from './settings.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
+import {
+  LEFT_AT_OPEN,
+  NOT_CANCELLED_GROUP,
+  NOT_CANCELLED_STATES,
+  type NotCancelled,
+  atZero,
+  isNotCancelledState,
+  notCancelledOf,
+} from './messagesNotCancelled.ts';
 
 /** Messaging B · Conversations (page e36, board/messaging-b-spec.md): the sample and the inbox's rules; the words are in messagesWords.ts. */
 export { MW };
@@ -111,6 +121,14 @@ export const AUTO_SENT_STATES = [
   { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
   { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
   { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
+] as const;
+
+/** sc-134137: the check while Soirely answers or when it refuses, and the countdown held while a Cancel is on its way. */
+export const SLOW_ANSWER_STATES = [
+  { key: 'checkWaiting', name: 'The check, waiting for Soirely' },
+  { key: 'checkOffline', name: 'The check, not sent: no connection' },
+  { key: 'checkRefused', name: 'The check, not sent: refused' },
+  { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
 ] as const;
 
 export const MESSAGE_STATES = [
@@ -252,6 +270,9 @@ export const MESSAGE_STATES = [
   ...AUTO_SENT_STATES,
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
+  ...HELD_STATES,
+  ...SLOW_ANSWER_STATES,
+  ...NOT_CANCELLED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -290,7 +311,10 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isChooseState(one.key) &&
         one.key !== 'notLoaded' &&
         !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
-        !isBellState(one.key),
+        !isBellState(one.key) &&
+        !isHeldState(one.key) &&
+        !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
+        !isNotCancelledState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -349,6 +373,24 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
   {
     name: BELL_GROUP,
     states: [{ key: 'bell', name: 'The bell' }, ...BELL_STATES].map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'Waiting for credits (sc-3932)',
+    states: HELD_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'A slow answer from Soirely (sc-134137)',
+    states: SLOW_ANSWER_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: NOT_CANCELLED_GROUP,
+    states: NOT_CANCELLED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -1853,10 +1895,14 @@ export const PARKING_OF = GUESTS_N;
 export const PARKING_SEEN = 87;
 export const INVITE_REACH = { reached: 140, of: GUESTS_N, seen: 121 };
 
+export function isFixedThread(thread: ConvoId): thread is 'parking' | 'invite' | 'receipts' {
+  return thread === 'parking' || thread === 'invite' || thread === 'receipts';
+}
+
 export function reachedOfThread(thread: ConvoId, inbox?: Pick<Inbox, 'reasons'>): ReachedOf {
   if (thread === 'parking' && inbox?.reasons === true) return 'reasons';
 
-  return thread === 'parking' || thread === 'invite' || thread === 'receipts' ? thread : 'new';
+  return isFixedThread(thread) ? thread : 'new';
 }
 
 export function phoneProblem(value: string): string | null {
@@ -2466,6 +2512,11 @@ export interface Out {
   /** An invitation from the composer (sc-3971): Soirely's card, the hosts' note, and whom it went to. */
   invite?: InviteOut;
   change?: ChangeOut;
+  heldAfterSend?: HeldAfterSend;
+  /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
+  notCancelled?: NotCancelled | undefined;
+  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. */
+  holding?: boolean;
 }
 
 export interface ChangeOut {
@@ -2499,6 +2550,8 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
+  going?: 'waiting' | 'offline' | 'refused' | undefined;
 }
 
 export interface Sched {
@@ -3075,6 +3128,17 @@ export function seedOf(state: MessagesState | null): Inbox {
       return compose(base, COMING, 'check', { email: true, sms: false, whatsApp: false });
     case 'cancelled':
       return { ...compose(base, COMING, 'write'), cancelled: true };
+    case 'checkWaiting':
+    case 'checkOffline':
+    case 'checkRefused': {
+      const check = compose(base, COMING, 'check');
+      const going =
+        state === 'checkWaiting' ? 'waiting' : state === 'checkOffline' ? 'offline' : 'refused';
+
+      return check.draft == null ? check : { ...check, draft: { ...check.draft, going } };
+    }
+    case 'cancelHeld':
+      return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: true })] };
     case 'countdown':
     case 'sending':
     case 'sent':
@@ -3253,6 +3317,22 @@ export function seedOf(state: MessagesState | null): Inbox {
         draft: { ...draftOf(to), nobodyLeft: { name: 'Camille Dubois', to } },
       };
     }
+    case 'heldSent':
+    case 'heldSentOne':
+    case 'heldSentSms':
+    case 'heldSentSmsOne':
+    case 'heldSentBoth':
+    case 'heldSentBothOne':
+    case 'heldSentBothSame': {
+      const heldAfterSend = heldAfterSendOf(state);
+
+      return {
+        ...base,
+        balance: 0,
+        pane: open('new'),
+        outs: [outOf('sent', heldAfterSend == null ? {} : { heldAfterSend })],
+      };
+    }
     case 'sendWithout':
       return {
         ...base,
@@ -3314,6 +3394,7 @@ export function seedOf(state: MessagesState | null): Inbox {
       }
 
       if (isRefusalState(state)) return refusedSeed(base, state);
+      if (isNotCancelledState(state)) return notCancelledSeed(base, state);
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -3846,7 +3927,9 @@ export type Change =
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }
   | { kind: 'go' }
+  | { kind: 'press' }
   | { kind: 'tick' }
+  | { kind: 'hold' }
   | { kind: 'cancel' }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
@@ -3872,12 +3955,71 @@ function lastAt(outs: readonly Out[], stage: Stage): number {
   return -1;
 }
 
+/** Where a working Cancel leaves focus: a Scheduled row's Send now, back in its row, or the field the words went back to (sc-134174). */
+export function cancelledFocus(inbox: Inbox): 'send-now' | 'body' {
+  const out = inbox.outs[lastAt(inbox.outs, 'countdown')];
+
+  return out != null && inbox.scheds.some((one) => one.id === out.thread) ? 'send-now' : 'body';
+}
+
 function restage(inbox: Inbox, from: Stage, next: (out: Out) => Out): Inbox {
   const at = lastAt(inbox.outs, from);
 
   if (at < 0) return inbox;
 
   return { ...inbox, outs: inbox.outs.map((out, index) => (index === at ? next(out) : out)) };
+}
+
+/** A new send takes the earlier message's Not cancelled. line away (sc-134174). */
+function unsaid(outs: readonly Out[]): Out[] {
+  return outs.map((out) => (out.notCancelled == null ? out : { ...out, notCancelled: undefined }));
+}
+
+/** sc-134174's states: the follow-up, New, or a Scheduled row's Send now, its Cancel refused, counting at 7 or gone. */
+function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[0]): Inbox {
+  const { line, counting, of } = notCancelledOf(state);
+  const stage: Stage = counting ? 'countdown' : 'sent';
+  const left = counting ? LEFT_AT_OPEN : 0;
+
+  switch (of) {
+    case 'followUp':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: 'new' },
+        outs: [
+          outOf('sent', { seen: 41 }),
+          outOf(stage, {
+            subject: '',
+            body: [{ kind: 'text', text: FOLLOW_UP }],
+            at: '10:05',
+            left,
+            notCancelled: line,
+          }),
+        ],
+      };
+    case 'new':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: 'new' },
+        outs: [outOf(stage, { left, notCancelled: line })],
+      };
+    case 'sendNow':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: SCHEDULED.id },
+        outs: [
+          outOf(stage, {
+            thread: SCHEDULED.id,
+            subject: SCHEDULED.subject,
+            body: SCHEDULED.body,
+            to: SCHEDULED.to,
+            ticks: SCHEDULED.ticks,
+            left,
+            notCancelled: line,
+          }),
+        ],
+      };
+  }
 }
 
 function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
@@ -3997,16 +4139,33 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...inbox,
-        outs: [...inbox.outs, draft.invite == null ? going(draft) : invitationOut(draft, inbox)],
+        outs: [
+          ...unsaid(inbox.outs),
+          draft.invite == null ? going(draft) : invitationOut(draft, inbox),
+        ],
         draft: null,
         cancelled: false,
         pane: { kind: 'convo', id: draft.thread },
       };
     }
+    case 'press':
+      return inbox.draft == null
+        ? inbox
+        : { ...inbox, outs: unsaid(inbox.outs), draft: { ...inbox.draft, going: 'waiting' } };
     case 'tick':
       return restage(inbox, 'countdown', (out) =>
-        out.left <= 1 ? { ...out, stage: 'sending', left: 0 } : { ...out, left: out.left - 1 },
+        out.holding === true
+          ? out
+          : out.left <= 1
+            ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+            : { ...out, left: out.left - 1 },
       );
+    case 'hold':
+      return restage(inbox, 'countdown', (out) => ({
+        ...out,
+        holding: true,
+        notCancelled: undefined,
+      }));
     case 'cancel': {
       const at = lastAt(inbox.outs, 'countdown');
       const out = inbox.outs[at];
@@ -4140,7 +4299,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         untold: change.untold,
         toldAs: null,
-        outs: change.out == null ? inbox.outs : [...inbox.outs, change.out],
+        outs: change.out == null ? inbox.outs : [...unsaid(inbox.outs), change.out],
       };
     case 'match':
       return { ...inbox, matched: change.name };
@@ -4184,7 +4343,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...inbox,
-        outs: [...inbox.outs, going({ ...sched, thread: sched.id })],
+        outs: [...unsaid(inbox.outs), going({ ...sched, thread: sched.id })],
         pane: { kind: 'convo', id: sched.id },
       };
     }

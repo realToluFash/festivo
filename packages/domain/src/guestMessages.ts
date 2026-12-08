@@ -104,7 +104,7 @@ export function untoldKeys(one: {
   return [...new Set([...keys, ...(one.smsOff ? ['smsIsOff' as const] : [])])];
 }
 
-/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, or too late. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
+/** On a text, Not sent is only Soirely's choice not to send: stopped texts, no number, too late, or stopped after 24 hours. Any other unsent text was tried and failed, and reads Failed (sc-3946, sc-105367). */
 export function smsFailed(delivery: {
   channel: GuestMessageChannel;
   state: DeliveryState;
@@ -117,7 +117,27 @@ export function smsFailed(delivery: {
     delivery.state === 'not_sent' &&
     delivery.reason !== 'opted_out' &&
     delivery.reason !== 'no_address' &&
-    delivery.reason !== 'too_late'
+    delivery.reason !== 'too_late' &&
+    delivery.reason !== 'stopped_after_24h'
+  );
+}
+
+/** On WhatsApp, Not sent is only Soirely's choice not to send: no consent, stopped WhatsApp, no number, too late, or stopped after 24 hours. Any other unsent WhatsApp message was tried and failed, and reads Failed as a bounced one does (sc-129828, sc-132216). */
+export function whatsAppFailed(delivery: {
+  channel: GuestMessageChannel;
+  state: DeliveryState;
+  reason: NotSentReason | null;
+}): boolean {
+  if (delivery.channel !== 'whatsapp') return false;
+  if (delivery.state === 'bounced') return true;
+
+  return (
+    delivery.state === 'not_sent' &&
+    delivery.reason !== 'no_whatsapp_consent' &&
+    delivery.reason !== 'opted_out' &&
+    delivery.reason !== 'no_address' &&
+    delivery.reason !== 'too_late' &&
+    delivery.reason !== 'stopped_after_24h'
   );
 }
 

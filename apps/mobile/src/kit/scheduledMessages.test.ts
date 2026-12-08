@@ -12,7 +12,6 @@ import {
   laterWhen,
   rowMoment,
   saveRefusalOf,
-  secondsLeft,
   unsent,
   wallIn,
   zoneShortName,
@@ -20,23 +19,6 @@ import {
 
 const refused = (status: number, problem: Record<string, unknown>) =>
   new ApiError({ type: 'about:blank', title: 'Refused', status, ...problem });
-
-describe('the ten seconds (sc-3963)', () => {
-  const sendsAt = '2026-12-01T09:00:10Z';
-  const at = (iso: string) => Date.parse(iso);
-
-  it('starts at 10 and counts down by the second', () => {
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:00Z'))).toBe(10);
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:00.400Z'))).toBe(10);
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:01Z'))).toBe(9);
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:09.500Z'))).toBe(1);
-  });
-
-  it('never shows 0 or more than 10, whatever the clocks say', () => {
-    expect(secondsLeft(sendsAt, at('2026-12-01T09:00:12Z'))).toBe(1);
-    expect(secondsLeft(sendsAt, at('2026-12-01T08:59:50Z'))).toBe(10);
-  });
-});
 
 describe('a message that has not gone', () => {
   it('is Scheduled, or ended without going', () => {

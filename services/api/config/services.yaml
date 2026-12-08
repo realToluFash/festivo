@@ -78,6 +78,10 @@ services:
         arguments:
             $catalogueCache: '@cache.catalogue'
 
+    App\Domain\Billing\Pricing\PublicPrices:
+        arguments:
+            $taxPreviewsCache: '@cache.tax_previews'
+
     # One adapter behind the port. Have I Been Pwned is the only corpus worth
     # querying and swapping it is this line plus a class.
     App\Domain\User\Interfaces\BreachedPasswordCheckerInterface: '@App\Integrations\Hibp\HibpBreachedPasswordChecker'
@@ -110,14 +114,34 @@ services:
         arguments:
             $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
-    # One adapter behind the port; in development it reaches the SMS mock.
-    App\Integrations\Twilio\TwilioTextMessageSender:
+    # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
+    App\Integrations\Sentry\SentryHandler:
+        arguments:
+            $dsn: '%env(SENTRY_DSN)%'
+            $environment: '%env(SENTRY_ENVIRONMENT)%'
+            $container: '%env(SENTRY_CONTAINER)%'
+    App\Integrations\Sentry\SendWindow:
+        arguments:
+            $directory: '%kernel.project_dir%/var/sentry-sent'
+
+    # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
+    # In development both reach the SMS mock, whose history shows each request under its account.
+    sms.soirely:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
-            $accountSid: '%env(SMS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_AUTH_TOKEN)%'
-            $from: '%env(SMS_FROM)%'
-    App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Integrations\Twilio\TwilioTextMessageSender'
+            $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
+            $authToken: '%env(SMS_CODES_AUTH_TOKEN)%'
+            $from: '%env(SMS_CODES_FROM)%'
+    sms.organisation:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
+        arguments:
+            $apiBase: '%env(SMS_API_BASE)%'
+            $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
+            $authToken: '%env(SMS_EVENTS_AUTH_TOKEN)%'
+            $from: '%env(SMS_EVENTS_FROM)%'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
     # Push's two providers (sc-3980), each given the notification worker's per-call limit.
     App\Integrations\WebPush\VapidWebPush:
@@ -189,6 +213,8 @@ services:
             $googleRedemptionEndpoint: '%env(OAUTH_GOOGLE_TOKEN_URI)%'
             $googleWebClientId: '%env(OAUTH_GOOGLE_WEB_CLIENT_ID)%'
             $googleWebClientSecret: '%env(OAUTH_GOOGLE_WEB_CLIENT_SECRET)%'
+            $googleAppRedemptionEndpoint: '%env(OAUTH_GOOGLE_APP_TOKEN_URI)%'
+            $googleAppClientId: '%env(OAUTH_GOOGLE_APP_CLIENT_ID)%'
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
@@ -200,9 +226,13 @@ services:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
             $appleAppLink: '%env(OAUTH_APPLE_APP_LINK)%'
-    App\Domain\User\Provider\AppleAppReturn:
+    App\Domain\User\Controller\GoogleReturnController:
+        arguments:
+            $googleAppLink: '%env(OAUTH_GOOGLE_APP_LINK)%'
+    App\Domain\User\Provider\ProviderAppReturn:
         arguments:
             $appleReturnUri: '%env(OAUTH_APPLE_RETURN_URI)%'
+            $googleReturnUri: '%env(OAUTH_GOOGLE_RETURN_URI)%'
     App\Domain\User\Registration\RegistrationMail:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
@@ -229,9 +259,6 @@ services:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Guest\Link\LinkCard:
-        arguments:
-            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
-    App\Domain\Staff\Link\StaffLinks:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Event\DoorCode\DoorCodeLink:
@@ -267,6 +294,9 @@ services:
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Budget\Controller\PayerSendController:
+        arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Http\LinkTokens:
         arguments:
@@ -582,14 +612,23 @@ when@test:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
 
-        # No test sends a text; what would have been sent is kept for the test to read.
+        # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
         App\Tests\Double\AnsweringTextMessageSender:
             public: true
             arguments:
                 $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Tests\Double\AnsweringTextMessageSender'
+        sms.soirely:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Soirely
+        sms.organisation:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Organisation
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'

@@ -378,6 +378,7 @@ export function TextAction({
   after,
   checking = false,
   onClick,
+  ref,
 }: {
   label: string;
   red?: boolean;
@@ -385,9 +386,11 @@ export function TextAction({
   after?: 'chevron';
   checking?: boolean;
   onClick: () => void;
+  ref?: Ref<HTMLButtonElement>;
 }) {
   return (
     <button
+      ref={ref}
       type="button"
       className={['desk-text', red && 'is-red', checking && 'is-checking']
         .filter(Boolean)
@@ -878,6 +881,17 @@ function AskBox(props: AskProps) {
       goButton.current?.focus();
     }
   }, [leads]);
+
+  const offers = go != null;
+  const offered = useRef(offers);
+
+  useEffect(() => {
+    const gone = offered.current && !offers;
+    offered.current = offers;
+    if (gone && !titled && !(box.current?.contains(document.activeElement) ?? true)) {
+      keepButton.current?.focus();
+    }
+  }, [offers, titled]);
 
   return (
     <>

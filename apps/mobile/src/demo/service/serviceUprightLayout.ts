@@ -7,7 +7,6 @@ export type Block =
   | 'strip'
   | 'line'
   | 'views'
-  | 'notStarted'
   | 'course'
   | 'sections'
   | 'kitchen'
@@ -30,16 +29,10 @@ export interface RoomShape {
 /** Service in one column, top to bottom, as a phone and a tablet upright show it (sc-114849). */
 export function uprightOrder(view: RoomView, room: RoomShape): readonly Block[] {
   const top: Block[] = ['header', 'strip', ...(room.line ? (['line'] as const) : []), 'views'];
-  if (view === 'going') return room.started ? [...top, ...GOING_ORDER] : [...top, 'notStarted'];
+  if (view === 'going') return room.started ? [...top, ...GOING_ORDER] : top;
 
   const middle: Block = view === 'list' ? 'list' : room.hasPlan ? 'plan' : 'noPlan';
-  return [
-    ...top,
-    ...(room.started ? [] : (['notStarted'] as const)),
-    'sections',
-    middle,
-    ...(room.manage ? (['alerts'] as const) : []),
-  ];
+  return [...top, 'sections', middle, ...(room.manage ? (['alerts'] as const) : [])];
 }
 
 /** The phone's Service as main has it: the strip in the header, the line under the views, Alerts hidden while the sheet is open. */
@@ -50,7 +43,6 @@ export function phoneOrder(view: RoomView, room: RoomShape): readonly Block[] {
     'header',
     'views',
     ...(room.line ? (['line'] as const) : []),
-    ...(room.started ? [] : (['notStarted'] as const)),
     'sections',
     middle,
     ...(room.manage && !room.open ? (['alerts'] as const) : []),

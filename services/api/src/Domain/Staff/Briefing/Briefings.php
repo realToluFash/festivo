@@ -6,8 +6,10 @@ namespace App\Domain\Staff\Briefing;
 
 use App\Audit\Auditor;
 use App\Domain\Staff\Link\StaffLinks;
+use App\Domain\Staff\Link\Text\StaffLinkTextWithdrawal;
 use App\Domain\Staff\ShiftNotice\ShiftNotices;
 use App\Domain\Staff\StaffRosterPublisher;
+use App\Entity\Event;
 use App\Entity\StaffMember;
 use App\Entity\User;
 use App\Enum\Actor;
@@ -21,7 +23,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
-/** Handing the briefing out by hand (sc-3917): a copy leaves the briefing where it was, and Mark as sent after it counts as sent, in the Link column too. */
+/** Handing the briefing out by hand (sc-3917): a copy leaves the briefing where it was, and Mark as sent after it counts as sent, in the Link column too, and withdraws a text of theirs still held or waiting (sc-95657). */
 final readonly class Briefings
 {
     public const string MARKED_SENT = 'staff.briefing_marked_sent';
@@ -32,6 +34,7 @@ final readonly class Briefings
         private EntityManagerInterface $entityManager,
         private StaffRosterPublisher $staffRosterPublisher,
         private ShiftNotices $shiftNotices,
+        private StaffLinkTextWithdrawal $staffLinkTextWithdrawal,
         private Auditor $auditor,
         private TranslatorInterface $translator,
         private ClockInterface $clock,
@@ -41,7 +44,7 @@ final readonly class Briefings
     /** A new link, as the Link column's copy gives one (a token per delivery, Copied unless it already went), recorded as the briefing's copy. Refused 409 `event_concluded` as Mark as sent is, with no link issued. */
     public function copy(StaffMember $entry, User $by): string
     {
-        $this->refuseOnceFinished($entry);
+        $this->refuseOnceFinished($entry->getEvent());
         $url = $this->staffLinks->deliver($entry, $by);
 
         $this->entityManager->wrapInTransaction(function () use ($entry, $by): void {
@@ -60,7 +63,7 @@ final readonly class Briefings
     {
         $this->entityManager->wrapInTransaction(function () use ($entry, $by): void {
             $this->entityManager->refresh($entry, LockMode::PESSIMISTIC_WRITE);
-            $this->refuseOnceFinished($entry);
+            $this->refuseOnceFinished($entry->getEvent());
 
             if (null === $entry->getBriefCopyAt()) {
                 throw new ApiException(ErrorCode::Conflict, $this->translator->trans('staff.briefing_not_copied'));
@@ -71,11 +74,9 @@ final readonly class Briefings
             }
 
             $now = $this->clock->now();
-            $print = $this->briefingPrinter->printOf($entry);
-            $read = StaffBriefStatus::Read === $entry->getBriefStatus() && $print === $entry->getBriefPrint();
-            $entry->setBrief($read ? StaffBriefStatus::Read : StaffBriefStatus::Sent, $print);
+            $this->handedOut($entry);
             $entry->setBriefCopy($by, $now, true);
-            $this->shiftNotices->briefed($entry);
+            $this->staffLinkTextWithdrawal->withdraw($entry);
 
             if (!$entry->getLinkStatus()->delivered()) {
                 $entry->linkMoved(StaffLinkStatus::Sent, $by, $now);
@@ -88,10 +89,18 @@ final readonly class Briefings
         $this->staffRosterPublisher->publish($entry->getEvent());
     }
 
-    private function refuseOnceFinished(StaffMember $entry): void
+    /** The briefing as it stands is what the person was last told, by a copy marked as sent or by a text that went (sc-95657): a change message still waiting for them is taken back. The caller holds the entry's lock and flushes. */
+    public function handedOut(StaffMember $entry): void
     {
-        $event = $entry->getEvent();
+        $print = $this->briefingPrinter->printOf($entry);
+        $read = StaffBriefStatus::Read === $entry->getBriefStatus() && $print === $entry->getBriefPrint();
+        $entry->setBrief($read ? StaffBriefStatus::Read : StaffBriefStatus::Sent, $print);
+        $this->shiftNotices->briefed($entry);
+    }
 
+    /** Refused 409 `event_concluded` once the event is Finished, when no briefing goes (sc-4333). */
+    public function refuseOnceFinished(Event $event): void
+    {
         if (EventPhase::Finished === EventPhase::of($event->getStatus(), $event->getStartsAt(), $event->getEndsAt(), $this->clock->now())) {
             throw new ApiException(ErrorCode::EventConcluded, $this->translator->trans('staff.briefing_concluded'));
         }

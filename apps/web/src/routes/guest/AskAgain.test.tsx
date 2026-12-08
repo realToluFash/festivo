@@ -154,7 +154,7 @@ describe('when to ask a Not sure yet guest again (sc-1363)', () => {
     expect(saved.closest('[role="status"]')).not.toBeNull();
     expect(sent.at(-1)).toEqual({
       path: '/api/guest-links/ask-again',
-      body: { token: TOKEN, when: 'week' },
+      body: { token: TOKEN, when: 'week', on: '2030-10-22' },
     });
   });
 
@@ -171,7 +171,7 @@ describe('when to ask a Not sure yet guest again (sc-1363)', () => {
   });
 
   it('keeps the choice when a save does not reach us, and sends again', async () => {
-    api({
+    const { sent } = api({
       '/api/guest-links/page': [{ status: 200, body: notSure(QUESTION) }],
       '/api/guest-links/ask-again': [
         { status: 500, body: BROKEN },
@@ -192,10 +192,11 @@ describe('when to ask a Not sure yet guest again (sc-1363)', () => {
 
     save();
     expect(await screen.findByText('We won’t ask again.')).toBeDefined();
+    expect(sent.at(-1)?.body).toEqual({ token: TOKEN, when: 'never', on: null });
   });
 
   it('asks again with what qualifies now after a 422, and says it is too close when nothing does', async () => {
-    api({
+    const { sent } = api({
       '/api/guest-links/page': [
         { status: 200, body: notSure(QUESTION) },
         { status: 200, body: notSure({ ...QUESTION, options: QUESTION.options.slice(1) }) },
@@ -224,6 +225,12 @@ describe('when to ask a Not sure yet guest again (sc-1363)', () => {
       await screen.findByText('Not saved. Answers close too soon for us to ask you again.'),
     ).toBeDefined();
     expect(screen.queryByRole('group', { name: 'When should we ask you again?' })).toBeNull();
+    expect(
+      sent.filter(({ path }) => path === '/api/guest-links/ask-again').map(({ body }) => body),
+    ).toEqual([
+      { token: TOKEN, when: 'week', on: '2030-10-22' },
+      { token: TOKEN, when: 'twoWeeks', on: '2030-10-29' },
+    ]);
   });
 
   it('shows the answer as it now stands after a 409', async () => {

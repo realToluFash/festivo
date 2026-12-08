@@ -6,6 +6,115 @@ import { type PhoneHint, asPhoneHint } from './phoneHint.ts';
 /** How far a person's own link got (sc-3912), or why none can be given; Copied and Shared (the app's share sheet, sc-77903) are both handed out and not yet marked as sent. */
 export type StaffLink = 'none' | 'copied' | 'shared' | 'sent' | 'opened' | 'no_mobile' | 'erased';
 
+export interface StaffLinkText {
+  state: 'sending' | 'held' | 'waits';
+  until: string | null;
+}
+
+/** Send the briefing to {n} texts `unsent`, Send to {n} changed `changed` (sc-95657). */
+export type BriefingTextScope = 'unsent' | 'changed';
+
+/** What a briefing send started, and who it held for credits, each with their own Copy link. */
+export interface BriefingTextSent {
+  result: StaffTextResult;
+  heldPeople: { id: string; fullName: string }[];
+}
+
+/** sc-3931's check before Text the link or Text links to {n} (sc-77904); `people` is the {n}. */
+export interface StaffTextCheck {
+  people: number;
+  noMobile: number;
+  stopped: number;
+  messages: number;
+  credits: { used: number; after: number };
+  waitForCredits: number;
+  quiet: { people: number; until: string | null } | null;
+}
+
+/** What a press started, each person in one count only. */
+export interface StaffTextResult {
+  sending: number;
+  held: number;
+  waits: number;
+  until: string | null;
+  noMobile: number;
+  stopped: number;
+}
+
+const LINK_TEXT_STATES: readonly StaffLinkText['state'][] = ['sending', 'held', 'waits'];
+
+function asLinkText(raw: unknown): StaffLinkText | null | undefined {
+  if (raw === null) return null;
+  if (
+    !isRecord(raw) ||
+    !LINK_TEXT_STATES.includes(raw.state as StaffLinkText['state']) ||
+    !(raw.until === null || typeof raw.until === 'string')
+  )
+    return undefined;
+
+  return { state: raw.state as StaffLinkText['state'], until: raw.until };
+}
+
+export function asStaffTextCheck(raw: unknown): StaffTextCheck | null {
+  if (!isRecord(raw) || !isRecord(raw.credits)) return null;
+  const { people, noMobile, stopped, messages, waitForCredits, quiet } = raw;
+  const { used, after } = raw.credits;
+  const counts = [people, noMobile, stopped, messages, waitForCredits, used, after];
+
+  if (!counts.every((one) => typeof one === 'number')) return null;
+  if (
+    quiet !== null &&
+    (!isRecord(quiet) ||
+      typeof quiet.people !== 'number' ||
+      !(quiet.until === null || typeof quiet.until === 'string'))
+  )
+    return null;
+
+  return {
+    people: people as number,
+    noMobile: noMobile as number,
+    stopped: stopped as number,
+    messages: messages as number,
+    credits: { used: used as number, after: after as number },
+    waitForCredits: waitForCredits as number,
+    quiet:
+      quiet === null
+        ? null
+        : { people: quiet.people as number, until: quiet.until as string | null },
+  };
+}
+
+export function asBriefingTextSent(raw: unknown): BriefingTextSent | null {
+  if (!isRecord(raw) || !Array.isArray(raw.heldPeople)) return null;
+  const result = asStaffTextResult(raw.result);
+  const heldPeople = raw.heldPeople.flatMap((one: unknown) =>
+    isRecord(one) && typeof one.id === 'string' && typeof one.fullName === 'string'
+      ? [{ id: one.id, fullName: one.fullName }]
+      : [],
+  );
+
+  return result == null || heldPeople.length !== raw.heldPeople.length
+    ? null
+    : { result, heldPeople };
+}
+
+export function asStaffTextResult(raw: unknown): StaffTextResult | null {
+  if (!isRecord(raw)) return null;
+  const { sending, held, waits, until, noMobile, stopped } = raw;
+
+  return [sending, held, waits, noMobile, stopped].every((one) => typeof one === 'number') &&
+    (until === null || typeof until === 'string')
+    ? {
+        sending: sending as number,
+        held: held as number,
+        waits: waits as number,
+        until,
+        noMobile: noMobile as number,
+        stopped: stopped as number,
+      }
+    : null;
+}
+
 /** Where a person's briefing stands (sc-3917): Changed since sent is a briefed person whose station, shift or lead moved since. */
 export type StaffBriefing = 'none' | 'sent' | 'read' | 'changed';
 
@@ -109,6 +218,12 @@ export interface StaffEntry {
   /** Who copied or marked it as sent; null for Opened and No link yet. */
   linkBy: string | null;
   linkAt: string | null;
+  /** `text` when a text of the link made it Link sent (sc-77904): "Sent by", not "Marked as sent by". */
+  linkVia: 'text' | null;
+  /** Their last text of the link still sending or waiting (sc-77904); `until` is "HH:mm" their time. */
+  linkText: StaffLinkText | null;
+  linkTextNotDeliveredAt: string | null;
+  textsStopped: boolean;
   briefing: StaffBriefing;
   briefingCopy: StaffBriefingCopy | null;
   contactsErased: boolean;
@@ -359,10 +474,14 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     link,
     linkBy,
     linkAt,
+    linkVia,
+    linkTextNotDeliveredAt,
+    textsStopped,
     briefing,
     contactsErased,
     inApp,
   } = raw;
+  const linkText = asLinkText(raw.linkText);
   const job = asJobRef(raw.job);
   const briefingCopy = asBriefingCopy(raw.briefingCopy);
   const notice = asNotice(raw.notice);
@@ -386,6 +505,10 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     !LINKS.includes(link as StaffLink) ||
     !text(linkBy) ||
     !text(linkAt) ||
+    (linkVia !== null && linkVia !== 'text') ||
+    linkText === undefined ||
+    !text(linkTextNotDeliveredAt) ||
+    typeof textsStopped !== 'boolean' ||
     !BRIEFINGS.includes(briefing as StaffBriefing) ||
     briefingCopy === undefined ||
     notice === undefined ||
@@ -409,6 +532,10 @@ export function asStaffEntry(raw: unknown): StaffEntry | null {
     link: link as StaffLink,
     linkBy,
     linkAt,
+    linkVia,
+    linkText,
+    linkTextNotDeliveredAt,
+    textsStopped,
     briefing: briefing as StaffBriefing,
     briefingCopy,
     contactsErased,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Guest\Import;
 
 use App\Audit\Auditor;
+use App\Doctrine\BulkInserter;
 use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Guest\Group\GuestGroupEditor;
@@ -28,6 +29,7 @@ use App\Enum\GuestSource;
 use App\Enum\NeedKind;
 use App\Http\AfterResponse;
 use App\Http\Exception\ApiException;
+use App\Http\IdempotencyKey;
 use App\Repository\GuestRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
@@ -59,18 +61,21 @@ final readonly class GuestImporter
         private HardLimitsInterface $hardLimits,
         private BillingReadOnlyInterface $billingReadOnly,
         private AfterResponse $afterResponse,
+        private GuestImports $guestImports,
+        private BulkInserter $bulkInserter,
     ) {
     }
 
     /**
      * @param non-empty-list<ImportedRow>                              $rows
      * @param array{fixed: int, skipped: int, dropped: int, kept: int} $counts what the host decided on the device, for the audit entry
+     * @param IdempotencyKey                                           $sent   kept with what was created, in the same transaction, so a created import is never without its key
      *
      * @return array{created: list<string>, updated: int}
      */
-    public function import(Event $event, array $rows, array $counts, User $by): array
+    public function import(Event $event, array $rows, array $counts, User $by, IdempotencyKey $sent): array
     {
-        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by): array {
+        $done = $this->entityManager->wrapInTransaction(function () use ($event, $rows, $counts, $by, $sent): array {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
             $this->billingReadOnly->requireNewWorkOn($event);
             $listed = $this->guestRepository->findContactsOnList($event);
@@ -200,6 +205,7 @@ final readonly class GuestImporter
                     'kept' => [null, $counts['kept']],
                 ],
             );
+            $this->guestImports->keep($event, $by, $sent, ['created' => $created, 'updated' => $updated]);
             $this->entityManager->flush();
 
             return ['created' => $created, 'updated' => $updated];
@@ -252,10 +258,10 @@ final readonly class GuestImporter
         return $contacts;
     }
 
-    /** Writes what is held so far and lets go of the people, their needs and the audit entries, so a file at the row limit fits in a request's memory. The event, the host and the groups stay held. */
+    /** Writes what is held so far, the new people, their needs and the audit entries many rows to a statement, so a file at the row limit is answered in time (sc-134129); then lets go of them, so it fits in a request's memory. The event, the host and the groups stay held. */
     private function letGo(): void
     {
-        $this->entityManager->flush();
+        $this->bulkInserter->insertHeld([Guest::class, GuestNeed::class, AuditEntry::class]);
         $held = $this->entityManager->getUnitOfWork()->getIdentityMap();
 
         foreach ([Guest::class, GuestNeed::class, AuditEntry::class] as $class) {

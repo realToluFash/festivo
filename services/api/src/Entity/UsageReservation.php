@@ -74,6 +74,14 @@ class UsageReservation
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $releasedAt = null;
 
+    /** When its 24 hours start: when it is reserved, or for a cue text when it falls due, and null until then (sc-127811). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $dueAt;
+
+    /** When the message it covers went to its channel: from then the 24-hour release passes it by, and only the channel's report or 30 days end it (sc-127811). */
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $handedOffAt = null;
+
     /** @param int<1, max> $quantity */
     public function __construct(
         Organisation $organisation,
@@ -88,6 +96,7 @@ class UsageReservation
         int $includedUnits,
         int $creditUnits,
         DateTimeImmutable $reservedAt,
+        ?DateTimeImmutable $dueAt,
     ) {
         $this->id = Uuid::v7();
         $this->organisation = $organisation;
@@ -104,6 +113,7 @@ class UsageReservation
         $this->includedHeld = $includedUnits;
         $this->creditUnitsHeld = $creditUnits;
         $this->reservedAt = $reservedAt;
+        $this->dueAt = $dueAt;
     }
 
     public function getId(): Uuid
@@ -200,5 +210,20 @@ class UsageReservation
     public function setReleasedAt(?DateTimeImmutable $releasedAt): void
     {
         $this->releasedAt = $releasedAt;
+    }
+
+    public function getDueAt(): ?DateTimeImmutable
+    {
+        return $this->dueAt;
+    }
+
+    public function getHandedOffAt(): ?DateTimeImmutable
+    {
+        return $this->handedOffAt;
+    }
+
+    public function setHandedOffAt(?DateTimeImmutable $handedOffAt): void
+    {
+        $this->handedOffAt = $handedOffAt;
     }
 }

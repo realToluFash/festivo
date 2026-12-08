@@ -18,7 +18,7 @@ import {
   numberFormat,
   messageSegments,
   neverReached,
-  notSentKey,
+  notSentOnKey,
   overLimits,
   shortTitle,
   smsFailed,
@@ -26,6 +26,7 @@ import {
   byGuest,
   untoldKeys,
   wallDayNumber,
+  whatsAppFailed,
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
@@ -163,6 +164,39 @@ export function sendProblem(error: unknown): SendProblem {
   };
 }
 
+/** Send to {count} people pressed (sc-134695): Soirely not yet answered while `notSent` is null, then the line saying why it was not sent. */
+export interface Going {
+  notSent: string | null;
+}
+
+export const WAITING: Going = { notSent: null };
+
+/** The check greyed: a press waits on Soirely's answer. */
+export function answering(going: Going | undefined): boolean {
+  return going?.notSent === null;
+}
+
+/** A refusal in its words: the app's own line, or Soirely's when it names a conflict. */
+export function refusalWords(
+  problem: Extract<SendProblem, { kind: 'refused' }>,
+  t: TFunction,
+): string {
+  return problem.line == null
+    ? (problem.said ?? t('eventMessages.failRefused'))
+    : t(`eventMessages.${problem.line}`);
+}
+
+/** A Send to {count} people that failed (sc-134695): the check stays with its line under its buttons, except where nobody matches or a field is refused, which keep their own answer. */
+export type SendFailed =
+  { kind: 'notSent'; words: string } | Extract<SendProblem, { kind: 'nobody' | 'fields' }>;
+
+export function sendFailed(problem: SendProblem, t: TFunction): SendFailed {
+  if (problem.kind === 'lost') return { kind: 'notSent', words: t('eventMessages.sendOffline') };
+  if (problem.kind === 'refused') return { kind: 'notSent', words: refusalWords(problem, t) };
+
+  return problem;
+}
+
 export type OverField = 'subject' | 'message';
 
 export function firstOver(written: Written): OverField | null {
@@ -271,6 +305,22 @@ export function headLine(
   return `${to} · ${numberFormat(locale).format(message.people)} · ${page}`;
 }
 
+/** "To Coming · 96 · Email and SMS", the one line a phone's check shows in place of To and its chips, as the app demo has it (sc-126757). */
+export function checkLine(
+  t: TFunction,
+  chip: string,
+  channels: readonly GuestMessageChannel[],
+  locale: string,
+): string {
+  const to = t('eventMessages.toAudience', { audience: chip });
+
+  return channels.length === 0
+    ? to
+    : `${to} · ${listFormat(locale, { type: 'conjunction' }).format(
+        channels.map((channel) => t(HEAD_CHANNEL_WORD[channel])),
+      )}`;
+}
+
 /** A conversation's row line: who its first message went to, then how far its newest has got. */
 export function rowLine(
   t: TFunction,
@@ -300,10 +350,6 @@ export function rowWhen(at: string, now: Date, locale: string, timeZone: string)
 
 export function missedBy(row: Pick<GuestMessageRow, 'sending' | 'reached' | 'deliveries'>): number {
   return row.sending ? 0 : Math.max(0, row.deliveries - row.reached);
-}
-
-export function reasonWords(t: TFunction, reason: NotSentReason | null): string {
-  return t(`eventMessages.${notSentKey(reason)}`);
 }
 
 export function providerWords(
@@ -341,14 +387,19 @@ function stateWords(t: TFunction, delivery: GuestMessageDelivery): string {
     return t('eventMessages.heldForCredits');
   if (delivery.state === 'not_sent' && delivery.reason === 'too_late')
     return t('eventMessages.notSentTooLate');
+  if (delivery.state === 'not_sent' && delivery.reason === 'stopped_after_24h')
+    return t('eventMessages.notSentStoppedAfterADay');
   if (smsFailed(delivery) || whatsAppFailed(delivery)) return t('eventMessages.receipt.failed');
 
   return t(`eventMessages.${DELIVERY_STATE_KEY[delivery.state]}`);
 }
 
-/** A WhatsApp message that bounced reads Failed, with no time, code or number after it, as the web has it (sc-129828). */
-function whatsAppFailed(delivery: GuestMessageDelivery): boolean {
-  return delivery.channel === 'whatsapp' && delivery.state === 'bounced';
+/** A WhatsApp message that failed or was never sent has no time after it, as the web's `untimed` has it (sc-129828, qa4's #132160). */
+function whatsAppUntimed(delivery: GuestMessageDelivery): boolean {
+  return (
+    delivery.channel === 'whatsapp' &&
+    (delivery.state === 'bounced' || delivery.state === 'not_sent')
+  );
 }
 
 export const MARKS: Record<DeliveryState, MarkKey> = {
@@ -364,18 +415,22 @@ export const MARKS: Record<DeliveryState, MarkKey> = {
 /** The mark beside a line follows its words: a failed text is the bounced cross, a stopped one the optout slash, as the demo draws them. */
 function markOf(delivery: GuestMessageDelivery): MarkKey {
   if (noPhone(delivery)) return 'none';
-  if (smsFailed(delivery)) return 'bounced';
+  if (smsFailed(delivery) || whatsAppFailed(delivery)) return 'bounced';
   if (delivery.state === 'not_sent' && delivery.reason === 'opted_out') return 'optout';
 
   return MARKS[delivery.state];
 }
 
 function whyWords(t: TFunction, delivery: GuestMessageDelivery): string | null {
-  if (delivery.state === 'not_sent' && delivery.reason === 'too_late') return null;
+  if (
+    delivery.state === 'not_sent' &&
+    (delivery.reason === 'too_late' || delivery.reason === 'stopped_after_24h')
+  )
+    return null;
   if (whatsAppFailed(delivery)) return null;
   if (delivery.channel !== 'sms') {
     return delivery.state === 'not_sent'
-      ? reasonWords(t, delivery.reason)
+      ? t(`eventMessages.${notSentOnKey(delivery.channel, delivery.reason)}`)
       : providerWords(t, delivery.state, delivery.code);
   }
   if (noPhone(delivery)) return t('eventMessages.noPhone');
@@ -403,7 +458,12 @@ export function deliveryLines(
 ): string[] {
   return [
     whyWords(t, delivery),
-    delivery.at == null || noPhone(delivery) || whatsAppFailed(delivery) ? null : when(delivery.at),
+    delivery.at == null ||
+    noPhone(delivery) ||
+    whatsAppUntimed(delivery) ||
+    delivery.reason === 'stopped_after_24h'
+      ? null
+      : when(delivery.at),
     addressWords(t, delivery),
   ].filter((line): line is string => line != null && line !== '');
 }

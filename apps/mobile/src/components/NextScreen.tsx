@@ -23,20 +23,22 @@ import {
 import { type TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api.ts';
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { type RequestLine, refusalWords } from '../kit/floorRequestWords.ts';
+import { type RequestLine, cardActions, refusalWords } from '../kit/floorRequestWords.ts';
 import { type UndoKept, keptSubjects, undoLasts } from '../kit/nextUndo.ts';
 import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton, SecondaryButton } from './Buttons.tsx';
 import { Field, TextField } from './Field.tsx';
 import { FlagWords, Moved, NotSent, Strip, UndoLine, clock, movedLine } from './FloorScreen.tsx';
+import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { Glyph } from './Glyph.tsx';
 import { NextTrayInHand, type TrayStep, Waiting, Who, dishOf } from './NextTrayInHand.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -83,6 +85,10 @@ export function NextScreen({
   const kind = useLayout().kind;
   const phone = kind === 'phone';
   const wide = kind === 'tabletLandscape';
+  const { fontScale } = useWindowDimensions();
+  const docked = undoDocks(fontScale);
+  const [room, setRoom] = useState(0);
+  const foot = useBandFoot();
   const floor = useFloor(eventId);
   const [undo, setUndo] = useState<NextUndo | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
@@ -387,6 +393,13 @@ export function NextScreen({
     </>
   );
 
+  const undoStep = () => {
+    if (undo == null) return;
+    void floor.tap({ kind: 'undo', subject: undo.subject }, { plates: undo.after });
+    setUndo(null);
+    setHeard(t('service.floor.undone'));
+  };
+
   const head = (
     <View style={styles.head}>
       <Text size={30} weight="bold" accessibilityRole="header">
@@ -404,18 +417,27 @@ export function NextScreen({
         </View>
       )}
       <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
-      <UndoLine
-        undo={undo}
-        kept={undo != null && keptOn.has(undo.subject)}
-        phone={phone}
-        onUndo={() => {
-          if (undo == null) return;
-          void floor.tap({ kind: 'undo', subject: undo.subject }, { plates: undo.after });
-          setUndo(null);
-          setHeard(t('service.floor.undone'));
-        }}
-      />
+      {!docked && (
+        <UndoLine
+          undo={undo}
+          kept={undo != null && keptOn.has(undo.subject)}
+          phone={phone}
+          onUndo={undoStep}
+        />
+      )}
     </View>
+  );
+
+  const band = docked && undo != null && (
+    <UndoBand
+      line={undo.line}
+      until={t('service.floor.undoUntil', { time: clock(undo.until) })}
+      kept={keptOn.has(undo.subject)}
+      scale={fontScale}
+      room={room}
+      onUndo={undoStep}
+      onHeight={foot.onBand}
+    />
   );
 
   const list = (
@@ -439,11 +461,13 @@ export function NextScreen({
   if (wide) {
     return (
       <View style={[styles.page, styles.row, { paddingTop: insets.top }]}>
-        <View style={styles.left}>
+        <View style={styles.left} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
           <ScrollView contentContainerStyle={styles.body} testID="next.list">
             {head}
             {list}
+            {docked && foot.space}
           </ScrollView>
+          {band}
         </View>
         <ScrollView style={styles.grow} contentContainerStyle={styles.body} testID="next.tray">
           {inHand != null || afterTray != null ? (
@@ -460,14 +484,18 @@ export function NextScreen({
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView
-        contentContainerStyle={[styles.body, phone && styles.bodyPhone]}
-        keyboardShouldPersistTaps="handled"
-        testID="next.list"
-      >
-        {head}
-        {list}
-      </ScrollView>
+      <View style={styles.grow} onLayout={(e) => setRoom(e.nativeEvent.layout.height)}>
+        <ScrollView
+          contentContainerStyle={[styles.body, phone && styles.bodyPhone]}
+          keyboardShouldPersistTaps="handled"
+          testID="next.list"
+        >
+          {head}
+          {list}
+          {docked && foot.space}
+        </ScrollView>
+        {band}
+      </View>
     </View>
   );
 }
@@ -838,6 +866,8 @@ function RequestCard({
   const mine = request.takenBy?.you === true;
   const opened = clock(new Date(request.openedAt));
   const refusal = refusalWords(t, request, line, dateLocale());
+  const actions = cardActions(request, line);
+  const press = mine ? 'done' : 'take';
 
   return (
     <View style={styles.card} testID={`next.request.${request.id}`}>
@@ -905,18 +935,22 @@ function RequestCard({
         </View>
       ) : (
         <View style={styles.choices}>
-          <PrimaryButton
-            label={mine ? t('service.floor.requests.done') : t('service.floor.requests.take')}
-            paired
-            onPress={() => (mine ? onDone(request) : onTake(request))}
-            testID={`next.request.${request.id}.${mine ? 'done' : 'take'}`}
-          />
-          <SecondaryButton
-            label={t('service.floor.requests.decline')}
-            paired
-            onPress={() => setDeclining(true)}
-            testID={`next.request.${request.id}.decline`}
-          />
+          {actions.includes(press) && (
+            <PrimaryButton
+              label={t(`service.floor.requests.${press}`)}
+              paired
+              onPress={() => (mine ? onDone(request) : onTake(request))}
+              testID={`next.request.${request.id}.${press}`}
+            />
+          )}
+          {actions.includes('decline') && (
+            <SecondaryButton
+              label={t('service.floor.requests.decline')}
+              paired
+              onPress={() => setDeclining(true)}
+              testID={`next.request.${request.id}.decline`}
+            />
+          )}
         </View>
       )}
     </View>

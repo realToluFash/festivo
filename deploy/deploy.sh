@@ -25,6 +25,12 @@ compose=(docker compose --project-directory "$here" --env-file "$here/.env" -f "
 if [ "$("$here/preflight.sh" --kind)" = qa ]; then
   compose+=(--profile qa)
 fi
+# The log shipper runs only while Axiom is on; turned off, a running one is removed.
+if [ "$("$here/preflight.sh" --axiom)" = true ]; then
+  compose+=(--profile axiom)
+else
+  "${compose[@]}" --profile axiom rm --stop --force log-shipper
+fi
 
 "${compose[@]}" build api web backup
 "${compose[@]}" up -d --wait postgres redis mercure

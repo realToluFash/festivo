@@ -58,6 +58,11 @@ final readonly class AnswerReminderSends implements AutomaticSendsInterface
         ]);
     }
 
+    public function nameOf(string $notificationType): ?string
+    {
+        return AnswerReminder::NAME === $notificationType ? self::NAME : null;
+    }
+
     public function details(Event $event, string $day, bool $addresses): ?array
     {
         $sourceId = $event->getId()->toRfc4122() . ':' . $day;

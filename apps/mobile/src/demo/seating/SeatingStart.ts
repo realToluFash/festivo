@@ -578,11 +578,11 @@ function tablet(state: SeatingState, b: Seating): Seating {
         undo: null,
       };
     case 'tableGuests':
-      return chosen(b, 't4', { tab: 'Seat' });
+      return { ...seat, sheet: { kind: 'table', id: 't4' }, chair: 1 };
     case 'moveAll':
-      return chosen(b, 't4', { tab: 'Seat', pop: { kind: 'moveAll', id: 't4' }, lit: ['t10'] });
+      return { ...seat, sheet: { kind: 'move', id: 't4', chair: 1 }, chair: 1 };
     case 'emptyTable':
-      return chosen(b, 't10', { tab: 'Seat' });
+      return { ...seat, sheet: { kind: 'table', id: 't10' } };
     case 'everyoneSeated':
       return settled(seatEveryone(seat));
     case 'nobodyComing':

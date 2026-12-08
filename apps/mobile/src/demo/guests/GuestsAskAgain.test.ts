@@ -12,14 +12,14 @@ const line = (state: 'askAgain' | 'askAgainWont', key: string, locale = 'en-US')
 
 describe('when a guest who isn’t sure yet will be asked again (sc-1363)', () => {
   it('reads the ask in place of the date to decide by', () => {
-    expect(line('askAgain', 'lucia')).toBe('Not sure yet · will be asked again Nov 1');
-    expect(line('askAgain', 'folasade')).toBe('Not sure yet · asked again Oct 23');
+    expect(line('askAgain', 'lucia')).toBe('Not sure yet · will be asked again Sun, Nov 1');
+    expect(line('askAgain', 'folasade')).toBe('Not sure yet · asked again Fri, Oct 23');
     expect(line('askAgainWont', 'lucia')).toBe('Not sure yet · won’t be asked again');
-    expect(line('askAgain', 'lucia', 'en-GB')).toBe('Not sure yet · will be asked again 1 Nov');
+    expect(line('askAgain', 'lucia', 'en-GB')).toBe('Not sure yet · will be asked again Sun 1 Nov');
   });
 
   it('reads as before for a guest with nothing chosen', () => {
-    expect(line('askAgainWont', 'folasade')).toBe('Not sure yet · asked to decide by Nov 4');
+    expect(line('askAgainWont', 'folasade')).toBe('Not sure yet · asked to decide by Wed, Nov 4');
   });
 
   it('opens on Lucía Ortega, on 30 Oct, with Reply by still to come', () => {

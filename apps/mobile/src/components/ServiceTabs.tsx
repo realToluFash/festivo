@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
-import { type ServiceTabId, firstTab, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
+import { type ServiceTabId, SERVICE_TABS, firstTab, serviceTitle } from '../kit/serviceTabs.ts';
+import { TAB_SIZE } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
 import { NextScreen } from './NextScreen.tsx';
 import { ServiceTab } from './ServiceTab.tsx';
 import { Text } from './Text.tsx';
+import { TAB_GAP, TAB_PAD, useTabLabels } from './UndoBand.tsx';
 import { useShownTitle } from './useShownTitle.ts';
 
 const TAB_WORD = {
@@ -24,7 +26,7 @@ interface Read {
   onSection: boolean;
 }
 
-/** The service's own tabs (sc-4009): Next (sc-1361), Floor, and Service for service.manage. Each stays mounted once shown, so switching needs no connection. */
+/** The service's own tabs (sc-4009): Next (sc-1361), Floor, and Service (sc-4026). Each stays mounted once shown, so switching needs no connection. */
 export function ServiceTabs({
   eventId,
   onBack,
@@ -46,7 +48,7 @@ export function ServiceTabs({
     (manage: boolean, event: string, onSection: boolean) => setRead({ manage, event, onSection }),
     [],
   );
-  const tabs = serviceTabs(read?.manage ?? false);
+  const tabs = SERVICE_TABS;
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
   const { t } = useTranslation();
 
@@ -98,17 +100,11 @@ export function ServiceTabs({
           <View style={[styles.page, chosen !== 'next' && styles.hidden]}>
             <NextScreen eventId={eventId} saysMoved={chosen === 'next'} />
           </View>
-          {tabs.includes('service') && (
-            <View
-              style={[
-                styles.page,
-                { paddingTop: insets.top },
-                chosen !== 'service' && styles.hidden,
-              ]}
-            >
-              <ServiceTab eventId={eventId} event={read.event} back={back} />
-            </View>
-          )}
+          <View
+            style={[styles.page, { paddingTop: insets.top }, chosen !== 'service' && styles.hidden]}
+          >
+            <ServiceTab eventId={eventId} event={read.event} manage={read.manage} back={back} />
+          </View>
           {bar}
         </>
       )}
@@ -125,6 +121,7 @@ function useBackLabel(from: 'overview' | 'night' | null): string {
   return t('service.floor.listBack');
 }
 
+/** Every label whole on one line at one size, the widest deciding it (sc-126439). */
 function TabBar({
   tabs,
   current,
@@ -137,10 +134,19 @@ function TabBar({
   bottom: number;
 }) {
   const { t } = useTranslation();
+  const { fontScale } = useWindowDimensions();
+  const labels = tabs.map((tab) => t(TAB_WORD[tab]));
+  const [bar, setBar] = useState(0);
+  const fit = useTabLabels(labels, fontScale, bar);
 
   return (
-    <View style={[styles.tabs, { paddingBottom: bottom }]} accessibilityRole="tablist">
-      {tabs.map((tab) => (
+    <View
+      style={[styles.tabs, { paddingBottom: bottom }]}
+      onLayout={(e) => setBar(e.nativeEvent.layout.width - tokens.spaceSm * 2)}
+      accessibilityRole="tablist"
+    >
+      {fit.measure}
+      {tabs.map((tab, at) => (
         <Pressable
           key={tab}
           onPress={() => onPick(tab)}
@@ -150,12 +156,18 @@ function TabBar({
           testID={`service.tab.${tab}`}
         >
           <Text
-            size={15}
+            // A new size mounts a new Text, so iOS never draws one size in the box laid out for another (sc-69816).
+            key={fit.size}
+            size={fit.size ?? TAB_SIZE}
             weight={current === tab ? 'bold' : 'semibold'}
-            style={current === tab ? styles.accent : styles.secondary}
+            allowFontScaling={false}
             numberOfLines={1}
+            style={[
+              current === tab ? styles.accent : styles.secondary,
+              fit.size == null && styles.pending,
+            ]}
           >
-            {t(TAB_WORD[tab])}
+            {labels[at]}
           </Text>
         </Pressable>
       ))}
@@ -170,7 +182,7 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   tabs: {
     flexDirection: 'row',
-    gap: 4,
+    gap: TAB_GAP,
     paddingHorizontal: tokens.spaceSm,
     paddingTop: tokens.spaceSm,
     backgroundColor: tokens.colorCard,
@@ -180,10 +192,13 @@ const styles = StyleSheet.create({
   tab: {
     flex: 1,
     minWidth: 0,
-    height: 52,
+    minHeight: 52,
+    paddingHorizontal: TAB_PAD,
+    paddingVertical: tokens.spaceXs,
     borderRadius: 26,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabOn: { backgroundColor: tokens.colorAccentTint },
+  pending: { opacity: 0 },
 });

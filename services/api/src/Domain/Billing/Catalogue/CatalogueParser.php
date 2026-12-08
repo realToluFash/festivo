@@ -6,6 +6,7 @@ namespace App\Domain\Billing\Catalogue;
 
 use App\Domain\Billing\Catalogue\Exception\CatalogueRefused;
 use App\Domain\Billing\Catalogue\Model\Allowance;
+use App\Domain\Billing\Catalogue\Model\CreditPack;
 use App\Domain\Billing\Catalogue\Model\LimitTerms;
 use App\Domain\Billing\Catalogue\Model\NonPayment;
 use App\Domain\Billing\Catalogue\Model\PlanCatalogue;
@@ -57,6 +58,7 @@ final readonly class CatalogueParser
             $terms['ai']['question'],
             $terms['sms_per_segment'],
             $terms['whatsapp'],
+            Vec\map($terms['packs'] ?? [], static fn (array $pack): CreditPack => new CreditPack($pack['credits'], $pack['prices'])),
         );
     }
 
@@ -125,7 +127,15 @@ final readonly class CatalogueParser
                 }
             }
 
-            self::billedIn($key, Vec\map(Vec\keys($plan['prices']), static fn (int|string $code): string => (string) $code));
+            foreach ($plan['features'] as $feature) {
+                $required = $feature->requires();
+
+                if (null !== $required && !Iter\contains($plan['features'], $required)) {
+                    throw new CatalogueRefused(Str\format('The %s plan has %s without %s.', $key, $feature->value, $required->value));
+                }
+            }
+
+            self::billedIn('The ' . $key . ' plan', 'every plan', Vec\map(Vec\keys($plan['prices']), static fn (int|string $code): string => (string) $code));
 
             $read[$key] = new PlanTerms(
                 Plan::from($key),
@@ -144,7 +154,7 @@ final readonly class CatalogueParser
         return $read;
     }
 
-    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>} */
+    /** @return array{credit_price: array<string, int<0, max>>, provider_micro_dollars_per_credit: int<1, max>, email: int<0, max>, ai: array{model: non-empty-string, proposal: int<0, max>, question: int<0, max>}, sms_per_segment: array<string, int<0, max>>, whatsapp: array<string, array<string, int<0, max>>>, packs?: list<array{credits: int<1, max>, prices: array<string, int<1, max>>}>} */
     private static function unitCostTerms(mixed $terms): array
     {
         try {
@@ -159,6 +169,10 @@ final readonly class CatalogueParser
                 ]),
                 'sms_per_segment' => Type\dict(Type\string(), Type\uint()),
                 'whatsapp' => Type\dict(Type\string(), Type\dict(Type\string(), Type\uint())),
+                'packs' => Type\optional(Type\vec(Type\shape([
+                    'credits' => Type\positive_int(),
+                    'prices' => Type\dict(Type\string(), Type\positive_int()),
+                ]))),
             ])->coerce($terms);
         } catch (CoercionException $e) {
             throw self::unreadable($e);
@@ -171,6 +185,17 @@ final readonly class CatalogueParser
             // A service message is priced at the utility rate, so a version never prices it apart (sc-3929, 7 Nov).
             self::known(!Iter\contains([null, WhatsAppCategory::Service], WhatsAppCategory::tryFrom($category)), $category, 'WhatsApp category');
             self::countries(Vec\keys($byCountry));
+        }
+
+        $previous = 0;
+
+        foreach ($terms['packs'] ?? [] as $pack) {
+            if ($pack['credits'] <= $previous) {
+                throw new CatalogueRefused(Str\format('The pack of %d credits is listed after one of %d: packs are listed smallest first, each once.', $pack['credits'], $previous));
+            }
+
+            self::billedIn(Str\format('The pack of %d credits', $pack['credits']), 'every pack', Vec\map(Vec\keys($pack['prices']), static fn (int|string $code): string => (string) $code));
+            $previous = $pack['credits'];
         }
 
         return $terms;
@@ -203,17 +228,17 @@ final readonly class CatalogueParser
     }
 
     /** @param list<string> $codes */
-    private static function billedIn(string $plan, array $codes): void
+    private static function billedIn(string $what, string $every, array $codes): void
     {
         foreach (Price::CURRENCIES as $currency) {
             if (!Iter\contains($codes, $currency)) {
-                throw new CatalogueRefused(Str\format('The %s plan has no %s price: every plan is priced in exactly %s.', $plan, $currency, Str\join(Price::CURRENCIES, ', ')));
+                throw new CatalogueRefused(Str\format('%s has no %s price: %s is priced in exactly %s.', $what, $currency, $every, Str\join(Price::CURRENCIES, ', ')));
             }
         }
 
         foreach ($codes as $code) {
             if (!Iter\contains(Price::CURRENCIES, $code)) {
-                throw new CatalogueRefused(Str\format('The %s plan has a %s price, which Soirely does not bill in: every plan is priced in exactly %s.', $plan, $code, Str\join(Price::CURRENCIES, ', ')));
+                throw new CatalogueRefused(Str\format('%s has a %s price, which Soirely does not bill in: %s is priced in exactly %s.', $what, $code, $every, Str\join(Price::CURRENCIES, ', ')));
             }
         }
     }

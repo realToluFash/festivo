@@ -2402,7 +2402,8 @@ span {
   margin-bottom: var(--space3xl);
 }
 
-[data-notice-landing] {
+[data-notice-landing],
+[data-control-landing] {
   scroll-margin-block: var(--spaceLg);
 }
 
@@ -6378,6 +6379,10 @@ button.members-row {
   gap: var(--space3xl);
   width: 100%;
   max-width: 440px;
+}
+
+.auth-column-wide {
+  max-width: 960px;
 }
 
 .auth-column h1 {

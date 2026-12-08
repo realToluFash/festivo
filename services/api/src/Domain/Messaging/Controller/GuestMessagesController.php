@@ -6,6 +6,7 @@ namespace App\Domain\Messaging\Controller;
 
 use App\Domain\Messaging\Audience\GuestAudienceResolver;
 use App\Domain\Messaging\Audience\GuestConditions;
+use App\Domain\Messaging\Credits\WaitingForCredits;
 use App\Domain\Messaging\GuestMessages\GuestMessageChannels;
 use App\Domain\Messaging\GuestMessages\GuestMessageNotice;
 use App\Domain\Messaging\GuestMessages\GuestMessagePlan;
@@ -66,6 +67,7 @@ final readonly class GuestMessagesController
         private GuestMessageChannels $guestMessageChannels,
         private AutomaticSendsInterface $automaticSends,
         private ScheduledGuestMessages $scheduledGuestMessages,
+        private WaitingForCredits $waitingForCredits,
     ) {
     }
 
@@ -80,6 +82,14 @@ final readonly class GuestMessagesController
             'messages' => $this->guestMessageSerialiser->list($this->guestMessageRepository->findOn($event)),
             'automatic' => $this->automaticSends->list($event),
         ]);
+    }
+
+    /** Waiting for credits (sc-3932): each text and WhatsApp message held, in the order held, with no address, cost or time. */
+    #[Route('/api/events/{eventId}/messages/waiting', name: 'guest_messages_waiting', methods: ['GET'])]
+    #[InEvent(Permission::MessagesRead)]
+    public function waiting(string $eventId): JsonResponse
+    {
+        return new JsonResponse(['held' => $this->waitingForCredits->on($this->event($eventId))]);
     }
 
     /** A day's Reminders to answer opened (sc-3974): every guest in its audience, by name, with their delivery; the addresses only for those who manage guests. */
@@ -252,7 +262,20 @@ final readonly class GuestMessagesController
             'queued' => (object) $sent->queued,
             'notSent' => (object) $sent->notSent,
             'goesAt' => $sent->goesAt?->format(\DATE_ATOM),
+            'held' => $sent->held,
         ], Response::HTTP_ACCEPTED);
+    }
+
+    /** The countdown is on the host's screen (sc-134137): the message goes ten seconds from now, or at the time it was already due if that is sooner. 409 once it has gone, and 404 once it has been cancelled. Until then it goes twenty seconds after the press, so a page that never shows it still sends it. */
+    #[Route('/api/events/{eventId}/messages/{messageId}/countdown', name: 'guest_messages_countdown_start', methods: ['POST'], requirements: ['messageId' => '[0-9a-f-]{36}'])]
+    #[InEvent(Permission::MessagesManage)]
+    public function startCountdown(string $eventId, string $messageId): JsonResponse
+    {
+        [$event, $message] = $this->eventAndMessage($eventId, $messageId);
+        $at = $this->scheduledGuestMessages->startCountdown($event, $message);
+        $this->guestMessagesChanged->onEvent($eventId);
+
+        return new JsonResponse(['sendsAt' => $at->format(\DATE_ATOM)]);
     }
 
     /** Cancel in the ten seconds (sc-3963): nothing is sent, and a Scheduled message's Send now waits for its time again. 409 once it has gone. */

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Guest\Http;
 
+use App\Domain\Guest\GuestListPages;
 use App\Domain\Guest\GuestNeedsRecord;
 use App\Domain\Guest\Model\GuestNeeds;
 use App\Domain\Guest\Reminder\AskAgainSends;
@@ -31,14 +32,17 @@ use App\Repository\SeatAssignmentRepository;
 use DateTimeZone;
 use Psl\Dict;
 use Psl\Iter;
+use Psl\Math;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
+use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** An event's guest list, each companion under their host; the clients sort it by name (sc-1468). Greet as goes to every reader, as how the guest is addressed and not a way to reach them (sc-3960). Without `contacts` the contact, language and needs keys are left out, not sent empty: Language goes with the contact details (sc-3790), needs with guests.manage (sc-3777), and so do the opt-outs (sc-3969) and the WhatsApp agreement (sc-3950). */
 final readonly class GuestSerialiser
 {
     public function __construct(
         private GuestRepository $guestRepository,
+        private GuestListPages $guestListPages,
         private GuestNeedsRecord $guestNeedsRecord,
         private GuestGroupRepository $guestGroupRepository,
         private SeatAssignmentRepository $seatAssignmentRepository,
@@ -47,51 +51,78 @@ final readonly class GuestSerialiser
         private WhatsAppConsents $whatsAppConsents,
         private AskAgainSends $askAgainSends,
         private ClockInterface $clock,
+        private TranslatorInterface $translator,
     ) {
     }
 
     /** @return array{guests: list<array<string, mixed>>, counts: array{people: int, guests: int, companions: int}, groups: list<array{id: string, name: string, counts: array{people: int, guests: int, companions: int}}>, ungrouped: array{people: int, guests: int, companions: int}} */
     public function list(Event $event, bool $contacts): array
     {
-        $everybody = $this->guestRepository->findOnList($event);
         $sends = $this->askAgainSends->of($event, $this->clock->now());
-        $hosts = Vec\filter($everybody, static fn (Guest $guest): bool => null === $guest->getHost());
-        $companions = Dict\group_by(
-            Vec\filter($everybody, static fn (Guest $guest): bool => null !== $guest->getHost()),
-            static fn (Guest $companion): string => $companion->getHost()?->getId()->toRfc4122() ?? '',
-        );
-        $needs = $contacts ? $this->guestNeedsRecord->of($everybody) : null;
-        $everyCompanion = Vec\filter($everybody, static fn (Guest $guest): bool => null !== $guest->getHost());
-        $seats = $this->seatsOf($everyCompanion);
-        $meals = $this->mealsOf($everyCompanion);
-        $countOf = static function (array $those) use ($companions): array {
-            $theirs = Iter\reduce($those, static fn (int $sum, Guest $host): int => $sum + Iter\count($companions[$host->getId()->toRfc4122()] ?? []), 0);
+        $guests = [];
+        /** @var array<string, array{guests: int, companions: int}> $tally by group id, '' for none */
+        $tally = [];
 
-            return ['people' => Iter\count($those) + $theirs, 'guests' => Iter\count($those), 'companions' => $theirs];
-        };
+        foreach ($this->guestListPages->hosts($event) as ['hosts' => $hosts, 'companions' => $everyCompanion]) {
+            $companions = Dict\group_by($everyCompanion, static fn (Guest $companion): string => $companion->getHost()?->getId()->toRfc4122() ?? '');
+            $needs = $contacts ? $this->guestNeedsRecord->of([...$hosts, ...$everyCompanion]) : null;
+            $seats = self::seats($this->seatAssignmentRepository->findOfGuests($everyCompanion));
+            $meals = self::meals($this->mealAnswerRepository->findFor($everyCompanion));
+
+            foreach ($hosts as $host) {
+                $theirs = $companions[$host->getId()->toRfc4122()] ?? [];
+                $guests[] = $this->guest($host, $theirs, $needs, $seats, $meals, $sends[$host->getId()->toRfc4122()] ?? null);
+                $group = $host->getGroup()?->getId()->toRfc4122() ?? '';
+                $tally[$group] = ['guests' => ($tally[$group]['guests'] ?? 0) + 1, 'companions' => ($tally[$group]['companions'] ?? 0) + Iter\count($theirs)];
+            }
+        }
+
+        $none = ['guests' => 0, 'companions' => 0];
 
         return [
-            'guests' => Vec\map($hosts, static fn (Guest $host): array => self::guest($host, $companions[$host->getId()->toRfc4122()] ?? [], $needs, $seats, $meals, $sends[$host->getId()->toRfc4122()] ?? null)),
-            'counts' => $countOf($hosts),
+            'guests' => $guests,
+            'counts' => self::counts([
+                'guests' => Math\sum(Vec\map($tally, static fn (array $one): int => $one['guests'])),
+                'companions' => Math\sum(Vec\map($tally, static fn (array $one): int => $one['companions'])),
+            ]),
             'groups' => Vec\map($this->guestGroupRepository->findOnEvent($event), static fn (GuestGroup $group): array => [
                 ...self::group($group),
-                'counts' => $countOf(Vec\filter($hosts, static fn (Guest $host): bool => $host->getGroup() === $group)),
+                'counts' => self::counts($tally[$group->getId()->toRfc4122()] ?? $none),
             ]),
-            'ungrouped' => $countOf(Vec\filter($hosts, static fn (Guest $host): bool => null === $host->getGroup())),
+            'ungrouped' => self::counts($tally[''] ?? $none),
         ];
     }
 
     /**
-     * @param list<Guest> $companions
+     * @param array{guests: int, companions: int} $tally
+     *
+     * @return array{people: int, guests: int, companions: int}
+     */
+    private static function counts(array $tally): array
+    {
+        return ['people' => $tally['guests'] + $tally['companions'], 'guests' => $tally['guests'], 'companions' => $tally['companions']];
+    }
+
+    /**
+     * One host's row as the list has it, with their companions under them: what adding a guest answers, without building the whole list (sc-131206).
+     *
+     * @return array<string, mixed>
+     */
+    public function row(Guest $host, bool $contacts): array
+    {
+        $companions = $this->guestRepository->findCompanionsOf($host);
+
+        return $this->guest($host, $companions, $contacts ? $this->guestNeedsRecord->of([$host, ...$companions]) : null, self::seats($this->seatAssignmentRepository->findOfGuests($companions)), self::meals($this->mealAnswerRepository->findFor($companions)), $this->askAgainSends->of($host->getEvent(), $this->clock->now())[$host->getId()->toRfc4122()] ?? null);
+    }
+
+    /**
+     * @param list<SeatAssignment> $assignments
      *
      * @return array<string, array{kind: string, name: string}>
      */
-    private function seatsOf(array $companions): array
+    private static function seats(array $assignments): array
     {
-        return Dict\from_entries(Vec\map(
-            $this->seatAssignmentRepository->findOfGuests($companions),
-            static fn (SeatAssignment $assignment): array => [$assignment->getGuest()->getId()->toRfc4122(), self::seat($assignment)],
-        ));
+        return Dict\from_entries(Vec\map($assignments, static fn (SeatAssignment $assignment): array => [$assignment->getGuest()->getId()->toRfc4122(), self::seat($assignment)]));
     }
 
     /**
@@ -113,14 +144,14 @@ final readonly class GuestSerialiser
     /**
      * The companions with a meal chosen, so removing them asks first (sc-3907): any answer stored but skipped.
      *
-     * @param list<Guest> $companions
+     * @param list<MealAnswer> $answers
      *
      * @return array<string, true>
      */
-    private function mealsOf(array $companions): array
+    private static function meals(array $answers): array
     {
         return Dict\from_entries(Vec\map(
-            Vec\filter($this->mealAnswerRepository->findFor($companions), static fn (MealAnswer $answer): bool => MealAnswerKind::Skipped !== $answer->getKind()),
+            Vec\filter($answers, static fn (MealAnswer $answer): bool => MealAnswerKind::Skipped !== $answer->getKind()),
             static fn (MealAnswer $answer): array => [$answer->getPerson()->getId()->toRfc4122(), true],
         ));
     }
@@ -140,7 +171,7 @@ final readonly class GuestSerialiser
      *
      * @return array<string, mixed>
      */
-    private static function guest(Guest $host, array $companions, ?array $needs, array $seats, array $meals, ?array $send): array
+    private function guest(Guest $host, array $companions, ?array $needs, array $seats, array $meals, ?array $send): array
     {
         $reply = $host->getReply() ?? GuestReply::NoReply;
         $contacts = null !== $needs;
@@ -153,7 +184,8 @@ final readonly class GuestSerialiser
 
         return [
             'id' => $host->getId()->toRfc4122(),
-            'fullName' => $host->getFullName(),
+            'fullName' => $this->name($host),
+            'erased' => $host->isErased(),
             'greetAs' => $host->getGreetAs(),
             'group' => null === $group ? null : self::group($group),
             'walkIn' => $host->isWalkIn(),
@@ -183,11 +215,12 @@ final readonly class GuestSerialiser
                 'by' => $host->getInvitedBy()?->getName(),
             ],
             ...$needsOf($host),
-            'companions' => Vec\map($companions, static fn (Guest $companion): array => [
+            'companions' => Vec\map($companions, fn (Guest $companion): array => [
                 'seat' => $seats[$companion->getId()->toRfc4122()] ?? null,
                 'meal' => $meals[$companion->getId()->toRfc4122()] ?? false,
                 'id' => $companion->getId()->toRfc4122(),
-                'fullName' => $companion->getFullName(),
+                'fullName' => $this->name($companion),
+                'erased' => $companion->isErased(),
                 'state' => self::companionState(GuestStanding::of($reply, companion: true, invited: $host->isInvited(), notComingByGuest: $companion->isNotComingByGuest())),
                 'coming' => !$companion->isNotComingByGuest(),
                 'namedByGuest' => $companion->isNamedByGuest(),
@@ -195,6 +228,12 @@ final readonly class GuestSerialiser
                 ...$needsOf($companion),
             ]),
         ];
+    }
+
+    /** An erased guest or companion reads Erased guest wherever the list or the details name them, on every client (sc-30193). */
+    private function name(Guest $person): ?string
+    {
+        return $person->isErased() ? $this->translator->trans('guest.erased_name') : $person->getFullName();
     }
 
     /**
@@ -231,10 +270,8 @@ final readonly class GuestSerialiser
     /** @return array<string, mixed> */
     public function details(Guest $host, bool $contacts): array
     {
-        $companions = $this->guestRepository->findCompanionsOf($host);
-
         return [
-            ...self::guest($host, $companions, $contacts ? $this->guestNeedsRecord->of([$host, ...$companions]) : null, $this->seatsOf($companions), $this->mealsOf($companions), $this->askAgainSends->of($host->getEvent(), $this->clock->now())[$host->getId()->toRfc4122()] ?? null),
+            ...$this->row($host, $contacts),
             ...$contacts ? [
                 'organisationLanguage' => SupportedLocales::narrow($host->getEvent()->getOrganisation()->getLocale()),
                 'optOuts' => $this->optOuts($host),

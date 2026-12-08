@@ -22,6 +22,7 @@ import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
+import { QuietLine } from '../messages/QuietLine.tsx';
 import { Notice } from '../../components/Notice.tsx';
 import {
   ISSUE_MS,
@@ -565,9 +566,7 @@ function StaffLink({ first, fromRoster }: { first: () => LinkState; fromRoster: 
                   />
                 ))}
               {t.quiet && (
-                <Text size={15} style={styles.secondary}>
-                  {TW.quiet(1, QUIET_ENDS)}
-                </Text>
+                <QuietLine line={TW.quiet(1, QUIET_ENDS)} testID="staffLink.textCheck.quiet" />
               )}
             </View>
             {t.checkFailed && (

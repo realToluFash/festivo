@@ -23,6 +23,7 @@ import {
   type Failure,
   type Form,
   type Item,
+  type NotDismissed,
   type Panel,
   type Reader,
   type ScheduleStart,
@@ -242,8 +243,11 @@ function ScheduleView({
   const [courseOpen, setCourseOpen] = useState(first.courseOpen);
   const [moveTo, setMoveTo] = useState(first.moveTo);
   const [unlinked, setUnlinked] = useState(first.unlinked);
-  const [notDismissed, setNotDismissed] = useState(first.notDismissed);
+  const [notDismissed, setNotDismissed] = useState<Line[]>(() =>
+    first.notDismissed.map((one) => ({ ...one, press: 0 })),
+  );
   const [failsNext, setFailsNext] = useState(first.failsNext);
+  const presses = useRef(0);
   const courses = first.courses;
   const focusAfter = useRef<string | null>(null);
   const added = useRef(0);
@@ -263,7 +267,7 @@ function ScheduleView({
               : first.focus === 'course'
                 ? COURSE_FIRST
                 : first.focus === 'dismiss'
-                  ? noticeId(first.notDismissed?.title ?? '')
+                  ? noticeId(first.notDismissed.at(-1)?.title ?? '')
                   : first.focus === 'move'
                     ? 'ro-move-cancel'
                     : first.focus == null
@@ -418,13 +422,16 @@ function ScheduleView({
   function endNotice(title: string | undefined) {
     if (title == null) return;
     setUnlinked((was) => was.filter((one) => one !== title));
-    if (notDismissed?.title === title) setNotDismissed(null);
+    setNotDismissed((was) => was.filter((one) => one.title !== title));
   }
 
   function dismiss(title: string) {
-    if (failsNext != null) {
-      setNotDismissed({ title, why: failsNext });
-      setFailsNext(null);
+    const [why, ...later] = failsNext;
+    if (why != null) {
+      presses.current += 1;
+      const line = { title, why, press: presses.current };
+      setNotDismissed((was) => [...was.filter((one) => one.title !== title), line]);
+      setFailsNext(later);
       return;
     }
     const after = unlinked[unlinked.indexOf(title) + 1];
@@ -555,28 +562,32 @@ function ScheduleView({
           </p>
         )}
         {manage &&
-          unlinked.map((title) => (
-            <div
-              key={title}
-              id={noticeId(title)}
-              className="sn-alert ro-unlinked ro-chrome"
-              role="status"
-              tabIndex={-1}
-            >
-              <Glyph name="warn" size={18} weight={2.2} />
-              <div className="ro-unlinked-words">
-                <p className="ro-unlinked-title">{RW.unlinked(title)}</p>
-                <p className="desk-help">{RW.unlinkedWhy}</p>
-                {notDismissed?.title === title && (
-                  <p className="desk-error ro-not-dismissed" role="alert">
-                    <Glyph name="alert" size={15} weight={2.2} />
-                    {RW.notDismissed[notDismissed.why]}
-                  </p>
-                )}
+          unlinked.map((title) => {
+            const line = notDismissed.find((one) => one.title === title);
+            return (
+              <div
+                key={title}
+                id={noticeId(title)}
+                className="sn-alert ro-unlinked ro-chrome"
+                role="status"
+                aria-atomic="false"
+                tabIndex={-1}
+              >
+                <Glyph name="warn" size={18} weight={2.2} />
+                <div className="ro-unlinked-words">
+                  <p className="ro-unlinked-title">{RW.unlinked(title)}</p>
+                  <p className="desk-help">{RW.unlinkedWhy}</p>
+                  {line != null && (
+                    <p key={line.press} className="desk-error ro-not-dismissed" role="alert">
+                      <Glyph name="alert" size={15} weight={2.2} />
+                      {RW.notDismissed[line.why]}
+                    </p>
+                  )}
+                </div>
+                <TextAction label={RW.dismiss} onClick={() => dismiss(title)} />
               </div>
-              <TextAction label={RW.dismiss} onClick={() => dismiss(title)} />
-            </div>
-          ))}
+            );
+          })}
         <div className="mn-split">
           <div
             id="ro-tables"
@@ -1385,6 +1396,9 @@ function afterNotices(): HTMLElement | null {
   if (picker != null && picker.getClientRects().length > 0) return picker;
   return document.querySelector<HTMLElement>('#ro-tables h2');
 }
+
+/** A failed Dismiss's line, keyed by its press so each failure is read once (sc-134826). */
+type Line = NotDismissed & { press: number };
 
 const noticeId = (title: string) => `ro-unlinked-${title.replace(/\W+/g, '-').toLowerCase()}`;
 

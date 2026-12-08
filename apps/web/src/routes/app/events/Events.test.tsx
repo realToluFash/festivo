@@ -7283,6 +7283,46 @@ describe("Make live's offer to send the invitations (sc-3971)", () => {
     expect(screen.getByText('Live')).toBeDefined();
   });
 
+  it.each(
+    [
+      { refusal: '403', reply: () => problem(403, 'permission_required') },
+      { refusal: '404', reply: () => problem(404, 'not_found') },
+      { refusal: 'nobody reachable', reply: (people: number) => unreachable(people) },
+    ].flatMap((one) => [
+      { ...one, people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+      { ...one, people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+    ]),
+  )(
+    'moves focus to the alert’s title when a $refusal on $send takes the offer’s place (sc-131411)',
+    async ({ reply, people, send, title }) => {
+      signedIn();
+      await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [reply(people)],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+      const button = within(offer).getByRole('button', { name: send });
+      button.focus();
+
+      fireEvent.click(button);
+
+      const refused = await screen.findByRole('alertdialog', { name: title });
+      const heading = within(refused).getByRole('heading', { name: title });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.activeElement).not.toBe(document.body);
+      expect(
+        within(refused)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+    },
+  );
+
   it.each([
     { people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
     { people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
