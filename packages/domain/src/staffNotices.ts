@@ -89,7 +89,7 @@ export function changeWords(change: StaffChange, clock: NoticeClock, t: Translat
 }
 
 export type NoticeMark =
-  'waiting' | 'quiet' | 'told' | 'failed' | 'unreachable' | 'called_off' | 'ended';
+  'waiting' | 'quiet' | 'told' | 'toldByText' | 'failed' | 'unreachable' | 'called_off' | 'ended';
 
 /** A person whose briefing went whom nothing can reach: neither push nor a mobile number (sc-96965). The row reads Can't be reached in place of its briefing word. */
 export function cannotBeReached(one: StaffEntry): boolean {
@@ -130,7 +130,7 @@ export function noticeLines(
   if (notice.state === 'told')
     return [
       {
-        mark: 'told',
+        mark: notice.channel === 'text' ? 'toldByText' : 'told',
         words: t(notice.channel === 'text' ? 'notices.toldByText' : 'notices.told', {
           date: formatEventWeekday(notice.at, clock.timeZone, clock.locale),
           time: formatEventClock(notice.at, clock.timeZone, clock.locale),

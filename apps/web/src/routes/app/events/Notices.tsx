@@ -128,7 +128,7 @@ export function ReminderCard({
                         {t('notices.addCredits')}
                       </Link>
                     ) : (
-                      <AskOwner event={event} />
+                      <AskOwner event={event} pill />
                     )}
                   </div>
                 )}
@@ -168,6 +168,7 @@ const MARK_CLASS = {
   waiting: 'is-waiting',
   quiet: 'is-quiet',
   told: 'is-told',
+  toldByText: 'is-told',
   failed: 'is-failed',
   unreachable: 'is-unreachable',
   called_off: 'is-called-off',
@@ -178,6 +179,7 @@ const GLYPHS = {
   waiting: 'clock',
   quiet: 'bellOff',
   told: 'message',
+  toldByText: 'message',
   failed: 'clear',
   unreachable: 'alert',
 } as const;
