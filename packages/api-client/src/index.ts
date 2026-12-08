@@ -7,6 +7,7 @@
  * of a fact, and two copies diverge while both sides typecheck perfectly.
  */
 export * from './client.ts';
+export * from './enquiries.ts';
 export * from './problem.ts';
 export * from './phoneHint.ts';
 export * from './handover.ts';
