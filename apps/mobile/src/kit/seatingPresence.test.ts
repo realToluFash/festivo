@@ -9,6 +9,7 @@ import pt from '../i18n/locales/pt.json';
 import {
   PILL_WIDTH,
   cardRingAt,
+  cardRingsOf,
   ownChoiceOf,
   ringedBy,
   sayChosen,
@@ -172,5 +173,22 @@ describe('a colleague’s choice on Tables and in the List, on a tablet (sc-6071
         ring('Priya Shah', null),
       ]),
     ).toBe('Table 4, chosen by Julien Moreau, Tom Baker and Priya Shah');
+  });
+});
+
+describe('a card’s rings (sc-60717)', () => {
+  it('keep four colleagues each, and count a fifth and later as +n on the fourth', () => {
+    expect(cardRingsOf(['PS', 'AS', 'JM'])).toEqual([
+      { ring: 'PS', more: 0 },
+      { ring: 'AS', more: 0 },
+      { ring: 'JM', more: 0 },
+    ]);
+    expect(cardRingsOf(['PS', 'AS', 'JM', 'TB']).at(-1)).toEqual({ ring: 'TB', more: 0 });
+    expect(cardRingsOf(['PS', 'AS', 'JM', 'TB', 'NE', 'KA'])).toEqual([
+      { ring: 'PS', more: 0 },
+      { ring: 'AS', more: 0 },
+      { ring: 'JM', more: 0 },
+      { ring: 'TB', more: 2 },
+    ]);
   });
 });

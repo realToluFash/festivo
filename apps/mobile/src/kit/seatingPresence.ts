@@ -52,12 +52,24 @@ export function sayChosen(t: TFunction): SayChosen {
 export const RING_STEP = 5;
 export const PILL_WIDTH = 30;
 export const PILL_HEIGHT = 22;
+/** Each further pill along a card's ring sits 44 px right of the last. */
+export const PILL_STEP = 44;
 
 /** Where the `k`th colleague's ring about a Tables card sits, outside the card by `out`, and its pill on the ring's top edge, 14, 58 and 102 px along it as the board and the web step them, so none covers another. */
 export function cardRingAt(k: number): { out: number; pillTop: number; pillLeft: number } {
   const out = RING_STEP * (k + 1);
 
-  return { out, pillTop: 1.5 - out - PILL_HEIGHT / 2, pillLeft: 14 + 44 * k - out };
+  return { out, pillTop: 1.5 - out - PILL_HEIGHT / 2, pillLeft: 14 + PILL_STEP * k - out };
+}
+
+/** A card has room for four colleagues' rings before the next card's: the first four keep theirs, and the fourth carries a +n for the rest (sc-60717). */
+export const CARD_RINGS = 4;
+
+export function cardRingsOf<T>(rings: readonly T[]): { ring: T; more: number }[] {
+  return rings.slice(0, CARD_RINGS).map((ring, k) => ({
+    ring,
+    more: k === CARD_RINGS - 1 ? rings.length - CARD_RINGS : 0,
+  }));
 }
 
 /** The rings about a card's chairs that colleagues chose, each later chooser of the same chair further out, with the pill at the ring's top left. */

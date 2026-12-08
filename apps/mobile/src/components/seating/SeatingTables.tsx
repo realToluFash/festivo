@@ -9,9 +9,11 @@ import { dateLocale } from '../../i18n/index.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import {
   PILL_HEIGHT,
+  PILL_STEP,
   PILL_WIDTH,
   RING_STEP,
   cardRingAt,
+  cardRingsOf,
   sayChosen,
   seatRingsAt,
 } from '../../kit/seatingPresence.ts';
@@ -201,8 +203,8 @@ function TableCard({
           {s >= CHAIRS_FROM && <SeatRings row={row} v={v} rings={rings} />}
         </View>
       </Pressable>
-      {rings.map((ring, k) => (
-        <CardRing key={ring.userId} k={k} ring={ring} />
+      {cardRingsOf(rings).map(({ ring, more }, k) => (
+        <CardRing key={ring.userId} k={k} ring={ring} more={more} />
       ))}
     </View>
   );
@@ -215,7 +217,7 @@ const unheard = {
 } as const;
 
 /** A colleague's ring about a card (sc-60717): 2 px of the card's white, then 3 px of their colour, their initials on a pill at its top edge. */
-function CardRing({ k, ring }: { k: number; ring: ColleagueRing }) {
+function CardRing({ k, ring, more }: { k: number; ring: ColleagueRing; more: number }) {
   const { out, pillTop, pillLeft } = cardRingAt(k);
 
   return (
@@ -248,6 +250,20 @@ function CardRing({ k, ring }: { k: number; ring: ColleagueRing }) {
         ]}
       />
       <WhoPill ring={ring} at={{ position: 'absolute', top: pillTop, left: pillLeft }} />
+      {more > 0 && (
+        <View
+          {...unheard}
+          style={[
+            styles.initials,
+            styles.more,
+            { position: 'absolute', top: pillTop, left: pillLeft + PILL_STEP },
+          ]}
+        >
+          <Text size={12} weight="bold" accessible={false}>
+            {`+${more}`}
+          </Text>
+        </View>
+      )}
     </>
   );
 }
@@ -347,6 +363,7 @@ const styles = StyleSheet.create({
   cardRoom: { margin: RING_ROOM, marginTop: RING_ROOM + PILL_HEIGHT / 2 },
   ring: { position: 'absolute', borderWidth: 3 },
   gap: { position: 'absolute', borderWidth: 2, borderColor: tokens.colorCard },
+  more: { backgroundColor: tokens.colorInset },
   initials: {
     width: PILL_WIDTH,
     height: PILL_HEIGHT,
