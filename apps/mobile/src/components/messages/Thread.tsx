@@ -235,7 +235,7 @@ export function NotCancelledLine({
         <View style={styles.statusMark}>
           <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
         </View>
-        <Text size={14} weight="medium" style={[styles.statusWords, styles.end, styles.shrink]}>
+        <Text size={14} weight="medium" style={[styles.statusWords, styles.shrink]}>
           {words}
         </Text>
       </View>
