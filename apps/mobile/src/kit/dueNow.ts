@@ -90,7 +90,6 @@ export function keptMarks<Mark>(
   return kept;
 }
 
-/** What a tap on a row left on it: a failure keeps Paid to try again; an sc-88 refusal takes it away. */
 export interface RowSaid {
   words: string;
   refused: boolean;
