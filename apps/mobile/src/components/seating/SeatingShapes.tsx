@@ -34,6 +34,9 @@ export interface ShapeLabel {
   x: number;
   y: number;
   words: string;
+  secondary?: boolean;
+  regular?: boolean;
+  start?: boolean;
 }
 
 export interface ShapeLook {

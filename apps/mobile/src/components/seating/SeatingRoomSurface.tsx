@@ -1,5 +1,13 @@
 import { type ColleagueRing, type SeatingPlan, chairChosenBy, chosenBy } from '@soirely/api-client';
-import { type FloorItem, boxOf, chairStateOf, initialsOf } from '@soirely/domain';
+import {
+  CHAIR_RADIUS_CM,
+  type FloorItem,
+  boxOf,
+  chairStateOf,
+  initialsOf,
+  isRoundShape,
+} from '@soirely/domain';
+import type { TFunction } from 'i18next';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -11,7 +19,7 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
-import Svg, { Line, Rect } from 'react-native-svg';
+import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../../i18n/index.ts';
 import { CARD_NAME_SIZE, cardNames, clearPlace, nameWidth } from '../../kit/seatingCard.ts';
@@ -32,6 +40,17 @@ import {
   twisted,
   zoomAbout,
 } from '../../kit/seatingRoom.ts';
+import {
+  BAR_BELOW,
+  BAR_HEIGHT,
+  BAR_WIDTH,
+  COUNT_BELOW,
+  type RingBox,
+  lettersBox,
+  nameAt,
+  wordsApart,
+  wordsAt,
+} from '../../kit/seatingRoomWords.ts';
 import { placeName } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
@@ -298,6 +317,119 @@ function chairWords(
   };
 }
 
+/** What the room says (sc-5033, as the demo's RoomDrawing): from 50% each table's name on it, or beside it where it does not fit, and a single seat's to its right; below 50% every name, count and fill bar where none meet each other or a colleague's ring, else the names alone as the iPhone's card places them, else none. */
+function roomWords(
+  t: TFunction,
+  plan: SeatingPlan,
+  rows: readonly ListRow[],
+  v: RoomView,
+  rings: Readonly<Record<string, readonly ColleagueRing[]>>,
+  tabs: readonly ShapeLabel[],
+): { labels: ShapeLabel[]; bars: { key: string; x: number; y: number; share: number }[] } {
+  const floor = v.oy + plan.lengthCm * v.s;
+  const centre = (row: ListRow) => ({
+    cx: v.ox + row.item.one.xCm * v.s,
+    cy: v.oy + row.item.one.yCm * v.s,
+  });
+
+  if (detailOf(v.s) !== 'out')
+    return {
+      labels: [
+        ...tabs,
+        ...rows.flatMap((row): ShapeLabel[] => {
+          const { cx, cy } = centre(row);
+          const words = placeName(t, row);
+          const key = `${row.id}.name`;
+          if (row.item.kind === 'row') return [];
+          if (row.item.kind === 'seat')
+            return [
+              {
+                key,
+                x: cx + CHAIR_RADIUS_CM * v.s + 6,
+                y: cy,
+                words,
+                secondary: true,
+                start: true,
+              },
+            ];
+
+          return [{ key, x: cx, y: nameAt(row.item, words, cy, v.s, floor), words }];
+        }),
+      ],
+      bars: [],
+    };
+
+  const ringOf = (row: ListRow): RingBox | null =>
+    ringedBy(rings[row.id]) == null
+      ? null
+      : {
+          ...colleagueReach(row.item, v),
+          round:
+            row.item.kind === 'seat' ||
+            (row.item.kind === 'table' && isRoundShape(row.item.one.shape)),
+        };
+  const ringBoxes = rows.flatMap((row) => {
+    const ring = ringOf(row);
+
+    return ring == null ? [] : [ring];
+  });
+  const lettersOf = (said: readonly ShapeLabel[]) =>
+    said.map((one) => lettersBox(one.x, one.y, one.words));
+  const under = rows.map((row) => {
+    const { cx, cy } = centre(row);
+    const ring = ringOf(row);
+
+    return { row, cx, by: wordsAt(row.item, cy, v.s, floor, ring == null ? 0 : ring.h / 2) };
+  });
+  const all = under.flatMap(({ row, cx, by }): ShapeLabel[] => {
+    const name = { key: `${row.id}.name`, x: cx, y: by, words: placeName(t, row) };
+    if (row.item.kind === 'seat') return [name];
+
+    return [
+      name,
+      {
+        key: `${row.id}.of`,
+        x: cx,
+        y: by + COUNT_BELOW,
+        words: t('seating.listCount', { taken: row.taken, seats: row.taken + row.free }),
+        secondary: true,
+        regular: true,
+      },
+    ];
+  });
+  if (wordsApart(lettersOf(all), ringBoxes))
+    return {
+      labels: [...tabs, ...all],
+      bars: under
+        .filter(({ row }) => row.item.kind !== 'seat')
+        .map(({ row, cx, by }) => ({
+          key: `${row.id}.bar`,
+          x: cx - BAR_WIDTH / 2,
+          y: by + BAR_BELOW,
+          share: row.taken / Math.max(1, row.taken + row.free),
+        })),
+    };
+
+  const names = cardNames(
+    rows.map((row) => ({
+      id: row.id,
+      name: placeName(t, row),
+      yCm: row.item.one.yCm,
+      box: boxOf(row.item),
+      table: row.item.kind === 'table',
+      ...(ringedBy(rings[row.id]) == null ? {} : { ring: colleagueReach(row.item, v) }),
+    })),
+    v,
+    plan,
+  ).flatMap((name): ShapeLabel[] => {
+    const row = rows.find((one) => one.id === name.id);
+
+    return row == null ? [] : [{ key: `${name.id}.name`, ...name, words: placeName(t, row) }];
+  });
+
+  return { labels: wordsApart(lettersOf(names), ringBoxes) ? names : [], bars: [] };
+}
+
 export type RoomCaption = {
   line: string;
   said: string;
@@ -398,7 +530,7 @@ export function SeatingRoomSurface({
   const shownRows = rows.map((row) =>
     live?.item != null && live.item.one.id === row.id ? { ...row, item: live.item } : row,
   );
-  const labels: ShapeLabel[] = [];
+  const tabs: ShapeLabel[] = [];
   const pills: ShapePill[] = [];
   const shapes = shownRows.map((row) => {
     const by = ringedBy(rings[row.id]);
@@ -413,25 +545,9 @@ export function SeatingRoomSurface({
           }),
     };
 
-    return placeShape({ plan, item: row.item, v, look, labels, pills });
+    return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
   });
-  const names = cardNames(
-    shownRows.map((row) => ({
-      id: row.id,
-      name: placeName(t, row),
-      yCm: row.item.one.yCm,
-      box: boxOf(row.item),
-      table: row.item.kind === 'table',
-      ...(ringedBy(rings[row.id]) == null ? {} : { ring: colleagueReach(row.item, v) }),
-    })),
-    v,
-    plan,
-  );
-  for (const name of names) {
-    const row = shownRows.find((one) => one.id === name.id);
-    if (row != null && row.item.kind !== 'row')
-      labels.push({ key: `${name.id}.name`, ...name, words: placeName(t, row) });
-  }
+  const { labels, bars } = roomWords(t, plan, shownRows, v, rings, tabs);
   const chairLabels =
     detail === 'near'
       ? shownRows.flatMap((row) =>
@@ -499,6 +615,26 @@ export function SeatingRoomSurface({
         />
         {lines}
         {shapes}
+        {bars.map((bar) => (
+          <G key={bar.key}>
+            <Rect
+              x={bar.x}
+              y={bar.y}
+              width={BAR_WIDTH}
+              height={BAR_HEIGHT}
+              rx={BAR_HEIGHT / 2}
+              fill={tokens.colorNeutralFill}
+            />
+            <Rect
+              x={bar.x}
+              y={bar.y}
+              width={BAR_WIDTH * bar.share}
+              height={BAR_HEIGHT}
+              rx={BAR_HEIGHT / 2}
+              fill={tokens.colorInkSecondary}
+            />
+          </G>
+        ))}
         <Rect
           x={v.ox}
           y={v.oy}
@@ -546,15 +682,20 @@ export function SeatingRoomSurface({
         {labels.map((one) => (
           <View
             key={one.key}
-            style={[styles.label, { left: one.x - LABEL_WIDTH / 2, top: one.y - LABEL_HEIGHT / 2 }]}
+            style={[
+              styles.label,
+              one.start === true
+                ? { left: one.x, top: one.y - LABEL_HEIGHT / 2, alignItems: 'flex-start' }
+                : { left: one.x - LABEL_WIDTH / 2, top: one.y - LABEL_HEIGHT / 2 },
+            ]}
           >
             <Text
               size={CARD_NAME_SIZE}
-              weight="bold"
+              weight={one.regular === true ? 'medium' : 'bold'}
               allowFontScaling={false}
               numberOfLines={1}
               accessible={false}
-              style={styles.name}
+              style={one.secondary === true ? styles.chairWords : styles.name}
             >
               {one.words}
             </Text>
