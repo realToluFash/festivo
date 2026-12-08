@@ -46,9 +46,12 @@ final readonly class StaffTextNight
         return $sooner ? null : $release;
     }
 
-    /** The release as a time of day in the recipient's own zone, which the row and the result say as "until {time}, their time". */
+    /** The release as a time of day in the zone it waits for, which the row and the result say as "until {time}, their time": for a number in several zones, the westernmost, where the release is 09:00 (sc-77904, 'Decided, 8 Dec'). */
     public static function theirTime(DateTimeImmutable $release, string $number, string $eventZone): string
     {
-        return $release->setTimezone(SmsRecipientZoneResolver::resolve($number, new DateTimeZone($eventZone), $release)[0])->format('H:i');
+        $zones = SmsRecipientZoneResolver::resolve($number, new DateTimeZone($eventZone), $release);
+        $westernmost = Iter\reduce($zones, static fn (DateTimeZone $west, DateTimeZone $zone): DateTimeZone => $zone->getOffset($release) < $west->getOffset($release) ? $zone : $west, $zones[0]);
+
+        return $release->setTimezone($westernmost)->format('H:i');
     }
 }

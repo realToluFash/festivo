@@ -217,6 +217,19 @@ final class StaffLinkTextTest extends ApiTestCase
     }
 
     #[Test]
+    public function aMobileInSeveralZonesWaitsUntilNineInTheWesternmostAndSaysSoBesideANigerianNumber(): void
+    {
+        $jack = $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-01T22:37:00Z');
+
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+
+        self::assertSame([2, '09:00'], [$result['waits'] ?? null, $result['until'] ?? null], '09:37 in Sydney: both texts wait, one line');
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($jack)['linkText'], 'the +61 mobile waits for 09:00 in its westernmost zone, never 13:00 in another');
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
+    }
+
+    #[Test]
     public function quietHoursDoNotHoldATextWhenAShiftOfTheirsStartsBeforeNine(): void
     {
         $early = $this->newShift('2027-03-02T07:00', '2027-03-02T12:00');
