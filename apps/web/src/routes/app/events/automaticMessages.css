@@ -1,0 +1,142 @@
+.am-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--spaceLg);
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 22px var(--space5xl);
+  overflow-y: auto;
+}
+
+.am-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceMd);
+  max-width: 760px;
+  padding: var(--spaceXl);
+  border: var(--borderCard);
+  border-radius: var(--radiusCardDesktop);
+  background: var(--colorCard);
+}
+
+.am-heading {
+  margin: 0;
+  font: var(--typeTitleSection);
+  letter-spacing: var(--typeTitleSectionTracking);
+}
+
+.am-line,
+.am-footer {
+  margin: 0;
+  color: var(--colorInkSecondary);
+  font: var(--typeSmall);
+}
+
+.am-rows {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.am-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceSm);
+  padding: var(--spaceLg) 0;
+  border-top: var(--borderDivider);
+}
+
+.am-row-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceMd);
+}
+
+.am-name {
+  margin: 0;
+  font: var(--typeRowTitle);
+  letter-spacing: var(--typeRowTitleTracking);
+}
+
+.am-words {
+  display: flex;
+  flex-direction: column;
+  gap: var(--spaceXxs);
+}
+
+.am-inset {
+  display: flex;
+  align-items: center;
+  gap: var(--spaceSm);
+  margin: 0;
+  padding: var(--spaceMd) var(--spaceLg);
+  border: var(--borderInset);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+  font: var(--typeSmallStrong);
+  font-variant-numeric: tabular-nums;
+}
+
+.am-ring {
+  flex: none;
+  box-sizing: border-box;
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--colorInkSecondary);
+  border-radius: var(--radiusPill);
+}
+
+.am-unavailable a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  color: var(--colorAccentText);
+}
+
+.am-switch[data-dim] .general-track {
+  background: var(--colorNeutralFill);
+}
+
+.am-switch[data-dim] {
+  cursor: default;
+}
+
+.am-bones {
+  gap: var(--spaceSm);
+}
+
+.am-bone {
+  display: block;
+  border-radius: var(--radiusSmall);
+  background: var(--colorNeutralFill);
+}
+
+.am-bone-title {
+  width: 40%;
+  height: 20px;
+}
+
+.am-bone-line {
+  width: 80%;
+  height: 14px;
+}
+
+.am-bone-inset {
+  width: 100%;
+  height: 44px;
+}
+
+.am-off {
+  gap: var(--spaceMd);
+}
+
+@media (width <= 40rem) {
+  .am-pane {
+    padding-inline: 0;
+  }
+}

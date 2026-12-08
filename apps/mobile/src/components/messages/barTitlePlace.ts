@@ -1,0 +1,16 @@
+export type BarSides = { nav: number; left: number; right: number; title: number };
+export type BarTitlePlace = { left: number; right: number; centred: boolean; moved: boolean };
+
+// Centred only while it fits; iOS's bar then gives it the free side rather than cutting it (sc-32077).
+export function barTitlePlace(sides: BarSides, hasRight: boolean, gap: number): BarTitlePlace {
+  const centredRoom = sides.nav - sides.left - Math.max(sides.left, sides.right) - 2 * gap;
+  const fits = sides.nav === 0 || sides.title <= centredRoom;
+  if (fits)
+    return {
+      left: sides.left + gap,
+      right: Math.max(sides.left, sides.right) + gap,
+      centred: true,
+      moved: false,
+    };
+  return { left: sides.left + gap, right: gap, centred: false, moved: hasRight };
+}

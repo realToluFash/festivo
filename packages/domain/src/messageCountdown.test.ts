@@ -1,0 +1,128 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import {
+  countdownDeadline,
+  countdownHeld,
+  countdownLeft,
+  countdownReads,
+  countdownShows,
+  forgetCountdowns,
+  holdCountdown,
+} from './messageCountdown.ts';
+
+const at = (ms: number) => new Date(ms).toISOString();
+
+afterEach(() => {
+  vi.useRealTimers();
+  forgetCountdowns();
+});
+
+describe('a countdown counted from when it shows (sc-134137)', () => {
+  it('ends ten seconds after it first shows, however late the answer was', () => {
+    vi.useFakeTimers({ now: 1_000_000 });
+    const message = { id: 'late', sendsAt: at(1_014_000) };
+
+    countdownShows(message);
+    vi.setSystemTime(1_004_000);
+    countdownShows(message);
+
+    expect(countdownDeadline(message)).toBe(at(1_010_000));
+    expect(countdownDeadline({ ...message, sendsAt: at(1_010_400) })).toBe(at(1_010_000));
+  });
+
+  it('never ends later than Soirely’s time', () => {
+    vi.useFakeTimers({ now: 2_000_000 });
+    const message = { id: 'short', sendsAt: at(2_006_000) };
+
+    countdownShows(message);
+
+    expect(countdownDeadline(message)).toBe(at(2_006_000));
+  });
+
+  it('follows Soirely’s time when it is sooner than the one counted here, and starts again for another Send now', () => {
+    vi.useFakeTimers({ now: 3_000_000 });
+    const message = { id: 'again', sendsAt: at(3_020_000) };
+    countdownShows(message);
+
+    expect(countdownDeadline({ ...message, sendsAt: at(3_008_000) })).toBe(at(3_008_000));
+
+    vi.setSystemTime(3_060_000);
+    const next = { ...message, sendsAt: at(3_080_000) };
+    expect(countdownDeadline(next)).toBe(at(3_080_000));
+    countdownShows(next);
+    expect(countdownDeadline(next)).toBe(at(3_070_000));
+  });
+
+  it('holds while a Cancel is on its way, through the countdown showing again, until let go', () => {
+    const message = { id: 'held', sendsAt: at(4_020_000) };
+
+    holdCountdown(message, 1);
+    countdownShows({ ...message, sendsAt: at(4_012_000) });
+    expect(countdownHeld(message)).toBe(1);
+
+    holdCountdown(message, null);
+    expect(countdownHeld(message)).toBeUndefined();
+  });
+
+  it('does not hold a later Send now on the same message', () => {
+    const message = { id: 'held again', sendsAt: at(5_020_000) };
+
+    holdCountdown(message, 4);
+
+    expect(countdownHeld({ ...message, sendsAt: at(5_090_000) })).toBeUndefined();
+  });
+});
+
+describe('what a countdown reads, on the web and in the app (sc-134137)', () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it('reads 10 when the countdown shows, however late the answer came, and counts from there', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T09:00:04Z') });
+    const message = { id: 'm_late', sendsAt: '2026-12-01T09:00:20Z' };
+
+    countdownShows(message);
+
+    expect(countdownReads(message, at('2026-12-01T09:00:04Z'))).toBe(10);
+    expect(countdownReads(message, at('2026-12-01T09:00:13.500Z'))).toBe(1);
+  });
+
+  it('holds while a Cancel is on its way, and carries on from the time left when it fails', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T10:00:00Z') });
+    const message = { id: 'm_held', sendsAt: '2026-12-01T10:00:20Z' };
+    countdownShows(message);
+
+    holdCountdown(message, 1);
+    expect(countdownReads(message, at('2026-12-01T10:00:12Z'))).toBe(1);
+
+    holdCountdown(message, null);
+    expect(countdownReads(message, at('2026-12-01T10:00:06Z'))).toBe(4);
+  });
+
+  it('reads its end once it has run out, or with no time to count to: 0 on the web, 1 in the app', () => {
+    const over = { id: 'm_over', sendsAt: '2026-12-01T11:00:10Z' };
+    const going = { id: 'm_going', sendsAt: null };
+
+    expect(countdownReads(over, at('2026-12-01T11:00:12Z'))).toBe(0);
+    expect(countdownReads(over, at('2026-12-01T11:00:12Z'), { lowest: 1 })).toBe(1);
+    expect(countdownReads(going, at('2026-12-01T11:00:00Z'))).toBe(0);
+    expect(countdownReads(going, at('2026-12-01T11:00:00Z'), { lowest: 1 })).toBe(1);
+  });
+});
+
+describe('the ten seconds (sc-3963)', () => {
+  const sendsAt = '2026-12-01T09:00:10Z';
+  const at = (iso: string) => Date.parse(iso);
+
+  it('starts at 10 and counts down by the second', () => {
+    expect(countdownLeft(sendsAt, at('2026-12-01T09:00:00Z'))).toBe(10);
+    expect(countdownLeft(sendsAt, at('2026-12-01T09:00:00.400Z'))).toBe(10);
+    expect(countdownLeft(sendsAt, at('2026-12-01T09:00:01Z'))).toBe(9);
+    expect(countdownLeft(sendsAt, at('2026-12-01T09:00:09.500Z'))).toBe(1);
+  });
+
+  it('never shows more than 10, nor below its lowest, whatever the clocks say', () => {
+    expect(countdownLeft(sendsAt, at('2026-12-01T09:00:12Z'))).toBe(0);
+    expect(countdownLeft(sendsAt, at('2026-12-01T09:00:12Z'), 1)).toBe(1);
+    expect(countdownLeft(sendsAt, at('2026-12-01T08:59:50Z'))).toBe(10);
+  });
+});
