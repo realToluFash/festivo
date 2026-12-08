@@ -1,9 +1,12 @@
 import { type WhatIf } from '@soirely/api-client';
+import { crossingWords } from '@soirely/domain';
 import { Fragment, type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { RowWords } from '../../../components/SettingsParts.tsx';
 import { currentLocale } from '../../../i18n/index.ts';
+import { budgetWords } from './budgetArea.ts';
+import { CeilingRing } from './CeilingParts.tsx';
 import { figureGroups, wholeMoney } from './exactMoney.ts';
 import { type Asked } from './whatAddingCosts.ts';
 import './decisionAnswer.css';
@@ -126,7 +129,35 @@ function Answered({ answer }: { answer: WhatIf }) {
           </li>
         ))}
       </ul>
+      {answer.ceiling != null && <OverCeiling answer={answer} />}
     </>
+  );
+}
+
+/** sc-90's line in the answer: the change would raise a total and leave it above a ceiling. It offers no "You can still save it", and Add guest stays. */
+function OverCeiling({ answer }: { answer: WhatIf }) {
+  const { t } = useTranslation();
+  const locale = currentLocale();
+  const crossing = answer.ceiling;
+  if (crossing == null) return null;
+  const [head, line] = crossingWords(
+    budgetWords(t),
+    {
+      ...crossing,
+      category: crossing.category == null ? null : t(`vendors.categories.${crossing.category}`),
+    },
+    answer.currency,
+    locale,
+  );
+
+  return (
+    <div className="da-ceiling">
+      <CeilingRing state="over_if_all_come" />
+      <p>
+        <span className="da-ceiling-head">{head}</span>
+        <span className="da-ceiling-line">{line}</span>
+      </p>
+    </div>
   );
 }
 

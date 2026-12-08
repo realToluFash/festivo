@@ -5,16 +5,20 @@ import {
   type OrganisationEvent,
   type Payer,
   VENDOR_CATEGORIES,
+  type VendorCategory,
 } from '@soirely/api-client';
 import {
   type EventPhase,
   categoriesOf,
+  ceilingSentence,
+  ceilingStateWord,
   lineState,
   liveWords,
   minorMoney,
   paymentRefusal,
   rowLine,
   wallDay,
+  wholeMoney,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -79,6 +83,7 @@ import { PAGE_TITLE, pageTitle } from '../topTitle.ts';
 import {
   Amount,
   CapsHead,
+  CeilingMark,
   InfoLine,
   LiveLine,
   LiveMark,
@@ -87,6 +92,7 @@ import {
   OverdueTag,
   PlanLine,
   RingMark,
+  StateTag,
   Strip,
   UndoMark,
   Wash,
@@ -617,8 +623,9 @@ function Body({
       />
     );
   const plan = <AgainstPlan figures={figures} locale={locale} wash={washOf((one) => one.plan)} />;
+  const ceiling = <Ceiling figures={figures} locale={locale} wash={washOf((one) => one.ceiling)} />;
   const costs = (
-    <Costs figures={figures} locale={locale} washed={news?.moved.lines} seq={news?.seq ?? null} />
+    <Costs figures={figures} locale={locale} moved={news?.moved} seq={news?.seq ?? null} />
   );
 
   if (stacked)
@@ -629,6 +636,7 @@ function Body({
         {after}
         {perHead}
         {due}
+        {ceiling}
         {plan}
         {payersRow}
         {costs}
@@ -644,6 +652,7 @@ function Body({
       <View style={[styles.columns, { gap: side ? tokens.space5xl : tokens.space3xl }]}>
         <View style={[styles.right, { width: side ? 340 : 306 }]}>
           {perHead}
+          {ceiling}
           {due}
           {plan}
           {payersRow}
@@ -674,13 +683,16 @@ function BudgetCard({
   const { budget, quotes } = figures;
   const next = marks.can ? cardPayment(quotes.due) : null;
   const early = quotes.quotes.every((quote) => quote.payments.length === 0);
+  const whole = budget.ceiling.whole;
   const says = !marks.can
     ? null
     : next != null
       ? cardSentence(t, next, budget.currency, locale, wallDay(now, quotes.timeZone || 'UTC'))
       : early && budget.notPriced > 0
         ? t('eventBudget.card.notPriced', { count: budget.notPriced })
-        : null;
+        : whole != null
+          ? ceilingSentence(budgetWords(t), whole, budget.currency, locale)
+          : null;
 
   return (
     <SummaryCard
@@ -699,13 +711,22 @@ function BudgetCard({
       }
       testID="budget.card"
     >
-      {budget.notPriced > 0 && (
+      {(budget.notPriced > 0 || whole != null) && (
         <View style={styles.tags}>
-          <GlassTag
-            word={t('eventBudget.notPricedCount', { count: budget.notPriced })}
-            shape={<RingMark dashed side={13} ink={tokens.colorInkOnDark} />}
-            testID="budget.card.notPriced"
-          />
+          {whole != null && (
+            <GlassTag
+              word={ceilingStateWord(budgetWords(t), whole.state)}
+              shape={<CeilingMark state={whole.state} side={13} ink={tokens.colorInkOnDark} />}
+              testID="budget.card.ceiling"
+            />
+          )}
+          {budget.notPriced > 0 && (
+            <GlassTag
+              word={t('eventBudget.notPricedCount', { count: budget.notPriced })}
+              shape={<RingMark dashed side={13} ink={tokens.colorInkOnDark} />}
+              testID="budget.card.notPriced"
+            />
+          )}
         </View>
       )}
       <CardSays text={rangeWords(t, budget, locale)} size={FIGURE[kind]} heading />
@@ -922,15 +943,65 @@ function AgainstPlan({
   );
 }
 
+/** The whole event's ceiling with its state and sentence, read only: the apps set nothing (sc-90, sc-93). */
+function Ceiling({
+  figures,
+  locale,
+  wash,
+}: {
+  figures: BudgetFigures;
+  locale: string;
+  wash: number | null;
+}) {
+  const { t } = useTranslation();
+  const { budget } = figures;
+  const whole = budget.ceiling.whole;
+  if (whole == null) return null;
+  const ink = whole.state === 'within' ? tokens.colorInkSecondary : tokens.colorAttentionText;
+  const word = ceilingStateWord(budgetWords(t), whole.state);
+
+  return (
+    <Section title={t('eventBudget.ceiling.title')}>
+      <Wash on={wash}>
+        <MoneyRow
+          title={t('eventBudget.ceiling.row', {
+            amount: wholeMoney(whole.amount, budget.currency, locale),
+          })}
+          line={ceilingSentence(budgetWords(t), whole, budget.currency, locale)}
+          lead={<CeilingMark state={whole.state} side={22} ink={ink} />}
+          tag={{ node: null, word }}
+          trail={<StateTag state={whole.state} word={word} />}
+          testID="budget.ceiling"
+        />
+      </Wash>
+    </Section>
+  );
+}
+
+function CategoryState({
+  figures,
+  category,
+}: {
+  figures: BudgetFigures;
+  category: VendorCategory;
+}) {
+  const { t } = useTranslation();
+  const held = figures.budget.ceiling.categories.find((one) => one.category === category);
+
+  return held == null ? null : (
+    <StateTag state={held.state} word={ceilingStateWord(budgetWords(t), held.state)} />
+  );
+}
+
 function Costs({
   figures,
   locale,
-  washed,
+  moved,
   seq,
 }: {
   figures: BudgetFigures;
   locale: string;
-  washed: ReadonlySet<string> | undefined;
+  moved: Moved | undefined;
   seq: number | null;
 }) {
   const { t } = useTranslation();
@@ -940,14 +1011,19 @@ function Costs({
     <Section title={t('eventBudget.costs')}>
       {categoriesOf(VENDOR_CATEGORIES, lines).map((category) => (
         <View key={category}>
-          <CapsHead title={t(`eventBudget.category.${category}`)} />
+          <Wash on={moved?.categories.has(category) === true ? seq : null}>
+            <CapsHead
+              title={t(`eventBudget.category.${category}`)}
+              right={<CategoryState figures={figures} category={category} />}
+            />
+          </Wash>
           <RowList
             items={lines
               .filter((line) => line.category === category)
               .map((line) => ({
                 key: line.id,
                 row: (
-                  <Wash on={washed?.has(line.id) === true ? seq : null}>
+                  <Wash on={moved?.lines.has(line.id) === true ? seq : null}>
                     <CostRow line={line} locale={locale} />
                   </Wash>
                 ),

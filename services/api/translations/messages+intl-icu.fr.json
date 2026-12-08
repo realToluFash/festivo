@@ -374,6 +374,8 @@
     "audit.what.payer.removed": "A retiré le payeur {target}",
     "audit.what.payer.put_back": "A rétabli le payeur {target}",
     "audit.what.budget_markup.set": "A fixé une majoration",
+    "audit.what.budget_ceiling.set": "Set the budget’s ceiling",
+    "audit.what.budget_ceiling.cleared": "Cleared the budget’s ceiling",
     "audit.what.budget_markup.cleared": "A supprimé une majoration",
     "audit.what.quote.added": "A ajouté le devis d’un prestataire",
     "audit.what.quote.revised": "A révisé le devis d’un prestataire",

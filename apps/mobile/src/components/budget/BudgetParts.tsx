@@ -1,3 +1,4 @@
+import { type CeilingState } from '@soirely/api-client';
 import { type ReactNode, type Ref, useEffect, useState } from 'react';
 import {
   Animated,
@@ -45,6 +46,51 @@ export function RingMark({
         />
       </Svg>
     </View>
+  );
+}
+
+const FILL: Record<CeilingState, string | null> = {
+  within: null,
+  close: 'M12 12 L12 1.2 A10.8 10.8 0 0 1 22.8 12 Z',
+  over_if_all_come: 'M12 12 L12 1.2 A10.8 10.8 0 0 1 12 22.8 Z',
+  over: 'full',
+};
+
+/** sc-90's four states as one ring that fills: Within empty, Close a quarter, Over if all come a half, Over full. */
+export function CeilingMark({
+  state,
+  side = 14,
+  ink,
+}: {
+  state: CeilingState;
+  side?: number;
+  ink: string;
+}) {
+  const fill = FILL[state];
+
+  return (
+    <View {...hidden}>
+      <Svg width={side} height={side} viewBox="0 0 24 24">
+        {fill === 'full' && <Circle cx={12} cy={12} r={10.8} fill={ink} />}
+        {fill != null && fill !== 'full' && <Path d={fill} fill={ink} />}
+        <Circle cx={12} cy={12} r={9.6} fill="none" stroke={ink} strokeWidth={2.6} />
+      </Svg>
+    </View>
+  );
+}
+
+/** A state as a shape and a word, amber unless Within; never colour alone (sc-90). */
+export function StateTag({ state, word }: { state: CeilingState; word: string }) {
+  const within = state === 'within';
+  const ink = within ? tokens.colorInkSecondary : tokens.colorAttentionText;
+
+  return (
+    <Chip
+      fill={within ? tokens.colorNeutralFill : tokens.colorAttentionTint}
+      ink={ink}
+      mark={<CeilingMark state={state} side={12} ink={ink} />}
+      word={word}
+    />
   );
 }
 

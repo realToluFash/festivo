@@ -374,6 +374,8 @@
     "audit.what.payer.removed": "Removed the payer {target}",
     "audit.what.payer.put_back": "Put the payer {target} back",
     "audit.what.budget_markup.set": "Set a markup",
+    "audit.what.budget_ceiling.set": "Set the budget’s ceiling",
+    "audit.what.budget_ceiling.cleared": "Cleared the budget’s ceiling",
     "audit.what.budget_markup.cleared": "Cleared a markup",
     "audit.what.quote.added": "Added a vendor’s quote",
     "audit.what.quote.revised": "Revised a vendor’s quote",

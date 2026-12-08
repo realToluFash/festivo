@@ -188,6 +188,8 @@ enum AuditType: string
         'budget_line.payers_chosen' => self::Budget,
         'budget_markup.set' => self::Budget,
         'budget_markup.cleared' => self::Budget,
+        'budget_ceiling.set' => self::Budget,
+        'budget_ceiling.cleared' => self::Budget,
         'quote.added' => self::Budget,
         'quote.revised' => self::Budget,
         'quote.corrected' => self::Budget,

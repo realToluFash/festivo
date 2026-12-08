@@ -5645,6 +5645,23 @@
       "asOf": "Hors ligne. Paiements mis à jour à {{time}}, {{age}}.",
       "notUpdated": "Les paiements n’ont pas pu être actualisés. Paiements mis à jour à {{time}}, {{age}}."
     },
+    "ceiling": {
+      "title": "Ceiling",
+      "row": "Whole event · {{amount}}",
+      "state": {
+        "within": "Within",
+        "close": "Close",
+        "over_if_all_come": "Over if all come",
+        "over": "Over"
+      },
+      "sentence": {
+        "over": "Settled, it is {{settled}} against {{ceiling}}.",
+        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "nothingYet": "Nothing is costed here yet.",
+        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+      }
+    },
     "payers": {
       "title": "Qui paie",
       "none": "Aucun payeur pour l’instant",
