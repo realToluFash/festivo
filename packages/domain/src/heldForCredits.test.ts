@@ -17,25 +17,47 @@ describe('held for credits', () => {
         held('ana', 'sms'),
         held('ana', 'whatsapp'),
         held('ben', 'whatsapp'),
+        { guestId: 'ana', channel: 'email', state: 'delivered', held: null },
         { guestId: 'cleo', channel: 'sms', state: 'sent', held: 'credits' },
+        { guestId: 'cleo', channel: 'email', state: 'sent', held: null },
         { guestId: 'dan', channel: 'sms', state: 'queued', held: null },
         { guestId: 'eve', channel: 'email', state: 'queued', held: 'credits' },
       ]),
-    ).toEqual({ sms: 1, whatsapp: 2, guests: 2 });
+    ).toEqual({ sms: 1, whatsapp: 2, emailed: 1 });
   });
 
-  it('says one channel in its own sentence, and both on two lines with the email sentence once, by guests', () => {
-    expect(heldSentLines({ sms: 0, whatsapp: 3, guests: 3 }, t)).toEqual([
-      'eventMessages.held.whatsApp:{"count":3}',
+  it('counts no held guest as emailed when their email did not go, or they had none', () => {
+    expect(
+      heldCountsOf([
+        held('ana', 'sms'),
+        held('ben', 'sms'),
+        { guestId: 'ben', channel: 'email', state: 'not_sent', held: null },
+      ]),
+    ).toEqual({ sms: 2, whatsapp: 0, emailed: 0 });
+  });
+
+  it('says a line a channel, with the email sentence once at the end, by the held guests it emailed', () => {
+    expect(heldSentLines({ sms: 0, whatsapp: 3, emailed: 3 }, t)).toEqual([
+      'eventMessages.held.whatsAppAlone:{"count":3} eventMessages.held.emailsSent:{"count":3}',
     ]);
-    expect(heldSentLines({ sms: 1, whatsapp: 0, guests: 1 }, t)).toEqual([
-      'eventMessages.held.sms:{"count":1}',
+    expect(heldSentLines({ sms: 2, whatsapp: 0, emailed: 1 }, t)).toEqual([
+      'eventMessages.held.smsAlone:{"count":2} eventMessages.held.emailsSent:{"count":1}',
     ]);
-    expect(heldSentLines({ sms: 1, whatsapp: 1, guests: 2 }, t)).toEqual([
+    expect(heldSentLines({ sms: 1, whatsapp: 1, emailed: 2 }, t)).toEqual([
       'eventMessages.held.smsAlone:{"count":1}',
       'eventMessages.held.whatsAppAlone:{"count":1} eventMessages.held.emailsSent:{"count":2}',
     ]);
-    expect(heldSentLines({ sms: 0, whatsapp: 0, guests: 0 }, t)).toEqual([]);
+    expect(heldSentLines({ sms: 0, whatsapp: 0, emailed: 0 }, t)).toEqual([]);
+  });
+
+  it('ends at the channel sentence when the send emailed none of the held guests', () => {
+    expect(heldSentLines({ sms: 1, whatsapp: 0, emailed: 0 }, t)).toEqual([
+      'eventMessages.held.smsAlone:{"count":1}',
+    ]);
+    expect(heldSentLines({ sms: 1, whatsapp: 2, emailed: 0 }, t)).toEqual([
+      'eventMessages.held.smsAlone:{"count":1}',
+      'eventMessages.held.whatsAppAlone:{"count":2}',
+    ]);
   });
 
   it('gives the row each channel that waits, SMS first', () => {
