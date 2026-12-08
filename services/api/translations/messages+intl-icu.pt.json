@@ -934,6 +934,6 @@
     "audit.what.organisation.billing_account_leave_withdrawn": "Manteve outra organização na conta de faturação de {target}",
     "audit.what.organisation.billing_left": "{target} passou a pagar em separado na sua renovação",
     "audit.what.organisation.billing_account_left": "Outra organização passou a pagar em separado da conta de faturação de {target} na sua renovação",
-    "budget_share_card.title": "Your share of {event}",
-    "budget_share_card.description": "Kept up to date. Open to see the latest."
+    "budget_share_card.title": "A sua parte em {event}",
+    "budget_share_card.description": "Sempre atualizada. Abra para ver os valores mais recentes."
 }
