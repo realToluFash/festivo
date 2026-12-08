@@ -101,10 +101,13 @@ export interface BackTo {
 export function ServiceTab({
   eventId,
   event,
+  manage,
   back,
 }: {
   eventId: string;
   event: string;
+  /** Without service.manage the room shows no control, no cue and no Alerts (sc-4026). */
+  manage: boolean;
   back: BackTo;
 }) {
   const { t } = useTranslation();
@@ -132,6 +135,7 @@ export function ServiceTab({
     <Room
       eventId={eventId}
       event={event}
+      manage={manage}
       back={back}
       room={seen.room}
       freshness={freshness}
@@ -168,6 +172,7 @@ function BackLink({ back }: { back: BackTo }) {
 function Room({
   eventId,
   event,
+  manage,
   back,
   room,
   freshness,
@@ -177,6 +182,7 @@ function Room({
 }: {
   eventId: string;
   event: string;
+  manage: boolean;
   back: BackTo;
   room: ServiceRoom;
   freshness: Freshness;
@@ -204,8 +210,8 @@ function Room({
   const refusalRef = useRef<ViewInstance | null>(null);
   const focusTo = useRef<Focus>(null);
   const online = freshness.state !== 'noConnection';
-  const controls = roomControls(room, true, happening);
-  const cues = shownCues(room, { manage: true, online, now });
+  const controls = roomControls(room, manage, happening);
+  const cues = shownCues(room, { manage, online, now });
   const stepsShown = thresholdsOpen && controls.fire && steppableCourses(room).length > 0;
 
   useReadOut(say?.words ?? null, { answer: say?.n ?? 0 });
