@@ -11,9 +11,9 @@ import { Glyph as Paths } from '../queue/QueueParts.tsx';
 import { AW, CLOCK, SENT_WORDS } from './AutomaticModel.ts';
 import type { Parts } from './Conversation.tsx';
 import { autoSentHead, autoSentOf as sentOf } from './AutoSentBoth.ts';
-import { DeliveryMark } from './MessageMarks.tsx';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CHANNEL_WORD, say } from './MessagesWords.ts';
+import { ReachLineRow } from './ReachLineRow.tsx';
 import { Legend, ReachBar } from './Stream.tsx';
 
 /** Automatic messages' lead: the group tile's Confetti with a clock where the group mark sits. */
@@ -147,33 +147,13 @@ function Deliveries({ sum, both }: { sum: string; both: boolean }) {
                 .filter(Boolean)
                 .join(', ')}
             >
-              <Avatar initials={person.initials} side={40} tone={0} />
+              <Avatar initials={person.initials} side={40} tone={4} />
               <View style={styles.grow}>
-                <Text size={15} weight="semibold" accessible={false}>
+                <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
                   {person.name}
                 </Text>
                 {person.lines.map((line) => (
-                  <View key={line.word} style={styles.line}>
-                    <View style={styles.markAt}>
-                      <DeliveryMark mark={line.mark} side={15} />
-                    </View>
-                    <View style={styles.lineWords}>
-                      <Text size={14} weight="semibold" accessible={false} wholeLines={1.4}>
-                        {line.word}
-                      </Text>
-                      {line.reason != null && (
-                        <Text
-                          size={14}
-                          weight="medium"
-                          accessible={false}
-                          wholeLines={1.4}
-                          style={styles.secondary}
-                        >
-                          {`· ${line.reason}`}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
+                  <ReachLineRow key={line.word} line={line} grouped />
                 ))}
               </View>
             </View>
@@ -207,9 +187,6 @@ const styles = StyleSheet.create({
     minHeight: 44,
   },
   grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
-  markAt: { paddingTop: tokens.spaceHair },
-  lineWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
   bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
   boneSum: { width: '40%', height: 24 },
   boneBar: { width: '100%', height: 12 },
