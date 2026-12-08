@@ -3035,19 +3035,18 @@
 }
 
 .sp-card-name {
+  box-sizing: border-box;
+  width: 100%;
   margin: 0;
-  font: 700 99px/1 var(--fontFamily);
+  padding: 0 28px;
+  font: 700 99px/1.1 var(--fontFamily);
   letter-spacing: -0.02em;
   text-align: center;
+  overflow-wrap: anywhere;
 }
 
 .sp-card-name.is-long {
-  box-sizing: border-box;
-  width: 100%;
-  padding: 0 28px;
   font-size: 72px;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
 }
 
 .sp-fold {
