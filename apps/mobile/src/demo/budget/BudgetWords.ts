@@ -183,7 +183,8 @@ export const say = {
   ceilingChanged: (who: string, amount: string, state: CeilingState) =>
     `${who} changed the whole event’s ceiling to ${amount}, so it is now ${STATE_WORD[state]}.`,
   ceilingsCleared: (who: string) => `${who} cleared the ceilings.`,
-  whoPaysChanged: (who: string, cost: string) => `${who} changed who pays for ${cost}.`,
+  shareMoved: (name: string, amount: string, up: boolean) =>
+    `${name}’s share went ${up ? 'up' : 'down'} by ${amount}.`,
   reminderOverdue: (count: number, event: string) =>
     `${count === 1 ? '1 payment' : `${count} payments`} overdue on ${event}`,
   reminderMixed: (overdue: number, due: number, days: number) =>

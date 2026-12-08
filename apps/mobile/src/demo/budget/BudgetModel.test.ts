@@ -43,6 +43,7 @@ import {
   referenceTooLong,
   reminderRows,
   reminderSheet,
+  roomSharedWords,
   shareOf,
   startOf,
   stillToCome,
@@ -725,7 +726,7 @@ describe('the gaps of 8 Nov on Who is paying (sc-30200, sc-1300)', () => {
   it('re-splits Room hire from the web and washes the two shares it moved', () => {
     const live = reduce(startOf('payers_live', REMOVED_PAYER), {
       type: 'payersChanged',
-      words: say.whoPaysChanged('Julien Moreau', 'Room hire'),
+      words: roomSharedWords('en-GB'),
     });
     const share = (key: 'obi' | 'bakare') =>
       shareOf(payerOf(key, live.payerList), live.lines, live.payerList);
@@ -736,7 +737,7 @@ describe('the gaps of 8 Nov on Who is paying (sc-30200, sc-1300)', () => {
       false,
       true,
     ]);
-    expect(live.news).toBe('Julien Moreau changed who pays for Room hire.');
+    expect(live.news).toBe('Mr and Mrs Obi’s share went down by £3,150.00.');
     expect(share('obi')).toEqual({ settled: 747000, ifAll: 913500 });
     expect(share('bakare')).toEqual({ settled: 747000, ifAll: 913500 });
     expect(payersOf(live.lines, live.payerList).has).toEqual(payersOf().has);

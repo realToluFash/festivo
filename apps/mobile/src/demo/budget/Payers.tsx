@@ -361,6 +361,12 @@ export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps)
       <>
         <PageTitle title={W.whoIsPaying} />
         <Line text={W.noCostsLine} size={16} />
+        <RowList
+          items={list.map((payer) => ({
+            key: payer.key,
+            row: <MoneyRow title={payer.name} line={payer.note} />,
+          }))}
+        />
       </>
     );
 
@@ -446,7 +452,10 @@ function PadCard({
               <Wash on={washes(m, 'payer') && m.washed.includes(keyOf)} onDone={onWashed}>
                 <MoneyRow
                   title={W.theirShare}
-                  line={unpriced > 0 ? say.notPriced(unpriced) : undefined}
+                  line={[
+                    ...(unpriced > 0 ? [say.notPriced(unpriced)] : []),
+                    share.settled === share.ifAll ? W.fixedShare : W.rangeLine,
+                  ].join(' ')}
                   value={rangeOf(share, (pence) => money(pence, locale))}
                   quiet
                 />
