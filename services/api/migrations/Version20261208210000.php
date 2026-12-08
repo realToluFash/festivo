@@ -75,8 +75,8 @@ final class Version20261208210000 extends AbstractMigration
                    jsonb_set(terms, '{enterprise,features}', (terms -> 'enterprise' -> 'features') || '["enquiries"]'::jsonb),
                    'Enterprise unlocks Enquiries (sc-31226). Everything else is as in ' || name || '.',
                    'sc-31226',
-                   NOW(),
-                   NOW()
+                   clock_timestamp(),
+                   clock_timestamp()
             FROM   catalogue_versions
             WHERE  part = 'plans'
             ORDER  BY effective_from DESC, published_at DESC
