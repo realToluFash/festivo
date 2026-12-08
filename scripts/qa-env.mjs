@@ -1946,11 +1946,27 @@ function connectHardwareKeyboard(udid, connected) {
   return capture(command, args) === 'ok';
 }
 
-// The full keys on every booted simulator of this tester's, as each ios or setup leaves them.
+export function onScreenKeysSteps(xcodeVersion, own, developer) {
+  if (!usesDeviceHub(xcodeVersion))
+    return [{ simulatorPreferences: own.map((device) => device.udid) }];
+  return own
+    .filter((device) => device.state === 'Booted')
+    .map((device) => ({ device, command: hardwareKeyboardCommand(device.udid, false, developer) }));
+}
+
 function withOnScreenKeys() {
-  if (!usesDeviceHub(xcodeVersion())) return withSoftwareKeyboard(qaSimulatorIds());
-  for (const device of ownSimulators())
-    if (device.state === 'Booted') connectHardwareKeyboard(device.udid, false);
+  const steps = onScreenKeysSteps(xcodeVersion(), ownSimulators(), capture('xcode-select', ['-p']));
+  for (const { simulatorPreferences, device, command } of steps) {
+    if (simulatorPreferences) {
+      withSoftwareKeyboard(simulatorPreferences);
+      continue;
+    }
+    if (capture(...command) !== 'ok')
+      console.log(
+        `  ${device.name}: the on-screen keys did not switch on; carrying on.` +
+          ` Try qa-env keys on${device.key === 'phone' ? '' : ` --${device.key}`}.`,
+      );
+  }
 }
 
 const ownSimulators = () =>
@@ -1962,7 +1978,6 @@ const ownSimulators = () =>
 export const KEYS_USAGE =
   'usage: qa-env keys off|on [--se | --ipad | <UDID>]  (neither names the iPhone)';
 
-// Which of this tester's simulators keys off/on names, or why it changes nothing.
 export function keysRequest(args, own) {
   const [action, ...named] = args;
   if (!['off', 'on'].includes(action)) return { refused: KEYS_USAGE };
@@ -2000,11 +2015,6 @@ function keys(args) {
       : `${device.name}: on-screen keys on.`,
   );
 }
-
-const qaSimulatorIds = () =>
-  Object.values(CONFIG.simulators)
-    .map((sim) => simulatorId(sim.name))
-    .filter(Boolean);
 
 const appVersion = (app) =>
   capture('plutil', ['-extract', 'CFBundleShortVersionString', 'raw', join(app, 'Info.plist')]);

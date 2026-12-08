@@ -164,6 +164,7 @@ import {
   keysRequest,
   KEYS_USAGE,
   usesDeviceHub,
+  onScreenKeysSteps,
   expoGoLinkApproval,
   expoGoLinkApproved,
   passwordAutoFillFiles,
@@ -1427,6 +1428,31 @@ describe('a release build', () => {
     [null, false],
   ])('takes %j for DeviceHub: %s', (version, expected) => {
     expect(usesDeviceHub(version)).toBe(expected);
+  });
+});
+
+describe('on-screen keys after setup and ios', () => {
+  const own = [
+    { key: 'phone', name: 'Soirely QA iPhone', udid: 'PHONE-1', state: 'Booted' },
+    { key: 'ipad', name: 'Soirely QA iPad', udid: 'IPAD-1', state: 'Shutdown' },
+    { key: 'se', name: 'Soirely QA iPhone SE', udid: 'SE-1', state: 'Booted' },
+  ];
+
+  it('on Xcode 27 switches each booted simulator itself, writing no Mac-wide setting', () => {
+    const steps = onScreenKeysSteps('Xcode 27.2\nBuild version 27B52', own, '/d');
+    expect(steps.map((step) => step.device.udid)).toEqual(['PHONE-1', 'SE-1']);
+    expect(steps.map((step) => step.command)).toEqual([
+      hardwareKeyboardCommand('PHONE-1', false, '/d'),
+      hardwareKeyboardCommand('SE-1', false, '/d'),
+    ]);
+    expect(steps.some((step) => 'simulatorPreferences' in step)).toBe(false);
+    expect(JSON.stringify(steps)).not.toMatch(/defaults|com\.apple\.iphonesimulator/);
+  });
+
+  it("before Xcode 27 writes Simulator.app's preferences for every own simulator", () => {
+    expect(onScreenKeysSteps('Xcode 26.4\nBuild version 17E192', own, '/d')).toEqual([
+      { simulatorPreferences: ['PHONE-1', 'IPAD-1', 'SE-1'] },
+    ]);
   });
 });
 
