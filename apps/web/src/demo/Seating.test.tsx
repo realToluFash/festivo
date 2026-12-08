@@ -1668,6 +1668,8 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
       expect(table.getAttribute('aria-label')).toMatch(
         /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
       );
+      expect(ringsOn(card('Table 3'))).toEqual(['DR', 'BC', 'ML', 'HI']);
+      expect(ringsOn(card('Table 6'))).toEqual(['LF', 'SR', 'YT', 'AH']);
     },
   );
 

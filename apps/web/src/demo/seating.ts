@@ -1905,7 +1905,7 @@ export const SEATING_STATES = [
   },
   {
     key: 'presenceFiveTables',
-    name: 'Tables: five colleagues on Table 4, the fifth as +1',
+    name: 'Tables: five colleagues on Table 4, the fifth as +1, four on Tables 3 and 6',
     group: 'Who else is here',
   },
   {
