@@ -195,6 +195,7 @@ import {
   Unsent,
   laterParts,
 } from './Unsent.tsx';
+import { showsFailedRead } from './failedRead.ts';
 import { WhenItGoes } from './WhenItGoes.tsx';
 import { InsertMenu, MessagePreview, PreviewBar } from './WriteItOnce.tsx';
 
@@ -585,6 +586,16 @@ export function EventMessages({
     !followUps.some((one) => one.id === sent.id)
       ? sent
       : null;
+  const messageFailed = showsFailedRead({
+    failed: failedId === openId,
+    ids: openId == null ? [] : [openId],
+    loaded: [detail?.id, sent?.id],
+  });
+  const followsFailed = showsFailedRead({
+    failed: followFailed === openId,
+    ids: followIds === '' ? [] : followIds.split(' '),
+    loaded: [...followUps.map((one) => one.id), sent?.id],
+  });
 
   useEffect(() => {
     if (!reads) return undefined;
@@ -1783,33 +1794,32 @@ export function EventMessages({
       </Screen>
     );
 
-  const waiting =
-    openId != null && failedId === openId ? (
-      <Failed
-        onRetry={() => {
-          setFailedId(null);
-          again();
-        }}
-      />
-    ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
-      <View style={styles.gap}>
-        <Bubble subject={sent.written.subject} message={sent.written.message} />
-        {sent.sendsAt == null ? (
-          <SendingLine words={t('eventMessages.sending')} />
-        ) : (
-          <CountingOn
-            message={sent}
-            missed={missed}
-            eventId={event.id}
-            cancelRef={cancelRef}
-            onCancel={() => stopCountdown(null, sent.id)}
-            onOver={() => overAfterMissed(null, sent.id)}
-          />
-        )}
-      </View>
-    ) : (
-      <RowShapes words={t('eventMessages.loading')} />
-    );
+  const waiting = messageFailed ? (
+    <Failed
+      onRetry={() => {
+        setFailedId(null);
+        again();
+      }}
+    />
+  ) : sent != null && sent.id === openId && open?.kind === 'message' ? (
+    <View style={styles.gap}>
+      <Bubble subject={sent.written.subject} message={sent.written.message} />
+      {sent.sendsAt == null ? (
+        <SendingLine words={t('eventMessages.sending')} />
+      ) : (
+        <CountingOn
+          message={sent}
+          missed={missed}
+          eventId={event.id}
+          cancelRef={cancelRef}
+          onCancel={() => stopCountdown(null, sent.id)}
+          onOver={() => overAfterMissed(null, sent.id)}
+        />
+      )}
+    </View>
+  ) : (
+    <RowShapes words={t('eventMessages.loading')} />
+  );
 
   const insertMenu = (
     <InsertMenu
@@ -2057,7 +2067,7 @@ export function EventMessages({
             )}
           </Fragment>
         ))}
-        {followFailed === openId && (
+        {followsFailed && (
           <Failed
             onRetry={() => {
               setFollowFailed(null);
