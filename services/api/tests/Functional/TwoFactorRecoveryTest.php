@@ -497,7 +497,7 @@ final class TwoFactorRecoveryTest extends ApiTestCase
 
         $this->fresh($this->person)->setTimezone('Africa/Lagos');
         self::em()->flush();
-        self::assertSame('Saturday 24 Oct at 14:20 WAT', $ends($this->state($handle)));
+        self::assertSame('Saturday 24 Oct at 14:20 GMT+1', $ends($this->state($handle)));
         $this->fresh($this->person)->setTimezone('Europe/London');
         self::em()->flush();
         self::assertSame('Saturday 24 Oct at 14:20 BST', $ends($this->state($handle)));

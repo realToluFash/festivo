@@ -680,7 +680,7 @@ final class OwnerClaimTest extends ApiTestCase
         $london = $this->passesAt($organisation, $other);
 
         self::assertSame($lagos['at'], $london['at']);
-        self::assertStringEndsWith(' WAT', $lagos['written']);
+        self::assertStringEndsWith(' GMT+1', $lagos['written']);
         self::assertMatchesRegularExpression('/ (GMT|BST)$/', $london['written']);
     }
 

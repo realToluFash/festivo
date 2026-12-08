@@ -111,7 +111,7 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
     /** @return iterable<string, array{string, string}> */
     public static function lagosAndLondon(): iterable
     {
-        yield 'a member in Lagos' => ['Africa/Lagos', 'Saturday 31 Oct at 14:20 WAT'];
+        yield 'a member in Lagos' => ['Africa/Lagos', 'Saturday 31 Oct at 14:20 GMT+1'];
         yield 'a member in London' => ['Europe/London', 'Saturday 31 Oct at 13:20 GMT'];
     }
 
@@ -321,7 +321,7 @@ final class TwoFactorForEveryoneTest extends ApiTestCase
 
         $mailer = self::service(UserMailer::class);
         $deadline = new DateTimeImmutable('2026-10-31 13:20:00 UTC');
-        self::assertSame('Saturday 31 Oct at 14:20 WAT', $mailer->deadline($deadline, $this->fresh($lagos), 'en'));
+        self::assertSame('Saturday 31 Oct at 14:20 GMT+1', $mailer->deadline($deadline, $this->fresh($lagos), 'en'));
         self::assertSame('Saturday 31 Oct at 13:20 GMT', $mailer->deadline($deadline, $this->fresh($london), 'en'));
     }
 
