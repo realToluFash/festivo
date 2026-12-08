@@ -38,9 +38,9 @@ import {
   sheetDragSpeed,
   sheetDragStarts,
   sheetTouchHolds,
+  sheetAvoidsKeys,
   sheetKeysCover,
   sheetPadding,
-  sheetUnderKeys,
   sheetWindows,
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
@@ -50,7 +50,7 @@ import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { pickerTookBack } from './earlyBack.ts';
-import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
+import { useKeyboardTopAhead, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
@@ -158,17 +158,17 @@ function SheetFrame({
   const insets = useSafeAreaInsets();
   const phone = kind === 'phone';
   const docks = docked && kind === 'tabletLandscape';
-  const underKeys = sheetUnderKeys(Platform.OS, phone);
+  const avoids = sheetAvoidsKeys(Platform.OS, phone);
   const keysUp = useKeysUp();
   const [windowHeight, setWindowHeight] = useState<number | null>(null);
-  const keysTop = useKeyboardTop();
-  const keysCover = sheetKeysCover({ underKeys, keysUp, windowHeight, keysTop });
+  const keysTop = useKeyboardTopAhead();
+  const keysCover = sheetKeysCover({ avoids, keysUp, windowHeight, keysTop });
   const padding = sheetPadding({ phone, keysCover, insets });
   useFocusBack(open, opener);
   const reduced = useReducedMotion();
   const [onScreen, setOnScreen] = useState(false);
   const [laidOut, setLaidOut] = useState(false);
-  const { present, scrimOpacity, frame, shift, fade } = useSheetMotion(
+  const { present, scrim, frame, shift, fade } = useSheetMotion(
     open,
     { laidOut, onScreen },
     phone,
@@ -216,7 +216,7 @@ function SheetFrame({
       <KeyboardAvoidingView
         style={styles.fill}
         behavior="padding"
-        enabled={!underKeys}
+        enabled={avoids}
         onLayout={(event) => {
           setWindowHeight(event.nativeEvent.layout.height);
           setLaidOut(true);
@@ -237,10 +237,7 @@ function SheetFrame({
           <Animated.View
             style={[
               StyleSheet.absoluteFill,
-              {
-                backgroundColor: phone ? tokens.scrimSheet : tokens.scrimDialog,
-                opacity: scrimOpacity,
-              },
+              { backgroundColor: phone ? tokens.scrimSheet : tokens.scrimDialog, opacity: scrim },
             ]}
             pointerEvents="none"
           />
@@ -284,9 +281,7 @@ function SheetFrame({
             </Drags.Provider>
             {drags && <View style={styles.grabber} pointerEvents="none" />}
             {/* The avoiding view's padding can stop short of the keys as they rise, so card shows there, never the screen. */}
-            {phone && !underKeys && (
-              <View style={[styles.skirt, { height }]} pointerEvents="none" />
-            )}
+            {avoids && <View style={[styles.skirt, { height }]} pointerEvents="none" />}
           </Animated.View>
         </View>
       </KeyboardAvoidingView>
@@ -316,10 +311,8 @@ function useSheetMotion(
   const [fade] = useState(() => new Animated.Value(0));
   const slides = phone && !reduced;
   const travel = useRef(0);
-  const [entered, setEntered] = useState(false);
 
   if (shown && !present) setPresent(true);
-  if (entered && (!shown || !laidOut)) setEntered(false);
 
   useEffect(() => {
     travel.current = phone ? height : tokens.motionRise;
@@ -350,7 +343,6 @@ function useSheetMotion(
           scrim.setValue(1);
           fade.setValue(1);
           shift.setValue(0);
-          setEntered(true);
         });
       });
 
@@ -371,19 +363,14 @@ function useSheetMotion(
     return () => run.stop();
   }, [shown, laidOut, onScreen, present, slides, reduced, scrim, shift, fade]);
 
-  // The keys' layout animation ends by setting the props React last drew, and a native fade's are 0: an iPad card that entered as the keys rose stayed unseen (sc-103134). A phone's drag still moves it.
-  const still = entered && !phone;
-
   return {
     present,
+    scrim,
     shift,
     fade,
-    scrimOpacity: still ? 1 : scrim,
-    frame: still ? STILL : { opacity: fade, transform: [{ translateY: shift }] },
+    frame: { opacity: fade, transform: [{ translateY: shift }] },
   };
 }
-
-const STILL = { opacity: 1 };
 
 type SheetDragNow = {
   shift: Animated.Value;

@@ -2,25 +2,25 @@ import type { EdgeInsets } from 'react-native-safe-area-context';
 import { tokens } from '../theme/tokens.ts';
 import { keysOver } from './keyboard.ts';
 
-/** On an Android phone the card itself runs on under the keys; everywhere else the avoiding view lifts it. */
-export function sheetUnderKeys(os: string, phone: boolean): boolean {
-  return phone && os === 'android';
+/** Only an iPhone's sheet is lifted by the avoiding view. An Android phone's card runs on under the keys, and a tablet's is padded clear of them by the sheet itself: the view's layout animation could leave it undrawn (sc-103134). */
+export function sheetAvoidsKeys(os: string, phone: boolean): boolean {
+  return phone && os === 'ios';
 }
 
 /** How far the keys reach up into the sheet's window: null while they are down, 0 where the avoiding view lifts it. */
 export function sheetKeysCover({
-  underKeys,
+  avoids,
   keysUp,
   windowHeight,
   keysTop,
 }: {
-  underKeys: boolean;
+  avoids: boolean;
   keysUp: boolean;
   windowHeight: number | null;
   keysTop: number | null;
 }): number | null {
   if (!keysUp) return null;
-  if (!underKeys || windowHeight == null) return 0;
+  if (avoids || windowHeight == null) return 0;
 
   return keysOver({ y: 0, height: windowHeight }, keysTop);
 }
@@ -83,12 +83,12 @@ export function sheetPadding({
     scrimTop: card.paddingTop,
     scrimLeft: card.paddingLeft,
     scrimRight: card.paddingRight,
-    scrimBottom: card.paddingBottom,
+    scrimBottom: card.paddingBottom + (keysCover ?? 0),
     frameBottom: 0,
   };
 }
 
-/** Every tablet sheet, modal or a task screen's, sits 20 clear of the system bars on every side; with the keys up the avoiding view's padding already holds the bottom bar's strip (sc-112050). */
+/** Every tablet sheet, modal or a task screen's, sits 20 clear of the system bars on every side; with the keys up the keys' own padding already holds the bottom bar's strip (sc-112050). */
 export function tabletSheetScrim({ keysUp, insets }: { keysUp: boolean; insets: EdgeInsets }): {
   paddingTop: number;
   paddingLeft: number;

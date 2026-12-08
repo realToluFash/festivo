@@ -76,6 +76,29 @@ export function useKeyboardTop(): number | null {
   return top;
 }
 
+/** `useKeyboardTop` read as iOS's avoiding view reads it, on the Will events, so what it pads clears the keys as they rise. A screenY of 0 is Prefer Cross-Fade Transitions' report, which places no keys. */
+export function useKeyboardTopAhead(): number | null {
+  const [top, setTop] = useState(() => keyboardTopNow(0));
+
+  useEffect(() => {
+    const ios = Platform.OS === 'ios';
+    const shown = Keyboard.addListener(ios ? 'keyboardWillShow' : 'keyboardDidShow', (event) => {
+      const { screenY } = event.endCoordinates;
+      setTop(screenY > 0 ? keyboardInWindow(screenY, 0) : null);
+    });
+    const hidden = Keyboard.addListener(ios ? 'keyboardWillHide' : 'keyboardDidHide', () =>
+      setTop(null),
+    );
+
+    return () => {
+      shown.remove();
+      hidden.remove();
+    };
+  }, []);
+
+  return top;
+}
+
 /** What the keys cover of `ref`'s view from its bottom up, and the room left above them (null while they are down). Not KeyboardAvoidingView, which reads the view's frame from its parent: wrong below a header, beside a list or in a sheet (sc-31370). `measure` is the view's onLayout. */
 export function useKeysCover(
   ref: RefObject<ViewInstance | null>,
