@@ -8591,7 +8591,8 @@
         "guest_data_deletion": "Guest data deletion",
         "margin": "Margin",
         "branding": "Branding",
-        "api": "API"
+        "api": "API",
+        "enquiries": "Enquiries"
       },
       "changes": "What changes for {{organisation}}",
       "boxName": "{{plan}}: {{changes}}",

@@ -9128,7 +9128,8 @@
         "guest_data_deletion": "Eliminação dos dados dos convidados",
         "margin": "Margem",
         "branding": "Imagem de marca",
-        "api": "API"
+        "api": "API",
+        "enquiries": "Enquiries"
       },
       "changes": "O que muda para {{organisation}}",
       "boxName": "{{plan}}: {{changes}}",
