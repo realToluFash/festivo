@@ -132,7 +132,7 @@ final readonly class ShiftNoticeStates
         if (null !== $text && $text['concluded']) {
             return match ($text['state']) {
                 ShiftTextState::Sent->value => ['state' => 'told', 'at' => self::instant(Type\string()->coerce($text['at']))->setTimezone($zone)->format(\DATE_ATOM), 'channel' => 'text', 'ending' => $ending],
-                ShiftTextState::NotDelivered->value => self::failed($text),
+                ShiftTextState::NotDelivered->value => self::failed($text['reason'], $text['code']),
                 default => null,
             };
         }
@@ -161,7 +161,7 @@ final readonly class ShiftNoticeStates
 
         if ($textIsLast && null !== $text) {
             if (ShiftTextState::NotDelivered->value === $text['state']) {
-                return $changed || !$text['change'] ? self::failed($text) : null;
+                return $changed || !$text['change'] ? self::failed($text['reason'], $text['code']) : null;
             }
 
             return ShiftTextState::Sent->value === $text['state'] && !$changed
@@ -188,17 +188,13 @@ final readonly class ShiftNoticeStates
         return $known['routes'][$entry->getId()->toRfc4122()] ?? $this->shiftNoticeReach->route($entry);
     }
 
-    /**
-     * @param array{reason: ?string, code: ?string} $text
-     *
-     * @return array<string, mixed>
-     */
-    private static function failed(array $text): array
+    /** @return array<string, mixed> */
+    private static function failed(?string $reason, ?string $code): array
     {
         return [
             'state' => 'failed',
-            'reason' => ShiftTextOutcomes::NO_CREDITS === $text['reason'] ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($text['code'])->value,
-            'code' => $text['code'],
+            'reason' => ShiftTextOutcomes::NO_CREDITS === $reason ? ShiftTextOutcomes::NO_CREDITS : SmsFailureReason::fromCode($code)->value,
+            'code' => $code,
         ];
     }
 
