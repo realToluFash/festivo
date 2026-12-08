@@ -9,6 +9,7 @@ import {
   EVENT_MESSAGE,
   FROM_HAPPENING_NOW,
   GUESTS_FILTER,
+  OPENS_DUE,
   areaOf,
 } from '../../../src/kit/eventNav.ts';
 import { CHANGED, GUESTS_SINCE } from '../../../src/kit/guestChanges.ts';
@@ -33,6 +34,7 @@ export default function EventPage() {
     [CAME_FROM]: cameFrom,
     [CHOSEN]: chosen,
     [SEARCHED_FROM]: searched,
+    [OPENS_DUE]: due,
   } = useLocalSearchParams<{
     id?: string;
     [COPIED_FROM]?: string;
@@ -47,6 +49,7 @@ export default function EventPage() {
     [CAME_FROM]?: string;
     [CHOSEN]?: string;
     [SEARCHED_FROM]?: string;
+    [OPENS_DUE]?: string;
   }>();
 
   return (
@@ -65,6 +68,7 @@ export default function EventPage() {
       cameFrom={cameFrom}
       chosen={chosen === '1'}
       searched={searched}
+      opensDue={due === '1'}
     />
   );
 }

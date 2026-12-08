@@ -37,6 +37,7 @@ import {
   EVENT_MESSAGE,
   type EventPlace,
   GUESTS_FILTER,
+  OPENS_DUE,
   areaBack,
   hiddenPlaces,
 } from '../kit/eventNav.ts';
@@ -132,6 +133,7 @@ export function EventScreen({
   cameFrom,
   chosen = false,
   searched,
+  opensDue = false,
 }: {
   eventId: string;
   area: EventPlace;
@@ -161,6 +163,8 @@ export function EventScreen({
   chosen?: boolean;
   /** What was typed in a tablet's Search, which closes before the event opens: ‹ Search opens it again with that (sc-83008). */
   searched?: string | undefined;
+  /** Opened by a reminder's Everything due on <event>, so the Budget opens its Everything due (sc-102309). */
+  opensDue?: boolean;
 }) {
   const { t } = useTranslation();
   const { kind } = useLayout();
@@ -178,6 +182,7 @@ export function EventScreen({
       [EDIT_AT_PARAM]?: string | undefined;
       [EDIT_LEAVES]?: string | undefined;
       [ASKS_END]?: string | undefined;
+      [OPENS_DUE]?: string | undefined;
     }): void;
     getState():
       { routes: readonly { name?: string; params?: unknown }[]; index: number } | undefined;
@@ -691,6 +696,8 @@ export function EventScreen({
           now={now}
           titleRef={title}
           onEventStale={reload}
+          opensDue={opensDue}
+          onDueOpened={() => navigation.setParams({ [OPENS_DUE]: undefined })}
         />
       ) : seating && event != null ? (
         <EventSeating

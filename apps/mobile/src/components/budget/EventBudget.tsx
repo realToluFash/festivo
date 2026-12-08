@@ -15,7 +15,15 @@ import {
   rowLine,
   wallDay,
 } from '@soirely/domain';
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import { useTranslation } from 'react-i18next';
 import { AppState, StyleSheet, View, type ViewInstance } from 'react-native';
 
@@ -118,6 +126,8 @@ export function EventBudget({
   now,
   titleRef,
   onEventStale,
+  opensDue = false,
+  onDueOpened,
 }: {
   event: OrganisationEvent;
   phase: EventPhase | null;
@@ -125,6 +135,9 @@ export function EventBudget({
   now: Date;
   titleRef: RefObject<TextHandle | null>;
   onEventStale: () => void;
+  /** Opened by a reminder's Everything due on <event>: Everything due opens once there is one (sc-102309). */
+  opensDue?: boolean;
+  onDueOpened?: () => void;
 }) {
   const { t } = useTranslation();
   const { seen, retry } = useBudget(event);
@@ -258,6 +271,19 @@ export function EventBudget({
       setDue((was) => ({ id: (was?.id ?? 0) + 1, payments: dueSoonestFirst(figures.quotes.due) }));
     },
   };
+
+  const everythingOffered =
+    figures != null &&
+    vendorsGate(figures.plan, figures.quotes) === 'on' &&
+    figures.quotes.due.length > 0;
+  const openDue = useEffectEvent(() => {
+    if (everythingOffered) marks.everything();
+    onDueOpened?.();
+  });
+  const dueAsked = opensDue && figures != null;
+  useEffect(() => {
+    if (dueAsked) openDue();
+  }, [dueAsked]);
 
   const heading = (
     <View style={styles.heading}>
