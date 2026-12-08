@@ -62,7 +62,7 @@ final class AssistantTest extends ApiTestCase
     public static function setUpBeforeClass(): void
     {
         parent::setUpBeforeClass();
-        self::$anthropicPort = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicErrors/replay.php');
+        self::$anthropicPort = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicAnswers/replay.php');
     }
 
     public static function tearDownAfterClass(): void

@@ -83,6 +83,7 @@ final readonly class SharedBudgetSerialiser
                 'ifAllCome' => $facts->ifAllCome,
                 'stillToAnswer' => Math\maxva(0, $facts->ifAllCome - $facts->accepted),
             ],
+            'days' => $facts->eventDays,
             'perHead' => null,
             'category' => null,
             'payer' => null,

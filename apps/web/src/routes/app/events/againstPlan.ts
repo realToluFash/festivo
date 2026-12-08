@@ -6,10 +6,10 @@ import {
   type AgainstPlanQuote,
   type AgainstPlanLine,
 } from '@soirely/api-client';
-import { numberFormat } from '@soirely/domain';
+import { numberFormat, rowLine } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { rowLine, wholeMoney } from './budgetArea.ts';
+import { budgetWords, wholeMoney } from './budgetArea.ts';
 
 export interface Pair {
   label: string;
@@ -269,7 +269,7 @@ export function planCost(
   named = false,
 ): PlanCost {
   const budgetLine = asLine(line);
-  const words = rowLine(t, budgetLine, locale);
+  const words = rowLine(budgetWords(t), budgetLine, locale);
 
   return {
     id: line.id,

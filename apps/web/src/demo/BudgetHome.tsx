@@ -568,6 +568,7 @@ export function BudgetHomeContent({
                 markups={markups}
                 lines={lines}
                 feePriced={!feeLine && planningFee != null}
+                paid={first !== 'margin_before_paid'}
                 onMarkup={(start) => {
                   setMarkupStart(start);
                   setDialog('markup');
@@ -1439,11 +1440,13 @@ function MarginBlocks({
   markups,
   lines,
   feePriced,
+  paid,
   onMarkup,
 }: {
   markups: Markups;
   lines: readonly CostLine[];
   feePriced: boolean;
+  paid: boolean;
   onMarkup: (start: MarkupStart) => void;
 }) {
   const shown = (percent: number) => (percent === 0 ? 'At cost, chosen' : `${percent}% markup`);
@@ -1488,51 +1491,53 @@ function MarginBlocks({
           ))}
         </Rows>
       </Block>
-      <Block title="Margin after payments">
-        <Rows>
-          <li>
-            <BudgetRow
-              title="Bloom & Co"
-              lead={<DownArrow />}
-              lines={['Took £350 out of the margin: £1,200 against £850 planned']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Savour Kitchen"
-              lead={<DownArrow />}
-              lines={[
-                'Took £360 out of the margin: £9,000 against £8,640 planned',
-                'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
-              ]}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Beat Collective"
-              lead={<UpArrow />}
-              lines={['Added £100 to the margin: £800 against £900 planned']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Delta Frames"
-              lead={<DownArrow />}
-              lines={['Took £300 out of the margin: it covers no planned cost']}
-            />
-          </li>
-          <li>
-            <BudgetRow
-              title="Harbour Boats"
-              lead={<DashedMark />}
-              lines={[
-                `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
-                'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
-              ]}
-            />
-          </li>
-        </Rows>
-      </Block>
+      {paid && (
+        <Block title="Margin after payments">
+          <Rows>
+            <li>
+              <BudgetRow
+                title="Savour Kitchen"
+                lead={<DownArrow />}
+                lines={[
+                  'Took £360 out of the margin: £9,000 against £8,640 planned',
+                  'Counted at its quote, £9,000, as only £7,500 is scheduled. If the final figure is lower, revise the quote.',
+                ]}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Bloom & Co"
+                lead={<DownArrow />}
+                lines={['Took £350 out of the margin: £1,200 against £850 planned']}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Beat Collective"
+                lead={<UpArrow />}
+                lines={['Added £100 to the margin: £800 against £900 planned']}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Harbour Boats"
+                lead={<DashedMark />}
+                lines={[
+                  `${PLAN_WORDS.notKnown} · ${W.notPricedCount(1)} · £1,000 counted against the margin`,
+                  'Counted at its quote, £1,000, as only £600 is scheduled. If the final figure is lower, revise the quote.',
+                ]}
+              />
+            </li>
+            <li>
+              <BudgetRow
+                title="Delta Frames"
+                lead={<DownArrow />}
+                lines={['Took £300 out of the margin: it covers no planned cost']}
+              />
+            </li>
+          </Rows>
+        </Block>
+      )}
     </>
   );
 }

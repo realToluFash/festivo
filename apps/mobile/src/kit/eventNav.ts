@@ -32,6 +32,7 @@ export function hiddenPlaces(permissions: readonly string[]): EventPlace[] {
   return [
     ...(permissions.includes('staff.read') ? [] : (['staff'] as const)),
     ...(permissions.includes('seating.read') ? [] : (['seating'] as const)),
+    ...(permissions.includes('budget.read') ? [] : (['budget'] as const)),
   ];
 }
 

@@ -25,7 +25,7 @@ import { Toast } from '../../../components/Toast.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { canOn } from '../../../session.ts';
-import { landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
+import { landOnControl, landOnNotice, useFocusOnceShown } from '../../../stepFocus.ts';
 import { FieldWrong } from './GuestFields.tsx';
 import {
   API_FIELDS,
@@ -828,7 +828,7 @@ function afterUnlinked(under: string | null): HTMLElement | null {
 
   const picker = document.getElementById('ro-picker');
   if (picker != null && (picker.checkVisibility?.() ?? picker.getClientRects().length > 0)) {
-    return landOnNotice(picker);
+    return landOnControl(picker);
   }
 
   const heading = document.getElementById('ro-place-0') ?? document.getElementById('ro-empty');

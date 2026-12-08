@@ -13,6 +13,7 @@ import {
   resultLines,
   rowLinkWord,
   showsStopped,
+  skipLines,
   textNote,
 } from './staffText.ts';
 
@@ -101,7 +102,10 @@ describe('Text the link (sc-77904)', () => {
   });
 
   it('leaves Copy, Share, Mark as sent and Replace link as they were', () => {
-    const copied = entry({ link: 'copied', linkText: { state: 'held', until: null } });
+    const copied = entry({
+      link: 'copied',
+      linkText: { state: 'held', until: null },
+    });
     expect(acts(copied, true)).toBe(true);
     expect(offersMarkSent(copied, true, false)).toBe(true);
     expect(offersReplace(copied, true)).toBe(true);
@@ -220,6 +224,16 @@ describe('the check before sending (sc-3931)', () => {
     ]);
     expect(t('staffText.checkMany', { count: 5 })).toBe('Text links to 5 people?');
     expect(t('staffText.checkMany', { count: 1 })).toBe('Text links to 1 person?');
+  });
+
+  it('counts the stopped numbers for the links, and never for the briefing (sc-95657)', () => {
+    const skipped = check({ people: 4, noMobile: 1, stopped: 2 });
+    expect(skipLines(t, skipped, true)).toEqual([
+      '1 has no mobile number.',
+      '2 have stopped texts.',
+    ]);
+    expect(skipLines(t, skipped, false)).toEqual(['1 has no mobile number.']);
+    expect(skipLines(t, check({ people: 4, stopped: 2 }), false)).toEqual([]);
   });
 
   it('says the one quiet text waits until the morning', () => {
