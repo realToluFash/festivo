@@ -21,10 +21,9 @@ onFlowComplete:
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
 - takeScreenshot: kept
 - runScript:
-    {
-      file: ../batch/helper.js,
-      env: { ASK: '/service?change=toserve&event=${EV}&guest=${R_GUEST}' },
-    }
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=toserve&event=${EV}&guest=${R_GUEST}'
 - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
 - extendedWaitUntil: { visible: { id: floor.notSent }, timeout: 60000 }
 - takeScreenshot: notsent

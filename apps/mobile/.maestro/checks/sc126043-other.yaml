@@ -28,10 +28,9 @@ onFlowComplete:
 - assertVisible: { id: floor.undo }
 - takeScreenshot: kept
 - runScript:
-    {
-      file: ../batch/helper.js,
-      env: { ASK: '/service?change=toserve&event=${EV}&guest=${O_GUEST}' },
-    }
+    file: ../batch/helper.js
+    env:
+      ASK: '/service?change=toserve&event=${EV}&guest=${O_GUEST}'
 - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
 - extendedWaitUntil: { visible: { id: floor.notSent }, timeout: 60000 }
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 8000, optional: true }
