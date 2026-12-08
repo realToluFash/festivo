@@ -855,7 +855,7 @@
     "capFullEmails": "Tiene {{most, number}}, el máximo que admite una cuenta. Quite una para añadir otra.",
     "capFullPhones": "Tiene {{most, number}}, el máximo que admite una cuenta. Quite uno para añadir otro.",
     "unverified": "Sin verificar",
-    "verify": "Verify…",
+    "verify": "Verificar…",
     "makePrimary": "Hacer principal",
     "makePrimaryPhone": "Hacer principal",
     "remove": "Quitar",
