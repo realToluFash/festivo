@@ -1,0 +1,33 @@
+# sc-4027: on ${EV}'s Guests, ${SEATED}'s details show the Seat card with Change; ${UNSEATED}'s show No seat and Seat.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests\.row\.${SEATED}'
+    timeout: 40000
+- tapOn:
+    id: 'guests\.row\.${SEATED}'
+- scrollUntilVisible:
+    element:
+      id: 'guest\.seat\.change'
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: 'guest\.seat\.change'
+- takeScreenshot: seated-card
+- openLink: ${METRO_URL}/--/events/${EV}?area=guests
+- scrollUntilVisible:
+    element:
+      id: 'guests\.row\.${UNSEATED}'
+    direction: DOWN
+- tapOn:
+    id: 'guests\.row\.${UNSEATED}'
+- scrollUntilVisible:
+    element:
+      id: 'guest\.seat\.seat'
+    direction: DOWN
+    centerElement: true
+- assertVisible:
+    id: 'guest\.seat\.seat'
+- takeScreenshot: unseated-card

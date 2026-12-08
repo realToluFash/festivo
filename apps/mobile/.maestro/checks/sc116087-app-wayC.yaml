@@ -1,0 +1,14 @@
+# sc-116087: the ways past too few credits under a Scheduled message's Send now check, read in the account's language. Needs ORG (the organisation to switch to), EV and MID_C, a Scheduled message on EV whose ticked paid channels the organisation's credits cannot cover.
+appId: host.exp.Exponent
+---
+- runFlow:
+    file: ../switch-organisation.yaml
+    env:
+      ORG: ${ORG}
+- runFlow:
+    file: sc114844-app-check.yaml
+    env:
+      MID: ${MID_C}
+- assertVisible:
+    id: 'messages.check.go'
+- takeScreenshot: ways

@@ -1,0 +1,9 @@
+# sc-116575 regression: signed out without Join as (no "Signed out."), the door code's event step keys up on Your name, then Mobile number, then keys closed, as sc-97734 left it. Pass CODE, ORIENT. Screenshots from sc97734-event-keys.
+appId: host.exp.Exponent
+---
+- runFlow: ../sign-out.yaml
+- runFlow:
+    file: ../sc97734-event-keys.yaml
+    env:
+      CODE: ${CODE}
+      ORIENT: ${ORIENT}
