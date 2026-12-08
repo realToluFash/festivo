@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import {
   countdownDeadline,
+  countdownEdges,
   countdownHeld,
   countdownLeft,
   countdownReads,
@@ -84,8 +85,9 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
 
     countdownShows(message);
 
-    expect(countdownReads(message, at('2026-12-01T09:00:04Z'))).toBe(10);
-    expect(countdownReads(message, at('2026-12-01T09:00:13.500Z'))).toBe(1);
+    expect(countdownReads(message)).toBe(10);
+    vi.setSystemTime(at('2026-12-01T09:00:13.500Z'));
+    expect(countdownReads(message)).toBe(1);
   });
 
   it('holds while a Cancel is on its way, and carries on from the time left when it fails', () => {
@@ -94,10 +96,12 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
     countdownShows(message);
 
     holdCountdown(message, 1);
-    expect(countdownReads(message, at('2026-12-01T10:00:12Z'))).toBe(1);
+    vi.setSystemTime(at('2026-12-01T10:00:12Z'));
+    expect(countdownReads(message)).toBe(1);
 
     holdCountdown(message, null);
-    expect(countdownReads(message, at('2026-12-01T10:00:06Z'))).toBe(4);
+    vi.setSystemTime(at('2026-12-01T10:00:06Z'));
+    expect(countdownReads(message)).toBe(4);
   });
 
   it('goes down a second at a time and never back up, however the clock is measured again while it counts', () => {
@@ -107,8 +111,9 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
     countdownShows(message);
     const readAt = (device: number, measured: number) => {
       offset.mockReturnValue(measured);
+      vi.setSystemTime(at('2026-12-01T12:00:00Z') + device);
 
-      return countdownReads(message, at('2026-12-01T12:00:00Z') + device + measured);
+      return countdownReads(message);
     };
 
     const read = [
@@ -129,10 +134,43 @@ describe('what a countdown reads, on the web and in the app (sc-134137)', () => 
     const over = { id: 'm_over', sendsAt: '2026-12-01T11:00:10Z' };
     const going = { id: 'm_going', sendsAt: null };
 
-    expect(countdownReads(over, at('2026-12-01T11:00:12Z'))).toBe(0);
-    expect(countdownReads(over, at('2026-12-01T11:00:12Z'), { lowest: 1 })).toBe(1);
-    expect(countdownReads(going, at('2026-12-01T11:00:00Z'))).toBe(0);
-    expect(countdownReads(going, at('2026-12-01T11:00:00Z'), { lowest: 1 })).toBe(1);
+    vi.useFakeTimers({ now: at('2026-12-01T11:00:12Z') });
+
+    expect(countdownReads(over)).toBe(0);
+    expect(countdownReads(over, { lowest: 1 })).toBe(1);
+    expect(countdownReads(going)).toBe(0);
+    expect(countdownReads(going, { lowest: 1 })).toBe(1);
+  });
+});
+
+describe('a list row counting down with its message (sc-134137)', () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it('gives a moment for each second a countdown not yet showing here changes', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T08:59:59Z') });
+    const edges = countdownEdges([{ id: 'm_list', sendsAt: '2026-12-01T09:00:10Z' }]);
+
+    expect(edges).toHaveLength(9);
+    expect(Math.min(...edges)).toBe(at('2026-12-01T09:00:01Z'));
+    expect(Math.max(...edges)).toBe(at('2026-12-01T09:00:09Z'));
+  });
+
+  it('times each second on the clock as it now reads, after the clock is measured again', () => {
+    vi.useFakeTimers({ now: at('2026-12-01T13:00:00Z') });
+    const message = { id: 'm_row', sendsAt: '2026-12-01T13:00:20Z' };
+    const offset = vi.spyOn(serverClock, 'offset').mockReturnValue(0);
+    countdownShows(message);
+    offset.mockReturnValue(1_800);
+    const edges = countdownEdges([message]);
+
+    expect(edges).toHaveLength(9);
+    for (const edge of edges) {
+      vi.setSystemTime(edge - 1_800 - 1);
+      const before = countdownReads(message);
+      vi.setSystemTime(edge - 1_800);
+
+      expect(countdownReads(message)).toBe(before - 1);
+    }
   });
 });
 

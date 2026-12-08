@@ -285,6 +285,7 @@ function onMessages(
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+  vi.useRealTimers();
   forgetCountdowns();
   signedInTo = IRE;
 });
@@ -448,6 +449,7 @@ describe('Messages at a desk (sc-3942)', () => {
   });
 
   it('keeps a follow-up’s countdown and Cancel when the browser goes offline with its read on the way (sc-134137)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     const sendsAt = new Date(Date.now() + 20_000).toISOString();
     const FOLLOW = {
       ...SENT,
@@ -523,6 +525,7 @@ describe('Messages at a desk (sc-3942)', () => {
     fireEvent.click(within(check).getByRole('button', { name: 'Send to 3 people' }));
     await screen.findByRole('button', { name: 'Cancel' });
     expect(await within(conversation()).findByText('Gates open at six')).toBeTruthy();
+    vi.setTimerTickMode('manual');
     stays();
 
     vi.mocked(globalThis.fetch).mockImplementation(() => Promise.reject(new TypeError('offline')));
@@ -530,12 +533,10 @@ describe('Messages at a desk (sc-3942)', () => {
       window.dispatchEvent(new Event('offline'));
       lost.forEach((reject) => reject());
     });
-    await new Promise((resolve) => setTimeout(resolve, 2_500));
+    await act(() => vi.advanceTimersByTimeAsync(2_500));
     expect(screen.queryByRole('button', { name: 'Cancel' })).not.toBeNull();
-    expect(document.querySelector('.mg-countdown-words')?.textContent).toMatch(
-      /^Sending in (8|7)…$/u,
-    );
-  }, 10_000);
+    expect(document.querySelector('.mg-countdown-words')?.textContent).toBe('Sending in 8…');
+  });
 
   it('keeps the conversation and its row selected while a follow-up is written, checked, counted down and cancelled (sc-131925)', async () => {
     const sendsAt = new Date(Date.now() + 10_000).toISOString();
@@ -2636,6 +2637,7 @@ describe('Past too few credits (sc-114844)', () => {
   });
 
   it('keeps a Send now held, never Sending, when its Cancel is answered after the ten seconds (sc-134137)', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     signedInTo = MEMBER;
     const scheduled = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'] };
     let now: Record<string, unknown> = scheduled;
@@ -2672,7 +2674,7 @@ describe('Past too few credits (sc-114844)', () => {
     await within(check).findAllByText(/will wait for credits/);
     fireEvent.click(within(check).getByRole('button', { name: 'Send without WhatsApp' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
-    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    await act(() => vi.advanceTimersByTimeAsync(2_000));
 
     let sending = false;
     const watch = new MutationObserver(() => {
@@ -2685,7 +2687,7 @@ describe('Past too few credits (sc-114844)', () => {
     await waitFor(() => expect(document.activeElement).toBe(sendNow));
     watch.disconnect();
     expect(sending).toBe(false);
-  }, 10_000);
+  });
 
   describe('with another Scheduled message in the conversation', () => {
     const FIRST = { ...SCHEDULED, channels: ['email', 'sms', 'whatsapp'], follows: null };

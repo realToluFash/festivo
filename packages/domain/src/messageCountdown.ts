@@ -61,8 +61,8 @@ export function countdownLeft(until: string, now: number, lowest = 0): number {
   return Math.min(COUNTDOWN_SECONDS, Math.max(lowest, left));
 }
 
-/** `now` is Soirely's time as the clock now reads it; a countdown already showing runs on the device's seconds from there (sc-134137). */
-export function countdownReads(message: Counting, now: number, { lowest = 0 } = {}): number {
+/** Read from the clock itself, so a caller's earlier `now` never meets a newer offset: a countdown already showing runs on the device's seconds from the offset it showed with (sc-134137). */
+export function countdownReads(message: Counting, { lowest = 0 } = {}): number {
   const held = countdownHeld(message);
   if (held != null) return held;
 
@@ -70,11 +70,30 @@ export function countdownReads(message: Counting, now: number, { lowest = 0 } = 
   if (shown != null)
     return countdownLeft(
       new Date(shown.until).toISOString(),
-      now - serverClock.offset() + shown.offset,
+      serverClock.device() + shown.offset,
       lowest,
     );
 
-  return message.sendsAt == null ? lowest : countdownLeft(message.sendsAt, now, lowest);
+  return message.sendsAt == null
+    ? lowest
+    : countdownLeft(message.sendsAt, serverClock.now().getTime(), lowest);
+}
+
+/** The moments each countdown's second changes, on Soirely's clock as it now reads, so a list row times them with `serverClock.now()` and counts down with its message. */
+export function countdownEdges(messages: readonly Counting[]): number[] {
+  return messages.flatMap((message) => {
+    const shown = shownOf(message);
+    const end =
+      shown != null
+        ? shown.until - shown.offset + serverClock.offset()
+        : message.sendsAt == null
+          ? null
+          : Date.parse(message.sendsAt);
+
+    return end == null
+      ? []
+      : Array.from({ length: COUNTDOWN_SECONDS - 1 }, (_, back) => end - (back + 1) * 1000);
+  });
 }
 
 export function forgetCountdowns(): void {

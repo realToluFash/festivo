@@ -963,7 +963,7 @@ function Rows({
   const { t } = useTranslation();
   const latest = (one: Conversation) => one.messages[one.messages.length - 1] ?? one.messages[0];
   const sectionOf = (one: Conversation) => listSection(latest(one));
-  const now = useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
+  useNow(conversations.some((one) => latest(one)?.state === 'countdown'));
   const sending = newestFirst(
     conversations.filter((one) => sectionOf(one) === 'sending'),
     automatic.filter((one) => one.sending),
@@ -986,13 +986,10 @@ function Rows({
     const followUp = followUpBusy(conversation) ? [t('eventMessages.followUp')] : [];
     const line =
       ended?.line ??
-      (message.state === 'countdown' &&
-      message.sendsAt != null &&
-      countdownReads(message, now.getTime()) > 0
-        ? [
-            ...followUp,
-            t('eventMessages.sendingIn', { count: countdownReads(message, now.getTime()) }),
-          ].join(' · ')
+      (message.state === 'countdown' && message.sendsAt != null && countdownReads(message) > 0
+        ? [...followUp, t('eventMessages.sendingIn', { count: countdownReads(message) })].join(
+            ' · ',
+          )
         : null) ??
       [
         ...followUp,
@@ -3257,7 +3254,7 @@ function MessagePane({
     stopping.current = true;
     const tries = desk.missed?.id === one.id ? desk.missed.tries : 0;
     desk.miss(null);
-    holdCountdown(one, countdownReads(one, serverClock.now().getTime()));
+    holdCountdown(one, countdownReads(one));
     api
       .stopGuestMessageCountdown(desk.event.id, one.id)
       .then(
