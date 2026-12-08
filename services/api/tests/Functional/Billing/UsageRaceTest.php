@@ -8,6 +8,8 @@ use App\Domain\User\Mail\UserMailer;
 use App\Tests\FunctionalTestCase;
 use Doctrine\DBAL\DriverManager;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Async;
+use Psl\DateTime\Duration;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Str;
@@ -127,7 +129,7 @@ final class UsageRaceTest extends FunctionalTestCase
                 self::fail('the release never came to wait on the account lock');
             }
 
-            \usleep(50_000);
+            Async\sleep(Duration::milliseconds(50));
             $elsewhere->executeQuery('SELECT pg_stat_clear_snapshot()');
         }
 
