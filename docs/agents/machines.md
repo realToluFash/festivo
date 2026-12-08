@@ -397,13 +397,15 @@ date. Ops never applies permissions: only the owner does (below). So ops is spli
 in `sq status` and the journal, and the other roles and the self-update carry on. Each minute, with no model, `sq run` checks the machine and files what it finds as
 ops work of its own kind, `machine`, in the queue `ops@<machine>`:
 
-| Check                                                   | Becomes                                                                                                                                                               |
-| ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| free disk under `minFreeGb`                             | urgent: free space so workers can start                                                                                                                               |
-| Docker's build cache over 20 GB (read every 30 minutes) | urgent: `just prune-build-cache`                                                                                                                                      |
-| once a day                                              | the sweep: disk, Docker, the stacks, the manager                                                                                                                      |
-| Docker Desktop's socket not answering                   | no work: the tick starts it itself (`open -a Docker` on a Mac, `systemctl --user start docker-desktop` on Linux), at most every 5 minutes, and says so in the journal |
-| free disk under twice `minFreeGb`                       | not urgent: the five largest workspace folders, the simulators and `~/.android/avd`, measured once a day                                                              |
+| Check                                                   | Becomes                                                                                                  |
+| ------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| free disk under `minFreeGb`                             | urgent: free space so workers can start                                                                  |
+| Docker's build cache over 20 GB (read every 30 minutes) | urgent: `just prune-build-cache`                                                                         |
+| once a day                                              | the sweep: disk, Docker, the stacks, the manager                                                         |
+| Docker Desktop's socket not answering                   | no work: the tick starts it, then restarts it if it is still silent 5 minutes after that start           |
+| two probes in a row over 60 seconds                     | no work: the tick restarts Docker Desktop (probed at most every 5 minutes)                               |
+| a restart that mended neither                           | urgent: one `docker-desktop` item; no further restart while it is open                                   |
+| free disk under twice `minFreeGb`                       | not urgent: the five largest workspace folders, the simulators and `~/.android/avd`, measured once a day |
 
 - **Testers' `.qa/` is cleared once a day, with no model.** In each `soirely-qa<n>` here,
   an entry nothing has changed in for 3 days goes (14 days under a megabyte). Kept: the
@@ -412,11 +414,24 @@ ops work of its own kind, `machine`, in the queue `ops@<machine>`:
   each sweep freed and where. An entry whose stories have all passed QA or are Done goes
   at the next sweep, whatever its age; so does a merged story's clean, pushed worktree
   (`README.md`, Guards and alerts).
-- **No Claude run starts Docker Desktop.** An app a run opens is quit when the run ends, so a
-  Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
-  minute tick runs outside every session and starts it instead; a run that finds Docker
-  down waits a tick or two. A paused machine (`sq pause`, here or everywhere) starts
-  nothing, so pause it to keep Docker quit.
+- **Docker Desktop's socket answers** only when `GET /_ping` over it returns 200 within 5
+  seconds. When it does not, the tick starts it, at most every 5 minutes, with
+  `open -a Docker` on a Mac and `systemctl --user start docker-desktop` on Linux. While it
+  does, the tick runs `docker run --rm busybox:1.36 true` at most every 5 minutes and gives
+  it 60 seconds. One probe that times out is only written in the journal: a busy engine can
+  hold one start for minutes.
+- **The tick restarts it** (quit and start, never a reset) when a start did not bring the
+  socket back or two probes in a row hung, at most once every 15 minutes, and says why in the
+  journal. A probe that finishes, a start and a restart each reset that count. While a Docker
+  build runs (`docker build`, `compose build`, `compose up --build` or `buildx bake` in the
+  process list), hung probes restart nothing and file nothing until they have hung in a row for
+  20 minutes: a start under a heavy build is often slow, not stuck (sc-139038). If the check
+  after a restart fails too it files the item and leaves Desktop alone until ops closes it.
+- **No Claude run starts or restarts Docker Desktop.** An app a run opens is quit when the
+  run ends, so a Docker started with `open -a Docker` from a run stops seconds after it (sc-46912). The
+  minute tick runs outside every session and does it instead; a run that finds Docker
+  down waits a tick or two. A paused machine (`sq pause`, here or everywhere) probes,
+  starts and restarts nothing, so pause it to keep Docker quit.
 - **This machine's ops takes its machine work whoever holds the ops lease.** A machine
   without the lease runs ops for `ops@<machine>` items only.
 - **A full disk holds every other role, but not this.** The disk guard is the one hold

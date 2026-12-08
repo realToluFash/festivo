@@ -22,6 +22,8 @@ final readonly class HttpCodeRedeemer implements CodeRedeemerInterface
         private string $googleWebClientId,
         #[SensitiveParameter]
         private string $googleWebClientSecret,
+        private string $googleAppRedemptionEndpoint,
+        private string $googleAppClientId,
         private string $appleRedemptionEndpoint,
         private string $appleWebClientId,
         #[SensitiveParameter]
@@ -37,17 +39,44 @@ final readonly class HttpCodeRedeemer implements CodeRedeemerInterface
         string $codeVerifier,
         string $redirectUri,
     ): string {
-        [$tokenUri, $clientId, $secret] = match ($provider) {
-            IdentityProvider::Google => [$this->googleRedemptionEndpoint, $this->googleWebClientId, $this->googleWebClientSecret],
-            IdentityProvider::Apple => [$this->appleRedemptionEndpoint, $this->appleWebClientId, $this->appleClientSecret->issue()],
+        return match ($provider) {
+            IdentityProvider::Google => $this->redeemAt($this->googleRedemptionEndpoint, $this->googleWebClientId, $this->googleWebClientSecret, $code, $codeVerifier, $redirectUri),
+            IdentityProvider::Apple => $this->redeemAt($this->appleRedemptionEndpoint, $this->appleWebClientId, $this->appleClientSecret->issue(), $code, $codeVerifier, $redirectUri),
         };
+    }
 
-        if (null === $secret) {
+    /** Development and QA ask the real Google from Android and the sandbox from the web, so the two clients may differ there; where no app client is set, it is the web client. */
+    public function redeemAppReturn(
+        IdentityProvider $provider,
+        #[SensitiveParameter]
+        string $code,
+        #[SensitiveParameter]
+        string $codeVerifier,
+        string $redirectUri,
+    ): string {
+        return match ($provider) {
+            IdentityProvider::Google => $this->redeemAt($this->googleAppRedemptionEndpoint, '' === $this->googleAppClientId ? $this->googleWebClientId : $this->googleAppClientId, $this->googleWebClientSecret, $code, $codeVerifier, $redirectUri),
+            IdentityProvider::Apple => $this->redeem($provider, $code, $codeVerifier, $redirectUri),
+        };
+    }
+
+    private function redeemAt(
+        string $endpoint,
+        string $clientId,
+        #[SensitiveParameter]
+        ?string $secret,
+        #[SensitiveParameter]
+        string $code,
+        #[SensitiveParameter]
+        string $codeVerifier,
+        string $redirectUri,
+    ): string {
+        if (null === $secret || '' === $clientId) {
             throw new ApiException(ErrorCode::OAuthTokenInvalid, 'provider.code_not_redeemed');
         }
 
         try {
-            $response = $this->httpClient->request('POST', $tokenUri, [
+            $response = $this->httpClient->request('POST', $endpoint, [
                 'body' => [
                     'grant_type' => 'authorization_code',
                     'code' => $code,

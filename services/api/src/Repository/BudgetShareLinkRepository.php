@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\BudgetShareLink;
 use App\Entity\Event;
+use App\Entity\Payer;
 use App\Http\Access\Interfaces\EventScopedRepositoryInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -33,6 +34,12 @@ final class BudgetShareLinkRepository extends ServiceEntityRepository implements
     public function findOnEvent(Event $event): array
     {
         return $this->findBy(['event' => $event], ['id' => 'DESC']);
+    }
+
+    /** @return list<BudgetShareLink> a payer's share's links, newest first */
+    public function findForPayer(Payer $payer): array
+    {
+        return $this->findBy(['payer' => $payer], ['id' => 'DESC']);
     }
 
     public function findOneByTokenHash(string $tokenHash): ?BudgetShareLink

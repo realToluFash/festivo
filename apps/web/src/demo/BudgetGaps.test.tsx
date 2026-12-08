@@ -74,16 +74,20 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     async () => {
       await open(at('ceiling_live_set'));
       expect(
-        screen.getByText('Julien Moreau set a ceiling of £22,000 for the whole event.'),
+        screen.getByText('The ceiling for the whole event was set in another tab at £22,000.'),
       ).toBeTruthy();
+      expect(screen.queryByText(/Julien Moreau/u)).toBeNull();
       cleanup();
 
       await open(at('ceiling_live_changed'));
       expect(section('Ceiling').textContent).toContain('Close');
+      expect(
+        screen.getByText('The ceiling for the whole event was changed in another tab to £24,000.'),
+      ).toBeTruthy();
       cleanup();
 
       await open(at('ceiling_live_cleared'));
-      expect(screen.getByText('Julien Moreau cleared the ceilings.')).toBeTruthy();
+      expect(screen.getByText('The ceilings were cleared in another tab.')).toBeTruthy();
       expect(
         within(section('Ceiling')).getByRole('button', { name: 'Set a ceiling' }),
       ).toBeTruthy();
@@ -122,6 +126,15 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
     await open(at('rate_down_while_over'));
     expect(screen.getByLabelText('Rate for Dinner')).toHaveProperty('value', '66');
     expect(screen.queryByText(/over its ceiling\./)).toBeNull();
+  });
+
+  it('warns on a first price, an upward edit from no price (8 Dec)', SLOW, async () => {
+    await open(at('rate_first_price'));
+    expect(screen.getByLabelText('Amount for Aisle arch')).toHaveProperty('value', '1000');
+    expect(screen.getByText('£1,000 takes Flowers over its ceiling.')).toBeTruthy();
+    expect(
+      screen.getByText(/Settled, it would be £1,850 against £1,500\. You can still save it\./),
+    ).toBeTruthy();
   });
 
   it('adds Catering’s line to the decision’s answer', SLOW, async () => {
@@ -498,7 +511,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
   );
 
   it(
-    'loads Calibration, fails and tries again, and lists sources for an event with no type',
+    'loads Calibration, fails and tries again, and lists sources for an event of type Other',
     SLOW,
     async () => {
       vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -521,7 +534,7 @@ describe('the states Budget A still lacked (sc-85, sc-88, sc-90, sc-91, sc-92, s
       await open(at('start_no_type'));
       expect(
         screen.getByText(
-          'This event has no type, so every earlier budget is listed, most recent first.',
+          "This event's type is Other, so every earlier budget is listed, most recent first.",
         ),
       ).toBeTruthy();
       expect(screen.queryByText('Weddings')).toBeNull();

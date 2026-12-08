@@ -127,7 +127,7 @@ final readonly class PaymentReminder implements NotificationTypeInterface
 
         $event = $payment->getEngagement()->getEvent();
 
-        if (!$this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors)) {
+        if (!$this->planFeatures->unlocksOn($event, PlanFeature::Vendors)) {
             return false;
         }
 

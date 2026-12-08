@@ -1,5 +1,5 @@
 import { type ColleagueRing, type SeatingPlan, chairChosenBy, chosenBy } from '@soirely/api-client';
-import { type FloorItem, boxOf, chairStateOf, initialsOf } from '@soirely/domain';
+import { type FloorItem, chairStateOf, initialsOf } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -11,10 +11,10 @@ import {
   View,
   type ViewInstance,
 } from 'react-native';
-import Svg, { Line, Rect } from 'react-native-svg';
+import Svg, { G, Line, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../../i18n/index.ts';
-import { CARD_NAME_SIZE, cardNames } from '../../kit/seatingCard.ts';
+import { CARD_NAME_SIZE, clearPlace, nameWidth } from '../../kit/seatingCard.ts';
 import type { ListRow } from '../../kit/seatingList.ts';
 import { ringedBy, sayChosen } from '../../kit/seatingPresence.ts';
 import {
@@ -32,14 +32,17 @@ import {
   twisted,
   zoomAbout,
 } from '../../kit/seatingRoom.ts';
+import { BAR_HEIGHT, BAR_WIDTH, type ShapeLabel, roomWords } from '../../kit/seatingRoomWords.ts';
 import { placeName } from '../../kit/seatingWords.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { Text } from '../Text.tsx';
 import { presenceInk } from './SeatingMarks.tsx';
 import {
-  type ShapeLabel,
+  PILL_HEIGHT,
+  PILL_WIDTH,
   type ShapeLook,
   type ShapePill,
+  colleagueReach,
   hidden,
   placeShape,
 } from './SeatingShapes.tsx';
@@ -395,7 +398,7 @@ export function SeatingRoomSurface({
   const shownRows = rows.map((row) =>
     live?.item != null && live.item.one.id === row.id ? { ...row, item: live.item } : row,
   );
-  const labels: ShapeLabel[] = [];
+  const tabs: ShapeLabel[] = [];
   const pills: ShapePill[] = [];
   const shapes = shownRows.map((row) => {
     const by = ringedBy(rings[row.id]);
@@ -410,24 +413,32 @@ export function SeatingRoomSurface({
           }),
     };
 
-    return placeShape({ plan, item: row.item, v, look, labels, pills });
+    return placeShape({ plan, item: row.item, v, look, labels: tabs, pills });
   });
-  const names = cardNames(
-    shownRows.map((row) => ({
-      id: row.id,
-      name: placeName(t, row),
-      yCm: row.item.one.yCm,
-      box: boxOf(row.item),
-      table: row.item.kind === 'table',
-    })),
-    v,
-    plan,
+  const { labels, bars } = roomWords(t, plan, shownRows, v, rings, tabs, (item) =>
+    colleagueReach(item, v),
   );
-  for (const name of names) {
-    const row = shownRows.find((one) => one.id === name.id);
-    if (row != null && row.item.kind !== 'row')
-      labels.push({ key: `${name.id}.name`, ...name, words: placeName(t, row) });
-  }
+  const chairLabels =
+    detail === 'near'
+      ? shownRows.flatMap((row) =>
+          chairPoints(row.item, v).map((p) => ({
+            ...p,
+            words: chairWords(t, plan, row, p.seat).drawn,
+          })),
+        )
+      : [];
+  const wordBoxes = [...labels, ...chairLabels].map((one) => {
+    const w = nameWidth(one.words);
+
+    return { x: one.x - w / 2, y: one.y - LABEL_HEIGHT / 2, w, h: LABEL_HEIGHT };
+  });
+  const taken = [...wordBoxes];
+  const pillsAt = pills.map((one) => {
+    const at = clearPlace(one.places, PILL_WIDTH, PILL_HEIGHT, taken);
+    taken.push({ ...at, w: PILL_WIDTH, h: PILL_HEIGHT });
+
+    return { ...one, at };
+  });
   const chosenRow = shownRows.find((row) => row.id === chosen);
   const handles = arranging && chosenRow != null ? handlePoints(chosenRow.item, v) : [];
   const lines = [];
@@ -474,6 +485,26 @@ export function SeatingRoomSurface({
         />
         {lines}
         {shapes}
+        {bars.map((bar) => (
+          <G key={bar.key}>
+            <Rect
+              x={bar.x}
+              y={bar.y}
+              width={BAR_WIDTH}
+              height={BAR_HEIGHT}
+              rx={BAR_HEIGHT / 2}
+              fill={tokens.colorNeutralFill}
+            />
+            <Rect
+              x={bar.x}
+              y={bar.y}
+              width={BAR_WIDTH * bar.share}
+              height={BAR_HEIGHT}
+              rx={BAR_HEIGHT / 2}
+              fill={tokens.colorInkSecondary}
+            />
+          </G>
+        ))}
         <Rect
           x={v.ox}
           y={v.oy}
@@ -499,10 +530,10 @@ export function SeatingRoomSurface({
       </Svg>
       {caption != null && <Caption caption={caption} v={v} width={width} />}
       <View pointerEvents="none" style={StyleSheet.absoluteFill} {...hidden}>
-        {pills.map((one) => (
+        {pillsAt.map((one) => (
           <View
             key={one.key}
-            style={[styles.pill, { left: one.x - 4, top: one.y - 11, backgroundColor: one.ink }]}
+            style={[styles.pill, { left: one.at.x, top: one.at.y, backgroundColor: one.ink }]}
           >
             <Text
               size={12}
@@ -521,15 +552,20 @@ export function SeatingRoomSurface({
         {labels.map((one) => (
           <View
             key={one.key}
-            style={[styles.label, { left: one.x - LABEL_WIDTH / 2, top: one.y - LABEL_HEIGHT / 2 }]}
+            style={[
+              styles.label,
+              one.start === true
+                ? { left: one.x, top: one.y - LABEL_HEIGHT / 2, alignItems: 'flex-start' }
+                : { left: one.x - LABEL_WIDTH / 2, top: one.y - LABEL_HEIGHT / 2 },
+            ]}
           >
             <Text
               size={CARD_NAME_SIZE}
-              weight="bold"
+              weight={one.regular === true ? 'medium' : 'bold'}
               allowFontScaling={false}
               numberOfLines={1}
               accessible={false}
-              style={styles.name}
+              style={one.secondary === true ? styles.chairWords : styles.name}
             >
               {one.words}
             </Text>
@@ -630,8 +666,8 @@ const styles = StyleSheet.create({
   hit: { position: 'absolute' },
   pill: {
     position: 'absolute',
-    height: 22,
-    minWidth: 30,
+    height: PILL_HEIGHT,
+    minWidth: PILL_WIDTH,
     paddingHorizontal: 6,
     borderRadius: 11,
     alignItems: 'center',

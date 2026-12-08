@@ -88,7 +88,7 @@ final class StaffLinkTextTest extends ApiTestCase
     {
         $result = $this->text($this->ada);
         self::assertSame(['sending' => 1, 'held' => 0, 'waits' => 0, 'until' => null, 'noMobile' => 0, 'stopped' => 0], $result);
-        self::assertSame(['state' => 'sending', 'until' => null], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'sending', 'until' => null, 'briefing' => false], $this->row($this->ada)['linkText']);
         self::assertSame('none', $this->row($this->ada)['link']);
 
         $this->work();
@@ -96,11 +96,12 @@ final class StaffLinkTextTest extends ApiTestCase
         self::assertCount(1, $sent);
         self::assertSame('+2348031110009', $sent[0]['to']);
         self::assertMatchesRegularExpression('#^Your staff link: https?://[^/]+/w/[A-Za-z0-9_-]{22}\n#', $sent[0]['body'], 'Ìrè makes the text Unicode, where only the bare form fits one part');
-        self::assertSame(['state' => 'sending', 'until' => null], $this->row($this->ada)['linkText'], 'Sending text… until Twilio says sent');
+        self::assertSame(['state' => 'sending', 'until' => null, 'briefing' => false], $this->row($this->ada)['linkText'], 'Sending text… until Twilio says sent');
 
         $this->report(0, 'sent');
         $row = $this->row($this->ada);
         self::assertSame(['sent', 'Ifeoma Nduka', null, 'text'], [$row['link'], $row['linkBy'], $row['linkText'], $row['linkVia']], 'Sent by, not Marked as sent by');
+        self::assertSame(['staff_link'], self::service(Connection::class)->fetchFirstColumn('SELECT line FROM usage_records'), 'under Staff link in Usage this period (sc-134121)');
     }
 
     #[Test]
@@ -168,7 +169,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->setCredits(0);
 
         self::assertSame(1, $this->text($this->ada)['held']);
-        self::assertSame(['state' => 'held', 'until' => null], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'held', 'until' => null, 'briefing' => false], $this->row($this->ada)['linkText']);
         $this->work();
         self::assertSame([], $this->sent());
     }
@@ -207,13 +208,26 @@ final class StaffLinkTextTest extends ApiTestCase
 
         $result = $this->text($this->ada);
         self::assertSame([1, '09:00'], [$result['waits'], $result['until']]);
-        self::assertSame(['state' => 'waits', 'until' => '09:00'], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
         $this->work();
         self::assertSame([], $this->sent());
 
         $this->at('2027-03-02T08:00:00Z');
         $this->work();
         self::assertCount(1, $this->sent());
+    }
+
+    #[Test]
+    public function aMobileInSeveralZonesWaitsUntilNineInTheWesternmostAndSaysSoBesideANigerianNumber(): void
+    {
+        $jack = $this->person('Jack Murray', '0412 345 678', 'AU');
+        $this->at('2027-03-01T22:37:00Z');
+
+        $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
+
+        self::assertSame([2, '09:00'], [$result['waits'] ?? null, $result['until'] ?? null], '09:37 in Sydney: both texts wait, one line');
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($jack)['linkText'], 'the +61 mobile waits for 09:00 in its westernmost zone, never 13:00 in another');
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
     }
 
     #[Test]
@@ -235,7 +249,7 @@ final class StaffLinkTextTest extends ApiTestCase
         $this->deliver($this->ada);
         $this->at('2027-03-01T21:30:00Z');
         $this->text($this->ada);
-        self::assertSame(['state' => 'waits', 'until' => '09:00'], $this->row($this->ada)['linkText']);
+        self::assertSame(['state' => 'waits', 'until' => '09:00', 'briefing' => false], $this->row($this->ada)['linkText']);
 
         match ($how) {
             'remove' => $this->as($this->owner, 'DELETE', $this->path($this->ada)),
@@ -308,8 +322,8 @@ final class StaffLinkTextTest extends ApiTestCase
         $result = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'POST', $this->path('link-texts'))['result'] ?? null);
 
         self::assertSame(['sending' => 1, 'held' => 1, 'waits' => 1, 'until' => '09:00', 'noMobile' => 1, 'stopped' => 1], $result, 'Ada waits for 09:00, Bola\'s shift at 06:00 sends hers now, and Chidi, last, is held: five people, five lines');
-        self::assertSame(['state' => 'held', 'until' => null], $this->row($chidi)['linkText']);
-        self::assertSame(['state' => 'sending', 'until' => null], $this->row($bola)['linkText']);
+        self::assertSame(['state' => 'held', 'until' => null, 'briefing' => false], $this->row($chidi)['linkText']);
+        self::assertSame(['state' => 'sending', 'until' => null, 'briefing' => false], $this->row($bola)['linkText']);
     }
 
     #[Test]

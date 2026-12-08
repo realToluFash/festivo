@@ -40,7 +40,7 @@ export const ACCOUNT_WORDS = {
   about: 'About you',
   yourName: 'Your name',
   zoneLine: (id: string) => `Time zone · ${id.replace(/_/g, ' ')}`,
-  sendCode: 'Send a code',
+  verify: 'Verify…',
   notYet: (shown: string) => `${shown} is not verified yet.`,
   unverified: 'Unverified',
   makePrimary: 'Make primary',

@@ -6,7 +6,21 @@ import en from '../i18n/locales/en.json';
 import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
-import { ownChoiceOf, ringedBy, sayChosen } from './seatingPresence.ts';
+import {
+  CARD_GAP,
+  CARD_RINGS,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
+  PILL_WIDTH,
+  cardRingAt,
+  cardRingReach,
+  cardRingsOf,
+  ownChoiceOf,
+  ringedBy,
+  sayChosen,
+  seatRingsAt,
+  tabletChoiceOf,
+} from './seatingPresence.ts';
 import type { ListRow } from './seatingList.ts';
 
 const i18n = createInstance();
@@ -90,5 +104,148 @@ describe('a colleague’s choice on the floor plan (sc-60716)', () => {
     expect(chairChosenBy(t, 'en', 'Table 1, seat 2', [ring('Kemi Adeyemi', 3)], 2)).toBe(
       'Table 1, seat 2',
     );
+  });
+});
+
+describe('a colleague’s choice on Tables and in the List, on a tablet (sc-60717)', () => {
+  const rows = [row('table', 't1'), row('row', 'r1'), row('seat', 's1')];
+  const choice = (over: Partial<Parameters<typeof tabletChoiceOf>[1]>) =>
+    tabletChoiceOf(rows, {
+      builds: false,
+      arranged: { id: null, chair: null },
+      manages: true,
+      onTables: true,
+      opened: null,
+      ...over,
+    });
+
+  it('tells the card a manager opens on Tables, as a choice on the Floor plan is told', () => {
+    expect(choice({ opened: { id: 't1', chair: null } })).toEqual({
+      kind: 'table',
+      id: 't1',
+      chair: null,
+    });
+    expect(choice({ opened: { id: 'r1', chair: 2 } })).toEqual({ kind: 'row', id: 'r1', chair: 2 });
+    expect(choice({ opened: null })).toBeNull();
+  });
+
+  it('tells nothing for a row opened in the List, nor for a viewer', () => {
+    expect(choice({ onTables: false, opened: { id: 't1', chair: null } })).toBeNull();
+    expect(choice({ manages: false, opened: { id: 't1', chair: null } })).toBeNull();
+  });
+
+  it('tells what Arrange chose while it builds on the Floor plan', () => {
+    expect(
+      choice({ builds: true, onTables: false, arranged: { id: 't1', chair: 4 }, opened: null }),
+    ).toEqual({ kind: 'table', id: 't1', chair: 4 });
+  });
+
+  it('rings each later colleague 5 px further out, its pill stepped right clear of the last', () => {
+    const [first, second, third] = [0, 1, 2].map(cardRingAt);
+
+    expect([first!.out, second!.out, third!.out]).toEqual([5, 10, 15]);
+    expect(second!.pillLeft - first!.pillLeft).toBeGreaterThanOrEqual(PILL_WIDTH);
+    expect(third!.pillLeft - second!.pillLeft).toBeGreaterThanOrEqual(PILL_WIDTH);
+  });
+
+  it('rings only the chair a colleague chose, a second chooser of it further out', () => {
+    const chairs = [
+      { seat: 1, x: 10, y: 10 },
+      { seat: 2, x: 40, y: 10 },
+    ];
+    const at = seatRingsAt(
+      [ring('Julien Moreau', 2), ring('Tom Baker', null), ring('Ngozi Eze', 2)],
+      chairs,
+      6,
+    );
+
+    expect(at.map((one) => [one.ring.name, one.x, one.rr])).toEqual([
+      ['Julien Moreau', 40, 8],
+      ['Ngozi Eze', 40, 13],
+    ]);
+  });
+
+  it('names two and three colleagues as the shown language joins a list', () => {
+    const t = sayChosen(i18n.getFixedT('en'));
+
+    expect(chosenBy(t, 'en', 'Table 7', [ring('Priya Shah', null), ring('Ngozi Eze', null)])).toBe(
+      'Table 7, chosen by Priya Shah and Ngozi Eze',
+    );
+    expect(
+      chosenBy(t, 'en', 'Table 4', [
+        ring('Julien Moreau', null),
+        ring('Tom Baker', null),
+        ring('Priya Shah', null),
+      ]),
+    ).toBe('Table 4, chosen by Julien Moreau, Tom Baker and Priya Shah');
+  });
+});
+
+describe('five or more colleagues on one tablet card (sc-138508)', () => {
+  const five = ['Priya Shah', 'Kemi Adeyemi', 'Julien Moreau', 'Tom Baker', 'Ngozi Eze'];
+  const marks = (names: readonly string[]) =>
+    cardRingsOf(names.map((name) => ring(name, null))).map((mark) => [
+      mark.ring.name,
+      mark.out,
+      mark.more?.words ?? null,
+    ]);
+
+  it('rings four colleagues each, with no +n', () => {
+    expect(marks(five.slice(0, 4))).toEqual([
+      ['Priya Shah', 5, null],
+      ['Kemi Adeyemi', 10, null],
+      ['Julien Moreau', 15, null],
+      ['Tom Baker', 20, null],
+    ]);
+  });
+
+  it('rings the first four of five, counts the fifth as +1 after the fourth’s pill, and names all five', () => {
+    const rings = five.map((name) => ring(name, null));
+    const drawn = cardRingsOf(rings);
+
+    expect(drawn.map((mark) => mark.ring.name)).toEqual(five.slice(0, 4));
+    expect(drawn.slice(0, 3).every((mark) => mark.more == null)).toBe(true);
+    expect(drawn[3]?.more).toEqual({ words: '+1', left: cardRingAt(3).pillLeft + 44 });
+    expect(chosenBy(sayChosen(i18n.getFixedT('en')), 'en', 'Table 9', rings)).toBe(
+      'Table 9, chosen by Priya Shah, Kemi Adeyemi, Julien Moreau, Tom Baker and Ngozi Eze',
+    );
+  });
+
+  it('counts seven as +3', () => {
+    expect(marks([...five, 'Ade Okafor', 'Lena Park']).at(-1)).toEqual(['Tom Baker', 20, '+3']);
+  });
+
+  it('rings the fifth, and drops the +n, when one of the first four clears', () => {
+    expect(marks(five.filter((name) => name !== 'Kemi Adeyemi'))).toEqual([
+      ['Priya Shah', 5, null],
+      ['Julien Moreau', 10, null],
+      ['Tom Baker', 15, null],
+      ['Ngozi Eze', 20, null],
+    ]);
+  });
+
+  it('keeps two full cards’ rings and pills apart, side by side and row above row', () => {
+    const fourth = cardRingReach(CARD_RINGS - 1);
+    const pillsAbove = -cardRingAt(CARD_RINGS - 1).pillTop;
+
+    expect(fourth).toBe(20);
+    expect(2 * fourth).toBeLessThan(2 * CARD_ROOM + CARD_GAP);
+    expect(fourth + pillsAbove).toBeLessThan(CARD_ROOM + CARD_ROOM_TOP + CARD_GAP);
+  });
+
+  it('rings all five about one chair, uncapped', () => {
+    const at = seatRingsAt(
+      five.map((name) => ring(name, 2)),
+      [{ seat: 2, x: 40, y: 0 }],
+      6,
+    );
+
+    expect(at.map((one) => [one.ring.name, one.rr])).toEqual([
+      ['Priya Shah', 8],
+      ['Kemi Adeyemi', 13],
+      ['Julien Moreau', 18],
+      ['Tom Baker', 23],
+      ['Ngozi Eze', 28],
+    ]);
   });
 });

@@ -121,3 +121,29 @@
 .da-group {
   white-space: nowrap;
 }
+
+.da-ceiling {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceSm);
+}
+
+.da-ceiling .bt-ring {
+  margin-top: 3px;
+}
+
+.da-ceiling p {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.da-ceiling-head {
+  color: var(--colorAttentionText);
+  font: 600 14px/1.45 var(--fontFamily);
+}
+
+.da-ceiling-line {
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+}

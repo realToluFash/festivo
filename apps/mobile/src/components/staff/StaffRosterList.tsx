@@ -1,8 +1,12 @@
 import {
+  ApiError,
+  type BriefingTextScope,
   type StaffEntry,
   type StaffTextCheck as TextCheck,
+  type StaffTextResult,
   realtimeTopic,
 } from '@soirely/api-client';
+import type { TFunction } from 'i18next';
 import { router, useFocusEffect } from 'expo-router';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,7 +17,7 @@ import { followReadingAgain } from '../../followTopic.ts';
 import { dateLocale } from '../../i18n/index.ts';
 import { rosterLines } from '../../kit/cantMakeIt.ts';
 import { BRIEFING_WORDS, noteOf } from '../../kit/staffBriefing.ts';
-import { noticeClock, noticeLines, roleHolds } from '@soirely/domain';
+import { cannotBeReached, noticeClock, noticeLines, roleHolds, sendsAgain } from '@soirely/domain';
 import { linkWord, rowLine } from '../../kit/staffRoster.ts';
 import { owedCount, resultLines, rowLinkWord } from '../../kit/staffText.ts';
 import { briefingDock } from '../../layout/briefingDock.ts';
@@ -39,7 +43,7 @@ import {
   useBriefingCopy,
 } from './BriefingCopy.tsx';
 import { BriefingPanel, type BriefingSide } from './BriefingPanel.tsx';
-import { NoticeLines, ReminderCard } from './StaffNotices.tsx';
+import { NoticeLines, ReminderCard, UnreachableMark } from './StaffNotices.tsx';
 import { LinkMark } from './StaffParts.tsx';
 import { StaffTextCheck } from './StaffTextCheck.tsx';
 import { openedFrom } from './openedEntry.ts';
@@ -53,14 +57,12 @@ type Seen =
   | { kind: 'failed' }
   | { kind: 'shown'; staff: StaffEntry[]; rules: string | null };
 
-/** The roster, with the house rules where the briefing shows them. */
-function readRoster(eventId: string, withRules: boolean) {
-  return withRules
-    ? api.staffPlan(eventId).then((plan) => ({ staff: plan.staff, rules: plan.rules }))
-    : api.staff(eventId).then((staff) => ({ staff, rules: null }));
+/** The roster, with the house rules the briefing shows. */
+function readRoster(eventId: string) {
+  return api.staffPlan(eventId).then((plan) => ({ staff: plan.staff, rules: plan.rules }));
 }
 
-/** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
+/** The event's Staff in the app (sc-77903, sc-77904), as /demo/events/evt-wed-4?area=staff draws it: the briefing and the reminder above the roster on every layout (sc-138190), the roster to read, in the API's roster order, each person opening their own link, and Text links to {n} at its head. */
 export function StaffRosterList({
   eventId,
   when,
@@ -81,8 +83,7 @@ export function StaffRosterList({
   const { t } = useTranslation();
   const locale = dateLocale();
   const { kind, height } = useLayout();
-  /** The briefing is the tablet's (sc-95654); the phone's Staff shows the roster alone. */
-  const briefs = kind !== 'phone';
+  const phone = kind === 'phone';
   const dock = briefingDock(kind, height);
   const clock = noticeClock(when, locale);
   const acts = manages && !finished;
@@ -104,10 +105,22 @@ export function StaffRosterList({
   const [bulkCheck, setBulkCheck] = useState<TextCheck | null>(null);
   const [bulkBusy, setBulkBusy] = useState<'check' | 'text' | null>(null);
   const [bulkFailed, setBulkFailed] = useState(false);
+  const sendOpener = useRef<ViewInstance | null>(null);
+  const changedOpener = useRef<ViewInstance | null>(null);
+  const againOpener = useRef<ViewInstance | null>(null);
+  const againButtons = useRef(new Map<string, ViewInstance>());
+  const [brief, setBrief] = useState<{
+    scope: BriefingTextScope | StaffEntry;
+    check: TextCheck | null;
+  } | null>(null);
+  const [briefBusy, setBriefBusy] = useState<'check' | 'text' | null>(null);
+  const [briefFailed, setBriefFailed] = useState(false);
+  const [costFailed, setCostFailed] = useState(false);
+  const [briefResult, setBriefResult] = useState<{ lines: string[]; held: string[] } | null>(null);
 
   const read = useCallback(() => {
     const mine = ++ticket.current;
-    readRoster(eventId, briefs).then(
+    readRoster(eventId).then(
       ({ staff, rules }) => {
         if (mine !== ticket.current) return;
         held.current = staff;
@@ -118,7 +131,7 @@ export function StaffRosterList({
         setSeen({ kind: 'failed' });
       },
     );
-  }, [eventId, briefs, setSeen]);
+  }, [eventId, setSeen]);
 
   useEffect(() => {
     read();
@@ -203,6 +216,76 @@ export function StaffRosterList({
     }
   }
 
+  async function askBrief(scope: BriefingTextScope | StaffEntry): Promise<void> {
+    if (briefBusy != null) return;
+    setBriefResult(null);
+    if (typeof scope !== 'string') againOpener.current = againButtons.current.get(scope.id) ?? null;
+    setBriefBusy('check');
+    setCostFailed(false);
+    setBrief({ scope, check: null });
+    try {
+      const check =
+        typeof scope === 'string'
+          ? await api.checkBriefingTexts(eventId, scope)
+          : await api.checkBriefingTextAgain(eventId, scope.id);
+      setBriefFailed(false);
+      if (check.people > 0) setBrief({ scope, check });
+      else {
+        setBrief(null);
+        read();
+      }
+    } catch (error) {
+      if (concluded(error)) {
+        setBrief(null);
+        said(t('eventEnd.alreadyOver'));
+        read();
+        return;
+      }
+      setCostFailed(true);
+    } finally {
+      setBriefBusy(null);
+    }
+  }
+
+  async function sendBrief(): Promise<void> {
+    if (brief == null || briefBusy != null) return;
+    setBriefBusy('text');
+    setBriefFailed(false);
+    try {
+      const { scope } = brief;
+      let result: StaffTextResult;
+      let heldIds: string[];
+      if (typeof scope === 'string') {
+        const answer = await api.sendBriefingTexts(eventId, scope);
+        ++ticket.current;
+        held.current = answer.staff;
+        setSeen((was) => (was.kind === 'shown' ? { ...was, staff: answer.staff } : was));
+        result = answer.result;
+        heldIds = answer.heldPeople.map(({ id }) => id);
+      } else {
+        const answer = await api.sendBriefingTextAgain(eventId, scope.id);
+        took(answer.staff);
+        result = answer.result;
+        heldIds = answer.heldPeople.map(({ id }) => id);
+      }
+      setBrief(null);
+      const lines = briefLines(t, result);
+      setBriefResult({ lines, held: heldIds });
+      if (lines.length > 0) said(lines.join(' '));
+    } catch (error) {
+      if (concluded(error)) {
+        setBrief(null);
+        said(t('eventEnd.alreadyOver'));
+        read();
+        return;
+      }
+      setBriefFailed(true);
+      readOut(t('briefing.sendFailed'));
+    } finally {
+      setBriefBusy(null);
+    }
+  }
+
   function closeSide(): void {
     const was = side?.kind;
     setSide(null);
@@ -265,14 +348,13 @@ export function StaffRosterList({
           items={seen.staff.map((entry) => {
             const word = rowLinkWord(t, linkWord(t, entry.link), entry, locale);
             const line = rowLine(t, entry, locale);
-            const note = noteOf(entry, t);
-            const changed = briefs && entry.briefing === 'changed';
-            const cants = briefs
-              ? rosterLines(t, entry.job?.name ?? null, entry.shifts, locale)
-              : [];
+            const note = noteOf(entry, t, finished);
+            const changed = entry.briefing === 'changed';
+            const unreachable = cannotBeReached(entry);
+            const cants = rosterLines(t, entry.job?.name ?? null, entry.shifts, locale);
             const lines = [
               ...cants.map((words) => ({ mark: 'cant' as const, words })),
-              ...(briefs ? noticeLines(entry, finished, clock, t) : []),
+              ...noticeLines(entry, finished, clock, t),
             ];
 
             return {
@@ -300,12 +382,24 @@ export function StaffRosterList({
                             {word}
                           </Text>
                         </View>
-                        {briefs && (
-                          <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
+                        <View style={styles.status} testID={`staff.briefing.${entry.id}`}>
+                          {unreachable ? (
+                            <>
+                              <UnreachableMark side={14} />
+                              <Text
+                                size={14}
+                                weight="semibold"
+                                accessible={false}
+                                style={[styles.shrink, styles.attention]}
+                              >
+                                {t('notices.unreachable')}
+                              </Text>
+                            </>
+                          ) : (
                             <BriefWord briefing={entry.briefing} />
-                          </View>
-                        )}
-                        {briefs && note != null && (
+                          )}
+                        </View>
+                        {note != null && (
                           <Text
                             size={14}
                             weight="medium"
@@ -316,7 +410,7 @@ export function StaffRosterList({
                             {note}
                           </Text>
                         )}
-                        {briefs && <NoticeLines person={entry.id} lines={lines} />}
+                        <NoticeLines person={entry.id} lines={lines} />
                         {changed && <CopiedTrail one={entry} />}
                       </>
                     }
@@ -328,19 +422,31 @@ export function StaffRosterList({
                           ? t('staffRoster.cantMakeItName', { name: entry.fullName })
                           : entry.fullName,
                       line,
-                      status: briefs
-                        ? [
-                            word,
-                            t(BRIEFING_WORDS[entry.briefing]),
-                            ...(note == null ? [] : [note]),
-                            ...lines.map((one) => one.words),
-                          ].join('. ')
-                        : word,
+                      status: [
+                        word,
+                        unreachable ? t('notices.unreachable') : t(BRIEFING_WORDS[entry.briefing]),
+                        ...(note == null ? [] : [note]),
+                        ...lines.map((one) => one.words),
+                      ].join('. '),
                     })}
                     testID={`staff.row.${entry.id}`}
                   />
                   {changed && offersCopy(entry, acts, copying) && (
-                    <View style={styles.rowActs}>
+                    <View style={[styles.rowActs, phone && styles.rowActsBeside]}>
+                      {sendsAgain(entry) && (
+                        <SecondaryButton
+                          ref={(view: ViewInstance | null) => {
+                            if (view == null) againButtons.current.delete(entry.id);
+                            else againButtons.current.set(entry.id, view);
+                          }}
+                          label={t('briefing.sendAgain')}
+                          accessibilityLabel={t('briefing.sendAgainFor', { name: entry.fullName })}
+                          onPress={() => void askBrief(entry)}
+                          off={briefBusy != null}
+                          paired
+                          testID={`staff.briefing.${entry.id}.again`}
+                        />
+                      )}
                       <CopyActs
                         one={entry}
                         state={copying}
@@ -360,6 +466,11 @@ export function StaffRosterList({
             };
           })}
         />
+        {!finished && (
+          <Text size={14} style={styles.secondary} testID="staff.footnote">
+            {t('notices.footnote')}
+          </Text>
+        )}
       </>
     );
 
@@ -380,7 +491,7 @@ export function StaffRosterList({
         />
       </View>
       {texting && owed > 0 && (
-        <View style={briefs ? styles.bulkBeside : undefined} testID="staff.bulkHead">
+        <View style={phone ? undefined : styles.bulkBeside} testID="staff.bulkHead">
           <SecondaryButton
             ref={bulkOpener}
             label={t('staffText.bulk', { count: owed })}
@@ -417,7 +528,7 @@ export function StaffRosterList({
       goLabel={t('staffText.bulk', { count: bulkCheck?.people ?? 0 })}
       open={bulkCheck != null}
       opener={bulkOpener}
-      phone={!briefs}
+      phone={phone}
       sending={bulkBusy === 'text'}
       failed={bulkFailed}
       billing={organisation != null && roleHolds(organisation, 'billing.manage')}
@@ -431,7 +542,7 @@ export function StaffRosterList({
     />
   );
 
-  if (!briefs || seen.kind !== 'shown')
+  if (seen.kind !== 'shown')
     return (
       <View style={styles.page}>
         {entries}
@@ -440,13 +551,50 @@ export function StaffRosterList({
       </View>
     );
 
-  const reminder = <ReminderCard eventId={eventId} manages={manages} roster={seen.staff} />;
+  const reminder = (
+    <ReminderCard
+      eventId={eventId}
+      manages={manages}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      organisationId={organisation?.id ?? null}
+      roster={seen.staff}
+    />
+  );
   const card = (
     <BriefingCard
       people={seen.staff}
       acts={acts}
       manages={manages}
       openCopy={() => setSide({ kind: 'copy' })}
+      openSend={(scope) => void askBrief(scope)}
+      sending={briefBusy === 'check' && typeof brief?.scope === 'string' ? brief.scope : null}
+      openSendRef={sendOpener}
+      openChangedRef={changedOpener}
+      result={
+        briefResult == null
+          ? null
+          : {
+              lines: briefResult.lines,
+              held: seen.staff
+                .filter((one) => briefResult.held.includes(one.id))
+                .map((one) => (
+                  <View key={one.id} style={styles.rowActs} testID={`briefing.result.${one.id}`}>
+                    <Text size={15} weight="semibold">
+                      {one.fullName}
+                    </Text>
+                    {offersCopy(one, acts, copying) && (
+                      <CopyActs
+                        one={one}
+                        state={copying}
+                        copyTestID={`briefing.result.${one.id}.copy`}
+                        markTestID={`briefing.result.${one.id}.mark`}
+                      />
+                    )}
+                  </View>
+                )),
+            }
+      }
+      onDismiss={() => setBriefResult(null)}
       openRules={() => setSide({ kind: 'rules', editing: false })}
       openPreview={
         seen.staff.length === 0
@@ -475,8 +623,61 @@ export function StaffRosterList({
         onRules={(rules) => setSeen((was) => (was.kind === 'shown' ? { ...was, rules } : was))}
         onClose={closeSide}
         docked={dock.fills}
+        phone={phone}
       />
     );
+
+  const briefCheck = (
+    <StaffTextCheck
+      check={brief?.check ?? null}
+      one={false}
+      title={t('briefing.checkTitle')}
+      goLabel={
+        brief != null && typeof brief.scope !== 'string'
+          ? t('briefing.sendAgain')
+          : t(brief?.scope === 'changed' ? 'briefing.sendChanged' : 'briefing.sendAll', {
+              count: brief?.check?.people ?? 0,
+            })
+      }
+      open={brief != null}
+      countsStopped={false}
+      cost={{
+        failed: costFailed,
+        working: t('briefing.working'),
+        failedLine: t('briefing.costFailed'),
+        onRetry: () => {
+          if (brief != null) void askBrief(brief.scope);
+        },
+      }}
+      opener={
+        brief != null && typeof brief.scope !== 'string'
+          ? againOpener
+          : brief?.scope === 'changed'
+            ? changedOpener
+            : sendOpener
+      }
+      phone={phone}
+      sending={briefBusy === 'text'}
+      failed={briefFailed}
+      failedLine={t('briefing.sendFailed')}
+      checkLine={t('briefing.people', { count: brief?.check?.people ?? 0 })}
+      billing={organisation != null && roleHolds(organisation, 'billing.manage')}
+      event={organisation == null ? null : { id: eventId, organisationId: organisation.id }}
+      onGo={() => void sendBrief()}
+      onCopy={() => {
+        setBrief(null);
+        setBriefFailed(false);
+        setCostFailed(false);
+        setSide({ kind: 'copy' });
+      }}
+      onCancel={() => {
+        setBrief(null);
+        setBriefFailed(false);
+        setCostFailed(false);
+      }}
+      testID="briefing.check"
+    />
+  );
 
   return (
     <View style={styles.page}>
@@ -485,6 +686,7 @@ export function StaffRosterList({
       {entries}
       {roster}
       {textCheck}
+      {briefCheck}
       <Sheet
         open={side != null}
         onClose={closeSide}
@@ -499,17 +701,33 @@ export function StaffRosterList({
         docked={dock.docked}
         testID="briefing.dialog"
       >
-        <View
-          style={[
-            styles.dialog,
-            dock.fills ? styles.dialogDocked : { maxHeight: dock.maxHeight ?? undefined },
-          ]}
-        >
-          {panel}
-        </View>
+        {phone ? (
+          panel
+        ) : (
+          <View
+            style={[
+              styles.dialog,
+              dock.fills ? styles.dialogDocked : { maxHeight: dock.maxHeight ?? undefined },
+            ]}
+          >
+            {panel}
+          </View>
+        )}
       </Sheet>
     </View>
   );
+}
+
+function concluded(error: unknown): boolean {
+  return error instanceof ApiError && error.code === 'event_concluded';
+}
+
+/** The briefing send's result read out: who it went to, then each who was passed by, held or waits (sc-95657). */
+function briefLines(t: TFunction, result: StaffTextResult): string[] {
+  return [
+    ...(result.sending > 0 ? [t('briefing.sentTo', { count: result.sending })] : []),
+    ...resultLines(t, { ...result, sending: 0 }),
+  ];
 }
 
 /** A person who marked a shift Can't make it (sc-112423): under the name, its slash and the word in the attention tint; a screen reader hears it beside the name. */
@@ -563,6 +781,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceLg,
     paddingBottom: tokens.spaceMd,
   },
+  rowActsBeside: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
   status: {
     flexDirection: 'row',
     alignItems: 'center',

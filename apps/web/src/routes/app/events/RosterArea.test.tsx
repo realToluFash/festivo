@@ -29,8 +29,6 @@ function sheetsLeadingWithRs(): string[] {
     .map((path) => relative(WEB_SRC, path));
 }
 
-const IRE = membership({ id: 'org_1', name: 'Ìrè Events' });
-
 const EVENT = {
   id: 'ev_1',
   organisationId: 'org_1',
@@ -67,7 +65,12 @@ const EVENT = {
   permissions: OWNER_PERMISSIONS,
 };
 
-function signedIn(): void {
+function signedIn(permissions: readonly string[] = OWNER_PERMISSIONS): void {
+  const organisation = membership({
+    id: 'org_1',
+    name: 'Ìrè Events',
+    permissions: [...permissions],
+  });
   const session: Session = {
     name: 'Folake Adeyemi',
     email: 'folake@ire.events',
@@ -78,8 +81,8 @@ function signedIn(): void {
     userId: 'u_folake',
     needsOrganisation: false,
     hasPassword: true,
-    organisation: IRE,
-    organisations: [IRE],
+    organisation,
+    organisations: [organisation],
     organisationCountry: null,
     timezone: null,
     waitingFor: null,
@@ -1153,7 +1156,7 @@ describe('The briefing on the Roster (sc-3917)', () => {
     Reflect.deleteProperty(navigator, 'clipboard');
   });
 
-  it('counts where everyone is, says who has nothing to send, and offers no send while texts cannot go', async () => {
+  it('counts where everyone is, says who has nothing to send, and offers a send only to whom it can text (sc-95657)', async () => {
     signedIn();
     await onRoster({
       'GET /api/events/ev_1/staff': plan([
@@ -1178,7 +1181,79 @@ describe('The briefing on the Roster (sc-3917)', () => {
         name: 'Copy link for the briefing: Bayo Ojo',
       }),
     ).toBeDefined();
-    expect(screen.queryByRole('button', { name: /^Send/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Send the briefing/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Send to 1 changed' })).toBeDefined();
+    expect(
+      within(rowOf('Bayo Ojo')).getByRole('button', { name: 'Send again: Bayo Ojo' }),
+    ).toBeDefined();
+  });
+
+  it('checks Send the briefing to {n}, sends it, and lists who is held for credits (sc-95657)', async () => {
+    signedIn();
+    const held = { ...ON, linkText: { state: 'held', until: null, briefing: true } };
+    await onRoster({
+      'GET /api/events/ev_1/staff': plan([
+        entry('st_1', 'Amaka Eze', ON),
+        entry('st_2', 'Bayo Ojo', ON),
+      ]),
+      'POST /api/events/ev_1/briefing/texts/check': () =>
+        json({
+          people: 2,
+          noMobile: 0,
+          stopped: 0,
+          messages: 2,
+          credits: { used: 62, after: 0 },
+          waitForCredits: 1,
+          quiet: null,
+        }),
+      'POST /api/events/ev_1/briefing/texts': () =>
+        json({
+          result: { sending: 1, held: 1, waits: 0, until: null, noMobile: 0, stopped: 0 },
+          heldPeople: [{ id: 'st_2', fullName: 'Bayo Ojo' }],
+          staff: [
+            entry('st_1', 'Amaka Eze', {
+              ...ON,
+              linkText: { state: 'sending', until: null, briefing: true },
+            }),
+            entry('st_2', 'Bayo Ojo', held),
+          ],
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send the briefing to 2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Check it before it goes' });
+    expect(await within(dialog).findByText('2 people')).toBeDefined();
+    expect(within(dialog).getByText('In total · 62 credits')).toBeDefined();
+    expect(within(dialog).getByText('1 SMS message will wait for credits.')).toBeDefined();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Send the briefing to 2' }));
+
+    expect(await screen.findByText('Sent to 1.')).toBeDefined();
+    expect(screen.getByText('1 held: no credits.')).toBeDefined();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(within(rowOf('Bayo Ojo')).getAllByText('Held: no credits').length).toBeGreaterThan(0);
+  });
+
+  it('opens no check when nobody is left to text, and reads the roster again (sc-95657)', async () => {
+    signedIn();
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': plan([entry('st_1', 'Amaka Eze', ON)]),
+      'POST /api/events/ev_1/briefing/texts/check': () =>
+        json({
+          people: 0,
+          noMobile: 0,
+          stopped: 0,
+          messages: 0,
+          credits: { used: 0, after: 100 },
+          waitForCredits: 0,
+          quiet: null,
+        }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Send the briefing to 1' }));
+
+    const reads = () => sent.filter(({ line }) => line === 'GET /api/events/ev_1/staff').length;
+    await waitFor(() => expect(reads()).toBe(2));
+    expect(screen.queryByRole('dialog', { name: 'Check it before it goes' })).toBeNull();
   });
 
   it('copies a person’s link from the briefing, then marks it as sent', async () => {
@@ -1528,6 +1603,131 @@ describe('Shift notices and the reminder on the Roster (sc-4333)', () => {
   });
 });
 
+describe('Shift notices by text on the Roster (sc-96965)', () => {
+  const SHIFT = {
+    id: 'sh_1',
+    startsAt: '2026-11-07T15:00:00+01:00',
+    endsAt: '2026-11-07T23:00:00+01:00',
+    cantMakeIt: false,
+  };
+  const REMINDER = {
+    on: true,
+    time: '10:00',
+    next: { date: '2026-11-06', count: 3 },
+    notBriefed: 0,
+    unreachable: 1,
+    sent: null,
+    concluded: null,
+    texts: { count: 2, credits: 124, short: 0 },
+  };
+  const roster = (staff: unknown[]) => () =>
+    json({ staff, jobs: [], shifts: [], stations: NO_STATIONS, rules: null });
+  const text = { inApp: false, noticeReach: 'text', mobile: '+2348031110009', shifts: [SHIFT] };
+
+  it('shows held for quiet hours, told by text, not delivered, Can’t be reached and the footnote', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([
+        entry('st_1', 'Amaka Eze', {
+          ...text,
+          briefing: 'changed',
+          notice: { state: 'quiet', goesAt: '2026-11-02T09:00:00+01:00' },
+        }),
+        entry('st_2', 'Bayo Ade', {
+          ...text,
+          briefing: 'sent',
+          notice: { state: 'told', at: '2026-11-01T11:15:00+01:00', channel: 'text', ending: null },
+        }),
+        entry('st_3', 'Chidi Obi', {
+          ...text,
+          briefing: 'changed',
+          notice: { state: 'failed', reason: 'no_credits', code: null },
+        }),
+        entry('st_4', 'Dayo Bello', {
+          inApp: false,
+          noticeReach: 'none',
+          briefing: 'sent',
+          shifts: [SHIFT],
+        }),
+      ]),
+      'GET /api/events/ev_1/staff/reminder': () => json(REMINDER),
+    });
+
+    expect(await screen.findByText('Held for quiet hours. Goes Monday at 09:00.')).toBeDefined();
+    expect(screen.getByText(/^Told on .* at 11:15, by text\.$/)).toBeDefined();
+    expect(screen.getByText('Not delivered: no credits left.')).toBeDefined();
+    expect(screen.getByText('Can’t be reached')).toBeDefined();
+    expect(
+      screen.getByText('Can’t be reached: no push notifications and no mobile number.'),
+    ).toBeDefined();
+    expect(
+      screen.getByText(
+        'Once a person’s briefing has gone, changes to their shifts are sent to them automatically.',
+      ),
+    ).toBeDefined();
+    expect(
+      await screen.findByText('2 by text or WhatsApp, using 124 of your credits.'),
+    ).toBeDefined();
+  });
+
+  it('warns of a shortfall in place of the cost line, with Add credits for billing.manage', async () => {
+    signedIn();
+    await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+      'GET /api/events/ev_1/staff/reminder': () =>
+        json({ ...REMINDER, texts: { count: 2, credits: 62, short: 1 } }),
+    });
+
+    expect(
+      await screen.findByText(
+        '1 person will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByText(/using .* of your credits/)).toBeNull();
+    expect(screen.getByRole('link', { name: 'Add credits' }).getAttribute('href')).toBe(
+      '/app/settings/plan-and-billing',
+    );
+    expect(screen.queryByRole('button', { name: 'Ask an owner' })).toBeNull();
+  });
+
+  it('offers Ask an owner to anyone without billing.manage, and says the owners were asked', async () => {
+    signedIn(OWNER_PERMISSIONS.filter((one) => one !== 'billing.manage'));
+    const sent = await onRoster({
+      'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+      'GET /api/events/ev_1/staff/reminder': () =>
+        json({ ...REMINDER, texts: { count: 2, credits: 0, short: 2 } }),
+      'POST /api/orgs/org_1/credit-asks': () => json({ owners: 2 }),
+    });
+
+    expect(
+      await screen.findByText(
+        '2 people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.',
+      ),
+    ).toBeDefined();
+    expect(screen.queryByRole('link', { name: 'Add credits' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Ask an owner' }));
+    await waitFor(() =>
+      expect(sent.map((one) => one.line)).toContain('POST /api/orgs/org_1/credit-asks'),
+    );
+  });
+
+  it('shows no footnote once the event is Finished', async () => {
+    signedIn();
+    await onRoster(
+      {
+        'GET /api/events/ev_1/staff': roster([entry('st_1', 'Amaka Eze', { ...text })]),
+        'GET /api/events/ev_1/staff/reminder': () =>
+          json({ ...REMINDER, next: null, concluded: 'ended' }),
+      },
+      OWNER_PERMISSIONS,
+      'finished',
+    );
+
+    expect(await screen.findByText('No reminder will be sent: the event has ended.')).toBeDefined();
+    expect(screen.queryByText(/changes to their shifts are sent to them automatically/)).toBeNull();
+  });
+});
+
 describe('Texting each person their own link (sc-77904)', () => {
   const NUMBER = { mobile: '+2348031234567' };
   const CHECK = {
@@ -1565,7 +1765,7 @@ describe('Texting each person their own link (sc-77904)', () => {
         entry('st_4', 'Dupe Ade', {
           ...NUMBER,
           link: 'none',
-          linkText: { state: 'held', until: null },
+          linkText: { state: 'held', until: null, briefing: false },
         }),
       ),
     });
@@ -1609,7 +1809,7 @@ describe('Texting each person their own link (sc-77904)', () => {
         entry('st_5', 'Efe Ola', {
           ...NUMBER,
           link: 'none',
-          linkText: { state: 'sending', until: null },
+          linkText: { state: 'sending', until: null, briefing: false },
         }),
       ),
     });
@@ -1641,7 +1841,11 @@ describe('Texting each person their own link (sc-77904)', () => {
 
   it('texts one link: Sending the link to {name}, the row reads Sending text…, and Text the link goes', async () => {
     signedIn();
-    const sending = { ...NUMBER, link: 'none', linkText: { state: 'sending', until: null } };
+    const sending = {
+      ...NUMBER,
+      link: 'none',
+      linkText: { state: 'sending', until: null, briefing: false },
+    };
     const sent = await onRoster({
       'GET /api/events/ev_1/staff': roster(entry('st_1', 'Amaka Eze', { ...NUMBER, link: 'none' })),
       'POST /api/events/ev_1/staff/st_1/link/text/check': () => json(CHECK),
@@ -1664,7 +1868,11 @@ describe('Texting each person their own link (sc-77904)', () => {
 
   it('says a held or waiting text with its own line, full stop and all', async () => {
     signedIn();
-    const waits = { ...NUMBER, link: 'none', linkText: { state: 'waits', until: '09:00' } };
+    const waits = {
+      ...NUMBER,
+      link: 'none',
+      linkText: { state: 'waits', until: '09:00', briefing: false },
+    };
     await onRoster({
       'GET /api/events/ev_1/staff': roster(entry('st_1', 'Amaka Eze', { ...NUMBER, link: 'none' })),
       'POST /api/events/ev_1/staff/st_1/link/text/check': () => json(CHECK),
@@ -1750,7 +1958,11 @@ describe('Texting each person their own link (sc-77904)', () => {
 
   it('texts everyone owed: the result counts each person once, and the next step says nothing is left', async () => {
     signedIn();
-    const sending = { ...NUMBER, link: 'none', linkText: { state: 'sending', until: null } };
+    const sending = {
+      ...NUMBER,
+      link: 'none',
+      linkText: { state: 'sending', until: null, briefing: false },
+    };
     await onRoster({
       'GET /api/events/ev_1/staff': roster(
         entry('st_1', 'Amaka Eze', { ...NUMBER, link: 'none' }),
@@ -1768,12 +1980,12 @@ describe('Texting each person their own link (sc-77904)', () => {
             entry('st_3', 'Chidi Obi', {
               ...NUMBER,
               link: 'none',
-              linkText: { state: 'held', until: null },
+              linkText: { state: 'held', until: null, briefing: false },
             }),
             entry('st_4', 'Dupe Ade', {
               ...NUMBER,
               link: 'none',
-              linkText: { state: 'waits', until: '09:00' },
+              linkText: { state: 'waits', until: '09:00', briefing: false },
             }),
           ],
           jobs: [],

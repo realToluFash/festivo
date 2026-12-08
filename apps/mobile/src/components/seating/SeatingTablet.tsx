@@ -39,20 +39,22 @@ import {
   percentOf,
   zoomStep,
 } from '../../kit/seatingRoom.ts';
-import { ownChoiceOf } from '../../kit/seatingPresence.ts';
+import { tabletChoiceOf } from '../../kit/seatingPresence.ts';
 import { building } from '../../kit/seatingTap.ts';
 import { type SeatingView, keepView, keptView } from '../../kit/seatingViewKept.ts';
 import { sideWords } from '../../kit/seatingWords.ts';
 import type { LayoutKind } from '../../layout/useLayout.ts';
 import { atAccessibilitySizes } from '../../layout/textSize.ts';
 import { tokens } from '../../theme/tokens.ts';
+import { PaneBell } from '../BellButton.tsx';
 import { Field, TextField } from '../Field.tsx';
 import { Glyph } from '../Glyph.tsx';
 import { useKeyboardTop } from '../keyboardWatch.ts';
 import { ReadOut } from '../ReadOut.tsx';
 import { Pill } from '../SettingsParts.tsx';
 import { Sheet } from '../Sheet.tsx';
-import { TextAction } from '../SummaryRows.tsx';
+import { ShapeMark } from '../StatusMark.tsx';
+import { TextAction, TurningMark } from '../SummaryRows.tsx';
 import { Text, type TextHandle } from '../Text.tsx';
 import { BodyTitle } from '../Title.tsx';
 import { SeatIcon } from './SeatingMarks.tsx';
@@ -97,15 +99,18 @@ export function SeatingTablet({
   onTapPlace,
   onTapChair,
   onMark,
+  opened,
   setRefused,
   refused,
   adopt,
   reload,
   tell,
   list,
+  sheets,
   bar,
   summary,
   titleRef,
+  onView,
 }: {
   kind: Exclude<LayoutKind, 'phone'>;
   event: OrganisationEvent;
@@ -121,15 +126,18 @@ export function SeatingTablet({
   onTapPlace: (row: ListRow) => void;
   onTapChair: (row: ListRow, seat: number) => void;
   onMark: (row: ListRow, seat: number) => void;
+  opened: { id: string; chair: number | null } | null;
   setRefused: (refused: string | null) => void;
   refused: string | null;
   adopt: (seating: Seating) => void;
   reload: () => void;
   tell: (said: Said | null) => void;
-  list: ReactNode;
+  list: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
+  sheets: (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => ReactNode;
   bar: ReactNode;
   summary: ReactNode;
   titleRef: RefObject<TextHandle | null>;
+  onView: (was: SeatingView, now: SeatingView) => void;
 }) {
   const { t } = useTranslation();
   const out = atAccessibilitySizes(useWindowDimensions().fontScale);
@@ -168,6 +176,7 @@ export function SeatingTablet({
   }, []);
 
   const pickView = (next: SeatingView) => {
+    onView(view, next);
     setView(next);
     keepView(next);
   };
@@ -183,7 +192,13 @@ export function SeatingTablet({
   const presence = usePlanPresence(event.id, manages);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const { tell: tellChoice } = presence;
-  const ownChoice = ownChoiceOf(rows, builds ? arrange.chosen : null, arrange.chair);
+  const ownChoice = tabletChoiceOf(rows, {
+    builds,
+    arranged: { id: arrange.chosen, chair: arrange.chair },
+    manages,
+    onTables: view === 'tables',
+    opened,
+  });
   const ownKey = JSON.stringify(ownChoice);
   const tellChosen = useEffectEvent(() => tellChoice(ownChoice));
   useEffect(() => tellChosen(), [tellChoice, ownKey]);
@@ -231,10 +246,17 @@ export function SeatingTablet({
         rings={presence.rings}
       />
     ) : view === 'tables' ? (
-      <SeatingTables plan={plan} rows={rows} lit={lit} top={VIEWS_TOP} onTap={onTapPlace} />
+      <SeatingTables
+        plan={plan}
+        rows={rows}
+        lit={lit}
+        top={VIEWS_TOP}
+        rings={presence.rings}
+        onTap={onTapPlace}
+      />
     ) : (
       <ScrollView contentContainerStyle={[styles.listView, { paddingTop: VIEWS_TOP }]}>
-        {list}
+        {list(presence.rings)}
       </ScrollView>
     );
 
@@ -369,6 +391,7 @@ export function SeatingTablet({
         />
       )}
       {plan != null && editable && <SaveLineView arrange={arrange} />}
+      <PaneBell />
     </View>
   );
 
@@ -415,6 +438,7 @@ export function SeatingTablet({
           </ScrollView>
         </View>
         {deleteAsk}
+        {sheets(presence.rings)}
       </View>
     );
 
@@ -453,6 +477,7 @@ export function SeatingTablet({
         </>
       )}
       {deleteAsk}
+      {sheets(presence.rings)}
     </View>
   );
 }
@@ -501,6 +526,7 @@ function RoomPlan({
   };
   const [box, setBox] = useState<{ w: number; h: number } | null>(null);
   const [view, setView] = useState<RoomView | null>(null);
+  const [zoomWidth, setZoomWidth] = useState(0);
   const roomKey = `${plan.id}.${plan.widthCm}.${plan.lengthCm}`;
   const fittedFor = useRef<string | null>(null);
 
@@ -552,7 +578,7 @@ function RoomPlan({
         />
       )}
       {builds && (
-        <View style={styles.bottomLeft}>
+        <View style={[styles.bottomLeft, { right: tokens.spaceXl + zoomWidth + tokens.spaceSm }]}>
           {arrange.placing != null && (
             <Pressable
               onPress={() => arrange.setAnother(!arrange.another)}
@@ -580,7 +606,7 @@ function RoomPlan({
           {pct >= SMALL_MAP_FROM && (
             <SeatingMiniMap plan={plan} rows={rows} view={view} box={box} />
           )}
-          <View style={styles.pill}>
+          <View style={styles.pill} onLayout={(e) => setZoomWidth(e.nativeEvent.layout.width)}>
             <RoundTool
               label={t('seating.zoomOut')}
               name="minus"
@@ -770,27 +796,40 @@ function PlacingBar({
 
 function SaveLineView({ arrange }: { arrange: ReturnType<typeof useSeatingArrange> }) {
   const { t } = useTranslation();
+  const { save } = arrange;
   const words =
-    arrange.save === 'saving'
+    save === 'saving'
       ? t('seating.saving')
-      : arrange.save === 'retrying'
+      : save === 'retrying'
         ? t('seating.retrying')
-        : arrange.save === 'notSaved'
+        : save === 'notSaved'
           ? t('seating.notSaved')
           : t('seating.saved');
+  const ink =
+    save === 'retrying'
+      ? tokens.colorAttention
+      : save === 'notSaved'
+        ? tokens.colorBroken
+        : tokens.colorInkSecondary;
 
   return (
     <View style={styles.saveLine} testID="seating.save">
+      <View accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+        {save === 'saved' && <ShapeMark kind="yes" side={15} ink={tokens.colorAccent} />}
+        {save === 'saving' && <TurningMark side={15} />}
+        {save === 'retrying' && <Glyph name="alert" size={16} ink={ink} weight={2.2} />}
+        {save === 'notSaved' && (
+          <View style={styles.notSavedMark}>
+            <Glyph name="x" size={10} ink={tokens.colorInkOnDark} weight={3.4} />
+          </View>
+        )}
+      </View>
       <ReadOut words={words}>
-        <Text
-          size={14}
-          weight="semibold"
-          style={arrange.save === 'notSaved' ? styles.attention : styles.secondary}
-        >
+        <Text size={13.5} weight="semibold" style={{ color: ink }}>
           {words}
         </Text>
       </ReadOut>
-      {arrange.save === 'notSaved' && (
+      {save === 'notSaved' && (
         <TextAction
           label={t('seating.tryAgain')}
           onPress={arrange.tryAgain}
@@ -1104,7 +1143,15 @@ const styles = StyleSheet.create({
     borderRadius: tokens.spaceXl,
   },
   barTint: { backgroundColor: tokens.colorAccentTint },
-  saveLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
+  saveLine: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  notSavedMark: {
+    width: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: tokens.colorBroken,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   centred: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: tokens.space3xl },
   noPlan: { width: 420, maxWidth: '100%', gap: tokens.spaceMd, alignItems: 'flex-start' },
   hint: { maxWidth: 300, textAlign: 'center', lineHeight: 15 * 1.45 },

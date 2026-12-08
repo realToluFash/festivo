@@ -2010,7 +2010,7 @@
     "unverified": "Unverified",
     "primary": "Primary",
     "primaryPhone": "Primary",
-    "sendCode": "Send a code",
+    "verify": "Verify…",
     "makePrimary": "Make primary",
     "makePrimaryPhone": "Make primary",
     "remove": "Remove",
@@ -4772,6 +4772,27 @@
     "cantMakeIt": "Can’t make their {{job}} shift, {{start}} to {{end}}."
   },
   "briefing": {
+    "sendAll_one": "Send the briefing to {{count, number}}",
+    "sendAll_other": "Send the briefing to {{count, number}}",
+    "sendChanged_one": "Send to {{count, number}} changed",
+    "sendChanged_other": "Send to {{count, number}} changed",
+    "sendAgain": "Send again",
+    "sendAgainFor": "Send again: {{name}}",
+    "held": "Held: no credits",
+    "people_one": "{{count, number}} person",
+    "people_other": "{{count, number}} people",
+    "smsLine_one": "{{count, number}} SMS message",
+    "smsLine_other": "{{count, number}} SMS messages",
+    "credits_one": "{{count, number}} credit",
+    "credits_other": "{{count, number}} credits",
+    "total_one": "In total · {{count, number}} credit",
+    "total_other": "In total · {{count, number}} credits",
+    "working": "Working out the cost…",
+    "costFailed": "The cost did not load, so nothing was sent.",
+    "tryAgain": "Try again",
+    "sentTo_one": "Sent to {{count, number}}.",
+    "sentTo_other": "Sent to {{count, number}}.",
+    "sendFailed": "Not sent. Nothing went, and no credits were used. Try again in a moment.",
     "card": "Briefing",
     "refused": "You cannot see this event’s staff.",
     "backToEvent": "Back to the event",
@@ -4843,7 +4864,26 @@
     "told": "Told on {{date}} at {{time}}, by push.",
     "calledOff": "Called off",
     "ended": "Event ended",
-    "removal": "{{name}} gets one last message within 15 minutes to say so, and nothing after that."
+    "removal": "{{name}} gets one last message within 15 minutes to say so, and nothing after that.",
+    "unreachable": "Can’t be reached",
+    "unreachableLine": "Can’t be reached: no push notifications and no mobile number.",
+    "quiet": "Held for quiet hours. Goes {{date}} at {{time}}.",
+    "toldByText": "Told on {{date}} at {{time}}, by text.",
+    "failed": "Not delivered: {{reason}}.",
+    "reason": {
+      "no_credits": "no credits left",
+      "number_not_in_use": "number not in use ({{code}})",
+      "number_cannot_receive_texts": "number cannot receive texts ({{code}})",
+      "phone_off": "phone off or out of signal ({{code}})",
+      "blocked_by_network": "blocked by their network ({{code}})",
+      "no_reason_given": "no reason given"
+    },
+    "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
+    "cost_other": "{{count, number}} by text or WhatsApp, using {{credits, number}} of your credits.",
+    "short_one": "1 person will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "short_other": "{{count, number}} people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "addCredits": "Add credits",
+    "footnote": "Once a person’s briefing has gone, changes to their shifts are sent to them automatically."
   },
   "schedule": {
     "crumb": "Breadcrumb",
@@ -5599,7 +5639,8 @@
     "domainFailed": "{{domain}} not proved",
     "domainMissing": "{{domain}} record missing",
     "domainKept": "{{domain}} kept as it was",
-    "auditLine": "Who did what, for 365 days"
+    "auditLine": "Who did what, for 365 days",
+    "guestRequestLine": "Export or erase everything held on one guest"
   },
   "emailDomains": {
     "title": "Email domains",
@@ -5754,6 +5795,50 @@
     "lockedLine": "See who did what in {{organisation}}, for 365 days, and export it.",
     "loading": "Loading the audit log…",
     "failed": "We could not load the audit log."
+  },
+  "theirData": {
+    "heading": "Their data",
+    "covers": "A request covers every record of theirs in {{organisation}}: {{records}}, on {{events}}.",
+    "records_one": "{{count, number}} record",
+    "records_other": "{{count, number}} records",
+    "events_one": "{{count, number}} event",
+    "events_other": "{{count, number}} events",
+    "sameEmail": "Same email address",
+    "sameMobile": "Same mobile number",
+    "deletedEvent": "Deleted event",
+    "companionOf": "Companion of {{name}}",
+    "notTheirs": "A record that is not theirs? Correct its email address or mobile number with Edit, and it leaves this list.",
+    "export": "Export their data",
+    "erase": "Erase from every event…",
+    "eraseVerb": "Erase from every event",
+    "keep": "Keep their data",
+    "preparing": "Preparing their export…",
+    "ready": "Their export is ready. It downloads once, until {{when}}, and only for you.",
+    "download": "Download",
+    "failed": "Their export did not finish.",
+    "tryAgain": "Try again",
+    "linkUsed": "This download has been used or has expired.",
+    "changed": "The records this covers have changed. Check them, then ask again.",
+    "eraseTitle": "Erase {{name}} from every event?",
+    "goes": "What goes: their name, email address and mobile number, their companions’ names, the addresses their messages were sent to, the text of the assistant’s record for these events, and every need of theirs and their companions’: allergies, diet and access needs, the words of each Other, and the Private note.",
+    "stays": "What stays: their reply, seat, meal picks and place in the counts.",
+    "undone": "This can’t be undone.",
+    "erasing": "Erasing…",
+    "erasedGuest": "Erased guest",
+    "erased": "Erased on {{when}}. Their reply, seat and place in the counts stay.",
+    "loading": "Loading Their data…",
+    "loadFailed": "We could not load Their data."
+  },
+  "guestRequest": {
+    "title": "A guest’s request",
+    "line": "A guest who asks what you hold on them, or to be erased, usually writes from an email address or a mobile number. Start from it, or from their details in Guests.",
+    "field": "Their email address or mobile number",
+    "find": "Find their records",
+    "blank": "Enter their email address or mobile number.",
+    "invalid": "Enter an email address, or a mobile number with its country code.",
+    "none": "No guest in {{organisation}} has that email address or mobile number.",
+    "loading": "Finding their records…",
+    "failed": "We could not find their records."
   },
   "exportAllData": {
     "title": "Export all data",
@@ -6362,6 +6447,69 @@
         "countedAgainst": "{{cost}} counted against the margin",
         "counted": "Counted at its quote, {{quoted}}, as only {{scheduled}} is scheduled. If the final figure is lower, revise the quote."
       }
+    },
+    "ceiling": {
+      "title": "Ceiling",
+      "set": "Set a ceiling",
+      "change": "Change the ceiling",
+      "none": "No ceiling yet. Set one for the whole event, a category, or both.",
+      "row": "{{name}} · {{amount}}",
+      "whole": "Whole event",
+      "wholeHelp": "Optional. 0 is allowed.",
+      "eachCategory": "Each category, optional",
+      "save": "Save the ceiling",
+      "saved": "Ceiling saved.",
+      "notSaved_one": "One field needs fixing, so nothing was saved.",
+      "notSaved_other": "{{count, number}} fields need fixing, so nothing was saved.",
+      "negative": "The ceiling cannot be below 0. Enter 0 or more.",
+      "wrongCurrency": "Enter the ceiling in {{currency}}, the currency this event uses.",
+      "decimals": "That has too many decimal places for this event’s currency. Enter the ceiling like {{example}}.",
+      "number": "Enter the ceiling as a number, like {{example}}.",
+      "state": {
+        "within": "Within",
+        "close": "Close",
+        "over_if_all_come": "Over if all come",
+        "over": "Over"
+      },
+      "sentence": {
+        "over": "Settled, it is {{settled}} against {{ceiling}}.",
+        "overIfAll": "Settled, it is {{settled}}. If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{ifAll}} against {{ceiling}}.",
+        "nothingYet": "Nothing is costed here yet.",
+        "nothingAllowed": "Nothing is costed here; one amount puts it over."
+      },
+      "difference": {
+        "less": "The category ceilings come to {{amount}}, {{difference}} less than the event’s ceiling.",
+        "more": "The category ceilings come to {{amount}}, {{difference}} more than the event’s ceiling."
+      },
+      "crossing": {
+        "event": "This would take the event over its ceiling.",
+        "category": "This would take {{category}} over its ceiling."
+      },
+      "figure": {
+        "settled": "Settled, it would be {{amount}} against {{ceiling}}.",
+        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}."
+      },
+      "rate": {
+        "event": "{{rate}} takes the event over its ceiling.",
+        "category": "{{rate}} takes {{category}} over its ceiling.",
+        "settled": "Settled, it would be {{amount}} against {{ceiling}}. You can still save it.",
+        "ifAll": "If everyone comes, it would be {{amount}} against {{ceiling}}. You can still save it."
+      },
+      "live": {
+        "whole": {
+          "set": "The ceiling for the whole event was set in another tab at {{amount}}.",
+          "changed": "The ceiling for the whole event was changed in another tab to {{amount}}.",
+          "cleared": "The ceiling for the whole event was cleared in another tab."
+        },
+        "category": {
+          "set": "The ceiling for {{category}} was set in another tab at {{amount}}.",
+          "changed": "The ceiling for {{category}} was changed in another tab to {{amount}}.",
+          "cleared": "The ceiling for {{category}} was cleared in another tab."
+        },
+        "changed": "The ceilings were changed in another tab.",
+        "cleared": "The ceilings were cleared in another tab."
+      }
     }
   },
   "payers": {
@@ -6452,7 +6600,18 @@
     "amountWrong": "Enter an amount above 0, like {{example}}.",
     "tooMuch": "The fixed amounts come to {{sum}}, more than {{least}}, the least this can cost. Lower them so they fit.",
     "leave": "Leave with no payer",
-    "stale": "Something changed while this was open, so nothing was saved. The costs are shown as they are now."
+    "stale": "Something changed while this was open, so nothing was saved. The costs are shown as they are now.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Staff rates",
@@ -7592,6 +7751,9 @@
     },
     "sendingIn": "Sending in {{count, number}}…",
     "cancelledBack": "Cancelled. Nothing was sent; your message is back in the box.",
+    "notCancelledOffline": "Not cancelled. Check your connection and try again.",
+    "notCancelledRetry": "Not cancelled. Try again in a moment.",
+    "notCancelledWent": "Not cancelled. It went before your Cancel reached Soirely.",
     "goesAt": "Goes {{when}}. Who gets it and the credits are worked out again when it goes.",
     "sendNow": "Send now",
     "cancelEllipsis": "Cancel…",
@@ -7684,10 +7846,6 @@
       "lineWhatsApp": "WhatsApp · {{count, number}}",
       "lineBoth": "SMS · {{sms, number}}, WhatsApp · {{whatsapp, number}}",
       "fromAutomatic": "Automatic · {{name}}",
-      "sms_one": "{{count, number}} SMS message is waiting for credits. The email was sent.",
-      "sms_other": "{{count, number}} SMS messages are waiting for credits. The emails were sent.",
-      "whatsApp_one": "{{count, number}} WhatsApp message is waiting for credits. The email was sent.",
-      "whatsApp_other": "{{count, number}} WhatsApp messages are waiting for credits. The emails were sent.",
       "smsAlone_one": "{{count, number}} SMS message is waiting for credits.",
       "smsAlone_other": "{{count, number}} SMS messages are waiting for credits.",
       "whatsAppAlone_one": "{{count, number}} WhatsApp message is waiting for credits.",
@@ -8335,6 +8493,14 @@
     "seatsUnlimited_other": "{{count, number}} team seats · Unlimited",
     "emailIncluded": "Included · {{sent, number}} sent",
     "noneIncluded": "None included · {{sent, number}} sent from credits",
+    "usageLines": {
+      "guests": "Messages to guests",
+      "reminders": "Reminders to answer",
+      "cues": "Cue links",
+      "staffLink": "Staff link",
+      "briefing": "Staff briefing",
+      "other": "Other"
+    },
     "draftsOf_one": "{{used, number}} of {{count, number}} assistant draft",
     "draftsOf_other": "{{used, number}} of {{count, number}} assistant drafts",
     "draftsUnlimited_one": "{{count, number}} assistant draft · Unlimited",
@@ -8632,7 +8798,7 @@
       "payAskName": "Pay separately for {{organisation}}…",
       "payCancelName": "Pay separately: {{organisation}} won’t join",
       "keep": "Keep it on this account",
-      "keepName": "Keep {{organisation}} on this account",
+      "keepName": "Keep it on this account: {{organisation}}",
       "said": {
         "cancelled": "{{organisation}} won’t join this account. Nothing was charged.",
         "added": "{{organisation}} joins this account on {{date}}.",
@@ -8682,12 +8848,38 @@
       "refused": {
         "add403": "Only someone who manages billing in both organisations can add {{organisation}} here. Nothing has changed.",
         "add409": "{{organisation}} is already on or joining a billing account. Nothing has changed.",
+        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.",
         "leave403": "Only someone who manages billing in {{organisation}} or in an organisation on this account can do this. Nothing has changed.",
         "leave409": "{{organisation}} is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed."
       },
       "method": "{{brand}} ending {{last4}}",
       "methodNoBrand": "Card ending {{last4}}",
       "methodNone": "the account’s payment method"
+    },
+    "entries": {
+      "recent": "Recent credit entries",
+      "all": "All credit entries",
+      "bought": "Credits bought",
+      "included": "Included credits",
+      "lapsed": "Included credits not carried over",
+      "returned": "Credits returned for failed messages",
+      "packRefunded": "Credit pack refunded",
+      "granted": "Added by Soirely support",
+      "movedIn": "Credits moved from another billing account",
+      "movedOut": "Credits moved to another billing account",
+      "whatsapp_one": "WhatsApp · {{count, number}} message",
+      "whatsapp_other": "WhatsApp · {{count, number}} messages",
+      "sms_one": "SMS · {{count, number}} part",
+      "sms_other": "SMS · {{count, number}} parts",
+      "assistant_one": "Assistant · {{count, number}} draft",
+      "assistant_other": "Assistant · {{count, number}} drafts",
+      "loading": "Loading credit entries…",
+      "failed": "Credit entries did not load.",
+      "none": "No credit entries yet.",
+      "showMore": "Show more",
+      "moreShown_one": "{{count, number}} more credit entry shown.",
+      "moreShown_other": "{{count, number}} more credit entries shown.",
+      "moreFailed": "More credit entries did not load. Try again in a moment."
     }
   },
   "readOnly": {
@@ -9257,7 +9449,7 @@
     "save": {
       "title": "Save as template",
       "name": "Name",
-      "line_one": "It keeps the {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
+      "line_one": "It keeps {{count, number}} cost and its rate, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "line_other": "It keeps the {{count, number}} costs and their rates, in {{currency}}, never a count. Editing it later changes no event made from it.",
       "blank": "Enter a name for the template.",
       "long": "Shorten the name to {{max, number}} characters or fewer.",
@@ -9307,6 +9499,7 @@
     "payersShare": "{{name}}’s share",
     "payersShareInSentence": "{{name}}’s share",
     "payerGone": "A removed payer’s share",
+    "payerGoneInSentence": "a removed payer’s share",
     "category": "Category",
     "chooseCategory": "Choose a category",
     "payer": "Payer",
@@ -9339,7 +9532,8 @@
     "sharedBy": "Shared by {{organisation}} · Updated {{day}} at {{time}}",
     "yourShare": "Your share",
     "willCost": "{{category}} will cost",
-    "between": "Between {{low}} and {{high}}, depending on how many of the {{count, number}} people still to reply say yes.",
+    "between_one": "Between {{low}} and {{high}}, depending on whether the one person still to reply says yes.",
+    "between_other": "Between {{low}} and {{high}}, depending on how many of the {{count, number}} people still to reply say yes.",
     "range": "{{low}} to {{high}}",
     "repliesDoNot": "Replies do not change this.",
     "notPricedYet_one": "{{count, number}} cost not priced yet.",
@@ -9357,6 +9551,8 @@
     "whatItCovers": "What it covers",
     "whatItIsMadeOf": "What it is made of",
     "forEachGuest": "for each guest who says yes",
+    "forEachDay_one": "for the one day",
+    "forEachDay_other": "for each of the {{count, number}} days",
     "nothingYet": "Nothing yet",
     "notPriced": "Not priced yet",
     "print": "Print",

@@ -42,7 +42,6 @@ import { RW, SAMPLE, dayOf, readOnlyOn } from './readOnly.ts';
 import { TaxInvoices } from './TaxInvoices.tsx';
 import { tiStartOf, tiStateOf } from './taxInvoices.ts';
 import '../routes/app/settings/planAndBilling.css';
-import './usageLines.css';
 
 const LOAD_MS = 900;
 
@@ -65,7 +64,7 @@ export function PlanBillingA({
   const w = A_WORDS[lang];
   const navigate = useNavigate();
   const locale = useMemo(() => formattingLocale(lang, navigator.language), [lang]);
-  const [sample] = useState(() => sampleOf(state));
+  const [sample, setSample] = useState(() => sampleOf(state));
   const [page, setPage] = useState(sample.page);
   const [failed, setFailed] = useState<readonly CardKey[]>(sample.failed);
   const [refreshing, setRefreshing] = useState(false);
@@ -225,6 +224,7 @@ export function PlanBillingA({
               place={addPlace(sample)}
               method={methodName(sample, lang)}
               onCount={setShared}
+              onAlone={() => setSample(sampleOf('ba-free-left-self'))}
             />
 
             <section className="desk-block pb-card" aria-labelledby="pb-credits">

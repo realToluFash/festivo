@@ -97,6 +97,16 @@ export function checkLines(t: TFunction, check: StaffTextCheck, one: boolean): C
   return lines;
 }
 
+/** Who the many's check passes by: no mobile number, and numbers that stopped texts unless `stopped` is false, as for the briefing, which counts those only in its result (sc-95657, Decided 26 Nov). */
+export function skipLines(t: TFunction, check: StaffTextCheck, stopped: boolean): string[] {
+  return [
+    ...(check.noMobile > 0 ? [t('staffText.noMobileCount', { count: check.noMobile })] : []),
+    ...(stopped && check.stopped > 0
+      ? [t('staffText.stoppedCount', { count: check.stopped })]
+      : []),
+  ];
+}
+
 /** Each sentence only above 0, each with its full stop. */
 export function resultLines(t: TFunction, result: StaffTextResult): string[] {
   const time = result.until ?? '';

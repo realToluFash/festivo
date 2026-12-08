@@ -112,7 +112,7 @@ export function GuestView({
   const draft = event.status === 'draft';
   const invites = invitesOn(event, clock);
   const showsInvitation = erase == null && (!draft || acts) && guest.reply !== 'walkIn';
-  let line: string | null = draft ? null : cardLine(guest, replyBy);
+  let line: string | null = draft ? null : cardLine(guest);
   let step: Step = null;
 
   if (erase === 'erased' && erasedLine != null) line = erasedLine;

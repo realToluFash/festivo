@@ -1579,6 +1579,24 @@ textarea.mg-field::placeholder {
   text-align: right;
 }
 
+.mg-not-cancelled {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--spaceXs);
+  max-width: min(86%, 500px);
+  margin: 0;
+  color: var(--colorInk);
+  font: 500 14px/1.45 var(--fontFamily);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.mg-not-cancelled svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--colorAttention);
+}
+
 .mg-conds {
   display: flex;
   flex-wrap: wrap;

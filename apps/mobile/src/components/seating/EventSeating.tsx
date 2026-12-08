@@ -1,4 +1,5 @@
 import type {
+  ColleagueRing,
   OrganisationEvent,
   Seating,
   SeatingMove,
@@ -23,7 +24,8 @@ import {
   toggledUnusable,
   undoRefusal,
 } from '../../kit/seatingActs.ts';
-import { tapOutcome } from '../../kit/seatingTap.ts';
+import { openAfterView, toggledRow } from '../../kit/seatingListOpen.ts';
+import { type SeatingOpens, seatingOpening, tapOutcome } from '../../kit/seatingTap.ts';
 import {
   type ListRow,
   type ListTab,
@@ -58,11 +60,8 @@ import { GlyphTile, ShapeTile, TILE_SIDE } from './SeatingMarks.tsx';
 import { SeatingRoomCard } from './SeatingRoomCard.tsx';
 import { SeatingSegments } from './SeatingSegments.tsx';
 import { SeatingTablet } from './SeatingTablet.tsx';
+import { SeatingTabletList } from './SeatingTabletList.tsx';
 import { SeatingTray } from './SeatingTray.tsx';
-
-/** What a guest's Seat card opens Seating on: their chair in its table's sheet, or them picked. */
-export type SeatingOpens =
-  { kind: 'chair'; placeId: string; seat: number } | { kind: 'pick'; guestId: string };
 
 type Load =
   | { kind: 'loading' }
@@ -71,8 +70,15 @@ type Load =
 
 type Open =
   | { kind: 'place'; id: string }
-  | { kind: 'move'; id: string; seat: number }
-  | { kind: 'short'; id: string; seat: number | null; free: number; party: number }
+  | { kind: 'move'; id: string; seat: number; fromList?: boolean }
+  | {
+      kind: 'short';
+      id: string;
+      seat: number | null;
+      free: number;
+      party: number;
+      inPlace?: boolean;
+    }
   | { kind: 'swap'; id: string; seat: number };
 
 interface Message {
@@ -99,6 +105,8 @@ const NO_FILTER: TrayFilter = { unsure: false, search: '', groups: [] };
 const NO_PLAN_SIZE = 17;
 const NO_PLAN_LINE_HEIGHT = NO_PLAN_SIZE * 1.4;
 const BAR_WORDS_WRAP_WIDTH = 160;
+const NO_RINGS: readonly ColleagueRing[] = [];
+const NO_ROOM_RINGS: Readonly<Record<string, readonly ColleagueRing[]>> = {};
 
 /** An event's Seating: on a phone the summary, the room card, Without a seat and the List (sc-4027); on a tablet the room by finger (sc-5033). */
 export function EventSeating({
@@ -120,17 +128,15 @@ export function EventSeating({
   const manages = event.permissions.includes('seating.manage');
   const [load, setLoad] = useState<Load>({ kind: 'loading' });
   const [attempt, setAttempt] = useState(0);
-  const [picked, setPicked] = useState<string | null>(
-    opens?.kind === 'pick' && manages ? opens.guestId : null,
-  );
-  const [open, setOpen] = useState<Open | null>(
-    opens?.kind === 'chair' ? { kind: 'place', id: opens.placeId } : null,
-  );
-  const [chair, setChair] = useState<number | null>(opens?.kind === 'chair' ? opens.seat : null);
+  const [start] = useState(() => seatingOpening(opens, manages));
+  const [picked, setPicked] = useState<string | null>(start.picked);
+  const [open, setOpen] = useState<Open | null>(start.sheet);
+  const [chair, setChair] = useState<number | null>(null);
   const [refused, setRefused] = useState<string | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [tab, setTab] = useState<ListTab | null>(null);
-  const [trayOpen, setTrayOpen] = useState(false);
+  const [listOpen, setListOpen] = useState<string | null>(null);
+  const [trayOpen, setTrayOpen] = useState(start.trayOpen);
   const [filter, setFilter] = useState<TrayFilter>(NO_FILTER);
   const opener = useRef<ViewInstance>(null);
   const sending = useRef(false);
@@ -189,6 +195,18 @@ export function EventSeating({
     setRefused(null);
   };
 
+  /** Closing Move to… from an open List row leaves the chair chosen (pm, 8 Dec 2026, #138456). */
+  const closeSheet = () => {
+    if (open?.kind === 'move' && open.fromList === true) setOpen(null);
+    else close();
+  };
+
+  const listClosed = useCallback(() => {
+    setListOpen(null);
+    setChair(null);
+    setRefused(null);
+  }, []);
+
   /** One write at a time, so a second press can't seat twice. */
   const send = (
     write: () => Promise<SeatingMoved>,
@@ -231,7 +249,7 @@ export function EventSeating({
       (error) => say(t(undoRefusal(error))),
     );
 
-  const seatAt = (row: ListRow, seat: number | null, justGuest = false) => {
+  const seatAt = (row: ListRow, seat: number | null, justGuest = false, inPlace = false) => {
     if (party == null || plan == null) return;
     const lead = party.lead;
     const name = lead.fullName ?? '';
@@ -263,7 +281,14 @@ export function EventSeating({
         const refusal = seatRefusal(error, party);
 
         if (refusal.kind === 'short')
-          setOpen({ kind: 'short', id: row.id, seat, free: refusal.free, party: refusal.party });
+          setOpen({
+            kind: 'short',
+            id: row.id,
+            seat,
+            free: refusal.free,
+            party: refusal.party,
+            inPlace,
+          });
         else say(t(refusal.key, { name, table: placeName(t, row) }));
       },
     );
@@ -391,6 +416,12 @@ export function EventSeating({
     else setOpen({ kind: 'swap', id: row.id, seat });
   };
 
+  const listAct = (row: ListRow, act: ChairAct, seat: number) => {
+    if (act === 'move') setOpen({ kind: 'move', id: row.id, seat, fromList: true });
+    else if (act === 'seat') seatAt(row, seat, false, true);
+    else onAct(row, act, seat);
+  };
+
   const openPlace = (row: ListRow, seat: number | null) => {
     setMessage(null);
     setRefused(null);
@@ -399,11 +430,14 @@ export function EventSeating({
   };
 
   const tap = (row: ListRow, seat: number | null) => {
+    const there = plan == null || seat == null ? null : seatedAt(plan, row.id, seat);
+
+    if (party != null && there?.id === party.lead.id) return;
     const outcome = tapOutcome({
       builds: false,
       picking: party != null,
       editable,
-      taken: plan != null && seat != null && seatedAt(plan, row.id, seat) != null,
+      taken: there != null,
     });
 
     if (outcome === 'seat') seatAt(row, seat);
@@ -418,9 +452,8 @@ export function EventSeating({
 
   const listRow = (row: ListRow) => {
     const name = placeName(t, row);
-    const line = [`${sectionWords(t, plan!, row)} · ${kindWords(t, row)}`, namesWords(t, row)]
-      .filter(Boolean)
-      .join('\n');
+    const kindLine = `${sectionWords(t, plan!, row)} · ${kindWords(t, row)}`;
+    const line = [kindLine, namesWords(t, row)].filter(Boolean).join('\n');
     const count = t('seating.listCount', { taken: row.taken, seats: row.seats });
     const picked = party != null;
 
@@ -499,7 +532,7 @@ export function EventSeating({
       )}
     </>
   );
-  const list = (
+  const phoneList = (
     <>
       <SeatingSegments
         items={TABS.map((one) => ({
@@ -526,6 +559,46 @@ export function EventSeating({
       )}
     </>
   );
+
+  const tabletList = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) =>
+    plan == null ? null : (
+      <SeatingTabletList
+        plan={plan}
+        rows={rows}
+        tab={shownTab}
+        onTab={setTab}
+        party={party}
+        editable={editable}
+        rings={rings}
+        open={listOpen}
+        onToggle={(id) => {
+          setListOpen((was) => toggledRow(was, id));
+          setChair(null);
+          setRefused(null);
+        }}
+        onClosed={listClosed}
+        chair={chair}
+        onChair={(seat) => {
+          setRefused(null);
+          setChair(seat);
+        }}
+        refused={refused}
+        short={open?.kind === 'short' && open.inPlace === true ? open : null}
+        onSeatRow={(row) => seatAt(row, null, false, true)}
+        onAct={listAct}
+        onShortJust={(row) => {
+          if (open?.kind !== 'short') return;
+          const { seat } = open;
+
+          close();
+          seatAt(row, seat, true, true);
+        }}
+        onShortCancel={() => {
+          close();
+          setPicked(null);
+        }}
+      />
+    );
 
   const body = (() => {
     if (load.kind === 'loading')
@@ -583,7 +656,7 @@ export function EventSeating({
             setPicked(id);
           }}
         />
-        {list}
+        {phoneList}
       </>
     );
   })();
@@ -650,10 +723,10 @@ export function EventSeating({
       </>
     );
 
-  const sheets = (
+  const sheetsWith = (rings: Readonly<Record<string, readonly ColleagueRing[]>>) => (
     <Sheet
-      open={plan != null && sheetRow != null}
-      onClose={close}
+      open={plan != null && sheetRow != null && !(open?.kind === 'short' && open.inPlace === true)}
+      onClose={closeSheet}
       scrimLabel={t('seating.close')}
       opener={opener}
       testID="seating.sheet"
@@ -662,6 +735,7 @@ export function EventSeating({
         <PlaceSheet
           plan={plan}
           row={sheetRow}
+          rings={rings[sheetRow.id] ?? NO_RINGS}
           party={party}
           chair={chair}
           refused={refused}
@@ -681,10 +755,10 @@ export function EventSeating({
           from={open.id}
           who={there.fullName ?? ''}
           onMove={(to) => moveOne(open.id, open.seat, to)}
-          onClose={close}
+          onClose={closeSheet}
         />
       )}
-      {sheetRow != null && open?.kind === 'short' && party != null && (
+      {sheetRow != null && open?.kind === 'short' && open.inPlace !== true && party != null && (
         <ChoiceSheet
           title={t('seating.tableShort', { table: placeName(t, sheetRow), count: open.free })}
           line={t('seating.tableShortParty', {
@@ -734,17 +808,19 @@ export function EventSeating({
           onFilter={setFilter}
           onPick={(id) => {
             setMessage(null);
+            setChair(null);
             setPicked(id);
           }}
           onTapPlace={(row) => tap(row, null)}
           onTapChair={tap}
           onMark={mark}
+          opened={open?.kind === 'place' ? { id: open.id, chair } : null}
           setRefused={setRefused}
           refused={refused}
           adopt={adopt}
           reload={reload}
           tell={(said) => setMessage(said)}
-          list={list}
+          list={tabletList}
           bar={
             bar == null ? null : (
               <View style={[styles.barBox, ...barTone]} testID="seating.bar">
@@ -752,10 +828,21 @@ export function EventSeating({
               </View>
             )
           }
-          summary={<View style={styles.tabletSummary}>{summary}</View>}
+          summary={
+            manages ? null : (
+              <View style={styles.tabletSummary}>
+                <Text size={14} weight="medium" style={styles.secondary}>
+                  {t('seating.readOnly')}
+                </Text>
+              </View>
+            )
+          }
           titleRef={titleRef}
+          sheets={sheetsWith}
+          onView={(was, now) => {
+            if (openAfterView(listOpen, was, now) !== listOpen) listClosed();
+          }}
         />
-        {sheets}
       </View>
     );
 
@@ -783,7 +870,7 @@ export function EventSeating({
           {barInside}
         </View>
       )}
-      {sheets}
+      {sheetsWith(NO_ROOM_RINGS)}
     </View>
   );
 }

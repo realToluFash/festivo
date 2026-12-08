@@ -473,12 +473,13 @@ final class QuotesTest extends ApiTestCase
     {
         $quote = $this->add();
         $payment = $this->payment($quote['id']);
+        $petal = $this->vendor('Petal', 'flowers');
         $this->dropVendorsFromThePlan();
 
         $read = $this->read();
         self::assertSame([false, 1], [$read['entitled'], Iter\count($read['quotes'])]);
 
-        foreach (Vec\filter($this->routes($quote['id'], $payment), static fn (array $route): bool => 'GET' !== $route[0] && !Str\ends_with($route[1], '/subscriptions')) as [$method, $path, $body]) {
+        foreach (Vec\filter($this->routes($quote['id'], $payment, $petal), static fn (array $route): bool => 'GET' !== $route[0] && !Str\ends_with($route[1], '/subscriptions')) as [$method, $path, $body]) {
             $this->as($this->owner, $method, $path, $body);
             self::assertSame(403, $this->statusCode(), $method . ' ' . $path);
             self::assertSame(ErrorCode::PlanRequired->type(), $this->last()['type'] ?? null);
@@ -732,12 +733,12 @@ final class QuotesTest extends ApiTestCase
     }
 
     /** @return list<array{string, string, ?array<string, mixed>}> */
-    private function routes(string $quoteId, string $paymentId): array
+    private function routes(string $quoteId, string $paymentId, ?string $vendorId = null): array
     {
         return [
             ['GET', $this->quotes(), null],
             ['GET', $this->quoteVendors(), null],
-            ['POST', $this->quotes(), $this->sent(['vendorId' => $this->vendor('Petal ' . Uuid::v7()->toBase58(), 'flowers')])],
+            ['POST', $this->quotes(), $this->sent(['vendorId' => $vendorId ?? $this->vendor('Petal ' . Uuid::v7()->toBase58(), 'flowers')])],
             ['POST', $this->quotes($quoteId) . '/revisions', ['amount' => '5', 'currency' => 'GBP', 'quotedOn' => '2027-02-21']],
             ['PUT', $this->quotes($quoteId), ['covers' => 'x']],
             ['POST', $this->quotes($quoteId) . '/payments', ['description' => 'x', 'amount' => '5', 'currency' => 'GBP', 'dueOn' => '2027-03-01']],

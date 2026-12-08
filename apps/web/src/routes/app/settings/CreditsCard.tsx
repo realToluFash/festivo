@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../api.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { CardLedger } from './CreditLines.tsx';
 import { openHostedCheckout } from '../../../paddle.ts';
 import { money, riseLines } from './planAndBilling.ts';
 import { type PackPurchase, keepPackPurchases, readPackPurchases } from './packPurchases.ts';
@@ -45,6 +46,15 @@ export function CreditsCard({
   const pills = useRef<(HTMLButtonElement | null)[]>([]);
   const pressed = useRef(0);
   const disclosure = useRef<HTMLButtonElement>(null);
+  const [seen, setSeen] = useState(() => new Set(credits.lines.map((line) => line.key)));
+  const [dropped, setDropped] = useState<string | null>(null);
+
+  // A line that arrives with a re-read drops in at the top, as the demo's bought line does.
+  if (credits.lines.some((line) => !seen.has(line.key))) {
+    const top = credits.lines[0];
+    setDropped(top != null && !seen.has(top.key) ? top.key : null);
+    setSeen(new Set([...seen, ...credits.lines.map((line) => line.key)]));
+  }
 
   const waitsFor = (next: PackPurchase[]) => {
     keepPackPurchases(organisationId, next);
@@ -235,6 +245,13 @@ export function CreditsCard({
           </div>
         </>
       )}
+      <CardLedger
+        lines={credits.lines}
+        more={credits.more}
+        timeZone={credits.timeZone}
+        locale={locale}
+        dropped={dropped}
+      />
     </>
   );
 }

@@ -6,6 +6,8 @@ namespace App\Domain\Organisation\AuditLog;
 
 use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Guest\Reply\GuestAskAgain;
+use App\Domain\Guest\TheirData\GuestErasures;
+use App\Domain\Guest\TheirData\TheirDataExports;
 use App\Domain\Organisation\Plan\PlanChanger;
 use App\Domain\Organisation\Roles\SeededRoleLabels;
 use App\Domain\User\Mail\UserMailer;
@@ -38,6 +40,9 @@ final readonly class AuditEntryView
     private const array RECORDED = [
         AuditType::EXPORTED => ['format', 'filters', 'rows'],
         PlanChanger::CHANGED => ['reason'],
+        TheirDataExports::EXPORTED => ['guestRecords', 'eventsCovered'],
+        TheirDataExports::DOWNLOADED => ['guestRecords'],
+        GuestErasures::ERASED => ['guestRecords', 'eventsCovered'],
     ];
 
     /** The filters in the order their menu buttons stand. */
@@ -286,7 +291,7 @@ final readonly class AuditEntryView
             $words = match ($field) {
                 'format' => \is_string($value) ? $this->format($value, $locale) : null,
                 'filters' => $this->filters(\is_array($value) ? $value : [], $locale),
-                'rows' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
+                'rows', 'guestRecords', 'eventsCovered' => \is_int($value) ? $this->translator->trans('audit.entries', ['count' => $value], 'messages', $locale) : null,
                 default => \is_string($value) && '' !== Str\trim($value) ? $value : null,
             };
 
