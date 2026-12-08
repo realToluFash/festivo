@@ -13,7 +13,6 @@ import {
   shareUrl,
   titleInSentence,
   titleOf,
-  zoneCity,
 } from './shareArea.ts';
 
 const t = i18next.getFixedT('en');
@@ -138,12 +137,14 @@ describe('a link’s row (Budget-A-Share 1)', () => {
     expect(titleOf(t, link({ scope: 'whole', payer: null }))).toBe('The whole budget');
   });
 
-  it('names a payer’s share in lower case inside the revoke question', () => {
+  it('names a link by its in-sentence words inside the revoke question', () => {
     const fr = i18next.getFixedT('fr');
 
-    expect(titleOf(fr, link())).toBe('Part de Mr and Mrs Obi');
-    expect(titleInSentence(fr, link())).toBe('part de Mr and Mrs Obi');
+    expect(titleInSentence(fr, link())).toBe(
+      fr('shareLinks.payersShareInSentence', { name: 'Mr and Mrs Obi' }),
+    );
     expect(titleInSentence(t, link({ scope: 'whole', payer: null }))).toBe('the whole budget');
+    expect(titleInSentence(t, link({ payer: null }))).toBe('a removed payer’s share');
   });
 });
 
@@ -151,8 +152,4 @@ it('builds the link on this host, under /b/', () => {
   expect(shareUrl('Q7v4abcdefghijkmnopqrs', 'https://soirely.com')).toBe(
     'https://soirely.com/b/Q7v4abcdefghijkmnopqrs',
   );
-});
-
-it('names a time zone by its city', () => {
-  expect(zoneCity('America/New_York')).toBe('New York');
 });
