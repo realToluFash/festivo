@@ -1152,6 +1152,25 @@ describe('Send to a payer (sc-1300)', () => {
     expect(within(obi).getByRole('button', { name: 'Send again to Mr and Mrs Obi' })).toBeTruthy();
   });
 
+  it('shows the link selected, trying no copy, when the share sheet is refused after a slow send', async () => {
+    signedIn();
+    const share = vi.fn(() => Promise.reject(new DOMException('no activation', 'NotAllowedError')));
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true });
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    serve({
+      'GET /api/events/ev_1/budget/payers': () => withSending(never),
+      'POST /api/events/ev_1/budget/payers/obi/send': madeLink,
+    });
+
+    const obi = await pane();
+    fireEvent.click(within(obi).getByRole('button', { name: 'Send to Mr and Mrs Obi' }));
+
+    const field = await within(obi).findByLabelText('The link');
+    expect((field as HTMLInputElement).value).toBe('https://soirely.test/b/tok');
+    expect(writeText).not.toHaveBeenCalled();
+  });
+
   it('says nothing was sent when the link was not created, and stays Send to', async () => {
     signedIn();
     serve({

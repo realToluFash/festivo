@@ -1,4 +1,5 @@
 import { ApiError, type Payer, type PayerSending, type PayerSent } from '@soirely/api-client';
+import { sendingLine, sendingOf, sendsFirst } from '@soirely/domain';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -7,7 +8,7 @@ import { Glyph } from '../../../components/Glyph.tsx';
 import { Mark } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { offButton } from '../../../offButton.ts';
-import { sendingLine, sendingOf, sendsFirst } from './payerSend.ts';
+import { payersWords } from './payersArea.ts';
 import './payerSend.css';
 
 type Said =
@@ -35,7 +36,7 @@ export function PayerSend({
   const [said, setSaid] = useState<Said | null>(null);
   const busy = said?.kind === 'busy';
   const first = sendsFirst(sending);
-  const line = sendingLine(t, sending, timeZone, dateLocale());
+  const line = sendingLine(payersWords(t), sending, timeZone, dateLocale());
 
   async function copy(url: string): Promise<void> {
     try {
@@ -60,6 +61,9 @@ export function PayerSend({
       setSaid(null);
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') setSaid(null);
+      // Safari refuses share() once the press's activation has lapsed over a slow send, and would refuse the copy too: it gets the selected link.
+      else if (error instanceof DOMException && error.name === 'NotAllowedError')
+        setSaid({ kind: 'refused', url: sent.url });
       else await copy(sent.url);
     }
   }
