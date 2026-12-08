@@ -714,7 +714,7 @@ function List({
 
 function alertTitle(t: TFunction, alert: RoomAlertRead): string {
   if (alert.kind === 'behind')
-    return t('service.room.alerts.behind', { section: alert.section.name });
+    return t('service.room.alerts.behind', { section: sectionName(t, alert.section) });
 
   return t(`service.room.alerts.${alert.kind}`);
 }
@@ -1173,9 +1173,8 @@ function RequestCard({
   const [wrong, setWrong] = useState(false);
   const reasonRef = useRef<HTMLTextAreaElement>(null);
   const shown = line ?? request.plate?.blocked ?? undefined;
-  const refusedPlate = shown === 'stage' || shown === 'flag';
   const actions: RequestAction[] = read.manage
-    ? requestActions(request).filter((one) => !refusedPlate || one === 'decline')
+    ? requestActions(request, shown === 'stage' || shown === 'flag' ? shown : null)
     : [];
   const notice = cardNotice(t, request, shown);
   const reasonId = `sr-reason-${request.id}`;

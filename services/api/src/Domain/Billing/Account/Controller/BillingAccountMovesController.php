@@ -75,7 +75,7 @@ final readonly class BillingAccountMovesController
         return new JsonResponse([
             'currency' => $account->getCurrency(),
             'timeZone' => $here->getOrganisation()->getTimezone(),
-            'add' => $this->billingAccountMoves->addPlace($here),
+            'add' => $manages ? $this->billingAccountMoves->addPlace($here) : 'none',
             'organisations' => $rows,
         ]);
     }

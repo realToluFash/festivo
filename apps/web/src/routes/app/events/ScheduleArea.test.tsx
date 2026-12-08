@@ -1411,15 +1411,16 @@ describe('A schedule item as a course (sc-3898)', () => {
 
         const picker = screen.getByRole('button', { name: /^Place: / });
         await waitFor(() => expect(document.activeElement).toBe(picker));
-        expect(picker.hasAttribute('data-notice-landing')).toBe(true);
+        expect(picker.hasAttribute('data-control-landing')).toBe(true);
+        expect(picker.hasAttribute('data-notice-landing')).toBe(false);
         expect(picker.tabIndex).toBe(0);
 
         fireEvent.click(picker);
         expect(picker.getAttribute('aria-expanded')).toBe('true');
-        expect(picker.hasAttribute('data-notice-landing')).toBe(true);
+        expect(picker.hasAttribute('data-control-landing')).toBe(true);
 
         picker.blur();
-        expect(picker.hasAttribute('data-notice-landing')).toBe(false);
+        expect(picker.hasAttribute('data-control-landing')).toBe(false);
       } finally {
         Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
       }

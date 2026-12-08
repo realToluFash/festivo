@@ -34,6 +34,7 @@ export const W = {
   markingNeedsConnection:
     'Marking paid needs a connection. It comes back once the figures are up to date.',
   reconnecting: 'Getting the latest figures…',
+  markingWhenCurrent: 'Marking paid comes back once the figures are up to date.',
   neverLoaded:
     'No connection. The budget needs a connection to load the first time, then stays readable without one.',
   noCostsYet: 'No costs yet',
@@ -66,6 +67,7 @@ export const W = {
   paidNeedsConnection:
     'Marking paid needs a connection. It comes back once these payments are up to date.',
   reconnectingPayments: 'Getting the latest payments…',
+  paidWhenCurrent: 'Marking paid comes back once these payments are up to date.',
   goToEvents: 'Go to your events',
   hasAPayer: 'Has a payer',
   noPayerYet: 'No payer yet',
@@ -126,6 +128,10 @@ export const say = {
     `No connection. Payments as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
   asOf: (time: string, minutes: number) =>
     `No connection. Figures as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
+  paymentsNotUpdated: (time: string, minutes: number) =>
+    `The payments did not update. Payments as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
+  notUpdated: (time: string, minutes: number) =>
+    `The budget did not update. Figures as of ${time}, ${minutes === 1 ? '1 minute' : `${minutes} minutes`} ago.`,
   ceilingRow: (amount: string) => `${W.wholeEvent} · ${amount}`,
   within: (ifAll: string, ceiling: string) =>
     `If everyone comes, it would be ${ifAll} against ${ceiling}.`,

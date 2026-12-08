@@ -44,11 +44,13 @@ export interface ShapeLook {
   colleague?: { ink: string; initials: string };
 }
 
-/** A colleague's initials where their ring's top left corner is. */
+export const PILL_WIDTH = 30;
+export const PILL_HEIGHT = 22;
+
+/** A colleague's initials, at the first of its places, each a top left, that covers no words. */
 export interface ShapePill {
   key: string;
-  x: number;
-  y: number;
+  places: { x: number; y: number }[];
   ink: string;
   words: string;
 }
@@ -126,6 +128,31 @@ function Chair({
   }
 
   return shape(tokens.colorCard, tokens.seatEdge);
+}
+
+function colleagueRing(item: FloorItem, s: number): { gw: number; gh: number } {
+  const [hx, hy] = litHalf(item, s >= CHAIRS_FROM);
+
+  return { gw: hx * s + LIT_PAD + GAP / 2, gh: hy * s + LIT_PAD + GAP / 2 };
+}
+
+/** The box, in px, that a colleague's ring about the item reaches, so its words can sit outside it. */
+export function colleagueReach(
+  item: FloorItem,
+  v: { s: number; ox: number; oy: number },
+): { x: number; y: number; w: number; h: number } {
+  const { gw, gh } = colleagueRing(item, v.s);
+  const rx = gw + GAP / 2 + RING;
+  const ry = gh + GAP / 2 + RING;
+  const round = item.kind !== 'row' && (item.kind === 'seat' || isRoundShape(item.one.shape));
+  const a = (rotationOf(item) * Math.PI) / 180;
+  const c = Math.abs(Math.cos(a));
+  const n = Math.abs(Math.sin(a));
+  const [hx, hy] = round ? [rx, rx] : [rx * c + ry * n, rx * n + ry * c];
+  const cx = v.ox + item.one.xCm * v.s;
+  const cy = v.oy + item.one.yCm * v.s;
+
+  return { x: cx - hx, y: cy - hy, w: 2 * hx, h: 2 * hy };
 }
 
 /** A plain call, not a component: it fills `labels` before they are drawn. */
@@ -301,9 +328,7 @@ export function placeShape({
   }
 
   if (look.colleague != null) {
-    const [hx, hy] = litHalf(item, chairs);
-    const gw = hx * s + LIT_PAD + GAP / 2;
-    const gh = hy * s + LIT_PAD + GAP / 2;
+    const { gw, gh } = colleagueRing(item, s);
     const gap = { fill: 'none', stroke: tokens.colorCard, strokeWidth: GAP };
     const line = { fill: 'none', stroke: look.colleague.ink, strokeWidth: RING };
     out.push(
@@ -326,14 +351,28 @@ export function placeShape({
         </G>
       ),
     );
-    const reach = gw + GAP / 2 + RING;
-    const [px, py] = round
-      ? [-reach * 0.72, -reach * 0.72]
-      : turn([-reach, -(gh + GAP / 2 + RING)], rotation);
+    const rx = gw + GAP / 2 + RING;
+    const ry = gh + GAP / 2 + RING;
+    const [dx, dy] = round ? [rx * 0.72, rx * 0.72] : [rx, ry];
+    const corner = ([px, py]: [number, number]) => ({
+      x: cx + px + (px < 0 ? -4 : 4 - PILL_WIDTH),
+      y: cy + py - PILL_HEIGHT / 2,
+    });
+    const side = ([px, py]: [number, number]) => ({
+      x: cx + px - PILL_WIDTH / 2,
+      y: cy + py - PILL_HEIGHT / 2,
+    });
+    const at = (p: [number, number]) => (round ? p : turn(p, rotation));
     pills.push({
       key: `${item.one.id}.colleague`,
-      x: cx + px,
-      y: cy + py,
+      places: [
+        corner(at([-dx, -dy])),
+        corner(at([dx, -dy])),
+        corner(at([-dx, dy])),
+        corner(at([dx, dy])),
+        side(at([rx, 0])),
+        side(at([-rx, 0])),
+      ],
       ink: look.colleague.ink,
       words: look.colleague.initials,
     });
