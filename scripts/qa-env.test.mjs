@@ -736,10 +736,11 @@ describe('the stack a person tests on', () => {
 
 describe('the bundler command', () => {
   it("clears Metro's cache only when --clear asks", () => {
-    expect(bundlerArgs(18081, ['--tablet'])).toEqual(['expo', 'start', '--port', '18081']);
+    expect(bundlerArgs(18081, ['--tablet'])).toEqual(['expo', 'start', '--go', '--port', '18081']);
     expect(bundlerArgs(18081, ['--clear'])).toEqual([
       'expo',
       'start',
+      '--go',
       '--port',
       '18081',
       '--clear',

@@ -2300,10 +2300,12 @@ export function bundlerEnv(env, app) {
 }
 
 // --clear: Metro's cache keeps the EXPO_PUBLIC_ values of the build before.
+// --go: with expo-dev-client installed, a bare start serves the development build, not Expo Go.
 export function bundlerArgs(port, args = []) {
   return [
     'expo',
     'start',
+    '--go',
     '--port',
     String(port),
     ...(args.includes('--clear') ? ['--clear'] : []),
@@ -2564,6 +2566,7 @@ async function serveBundler(root, npx, env, port, suffix) {
       npx,
       'expo',
       'start',
+      '--go',
       '--port',
       String(port),
     ]);
@@ -2578,7 +2581,7 @@ async function serveBundler(root, npx, env, port, suffix) {
     const log = bundlerLog(root, suffix);
     const metro = spawn(
       npx,
-      ['expo', 'start', '--port', String(port)],
+      ['expo', 'start', '--go', '--port', String(port)],
       serveSpawnOptions(root, env, process.env, log),
     );
     writeFileSync(pidFile, String(metro.pid));
