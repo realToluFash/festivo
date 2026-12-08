@@ -9940,7 +9940,7 @@
     "payersShare": "Parte de {{name}}",
     "payersShareInSentence": "parte de {{name}}",
     "payerGone": "Parte de um pagador removido",
-    "payerGoneInSentence": "a removed payer’s share",
+    "payerGoneInSentence": "parte de um pagador removido",
     "category": "Categoria",
     "chooseCategory": "Escolha uma categoria",
     "payer": "Pagador",
