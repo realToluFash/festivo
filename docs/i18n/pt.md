@@ -48,6 +48,7 @@ One way to say each recurring thing, everywhere. Seeded from the catalogues as t
 
 ## Decided phrasings
 
+- **8 dez. 2026. Quem paga na app** (sc-137287 para sc-30200, `mobile:eventBudget.payers.*`). As palavras da web. O que a app só mostra faz-se **num computador**. O pagador removido enquanto estava aberto: «Pagador {{name}} removido deste evento.». `_many` leva «de».
 - **8 dez. 2026. A adesão recusada por causa de um contrato e o nome lido de Manter** (sc-137036 para sc-3944, `web:planAndBilling.account.keepName|refused.add409Contract`). O nome lido pelo leitor de ecrã é o botão visível, dois pontos e a organização: «Manter nesta conta: {{organisation}}» (WCAG 2.5.3). «Pagar por fatura, ao abrigo de um contrato», como em `planAndBilling.invoice`.
 - **7 dez. 2026. «24 horas» não se parte** (sc-132758, qa2, `web|mobile:eventMessages.notSentStoppedAfterADay`). Um espaço não separável (U+00A0) entre o número e a unidade: no telemóvel, a linha quebrava entre «24» e «horas».
 - **7 dez. 2026. Partir de um orçamento anterior, modelos e calibração** (sc-30710 para sc-96, `web:budgetTemplates.*`). Template **modelo**; Calibration **calibração**; «Start from» **Partir de**; o que vem de outro orçamento **é copiado**. «From N events» **Com base em N eventos**.
