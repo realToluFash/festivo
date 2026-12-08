@@ -359,6 +359,25 @@ final class PaymentRemindersTest extends ApiTestCase
     }
 
     #[Test]
+    public function oneComingDueWhileTheEventIsLiveGoesThoughVendorsWasLostThatMorning(): void
+    {
+        $this->live($this->eventId);
+        self::mockTime(new DateTimeImmutable('2027-06-12T15:00:00Z'));
+        $first = self::service(CatalogueVersionRepository::class)->findOneByName(CataloguePart::Plans, '2026-10-19') ?? self::fail('no catalogue');
+        $terms = Type\dict(Type\string(), Type\dict(Type\string(), Type\mixed()))->coerce($first->getTerms());
+        $terms['free']['features'] = Vec\values(Vec\filter(Type\vec(Type\string())->coerce($terms['free']['features']), static fn (string $feature): bool => 'vendors' !== $feature));
+        $keeper = self::service(CatalogueKeeper::class);
+        $keeper->moveSubscribers($keeper->publish(CataloguePart::Plans, '2027-06-12', $terms, 'Vendors off Free, for a test', 'Ada at Soirely'), null, 'A downgrade, for a test', 'Ada at Soirely');
+        self::em()->clear();
+
+        $this->payment('Band', '2027-06-10');
+        self::mockTime(new DateTimeImmutable('2027-06-12T15:20:00Z'));
+        self::runUntilIdle();
+
+        self::assertSame([$this->owner->getId()->toRfc4122() => ['1 payment overdue on Summer wedding']], $this->inApp());
+    }
+
+    #[Test]
     public function nothingGoesWhileTheEventIsPausedOrOnceItIsCalledOff(): void
     {
         $paused = $this->newEvent();
