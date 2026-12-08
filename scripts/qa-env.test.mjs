@@ -2723,11 +2723,12 @@ describe('the API a check holds', () => {
   });
 });
 
-function dockerDouble(container, { failing = [], healthy, mercure = 'running' } = {}) {
+function dockerDouble(container, { failing = [], healthy, mercure = 'running', workers } = {}) {
   const ran = [];
   const control = apiControl({
     read: async () => [container, mercure],
     ...(healthy && { healthy }),
+    ...(workers && { workers: () => workers }),
     run: async (args) => {
       ran.push(args.join(' '));
       return !failing.includes(args[0]);
@@ -2854,6 +2855,37 @@ describe('the API brought back up', () => {
     await control.move('paused');
     await control.move('stopped');
     expect(asked).toBe(0);
+  });
+
+  it('restarts the workers once the database it held is back, and waits for them', async () => {
+    const { control, ran } = dockerDouble('running', { workers: ['worker', 'heartbeat'] });
+    await control.db('up');
+    await control.db('down');
+    await control.db('up');
+    await control.db('up');
+    expect(ran).toEqual([
+      'up -d --wait --no-recreate postgres',
+      'stop postgres',
+      'up -d --wait --no-recreate postgres',
+      'restart worker heartbeat',
+      'up -d --wait --no-recreate worker heartbeat',
+      'up -d --wait --no-recreate postgres',
+    ]);
+  });
+
+  it('keeps the database held when a worker will not restart, so the next move retries', async () => {
+    const failing = ['restart'];
+    const { control, ran } = dockerDouble('running', { failing, workers: ['worker'] });
+    await control.db('down');
+    await expect(control.move('up')).rejects.toThrow('docker compose restart worker failed');
+    failing.pop();
+    ran.length = 0;
+    await control.move('up');
+    expect(ran).toEqual([
+      'up -d --wait --no-recreate postgres',
+      'restart worker',
+      'up -d --wait --no-recreate worker',
+    ]);
   });
 
   it('polls the health endpoint until it answers, and gives up at the deadline', async () => {

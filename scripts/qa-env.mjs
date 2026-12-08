@@ -4452,6 +4452,7 @@ export function apiControl({
   read,
   healthy = async () => true,
   unreached = (moves) => moves(),
+  workers = () => [],
 }) {
   let state;
   let dbHeld = false;
@@ -4461,11 +4462,21 @@ export function apiControl({
     moving = next.catch(() => {});
     return next;
   };
+  const compose = async (args) => {
+    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+  };
+  // A worker that lost the database exits and then polls for it every 15 s: restarting it ends
+  // that wait. Only after a hold, or a check asking `up` again would restart them each time.
   const database = async (to) => {
+    const restored = to === 'up' && dbHeld;
     // Held before the stop runs: one that half works still has to be undone.
     if (to === 'down') dbHeld = true;
-    const args = DB_MOVES[to];
-    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+    await compose(DB_MOVES[to]);
+    const services = restored ? workers() : [];
+    if (services.length) {
+      await compose(['restart', ...services]);
+      await compose(['up', '-d', '--wait', '--no-recreate', ...services]);
+    }
     dbHeld = to === 'down';
   };
   const move = (to) =>
@@ -4525,6 +4536,7 @@ const composeApi = (root, onAndroid) =>
   apiControl({
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
