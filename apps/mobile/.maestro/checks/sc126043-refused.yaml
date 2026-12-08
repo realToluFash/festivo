@@ -1,7 +1,10 @@
 # sc-126043: ${R_TBL} on Floor; the API stopped and seat ${R_SEAT}'s Send back kept; ${R_GUEST}'s plate put back to To serve elsewhere (in the database, while the API is down); the API back, the server refuses it: Not sent shows and the Undo bar goes, after Dismiss and after a reopen too.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
@@ -17,7 +20,11 @@ onFlowComplete:
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 3000, optional: true }
 - takeScreenshot: kept
-- runScript: { file: sc126043/trig.js, env: { ASK: '/dbchange?guest=${R_GUEST}' } }
+- runScript:
+    {
+      file: ../batch/helper.js,
+      env: { ASK: '/service?change=toserve&event=${EV}&guest=${R_GUEST}' },
+    }
 - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
 - extendedWaitUntil: { visible: { id: floor.notSent }, timeout: 60000 }
 - takeScreenshot: notsent

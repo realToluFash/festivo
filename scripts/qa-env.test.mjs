@@ -5599,6 +5599,15 @@ describe('serviceStatement', () => {
     expect(() => serviceStatement({ change: 'drop', event })).toThrow('no service change drop');
     expect(() => serviceStatement({ change: 'reset', event: "x'; --" })).toThrow('whose service');
     expect(() => serviceStatement({ change: 'fire', event })).toThrow('fire which course');
+    expect(() => serviceStatement({ change: 'toserve', event, guest: "x'; --" })).toThrow(
+      'whose plate',
+    );
+  });
+
+  it("puts one guest's plates back to To serve at that event (sc-126043)", () => {
+    expect(serviceStatement({ change: 'toserve', event, guest: other })).toBe(
+      `UPDATE service_plates SET stage = 'toServe' WHERE event_id = '${event}' AND guest_id = '${other}'`,
+    );
   });
 });
 

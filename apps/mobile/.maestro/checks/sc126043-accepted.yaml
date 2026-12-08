@@ -1,7 +1,10 @@
 # sc-126043: ${A_TBL} on Floor; the API stopped, and seat ${A_SEAT}'s Send back kept; the API back, the server takes it: the bar stays, without Waiting to send, until its time.
 appId: host.exp.Exponent
 onFlowComplete:
-  - runScript: { file: ../batch/helper.js, env: { ASK: '/api?to=up' } }
+  - runScript:
+      file: ../batch/helper.js
+      env:
+        ASK: /api?to=up
 ---
 - openLink: ${METRO_URL}/--/events/${EV}/floor
 - extendedWaitUntil: { visible: { id: floor.list }, timeout: 30000 }
