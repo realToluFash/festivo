@@ -73,7 +73,7 @@ final readonly class EnquiriesController
             'counts' => $this->enquiryRepository->countByStatus($organisation, $narrowedTo),
             'enquiries' => Vec\map(
                 $this->enquiryRepository->findListed($organisation, $status, $narrowedTo),
-                fn (Enquiry $enquiry): array => $this->enquirySerialiser->row($enquiry, $viewer),
+                fn (Enquiry $enquiry): array => $this->enquirySerialiser->listRow($enquiry, $viewer),
             ),
             'may' => ['assign' => $viewer->manages],
         ]);
@@ -93,7 +93,7 @@ final readonly class EnquiriesController
         $own = Vec\filter($members, static fn (Membership $one): bool => $one->getId()->equals($viewer->membership->getId()));
         $others = Vec\filter($members, static fn (Membership $one): bool => !$one->getId()->equals($viewer->membership->getId()));
 
-        return new JsonResponse(['assignees' => Vec\map([...$own, ...$others], fn (Membership $one): ?array => $this->enquirySerialiser->person($one, $viewer))]);
+        return new JsonResponse(['assignees' => Vec\map([...$own, ...$others], fn (Membership $one): ?array => $this->enquirySerialiser->assigneeOf($one, $viewer))]);
     }
 
     /** 201 with the enquiry; 422 on each field refused, everything typed left to the client to keep. */
@@ -133,7 +133,7 @@ final readonly class EnquiriesController
         ];
         $enquiry = $this->enquiryEditor->create($organisation, $viewer, $typed, $body['note'] ?? null, $body['assignedTo'] ?? null);
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($enquiry, $viewer), Response::HTTP_CREATED);
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer), Response::HTTP_CREATED);
     }
 
     /** Asked before Save: an Open enquiry with this phone or email, named only to someone who may see it. */
@@ -163,7 +163,7 @@ final readonly class EnquiriesController
     {
         [$organisation, $viewer] = $this->viewer($organisationId);
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($this->enquiryViewers->enquiry($organisation, $viewer, $enquiryId), $viewer));
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($this->enquiryViewers->enquiry($organisation, $viewer, $enquiryId), $viewer));
     }
 
     /** Only the fields sent change; `assignedTo` is an Owner's or an Admin's to send, 403 to a Member. */
@@ -198,7 +198,7 @@ final readonly class EnquiriesController
             $this->enquiryEditor->edit($enquiry, $viewer, $sent);
         }
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($enquiry, $viewer));
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
     }
 
     #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/notes', name: 'orgs_enquiries_note_add', requirements: ['enquiryId' => self::ID], methods: ['POST'])]
@@ -209,7 +209,7 @@ final readonly class EnquiriesController
         $body = Input::body($request, Type\shape(['text' => Type\nullable(Type\string())]));
         $this->enquiryEditor->addNote($enquiry, $viewer, $body['text']);
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($enquiry, $viewer), Response::HTTP_CREATED);
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer), Response::HTTP_CREATED);
     }
 
     /** Its author's alone: 403 to anybody else. */
@@ -221,7 +221,7 @@ final readonly class EnquiriesController
         $body = Input::body($request, Type\shape(['text' => Type\nullable(Type\string())]));
         $this->enquiryEditor->editNote($enquiry, $viewer, $noteId, $body['text']);
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($enquiry, $viewer));
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
     }
 
     /** Close as lost: a reason, and a line of up to 200 characters, refused on `line` with the enquiry left Open. */
@@ -236,7 +236,7 @@ final readonly class EnquiriesController
         ]));
         $this->enquiryEditor->closeAsLost($enquiry, $viewer, $body['reason'], $body['line'] ?? null);
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($enquiry, $viewer));
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
     }
 
     #[Route('/api/orgs/{organisationId}/enquiries/{enquiryId}/reopen', name: 'orgs_enquiries_reopen', requirements: ['enquiryId' => self::ID], methods: ['POST'])]
@@ -246,7 +246,7 @@ final readonly class EnquiriesController
         $enquiry = $this->enquiryViewers->enquiry($organisation, $viewer, $enquiryId);
         $this->enquiryEditor->reopen($enquiry, $viewer);
 
-        return new JsonResponse($this->enquirySerialiser->enquiry($enquiry, $viewer));
+        return new JsonResponse($this->enquirySerialiser->enquiryPage($enquiry, $viewer));
     }
 
     /** @return array{0: Organisation, 1: EnquiryViewer} */

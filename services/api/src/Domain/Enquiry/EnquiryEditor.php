@@ -52,13 +52,13 @@ final readonly class EnquiryEditor
     /** @param TypedEnquiry $typed */
     public function create(Organisation $organisation, EnquiryViewer $viewer, array $typed, ?string $mind, ?string $assignedTo): Enquiry
     {
-        $fields = $this->enquiryRules->check($typed, true, $this->today($viewer));
+        $fields = $this->enquiryRules->check($typed, true, $this->todayFor($viewer));
         $note = $this->enquiryRules->note($mind, 'note');
         $assignee = $viewer->manages && null !== $assignedTo ? $this->assignee($organisation, $assignedTo) : $viewer->membership;
         $now = $this->clock->now();
 
         $enquiry = new Enquiry($organisation, $fields->clientName, $viewer->user, $now);
-        self::apply($enquiry, $fields);
+        self::applyFields($enquiry, $fields);
         $enquiry->setAssignedTo($assignee);
         $this->entityManager->persist($enquiry);
 
@@ -66,7 +66,7 @@ final readonly class EnquiryEditor
             $this->entityManager->persist(new EnquiryNote($enquiry, $viewer->user, $note, $now));
         }
 
-        $this->record(self::CREATED, $enquiry, $viewer);
+        $this->recordChange(self::CREATED, $enquiry, $viewer);
         $this->entityManager->flush();
 
         return $enquiry;
@@ -76,16 +76,16 @@ final readonly class EnquiryEditor
     public function edit(Enquiry $enquiry, EnquiryViewer $viewer, array $sent): void
     {
         $this->mayEdit($enquiry, $viewer);
-        $held = self::typed($enquiry);
+        $held = self::typedFrom($enquiry);
         /** @var TypedEnquiry $typed */
         $typed = [...$held, ...Dict\intersect_by_key($sent, $held)];
         $dateChanged = Iter\contains_key($sent, 'date') && $sent['date'] !== $held['date'];
-        $fields = $this->enquiryRules->check($typed, $dateChanged, $this->today($viewer));
+        $fields = $this->enquiryRules->check($typed, $dateChanged, $this->todayFor($viewer));
 
-        $before = self::snapshot($enquiry);
+        $before = self::audited($enquiry);
         $enquiry->setClientName($fields->clientName);
-        self::apply($enquiry, $fields);
-        $changes = Auditor::diff($before, self::snapshot($enquiry));
+        self::applyFields($enquiry, $fields);
+        $changes = Auditor::diff($before, self::audited($enquiry));
 
         foreach (self::ERASED as $field) {
             if (Iter\contains_key($changes, $field)) {
@@ -95,7 +95,7 @@ final readonly class EnquiryEditor
 
         if ([] !== $changes) {
             $enquiry->setChangedAt($this->clock->now());
-            $this->record(self::UPDATED, $enquiry, $viewer, $changes);
+            $this->recordChange(self::UPDATED, $enquiry, $viewer, $changes);
         }
 
         $this->entityManager->flush();
@@ -116,7 +116,7 @@ final readonly class EnquiryEditor
 
         $enquiry->setAssignedTo($now);
         $enquiry->setChangedAt($this->clock->now());
-        $this->record(self::ASSIGNED, $enquiry, $viewer, ['assignedTo' => [$was?->getId()->toRfc4122(), $now?->getId()->toRfc4122()]]);
+        $this->recordChange(self::ASSIGNED, $enquiry, $viewer, ['assignedTo' => [$was?->getId()->toRfc4122(), $now?->getId()->toRfc4122()]]);
         $this->entityManager->flush();
     }
 
@@ -173,7 +173,7 @@ final readonly class EnquiryEditor
         $enquiry->setStatus(EnquiryStatus::Lost);
         $enquiry->setLost($reason, $line);
         $enquiry->setChangedAt($this->clock->now());
-        $this->record(self::CLOSED_AS_LOST, $enquiry, $viewer, [
+        $this->recordChange(self::CLOSED_AS_LOST, $enquiry, $viewer, [
             'status' => [EnquiryStatus::Open->value, EnquiryStatus::Lost->value],
             'lostReason' => [null, $reason->value],
         ]);
@@ -192,7 +192,7 @@ final readonly class EnquiryEditor
         $enquiry->setStatus(EnquiryStatus::Open);
         $enquiry->setLost(null, null);
         $enquiry->setChangedAt($this->clock->now());
-        $this->record(self::REOPENED, $enquiry, $viewer, [
+        $this->recordChange(self::REOPENED, $enquiry, $viewer, [
             'status' => [EnquiryStatus::Lost->value, EnquiryStatus::Open->value],
             'lostReason' => [$reason?->value, null],
         ]);
@@ -217,14 +217,14 @@ final readonly class EnquiryEditor
         return $membership;
     }
 
-    private function today(EnquiryViewer $viewer): DateTimeImmutable
+    private function todayFor(EnquiryViewer $viewer): DateTimeImmutable
     {
         $zone = $viewer->user->getTimezone();
 
         return $this->clock->now()->setTimezone(new DateTimeZone(null === $zone || '' === $zone ? 'UTC' : $zone));
     }
 
-    private static function apply(Enquiry $enquiry, EnquiryFields $fields): void
+    private static function applyFields(Enquiry $enquiry, EnquiryFields $fields): void
     {
         $enquiry->setPhone($fields->phone?->number, $fields->phone?->countryCode);
         $enquiry->setEmail($fields->email);
@@ -238,7 +238,7 @@ final readonly class EnquiryEditor
     }
 
     /** @return TypedEnquiry */
-    private static function typed(Enquiry $enquiry): array
+    private static function typedFrom(Enquiry $enquiry): array
     {
         $minor = $enquiry->getBudgetMinor();
         $currency = $enquiry->getBudgetCurrency();
@@ -260,7 +260,7 @@ final readonly class EnquiryEditor
     }
 
     /** @return array<string, mixed> */
-    private static function snapshot(Enquiry $enquiry): array
+    private static function audited(Enquiry $enquiry): array
     {
         $minor = $enquiry->getBudgetMinor();
         $currency = $enquiry->getBudgetCurrency();
@@ -280,7 +280,7 @@ final readonly class EnquiryEditor
     }
 
     /** @param array<string, array{0: mixed, 1: mixed}> $changes */
-    private function record(string $action, Enquiry $enquiry, EnquiryViewer $viewer, array $changes = []): void
+    private function recordChange(string $action, Enquiry $enquiry, EnquiryViewer $viewer, array $changes = []): void
     {
         $this->auditor->record($action, 'Enquiry', $enquiry->getId(), Actor::User, $viewer->user->getId(), $viewer->user->getName(), $changes);
     }

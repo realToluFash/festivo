@@ -75,11 +75,11 @@ final class Version20261208210000 extends AbstractMigration
                    jsonb_set(terms, '{enterprise,features}', (terms -> 'enterprise' -> 'features') || '["enquiries"]'::jsonb),
                    'Enterprise unlocks Enquiries (sc-31226). Everything else is as in ' || name || '.',
                    'sc-31226',
-                   clock_timestamp(),
-                   clock_timestamp()
+                   GREATEST(NOW(), published_at + INTERVAL '1 second'),
+                   GREATEST(NOW(), effective_from + INTERVAL '1 second')
             FROM   catalogue_versions
             WHERE  part = 'plans'
-            ORDER  BY effective_from DESC, published_at DESC
+            ORDER  BY effective_from DESC, published_at DESC, name DESC
             LIMIT  1
             SQL);
         $this->addSql(<<<'SQL'
@@ -89,7 +89,7 @@ final class Version20261208210000 extends AbstractMigration
                        SELECT id
                        FROM   catalogue_versions
                        WHERE  part = 'plans' AND name <> '2026-12-08 enquiries'
-                       ORDER  BY effective_from DESC, published_at DESC
+                       ORDER  BY effective_from DESC, published_at DESC, name DESC
                        LIMIT  1
                    )
             SQL);
@@ -103,7 +103,7 @@ final class Version20261208210000 extends AbstractMigration
                        SELECT id
                        FROM   catalogue_versions
                        WHERE  part = 'plans' AND name <> '2026-12-08 enquiries'
-                       ORDER  BY effective_from DESC, published_at DESC
+                       ORDER  BY effective_from DESC, published_at DESC, name DESC
                        LIMIT  1
                    )
             WHERE  catalogue_version_id = (SELECT id FROM catalogue_versions WHERE part = 'plans' AND name = '2026-12-08 enquiries')

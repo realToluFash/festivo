@@ -22,7 +22,7 @@ final readonly class EnquirySerialiser
     }
 
     /** @return array<string, mixed> a row of the list */
-    public function row(Enquiry $enquiry, EnquiryViewer $viewer): array
+    public function listRow(Enquiry $enquiry, EnquiryViewer $viewer): array
     {
         return [
             'id' => $enquiry->getId()->toRfc4122(),
@@ -30,13 +30,13 @@ final readonly class EnquirySerialiser
             'clientName' => $enquiry->getClientName(),
             'eventType' => $enquiry->getEventType()?->value,
             'date' => $enquiry->getDate()?->format('Y-m-d'),
-            'assignedTo' => $this->person($enquiry->getAssignedTo(), $viewer),
+            'assignedTo' => $this->assigneeOf($enquiry->getAssignedTo(), $viewer),
             'changedAt' => $enquiry->getChangedAt()->format(DateTimeInterface::ATOM),
         ];
     }
 
     /** @return array<string, mixed> the whole page, notes newest first */
-    public function enquiry(Enquiry $enquiry, EnquiryViewer $viewer): array
+    public function enquiryPage(Enquiry $enquiry, EnquiryViewer $viewer): array
     {
         $minor = $enquiry->getBudgetMinor();
         $currency = $enquiry->getBudgetCurrency();
@@ -44,7 +44,7 @@ final readonly class EnquirySerialiser
         $lostReason = $enquiry->getLostReason();
 
         return [
-            ...$this->row($enquiry, $viewer),
+            ...$this->listRow($enquiry, $viewer),
             'phone' => null === $phone ? null : ['number' => $phone, 'countryCode' => $enquiry->getPhoneCountryCode()],
             'email' => $enquiry->getEmail(),
             'bestWay' => $enquiry->getBestWay()?->value,
@@ -77,7 +77,7 @@ final readonly class EnquirySerialiser
     }
 
     /** @return ?array{membershipId: string, name: string, you: bool} null is Not assigned */
-    public function person(?Membership $membership, EnquiryViewer $viewer): ?array
+    public function assigneeOf(?Membership $membership, EnquiryViewer $viewer): ?array
     {
         return null === $membership ? null : [
             'membershipId' => $membership->getId()->toRfc4122(),
