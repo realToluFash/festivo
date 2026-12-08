@@ -3976,7 +3976,7 @@ export function serviceStatement({ change, event, course = '', table = '', guest
     unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
     end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
     fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
-    toserve: `UPDATE service_plates SET stage = 'toServe' WHERE event_id = '${event}' AND guest_id = '${guest}'`,
+    toserve: `UPDATE service_plates SET stage = 'toServe', tray_id = NULL, marks = '[]', marked_at = '{}', to_follow = '[]' WHERE event_id = '${event}' AND guest_id = '${guest}'`,
   }[change];
 }
 

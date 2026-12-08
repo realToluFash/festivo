@@ -27,6 +27,8 @@ onFlowComplete:
 - tapOn: { id: floor.sendBack.send }
 - waitForAnimationToEnd: { timeout: 3000 }
 - extendedWaitUntil: { visible: { id: never.there }, timeout: 2000, optional: true }
+- scrollUntilVisible: { element: { id: floor.undo }, direction: UP, timeout: 10000 }
+- assertVisible: { id: floor.undo }
 - takeScreenshot: kept
 - runScript:
     file: ../batch/helper.js

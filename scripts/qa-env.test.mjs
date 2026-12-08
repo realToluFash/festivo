@@ -3062,6 +3062,24 @@ describe('the batch helper', () => {
     }
   });
 
+  it('runs a held service change without bringing the API up (sc-126043)', async () => {
+    const guest = '22222222-2222-4222-8222-222222222222';
+    const event = '11111111-1111-4111-8111-111111111111';
+    const statements = [];
+    const { server, ask, ran } = await helperFor('stopped', undefined, {
+      runSql: (statement) => (statements.push(statement), null),
+    });
+    try {
+      expect(await ask(`/service?change=toserve&event=${event}&guest=${guest}`)).toEqual({
+        service: 'toserve',
+      });
+      expect(statements).toHaveLength(1);
+      expect(ran).toEqual([]);
+    } finally {
+      server.close();
+    }
+  });
+
   it('answers the code of a key the setup step showed, and refuses to guess whose', async () => {
     const key = 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ';
     const { server, ask } = await helperFor('running');
@@ -5606,7 +5624,7 @@ describe('serviceStatement', () => {
 
   it("puts one guest's plates back to To serve at that event (sc-126043)", () => {
     expect(serviceStatement({ change: 'toserve', event, guest: other })).toBe(
-      `UPDATE service_plates SET stage = 'toServe' WHERE event_id = '${event}' AND guest_id = '${other}'`,
+      `UPDATE service_plates SET stage = 'toServe', tray_id = NULL, marks = '[]', marked_at = '{}', to_follow = '[]' WHERE event_id = '${event}' AND guest_id = '${other}'`,
     );
   });
 });
