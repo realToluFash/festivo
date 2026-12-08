@@ -60,7 +60,6 @@ final readonly class GuestErasures
     /** @param list<string> $shown */
     public function erase(Organisation $organisation, User $by, RequestStart $start, array $shown): GuestErasure
     {
-        /** @var array{GuestErasure, list<string>} $confirmed */
         $confirmed = $this->entityManager->wrapInTransaction(function () use ($organisation, $by, $start, $shown): array {
             $this->entityManager->lock($organisation, LockMode::PESSIMISTIC_WRITE);
             $records = $this->theirDataExports->covered($organisation, $start, $shown);
