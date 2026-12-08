@@ -7,6 +7,7 @@ import {
   type GuestMessageRow,
   type HeldMessage,
   ApiError,
+  cancelAnswered,
   type OrganisationEvent,
   type PickableGuest,
   realtimeTopic,
@@ -963,8 +964,7 @@ export function EventMessages({
     const was = missed;
     setMissed(null);
 
-    api
-      .stopGuestMessageCountdown(event.id, id)
+    cancelAnswered(api.stopGuestMessageCountdown(event.id, id))
       .then(
         () => stopped(message, id),
         (error: unknown) => {
