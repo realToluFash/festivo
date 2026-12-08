@@ -32,10 +32,11 @@ import {
   money,
   owed,
   reduce,
+  roomSharedWords,
   startOf,
   withRate,
 } from './BudgetModel.ts';
-import { COLLEAGUE, LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
+import { LINES, REMOVED_PAYER, TODAY, type PayerKey } from './BudgetSample.ts';
 import { BudgetHome, liveWords } from './BudgetHome.tsx';
 import { DueNow } from './DueNow.tsx';
 import { MarkPaid } from './MarkPaid.tsx';
@@ -118,11 +119,10 @@ export function BudgetScreen({
   const payersLive = state === 'payers_live';
   useEffect(() => {
     if (!payersLive) return undefined;
-    const room = LINES.find((line) => line.key === 'room')?.name ?? '';
-    const words = say.whoPaysChanged(COLLEAGUE, room);
+    const words = roomSharedWords(locale);
     const timer = setTimeout(() => go({ type: 'payersChanged', words }), LIVE_MS);
     return () => clearTimeout(timer);
-  }, [payersLive]);
+  }, [payersLive, locale]);
 
   const dueLoading = m.dueNow?.load === 'loading' && state !== 'due_loading';
   useEffect(() => {
