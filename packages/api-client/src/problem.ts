@@ -112,6 +112,8 @@ export interface Problem {
   superseded_by?: { name: string; at: string };
   /** On `paid_separately` (sc-3944): the renewal from which the organisation has paid on its own. */
   since?: string;
+  /** On Keep it on this account's `billing_manage_required` (sc-3944): whether the leaving organisation chose Pay separately itself or another on the account did. */
+  chosenBy?: 'itself' | 'another';
   /** On a 422 whose violation is `invitation_unreachable` (sc-3971): every guest the invitation would go to, none of whom a ticked channel reaches, with `count`. */
   guests?: {
     guestId: string;

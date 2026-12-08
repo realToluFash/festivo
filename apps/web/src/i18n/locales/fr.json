@@ -9257,6 +9257,7 @@
       "refused": {
         "add403": "Seule une personne qui gère la facturation dans les deux organisations peut ajouter {{organisation}} ici. Rien n’a été modifié.",
         "add409": "{{organisation}} est déjà sur un compte de facturation, ou sur le point de le rejoindre. Rien n’a été modifié.",
+        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.",
         "leave403": "Seule une personne qui gère la facturation dans {{organisation}} ou dans une organisation de ce compte peut le faire. Rien n’a été modifié.",
         "leave409": "{{organisation}} est désormais la seule organisation de ce compte : il n’y en a pas d’autre dont elle puisse se séparer pour payer. Rien n’a été modifié."
       },
