@@ -80,7 +80,7 @@ final readonly class TheirDataArchive
         $ids = ['ids' => ArrayParameterType::STRING];
         $guests = $this->connection->fetchAllAssociative(
             <<<'SQL'
-                SELECT g.id, g.event_id, e.name AS event_name, e.starts_at AS event_date, e.deleted_at IS NOT NULL AS event_deleted, g.host_id,
+                SELECT g.id, g.event_id, e.name AS event_name, to_char(e.starts_at, 'YYYY-MM-DD') AS event_date, e.deleted_at IS NOT NULL AS event_deleted, g.host_id,
                        g.full_name, g.greet_as, g.email, g.mobile, g.reply, g.replied_at, g.arrived_at,
                        g.other_allergy, g.other_diet, g.other_access, g.needs_note AS private_note, g.created_at AS added_at
                 FROM   guests g
@@ -92,9 +92,6 @@ final readonly class TheirDataArchive
             $ids,
         );
         foreach ($guests as $at => $row) {
-            $date = Type\nullable(Type\string())->coerce($row['event_date']);
-            $guests[$at]['event_date'] = null === $date ? null : Str\slice($date, 0, 10);
-
             foreach (['replied_at', 'arrived_at', 'added_at'] as $time) {
                 $guests[$at][$time] = self::utcOf($row[$time]);
             }

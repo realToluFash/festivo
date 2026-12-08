@@ -214,8 +214,8 @@
     "only_organisation": "Esta é a única organização nesta conta, por isso não há outra de que se separar para pagar.",
     "already_staying": "Esta organização já vai continuar nesta conta.",
     "paid_separately": "Esta organização já paga em separado.",
-    "guest_erased": "This guest has been erased.",
-    "covered_records_changed": "The records this covers have changed.",
-    "contact_required": "Enter their email address or mobile number.",
-    "contact_invalid": "Enter an email address, or a mobile number with its country code."
+    "guest_erased": "Os dados deste convidado foram apagados.",
+    "covered_records_changed": "Os registos abrangidos mudaram.",
+    "contact_required": "Introduza o endereço de email ou o número de telemóvel.",
+    "contact_invalid": "Introduza um endereço de email, ou um número de telemóvel com o indicativo do país."
 }
