@@ -1,12 +1,26 @@
-import { ApiError, type DuePayment, type EventQuotes } from '@soirely/api-client';
+import {
+  ApiError,
+  type DueNowEvent,
+  type DuePayment,
+  type EventQuotes,
+  type PaymentPaid,
+} from '@soirely/api-client';
 import { minorMoney, paymentRefusal } from '@soirely/domain';
-import { type RefObject, useState } from 'react';
+import { type ReactNode, type RefObject, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dayWords, staleOf } from '../../kit/budgetView.ts';
-import { dueNowSettled, dueNowState } from '../../kit/dueNow.ts';
+import {
+  type DueRow,
+  dueNowSettled,
+  keptMarks,
+  monthDay,
+  quoteRows,
+  type RowSaid,
+  rowPays,
+} from '../../kit/dueNow.ts';
 import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -16,20 +30,59 @@ import type { ScreenReaderTarget } from '../screenReaderFocus.ts';
 import { Sheet } from '../Sheet.tsx';
 import { FocusedScreen, RowList, ShapeMark, TextAction } from '../Summary.tsx';
 import { Text } from '../Text.tsx';
-import { AlertBox, InfoLine, MoneyRow, OverdueTag, Strip, UndoMark } from './BudgetParts.tsx';
-import { MarkFields, type MarkOpen, type MarkSent, SheetHead, useMarkForm } from './MarkPaid.tsx';
+import {
+  AlertBox,
+  InfoLine,
+  MoneyRow,
+  OverdueTag,
+  PlanLine,
+  Strip,
+  UndoMark,
+} from './BudgetParts.tsx';
+import {
+  type MarkCommon,
+  MarkFields,
+  type MarkOpen,
+  type MarkSent,
+  SheetHead,
+  useMarkForm,
+} from './MarkPaid.tsx';
 
-interface DueCommon {
-  eventId: string;
-  eventName: string;
-  quotes: EventQuotes;
+/** Where Due now's rows come from, and what they read around them: Everything due (sc-93) or a reminder (sc-102309). */
+export interface DueNowFrom {
+  /** Null while there are no rows to show; `instead` takes the list's place. */
+  rows: readonly DueRow[] | null;
+  instead?: ReactNode;
   /** Mark paid's rules: `budget.manage`, `vendors`, and figures that are live. */
   can: boolean;
+  /** The plan no longer has payment schedules: the plan line shows, and nothing marks or unmarks. */
+  readOnly: boolean;
+  /** Read since the last write: a mark whose row is no longer paid drops. */
+  confirmed: boolean;
   live: boolean;
   getting: boolean;
   /** Soirely answered the last refresh with an error, not a lost connection. */
   failed: boolean;
   /** "No connection. Payments as of …", or "The payments did not update. …" after an error, while the figures are not live. */
+  asOf: string;
+  overdueWord: string;
+  settledWords: string;
+  above?: ReactNode;
+  below?: ReactNode;
+  /** Bring the figures up to date after a write or a refusal. */
+  retry: () => void;
+  /** The paid state a write was answered with, before the read that follows. */
+  wrote?: (paymentId: string, paid: PaymentPaid | null) => void;
+}
+
+interface DueEverything {
+  eventId: string;
+  eventName: string;
+  quotes: EventQuotes;
+  can: boolean;
+  live: boolean;
+  getting: boolean;
+  failed: boolean;
   asOf: string;
   currency: string;
   today: string;
@@ -37,24 +90,47 @@ interface DueCommon {
   kind: LayoutKind;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
-  /** Bring the figures up to date after a write or a refusal. */
   retry: () => void;
 }
 
 /** Everything due's Due now (sc-93): every payment still owed on the event, soonest first, each paid in one tap. What it marks reads "Marked paid" with Undo until it closes. */
 export function DueNow({
   rows,
-  ...common
-}: DueCommon & {
+  ...on
+}: DueEverything & {
   /** The rows fixed when it opened; null while closed. */
   rows: { id: number; payments: readonly DuePayment[] } | null;
 }) {
+  const { t } = useTranslation();
   const [last, setLast] = useState(rows);
   if (rows != null && rows !== last) setLast(rows);
   const shown = rows ?? last;
   if (shown == null) return null;
+  const event = { id: on.eventId, name: on.eventName, currency: on.currency, today: on.today };
 
-  return <Opened key={shown.id} open={rows != null} payments={shown.payments} common={common} />;
+  return (
+    <DueNowSheet
+      key={shown.id}
+      open={rows != null}
+      from={{
+        rows: quoteRows(on.quotes, shown.payments, event),
+        can: on.can,
+        readOnly: false,
+        confirmed: false,
+        live: on.live,
+        getting: on.getting,
+        failed: on.failed,
+        asOf: on.asOf,
+        overdueWord: t('eventBudget.overdue'),
+        settledWords: t('eventBudget.dueNow.nothingLeft'),
+        retry: on.retry,
+      }}
+      kind={on.kind}
+      locale={on.locale}
+      opener={on.opener}
+      onClose={on.onClose}
+    />
+  );
 }
 
 interface Mark {
@@ -62,59 +138,95 @@ interface Mark {
   failed?: string;
 }
 
-function Opened({
+interface Marking extends MarkOpen {
+  event: DueNowEvent;
+}
+
+export function DueNowSheet({
   open,
-  payments,
-  common,
+  from,
+  kind,
+  locale,
+  opener,
+  onClose,
 }: {
   open: boolean;
-  payments: readonly DuePayment[];
-  common: DueCommon;
+  from: DueNowFrom;
+  kind: LayoutKind;
+  locale: string;
+  opener: RefObject<ScreenReaderTarget | null>;
+  onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { eventId, can, currency, today, locale, kind, opener, onClose, retry } = common;
+  const { retry } = from;
   const [marked, setMarked] = useState<Readonly<Record<string, Mark>>>({});
-  const [refused, setRefused] = useState<Readonly<Record<string, string>>>({});
+  const [said, setSaid] = useState<Readonly<Record<string, RowSaid>>>({});
+  const [planGone, setPlanGone] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
-  const [form, setForm] = useState<MarkOpen | null>(null);
+  const [form, setForm] = useState<Marking | null>(null);
   const sending = form?.phase === 'sending';
-  const displayName = () =>
-    new Intl.DisplayNames([locale], { type: 'currency' }).of(currency) ?? currency;
+  const readOnly = from.readOnly || planGone;
+  const can = from.can && !readOnly;
 
-  const saved = (payment: DuePayment, sent: MarkSent) => {
-    setMarked((was) => ({ ...was, [payment.id]: { amount: sent.amount } }));
+  if (from.confirmed && from.rows != null) {
+    const kept = keptMarks(from.rows, marked);
+    if (kept !== marked) setMarked(kept);
+  }
+
+  const currencyName = (event: DueNowEvent) =>
+    new Intl.DisplayNames([locale], { type: 'currency' }).of(event.currency) ?? event.currency;
+  const forget = <T,>(said: Readonly<Record<string, T>>, id: string) => {
+    const kept = { ...said };
+    delete kept[id];
+    return kept;
+  };
+  const refusalOf = (error: unknown) => {
+    const refusal = paymentRefusal(error instanceof ApiError ? error : null);
+    if (refusal === 'plan') setPlanGone(true);
+
+    return refusal;
+  };
+
+  const saved = (id: string, event: DueNowEvent, sent: MarkSent) => {
+    setMarked((was) => ({ ...was, [id]: { amount: sent.amount } }));
+    setSaid((was) => forget(was, id));
+    from.wrote?.(id, {
+      amount: sent.amount,
+      paidOn: sent.paidOn,
+      reference: sent.reference === '' ? null : sent.reference,
+      at: new Date().toISOString(),
+      by: null,
+      difference: '0',
+    });
     readOut(
       t('eventBudget.mark.saved', {
-        amount: minorMoney(sent.amount, currency, locale),
+        amount: minorMoney(sent.amount, event.currency, locale),
         day: dayWords(sent.paidOn, locale, true),
       }),
     );
     retry();
   };
 
-  const paid = (payment: DuePayment) => {
-    if (!can || busy != null) return;
-    const sent = { amount: payment.amount, paidOn: today, reference: '' };
-    setBusy(payment.id);
-    setRefused((was) => {
-      const kept = { ...was };
-      delete kept[payment.id];
-      return kept;
-    });
-    api.markPaid(eventId, payment.id, { ...sent, currency }).then(
+  const paid = (row: DueRow) => {
+    if (!can || busy != null || row.state.kind !== 'owed') return;
+    const { event } = row;
+    const sent = { amount: row.state.payment.amount, paidOn: event.today, reference: '' };
+    setBusy(row.id);
+    setSaid((was) => forget(was, row.id));
+    api.markPaid(event.id, row.id, { ...sent, currency: event.currency }).then(
       () => {
         setBusy(null);
-        saved(payment, sent);
+        saved(row.id, event, sent);
       },
       (error: unknown) => {
         setBusy(null);
-        const refusal = paymentRefusal(error instanceof ApiError ? error : null);
-        setRefused((was) => ({
+        const refusal = refusalOf(error);
+        setSaid((was) => ({
           ...was,
-          [payment.id]:
+          [row.id]:
             refusal == null
-              ? failureWords(t, error)
-              : refusalWords(t, refusal, error, displayName()),
+              ? { words: failureWords(t, error), refused: false }
+              : { words: refusalWords(t, refusal, error, currencyName(event)), refused: true },
         }));
         if (refusal != null) retry();
       },
@@ -123,76 +235,92 @@ function Opened({
 
   const onMark = (sent: MarkSent) => {
     if (form == null) return;
-    const { payment } = form;
+    const { payment, event } = form;
     setForm({ ...form, phase: 'sending' });
-    api.markPaid(eventId, payment.id, { ...sent, currency }).then(
+    api.markPaid(event.id, payment.id, { ...sent, currency: event.currency }).then(
       () => {
         setForm(null);
-        saved(payment, sent);
+        saved(payment.id, event, sent);
       },
       (error: unknown) => {
-        const refusal = paymentRefusal(error instanceof ApiError ? error : null);
+        const refusal = refusalOf(error);
         if (refusal == null) {
-          setForm({ payment, phase: 'form', refusal: failureWords(t, error) });
+          setForm({ ...form, phase: 'form', refusal: failureWords(t, error) });
           return;
         }
         setForm({
-          payment,
+          ...form,
           phase: 'refused',
-          refusal: refusalWords(t, refusal, error, displayName()),
+          refusal: refusalWords(t, refusal, error, currencyName(event)),
         });
         retry();
       },
     );
   };
 
-  const undo = (payment: DuePayment) => {
-    if (!can) return;
-    api.undoPaid(eventId, payment.id).then(
+  const undo = (row: DueRow) => {
+    if (!can || busy != null) return;
+    setBusy(row.id);
+    api.undoPaid(row.event.id, row.id).then(
       () => {
-        setMarked((was) => {
-          const kept = { ...was };
-          delete kept[payment.id];
-          return kept;
-        });
-        readOut(
-          t('eventBudget.mark.unmarked', { vendor: payment.vendor, what: payment.description }),
-        );
+        setBusy(null);
+        setMarked((was) => forget(was, row.id));
+        from.wrote?.(row.id, null);
+        readOut(t('eventBudget.mark.unmarked', { vendor: row.vendor, what: row.was.description }));
         retry();
       },
       (error: unknown) => {
-        const failed = undoFailure(t, error, displayName());
+        setBusy(null);
+        refusalOf(error);
+        const failed = undoFailure(t, error, currencyName(row.event));
         setMarked((was) => {
-          const mark = was[payment.id];
-          return mark == null ? was : { ...was, [payment.id]: { ...mark, failed } };
+          const mark = was[row.id];
+          return mark == null ? was : { ...was, [row.id]: { ...mark, failed } };
         });
         readOut(failed);
       },
     );
   };
 
-  const markCommon = {
-    eventName: common.eventName,
-    currency,
-    today,
-    locale,
-    onClose: () => setForm(null),
-    onMark,
-  };
+  const markCommon: MarkCommon | null =
+    form == null
+      ? null
+      : {
+          eventName: form.event.name,
+          currency: form.event.currency,
+          today: form.event.today,
+          locale,
+          onClose: () => setForm(null),
+          onMark,
+        };
   const closeForm = sending ? () => undefined : () => setForm(null);
-  const list = (
-    <DueList
-      payments={payments}
-      marked={marked}
-      refused={refused}
-      common={common}
-      on={{
-        paid,
-        undo,
-        different: (payment) => setForm({ payment, phase: 'form', refusal: null }),
-      }}
-    />
-  );
+  const list =
+    from.rows == null ? (
+      <View style={styles.list}>{from.instead}</View>
+    ) : (
+      <DueList
+        rows={from.rows}
+        marked={marked}
+        said={said}
+        from={from}
+        readOnly={readOnly}
+        locked={!can}
+        locale={locale}
+        on={{
+          paid,
+          undo,
+          different: (row) => {
+            if (can && row.state.kind === 'owed')
+              setForm({
+                payment: row.state.payment,
+                event: row.event,
+                phase: 'form',
+                refusal: null,
+              });
+          },
+        }}
+      />
+    );
 
   if (kind === 'phone')
     return (
@@ -210,7 +338,7 @@ function Opened({
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
         >
-          {form == null ? (
+          {form == null || markCommon == null ? (
             <>
               <SheetHead title={t('eventBudget.dueNow.title')} onClose={onClose} off={false} />
               {list}
@@ -222,7 +350,7 @@ function Opened({
       </Sheet>
     );
 
-  if (form != null)
+  if (form != null && markCommon != null)
     return (
       <PadForm
         key={form.payment.id}
@@ -254,8 +382,6 @@ function Opened({
   );
 }
 
-type MarkCommonOf = Parameters<typeof useMarkForm>[1];
-
 /** Paid a different amount on the iPhone: Mark paid's form in the same sheet, as the demo draws it. */
 function FormBody({
   form,
@@ -263,7 +389,7 @@ function FormBody({
   onClose,
 }: {
   form: MarkOpen;
-  common: MarkCommonOf;
+  common: MarkCommon;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -303,7 +429,7 @@ function PadForm({
 }: {
   open: boolean;
   form: MarkOpen;
-  common: MarkCommonOf;
+  common: MarkCommon;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
 }) {
@@ -345,29 +471,34 @@ function PadForm({
 }
 
 interface RowActions {
-  paid: (payment: DuePayment) => void;
-  undo: (payment: DuePayment) => void;
-  different: (payment: DuePayment) => void;
+  paid: (row: DueRow) => void;
+  undo: (row: DueRow) => void;
+  different: (row: DueRow) => void;
 }
 
 function DueList({
-  payments,
+  rows,
   marked,
-  refused,
-  common,
+  said,
+  from,
+  readOnly,
+  locked,
+  locale,
   on,
 }: {
-  payments: readonly DuePayment[];
+  rows: readonly DueRow[];
   marked: Readonly<Record<string, Mark>>;
-  refused: Readonly<Record<string, string>>;
-  common: DueCommon;
+  said: Readonly<Record<string, RowSaid>>;
+  from: DueNowFrom;
+  readOnly: boolean;
+  locked: boolean;
+  locale: string;
   on: RowActions;
 }) {
   const { t } = useTranslation();
-  const { quotes, can, live, getting, failed, asOf, retry } = common;
+  const { live, getting, failed, asOf, retry } = from;
   const stale = staleOf({ live, getting, failed });
-  const ids = payments.map((payment) => payment.id);
-  const settled = dueNowSettled(quotes, ids, Object.keys(marked));
+  const settled = dueNowSettled(rows, Object.keys(marked));
 
   return (
     <View style={styles.list}>
@@ -379,9 +510,10 @@ function DueList({
           style={styles.doneTitle}
           testID="budget.dueNow.settled"
         >
-          {t('eventBudget.dueNow.nothingLeft')}
+          {from.settledWords}
         </Text>
       )}
+      {from.above}
       {stale != null && <Strip words={asOf} />}
       {stale?.tryAgain === true && (
         <TextAction label={t('frame.tryAgain')} onPress={retry} testID="budget.payments.tryAgain" />
@@ -399,50 +531,55 @@ function DueList({
           status={!stale.notUpdated}
         />
       )}
+      {readOnly && <PlanLine text={t('eventBudget.readOnly')} />}
       <RowList
-        items={payments.map((payment) => ({
-          key: payment.id,
-          selected: marked[payment.id] != null,
+        items={rows.map((row) => ({
+          key: row.id,
+          selected: marked[row.id] != null,
           row: (
             <DueNowRow
-              payment={payment}
-              mark={marked[payment.id] ?? null}
-              refusal={refused[payment.id] ?? null}
-              locked={!can}
-              common={common}
+              row={row}
+              mark={marked[row.id] ?? null}
+              said={said[row.id] ?? null}
+              locked={locked}
+              overdueWord={from.overdueWord}
+              locale={locale}
               on={on}
             />
           ),
         }))}
       />
+      {settled && from.below}
     </View>
   );
 }
 
 function DueNowRow({
-  payment,
+  row,
   mark,
-  refusal,
+  said,
   locked,
-  common,
+  overdueWord,
+  locale,
   on,
 }: {
-  payment: DuePayment;
+  row: DueRow;
   mark: Mark | null;
-  refusal: string | null;
+  said: RowSaid | null;
   /** Without Mark paid's rules met: no Paid, no Paid a different amount, no Undo. */
   locked: boolean;
-  common: DueCommon;
+  overdueWord: string;
+  locale: string;
   on: RowActions;
 }) {
   const { t } = useTranslation();
-  const { quotes, currency, locale, eventName } = common;
-  const amount = minorMoney(payment.amount, currency, locale);
+  const { state, event } = row;
+  const { currency } = event;
 
   if (mark != null)
     return (
       <MoneyRow
-        title={payment.vendor}
+        title={row.vendor}
         line={
           mark.failed ??
           t('eventBudget.dueNow.marked', { amount: minorMoney(mark.amount, currency, locale) })
@@ -454,22 +591,22 @@ function DueNowRow({
             <TextAction
               label={t('eventBudget.mark.undo')}
               renderMark={(ink) => <UndoMark ink={ink} />}
-              onPress={() => on.undo(payment)}
-              accessibilityLabel={t('eventBudget.mark.undoFor', { vendor: payment.vendor })}
-              testID={`budget.dueNow.undo.${payment.id}`}
+              onPress={() => on.undo(row)}
+              accessibilityLabel={t('eventBudget.mark.undoFor', { vendor: row.vendor })}
+              testID={`budget.dueNow.undo.${row.id}`}
             />
           )
         }
-        testID={`budget.dueNow.${payment.id}`}
+        testID={`budget.dueNow.${row.id}`}
       />
     );
 
-  const state = dueNowState(quotes, payment.id);
-  const now = state.kind === 'owed' ? state.payment : payment;
+  const now = state.kind === 'owed' ? state.payment : row.was;
+  const amount = minorMoney(now.amount, currency, locale);
   const words = {
     what: now.description,
-    date: dayWords(now.dueOn, locale),
-    event: eventName,
+    date: now.dueOn == null ? '' : dayWords(now.dueOn, locale),
+    event: event.name,
   };
   const base =
     state.kind === 'gone'
@@ -484,51 +621,45 @@ function DueNowRow({
         ? t('eventBudget.dueNow.cancelled')
         : state.kind === 'paid'
           ? state.by == null
-            ? t('eventBudget.dueNow.paidOn', { date: dayWords(state.paidOn, locale) })
+            ? t('eventBudget.dueNow.paidOn', { date: monthDay(state.paidOn, locale) })
             : t('eventBudget.dueNow.paidBy', {
                 name: state.by,
-                date: dayWords(state.paidOn, locale),
+                date: monthDay(state.paidOn, locale),
               })
           : null;
-  const owed = state.kind === 'owed' && !locked;
+  const owed = rowPays(state, locked, said);
 
   return (
     <View>
       <MoneyRow
-        title={now.vendor}
+        title={row.vendor}
         tag={
           state.kind === 'owed' && now.overdue
-            ? {
-                node: <OverdueTag word={t('eventBudget.overdue')} />,
-                word: t('eventBudget.overdue'),
-              }
+            ? { node: <OverdueTag word={overdueWord} />, word: overdueWord }
             : undefined
         }
         line={changed == null ? base : t('eventBudget.dueNow.changedLine', { line: base, changed })}
-        value={state.kind === 'owed' ? minorMoney(now.amount, currency, locale) : amount}
-        testID={`budget.dueNow.${payment.id}`}
+        value={amount}
+        testID={`budget.dueNow.${row.id}`}
       />
-      {refusal != null && (
+      {said != null && (
         <View style={styles.refusal}>
-          <AlertBox text={refusal} />
+          <AlertBox text={said.words} />
         </View>
       )}
       {owed && (
         <View style={styles.actions}>
           <TextAction
             label={t('eventBudget.dueNow.paid')}
-            onPress={() => on.paid(now)}
-            accessibilityLabel={t('eventBudget.dueNow.paidFor', {
-              vendor: now.vendor,
-              amount: minorMoney(now.amount, currency, locale),
-            })}
-            testID={`budget.dueNow.paid.${payment.id}`}
+            onPress={() => on.paid(row)}
+            accessibilityLabel={t('eventBudget.dueNow.paidFor', { vendor: row.vendor, amount })}
+            testID={`budget.dueNow.paid.${row.id}`}
           />
           <TextAction
             label={t('eventBudget.dueNow.different')}
-            onPress={() => on.different(now)}
-            accessibilityLabel={t('eventBudget.dueNow.differentFor', { vendor: now.vendor })}
-            testID={`budget.dueNow.different.${payment.id}`}
+            onPress={() => on.different(row)}
+            accessibilityLabel={t('eventBudget.dueNow.differentFor', { vendor: row.vendor })}
+            testID={`budget.dueNow.different.${row.id}`}
           />
         </View>
       )}

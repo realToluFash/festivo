@@ -5684,6 +5684,21 @@
       "count_many": "{{count, number}} payers",
       "outOfNone_many": "Has a payer, out of {{range}}. {{none}} across {{count, number}} costs has no payer yet.",
       "costCount_many": "{{count, number}} costs"
+    },
+    "reminder": {
+      "loading": "A carregar os pagamentos…",
+      "notLoaded": "Não foi possível carregar estes pagamentos. Verifique a ligação e tente novamente.",
+      "notFound": "Não conseguimos encontrar estes pagamentos.",
+      "goToEvents": "Ir para os seus eventos",
+      "settled": "Já não há nada a pagar deste lembrete",
+      "everythingDue": "Pagamentos pendentes no evento {{event}}",
+      "overdueLast": "Em atraso · último lembrete",
+      "subline_one": "Do lembrete de {{day}} · {{count, number}} pagamento",
+      "subline_other": "Do lembrete de {{day}} · {{count, number}} pagamentos",
+      "subline_many": "Do lembrete de {{day}} · {{count, number}} de pagamentos",
+      "sublineAcross_one": "Do lembrete de {{day}} · {{count, number}} pagamento em {{events, number}} eventos",
+      "sublineAcross_other": "Do lembrete de {{day}} · {{count, number}} pagamentos em {{events, number}} eventos",
+      "sublineAcross_many": "Do lembrete de {{day}} · {{count, number}} de pagamentos em {{events, number}} eventos"
     }
   },
   "sso": {

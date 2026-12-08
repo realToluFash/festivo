@@ -5684,6 +5684,21 @@
       "count_many": "{{count, number}} payers",
       "outOfNone_many": "Has a payer, out of {{range}}. {{none}} across {{count, number}} costs has no payer yet.",
       "costCount_many": "{{count, number}} costs"
+    },
+    "reminder": {
+      "loading": "Cargando los pagos…",
+      "notLoaded": "No se han podido cargar estos pagos. Compruebe su conexión y vuelva a intentarlo.",
+      "notFound": "No encontramos estos pagos.",
+      "goToEvents": "Ir a sus eventos",
+      "settled": "No queda nada por pagar de este recordatorio",
+      "everythingDue": "Todo lo pendiente en {{event}}",
+      "overdueLast": "Atrasado · último recordatorio",
+      "subline_one": "Del recordatorio del {{day}} · {{count, number}} pago",
+      "subline_other": "Del recordatorio del {{day}} · {{count, number}} pagos",
+      "subline_many": "Del recordatorio del {{day}} · {{count, number}} de pagos",
+      "sublineAcross_one": "Del recordatorio del {{day}} · {{count, number}} pago de {{events, number}} eventos",
+      "sublineAcross_other": "Del recordatorio del {{day}} · {{count, number}} pagos de {{events, number}} eventos",
+      "sublineAcross_many": "Del recordatorio del {{day}} · {{count, number}} de pagos de {{events, number}} eventos"
     }
   },
   "sso": {

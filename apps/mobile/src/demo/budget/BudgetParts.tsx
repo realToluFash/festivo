@@ -412,7 +412,7 @@ export function PageTitle({
   return (
     <View style={styles.title}>
       <View style={styles.headRow}>
-        <Title size={30} accessibilityRole="header" style={[styles.grow, styles.big]}>
+        <Title size={30} line={1.12} accessibilityRole="header" style={[styles.grow, styles.big]}>
           {title}
         </Title>
         {right}
@@ -517,5 +517,5 @@ const styles = StyleSheet.create({
   liveDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.marks.done.fill },
   title: { gap: tokens.spaceXxs, paddingTop: 14 },
   headRow: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd },
-  big: { letterSpacing: 30 * -0.02, lineHeight: 30 * 1.12 },
+  big: { letterSpacing: 30 * -0.02 },
 });

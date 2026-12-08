@@ -5684,6 +5684,21 @@
       "count_many": "{{count, number}} payers",
       "outOfNone_many": "Has a payer, out of {{range}}. {{none}} across {{count, number}} costs has no payer yet.",
       "costCount_many": "{{count, number}} costs"
+    },
+    "reminder": {
+      "loading": "Chargement des paiements…",
+      "notLoaded": "Ces paiements n’ont pas pu être chargés. Vérifiez votre connexion, puis réessayez.",
+      "notFound": "Nous ne trouvons pas ces paiements.",
+      "goToEvents": "Aller à vos événements",
+      "settled": "Plus rien à régler pour ce rappel",
+      "everythingDue": "Toutes les échéances pour {{event}}",
+      "overdueLast": "En retard · dernier rappel",
+      "subline_one": "Rappel du {{day}} · {{count, number}} paiement",
+      "subline_other": "Rappel du {{day}} · {{count, number}} paiements",
+      "subline_many": "Rappel du {{day}} · {{count, number}} de paiements",
+      "sublineAcross_one": "Rappel du {{day}} · {{count, number}} paiement sur {{events, number}} événements",
+      "sublineAcross_other": "Rappel du {{day}} · {{count, number}} paiements sur {{events, number}} événements",
+      "sublineAcross_many": "Rappel du {{day}} · {{count, number}} de paiements sur {{events, number}} événements"
     }
   },
   "sso": {

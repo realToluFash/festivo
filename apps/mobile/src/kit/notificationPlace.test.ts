@@ -44,6 +44,13 @@ describe("a bell item's place in the app (sc-3980)", () => {
     expect(appPlace('/app/events/e1/staff')).toBe('/events/e1');
   });
 
+  it("opens a payment reminder's Due now, from its push and from the bell (sc-102309)", () => {
+    expect(appPlace('/app/due/0193f0a4-7c2b-7d1e-9a3b-5c6d7e8f9a0b')).toBe(
+      '/due/0193f0a4-7c2b-7d1e-9a3b-5c6d7e8f9a0b',
+    );
+    expect(appPlace('/app/due/r1/more')).toBeNull();
+  });
+
   it('stays in the bell for a place the app has no screen for, or none', () => {
     expect(appPlace('/app/events/e1/guests')).toBeNull();
     expect(appPlace(null)).toBeNull();

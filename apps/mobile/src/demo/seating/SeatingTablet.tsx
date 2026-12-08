@@ -884,7 +884,12 @@ export function SeatingTablet({
   const top = (
     <>
       <View style={styles.titleRow}>
-        <Title size={30} accessibilityRole="header" style={[styles.titleGrow, styles.title30]}>
+        <Title
+          size={30}
+          line={34 / 30}
+          accessibilityRole="header"
+          style={[styles.titleGrow, styles.title30]}
+        >
           {W.seating}
         </Title>
         <HeadParts m={m} go={go} />
@@ -1005,7 +1010,7 @@ const styles = StyleSheet.create({
   },
   titleGrow: { flexGrow: 1 },
   title24: { letterSpacing: 24 * -0.02 },
-  title30: { letterSpacing: 30 * -0.02, lineHeight: 34 },
+  title30: { letterSpacing: 30 * -0.02 },
   body: { flex: 1, flexDirection: 'row' },
   room: { backgroundColor: tokens.colorInset, overflow: 'hidden' },
   panel: { width: 300, flexGrow: 0, borderLeftWidth: 1, borderLeftColor: tokens.colorBorder },
