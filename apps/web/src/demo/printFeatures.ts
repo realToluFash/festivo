@@ -64,7 +64,7 @@ export function floorFit(room: Room, size: readonly [number, number]): Fit {
   return { s, ox: (w - room.w * s) / 2, oy: TOP, w, h };
 }
 
-/** Instrument Sans 600 at 12 pt, near enough to keep labels apart; the server measures the embedded font. */
+/** letterEm's estimate, for the key and the parts sheet; a name, a chip or the scale on the plan is measured with semiBold, the build's one table. */
 export function textWidth(text: string, px = 12): number {
   let em = 0;
 
@@ -112,7 +112,7 @@ export function labelsOf(plan: Plan, fit: Fit): Label[] {
     const x = single ? cx + (CHAIR_R + BESIDE_GAP) * fit.s : cx;
     const y = single ? cy - BESIDE_HALF * fit.s + SECTION_PITCH / 2 : cy + below;
     const section = item.sec ? { text: sectionName(plan, item), y: y + SECTION_PITCH } : undefined;
-    const wide = Math.max(textWidth(text), section ? textWidth(section.text) : 0);
+    const wide = Math.max(semiBold(text), section ? semiBold(section.text) : 0);
     const x0 = single ? x : x - wide / 2;
 
     return {
@@ -543,7 +543,7 @@ export function scaleBar(fit: Fit, walls: Box): ScaleBar {
   return {
     bar: { x: fit.ox, y, w, h: 5 },
     label,
-    box: { x0: fit.ox, y0: y - 5, x1: label.x + textWidth(label.text), y1: y + 10 },
+    box: { x0: fit.ox, y0: y - 5, x1: label.x + semiBold(label.text), y1: y + 10 },
   };
 }
 
