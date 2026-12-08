@@ -1,0 +1,30 @@
+# sc-1361: on Next of ${EV}, scroll to Start the tray and press it, then back to the top with the Undo line shown.
+appId: host.exp.Exponent
+---
+- openLink: ${METRO_URL}/--/events/${EV}/floor
+- extendedWaitUntil:
+    visible:
+      id: 'service.tab.next'
+    timeout: 40000
+- scrollUntilVisible:
+    element:
+      id: 'next.start'
+    direction: DOWN
+    timeout: 20000
+- tapOn:
+    id: 'next.start'
+- extendedWaitUntil:
+    visible:
+      id: 'floor.undo'
+    timeout: 20000
+- scrollUntilVisible:
+    element:
+      id: 'service.tab.next'
+    direction: UP
+    timeout: 20000
+- swipe:
+    direction: DOWN
+- waitForAnimationToEnd
+- assertVisible:
+    id: 'floor.undo'
+- takeScreenshot: offered

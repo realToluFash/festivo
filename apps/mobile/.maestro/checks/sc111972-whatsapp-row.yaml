@@ -1,0 +1,30 @@
+# sc-111972: ${GUEST_ID}'s page on ${EVENT_ID}'s Guests (searched as ${SEARCH}), scrolled to its WhatsApp row, in whatever language the account reads.
+appId: host.exp.Exponent
+---
+- setOrientation: ${ORIENT}
+- openLink: ${METRO_URL}/--/events/${EVENT_ID}?area=guests
+- extendedWaitUntil:
+    visible:
+      id: 'guests.search'
+    timeout: 40000
+- tapOn:
+    id: 'guests.search'
+- inputText: ${SEARCH}
+- hideKeyboard
+- extendedWaitUntil:
+    visible:
+      id: 'guests.row.${GUEST_ID}'
+    timeout: 20000
+- tapOn:
+    id: 'guests.row.${GUEST_ID}'
+- extendedWaitUntil:
+    visible:
+      id: 'guest.${GUEST_ID}'
+    timeout: 30000
+- scrollUntilVisible:
+    element:
+      id: 'guest.whatsApp.row'
+    direction: DOWN
+    centerElement: true
+- waitForAnimationToEnd
+- takeScreenshot: row
