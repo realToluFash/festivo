@@ -89,6 +89,12 @@ class SsoAttempt
         return $this->nonce;
     }
 
+    /** A SAML sign-in keeps its AuthnRequest's ID where OpenID Connect keeps its nonce: the response must answer that ID. */
+    public function getSamlRequestId(): string
+    {
+        return $this->nonce;
+    }
+
     public function getCodeVerifier(): string
     {
         return $this->codeVerifier;

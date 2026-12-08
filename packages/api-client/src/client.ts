@@ -1268,8 +1268,12 @@ export interface PaymentRemindersSetting {
 }
 
 export interface SingleSignOnProvider {
-  protocol: 'oidc';
+  protocol: 'saml' | 'oidc';
   name: string;
+  /** SAML: whether the metadata was read from its URL or uploaded as a file. */
+  way: 'url' | 'file';
+  url: string | null;
+  file: string | null;
   issuer: string | null;
   clientId: string | null;
 }
@@ -1291,17 +1295,16 @@ export interface SingleSignOnPage {
   on: boolean;
   required: boolean;
   ours: {
+    saml: { entityId: string; replyUrl: string; metadataUrl: string };
     oidc: { redirectUrl: string };
   };
 }
 
-export interface SingleSignOnInput {
-  protocol: 'oidc';
-  name: string;
-  issuer?: string;
-  clientId?: string;
-  clientSecret?: string;
-}
+/** A SAML provider's metadata by its URL or as its file (sc-107455), or an OpenID Connect provider's client. */
+export type SingleSignOnInput =
+  | { protocol: 'saml'; name: string; metadataUrl: string }
+  | { protocol: 'saml'; name: string; metadataXml: string; metadataFileName: string }
+  | { protocol: 'oidc'; name: string; issuer: string; clientId: string; clientSecret: string };
 
 export interface SingleSignOnStart {
   authorizationUrl: string;

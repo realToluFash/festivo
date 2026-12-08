@@ -425,6 +425,15 @@ describe('Plan and billing (sc-3934)', () => {
     expect(await screen.findByText('Credits did not load.')).toBeTruthy();
     expect(screen.getByText('Visa ending 5556 · Expires 03/2030')).toBeTruthy();
 
+    await vi.waitFor(() =>
+      expect(sent).toEqual(
+        expect.arrayContaining([
+          '/api/orgs/org_1/billing/account/organisations',
+          '/api/orgs/org_1/billing/tax-id',
+          '/api/orgs/org_1/billing/invoices',
+        ]),
+      ),
+    );
     credits = () => json(CREDITS);
     const before = sent.length;
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
