@@ -5,23 +5,24 @@ declare(strict_types=1);
 namespace App\Entity;
 
 use App\Doctrine\Traits\Timestampable;
+use App\Enum\IdentityProvider;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 use SensitiveParameter;
 use Symfony\Component\Uid\Uuid;
 
-/** An Android sign-in with Apple, from the app's start to the one-time handle that hands it back. */
+/** An Android run at a provider in Custom Tabs, from the app's start to the one-time handle that hands it back. */
 #[ORM\Entity]
 #[ORM\HasLifecycleCallbacks]
-#[ORM\Table(name: 'apple_app_attempts')]
-#[ORM\UniqueConstraint(name: 'uniq_apple_app_attempt_state', columns: ['state_hash'])]
-#[ORM\UniqueConstraint(name: 'uniq_apple_app_attempt_handle', columns: ['handle_hash'])]
-class AppleAppAttempt
+#[ORM\Table(name: 'provider_app_attempts')]
+#[ORM\UniqueConstraint(name: 'uniq_provider_app_attempt_state', columns: ['state_hash'])]
+#[ORM\UniqueConstraint(name: 'uniq_provider_app_attempt_handle', columns: ['handle_hash'])]
+class ProviderAppAttempt
 {
     use Timestampable;
 
-    /** Long enough to sign in at Apple. */
+    /** Long enough to sign in at the provider. */
     public const int LIFETIME_MINUTES = 10;
 
     /** The handle in the App Link URL: usable once, and only for this long. */
@@ -30,6 +31,9 @@ class AppleAppAttempt
     #[ORM\Id]
     #[ORM\Column(type: 'uuid')]
     private Uuid $id;
+
+    #[ORM\Column(type: Types::STRING, length: 32, enumType: IdentityProvider::class)]
+    private IdentityProvider $provider;
 
     #[ORM\Column(type: Types::STRING, length: 64)]
     private string $stateHash;
@@ -43,6 +47,7 @@ class AppleAppAttempt
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $code = null;
 
+    /** Apple's `user` form field, sent beside the code on the first authorisation only; Google sends none. */
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $appleUser = null;
 
@@ -55,15 +60,21 @@ class AppleAppAttempt
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $usedAt = null;
 
-    public function __construct(string $stateHash, string $codeChallenge, DateTimeImmutable $now)
+    public function __construct(IdentityProvider $provider, string $stateHash, string $codeChallenge, DateTimeImmutable $now)
     {
         $this->id = Uuid::v7();
+        $this->provider = $provider;
         $this->stateHash = $stateHash;
         $this->codeChallenge = $codeChallenge;
         $this->expiresAt = $now->modify('+' . self::LIFETIME_MINUTES . ' minutes');
     }
 
-    public function isAwaitingAppleAt(DateTimeImmutable $now): bool
+    public function isFor(IdentityProvider $provider): bool
+    {
+        return $this->provider === $provider;
+    }
+
+    public function isAwaitingProviderAt(DateTimeImmutable $now): bool
     {
         return null === $this->handleHash && null === $this->usedAt && $now < $this->expiresAt;
     }
@@ -96,7 +107,7 @@ class AppleAppAttempt
         return $this->appleUser;
     }
 
-    /** Spent, and Apple's code forgotten with it. */
+    /** Spent, and the provider's code forgotten with it. */
     public function markUsed(DateTimeImmutable $now): void
     {
         $this->usedAt = $now;

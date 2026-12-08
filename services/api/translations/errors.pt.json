@@ -216,6 +216,6 @@
     "paid_separately": "Esta organização já paga em separado.",
     "guest_erased": "Os dados deste convidado foram apagados.",
     "covered_records_changed": "Os registos abrangidos mudaram.",
-    "contact_required": "Introduza o endereço de email ou o número de telemóvel.",
-    "contact_invalid": "Introduza um endereço de email, ou um número de telemóvel com o indicativo do país."
+    "contact_required": "Introduza o endereço de e-mail ou o número de telemóvel.",
+    "contact_invalid": "Introduza um endereço de e-mail, ou um número de telemóvel com o indicativo do país."
 }

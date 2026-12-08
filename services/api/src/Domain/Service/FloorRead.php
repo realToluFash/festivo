@@ -43,12 +43,15 @@ final readonly class FloorRead
         $viewer = ['grants' => $grants, 'user' => $user];
         $plan = $this->seatingPlanRepository->findOneForEvent($event);
         $sections = null === $plan ? [] : $this->seatingSectionRepository->findInPlan($plan);
+        // ponytail: one read per course, each built in full; a read of the fired courses alone if a long menu shows up in the timings.
+        $courses = Vec\map($this->servingStations->of($event)['courses'], fn (array $entry): array => $this->serviceRead->of($entry['course'], $viewer));
         $lead = Iter\search($this->staffMemberRepository->findOnEvent($event), static fn (StaffMember $one): bool => $one->isFloorLead());
 
         return [
             'event' => $event->getName(),
-            // ponytail: one read per course, each built in full; a read of the fired courses alone if a long menu shows up in the timings.
-            'courses' => Vec\map($this->servingStations->of($event)['courses'], fn (array $entry): array => $this->serviceRead->of($entry['course'], $viewer)),
+            'courses' => $courses,
+            // Each course's read has the tables; with no course yet, only this does (sc-4026).
+            'tables' => [] === $courses ? $this->serviceRead->seated($event, $viewer) : [],
             'yours' => Vec\map(
                 Vec\filter($sections, fn (SeatingSection $section): bool => $this->serviceTables->isOn($section, $user)),
                 static fn (SeatingSection $section): array => ['id' => $section->getId()->toRfc4122(), 'name' => $section->getName()],

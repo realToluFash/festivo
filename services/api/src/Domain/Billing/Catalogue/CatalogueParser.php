@@ -127,6 +127,14 @@ final readonly class CatalogueParser
                 }
             }
 
+            foreach ($plan['features'] as $feature) {
+                $required = $feature->requires();
+
+                if (null !== $required && !Iter\contains($plan['features'], $required)) {
+                    throw new CatalogueRefused(Str\format('The %s plan has %s without %s.', $key, $feature->value, $required->value));
+                }
+            }
+
             self::billedIn('The ' . $key . ' plan', 'every plan', Vec\map(Vec\keys($plan['prices']), static fn (int|string $code): string => (string) $code));
 
             $read[$key] = new PlanTerms(

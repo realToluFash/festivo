@@ -723,7 +723,7 @@ final class SeatingPrintTest extends ApiTestCase
         $html = $this->print('floor-plan', '?paper=a4');
 
         self::assertStringContainsString('<span class="file">' . $name . ' – Floor plan.pdf</span><span class="number">Page 1 of 1</span>', $html);
-        self::assertStringContainsString('.foot .file { flex: 1; min-width: 0; }', $html, 'the file name wraps whole beside the page number');
+        self::assertStringContainsString('.foot .file { flex: 1; min-width: 0; overflow-wrap: anywhere; }', $html, 'the file name wraps beside the page number');
         self::assertStringContainsString('.foot .number { white-space: nowrap; }', $html, '"Page 1 of 1" stays on one line');
         self::assertStringContainsString('<footer class="legend" style="bottom: 39.60pt;">', $html, 'the legend sits above the foot\'s second line');
         self::assertSame(120, Str\length($name));
@@ -1619,6 +1619,75 @@ final class SeatingPrintTest extends ApiTestCase
         self::em()->clear();
 
         self::assertEqualsWithDelta($ordinary, $gap(), 0.5, 'the unseen copy of the head lays the long word out as the drawn head does, so the column head sits as far under the drawn head as it does under an ordinary one');
+    }
+
+    #[Test]
+    public function aOneWordNameAndVenueOfAHundredAndTwentyCharactersBreakInsideTheirColumnsOnEveryPaperAndPage(): void
+    {
+        $this->startPlan();
+        $tables = Vec\map(Vec\range(1, 9), fn (int $_): string => $this->addTable(12));
+        foreach (Vec\range(0, 89) as $n) {
+            $this->sit($this->guest('Guest ' . Str\format('%02d', $n)), $tables[Math\div($n, 12)], $n % 12 + 1);
+        }
+        $name = Str\slice(Str\repeat('Adeyemiokonkwo', 9), 0, 120);
+        $venue = Str\slice(Str\repeat('Landmarkgardens', 8), 0, 120);
+        self::service(Connection::class)->executeStatement('UPDATE events SET name = :name, venue_name = :venue, venue_city = :city WHERE id = :id', ['name' => $name, 'venue' => $venue, 'city' => 'Lagos', 'id' => $this->eventId]);
+        self::em()->clear();
+        self::service(ScriptedRenderMaker::class)->real();
+        $part = static fn (array $word): bool => Str\length($word['text']) >= 4 && (Str\contains($name, $word['text']) || Str\contains($venue, $word['text']));
+
+        foreach (['table-lists' => 'Table lists', 'who-sits-where' => 'Who sits where', 'floor-plan' => 'Floor plan'] as $document => $title) {
+            foreach (['a4', 'letter'] as $paper) {
+                $pdf = $this->pdf($document, '?paper=' . $paper);
+                $what = $title . ' on ' . $paper;
+                $flat = Regex\replace($this->pdftotextRaw($pdf), '~\s+~', '');
+                self::assertStringContainsString($name, $flat, $what . ': every character of the name prints, in order');
+                self::assertStringContainsString($venue, $flat, $what . ': every character of the venue prints, in order');
+                self::assertStringContainsString(Regex\replace($name . ' – ' . $title . '.pdf', '~\s+~', ''), $flat, $what . ': every character of the file name prints, in order');
+
+                foreach ($this->pageWords($pdf) as $index => $words) {
+                    $on = $what . ' page ' . ($index + 1);
+                    $first = static fn (string $text): array => Iter\first(Vec\filter($words, static fn (array $word): bool => $text === $word['text'])) ?? self::fail($on . ': no ' . $text);
+                    $page = Iter\last(Vec\filter($words, static fn (array $word): bool => 'Page' === $word['text'])) ?? self::fail($on . ': no Page');
+                    $asOf = $first('As');
+                    $sameLine = static fn (float $yMin, float $xMin): array => Vec\filter($words, static fn (array $word): bool => Math\abs($word['yMin'] - $yMin) < 1 && $word['xMin'] >= $xMin - 0.5);
+                    $head = Vec\filter($words, static fn (array $word): bool => $part($word) && $word['yMin'] < $asOf['yMax']);
+                    $file = Vec\filter($words, static fn (array $word): bool => $part($word) && $word['yMin'] > $asOf['yMax']);
+
+                    self::assertNotEmpty($head, $on . ': the head carries the event line');
+                    self::assertNotEmpty($file, $on . ': the foot carries the file name');
+                    self::assertGreaterThan(2, Iter\count($head), $on . ': the event line breaks inside its words');
+                    foreach ($head as $word) {
+                        self::assertLessThanOrEqual($asOf['xMin'], $word['xMax'], $on . ': "' . $word['text'] . '" stays left of "As of …"');
+                    }
+                    self::assertCount(6, $sameLine($asOf['yMin'], $asOf['xMin']), $on . ': "As of Wednesday 11 November, 16:05" is one line');
+                    if ('who-sits-where' === $document) {
+                        $count = Iter\first(Vec\filter($words, static fn (array $word): bool => 'seated' === $word['text'] && $word['yMin'] > $asOf['yMin'])) ?? self::fail($on . ': no count');
+                        self::assertCount(4, Vec\filter($words, static fn (array $word): bool => Math\abs($word['yMin'] - $count['yMin']) < 1 && $word['xMin'] >= $asOf['xMin'] - 0.5), $on . ': "{seated} of {coming} seated" is one line under "As of …"');
+                    }
+                    self::assertCount(4, $sameLine($page['yMin'], $page['xMin']), $on . ': "Page n of m" is one line');
+                    foreach ($file as $word) {
+                        self::assertLessThanOrEqual($page['xMin'], $word['xMax'], $on . ': "' . $word['text'] . '" stays left of "Page n of m"');
+                    }
+
+                    $headBottom = Math\max(Vec\map([...$head, ...$sameLine($asOf['yMin'], $asOf['xMin'])], static fn (array $word): float => $word['yMax']));
+                    $fileTop = Math\min(Vec\map($file, static fn (array $word): float => $word['yMin']));
+                    $body = Vec\filter($words, static fn (array $word): bool => Regex\matches($word['text'], '~^(Guest|Empty|\d+/\d+|Taken|Held|Unusable|Chairs|numbered)$~'));
+                    self::assertNotEmpty($body, $on . ': the page has a body');
+                    foreach ($body as $word) {
+                        self::assertGreaterThan($headBottom, $word['yMin'], $on . ': "' . $word['text'] . '" is below the head');
+                        self::assertLessThan($fileTop, $word['yMax'], $on . ': "' . $word['text'] . '" ends above the file name');
+                    }
+                }
+
+                if ('who-sits-where' === $document) {
+                    $this->assertColumnHeadUnderTheHeadOnEveryPage($pdf, $paper);
+                }
+                if ('a4' === $paper) {
+                    $this->assertPdfUa($pdf, $what . ' for a one-word name and venue');
+                }
+            }
+        }
     }
 
     #[Test]

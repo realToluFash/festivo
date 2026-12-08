@@ -139,6 +139,21 @@ describe('inFloorOrder', () => {
 });
 
 describe('floorTables', () => {
+  it('reads the plan’s tables while the menu has no course (sc-4026)', () => {
+    const arrived = [guest(1, null, { noOrder: null }), guest(2, null)];
+    const toCome = [guest(1, null), guest(2, null)];
+    const read = floor([], {
+      tables: [table('Table 1', arrived), table('Table 2', toCome), table('Table 3', [])],
+    });
+
+    expect(floorTables(read).map((one) => [one.key, one.covers, one.courseId, one.word])).toEqual([
+      ['Table 1', 2, null, 'notFiredYet'],
+      ['Table 2', 2, null, 'notHereYet'],
+      ['Table 3', 0, null, 'notHereYet'],
+    ]);
+    expect(floorTables(floor([]))).toEqual([]);
+  });
+
   it('names an earlier course and counts its served and its open flags', () => {
     const allergic = { ...NO_FLAGS, allergens: ['peanuts'] };
     const starter = course('Starter', [

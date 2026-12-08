@@ -132,6 +132,8 @@ export function stackConfig(
     SOIRELY_GOOGLE_AUTHORIZE_URL: `${browser.oidc}/google/authorize`,
     SOIRELY_APPLE_AUTHORIZE_URL: `${browser.oidc}/apple/authorize`,
     OAUTH_APPLE_RETURN_URI: `${urls.api}/api/auth/oauth/apple/return`,
+    // Google lists localhost, never 127.0.0.1; the emulator reaches either through adb reverse (sc-135116).
+    OAUTH_GOOGLE_RETURN_URI: `http://localhost:${ports.API_PORT}/api/auth/oauth/google/return`,
     DEFAULT_URI: urls.api,
     SSO_SERVICE_ORIGIN: urls.api,
     SSO_SANDBOX_ORIGINS: `http://oidc:8080=${browser.oidc}`,
@@ -200,6 +202,14 @@ export function qaConfig(
   overrides.COMPOSE_PROFILES = 'scheduler';
   // Two test owners signing in with Google must be two accounts, not the sandbox's one user.
   overrides.OIDC_CONFIG = 'interactive.json';
+  const android = lan ? androidRoute(ports, new URL(urls.api).hostname) : null;
+  if (android) {
+    // The sandbox signs a token with the address the phone reached it at, which the API accepts.
+    for (const key of ['OAUTH_GOOGLE_ISSUERS', 'OAUTH_APPLE_ISSUERS']) {
+      const provider = key.includes('GOOGLE') ? 'google' : 'apple';
+      overrides[key] = `${android.urls.oidc}/${provider},${overrides[key]}`;
+    }
+  }
   const label = lan ? 'Soirely QA LAN' : tester === 1 ? 'Soirely QA' : `Soirely QA${tester}`;
   const simulators = {
     phone: { name: `${label} iPhone`, type: 'iPhone 17 Pro' },
@@ -219,6 +229,7 @@ export function qaConfig(
     project,
     ports,
     urls,
+    android,
     browser,
     browserHost: host,
     overrides,
@@ -243,6 +254,35 @@ export const PROXIED = {
   STORAGE_PORT: 'storage:4566',
   MAILPIT_UI_PORT: 'mailpit:8025',
 };
+// Android ignores a CA the person installs, so Expo Go there reaches the three services the app
+// calls over plain http, on a port of its own: the https port plus 1000 (sc-137927). The web and
+// Mailpit have none.
+export const PLAIN_OFFSET = 1000;
+export const PLAIN_PROXIED = ['API_PORT', 'MERCURE_PORT', 'OIDC_PORT'];
+
+export function androidRoute(ports, address) {
+  const plain = Object.fromEntries(
+    [...PLAIN_PROXIED, 'METRO_PORT'].map((key) => [key, ports[key] + PLAIN_OFFSET]),
+  );
+  const host = `http://${address}`;
+  const urls = {
+    api: `${host}:${plain.API_PORT}`,
+    mercure: `${host}:${plain.MERCURE_PORT}/.well-known/mercure`,
+    oidc: `${host}:${plain.OIDC_PORT}`,
+    metro: `exp://${address}:${plain.METRO_PORT}`,
+  };
+  const app = {
+    EXPO_PUBLIC_API_URL: urls.api,
+    EXPO_PUBLIC_MERCURE_URL: urls.mercure,
+    EXPO_PUBLIC_GOOGLE_AUTHORIZE_URL: `${urls.oidc}/google/authorize`,
+    EXPO_PUBLIC_GOOGLE_TOKEN_URL: `${urls.oidc}/google/token`,
+    EXPO_PUBLIC_APPLE_AUTHORIZE_URL: `${urls.oidc}/apple/authorize`,
+    EXPO_PUBLIC_APPLE_TOKEN_URL: `${urls.oidc}/apple/token`,
+    REACT_NATIVE_PACKAGER_HOSTNAME: address,
+  };
+  return { ports: plain, urls, app };
+}
+
 const PROXY_IMAGE = 'caddy:2.11.9-alpine';
 const PROXY_HEALTH_PORT = 8000;
 export const LAN_PROXY_COMPOSE = '.qa/lan/compose.tls.yaml';
@@ -256,10 +296,14 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ([key, upstream]) =>
       `https://:${ports[key]} {\n\ttls /certs/server.crt /certs/server.key\n\treverse_proxy ${upstream}\n}`,
   );
+  const plainSites = PLAIN_PROXIED.map(
+    (key) => `http://:${ports[key] + PLAIN_OFFSET} {\n\treverse_proxy ${PROXIED[key]}\n}`,
+  );
   const caddyfile = [
     `{\n\tadmin off\n\tauto_https off\n\tdefault_sni ${address}\n}`,
     `http://:${PROXY_HEALTH_PORT} {\n\trespond "ok"\n}`,
     ...sites,
+    ...plainSites,
     '',
   ].join('\n\n');
   const services = Object.values(PROXIED).map((upstream) => upstream.split(':')[0]);
@@ -282,6 +326,10 @@ export function lanProxy(ports, address, caDir, fingerprint = '') {
     ...services.map((name) => `      - ${name}`),
     '    ports:',
     ...Object.keys(PROXIED).map((key) => `      - '${ports[key]}:${ports[key]}'`),
+    ...PLAIN_PROXIED.map((key) => {
+      const port = ports[key] + PLAIN_OFFSET;
+      return `      - '${port}:${port}'`;
+    }),
     '    volumes:',
     // Compose resolves a path in every file from the project directory, not the file's own.
     `      - ./${dirname(LAN_PROXY_COMPOSE)}/Caddyfile:/etc/caddy/Caddyfile:ro`,
@@ -2214,9 +2262,9 @@ export function bundlerSpawnOptions(root, env, log) {
 }
 
 // Not inherited: a bundler writing to a terminal that closed dies on the first line it prints.
-export function bundlerLog(root) {
+export function bundlerLog(root, suffix = '') {
   mkdirSync(join(root, '.qa'), { recursive: true });
-  return openSync(join(root, '.qa/metro.log'), 'a');
+  return openSync(join(root, `.qa/metro${suffix}.log`), 'a');
 }
 
 async function startBundler(root, env = process.env, args = []) {
@@ -2293,9 +2341,9 @@ function stopBundler() {
   console.log(groups.length ? `Stopped the bundler on ${port}.` : `No bundler on ${port}.`);
 }
 
-async function bundlerUp(seconds = 120) {
+async function bundlerUp(seconds = 120, port = CONFIG.ports.METRO_PORT) {
   for (let i = 0; i < seconds; i++) {
-    if (await bundlerAnswers()) return true;
+    if (await bundlerAnswers(port)) return true;
     await pause(1000);
   }
   return false;
@@ -2400,13 +2448,35 @@ export function qrPng(modules, scale = 8, margin = 4) {
 async function serve() {
   const root = qaWorktree();
   assertQaStack(root);
-  const unit = `${CONFIG.project}-metro`;
-  const pidFile = join(root, '.qa/metro.pid');
-  const port = String(CONFIG.ports.METRO_PORT);
   const env = bundlerEnv({ PATH: process.env.PATH, HOME: homedir() }, CONFIG.app);
   const npx = join(dirname(process.execPath), 'npx');
 
   step('The bundler, left running');
+  const iphone = await serveBundler(root, npx, env, CONFIG.ports.METRO_PORT, '');
+  const { toQR } = await import('toqr');
+  const qr = join(root, '.qa/expo-go-qr.png');
+  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
+  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${iphone.stop}`);
+
+  // An Android phone trusts no CA the person installs: its own bundler gives the app plain http.
+  if (CONFIG.android) {
+    const android = CONFIG.android;
+    const androidEnv = bundlerEnv(
+      { PATH: process.env.PATH, HOME: homedir() },
+      { ...CONFIG.app, ...android.app },
+    );
+    const started = await serveBundler(root, npx, androidEnv, android.ports.METRO_PORT, '-android');
+    const androidQr = join(root, '.qa/expo-go-android-qr.png');
+    writeFileSync(androidQr, qrPng(toQR(android.urls.metro)));
+    console.log(
+      `\nAndroid: ${android.urls.metro}\nQR code: ${androidQr}\nTo stop it: ${started.stop}`,
+    );
+  }
+}
+
+async function serveBundler(root, npx, env, port, suffix) {
+  const unit = `${CONFIG.project}-metro${suffix}`;
+  const pidFile = join(root, `.qa/metro${suffix}.pid`);
   if (usesSystemd()) {
     run('systemctl', ['--user', 'stop', unit], { optional: true });
     run('systemd-run', [
@@ -2422,7 +2492,7 @@ async function serve() {
       'expo',
       'start',
       '--port',
-      port,
+      String(port),
     ]);
   } else {
     if (existsSync(pidFile)) {
@@ -2432,25 +2502,23 @@ async function serve() {
         if (error.code !== 'ESRCH') throw error;
       }
     }
-    const log = bundlerLog(root);
+    const log = bundlerLog(root, suffix);
     const metro = spawn(
       npx,
-      ['expo', 'start', '--port', port],
+      ['expo', 'start', '--port', String(port)],
       serveSpawnOptions(root, env, process.env, log),
     );
     writeFileSync(pidFile, String(metro.pid));
     metro.unref();
   }
-  if (!(await bundlerUp())) {
-    const logs = usesSystemd() ? `journalctl --user -u ${unit}` : join(root, '.qa/metro.log');
+  if (!(await bundlerUp(120, port))) {
+    const logs = usesSystemd()
+      ? `journalctl --user -u ${unit}`
+      : join(root, `.qa/metro${suffix}.log`);
     throw new Error(`the bundler did not answer on port ${port}: see ${logs}`);
   }
-
-  const { toQR } = await import('toqr');
-  const qr = join(root, '.qa/expo-go-qr.png');
-  writeFileSync(qr, qrPng(toQR(CONFIG.urls.metro)));
   const stop = usesSystemd() ? `systemctl --user stop ${unit}` : `kill -- -$(cat ${pidFile})`;
-  console.log(`\nExpo Go: ${CONFIG.urls.metro}\nQR code: ${qr}\nTo stop it: ${stop}`);
+  return { stop };
 }
 
 const LAUNCH_RECORDING = '/sdcard/soirely-launch.mp4';
@@ -4409,6 +4477,13 @@ export const API_STATES = ['up', 'paused', 'stopped', 'offline'];
 // the API stopped, the hub still carries the service heartbeat and Floor keeps saying Connected.
 const UP = ['up', '-d', '--wait', '--no-recreate', 'api', 'mercure'];
 
+export const DB_STATES = ['up', 'down'];
+
+const DB_MOVES = {
+  down: ['stop', 'postgres'],
+  up: ['up', '-d', '--wait', '--no-recreate', 'postgres'],
+};
+
 export function apiMoves(from, to) {
   if (from === to) return [];
   if (to === 'up') return { paused: [['unpause', 'api']], stopped: [UP], offline: [UP] }[from];
@@ -4445,11 +4520,37 @@ export function apiControl({
   read,
   healthy = async () => true,
   unreached = (moves) => moves(),
+  workers = () => [],
 }) {
   let state;
+  let dbHeld = false;
   let moving = Promise.resolve();
-  const move = (to) => {
-    const next = moving.then(async () => {
+  const queued = (step) => {
+    const next = moving.then(step);
+    moving = next.catch(() => {});
+    return next;
+  };
+  const compose = async (args) => {
+    if (!(await run(args))) throw new Error(`docker compose ${args.join(' ')} failed`);
+  };
+  // A worker that lost the database exits and then polls for it every 15 s: restarting it ends
+  // that wait. Only after a hold, or a check asking `up` again would restart them each time.
+  const database = async (to) => {
+    const restored = to === 'up' && dbHeld;
+    // Held before the stop runs: one that half works still has to be undone.
+    if (to === 'down') dbHeld = true;
+    await compose(DB_MOVES[to]);
+    const services = restored ? workers() : [];
+    if (services.length) {
+      await compose(['restart', ...services]);
+      await compose(['up', '-d', '--wait', '--no-recreate', ...services]);
+    }
+    dbHeld = to === 'down';
+  };
+  const move = (to) =>
+    queued(async () => {
+      const restore = to === 'up' && dbHeld;
+      if (restore) await database('up');
       state ??= apiStateOf(...(await read()));
       const moves = apiMoves(state, to);
       const through = moves.length > 1 ? unreached : (only) => only();
@@ -4469,15 +4570,12 @@ export function apiControl({
                   : 'up';
         }
       });
-      if (moves.length && state === 'up' && !(await healthy())) {
+      if ((moves.length || restore) && state === 'up' && !(await healthy())) {
         state = undefined;
         throw new Error('the api came back but never answered /api/health');
       }
     });
-    moving = next.catch(() => {});
-    return next;
-  };
-  return { move, state: () => state };
+  return { move, db: (to) => queued(() => database(to)), state: () => state };
 }
 
 // On Android the app reaches the API through adb reverse, so taking that one port away refuses
@@ -4506,6 +4604,7 @@ const composeApi = (root, onAndroid) =>
   apiControl({
     run: (args) => runAsync('docker', ['compose', ...args], { cwd: root }),
     healthy: () => answers(`${CONFIG.urls.api}/api/health`),
+    workers: () => servicesAfterMigrations(composeServices(root)),
     read: () =>
       ['api', 'mercure'].map(
         (service) =>
@@ -4667,6 +4766,13 @@ export function startHelper({
           throw new Error(`no API state ${to}: ${API_STATES.join(', ')}`);
         if (!(await within(8000, apiState.move(to)))) return reply(200, { wait: true });
         return reply(200, { api: to });
+      }
+      if (url.pathname === '/db') {
+        const to = url.searchParams.get('to');
+        if (!DB_STATES.includes(to))
+          throw new Error(`no database state ${to}: ${DB_STATES.join(', ')}`);
+        if (!(await within(8000, apiState.db(to)))) return reply(200, { wait: true });
+        return reply(200, { db: to });
       }
       if (url.pathname === '/membership') {
         if (!changeMembership && url.searchParams.get('change') === 'clear')
@@ -4846,6 +4952,8 @@ async function batch(args) {
   });
 
   const apiState = composeApi(root, onAndroid);
+  // A batch killed while a check held the database left it stopped.
+  await apiState.db('up');
   await apiState.move('up');
   const named = languages[0] !== 'any';
   const signedIn = named ? apiSession(email, password, secret) : null;

@@ -698,11 +698,10 @@ new story, and never by stopping a pass you are in.
        words they see.
      - Then the web address opens in Safari with no warning. A warning means the
        certificate is not trusted yet: they stop and say so, and report no FAIL.
-     - **The app half needs an iPhone or iPad.** Android apps do not trust a CA the user
-       installed, so Expo Go on Android fails every API call on this stack even when
-       Chrome opens the web without a warning. Give a tester with only an Android phone
-       the web steps alone, and say the app steps wait for an iPhone or iPad. An Android
-       API failure is a setup limit, never a FAIL.
+     - **An Android phone installs no certificate.** Android apps ignore a CA the user
+       installed, so for the app they open the **Android** line `serve` printed (plain http
+       for the API, Mercure and the sign-in sandbox only) in Expo Go. The web steps still
+       need the CA in the phone's browser.
    - **The accounts**, one line each, ready to copy: what it is for (which steps, on which
      device), the email, the password, and, for a two-factor account, its `TOTP_SECRET` as
      the setup key to add to an authenticator app by "enter a setup key". Say where any
