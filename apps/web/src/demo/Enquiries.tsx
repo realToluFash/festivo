@@ -44,7 +44,7 @@ import { formStart, formStateOf } from './enquiryForm.ts';
 import { LIST, NEW, pageStart, pageStateOf } from './enquiryPage.ts';
 import { useStore } from './enquiryStore.ts';
 import { TodaySidebar } from './TodaySidebar.tsx';
-import './enquiries.css';
+import '../routes/app/enquiries/enquiries.css';
 import './enquiryErase.css';
 
 const TYPING_PAUSE = 300;

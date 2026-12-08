@@ -942,7 +942,7 @@
     "audit.what.organisation.billing_account_leave_withdrawn": "Kept another organisation on the billing account of {target}",
     "audit.what.organisation.billing_left": "{target} started paying separately at its renewal",
     "audit.what.organisation.billing_account_left": "At its renewal, another organisation started paying separately from the billing account of {target}",
-    "validation.enquiry_budget_decimals": "{count, plural, =0 {{currency} takes no decimal places.} one {{currency} takes # decimal place.} other {{currency} takes # decimal places.}}",
+    "validation.enquiry_budget_decimals": "{count, plural, =0 {{currency} takes no decimal places.} one {{currency} takes {count, number, ::group-auto} decimal place.} other {{currency} takes {count, number, ::group-auto} decimal places.}}",
     "audit.what.enquiry.created": "Recorded enquiry {target}",
     "audit.what.enquiry.updated": "Edited enquiry {target}",
     "audit.what.enquiry.assigned": "Assigned enquiry {target}",

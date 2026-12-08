@@ -500,6 +500,7 @@ describe('the pages Soirely has, signed in', () => {
           contactAddress,
           plan,
           subscription,
+          features: [],
           locale,
           suspension: {
             reason: 'address_gone',

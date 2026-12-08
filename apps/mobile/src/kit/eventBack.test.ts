@@ -117,6 +117,8 @@ const IN_THE_APP = new Set([
   'account',
   'calendar',
   'due/[reminderId]',
+  'enquiries/[id]',
+  'enquiries/index',
   'events/index',
   'events/new',
   'index',

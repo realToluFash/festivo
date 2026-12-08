@@ -43,6 +43,7 @@ function membership(overrides: Partial<Membership> = {}): Membership {
     locale: 'en',
     plan: 'free',
     subscription: { status: 'active', periodEnd: null, retryAt: null, readOnlyAt: null },
+    features: [],
     role: { id: 'role_2', seededAs: 'administrator', name: null },
     permissions: ['events.read'],
     withheldUntilTwoFactor: [],

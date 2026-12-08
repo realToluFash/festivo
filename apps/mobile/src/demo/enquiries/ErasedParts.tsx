@@ -18,7 +18,7 @@ import {
   timesWords,
 } from './ConsultationsModel.ts';
 import { type Asking, ERASE_WORDS as E, WON_EVENT } from './EraseModel.ts';
-import { PagePart } from './EnquiryParts.tsx';
+import { PagePart } from '../../components/EnquiryParts.tsx';
 
 /** A dashed ring and the word, white on the control border, as the Cancelled chip is: never colour alone. */
 export function ErasedChip({ testID }: { testID?: string }) {
