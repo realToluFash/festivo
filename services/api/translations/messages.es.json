@@ -599,7 +599,7 @@
     "billing.plan_not_priced": "Este plan no tiene precio en su moneda de facturación.",
     "billing.pack_not_priced": "Este paquete de créditos no tiene precio en su moneda de facturación.",
     "billing.packs_not_sold_here": "Los créditos aún no están disponibles en su país.",
-    "billing.credit_entries_before_invalid": "These credit entries cannot be read from that point. Reload the page.",
+    "billing.credit_entries_before_invalid": "No se pueden leer los movimientos de créditos a partir de ese punto. Vuelva a cargar la página.",
     "billing.nothing_paid_through_provider": "No hay ningún método de pago que actualizar hasta que se pague un plan.",
     "billing.plan_on_contract": "Esta organización tiene un contrato. Para cambiarlo o renovarlo, hable con nosotros.",
     "billing.plan_change_scheduled": "Ya hay un cambio de plan pendiente. Conserve primero el plan actual.",
