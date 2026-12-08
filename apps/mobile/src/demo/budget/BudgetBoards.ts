@@ -32,9 +32,12 @@ const BOARDS: Record<BudgetState, readonly [string, string]> = {
   ],
   ceiling_live_set: [
     'a ceiling set on the web',
-    'Julien Moreau sets £22,000; the tag and rows wash',
+    '£22,000 arrives; the tag and rows wash, no sentence',
   ],
-  ceiling_live_changed: ['a ceiling changed on the web', 'Now £24,000, so it is now Close'],
+  ceiling_live_changed: [
+    'a ceiling changed on the web',
+    'Now £24,000 and Close; it washes, no sentence',
+  ],
   ceiling_live_cleared: [
     'the ceilings cleared on the web',
     'No tag, no Ceiling row, no category states',

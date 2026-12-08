@@ -635,13 +635,11 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(cardThing(ledgerFor('nothing_due'), totals, m.ceilings)).toEqual({ kind: 'nothing' });
   });
 
-  it('takes another person’s ceiling as it arrives, washing what it moved', () => {
+  it('takes a ceiling set elsewhere as it arrives, washing what it moved with no sentence', () => {
     const totals = totalsOf();
     const set = startOf('ceiling_live_set', REMOVED_PAYER);
-    const words = say.ceilingChanged('Julien Moreau', '£24,000', 'close');
     const changed = reduce(startOf('ceiling_live_changed', REMOVED_PAYER), {
       type: 'ceilingChanged',
-      words,
     });
     const cleared = ceilingsAfter('cleared');
 
@@ -649,7 +647,8 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(wholeState(ceilingsAfter('set'), totals)).toBe('overIf');
     expect(changed).toMatchObject({
       wash: 'ceiling',
-      news: words,
+      news: null,
+      told: null,
       ceilingLive: null,
       showLive: true,
     });
@@ -660,9 +659,6 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
       washes(changed, 'payer'),
     ]).toEqual([false, true, false]);
     expect(wholeState(changed.ceilings, totals)).toBe('close');
-    expect(words).toBe(
-      'Julien Moreau changed the whole event’s ceiling to £24,000, so it is now Close.',
-    );
     expect(wholeState(cleared, totals)).toBeNull();
     expect(categoryState('Catering', LINES, cleared)).toBeNull();
   });

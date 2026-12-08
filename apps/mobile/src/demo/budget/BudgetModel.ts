@@ -1047,7 +1047,7 @@ export type BudgetAction =
   | { type: 'send'; key: PayerKey }
   | { type: 'linkMade'; key: PayerKey }
   | { type: 'told'; words: string | null }
-  | { type: 'ceilingChanged'; words: string }
+  | { type: 'ceilingChanged' }
   | { type: 'payersChanged'; words: string }
   | { type: 'openReminder' };
 
@@ -1222,8 +1222,6 @@ export function reduce(m: BudgetModel, action: BudgetAction): BudgetModel {
             ceilingLive: null,
             wash: 'ceiling',
             showLive: true,
-            news: action.words,
-            told: told(action.words),
           };
     case 'payersChanged': {
       const shared = roomShared();
