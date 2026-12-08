@@ -45,7 +45,7 @@ final readonly class HttpCodeRedeemer implements CodeRedeemerInterface
         };
     }
 
-    /** Development and QA ask the real Google from Android and the sandbox from the web, so the two clients may differ there. */
+    /** Development and QA ask the real Google from Android and the sandbox from the web, so the two clients may differ there; where no app client is set, it is the web client. */
     public function redeemAppReturn(
         IdentityProvider $provider,
         #[SensitiveParameter]
@@ -55,7 +55,7 @@ final readonly class HttpCodeRedeemer implements CodeRedeemerInterface
         string $redirectUri,
     ): string {
         return match ($provider) {
-            IdentityProvider::Google => $this->redeemAt($this->googleAppRedemptionEndpoint, $this->googleAppClientId, $this->googleWebClientSecret, $code, $codeVerifier, $redirectUri),
+            IdentityProvider::Google => $this->redeemAt($this->googleAppRedemptionEndpoint, '' === $this->googleAppClientId ? $this->googleWebClientId : $this->googleAppClientId, $this->googleWebClientSecret, $code, $codeVerifier, $redirectUri),
             IdentityProvider::Apple => $this->redeem($provider, $code, $codeVerifier, $redirectUri),
         };
     }

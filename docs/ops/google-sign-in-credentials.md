@@ -33,8 +33,8 @@ If its permission list is found to reach wider, replace it with a custom role ho
   environment only, as `OAUTH_GOOGLE_WEB_CLIENT_SECRET`, because Android's Confirm it's you
   redeems its code there (sc-135116). The sandbox takes any secret, so the web keeps working.
 - Android's Confirm it's you redeems with `OAUTH_GOOGLE_APP_CLIENT_ID` at
-  `OAUTH_GOOGLE_APP_TOKEN_URI`: production's web id and Google's token endpoint in
-  production, and the testing web id on the developers' and QA stacks.
+  `OAUTH_GOOGLE_APP_TOKEN_URI`: production's web id (or left empty, which means the web
+  id) and Google's token endpoint in production, and the testing web id on the developers' and QA stacks.
 - Production accepts only production's clients. The testing clients never reach production,
   and no production client lists a localhost or testing redirect.
 - The release keystore's SHA-1 never goes on a testing client.

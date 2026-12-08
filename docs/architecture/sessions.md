@@ -411,8 +411,8 @@ and keeping the nonce itself, which they give the API. What they send differs:
   `OAUTH_GOOGLE_APP_LINK` with a one-time handle, `error=cancelled` (Google's Cancel,
   `access_denied`) or `error=expired` (past the attempt's ten minutes, or a state it never
   held; the app shows it as a failure). The handle goes to `POST /api/auth/proof` as the
-  `providerSignIn`, and the API redeems the code with `OAUTH_GOOGLE_APP_CLIENT_ID`, the web
-  secret and `OAUTH_GOOGLE_APP_TOKEN_URI`: in production the web client and Google's token
+  `providerSignIn`, and the API redeems the code with `OAUTH_GOOGLE_APP_CLIENT_ID` (the web
+  client's id when it is empty), the web secret and `OAUTH_GOOGLE_APP_TOKEN_URI`: in production the web client and Google's token
   endpoint, and on development and QA stacks the testing web client and the real Google
   while the web keeps the sandbox. A Google handle never signs in. In production the App
   Link is `https://<web origin>/oauth/google/app`; a build without `EXPO_PUBLIC_GOOGLE_APP_LINK`
