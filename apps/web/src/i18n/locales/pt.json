@@ -5143,7 +5143,26 @@
     "told": "Aviso enviado: {{date}}, {{time}}, por push.",
     "calledOff": "Evento cancelado",
     "ended": "Evento terminado",
-    "removal": "{{name}} vai receber uma última mensagem a avisar nos próximos 15 minutos, e depois mais nada."
+    "removal": "{{name}} vai receber uma última mensagem a avisar nos próximos 15 minutos, e depois mais nada.",
+    "unreachable": "Can’t be reached",
+    "unreachableLine": "Can’t be reached: no push notifications and no mobile number.",
+    "quiet": "Held for quiet hours. Goes {{date}} at {{time}}.",
+    "toldByText": "Told on {{date}} at {{time}}, by text.",
+    "failed": "Not delivered: {{reason}}.",
+    "reason": {
+      "no_credits": "no credits left",
+      "number_not_in_use": "number not in use ({{code}})",
+      "number_cannot_receive_texts": "number cannot receive texts ({{code}})",
+      "phone_off": "phone off or out of signal ({{code}})",
+      "blocked_by_network": "blocked by their network ({{code}})",
+      "no_reason_given": "no reason given"
+    },
+    "cost_one": "1 by text or WhatsApp, using {{credits, number}} of your credits.",
+    "cost_other": "{{count, number}} by text or WhatsApp, using {{credits, number}} of your credits.",
+    "short_one": "1 person will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "short_other": "{{count, number}} people will not get the reminder by text or WhatsApp: not enough credits. If they have the app, they still get it by push.",
+    "addCredits": "Add credits",
+    "footnote": "Once a person’s briefing has gone, changes to their shifts are sent to them automatically."
   },
   "schedule": {
     "crumb": "Navegação estrutural",

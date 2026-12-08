@@ -23,13 +23,14 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { NightLead, NightShift } from '../../public/MyNight.tsx';
 import { headingOf, weekdayOf } from '../../public/myNight.ts';
 import { StationSelect } from './StationsArea.tsx';
-import { NoticeLines, ReminderCard } from './Notices.tsx';
+import { NoticeLines, ReminderCard, UnreachableWord } from './Notices.tsx';
 import { SmsWait } from './MessagesChannels.tsx';
 import { WaysPast } from './MessagesWaysPast.tsx';
 import { countLine, fitRules, noteOf, tallyOf } from './briefing.ts';
 import {
   type NoticeClock,
   briefingDue,
+  cannotBeReached,
   noticeClock,
   noticeLines,
   sendsAgain,
@@ -784,7 +785,7 @@ function BriefCell({
 
   return (
     <span className={place === 'fact' ? 'rs-link-cell bf-fact' : 'rs-link-cell'}>
-      <BriefWord briefing={one.briefing} />
+      {cannotBeReached(one) ? <UnreachableWord /> : <BriefWord briefing={one.briefing} />}
       <NoteLine note={note} />
       <NoticeLines lines={lines} />
       {changed && <CopiedLine one={one} times={times} />}
