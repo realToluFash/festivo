@@ -40,4 +40,9 @@ final readonly class StaffTextStops
 
         return $out;
     }
+
+    public function stoppedNumber(Event $event, string $number): bool
+    {
+        return [] !== $this->guestSuppressions->among($event->getOrganisation()->getId(), GuestChannel::Texts, [$number]);
+    }
 }

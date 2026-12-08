@@ -1,9 +1,16 @@
 import { describe, expect, it } from 'vitest';
 
-import { type Action, reduce, tight, readRoom } from './SeatingActs.ts';
+import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
+  CARD_GAP,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   CHAIR_HIT,
+  cardPillTop,
+  cardRingReach,
   CHAIR_R,
+  PILL_W,
+  cardPillLeft,
   HANDLE_HIT,
   bounds,
   cardNames,
@@ -44,8 +51,10 @@ import {
   SEATING_STATES,
   type Seating,
   accName,
+  cardMarks,
   chairChosenWords,
   choicesOn,
+  editable,
   freeCount,
   handlesLive,
   itemOf,
@@ -89,7 +98,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(115);
+    expect(SEATING_STATES).toHaveLength(121);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1313,6 +1322,50 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
     }
   });
 
+  it('ring four of five colleagues on Table 9 and count the fifth, the screen reader naming each', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceFiveTables', layout);
+      expect(m.view).toBe('Tables');
+      const nine = cardMarks(choicesOn(m, 't9'));
+      expect(nine.rings.map((one) => one.who.name)).toEqual([
+        'Priya Shah',
+        'Ana Souza',
+        'Julien Moreau',
+        'Tom Baker',
+      ]);
+      expect(nine.more).toBe(1);
+      expect(accName(m, item(m, 't9'))).toMatch(
+        /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      for (const id of ['t6', 't10']) {
+        const four = cardMarks(choicesOn(m, id));
+        expect([four.rings.length, four.more]).toEqual([4, 0]);
+      }
+    }
+  });
+
+  it('count seven as four rings and +3, and give the fifth a ring when one of the first four clears', () => {
+    const m = startOf('presenceFiveTables', 'landscape');
+    const five = choicesOn(m, 't9');
+    const seven = [...five, ...choicesOn(m, 't10').slice(0, 2)];
+    expect(cardMarks(seven).more).toBe(3);
+    const cleared = cardMarks(five.filter((one) => one.who.name !== 'Ana Souza'));
+    expect(cleared.rings.map((one) => one.who.name)).toEqual([
+      'Priya Shah',
+      'Julien Moreau',
+      'Tom Baker',
+      'Ngozi Eze',
+    ]);
+    expect(cleared.more).toBe(0);
+  });
+
+  it('keep two full cards’ rings and pills apart, side by side and row above row', () => {
+    const fourth = cardRingReach(3);
+    expect(2 * fourth).toBeLessThan(2 * CARD_ROOM + CARD_GAP);
+    const pillsAbove = -cardPillTop(3);
+    expect(fourth + pillsAbove).toBeLessThan(CARD_ROOM + CARD_ROOM_TOP + CARD_GAP);
+  });
+
   it('keep each colleague in the order they chose it', () => {
     const m = startOf('presenceTwoTables', 'landscape');
     expect(names(m, 't7')).toEqual(['Priya Shah', 'Ana Souza']);
@@ -1405,6 +1458,210 @@ describe('the List (sc-4016)', () => {
   });
 });
 
+describe('the iPad List’s rows open in place (sc-138425)', () => {
+  const list = { ...startOf('seat', 'landscape'), view: 'List' as const, listTab: 'All' as const };
+
+  it('opens one row at a time, and a second tap closes it', () => {
+    const one = run(list, { type: 'listOpen', id: 't4' });
+    expect(one.listOpen).toBe('t4');
+    expect(run(one, { type: 'listOpen', id: 't8' }).listOpen).toBe('t8');
+    expect(run(one, { type: 'listOpen', id: 't4' }).listOpen).toBeNull();
+    expect([one.items, one.chosen, one.lit, one.sheet]).toEqual([list.items, null, [], null]);
+  });
+
+  it('opens every new state both ways up, on List', () => {
+    for (const layout of ['landscape', 'portrait'] as const)
+      for (const state of ['listSwap', 'listChair', 'listRefused', 'listReadOnly'] as const) {
+        const m = startOf(state, layout);
+        expect([m.view, m.listOpen], `${state} ${layout}`).toEqual(['List', 't4']);
+      }
+  });
+
+  it('chooses a chair with nobody picked, and a second tap lets it go', () => {
+    const open = run(list, { type: 'listOpen', id: 't4' });
+    const chair = run(open, { type: 'sheetChair', chair: 1 });
+    expect(chair.chair).toBe(1);
+    expect(run(chair, { type: 'sheetChair', chair: 1 }).chair).toBeNull();
+    expect(run(chair, { type: 'listOpen', id: 't8' }).chair).toBeNull();
+  });
+
+  it('unseats a chair and keeps the row open, with Undo', () => {
+    const m = startOf('listChair', 'landscape');
+    const who = item(m, 't4').chairs[1]?.who;
+    const out = run(m, { type: 'unseat', id: 't4', chair: 1 });
+    expect(item(out, 't4').chairs[1]?.state).toBe('empty');
+    expect(out.listOpen).toBe('t4');
+    expect(out.bar?.undo).toBe(true);
+    expect(out.tray.some((p) => p.lead === who)).toBe(true);
+    expect(run(out, { type: 'undo' }).items).toEqual(m.items);
+  });
+
+  it('moves a chair’s guest to another table and keeps the row open', () => {
+    const m = startOf('listChair', 'landscape');
+    const to = withSpace(m.items).find((t) => t.id !== 't4')!;
+    const out = run(
+      m,
+      { type: 'sheet', sheet: { kind: 'move', id: 't4', chair: 1 } },
+      { type: 'moveTo', id: 't4', chair: 1, to: to.id },
+    );
+    expect(item(out, 't4').chairs[1]?.state).toBe('empty');
+    expect(out.listOpen).toBe('t4');
+    expect(out.bar?.undo).toBe(true);
+  });
+
+  it('closes Move to… with no choice to the row still open and the chair still chosen', () => {
+    const m = startOf('listChair', 'landscape');
+    const out = run(
+      m,
+      { type: 'sheet', sheet: { kind: 'move', id: 't4', chair: 1 } },
+      { type: 'sheet', sheet: null },
+    );
+    expect([out.sheet, out.listOpen, out.chair, out.items]).toEqual([null, 't4', 1, m.items]);
+  });
+
+  it('refuses Mark unusable on a taken chair, saying who is there', () => {
+    const m = startOf('listRefused', 'landscape');
+    const who = item(m, 't4').chairs[1]?.who ?? '';
+    expect(m.fields.errors.chair).toBe(say.inThisSeat(who));
+    expect(m.chair).toBe(1);
+    expect(item(m, 't4').chairs[1]?.state).toBe('taken');
+  });
+
+  it('marks an empty chair unusable and back', () => {
+    const open = run(list, { type: 'listOpen', id: 't4' });
+    const empty = item(open, 't4').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(
+      open,
+      { type: 'sheetChair', chair: empty },
+      { type: 'mark', id: 't4', chair: empty },
+    );
+    expect(item(out, 't4').chairs[empty]?.state).toBe('unusable');
+    const back = run(out, { type: 'mark', id: 't4', chair: empty });
+    expect(item(back, 't4').chairs[empty]?.state).toBe('empty');
+    expect(back.listOpen).toBe('t4');
+  });
+
+  it('asks before a Swap, then swaps and keeps the row open', () => {
+    const m = startOf('listSwap', 'landscape');
+    const taken = item(m, 't4').chairs.findIndex((c) => c.state === 'taken');
+    const asked = run(m, { type: 'ask', ask: { kind: 'swap', id: 't4', chair: taken } });
+    expect(asked.ask).toEqual({ kind: 'swap', id: 't4', chair: taken });
+    const out = run(asked, { type: 'confirm' });
+    expect(item(out, 't4').chairs[taken]?.who).toBe('Lucía Ortega');
+    expect(out.listOpen).toBe('t4');
+  });
+
+  it('offers the party choice on a row too small for the party', () => {
+    const m = startOf('listShort', 'landscape');
+    expect(m.pop).toEqual({ kind: 'short', id: 't4' });
+    expect(m.picked).toBe('amaka');
+    const just = run(m, { type: 'seatJust' });
+    expect(item(just, 't4').chairs.filter((c) => c.who === 'Amaka Eze')).toHaveLength(1);
+    expect(just.bar?.undo).toBe(true);
+  });
+
+  it('gives a member without seating.manage nothing to change', () => {
+    expect(editable(startOf('listReadOnly', 'portrait'))).toBe(false);
+    expect(editable(startOf('listChair', 'portrait'))).toBe(true);
+  });
+
+  it('keeps the open row through an update, and closes it once it leaves the List', () => {
+    const open = run(list, { type: 'listOpen', id: 't4' });
+    expect(run(open, { type: 'refresh' }, { type: 'refreshed' }).listOpen).toBe('t4');
+    expect(run(open, { type: 'listTab', tab: 'Full' }).listOpen).toBeNull();
+    const back = run(open, { type: 'listTab', tab: 'Full' }, { type: 'listTab', tab: 'All' });
+    expect(back.listOpen).toBeNull();
+    const gone = run(
+      open,
+      { type: 'ask', ask: { kind: 'deleteItem', id: 't4' } },
+      { type: 'confirm' },
+    );
+    expect(gone.listOpen).toBeNull();
+  });
+});
+
+describe('an open row that stops matching its tab leaves it, closed (sc-138425, pm 8 Dec)', () => {
+  const spaces = { ...startOf('seat', 'landscape'), view: 'List' as const };
+  const full = { ...spaces, listTab: 'Full' as const };
+  const ids = (m: Seating) => listed(m.items, m.listTab).map((it) => it.id);
+
+  it('takes a row filled on With space off the tab, and Undo puts it back closed', () => {
+    const lucia = { ...startOf('listSwap', 'landscape'), listOpen: 't6' };
+    const last = item(lucia, 't6').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(lucia, { type: 'seatAt', id: 't6', chair: last });
+    expect(item(out, 't6').chairs[last]?.who).toBe('Lucía Ortega');
+    expect([out.listOpen, ids(out).includes('t6')]).toEqual([null, false]);
+    expect(out.listFocus?.to).toBe('t7');
+    expect(out.bar?.undo).toBe(true);
+    const back = run(out, { type: 'undo' });
+    expect([back.listOpen, ids(back).includes('t6')]).toEqual([null, true]);
+  });
+
+  it('takes a row off With space when its last Empty chair is marked unusable', () => {
+    const open = run(spaces, { type: 'listOpen', id: 't6' });
+    const last = item(open, 't6').chairs.findIndex((c) => c.state === 'empty');
+    const out = run(
+      open,
+      { type: 'sheetChair', chair: last },
+      { type: 'mark', id: 't6', chair: last },
+    );
+    expect([out.listOpen, out.chair, ids(out).includes('t6')]).toEqual([null, null, false]);
+    expect(out.listFocus?.to).toBe('t7');
+  });
+
+  it('takes a row off Full on Unseat, Move to… and Mark usable', () => {
+    const open = run(full, { type: 'listOpen', id: 't1' });
+    const unseated = run(
+      open,
+      { type: 'sheetChair', chair: 0 },
+      { type: 'unseat', id: 't1', chair: 0 },
+    );
+    expect([unseated.listOpen, ids(unseated).includes('t1')]).toEqual([null, false]);
+    expect(unseated.listFocus?.to).toBe('t2');
+    expect(run(unseated, { type: 'undo' }).listOpen).toBeNull();
+
+    const moved = run(
+      open,
+      { type: 'sheetChair', chair: 0 },
+      { type: 'sheet', sheet: { kind: 'move', id: 't1', chair: 0 } },
+      { type: 'moveTo', id: 't1', chair: 0, to: 't10' },
+    );
+    expect([moved.listOpen, ids(moved).includes('t1')]).toEqual([null, false]);
+
+    const unusable = { ...full, items: run(spaces, { type: 'mark', id: 't6', chair: 9 }).items };
+    const usable = run(
+      unusable,
+      { type: 'listOpen', id: 't6' },
+      { type: 'sheetChair', chair: 9 },
+      { type: 'mark', id: 't6', chair: 9 },
+    );
+    expect([usable.listOpen, ids(usable).includes('t6')]).toEqual([null, false]);
+  });
+
+  it('sends a screen reader to the row before when the last row leaves, or to the empty line', () => {
+    const last = ids(full).at(-1)!;
+    const before = ids(full).at(-2);
+    const out = run(full, { type: 'listOpen', id: last }, { type: 'unseat', id: last, chair: 0 });
+    expect(out.listFocus?.to).toBe(before);
+
+    const alone = { ...full, items: full.items.filter((it) => it.id === last || free(it) > 0) };
+    const none = run(alone, { type: 'listOpen', id: last }, { type: 'unseat', id: last, chair: 0 });
+    expect([none.listOpen, ids(none), none.listFocus?.to]).toEqual([null, [], LIST_EMPTY]);
+  });
+
+  it('moves no row on a Swap, and nobody’s focus on a tab switch', () => {
+    const m = startOf('listSwap', 'landscape');
+    const taken = item(m, 't4').chairs.findIndex((c) => c.state === 'taken');
+    const out = run(
+      m,
+      { type: 'ask', ask: { kind: 'swap', id: 't4', chair: taken } },
+      { type: 'confirm' },
+    );
+    expect([out.listOpen, out.listFocus]).toEqual(['t4', null]);
+    expect(run(m, { type: 'listTab', tab: 'Full' }).listFocus).toBeNull();
+  });
+});
+
 describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', () => {
   it('Change picks the seated guest, with no sheet open and the tray folded', () => {
     const m = run(startOf('guestSeat', 'phone'), {
@@ -1478,5 +1735,13 @@ describe('a guest’s Seat card opens Seating with the guest picked (sc-4027)', 
       seated: false,
     });
     expect(m).toMatchObject({ guest: null, picked: 'marta', sheet: null, trayOpen: true });
+  });
+});
+
+describe('a colleague’s pill on an iPad card (sc-60717)', () => {
+  it('starts at or after the previous pill’s right edge, for the four rings a card holds', () => {
+    for (const k of [0, 1, 2]) {
+      expect(cardPillLeft(k + 1)).toBeGreaterThanOrEqual(cardPillLeft(k) + PILL_W);
+    }
   });
 });

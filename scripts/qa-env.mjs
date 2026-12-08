@@ -4120,21 +4120,26 @@ export const MEMBERSHIP_CHANGES = [
 ];
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire'];
+export const SERVICE_CHANGES = ['reset', 'draft', 'unstart', 'end', 'fire', 'toserve'];
+// Changes that go in while the API is held, so a kept step meets them when it comes back.
+export const SERVICE_CHANGES_HELD = ['toserve'];
 
 // The service state a refusal check sets behind the open screen, one statement each.
-export function serviceStatement({ change, event, course = '', table = '' }) {
+export function serviceStatement({ change, event, course = '', table = '', guest = '' }) {
   if (!SERVICE_CHANGES.includes(change))
     throw new Error(`no service change ${change}: ${SERVICE_CHANGES.join(', ')}`);
   if (!UUID.test(event)) throw new Error(`whose service? /service?event=<id> gave ${event}`);
   if (change === 'fire' && !(UUID.test(course) && UUID.test(table)))
     throw new Error(`fire which course at which table? gave ${course} and ${table}`);
+  if (change === 'toserve' && !UUID.test(guest))
+    throw new Error(`whose plate? /service?change=toserve&guest=<id> gave ${guest}`);
   return {
     reset: `UPDATE events SET status = 'live' WHERE id = '${event}'; DELETE FROM service_firings WHERE event_id = '${event}'; DELETE FROM service_runs WHERE event_id = '${event}'; UPDATE menu_courses SET suggest_at = 80 WHERE event_id = '${event}'`,
     draft: `UPDATE events SET status = 'draft' WHERE id = '${event}'`,
     unstart: `DELETE FROM service_runs WHERE event_id = '${event}'`,
     end: `UPDATE service_runs SET ended_at = now() - interval '1 minute' WHERE event_id = '${event}'`,
     fire: `INSERT INTO service_firings (id, event_id, course_id, table_key, fired_at) VALUES (gen_random_uuid(), '${event}', '${course}', 'table:${table}', now())`,
+    toserve: `UPDATE service_plates SET stage = 'toServe', tray_id = NULL, marks = '[]', marked_at = '{}', to_follow = '[]' WHERE event_id = '${event}' AND guest_id = '${guest}'`,
   }[change];
 }
 
@@ -4803,8 +4808,13 @@ export function startHelper({
           event: url.searchParams.get('event') ?? '',
           course: url.searchParams.get('course') ?? '',
           table: url.searchParams.get('table') ?? '',
+          guest: url.searchParams.get('guest') ?? '',
         });
-        if (!(await within(8000, apiState.move('up')))) return reply(200, { wait: true });
+        if (
+          !SERVICE_CHANGES_HELD.includes(url.searchParams.get('change')) &&
+          !(await within(8000, apiState.move('up')))
+        )
+          return reply(200, { wait: true });
         const failure = runSql(statement);
         if (failure)
           throw new Error(`service ${url.searchParams.get('change')} failed: ${failure}`);

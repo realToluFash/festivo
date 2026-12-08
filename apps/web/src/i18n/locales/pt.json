@@ -5143,7 +5143,28 @@
     "told": "Aviso enviado: {{date}}, {{time}}, por push.",
     "calledOff": "Evento cancelado",
     "ended": "Evento terminado",
-    "removal": "{{name}} vai receber uma última mensagem a avisar nos próximos 15 minutos, e depois mais nada."
+    "removal": "{{name}} vai receber uma última mensagem a avisar nos próximos 15 minutos, e depois mais nada.",
+    "unreachable": "Não é possível contactar",
+    "unreachableLine": "Não é possível contactar: sem notificações push nem número de telemóvel.",
+    "quiet": "Retido nas horas de silêncio. Envio: {{date}}, {{time}}.",
+    "toldByText": "Aviso enviado: {{date}}, {{time}}, por SMS.",
+    "failed": "Não entregue: {{reason}}.",
+    "reason": {
+      "no_credits": "sem créditos",
+      "number_not_in_use": "número não atribuído ({{code}})",
+      "number_cannot_receive_texts": "o número não recebe SMS ({{code}})",
+      "phone_off": "telemóvel desligado ou sem rede ({{code}})",
+      "blocked_by_network": "bloqueado pelo operador ({{code}})",
+      "no_reason_given": "nenhum motivo indicado"
+    },
+    "cost_one": "1 por SMS ou WhatsApp, com {{credits, number}} dos seus créditos.",
+    "cost_other": "{{count, number}} por SMS ou WhatsApp, com {{credits, number}} dos seus créditos.",
+    "cost_many": "{{count, number}} por SMS ou WhatsApp, com {{credits, number}} dos seus créditos.",
+    "short_one": "1 pessoa não vai receber o lembrete por SMS nem por WhatsApp: créditos insuficientes. Se tiver a app, recebe-o na mesma por push.",
+    "short_other": "{{count, number}} pessoas não vão receber o lembrete por SMS nem por WhatsApp: créditos insuficientes. Quem tiver a app recebe-o na mesma por push.",
+    "short_many": "{{count, number}} de pessoas não vão receber o lembrete por SMS nem por WhatsApp: créditos insuficientes. Quem tiver a app recebe-o na mesma por push.",
+    "addCredits": "Adicionar créditos",
+    "footnote": "Depois de enviado o briefing a uma pessoa, as alterações aos turnos dela são-lhe enviadas automaticamente."
   },
   "schedule": {
     "crumb": "Navegação estrutural",

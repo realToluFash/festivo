@@ -161,6 +161,11 @@ final readonly class StaffLinkTextNotice implements NotificationTypeInterface, F
         return null === $text ? null : $this->staffTextNight->releaseAt($text->getStaffMember(), $number, $now);
     }
 
+    public function waitsForCredits(): bool
+    {
+        return true;
+    }
+
     public function finished(array $payload, NotificationDeliveryStatus $status, ?Uuid $recipient = null): void
     {
         $text = $this->text($payload);

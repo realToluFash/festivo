@@ -62,7 +62,14 @@ export function WaysPast({
 }
 
 /** Ask an owner: the owners emailed the link to Plan and billing, or not sent and pressed again. Both regions are in the page before they fill, so the change is announced. */
-export function AskOwner({ event }: { event: { id: string; organisationId: string } }) {
+export function AskOwner({
+  event,
+  pill = false,
+}: {
+  event: { id: string; organisationId: string };
+  /** The reminder card draws it as a secondary pill (sc-96965). */
+  pill?: boolean;
+}) {
   const { t } = useTranslation();
   const [ask, setAsk] = useState<OwnerAsk>({ now: 'ready' });
   const [press] = useState(() => askPress(setAsk));
@@ -78,7 +85,9 @@ export function AskOwner({ event }: { event: { id: string; organisationId: strin
       {ask.now !== 'sent' && (
         <button
           type="button"
-          className={asking ? 'desk-text is-busy' : 'desk-text'}
+          className={
+            pill ? 'gs-pill is-secondary sv-short-act' : asking ? 'desk-text is-busy' : 'desk-text'
+          }
           aria-busy={asking}
           {...offButton(asking, { dim: false })}
           onClick={() => press(() => api.askOwnersForCredits(event.organisationId, event.id))}

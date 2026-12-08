@@ -5143,7 +5143,28 @@
     "told": "Aviso enviado: {{date}}, {{time}}, por push.",
     "calledOff": "Evento cancelado",
     "ended": "Evento finalizado",
-    "removal": "{{name}} recibirá un último mensaje para avisarle en los próximos 15 minutos, y después nada más."
+    "removal": "{{name}} recibirá un último mensaje para avisarle en los próximos 15 minutos, y después nada más.",
+    "unreachable": "No se puede contactar",
+    "unreachableLine": "No se puede contactar: no tiene notificaciones push ni número de móvil.",
+    "quiet": "Retenido por las horas de silencio. Envío: {{date}}, {{time}}.",
+    "toldByText": "Aviso enviado: {{date}}, {{time}}, por SMS.",
+    "failed": "No entregado: {{reason}}.",
+    "reason": {
+      "no_credits": "no quedan créditos",
+      "number_not_in_use": "número no asignado ({{code}})",
+      "number_cannot_receive_texts": "el número no admite SMS ({{code}})",
+      "phone_off": "teléfono apagado o sin cobertura ({{code}})",
+      "blocked_by_network": "bloqueado por su operador ({{code}})",
+      "no_reason_given": "sin motivo indicado"
+    },
+    "cost_one": "1 por SMS o WhatsApp, con {{credits, number}} de sus créditos.",
+    "cost_other": "{{count, number}} por SMS o WhatsApp, con {{credits, number}} de sus créditos.",
+    "cost_many": "{{count, number}} por SMS o WhatsApp, con {{credits, number}} de sus créditos.",
+    "short_one": "1 persona no recibirá el recordatorio por SMS ni por WhatsApp: no hay créditos suficientes. Si tiene la app, lo recibirá igualmente por push.",
+    "short_other": "{{count, number}} personas no recibirán el recordatorio por SMS ni por WhatsApp: no hay créditos suficientes. Quienes tengan la app lo recibirán igualmente por push.",
+    "short_many": "{{count, number}} de personas no recibirán el recordatorio por SMS ni por WhatsApp: no hay créditos suficientes. Quienes tengan la app lo recibirán igualmente por push.",
+    "addCredits": "Añadir créditos",
+    "footnote": "Una vez enviado el briefing a una persona, los cambios en sus turnos se le envían automáticamente."
   },
   "schedule": {
     "crumb": "Ruta de navegación",

@@ -5076,7 +5076,27 @@
     "sameMessage": "Les modifications d’ici là partiront dans le même message.",
     "told": "Notification push envoyée le {{date}} à {{time}}.",
     "calledOff": "Événement annulé",
-    "ended": "Événement terminé"
+    "ended": "Événement terminé",
+    "unreachable": "Injoignable",
+    "unreachableLine": "Injoignable : pas de notifications push ni de numéro de mobile.",
+    "quiet": "Retenu pendant les heures calmes. Envoi le {{date}} à {{time}}.",
+    "toldByText": "SMS envoyé le {{date}} à {{time}}.",
+    "failed": "Non parvenu : {{reason}}.",
+    "reason": {
+      "no_credits": "plus aucun crédit",
+      "number_not_in_use": "numéro non attribué ({{code}})",
+      "number_cannot_receive_texts": "numéro incompatible avec les SMS ({{code}})",
+      "phone_off": "téléphone éteint ou hors réseau ({{code}})",
+      "blocked_by_network": "bloqué par son opérateur ({{code}})",
+      "no_reason_given": "aucun motif indiqué"
+    },
+    "cost_one": "1 par SMS ou WhatsApp, soit {{credits, number}} de vos crédits.",
+    "cost_other": "{{count, number}} par SMS ou WhatsApp, soit {{credits, number}} de vos crédits.",
+    "cost_many": "{{count, number}} par SMS ou WhatsApp, soit {{credits, number}} de vos crédits.",
+    "short_one": "1 personne ne recevra pas le rappel par SMS ou WhatsApp : crédits insuffisants. Si elle a l’application, elle le recevra quand même par notification push.",
+    "short_other": "{{count, number}} personnes ne recevront pas le rappel par SMS ou WhatsApp : crédits insuffisants. Celles qui ont l’application le recevront quand même par notification push.",
+    "short_many": "{{count, number}} de personnes ne recevront pas le rappel par SMS ou WhatsApp : crédits insuffisants. Celles qui ont l’application le recevront quand même par notification push.",
+    "footnote": "Une fois son briefing envoyé, chaque personne est informée automatiquement des changements de ses services."
   },
   "handover": {
     "leads_one": "{{name}} est responsable d’un événement. Le transmettre à :",

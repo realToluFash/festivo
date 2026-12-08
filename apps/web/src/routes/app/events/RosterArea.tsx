@@ -883,6 +883,7 @@ function Roster({
                       ))}
                     </tbody>
                   </table>
+                  {!finished && <p className="sv-footnote">{t('notices.footnote')}</p>}
                 </div>
               )}
             </section>

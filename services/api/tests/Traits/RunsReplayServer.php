@@ -21,12 +21,18 @@ trait RunsReplayServer
     /** @var non-empty-string|null */
     private static ?string $replayLog = null;
 
-    private static function startReplay(string $router): int
+    private static function freePort(): int
     {
         $listener = TCP\listen('127.0.0.1');
         $port = $listener->getLocalAddress()->port ?? throw new RuntimeException('No free port.');
         $listener->close();
 
+        return $port;
+    }
+
+    private static function startReplay(string $router): int
+    {
+        $port = self::freePort();
         self::$replayLog = Filesystem\create_temporary_file(prefix: 'replay-');
         self::$replayServer = \proc_open(
             ['php', '-S', '127.0.0.1:' . $port, $router],
