@@ -10,12 +10,9 @@ appId: host.exp.Exponent
 - repeat:
     times: 20
     while:
-      notVisible: 'SMS.*Not sent: stopped after 24 hours.*'
+      notVisible: 'Camille Dubois.*SMS.*Not sent: stopped after 24 hours.*'
     commands:
       - scroll
 - waitForAnimationToEnd
-- extendedWaitUntil:
-    visible:
-      text: 'Camille Dubois'
-    timeout: 5000
+- assertVisible: 'Camille Dubois.*SMS.*Not sent: stopped after 24 hours.*'
 - takeScreenshot: ${SHOT}
