@@ -5646,19 +5646,19 @@
       "notUpdated": "No se han podido actualizar los pagos. Pagos actualizados: {{time}}, {{age}}."
     },
     "reminder": {
-      "loading": "Loading the payments…",
-      "notLoaded": "These payments did not load. Check your connection and try again.",
-      "notFound": "We cannot find these payments.",
-      "goToEvents": "Go to your events",
-      "settled": "Nothing left to pay from this reminder",
-      "everythingDue": "Everything due on {{event}}",
-      "overdueLast": "Overdue · last reminder",
-      "subline_one": "From the reminder sent {{day}} · {{count, number}} payment",
-      "subline_other": "From the reminder sent {{day}} · {{count, number}} payments",
-      "subline_many": "From the reminder sent {{day}} · {{count, number}} payments",
-      "sublineAcross_one": "From the reminder sent {{day}} · {{count, number}} payment across {{events, number}} events",
-      "sublineAcross_other": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events",
-      "sublineAcross_many": "From the reminder sent {{day}} · {{count, number}} payments across {{events, number}} events"
+      "loading": "Cargando los pagos…",
+      "notLoaded": "No se han podido cargar estos pagos. Compruebe su conexión y vuelva a intentarlo.",
+      "notFound": "No encontramos estos pagos.",
+      "goToEvents": "Ir a sus eventos",
+      "settled": "No queda nada por pagar de este recordatorio",
+      "everythingDue": "Todo lo pendiente en {{event}}",
+      "overdueLast": "Atrasado · último recordatorio",
+      "subline_one": "Del recordatorio del {{day}} · {{count, number}} pago",
+      "subline_other": "Del recordatorio del {{day}} · {{count, number}} pagos",
+      "subline_many": "Del recordatorio del {{day}} · {{count, number}} de pagos",
+      "sublineAcross_one": "Del recordatorio del {{day}} · {{count, number}} pago de {{events, number}} eventos",
+      "sublineAcross_other": "Del recordatorio del {{day}} · {{count, number}} pagos de {{events, number}} eventos",
+      "sublineAcross_many": "Del recordatorio del {{day}} · {{count, number}} de pagos de {{events, number}} eventos"
     }
   },
   "sso": {
