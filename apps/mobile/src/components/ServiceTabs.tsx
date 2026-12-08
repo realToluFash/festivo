@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, View, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { choseServiceTab, lastServiceTab } from '../kit/lastServiceTab.ts';
-import { type ServiceTabId, firstTab, serviceTabs, serviceTitle } from '../kit/serviceTabs.ts';
+import { type ServiceTabId, SERVICE_TABS, firstTab, serviceTitle } from '../kit/serviceTabs.ts';
 import { TAB_SIZE } from '../layout/undoBand.ts';
 import { tokens } from '../theme/tokens.ts';
 import { FloorScreen } from './FloorScreen.tsx';
@@ -26,7 +26,7 @@ interface Read {
   onSection: boolean;
 }
 
-/** The service's own tabs (sc-4009): Next (sc-1361), Floor, and Service for service.manage. Each stays mounted once shown, so switching needs no connection. */
+/** The service's own tabs (sc-4009): Next (sc-1361), Floor, and Service (sc-4026). Each stays mounted once shown, so switching needs no connection. */
 export function ServiceTabs({
   eventId,
   onBack,
@@ -48,7 +48,7 @@ export function ServiceTabs({
     (manage: boolean, event: string, onSection: boolean) => setRead({ manage, event, onSection }),
     [],
   );
-  const tabs = serviceTabs(read?.manage ?? false);
+  const tabs = SERVICE_TABS;
   const [floorTitle, setFloorTitle] = useState<string | null>(null);
   const { t } = useTranslation();
 
@@ -100,17 +100,11 @@ export function ServiceTabs({
           <View style={[styles.page, chosen !== 'next' && styles.hidden]}>
             <NextScreen eventId={eventId} saysMoved={chosen === 'next'} />
           </View>
-          {tabs.includes('service') && (
-            <View
-              style={[
-                styles.page,
-                { paddingTop: insets.top },
-                chosen !== 'service' && styles.hidden,
-              ]}
-            >
-              <ServiceTab eventId={eventId} event={read.event} back={back} />
-            </View>
-          )}
+          <View
+            style={[styles.page, { paddingTop: insets.top }, chosen !== 'service' && styles.hidden]}
+          >
+            <ServiceTab eventId={eventId} event={read.event} manage={read.manage} back={back} />
+          </View>
           {bar}
         </>
       )}

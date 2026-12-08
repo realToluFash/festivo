@@ -8,14 +8,13 @@ import {
   floorTitle,
   nightOf,
   opensOn,
-  serviceTabs,
+  SERVICE_TABS,
   serviceTitle,
 } from './serviceTabs.ts';
 
 describe('the service tabs (sc-4009, sc-1361)', () => {
-  it('draws Next before Floor for anyone on the floor, and Service after them with service.manage', () => {
-    expect(serviceTabs(false)).toEqual(['next', 'floor']);
-    expect(serviceTabs(true)).toEqual(['next', 'floor', 'service']);
+  it('draws Next, Floor and Service for anyone on the floor, with service.manage or without it (sc-4026)', () => {
+    expect(SERVICE_TABS).toEqual(['next', 'floor', 'service']);
     expect(OPENS_ON).toBe('floor');
   });
 
@@ -26,15 +25,13 @@ describe('the service tabs (sc-4009, sc-1361)', () => {
   });
 
   it('opens a section waiter on Next the first time that night, then on the tab last chosen; anyone else on Floor', () => {
-    const tabs = serviceTabs(false);
+    const tabs = SERVICE_TABS;
 
     expect(firstTab({ named: null, onSection: true, last: null, tabs })).toBe('next');
     expect(firstTab({ named: null, onSection: true, last: 'floor', tabs })).toBe('floor');
     expect(firstTab({ named: null, onSection: false, last: 'next', tabs })).toBe('floor');
-    expect(
-      firstTab({ named: 'service', onSection: true, last: 'next', tabs: serviceTabs(true) }),
-    ).toBe('service');
-    expect(firstTab({ named: null, onSection: true, last: 'service', tabs })).toBe('next');
+    expect(firstTab({ named: 'service', onSection: true, last: 'next', tabs })).toBe('service');
+    expect(firstTab({ named: null, onSection: true, last: 'service', tabs })).toBe('service');
   });
 
   it('counts the hours after midnight in the night before', () => {
@@ -73,5 +70,13 @@ describe('the title the service shows, which ‹ reads over it (sc-110934)', () 
     expect(source('FloorScreen')).toMatch(/onTitle\?\.\(topTitle\)/);
     expect(source('FloorScreen')).toMatch(/const topTitle = floorTitle\(/);
     expect(source('ServiceTabs')).toMatch(/useShownTitle\(\s*serviceTitle\(/);
+  });
+
+  it('gives Service its controls and cues only with service.manage (sc-4026)', () => {
+    const source = (name: string) => readFileSync(`src/components/${name}.tsx`, 'utf8');
+
+    expect(source('ServiceTabs')).toMatch(/<ServiceTab [^>]*manage=\{read\.manage\}/);
+    expect(source('ServiceTab')).toMatch(/roomControls\(room, manage, happening\)/);
+    expect(source('ServiceTab')).toMatch(/shownCues\(room, \{ manage, online, now \}\)/);
   });
 });
