@@ -8,6 +8,7 @@ import {
   dueNowState,
   keptMarks,
   quoteRows,
+  rowPays,
 } from './dueNow.ts';
 
 const due = (id: string, dueOn: string): DuePayment => ({
@@ -129,5 +130,25 @@ describe('the marks Due now keeps after a fresh read (sc-102309)', () => {
     const marks = { p1: 1 };
 
     expect(keptMarks([row('p1', paidState)], marks)).toBe(marks);
+  });
+});
+
+describe('rowPays', () => {
+  const owed = { kind: 'owed', payment: due('p1', '2026-12-10') } as const;
+
+  it('gives a row whose tap failed its Paid back, to try again', () => {
+    const failed = { words: 'Not saved. Check your connection and try again.', refused: false };
+
+    expect(rowPays(owed, false, failed)).toBe(true);
+  });
+
+  it('takes Paid away from a row sc-88 refused', () => {
+    expect(rowPays(owed, false, { words: 'Already paid.', refused: true })).toBe(false);
+  });
+
+  it('shows Paid on a row still owed with nothing said, and not when locked or no longer owed', () => {
+    expect(rowPays(owed, false, null)).toBe(true);
+    expect(rowPays(owed, true, null)).toBe(false);
+    expect(rowPays({ kind: 'cancelled' }, false, null)).toBe(false);
   });
 });

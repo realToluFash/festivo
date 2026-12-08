@@ -90,6 +90,17 @@ export function keptMarks<Mark>(
   return kept;
 }
 
+/** What a tap on a row left on it: a failure keeps Paid to try again; an sc-88 refusal takes it away. */
+export interface RowSaid {
+  words: string;
+  refused: boolean;
+}
+
+/** Paid and Paid a different amount: on a row still owed, with Mark paid's rules met, that sc-88 has not refused. */
+export function rowPays(state: DueNowState, locked: boolean, said: RowSaid | null): boolean {
+  return state.kind === 'owed' && !locked && said?.refused !== true;
+}
+
 /** A day as "14 Oct" in the reader's locale: the day a reminder went and the day a payment was paid. */
 export function monthDay(day: string, locale: string): string {
   return new Intl.DateTimeFormat(locale, {

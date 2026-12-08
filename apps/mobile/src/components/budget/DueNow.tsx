@@ -12,7 +12,15 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
 import { dayWords, staleOf } from '../../kit/budgetView.ts';
-import { type DueRow, dueNowSettled, keptMarks, monthDay, quoteRows } from '../../kit/dueNow.ts';
+import {
+  type DueRow,
+  dueNowSettled,
+  keptMarks,
+  monthDay,
+  quoteRows,
+  type RowSaid,
+  rowPays,
+} from '../../kit/dueNow.ts';
 import { failureWords, refusalWords, undoFailure } from '../../kit/markPaid.ts';
 import type { LayoutKind } from '../../layout/classify.ts';
 import { tokens } from '../../theme/tokens.ts';
@@ -152,7 +160,7 @@ export function DueNowSheet({
   const { t } = useTranslation();
   const { retry } = from;
   const [marked, setMarked] = useState<Readonly<Record<string, Mark>>>({});
-  const [refused, setRefused] = useState<Readonly<Record<string, string>>>({});
+  const [said, setSaid] = useState<Readonly<Record<string, RowSaid>>>({});
   const [planGone, setPlanGone] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [form, setForm] = useState<Marking | null>(null);
@@ -181,7 +189,7 @@ export function DueNowSheet({
 
   const saved = (id: string, event: DueNowEvent, sent: MarkSent) => {
     setMarked((was) => ({ ...was, [id]: { amount: sent.amount } }));
-    setRefused((was) => forget(was, id));
+    setSaid((was) => forget(was, id));
     from.wrote?.(id, {
       amount: sent.amount,
       paidOn: sent.paidOn,
@@ -204,7 +212,7 @@ export function DueNowSheet({
     const { event } = row;
     const sent = { amount: row.state.payment.amount, paidOn: event.today, reference: '' };
     setBusy(row.id);
-    setRefused((was) => forget(was, row.id));
+    setSaid((was) => forget(was, row.id));
     api.markPaid(event.id, row.id, { ...sent, currency: event.currency }).then(
       () => {
         setBusy(null);
@@ -213,12 +221,12 @@ export function DueNowSheet({
       (error: unknown) => {
         setBusy(null);
         const refusal = refusalOf(error);
-        setRefused((was) => ({
+        setSaid((was) => ({
           ...was,
           [row.id]:
             refusal == null
-              ? failureWords(t, error)
-              : refusalWords(t, refusal, error, currencyName(event)),
+              ? { words: failureWords(t, error), refused: false }
+              : { words: refusalWords(t, refusal, error, currencyName(event)), refused: true },
         }));
         if (refusal != null) retry();
       },
@@ -293,7 +301,7 @@ export function DueNowSheet({
       <DueList
         rows={from.rows}
         marked={marked}
-        refused={refused}
+        said={said}
         from={from}
         readOnly={readOnly}
         locked={!can}
@@ -471,7 +479,7 @@ interface RowActions {
 function DueList({
   rows,
   marked,
-  refused,
+  said,
   from,
   readOnly,
   locked,
@@ -480,7 +488,7 @@ function DueList({
 }: {
   rows: readonly DueRow[];
   marked: Readonly<Record<string, Mark>>;
-  refused: Readonly<Record<string, string>>;
+  said: Readonly<Record<string, RowSaid>>;
   from: DueNowFrom;
   readOnly: boolean;
   locked: boolean;
@@ -532,7 +540,7 @@ function DueList({
             <DueNowRow
               row={row}
               mark={marked[row.id] ?? null}
-              refusal={refused[row.id] ?? null}
+              said={said[row.id] ?? null}
               locked={locked}
               overdueWord={from.overdueWord}
               locale={locale}
@@ -549,7 +557,7 @@ function DueList({
 function DueNowRow({
   row,
   mark,
-  refusal,
+  said,
   locked,
   overdueWord,
   locale,
@@ -557,7 +565,7 @@ function DueNowRow({
 }: {
   row: DueRow;
   mark: Mark | null;
-  refusal: string | null;
+  said: RowSaid | null;
   /** Without Mark paid's rules met: no Paid, no Paid a different amount, no Undo. */
   locked: boolean;
   overdueWord: string;
@@ -619,7 +627,7 @@ function DueNowRow({
                 date: monthDay(state.paidOn, locale),
               })
           : null;
-  const owed = state.kind === 'owed' && !locked && refusal == null;
+  const owed = rowPays(state, locked, said);
 
   return (
     <View>
@@ -634,9 +642,9 @@ function DueNowRow({
         value={amount}
         testID={`budget.dueNow.${row.id}`}
       />
-      {refusal != null && (
+      {said != null && (
         <View style={styles.refusal}>
-          <AlertBox text={refusal} />
+          <AlertBox text={said.words} />
         </View>
       )}
       {owed && (
