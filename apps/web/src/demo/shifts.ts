@@ -64,6 +64,21 @@ export interface Plan {
   jobs: Job[];
   shifts: Shift[];
   people: Person[];
+  /** sc-112434: the places marked Can't make it, as "shift:person"; they stay on the shift, and Coverage counts them out. */
+  cant?: readonly string[];
+}
+
+export const cantKey = (shiftId: string, personId: string) => `${shiftId}:${personId}`;
+
+export const cantMake = (plan: Plan, shiftId: string, personId: string) =>
+  plan.cant?.includes(cantKey(shiftId, personId)) === true;
+
+/** The person marks or unmarks one place; the demo's stand-in for their link. */
+export function markCant(plan: Plan, shiftId: string, personId: string, marked: boolean): Plan {
+  const key = cantKey(shiftId, personId);
+  const rest = (plan.cant ?? []).filter((one) => one !== key);
+
+  return { ...plan, cant: marked ? [...rest, key] : rest };
 }
 
 export const JW = {
@@ -126,6 +141,11 @@ export const JW = {
     `${on} of ${needed} ${needed === 1 ? 'place' : 'places'} filled`,
   shiftCount: (n: number) => (n === 1 ? '1 shift' : `${n} shifts`),
   short: (n: number) => `Short ${n}`,
+  cant: 'Can’t make it',
+  cantName: (name: string) => `${name}, Can’t make it`,
+  demoCant: (name: string) => `Demo: ${name} marks Can’t make it`,
+  demoCanAfterAll: (name: string) => `Demo: ${name} can make it after all`,
+  demoCantBody: 'What the person does from their own link. Coverage and the chip follow at once.',
   summary: (short: number, covered: number) =>
     `${short === 1 ? '1 job is' : `${short} jobs are`} short at some point, ${covered} covered.`,
   overlap: (name: string, job: string, when: string) => `${name} is on ${job} from ${when}.`,
@@ -299,7 +319,12 @@ export function coverageOf(plan: Plan): Coverage[] {
   const window = windowOf(plan);
 
   return plan.jobs.flatMap((job) => {
-    const shifts = plan.shifts.filter((one) => one.job === job.id);
+    const shifts = plan.shifts
+      .filter((one) => one.job === job.id)
+      .map((one) => ({
+        ...one,
+        people: one.people.filter((person) => !cantMake(plan, one.id, person)),
+      }));
     if (shifts.length === 0) return [];
     const marks = [...new Set(shifts.flatMap((one) => [one.start, one.end]))].sort((a, b) => a - b);
 
@@ -472,7 +497,7 @@ export function assign(plan: Plan, shiftId: string, personId: string): Plan {
 /** The place stays open: the shift keeps its job, times and People needed, and the person keeps their job. */
 export function unassign(plan: Plan, shiftId: string, personId: string): Plan {
   return {
-    ...plan,
+    ...markCant(plan, shiftId, personId, false),
     shifts: plan.shifts.map((one) =>
       one.id === shiftId ? { ...one, people: one.people.filter((id) => id !== personId) } : one,
     ),
@@ -857,6 +882,19 @@ const STATES = {
       view: 'table',
       shiftDraft: shiftDraftOf(null, '', dateOf(WEDDING_HOURS.start)),
     }),
+  cantMakeIt: () =>
+    start({
+      name: 'A person marked Can’t make it: their chip, and Coverage one short',
+      note: 'Tolu Bello can’t make Door from 16:30: still on the shift, Door short 1 from 16:30 to 21:00.',
+      plan: { ...samplePlan(), cant: [cantKey('door1', 'tolu')] },
+    }),
+  cantMakeItReadOnly: () =>
+    start({
+      name: 'A person marked Can’t make it, without staff.manage',
+      note: 'The chip and the count are the same; no unassign.',
+      plan: { ...samplePlan(), cant: [cantKey('door1', 'tolu')] },
+      manage: false,
+    }),
   longEventOverlap: () =>
     start({
       name: 'An event over 24 hours, an overlapping shift',
@@ -935,5 +973,9 @@ export const JOBS_PAGES: readonly { name: string; states: readonly DemoLink[] }[
   {
     name: 'An event over 24 hours',
     states: (['longEvent', 'longEventTable', 'longEventOverlap'] as const).map(link),
+  },
+  {
+    name: 'Can’t make it, from the person’s link (sc-112434)',
+    states: (['cantMakeIt', 'cantMakeItReadOnly'] as const).map(link),
   },
 ];

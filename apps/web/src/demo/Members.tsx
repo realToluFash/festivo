@@ -13,7 +13,8 @@ import {
   useState,
 } from 'react';
 
-import { HandoverAsk } from './Handover.tsx';
+import { HandoverAsk, NotLoadedAsk } from './Handover.tsx';
+import { useLeadsCheck } from './useLeadsCheck.ts';
 import {
   type Handed,
   handedOver,
@@ -23,10 +24,12 @@ import {
   ledBy,
   offeredFor,
 } from './handover.ts';
-import { focusWhenFree, useDeskSplit } from '../layers.ts';
+import { focusLost, focusWhenFree, useDeskSplit } from '../layers.ts';
 import { ClaimDialog, InviteDialog, RecoveryAsk, RequestDialog } from './MembersDialogs.tsx';
 import { PersonPage, RoleDialog } from './MembersPerson.tsx';
 import { At320 } from './WrapAction.tsx';
+import { SupportReference } from './SupportReference.tsx';
+import { referenceOf } from './supportReference.ts';
 import './members.css';
 import {
   approvalRoles,
@@ -47,6 +50,7 @@ import {
   isShown,
   type Load,
   LOSES,
+  MANAGED_REFUSAL,
   membersCard,
   type MembersDialog,
   membersStart,
@@ -125,6 +129,8 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
   const [event, setEvent] = useState(start.event);
   const [notice, setNotice] = useState(start.notice);
   const [claim, setClaim] = useState(start.claim);
+  /** Become the owner refused as managed: shown under the card, said again at each press. */
+  const [refused, setRefused] = useState(start.managed == null ? null : { at: 0 });
   const [dialog, setDialog] = useState<MembersDialog | null>(start.dialog);
   const [proved, setProved] = useState(false);
   const [leads, setLeads] = useState(start.leads);
@@ -181,11 +187,21 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
     moved.current = false;
     if (toSays.current) focusWhenFree(cardWords);
     else if (!split || open == null) document.querySelector<HTMLElement>('.desk-main h1')?.focus();
+    else if (focusLost())
+      focusWhenFree(() => rows.current?.querySelector<HTMLElement>('[aria-current]') ?? null);
     toSays.current = false;
   }, [open, split]);
 
   const close = useCallback(() => setDialog(null), []);
   const person = open == null ? null : (people.find((one) => one.id === open) ?? null);
+  const removeCheck = useLeadsCheck(
+    start.removeChecking,
+    () => {
+      if (open != null) setDialog({ kind: 'remove', id: open });
+    },
+    open,
+  );
+
   const openPerson = (id: string) => {
     moved.current = true;
     setOpen(id);
@@ -212,6 +228,7 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
         setNotice(null);
         return setFilter('former');
       case 'become':
+        if (start.managed != null) return setRefused({ at: Date.now() });
         setClaim('open');
         return setDialog({ kind: 'claim', check: 'resting', copied: null, ask: false });
       case 'check':
@@ -269,6 +286,7 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
       say={say}
       tell={tell}
       onClose={close}
+      onRemoveAgain={removeCheck.tap}
       onPeople={(next, then) => {
         setPeople(next);
         if (then.leads != null) setLeads(then.leads);
@@ -355,7 +373,8 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
           setEvent('restored');
         }}
         onSuspend={() => setDialog({ kind: 'suspend', id: person.id })}
-        onRemove={() => setDialog({ kind: 'remove', id: person.id })}
+        onRemove={removeCheck.tap}
+        removeChecking={removeCheck.checking}
         onHandOver={() => setDialog({ kind: 'handOver', id: person.id })}
       />
     );
@@ -391,6 +410,15 @@ export function Members({ viewer, state, tell }: { viewer: Viewer; state: string
       <DemoOffline />
       <TitleRow title="Members" action={invite} bell={<DemoBell tell={tell} />} />
       <MembersCard card={card} onStep={step} />
+      {claim === 'unclaimed' && refused != null && start.managed != null && (
+        <div key={refused.at} className="demo-claim-refused">
+          <p className="desk-error" role="alert">
+            <Glyph name="alert" size={15} weight={2.2} />
+            {MANAGED_REFUSAL}
+          </p>
+          <SupportReference reference={referenceOf(start.managed.correlationId)} desk />
+        </div>
+      )}
       {claim === 'found' && (
         <TextAction label="Withdraw my claim" onClick={() => setDialog({ kind: 'withdraw' })} />
       )}
@@ -790,6 +818,7 @@ interface MembersDialogsProps {
   say: SettingsSay;
   tell: Tell;
   onClose: () => void;
+  onRemoveAgain: () => void;
   onPeople: (people: Person[], then: Then) => void;
   onInvited: (email: string, role: string, proved: boolean) => void;
   onClaim: (claim: 'found' | 'withdrawn') => void;
@@ -879,6 +908,23 @@ function MembersDialogs(props: MembersDialogsProps) {
     case 'handOver':
       return handing('hand', dialog.hand);
     case 'remove':
+      if (dialog.hand?.phase === 'notLoaded')
+        return (
+          person != null && (
+            <NotLoadedAsk
+              words={handoverAsk('remove', person.name, events.length, organisation)}
+              onKeep={() => {
+                onClose();
+                focusWhenFree(() => buttonNamed(`Remove from ${organisation}…`));
+              }}
+              onTryAgain={() => {
+                onClose();
+                focusWhenFree(() => buttonNamed(`Remove from ${organisation}…`));
+                props.onRemoveAgain();
+              }}
+            />
+          )
+        );
       if (events.length > 0) return handing('remove', dialog.hand);
 
       return (

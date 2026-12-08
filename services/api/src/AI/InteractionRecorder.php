@@ -41,6 +41,8 @@ final readonly class InteractionRecorder
             actorId: null,
             actorLabel: null,
             sessionId: $ask->sessionId,
+            organisationId: $ask->organisationId,
+            eventId: $ask->eventId,
             context: $ask->context->value,
             usageFeature: $ask->context->usageFeature(),
             provider: $assistant->provider(),

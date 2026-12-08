@@ -73,7 +73,10 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
   it('is linked from the demo home, every state once, in a Guest’s page group', SLOW, async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
-    const head = await screen.findByRole('heading', { level: 3, name: /^Guest’s page/u }, SLOW);
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }, SLOW),
+    );
+    const head = screen.getByRole('heading', { level: 3, name: /^Guest’s page/u });
 
     expect(head.textContent).toBe('Guest’s page in A · The cover card · phone, tablet and desk');
     const hrefs = screen.getAllByRole('link').map((one) => one.getAttribute('href'));
@@ -98,7 +101,7 @@ describe('the guest’s own page, A · The cover card (sc-31306)', () => {
     );
 
     expect(guestLinks).toEqual(GUEST_PAGES.flatMap((one) => one.states).map((one) => one.to));
-    expect(guestLinks).toHaveLength(99);
+    expect(guestLinks).toHaveLength(100);
   });
 
   it('opens on the cover card: the invitation, the guest, the event, when and where', async () => {
@@ -297,6 +300,7 @@ const SAYS: [string, () => void][] = [
   ['finishedMessages', () => screen.getByText(THANK_YOU)],
   ['noBox', () => expect(screen.queryByRole('textbox')).toBeNull()],
   ['noBoxOpen', () => screen.getByText(/^Your message wasn’t sent\./u)],
+  ['followUps', () => screen.getByText(/^The side door on Dorset Square/u)],
   ['noteInvitation', () => screen.getByText(/^We would love you there with us\./u)],
   ['noteAmongMessages', () => screen.getByText(/^We would love you there with us\./u)],
   [
@@ -1281,6 +1285,19 @@ describe('the hosts’ notes, entries in Messages (pm, 13 Nov, on ux’s #44753)
       'Adaeze Obi and Tunde Bakare · Mon, Nov 2 · 21:14',
       'Adaeze Obi and Tunde Bakare · Tue, Nov 3 · 08:30',
     ]);
+  });
+
+  it('a follow-up sits under the message it follows, the group placed by its newest (sc-3978)', async () => {
+    await guest('followUps');
+
+    expect(metas()).toEqual([
+      'Adaeze Obi and Tunde Bakare · Mon, Nov 2 · 21:14',
+      'Adaeze Obi and Tunde Bakare · Tue, Nov 3 · 08:30',
+      'Adaeze Obi and Tunde Bakare · Sat, Oct 31 · 10:05',
+      'Adaeze Obi and Tunde Bakare · Tue, Nov 3 · 17:40',
+      'Adaeze Obi and Tunde Bakare · Wed, Nov 4 · 09:10',
+    ]);
+    expect(screen.queryByText(/follow-up/iu)).toBeNull();
   });
 
   it('a page with no notes and no messages has no Messages', async () => {

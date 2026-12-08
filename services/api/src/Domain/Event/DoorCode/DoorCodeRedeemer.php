@@ -7,7 +7,7 @@ namespace App\Domain\Event\DoorCode;
 use App\Audit\Auditor;
 use App\Domain\Event\People\EventPeople;
 use App\Domain\Staff\Attendance\JoinCodeShift;
-use App\Domain\Staff\WhosHere\WhosHereSignal;
+use App\Domain\Staff\StaffRosterPublisher;
 use App\Domain\User\Mail\UserMailer;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
@@ -41,7 +41,7 @@ final readonly class DoorCodeRedeemer
         private MembershipRepository $membershipRepository,
         private DoorCodes $doorCodes,
         private JoinCodeShift $joinCodeShift,
-        private WhosHereSignal $whosHereSignal,
+        private StaffRosterPublisher $staffRosterPublisher,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
         private TranslatorInterface $translator,
@@ -167,7 +167,7 @@ final readonly class DoorCodeRedeemer
         });
 
         if ($admitted['clockedIn']) {
-            $this->whosHereSignal->publish($doorCode->getEvent());
+            $this->staffRosterPublisher->publish($doorCode->getEvent());
         }
 
         return $admitted['person'];

@@ -62,7 +62,11 @@ export interface MemberFace {
 }
 
 export function faceOf(member: OrganisationMember): MemberFace {
-  return { initials: initials(member.user.name), tone: toneOf(member.user.id) };
+  return faceFor(member.user.name, member.user.id);
+}
+
+export function faceFor(name: string, userId: string): MemberFace {
+  return { initials: initials(name), tone: toneOf(userId) };
 }
 
 export function memberRole(t: TFunction, member: OrganisationMember): string {

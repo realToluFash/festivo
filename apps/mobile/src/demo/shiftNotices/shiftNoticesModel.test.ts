@@ -116,6 +116,7 @@ describe('the roster’s Briefing lines', () => {
         'unreachable',
         'calledOff',
         'ended',
+        'cant',
       ]),
     );
   });

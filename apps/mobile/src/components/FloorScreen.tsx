@@ -6,6 +6,9 @@ import {
   type FloorReversed,
   type FloorTable,
   type FloorWord,
+  type GuestRequestRead,
+  type RequestForm,
+  EMPTY_REQUEST_FORM,
   type Freshness,
   type HeldChoice,
   type PlateStage,
@@ -18,36 +21,68 @@ import {
   SENT_BACK_REASONS,
   UNDO_MINUTES,
   floorGroups,
+  floorTables,
   freshnessKey,
+  showsStrip,
   orderWaits,
   owesSentBack,
   refusalKey,
   roomCourse,
   sectionsMoved,
   stageLeftBy,
+  undoStanding,
   listFormat,
 } from '@soirely/domain';
 import { type TFunction } from 'i18next';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Defs, Path, Pattern, Rect } from 'react-native-svg';
 
 import { dateLocale } from '../i18n/index.ts';
 import { blockName } from '../kit/blockName.ts';
-import { useFloor } from '../kit/useFloor.ts';
+import { flagWords } from '../kit/flagWords.ts';
+import {
+  type RequestLine,
+  headerWords,
+  heldItem,
+  onItWords,
+  withoutNotClosed,
+} from '../kit/floorRequestWords.ts';
+import { scrollInsets } from '../kit/keyboard.ts';
+import { type QuickWords } from '../kit/quickWords.ts';
+import { floorTitle } from '../kit/serviceTabs.ts';
+import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { capInDisc } from '../layout/textSize.ts';
+import { undoDocks } from '../layout/undoBand.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from './Buttons.tsx';
+import { AddRequestForm, RequestsPart } from './FloorRequests.tsx';
+import { undoSaid } from './floorUndoSaid.ts';
 import { Glyph } from './Glyph.tsx';
+import { LIFT, useKeysCover } from './keyboardWatch.ts';
 import { useReadOut } from './ReadOut.tsx';
-import { SHEET_GRABBER_STRIP, Sheet, SheetActions } from './Sheet.tsx';
+import { ScreenScroll, useScreenScrollView } from './Screen.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { SHEET_GRABBER_STRIP, Sheet, SheetActions, SheetScrollView } from './Sheet.tsx';
 import { Text } from './Text.tsx';
+import { GrownWords } from './Title.tsx';
+import { UndoBand, useBandFoot } from './UndoBand.tsx';
 import { useSystemBack } from './useSystemBack.ts';
 
-type Shape = 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
+export type Shape = 'clock' | 'ring' | 'dot' | 'hatched' | 'dashed' | 'grey' | 'filled';
 
-const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+export const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
+  behind: 'clock',
   toServe: 'ring',
   onATray: 'dot',
   waitingOnTheKitchen: 'hatched',
@@ -56,7 +91,7 @@ const SHAPE_OF_WORD: Record<FloorWord, Shape> = {
   served: 'filled',
 };
 
-const SHAPE_OF_STAGE: Record<PlateStage, Shape> = {
+export const SHAPE_OF_STAGE: Record<PlateStage, Shape> = {
   toServe: 'ring',
   dishing: 'dot',
   checked: 'dot',
@@ -81,18 +116,25 @@ type SendBackPress = (plate: ServicePlateRead, guest: string, opener: ViewInstan
 
 interface Undoable {
   subject: string;
+  /** The step's kept tap: refused or dropped, it takes the Undo with it (sc-126043). */
+  tapKey: string;
   stage: PlateStage;
   line: string;
   until: Date;
   reverses: FloorReversed;
 }
 
+const SEAT_DISC = 36;
+const SEAT_NUMBER = 15;
+const OWED_RULE = 2;
+const OWED_INSET = tokens.spaceMd + OWED_RULE;
+
 const hidden = {
   accessibilityElementsHidden: true,
   importantForAccessibility: 'no-hide-descendants',
 } as const;
 
-function clock(at: Date): string {
+export function clock(at: Date): string {
   return new Intl.DateTimeFormat(dateLocale(), {
     hour: '2-digit',
     minute: '2-digit',
@@ -100,11 +142,11 @@ function clock(at: Date): string {
   }).format(at);
 }
 
-function seatName(t: TFunction, guest: ServiceGuestRead): string {
+export function seatName(t: TFunction, guest: ServiceGuestRead): string {
   return guest.name ?? t('service.floor.seat', { seat: guest.seat });
 }
 
-function itemsOf(plate: ServicePlateRead, t: TFunction): string {
+export function itemsOf(plate: ServicePlateRead, t: TFunction): string {
   return plate.items.map((one) => one.name ?? t('service.floor.chefsChoice')).join(', ');
 }
 
@@ -124,7 +166,7 @@ function listLine(t: TFunction, read: FloorRead): string {
   return course == null ? read.event : t('service.floor.listLine', { event: read.event, course });
 }
 
-function movedLine(t: TFunction, sections: string[]): string {
+export function movedLine(t: TFunction, sections: string[]): string {
   const section = new Intl.ListFormat(dateLocale(), { type: 'conjunction' }).format(sections);
 
   return t('service.floor.moved', { section });
@@ -134,8 +176,8 @@ function noSectionLine(t: TFunction, lead: string | null): string {
   return lead == null ? t('service.floor.noSectionNoLead') : t('service.floor.noSection', { lead });
 }
 
-function wordSaid(t: TFunction, table: FloorTable): string {
-  const word = t(`service.floor.word.${table.word}`);
+export function wordSaid(t: TFunction, table: FloorTable): string {
+  const word = t(`service.floor.word.${table.word}`, { count: table.wait ?? 0 });
 
   return table.earlierCourse == null
     ? word
@@ -147,31 +189,95 @@ export function FloorScreen({
   eventId,
   onBack,
   from = null,
+  onRead,
+  onTitle,
+  blank = false,
+  saysMoved = true,
 }: {
   eventId: string;
   onBack: () => void;
   /** The way in it opened from (sc-98893): its ‹ names Overview or Your night. */
   from?: 'overview' | 'night' | null;
+  /** Whether the read grants service.manage, which adds Service to the tabs (sc-4009), the event's name, and whether the person is on a section, who opens on Next (sc-1361). */
+  onRead?: (manage: boolean, event: string, onSection: boolean) => void;
+  /** The title at its top: Floor, or the table open in front of it; none until the floor is read (sc-110934). */
+  onTitle?: (title: string | null) => void;
+  /** Draws nothing but a failed or refused read, so a service opened on Service never shows Floor first (sc-114856). */
+  blank?: boolean;
+  /** Whether the moved line is said here; Next says it while Next is the tab showing (sc-1361). */
+  saysMoved?: boolean;
 }) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const kind = useLayout().kind;
   const phone = kind === 'phone';
   const wide = kind === 'tabletLandscape';
+  const { fontScale } = useWindowDimensions();
+  const undoDocked = undoDocks(fontScale);
+  const [room, setRoom] = useState(0);
+  const foot = useBandFoot();
   const floor = useFloor(eventId);
   const [open, setOpen] = useState<string | null>(null);
   const [sending, setSending] = useState<SendingBack | null>(null);
-  const [undo, setUndo] = useState<Undoable | null>(null);
+  const [offered, setOffered] = useState<Undoable | null>(null);
   const [moved, setMoved] = useState<string | null>(null);
   const [heard, setHeard] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [addDraft, setAddDraft] = useState<RequestForm>(EMPTY_REQUEST_FORM);
+  const [addQuick, setAddQuick] = useState<QuickWords>(null);
+  const quickAsked = useRef(0);
+  const [requestLines, setRequestLines] = useState<Record<string, RequestLine>>({});
+  const requestsSeen = useRef<Set<string> | null>(null);
+  const requestsOpener = useRef<ViewInstance | null>(null);
+  const [undoHeard, setUndoHeard] = useState<Undoable | null>(null);
   const yoursWas = useRef<string[] | null>(null);
+  const says = useRef(saysMoved);
+  useEffect(() => {
+    says.current = saysMoved;
+  }, [saysMoved]);
   const openerRef = useRef<ViewInstance | null>(null);
   const headingRef = useRef<ViewInstance | null>(null);
 
   useReadOut(heard);
-  useSystemBack(!wide && open != null, () => setOpen(null));
 
+  function showTable(key: string | null): void {
+    setOpen(key);
+    setRequestLines((was) => withoutNotClosed(was));
+  }
+
+  useSystemBack(!wide && open != null, () => showTable(null));
+  useSystemBack(wide && adding != null, () => setAdding(null));
+
+  // The sheet hands focus back itself; the docked panel is not a sheet.
+  const docked = wide && adding != null;
+  const wasDocked = useRef(docked);
+  const closedByPick = useRef(false);
+  useEffect(() => {
+    if (wasDocked.current && !docked && !closedByPick.current && adding == null)
+      moveScreenReaderFocus(requestsOpener.current);
+    wasDocked.current = docked;
+    closedByPick.current = false;
+  }, [docked, adding]);
+
+  const undo = undoStanding(offered, floor.unsaved);
   const read = floor.seen.kind === 'shown' ? floor.seen.floor : null;
+  const manage = read?.manage;
+  const eventName = read?.event;
+  const onSection = read == null ? null : read.yours.length > 0;
+
+  useEffect(() => {
+    if (manage != null && eventName != null && onSection != null)
+      onRead?.(manage, eventName, onSection);
+  }, [manage, eventName, onSection, onRead]);
+
+  const openTable =
+    read == null || open == null ? undefined : floorTables(read).find((one) => one.key === open);
+  const topTitle = floorTitle(
+    { read: read != null, wide, table: openTable == null ? null : tableName(t, openTable) },
+    t('service.floor.title'),
+  );
+
+  useEffect(() => onTitle?.(topTitle), [topTitle, onTitle]);
 
   useEffect(() => {
     if (read == null) return;
@@ -182,17 +288,50 @@ export function FloorScreen({
     const line = now.length === 0 ? null : movedLine(t, now);
     setMoved(line);
     // Left on none, the no-tables line stands in Yours' place; it is only said here.
-    if (line != null) setHeard(line);
-    else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
+    if (line != null) {
+      if (says.current) setHeard(line);
+    } else if (!read.manage) setHeard(noSectionLine(t, read.floorLead));
+  }, [read, t]);
+
+  // A kept Undo names its plate in the body.
+  const keptOn = new Set(
+    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+  );
+
+  // Said once when the step is made; a later flush of its kept tap does not say it again.
+  if (undo !== undoHeard) {
+    setUndoHeard(undo);
+    if (undo != null) {
+      const kept = keptOn.has(undo.subject);
+      setHeard(undoSaid(t, undo.line, clock(undo.until), kept));
+    }
+  }
+
+  useEffect(() => {
+    if (read == null) return;
+    const was = requestsSeen.current;
+    const now = read.requests ?? [];
+    requestsSeen.current = new Set(now.map((one) => one.id));
+    if (was == null) return;
+    const fresh = now.find((one) => !was.has(one.id));
+    const table =
+      fresh == null ? undefined : floorTables(read).find((one) => one.key === fresh.table);
+    if (fresh != null && table != null)
+      setHeard(
+        t('service.floor.requests.added', { table: tableName(t, table), words: fresh.words }),
+      );
   }, [read, t]);
 
   useEffect(() => {
     if (undo == null) return;
     const left = undo.until.getTime() - Date.now();
-    const timer = setTimeout(() => setUndo(null), Math.max(0, left));
+    const timer = setTimeout(() => setOffered(null), Math.max(0, left));
 
     return () => clearTimeout(timer);
   }, [undo]);
+
+  if (blank && floor.seen.kind !== 'failed' && floor.seen.kind !== 'refused')
+    return <View style={styles.page} />;
 
   if (floor.seen.kind !== 'shown' || read == null) {
     const unread = floor.seen.kind === 'shown' ? 'loading' : floor.seen.kind;
@@ -229,6 +368,7 @@ export function FloorScreen({
   const tables = groups.flatMap((g) => (g.kind === 'noSection' ? [] : g.tables));
   const shown = tables.find((one) => one.key === open) ?? (wide ? tables[0] : undefined) ?? null;
   const inFront = !wide && open != null && shown != null;
+  const addingTable = tables.find((one) => one.key === adding) ?? null;
   const backLabel =
     from == null
       ? t('service.floor.listBack')
@@ -236,9 +376,64 @@ export function FloorScreen({
         ? t('eventNav.overview')
         : t('myNight.title');
   const pad = phone ? tokens.spaceXl : 28;
-  // A kept Undo names its plate in the body.
-  const keptOn = new Set(
-    floor.kept.flatMap((tap) => [tap.path.split('/')[2], tap.body.subject as string | undefined]),
+
+  const addForm =
+    adding != null && addingTable != null ? (
+      <AddRequestForm
+        read={read}
+        table={addingTable}
+        tableName={tableName(t, addingTable)}
+        phone={phone}
+        docked={wide}
+        offline={requestLines.add != null}
+        loadPlates={() => floor.plateOptions(addingTable.key)}
+        form={addDraft}
+        onForm={setAddDraft}
+        quick={addQuick}
+        onCancel={() => setAdding(null)}
+        onSend={async (form) => {
+          const answer = await floor.addRequest(addingTable.key, form);
+          setRequestLines(({ add: _, ...rest }) =>
+            answer.kind === 'offline' ? { ...rest, add: 'offline' } : rest,
+          );
+          if (answer.kind === 'added') setAdding(null);
+
+          return answer;
+        }}
+      />
+    ) : null;
+
+  const undoStep = () => {
+    if (undo == null) return;
+    void floor.tap(
+      { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
+      { plates: { [undo.subject]: undo.stage } },
+    );
+    setOffered(null);
+    setHeard(t('service.floor.undone'));
+  };
+
+  const undoLine = !undoDocked && (
+    <UndoLine
+      undo={undo}
+      kept={undo != null && keptOn.has(undo.subject)}
+      phone={phone}
+      onUndo={undoStep}
+    />
+  );
+
+  const inPane = wide && shown != null;
+  const footSpace = undoDocked && foot.space;
+  const band = undoDocked && undo != null && (
+    <UndoBand
+      line={undo.line}
+      until={t('service.floor.undoUntil', { time: clock(undo.until) })}
+      kept={keptOn.has(undo.subject)}
+      scale={fontScale}
+      room={room}
+      onUndo={undoStep}
+      onHeight={foot.onBand}
+    />
   );
 
   const made = (
@@ -248,88 +443,99 @@ export function FloorScreen({
     reverses: FloorReversed,
   ) => {
     const expected = { plates: { [plate.id]: plate.stage } };
-    void floor.tap(step, expected).then((ok) => {
-      if (!ok) return;
-      setUndo({
+    void floor.tap(step, expected).then((tapKey) => {
+      if (tapKey == null) return;
+      setOffered({
         subject: plate.id,
+        tapKey,
         reverses,
         stage: stageLeftBy(plate, reverses),
         line,
         until: new Date(Date.now() + UNDO_MINUTES * 60_000),
       });
-      setHeard(line);
     });
   };
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
-      <View style={styles.row}>
-        {!inFront && (
-          <ScrollView
-            style={wide ? styles.listPane : styles.grow}
-            contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
-            testID="floor.list"
-          >
-            <Pressable
-              onPress={onBack}
-              accessibilityRole="button"
-              accessibilityLabel={backLabel}
-              style={styles.back}
-              testID="floor.back"
+      <View
+        style={styles.grow}
+        onLayout={(e) => {
+          if (!inPane) setRoom(e.nativeEvent.layout.height);
+        }}
+      >
+        <View style={styles.row}>
+          {!inFront && (
+            <ScrollView
+              style={wide ? styles.listPane : styles.grow}
+              contentContainerStyle={[styles.body, { paddingHorizontal: wide ? 20 : pad }]}
+              testID="floor.list"
             >
-              {from == null ? (
-                <Text size={15} weight="semibold" style={styles.accent}>
-                  {backLabel}
-                </Text>
-              ) : (
-                <View style={styles.backTo}>
-                  <Text
-                    size={15}
-                    weight="semibold"
-                    style={styles.accent}
-                    importantForAccessibility="no"
-                  >
-                    ‹
-                  </Text>
+              <Pressable
+                onPress={onBack}
+                accessibilityRole="button"
+                accessibilityLabel={backLabel}
+                style={styles.back}
+                testID="floor.back"
+              >
+                {from == null ? (
                   <Text size={15} weight="semibold" style={styles.accent}>
                     {backLabel}
                   </Text>
-                </View>
-              )}
-            </Pressable>
-            <View style={styles.header}>
-              <Text size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
-                {t('service.floor.title')}
-              </Text>
-              <Text size={15} weight="medium" style={styles.secondary}>
-                {listLine(t, read)}
-              </Text>
-              <Strip freshness={floor.freshness} />
-            </View>
-            {moved != null && (
-              <View style={styles.moved} testID="floor.moved">
-                <Text size={15} weight="semibold" style={styles.grow}>
-                  {moved}
+                ) : (
+                  <View style={styles.backTo}>
+                    <Text
+                      size={15}
+                      weight="semibold"
+                      style={styles.accent}
+                      importantForAccessibility="no"
+                    >
+                      ‹
+                    </Text>
+                    <Text size={15} weight="semibold" style={styles.accent}>
+                      {backLabel}
+                    </Text>
+                  </View>
+                )}
+              </Pressable>
+              <View style={styles.header}>
+                <Text size={wide ? 28 : 30} weight="bold" accessibilityRole="header">
+                  {t('service.floor.title')}
                 </Text>
+                <Text size={15} weight="medium" style={styles.secondary}>
+                  {listLine(t, read)}
+                </Text>
+                <Strip freshness={floor.freshness} />
               </View>
-            )}
-            <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
-            {groups.map((group) => (
-              <Group
-                key={group.kind === 'yours' ? group.section.id : group.kind}
-                group={group}
-                current={wide ? (shown?.key ?? null) : null}
-                phone={phone}
-                onOpen={setOpen}
-              />
-            ))}
-          </ScrollView>
-        )}
-        {(wide || inFront) && shown != null && (
-          <View style={styles.grow}>
-            <ScrollView
-              contentContainerStyle={[styles.body, styles.tableBody, { paddingHorizontal: pad }]}
-              testID="floor.table"
+              {moved != null && <Moved line={moved} testID="floor.moved" />}
+              <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
+              {!wide && undoLine}
+              {groups.map((group) => (
+                <Group
+                  key={group.kind === 'yours' ? group.section.id : group.kind}
+                  group={group}
+                  current={wide ? (shown?.key ?? null) : null}
+                  phone={phone}
+                  onOpen={(key) => {
+                    if (adding != null && adding !== key) {
+                      closedByPick.current = true;
+                      setAdding(null);
+                    }
+                    showTable(key);
+                  }}
+                />
+              ))}
+              {!inPane && footSpace}
+            </ScrollView>
+          )}
+          {(wide || inFront) && shown != null && (
+            <TablePane
+              pad={pad}
+              foot={footSpace}
+              band={inPane && band}
+              onRoom={(height) => {
+                if (inPane) setRoom(height);
+              }}
             >
               <TableView
                 read={read}
@@ -341,7 +547,8 @@ export function FloorScreen({
                 notSent={
                   <NotSent refusals={floor.notSent} read={read} onDismiss={floor.dismissNotSent} />
                 }
-                onClose={() => setOpen(null)}
+                undoLine={undoLine}
+                onClose={() => showTable(null)}
                 onChoose={(order, guest, choice) =>
                   made(
                     { kind: 'choice', plateId: order.id, choice },
@@ -354,48 +561,62 @@ export function FloorScreen({
                   )
                 }
                 headingRef={headingRef}
+                requestLines={requestLines}
+                addRef={requestsOpener}
+                onAddRequest={() => {
+                  setRequestLines(({ add: _, ...rest }) => rest);
+                  setAddDraft(EMPTY_REQUEST_FORM);
+                  setAddQuick(null);
+                  const asked = ++quickAsked.current;
+                  void floor.quickWords().then((words) => {
+                    if (asked === quickAsked.current) setAddQuick(words);
+                  });
+                  setAdding(shown.key);
+                }}
+                onTakeRequest={(request) => {
+                  void floor.takeRequest(request.id).then((answer) => {
+                    setRequestLines(({ [request.id]: _, ...rest }) =>
+                      answer === 'taken' ? rest : { ...rest, [request.id]: answer },
+                    );
+                  });
+                }}
+                onDoneRequest={(request) => {
+                  void floor.finishRequest(request.id).then((answer) => {
+                    setRequestLines(({ [request.id]: _, ...rest }) =>
+                      closedLines(rest, request.id, answer),
+                    );
+                  });
+                }}
+                onDeclineRequest={async (request, reason) => {
+                  const answer = await floor.declineRequest(request.id, reason);
+                  setRequestLines(({ [request.id]: _, ...rest }) =>
+                    closedLines(rest, request.id, answer),
+                  );
+
+                  return answer;
+                }}
+                onRequestRefused={(request, line) =>
+                  setRequestLines((was) => ({ ...was, [request.id]: line }))
+                }
                 onSendBack={(plate, guest, opener) => {
                   openerRef.current = opener;
                   setSending({ plate, guest, table: tableName(t, shown), reason: null });
                 }}
               />
-            </ScrollView>
-            {undo != null && (
-              <View style={[styles.undo, { left: pad, right: pad }]} testID="floor.undo">
-                <View style={styles.grow}>
-                  <Text size={15} weight="semibold" style={styles.onDark}>
-                    {undo.line}
-                  </Text>
-                  <Text size={13} weight="medium" style={styles.onDarkSoft}>
-                    {t('service.floor.undoUntil', { time: clock(undo.until) })}
-                  </Text>
-                  {keptOn.has(undo.subject) && (
-                    <Text size={13} weight="semibold" style={styles.onDarkSoft}>
-                      {t('service.waitingToSend')}
-                    </Text>
-                  )}
-                </View>
-                <Pressable
-                  onPress={() => {
-                    void floor.tap(
-                      { kind: 'undo', subject: undo.subject, reverses: undo.reverses },
-                      { plates: { [undo.subject]: undo.stage } },
-                    );
-                    setUndo(null);
-                    setHeard(t('service.floor.undone'));
-                  }}
-                  accessibilityRole="button"
-                  style={[styles.undoButton, phone && styles.phoneHit]}
-                  testID="floor.undo.press"
-                >
-                  <Text size={15} weight="bold">
-                    {t('service.floor.undo')}
-                  </Text>
-                </Pressable>
-              </View>
-            )}
-          </View>
-        )}
+            </TablePane>
+          )}
+          {wide && addForm != null && (
+            <View style={styles.docked} testID="floor.requests.docked">
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={styles.dockedBody}
+              >
+                {addForm}
+              </ScrollView>
+            </View>
+          )}
+        </View>
+        {!inPane && band}
       </View>
       <Sheet
         open={sending != null}
@@ -428,30 +649,122 @@ export function FloorScreen({
           />
         )}
       </Sheet>
+      <Sheet
+        open={!wide && adding != null}
+        onClose={() => setAdding(null)}
+        scrimLabel={t('service.floor.cancel')}
+        opener={requestsOpener}
+        testID="floor.requests.sheet"
+      >
+        {!wide && addForm != null && (
+          <SheetScrollView
+            holdsHeading
+            style={styles.sheetScroll}
+            contentContainerStyle={styles.sheetBody}
+          >
+            {addForm}
+          </SheetScrollView>
+        )}
+      </Sheet>
     </View>
   );
 }
 
-function Strip({ freshness }: { freshness: Freshness }) {
-  const { t } = useTranslation();
-  const asOf = freshness.state === 'notStarted' ? null : freshness.asOf;
-  const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
+/** The table's scroll, padded by what the keys cover as measured in the window, with the scroll context a lift group rests above the keys by. */
+function TablePane({
+  pad,
+  foot,
+  band,
+  onRoom,
+  children,
+}: {
+  pad: number;
+  /** Room at the scroll's foot for the tallest Undo band shown (sc-126439). */
+  foot: React.ReactNode;
+  /** The Undo band at the pane's foot, when the table pane is the one it acts on. */
+  band: React.ReactNode;
+  onRoom: (height: number) => void;
+  children: React.ReactNode;
+}) {
+  const { screenScroll, scrollProps, heldStyle, contentSized } = useScreenScrollView();
+  const pane = useRef<ViewInstance>(null);
+  const { cover, measure } = useKeysCover(pane, screenScroll.origin);
 
   return (
-    <View style={styles.strip} testID="floor.strip">
-      {freshness.state === 'connected' && <View style={styles.live} {...hidden} />}
-      <Text
-        size={14}
-        weight={freshness.state === 'connected' ? 'medium' : 'semibold'}
-        style={styles.grow}
+    <ScreenScroll.Provider value={screenScroll}>
+      <View
+        ref={pane}
+        onLayout={(e) => {
+          measure();
+          onRoom(e.nativeEvent.layout.height);
+        }}
+        style={[styles.grow, { paddingBottom: LIFT.avoid != null ? cover : 0 }]}
       >
-        {t(freshnessKey(freshness), { time: asOf == null ? '–' : clock(asOf), count })}
+        <ScrollView
+          {...scrollProps}
+          contentContainerStyle={[styles.body, { paddingHorizontal: pad }, heldStyle]}
+          onContentSizeChange={(_width, height) => contentSized(height)}
+          keyboardShouldPersistTaps="handled"
+          {...scrollInsets(LIFT, false)}
+          testID="floor.table"
+        >
+          {children}
+          {foot}
+        </ScrollView>
+        {band}
+      </View>
+    </ScreenScroll.Provider>
+  );
+}
+
+/** "You're on {section} now.", when the lead moves this person's sections (sc-4021, sc-1361). */
+export function Moved({ line, testID }: { line: string; testID: string }) {
+  return (
+    <View style={styles.moved} testID={testID}>
+      <Glyph name="person" size={18} ink={tokens.colorAccentText} />
+      <Text size={15} weight="semibold" style={styles.grow}>
+        {line}
       </Text>
     </View>
   );
 }
 
-function NotSent({
+/** sc-4028's strip, shared by every tab inside the service. `marksNotStarted`: Service's strip draws Not started yet with the warning mark, as the room's demo does (sc-4026); Floor's has none. */
+export function Strip({
+  freshness,
+  marksNotStarted = false,
+}: {
+  freshness: Freshness;
+  marksNotStarted?: boolean;
+}) {
+  const { t } = useTranslation();
+  if (!showsStrip(freshness)) return null;
+  const count = freshness.state === 'noConnection' ? freshness.waiting : 0;
+
+  return (
+    <View style={styles.strip} testID="floor.strip">
+      {freshness.state === 'connected' && <View style={styles.live} {...hidden} />}
+      {freshness.state === 'noConnection' && (
+        <Glyph name="wifiOff" size={16} ink={tokens.colorInk} />
+      )}
+      {marksNotStarted && freshness.state === 'notStarted' && (
+        <Glyph name="warn" size={16} ink={tokens.colorInk} />
+      )}
+      <Text
+        size={14}
+        weight={freshness.state === 'connected' ? 'medium' : 'semibold'}
+        style={styles.grow}
+      >
+        {t(freshnessKey(freshness), {
+          time: freshness.state === 'notStarted' ? '' : clock(freshness.asOf),
+          count,
+        })}
+      </Text>
+    </View>
+  );
+}
+
+export function NotSent({
   refusals,
   read,
   onDismiss,
@@ -471,9 +784,12 @@ function NotSent({
 
   return (
     <View style={styles.notSent} accessibilityRole="alert" testID="floor.notSent">
-      <Text size={15} weight="bold">
-        {t('service.notSent.heading')}
-      </Text>
+      <View style={styles.notSentHead}>
+        <Glyph name="undo" size={18} ink={tokens.colorInk} />
+        <Text size={15} weight="bold" style={styles.grow}>
+          {t('service.notSent.heading')}
+        </Text>
+      </View>
       {refusals.map((refusal, i) => {
         const key = refusalKey(refusal);
         const line =
@@ -490,12 +806,12 @@ function NotSent({
               });
 
         return (
-          <Text key={String(i)} size={15} weight="medium">
+          <Text key={String(i)} size={15} weight="medium" style={styles.notSentIndent}>
             {line}
           </Text>
         );
       })}
-      <View style={styles.start}>
+      <View style={styles.notSentIndent}>
         <SecondaryButton
           label={t('service.floor.dismiss')}
           onPress={onDismiss}
@@ -506,11 +822,50 @@ function NotSent({
   );
 }
 
-function ShapeMark({ shape }: { shape: Shape }) {
-  return <View style={[styles.shape, styles[shape]]} {...hidden} />;
+export function ShapeMark({ shape }: { shape: Shape }) {
+  if (shape === 'clock')
+    return (
+      <View {...hidden}>
+        <Glyph name="clock" size={14} ink={tokens.colorInkSecondary} />
+      </View>
+    );
+
+  return (
+    <View style={[styles.shape, styles[shape]]} {...hidden}>
+      {shape === 'hatched' && <Hatch />}
+    </View>
+  );
 }
 
-function WordLine({ shape, said, size }: { shape: Shape; said: string; size: number }) {
+function Hatch() {
+  const id = `hatch${useId().replace(/:/g, '')}`;
+
+  return (
+    <Svg width="100%" height="100%" style={StyleSheet.absoluteFill}>
+      <Defs>
+        <HatchPattern id={id} ground={tokens.colorTrack} />
+      </Defs>
+      <Rect width="100%" height="100%" fill={`url(#${id})`} />
+    </Svg>
+  );
+}
+
+export function HatchPattern({ id, ground }: { id: string; ground: string }) {
+  return (
+    <Pattern
+      id={id}
+      width={4}
+      height={4}
+      patternUnits="userSpaceOnUse"
+      patternTransform="rotate(45)"
+    >
+      <Rect width={4} height={4} fill={ground} />
+      <Path d="M0 0v4" stroke={tokens.colorInkTertiary} strokeWidth={2} />
+    </Pattern>
+  );
+}
+
+export function WordLine({ shape, said, size }: { shape: Shape; said: string; size: number }) {
   return (
     <View style={styles.wrap}>
       <ShapeMark shape={shape} />
@@ -521,21 +876,15 @@ function WordLine({ shape, said, size }: { shape: Shape; said: string; size: num
   );
 }
 
-function FlagWords({ guest }: { guest: ServiceGuestRead }) {
+export function FlagWords({ guest }: { guest: ServiceGuestRead }) {
   const { t } = useTranslation();
-  const { allergens, allergenOther, diet, dietOther } = guest.flags;
-  const words = [
-    ...allergens.map((code) => t(`guestNeeds.allergen.${code}`)),
-    ...(allergenOther == null ? [] : [allergenOther]),
-    ...diet.map((code) => t(`guestNeeds.dietName.${code}`)),
-    ...(dietOther == null ? [] : [dietOther]),
-  ];
+  const words = flagWords(t, guest.flags, 'meal');
 
   return (
     <>
       {words.map((word) => (
         <View key={word} style={styles.flag}>
-          <Glyph name="alert" size={13} ink={tokens.colorBrokenText} />
+          <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
           <Text size={14} weight="semibold" style={styles.flagText}>
             {word}
           </Text>
@@ -561,6 +910,7 @@ function Group({
   if (group.kind === 'noSection') {
     return (
       <View style={styles.none} testID="floor.none">
+        <Glyph name="person" size={18} ink={tokens.colorInkSecondary} />
         <Text size={15} weight="medium" style={styles.grow}>
           {noSectionLine(t, group.lead)}
         </Text>
@@ -654,7 +1004,7 @@ function Row({
           </Text>
           {table.flagged.length > 0 && (
             <View style={styles.flag}>
-              <Glyph name="alert" size={13} ink={tokens.colorBrokenText} />
+              <Glyph name="flag" size={13} ink={tokens.colorBrokenText} />
               <Text size={14} weight="semibold" style={styles.flagText}>
                 {t('service.floor.flagged', { count: table.flagged.length })}
               </Text>
@@ -667,7 +1017,7 @@ function Row({
   );
 }
 
-function Part({ title, children }: { title: string; children: React.ReactNode }) {
+export function Part({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <View style={styles.part}>
       <Text size={15} weight="bold" style={styles.secondary} accessibilityRole="header">
@@ -678,7 +1028,7 @@ function Part({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said: string } {
+export function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said: string } {
   if (guest.order?.held === true) return { shape: 'hatched', said: t('service.held') };
   if (guest.order != null)
     return {
@@ -690,6 +1040,86 @@ function stageSaid(t: TFunction, guest: ServiceGuestRead): { shape: Shape; said:
   if (guest.noOrder == null) return { shape: 'grey', said: t('service.floor.word.notFiredYet') };
 
   return { shape: 'dashed', said: t(`service.noOrder.${guest.noOrder}`) };
+}
+
+/** Keeps its room, the tallest line it has shown, with no step offered, so its coming and going moves nothing below the strip (sc-102799, sc-1361). */
+export function UndoLine({
+  undo,
+  kept,
+  phone,
+  onUndo,
+}: {
+  undo: Pick<Undoable, 'line' | 'until'> | null;
+  kept: boolean;
+  phone: boolean;
+  onUndo: () => void;
+}) {
+  const { t } = useTranslation();
+  const [room, setRoom] = useState(0);
+  const roomHeld = { minHeight: room };
+  if (undo == null) {
+    return (
+      <View
+        style={[styles.undo, styles.undoHeld, roomHeld]}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        pointerEvents="none"
+        testID="floor.undo.slot"
+      >
+        <View style={styles.grow}>
+          <Text size={15} weight="semibold" accessible={false}>
+            {' '}
+          </Text>
+          <Text size={13} weight="medium" accessible={false}>
+            {' '}
+          </Text>
+        </View>
+        <View style={[styles.undoButton, phone && styles.phoneHit]}>
+          <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
+          <Text size={15} weight="semibold" accessible={false}>
+            {t('service.floor.undo')}
+          </Text>
+        </View>
+      </View>
+    );
+  }
+
+  return (
+    <View
+      style={[styles.undo, styles.undoShown, roomHeld]}
+      onLayout={({ nativeEvent }) => {
+        const tall = Math.ceil(nativeEvent.layout.height);
+        if (tall > room) setRoom(tall);
+      }}
+      testID="floor.undo"
+    >
+      <View style={styles.grow}>
+        <Text size={15} weight="semibold">
+          {undo.line}
+        </Text>
+        <Text size={13} weight="medium" style={styles.secondary}>
+          {t('service.floor.undoUntil', { time: clock(undo.until) })}
+        </Text>
+        {kept && (
+          <Text size={13} weight="semibold">
+            {t('service.waitingToSend')}
+          </Text>
+        )}
+      </View>
+      <Pressable
+        onPress={onUndo}
+        accessibilityRole="button"
+        accessibilityLabel={t('service.floor.undoLine', { line: undo.line })}
+        style={[styles.undoButton, phone && styles.phoneHit]}
+        testID="floor.undo.press"
+      >
+        <Glyph name="undo" size={16} ink={tokens.colorAccentText} />
+        <Text size={15} weight="semibold" style={styles.accent} accessible={false}>
+          {t('service.floor.undo')}
+        </Text>
+      </Pressable>
+    </View>
+  );
 }
 
 function TableView({
@@ -704,8 +1134,24 @@ function TableView({
   onChoose,
   onSendBack,
   notSent,
+  requestLines,
+  addRef,
+  onAddRequest,
+  onTakeRequest,
+  onDoneRequest,
+  onDeclineRequest,
+  onRequestRefused,
+  undoLine,
 }: {
+  requestLines: Readonly<Record<string, RequestLine>>;
+  addRef: React.RefObject<ViewInstance | null>;
+  onAddRequest: () => void;
+  onTakeRequest: (request: GuestRequestRead) => void;
+  onDoneRequest: (request: GuestRequestRead) => void;
+  onDeclineRequest: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onRequestRefused: (request: GuestRequestRead, line: RequestLine) => void;
   notSent: React.ReactNode;
+  undoLine: React.ReactNode;
   read: FloorRead;
   table: FloorTable;
   wide: boolean;
@@ -722,7 +1168,6 @@ function TableView({
   const courseOf = (id: string) =>
     read.courses.find((one) => one.course.id === id)?.course.name ?? '';
   const { flagged, trays } = table;
-  const section = table.section?.name ?? '';
 
   return (
     <>
@@ -747,36 +1192,32 @@ function TableView({
         </View>
         <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={16} />
         <Text size={15} weight="medium" style={styles.secondary}>
-          {t('service.floor.header', {
-            covers: t('service.floor.covers', { count: table.covers }),
-            section,
-          })}
+          {headerWords(t, table)}
         </Text>
         <Strip freshness={freshness} />
       </View>
       {notSent}
+      {undoLine}
       {flagged.length > 0 && (
         <Part title={t('service.floor.flaggedGuests')}>
           {flagged.map((guest) => (
-            <View
-              key={guest.id}
-              style={styles.flagged}
-              testID={`floor.flagged.${String(guest.seat)}`}
-            >
-              <Text size={16} weight="bold">
-                {seatName(t, guest)}
-              </Text>
-              <FlagWords guest={guest} />
-              {guest.order != null && (
-                <Text size={14} weight="medium">
-                  {itemsOf(guest.order, t)}
-                </Text>
-              )}
-              <WordLine {...stageSaid(t, guest)} size={14} />
-            </View>
+            <Flagged key={guest.id} guest={guest} />
           ))}
         </Part>
       )}
+      <RequestsPart
+        read={read}
+        table={table}
+        freshness={freshness}
+        phone={phone}
+        lines={requestLines}
+        addRef={addRef}
+        onAdd={onAddRequest}
+        onTake={onTakeRequest}
+        onDone={onDoneRequest}
+        onDecline={onDeclineRequest}
+        onRefused={onRequestRefused}
+      />
       {trays.length > 0 && (
         <Part title={t('service.floor.trays')}>
           {trays.map((tray) => (
@@ -811,14 +1252,62 @@ function TableView({
       </Part>
       <View style={styles.onIt}>
         <Text size={15} weight="semibold">
-          {table.people.length === 0
-            ? t('service.floor.onItNobody', { section })
-            : t('service.floor.onIt', {
-                section,
-                people: table.people.map((one) => one.name).join(', '),
-              })}
+          {onItWords(t, table, dateLocale())}
         </Text>
       </View>
+    </>
+  );
+}
+
+/** A flagged guest's name, seat, dish and stage keep every word whole as a seat's do, measured against the box's own line (sc-136118). */
+function Flagged({ guest }: { guest: FloorGuest }) {
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.flagged} testID={`floor.flagged.${String(guest.seat)}`}>
+      <View
+        style={styles.flaggedText}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <GuestWords guest={guest} room={room} dishSize={14} waits={false} />
+      </View>
+    </View>
+  );
+}
+
+/** A guest's name, seat, flags, dish and stage: one rule for a seat's row and a flagged guest's, each at its own dish size (sc-135108, sc-136118). */
+function GuestWords({
+  guest,
+  room,
+  dishSize,
+  waits,
+}: {
+  guest: FloorGuest;
+  room: number;
+  dishSize: number;
+  waits: boolean;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <View style={styles.wrap}>
+        <GrownWords size={16} weight="bold" room={room}>
+          {seatName(t, guest)}
+        </GrownWords>
+        {guest.name != null && (
+          <GrownWords size={14} weight="medium" style={styles.secondary} room={room}>
+            {t('service.floor.seat', { seat: guest.seat })}
+          </GrownWords>
+        )}
+      </View>
+      <FlagWords guest={guest} />
+      {guest.order != null && (
+        <GrownWords size={dishSize} weight="medium" room={room}>
+          {itemsOf(guest.order, t)}
+        </GrownWords>
+      )}
+      <SeatStage {...stageSaid(t, guest)} waits={waits} />
     </>
   );
 }
@@ -851,44 +1340,30 @@ function Seat({
   const readyIn = held?.holding.map((key) => ready(key)?.readyIn).find((n) => n != null) ?? null;
   const sendable = (plate: ServicePlateRead) => table.mayWrite && plate.stage === 'served';
   const owedBack = owesSentBack(guest);
+  const [room, setRoom] = useState(0);
 
   return (
     <View style={styles.seat} testID={`floor.seat.${String(guest.seat)}`}>
       <View style={styles.badge} {...hidden}>
-        <Text size={15} weight="bold" accessible={false}>
+        <Text
+          size={SEAT_NUMBER}
+          weight="bold"
+          maxFontSizeMultiplier={capInDisc(SEAT_DISC, SEAT_NUMBER)}
+          accessible={false}
+        >
           {String(guest.seat)}
         </Text>
       </View>
-      <View style={[styles.grow, styles.seatText]}>
-        <View style={styles.wrap}>
-          <Text size={16} weight="bold">
-            {name}
-          </Text>
-          {guest.name != null && (
-            <Text size={14} weight="medium" style={styles.secondary}>
-              {t('service.floor.seat', { seat: guest.seat })}
-            </Text>
-          )}
-        </View>
-        <FlagWords guest={guest} />
-        {order != null && (
-          <Text size={15} weight="medium">
-            {itemsOf(order, t)}
-          </Text>
-        )}
-        <View style={styles.wrap}>
-          <WordLine {...stageSaid(t, guest)} size={14} />
-          {orderWaits(guest, keptOn) && (
-            <Text size={13} weight="semibold" style={styles.chip}>
-              {t('service.waitingToSend')}
-            </Text>
-          )}
-        </View>
+      <View
+        style={[styles.grow, styles.seatText]}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <GuestWords guest={guest} room={room} dishSize={15} waits={orderWaits(guest, keptOn)} />
         {held != null && (
           <View style={styles.held}>
             <Text size={14} weight="medium" style={styles.secondary}>
               {[
-                held.holding.map((key) => ready(key)?.name ?? key).join(', '),
+                held.holding.map((key) => heldItem(t, ready(key), key)).join(', '),
                 ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
               ].join(' · ')}
             </Text>
@@ -943,7 +1418,7 @@ function Seat({
         )}
         {guest.owed.map((plate) => (
           <View key={plate.id} style={styles.owed}>
-            <Text size={14} weight="medium">
+            <GrownWords size={14} weight="medium" room={Math.max(0, room - OWED_INSET)}>
               {[
                 ...(plate.courseId === table.courseId ? [] : [courseOf(plate.courseId)]),
                 t(`service.owed.${plate.owedReason ?? 'toFollow'}`),
@@ -952,18 +1427,12 @@ function Seat({
                   : []),
                 itemsOf(plate, t),
               ].join(' · ')}
-            </Text>
-            <View style={styles.wrap}>
-              <ShapeMark shape={SHAPE_OF_STAGE[plate.stage]} />
-              <Text size={14} weight="semibold">
-                {t(`service.stage.${plate.stage}`)}
-              </Text>
-              {keptOn.has(plate.id) && (
-                <Text size={13} weight="semibold" style={styles.chip}>
-                  {t('service.waitingToSend')}
-                </Text>
-              )}
-            </View>
+            </GrownWords>
+            <SeatStage
+              shape={SHAPE_OF_STAGE[plate.stage]}
+              said={t(`service.stage.${plate.stage}`)}
+              waits={keptOn.has(plate.id)}
+            />
             {sendable(plate) && (
               <View style={styles.start}>
                 <SecondaryButton
@@ -979,6 +1448,31 @@ function Seat({
           </View>
         ))}
       </View>
+    </View>
+  );
+}
+
+/** A seat's stage: its shape, its word as a seat's text in the room beside the shape, and Waiting to send after them while it waits. */
+function SeatStage({ shape, said, waits }: { shape: Shape; said: string; waits: boolean }) {
+  const { t } = useTranslation();
+  const [room, setRoom] = useState(0);
+
+  return (
+    <View style={styles.wrap}>
+      <ShapeMark shape={shape} />
+      <View
+        style={waits ? styles.shrinks : styles.grow}
+        onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+      >
+        <GrownWords size={14} weight="semibold" room={room}>
+          {said}
+        </GrownWords>
+      </View>
+      {waits && (
+        <Text size={13} weight="semibold" style={styles.chip}>
+          {t('service.waitingToSend')}
+        </Text>
+      )}
     </View>
   );
 }
@@ -1043,7 +1537,7 @@ function SendBackSheet({
               testID={`floor.reason.${one}`}
             >
               <View style={[styles.radio, on && styles.radioOn]} {...hidden} />
-              <View style={styles.grow}>
+              <View style={[styles.grow, styles.reasonText]}>
                 <Text size={16} weight="semibold">
                   {t(`service.sentBack.${one}`)}
                 </Text>
@@ -1084,9 +1578,21 @@ const styles = StyleSheet.create({
   wrap: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
   accent: { color: tokens.colorAccentText },
   secondary: { color: tokens.colorInkSecondary },
+  docked: {
+    width: 520,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  dockedBody: { padding: tokens.spaceXl },
+  sheetScroll: { flexShrink: 1 },
+  sheetBody: {
+    paddingHorizontal: tokens.spaceXl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceLg,
+  },
   listPane: { width: 400, flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   body: { paddingTop: tokens.spaceSm, gap: tokens.spaceXl, paddingBottom: 40 },
-  tableBody: { paddingBottom: 140 },
   back: { minHeight: tokens.sizeHit, justifyContent: 'center', alignSelf: 'flex-start' },
   backTo: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXxs },
   header: { gap: tokens.spaceXs },
@@ -1101,9 +1607,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: tokens.colorControlBorder,
   },
+  notSentHead: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  notSentIndent: { paddingLeft: 28, alignItems: 'flex-start' },
   moved: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 10,
     padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorAccentTint,
@@ -1112,6 +1621,8 @@ const styles = StyleSheet.create({
   },
   none: {
     flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
     padding: tokens.spaceLg,
     borderRadius: tokens.radiusRow,
     backgroundColor: tokens.colorCard,
@@ -1143,8 +1654,13 @@ const styles = StyleSheet.create({
   meta: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: 14, rowGap: 2 },
   shape: { width: 14, height: 14 },
   ring: { borderRadius: 7, borderWidth: 2, borderColor: tokens.colorInk },
-  dot: { borderRadius: 7, backgroundColor: tokens.colorInk },
-  hatched: { borderRadius: 3, borderWidth: 2, borderStyle: 'dotted', borderColor: tokens.colorInk },
+  dot: { borderRadius: 7, backgroundColor: tokens.colorAccentTintBorder },
+  hatched: {
+    borderRadius: 3,
+    borderWidth: 1.5,
+    borderColor: tokens.colorInkTertiary,
+    overflow: 'hidden',
+  },
   dashed: {
     borderRadius: 7,
     borderWidth: 1.5,
@@ -1157,12 +1673,12 @@ const styles = StyleSheet.create({
   flagText: { color: tokens.colorBrokenText },
   part: { gap: tokens.spaceSm },
   flagged: {
-    gap: 4,
     paddingVertical: tokens.spaceLg,
     paddingHorizontal: 14,
     borderRadius: 16,
     backgroundColor: tokens.colorBrokenTint,
   },
+  flaggedText: { gap: 4 },
   tray: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -1197,14 +1713,15 @@ const styles = StyleSheet.create({
     borderColor: tokens.colorBorder,
   },
   badge: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+    width: SEAT_DISC,
+    height: SEAT_DISC,
+    borderRadius: SEAT_DISC / 2,
     backgroundColor: tokens.colorInset,
     alignItems: 'center',
     justifyContent: 'center',
   },
   seatText: { gap: tokens.spaceXs },
+  shrinks: { flexShrink: 1, minWidth: 0 },
   held: { gap: tokens.spaceSm, alignItems: 'flex-start' },
   choices: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   choice: {
@@ -1223,7 +1740,7 @@ const styles = StyleSheet.create({
   owed: {
     gap: tokens.spaceXs,
     paddingLeft: tokens.spaceMd,
-    borderLeftWidth: 2,
+    borderLeftWidth: OWED_RULE,
     borderLeftColor: tokens.colorControlBorder,
   },
   onIt: {
@@ -1242,23 +1759,21 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
   },
   undo: {
-    position: 'absolute',
-    bottom: tokens.spaceLg,
+    minHeight: 72,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: tokens.spaceLg,
-    padding: tokens.spaceLg,
-    borderRadius: 16,
-    backgroundColor: tokens.colorInk,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: tokens.radiusInset,
   },
-  onDark: { color: tokens.colorCard },
-  onDarkSoft: { color: tokens.colorInkTertiary },
+  undoShown: { backgroundColor: tokens.colorInset },
+  undoHeld: { opacity: 0 },
   undoButton: {
     minHeight: tokens.sizeHit,
-    paddingHorizontal: tokens.spaceXl,
-    borderRadius: 22,
-    justifyContent: 'center',
-    backgroundColor: tokens.colorCard,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
   },
   sheet: {
     gap: tokens.spaceXl,
@@ -1266,8 +1781,20 @@ const styles = StyleSheet.create({
     paddingHorizontal: tokens.spaceXxl,
     paddingBottom: tokens.spaceLg,
   },
-  reasons: { gap: tokens.spaceXs },
-  reason: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceMd, minHeight: 48 },
+  reasons: { gap: tokens.spaceSm },
+  reason: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceLg,
+    minHeight: 52,
+    paddingVertical: tokens.spaceMd,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  reasonText: { gap: 2 },
   radio: {
     width: 22,
     height: 22,
@@ -1277,3 +1804,14 @@ const styles = StyleSheet.create({
   },
   radioOn: { borderWidth: 7, borderColor: tokens.colorAccent },
 });
+
+/** A card's line after Done or a decline: none once it closed, none for a blank reason, which the field itself names, and none for a refusal, whose re-read takes the buttons away. */
+function closedLines(
+  rest: Record<string, RequestLine>,
+  id: string,
+  answer: RequestClosing,
+): Record<string, RequestLine> {
+  if (answer === 'closed' || answer === 'blank' || answer === 'refused') return rest;
+
+  return { ...rest, [id]: answer === 'failed' ? 'closeFailed' : answer };
+}

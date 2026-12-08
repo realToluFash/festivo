@@ -20,6 +20,7 @@ import { clockOfKitchen } from './kitchen.ts';
 import { firstName } from './members.ts';
 import { Wrong } from './MenuServed.tsx';
 import { keptInbox, waitingLine } from './messages.ts';
+import { SmsWait } from './MessagesSms.tsx';
 import {
   type Draft,
   type Entry,
@@ -197,10 +198,10 @@ function RosterView({
       setFailed(null);
     },
   });
-  // roster.css docks at the same width: from 1280 px Station and Briefing give way, so a full-width row spans four columns.
-  const docked =
-    useMatches(LAYOUT_MEDIA.desk) && panel != null && (manage || panel.kind === 'details');
-  const span = docked ? 4 : bf.on ? 6 : 5;
+  // roster.css docks at the same width: from 1280 px Station and Briefing give way beside the Roster's own panels, and Job, Station and Shift beside the Briefing's, so a full-width row spans the columns in view.
+  const desk = useMatches(LAYOUT_MEDIA.desk);
+  const docked = desk && panel != null && (manage || panel.kind === 'details');
+  const span = docked ? 4 : desk && bf.side ? 3 : bf.on ? 6 : 5;
 
   useEffect(() => {
     if (first.held != null) {
@@ -571,11 +572,15 @@ function RosterView({
                     <thead>
                       <tr>
                         <th scope="col">{RW.person}</th>
-                        <th scope="col">{RW.job}</th>
-                        <th scope="col" className="rs-gives">
+                        <th scope="col" className="rs-beside">
+                          {RW.job}
+                        </th>
+                        <th scope="col" className="rs-gives rs-beside">
                           {RW.station}
                         </th>
-                        <th scope="col">{RW.shift}</th>
+                        <th scope="col" className="rs-beside">
+                          {RW.shift}
+                        </th>
                         {bf.on && (
                           <th scope="col" className="rs-gives">
                             {BW.column}
@@ -598,18 +603,36 @@ function RosterView({
                               >
                                 {one.name}
                               </button>
+                              {one.cant?.map((line) => (
+                                <span key={line} className="rs-note rs-cant">
+                                  <Glyph name="slash" size={15} weight={2.2} />
+                                  {line}
+                                </span>
+                              ))}
                             </th>
-                            <td className={one.job == null ? 'rs-quiet' : undefined}>
+                            <td className={one.job == null ? 'rs-quiet rs-beside' : 'rs-beside'}>
                               {one.job ?? RW.noJob}
                             </td>
-                            <td className={one.station == null ? 'rs-gives rs-quiet' : 'rs-gives'}>
+                            <td
+                              className={
+                                one.station == null
+                                  ? 'rs-gives rs-quiet rs-beside'
+                                  : 'rs-gives rs-beside'
+                              }
+                            >
                               {one.station == null && one.gone != null ? (
                                 <Gone section={one.gone} />
                               ) : (
                                 (one.station ?? RW.noStation)
                               )}
                             </td>
-                            <td className={one.shift == null ? 'rs-no-shift rs-quiet' : 'rs-shift'}>
+                            <td
+                              className={
+                                one.shift == null
+                                  ? 'rs-no-shift rs-quiet rs-beside'
+                                  : 'rs-shift rs-beside'
+                              }
+                            >
                               {one.shift == null ? first.noShift : shiftBreaks(one.shift)}
                               {one.more.length > 0 && (
                                 <span className="rs-more">{RW.more(one.more.length)}</span>
@@ -744,9 +767,7 @@ function RosterView({
                   </button>
                 </div>
               )}
-              {sms.quiet && check.n > 0 && (
-                <p className="rs-check-hint">{TW.quiet(check.n, QUIET_ENDS)}</p>
-              )}
+              <SmsWait line={sms.quiet && check.n > 0 ? TW.quiet(check.n, QUIET_ENDS) : null} />
             </div>
             {checkFailed && (
               <p className="rs-missed" role="alert">

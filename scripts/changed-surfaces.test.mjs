@@ -14,6 +14,7 @@ describe('a single-surface change runs that surface and no other', () => {
     expect(changedSurfaces(['services/api/src/Controller/HealthController.php'])).toEqual({
       everything: false,
       api: true,
+      render: false,
       web: false,
       mobile: false,
       packages: false,
@@ -60,8 +61,30 @@ describe('a single-surface change runs that surface and no other', () => {
     expect(changedSurfaces([path]).packages).toBe(true);
   });
 
+  it.each([
+    ['the features a plan may have', 'services/api/src/Enum/PlanFeature.php'],
+    ['the countries shown before tax', 'services/api/config/billing/countries.yaml'],
+    ['the founding offer', 'services/api/src/Domain/Billing/Pricing/FoundingOffer.php'],
+  ])('%s runs the web, whose Pricing copies it', (_name, path) => {
+    expect(changedSurfaces([path]).web).toBe(true);
+  });
+
   it('the generated topics run the API, which checks them against RealtimeTopic', () => {
     expect(changedSurfaces(['packages/api-client/src/topics.ts']).api).toBe(true);
+  });
+});
+
+describe('the render job runs for the service and the documents it renders', () => {
+  it.each([
+    ['the service', 'services/render/server.py'],
+    ['a document template', 'services/api/templates/documents/table-list.html.twig'],
+    ['the API side of the service', 'services/api/src/Pdf/WeasyPrint.php'],
+  ])('%s', (_name, path) => {
+    expect(changedSurfaces([path]).render).toBe(true);
+  });
+
+  it('a web screen does not', () => {
+    expect(changedSurfaces(['apps/web/src/routes/public/Home.tsx']).render).toBe(false);
   });
 });
 
@@ -106,6 +129,7 @@ describe('shared root configuration runs everything', () => {
 describe('what does not run', () => {
   it('a documentation change runs no surface', () => {
     expect(Object.values(changedSurfaces(['docs/architecture/billing.md']))).toEqual([
+      false,
       false,
       false,
       false,

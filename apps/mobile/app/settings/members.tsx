@@ -570,7 +570,11 @@ export default function MembersScreen() {
           onStep={onStep}
         />
         {owner.refusal != null && (
-          <ClaimRefused key={owner.refusal.at} text={owner.refusal.words} />
+          <ClaimRefused
+            key={owner.refusal.at}
+            text={owner.refusal.words}
+            reference={owner.refusal.reference}
+          />
         )}
         {owner.withdrew == null && current.said == null && (
           <ClaimActions owner={owner} organisation={organisation.name} />
@@ -652,6 +656,7 @@ export default function MembersScreen() {
       offline={stale}
       besideTitle={alone ? refreshingWords : undefined}
       untitled={listBehind}
+      shownTitle={member?.user.name ?? null}
       title={
         phone
           ? listBehind

@@ -223,12 +223,28 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertSame(MembershipStatus::LeftOrRemoved, $this->membership($chidi)->getStatus());
         self::assertSame(['Events handed over: Ìrè Events'], $this->subjectsTo('owner@ire.events'));
         self::assertSame(
-            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you and Ngozi Bello and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
+            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you, Ngozi Bello and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
             $this->opening('owner@ire.events'),
         );
         self::assertSame(
-            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you and Folake Adeyemi and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
+            "Chidi Okafor left Ìrè Events without choosing who takes over the 2 events they led, so you, Folake Adeyemi and Tunde Bakare now lead them:\n\n- Naming\n- Owambe",
             $this->opening('second@ire.events'),
+        );
+    }
+
+    #[Test]
+    public function leavingWithNobodyToTwoOwnersNamesTheOtherWithAnd(): void
+    {
+        $this->member('second@ire.events', SeededRole::Owner, 'Ngozi Bello');
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        self::drainNotifications();
+
+        $this->as($chidi, 'POST', $this->path('leave'), ['handTo' => null]);
+        self::assertSame(204, $this->statusCode());
+        self::assertSame(
+            "Chidi Okafor left Ìrè Events without choosing who takes over the event they led, so you and Ngozi Bello now lead it:\n\n- Owambe",
+            $this->opening('owner@ire.events'),
         );
     }
 
@@ -244,6 +260,33 @@ final class WorkHandoverTest extends ApiTestCase
         self::assertSame(
             "Chidi Okafor left Ìrè Events without choosing who takes over the event they led, so you now lead it:\n\n- Owambe",
             $this->opening('owner@ire.events'),
+        );
+    }
+
+    #[Test]
+    public function aMemberLeavingReadsWhoMayTakeTheirWorkWithoutReadingTheMembers(): void
+    {
+        $chidi = $this->member('chidi@ire.events', SeededRole::Member, 'Chidi Okafor');
+        $amaka = $this->member('amaka@ire.events', SeededRole::Member, 'Amaka Eze');
+        $suspended = $this->member('away@ire.events', SeededRole::Member, 'Away Person');
+        $this->as($this->owner, 'POST', $this->path('members/' . $this->membershipOf($suspended) . '/suspend'));
+        self::assertSame(204, $this->statusCode());
+
+        $this->as($chidi, 'GET', $this->path('members?show=active'));
+        self::assertSame(403, $this->statusCode(), 'a Member may not read the members');
+
+        self::assertSame([], $this->as($chidi, 'GET', $this->path('work'))['takers'], 'nobody is named while there is no work');
+
+        self::onEvent($chidi, $this->owambe, EventRole::Lead);
+        $own = $this->as($chidi, 'GET', $this->path('work'));
+        self::assertSame(200, $this->statusCode(), Json\encode($own));
+        self::assertSame(
+            [
+                ['id' => $this->membershipOf($this->owner), 'userId' => $this->owner->getId()->toRfc4122(), 'name' => $this->owner->getName()],
+                ['id' => $this->membershipOf($amaka), 'userId' => $amaka->getId()->toRfc4122(), 'name' => 'Amaka Eze'],
+            ],
+            $own['takers'],
+            'the other active members: never the leaver, never a suspended member',
         );
     }
 

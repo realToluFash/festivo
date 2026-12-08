@@ -8,7 +8,7 @@ import {
 } from 'react-native';
 
 import { CountryPicker } from '../../components/CountryPicker.tsx';
-import { Field, focusChecked } from '../../components/Field.tsx';
+import { Field, TextField, focusChecked } from '../../components/Field.tsx';
 import { Legend, SheetBody, SheetLayer } from '../../components/FormLayers.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { RadioMark } from '../../components/RadioMark.tsx';
@@ -19,7 +19,6 @@ import { tokens } from '../../theme/tokens.ts';
 import { useAccessibilitySizes } from '../../layout/useLayout.ts';
 import { PhoneCountryRow } from '../../components/PhoneCountryRow.tsx';
 import { ASK_WIDTH, AlertLine } from '../events/EventEdits.tsx';
-import { BoxField } from '../../components/MomentPick.tsx';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { type AskProps, FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import {
@@ -86,13 +85,14 @@ export function joinPhone(country: string, number: string): string | null {
   return number.trim() === '' ? null : `${CALLING[country] ?? ''} ${number.trim()}`.trim();
 }
 
-/** A typed field as Events A's: the label and Optional, the 52 box, then its error or its help. */
+/** A typed field as the product's: the label and Optional, its TextField, then its error or its help. With `grows` it wraps to every line its text needs, as the product's contacts review does. */
 export function GuestField({
   label,
   value,
   onChange,
   error,
   help,
+  grows = false,
   optional = false,
   autoFocus = false,
   keyboard = 'default',
@@ -104,6 +104,7 @@ export function GuestField({
   onChange: (value: string) => void;
   error: string | null;
   help?: string;
+  grows?: boolean;
   optional?: boolean;
   autoFocus?: boolean;
   keyboard?: 'default' | 'email-address';
@@ -112,7 +113,8 @@ export function GuestField({
 }) {
   return (
     <Field label={label} pill={optional ? W.optional : undefined} error={error} help={help}>
-      <BoxField
+      <TextField
+        grows={grows || undefined}
         ref={fieldRef}
         value={value}
         wrong={error != null}
@@ -167,7 +169,7 @@ export function PhoneField({
           />
         }
         field={
-          <BoxField
+          <TextField
             ref={fieldRef}
             value={number}
             wrong={error != null}
@@ -558,7 +560,7 @@ export function EditGuest({
             <View key={`${index}`} style={styles.companionBlock}>
               <View style={styles.companion}>
                 <View style={styles.grow}>
-                  <BoxField
+                  <TextField
                     value={c}
                     onChangeText={(text) =>
                       setCompanions(companions.map((one, i) => (i === index ? text : one)))

@@ -17,6 +17,7 @@ import { SAMPLE } from './rules.ts';
 import { type SettingsSay, type Viewer, VIEWERS } from './settings.ts';
 import { fold } from '../components/orgMenu.ts';
 import { crowdName } from './sampleNames.ts';
+import { SAMPLE_CORRELATION_ID } from './supportReference.ts';
 
 export const ORGANISATION = SAMPLE.organisation;
 export const DOMAIN = 'ire.events';
@@ -1152,7 +1153,13 @@ export interface MembersStart {
   /** The work list a suspended member's page waits on. */
   leadsLoad: Load;
   handed: Handed | null;
+  /** Remove's row checking what the person leads, held for the link to show it, before its Ask opens (sc-120407). */
+  removeChecking: boolean;
+  /** Become the owner refused with `owner_claim_managed`, and the refused response's `correlationId`, null when it carried none (sc-138902). */
+  managed: { correlationId: string | null } | null;
 }
+
+export const MANAGED_REFUSAL = `${DOMAIN} is managed by another organisation. Contact Soirely support.`;
 
 export const MEMBERS_STATES = [
   'menu',
@@ -1212,13 +1219,15 @@ export const MEMBERS_STATES = [
   'found',
   'lapsed',
   'stopped',
+  'claimManaged',
+  'claimManagedNoReference',
   'handover',
   'handoverMenu',
   'handoverPicked',
   'handoverLong',
   'handoverOne',
   'handoverLongNames',
-  'handoverLoading',
+  'removeChecking',
   'handoverLoadFailed',
   'handoverRefused',
   'handoverSearch',
@@ -1318,6 +1327,8 @@ const CLAIMS: Partial<Record<MembersState, Claim>> = {
   found: 'found',
   lapsed: 'lapsed',
   stopped: 'stopped',
+  claimManaged: 'unclaimed',
+  claimManagedNoReference: 'unclaimed',
 };
 
 function dialogOf(state: MembersState, viewer: Pick<Viewer, 'id'>): MembersDialog | null {
@@ -1382,8 +1393,6 @@ function dialogOf(state: MembersState, viewer: Pick<Viewer, 'id'>): MembersDialo
     case 'handoverOne':
     case 'handoverLongNames':
       return remove();
-    case 'handoverLoading':
-      return remove({ phase: 'checking' });
     case 'handoverLoadFailed':
       return remove({ phase: 'notLoaded' });
     case 'handoverRefused':
@@ -1456,7 +1465,7 @@ function openOf(state: MembersState, viewer: Pick<Viewer, 'id'>): string | null 
     case 'handoverFailed':
     case 'handoverOne':
     case 'handoverLongNames':
-    case 'handoverLoading':
+    case 'removeChecking':
     case 'handoverLoadFailed':
       return PRIYA;
     case 'handoverLong':
@@ -1637,6 +1646,8 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     leads: sampleLeads(),
     leadsLoad: 'loaded',
     handed: null,
+    removeChecking: false,
+    managed: null,
   };
 
   if (state == null) return start;
@@ -1650,6 +1661,7 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     more: state === 'moreLoading' ? 'loading' : state === 'moreFailed' ? 'failed' : 'idle',
     leadsLoad:
       state === 'martaLoading' ? 'loading' : state === 'martaLoadFailed' ? 'failed' : 'loaded',
+    removeChecking: state === 'removeChecking',
     people: peopleOf(state, viewer),
     invitations: invitationsOf(state, viewer),
     filter: FILTERS[state] ?? 'all',
@@ -1661,6 +1673,12 @@ export function membersStart(name: string, viewer: Pick<Viewer, 'id' | 'manages'
     dialog: dialog != null && 'id' in dialog && dialog.id === viewer.id ? null : dialog,
     leads: leadsOf(state, viewer),
     handed: handedOf(state, viewer),
+    managed:
+      state === 'claimManaged'
+        ? { correlationId: SAMPLE_CORRELATION_ID }
+        : state === 'claimManagedNoReference'
+          ? { correlationId: null }
+          : null,
   };
 }
 

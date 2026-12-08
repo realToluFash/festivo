@@ -3,6 +3,7 @@ import { type ReactNode, useId, useLayoutEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { TextAction } from '../../../components/SettingsParts.tsx';
+import { keepFocusIn } from '../../../dialogFocus.ts';
 import { sectionOf, usableSeats } from './seatingDraw.ts';
 import {
   type TrayFilter,
@@ -13,10 +14,14 @@ import {
   peopleIn,
   shownParties,
   takenAt,
+  unseatedComing,
   waitingParties,
 } from './seatingGuests.ts';
 import { type FloorItem, itemName } from './seatingItems.ts';
+import { TRAY_SAID } from './autoSeat.ts';
+import { type AutoSeatActs, ProposalTray } from './AutoSeat.tsx';
 import { BackHead, Line, ShapeTile } from './SeatingParts.tsx';
+import { NotesButton, TraySwitch, useBrokenAt, useNotes } from './SeatingNotes.tsx';
 import { rowLine } from './SeatingRows.tsx';
 import { StateMark, chairStateWord, tableLine } from './SeatingTables.tsx';
 
@@ -29,6 +34,8 @@ export function SeatTray({
   onPick,
   readOnly,
   chips = true,
+  leaveOut,
+  proposalTray,
 }: {
   plan: SeatingPlan;
   filter: TrayFilter;
@@ -37,17 +44,33 @@ export function SeatTray({
   onPick: (id: string | null) => void;
   readOnly: boolean;
   chips?: boolean;
+  leaveOut?: ReadonlySet<string> | undefined;
+  proposalTray?: AutoSeatActs | undefined;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const switchId = useId();
   const headId = useId();
   const parties = waitingParties(plan.guests);
-  const coming = parties.filter((party) => party.lead.reply === 'coming');
-  const count = coming.reduce((sum, party) => sum + peopleIn(party), 0);
+  const count = unseatedComing(plan.guests).length;
   const unsure = parties
     .filter((party) => party.lead.reply !== 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
-  const shown = shownParties(parties, filter);
+  const groupRank = (party: WaitingParty) => groupOf(party) ?? '';
+  const matching = shownParties(parties, filter);
+  const shown = matching
+    .filter((party) => leaveOut?.has(party.lead.id) !== true)
+    .sort(
+      (a, b) =>
+        (groupRank(a) === ''
+          ? 1
+          : groupRank(b) === ''
+            ? -1
+            : groupRank(a).localeCompare(groupRank(b))) ||
+        (a.lead.fullName ?? '').localeCompare(b.lead.fullName ?? ''),
+    );
+  const inProposal = matching.length - shown.length;
+  const searching = filter.search.trim() !== '' || filter.groups.length > 0;
   const nobodySeated = plan.guests.every((guest) => guest.seat == null);
   const groups = [
     ...new Set(
@@ -77,6 +100,7 @@ export function SeatTray({
 
   return (
     <div className="st-stack is-tray">
+      {chips && <TraySwitch without={count} />}
       <div className="st-switch-row">
         <span id={switchId}>{t('seating.showUnsure')}</span>
         <button
@@ -92,15 +116,23 @@ export function SeatTray({
           </span>
         </button>
       </div>
-      <div className="st-tray-head">
-        <h2 id={headId}>{t('seating.withoutSeat')}</h2>
-        <span className="st-tray-count">{t('seating.trayCount', { n: count })}</span>
-      </div>
+      {notes != null && chips ? (
+        <h2 id={headId} className="visually-hidden">
+          {t('seating.withoutSeat')}
+        </h2>
+      ) : (
+        <div className="st-tray-head">
+          <h2 id={headId}>{t('seating.withoutSeat')}</h2>
+          <span className="st-tray-count">{t('seating.trayCount', { n: count })}</span>
+        </div>
+      )}
       {filter.unsure && unsure > 0 && (
         <p className="st-line is-strong">{t('seating.moreUnsure', { count: unsure })}</p>
       )}
-      {count === 0 && (!filter.unsure || unsure === 0) ? (
-        <Line>{nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}</Line>
+      {count === 0 && (!filter.unsure || unsure === 0) && !searching ? (
+        <p className="st-line" id={TRAY_SAID}>
+          {nobodySeated ? t('seating.nobodyComing') : t('seating.everyoneSeated')}
+        </p>
       ) : (
         <>
           <div className="st-search">
@@ -139,7 +171,16 @@ export function SeatTray({
               ))}
             </div>
           )}
-          {shown.length === 0 ? (
+          {proposalTray != null && (
+            <ProposalTray
+              plan={plan}
+              matching={new Set(matching.map((party) => party.lead.id))}
+              acts={proposalTray}
+              picked={picked}
+              onPick={onPick}
+            />
+          )}
+          {shown.length === 0 && inProposal > 0 ? null : shown.length === 0 ? (
             <div className="st-stack is-tight">
               <p className="st-strong">{t('seating.noMatch')}</p>
               <div className="st-acts">
@@ -164,11 +205,17 @@ export function SeatTray({
                       : null;
 
                 return (
-                  <li key={party.lead.id} className="st-party-line">
+                  <li
+                    key={party.lead.id}
+                    className={
+                      chips && notes != null ? 'st-party-line snote-with' : 'st-party-line'
+                    }
+                  >
                     <button
                       type="button"
                       className={on ? 'st-party is-on' : 'st-party'}
                       aria-pressed={on}
+                      data-party={party.lead.id}
                       disabled={readOnly}
                       onClick={() => onPick(on ? null : party.lead.id)}
                     >
@@ -184,6 +231,7 @@ export function SeatTray({
                         </span>
                       </span>
                     </button>
+                    {chips && <NotesButton guestId={party.lead.id} />}
                   </li>
                 );
               })}
@@ -218,8 +266,10 @@ export function PlaceGuests({
   onRename: (item: FloorItem) => void;
 }) {
   const { t } = useTranslation();
+  const notes = useNotes();
   const place = item.one;
   const line = item.kind === 'table' ? tableLine(t, plan, item.one) : rowLine(t, plan, item.one);
+  const broken = useBrokenAt(place.id);
 
   return (
     <div className="st-stack">
@@ -250,12 +300,18 @@ export function PlaceGuests({
                     <span className="st-row-name">{t('seating.seatN', { n: seat })}</span>
                     <span className="st-row-line">
                       {[
+                        item.kind === 'table' && item.one.wheelchairSpaces.includes(seat)
+                          ? t('seating.wheelchairSpace')
+                          : null,
                         chairStateWord(t, state, guest),
                         guest?.reply === 'maybe'
                           ? t('seating.notSureYet')
                           : guest?.reply === 'noReply'
                             ? t('seating.noReply')
                             : null,
+                        guest != null && broken.some((one) => one.need?.guestId === guest.id)
+                          ? t('seating.noteBrokenLine')
+                          : null,
                       ]
                         .filter(Boolean)
                         .join(' · ')}
@@ -266,7 +322,10 @@ export function PlaceGuests({
               const on = movingSeat === seat;
 
               return (
-                <li key={seat} className="st-row is-dense">
+                <li
+                  key={seat}
+                  className={notes == null ? 'st-row is-dense' : 'st-row is-dense snote-with'}
+                >
                   {state === 'taken' && !readOnly ? (
                     <button
                       type="button"
@@ -279,6 +338,7 @@ export function PlaceGuests({
                   ) : (
                     words
                   )}
+                  {state === 'taken' && guest != null && <NotesButton guestId={guest.id} />}
                 </li>
               );
             })}
@@ -344,21 +404,45 @@ export function MoveAllPop({
   plan,
   from,
   onMove,
+  inline = false,
 }: {
   plan: SeatingPlan;
   from: FloorItem;
   onMove: (to: Extract<FloorItem, { kind: 'table' }>) => void;
+  inline?: boolean;
 }) {
   const { t } = useTranslation();
   const n = takenAt(plan, from.one.id);
   const room = plan.tables.filter(
     (one) => one.id !== from.one.id && usableSeats(one) - takenAt(plan, one.id) >= n,
   );
+  const box = useRef<HTMLDivElement>(null);
+  const none = room.length === 0;
+
+  useLayoutEffect(() => {
+    box.current?.querySelector<HTMLElement>('button, [data-said="pop"]')?.focus();
+  }, [from.one.id]);
+  useLayoutEffect(() => {
+    const node = box.current;
+    const keys = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || node == null) return;
+      if (none) event.preventDefault();
+      else keepFocusIn(node, event);
+    };
+
+    node?.addEventListener('keydown', keys);
+    return () => node?.removeEventListener('keydown', keys);
+  }, [none]);
 
   return (
-    <div className="st-float st-pop is-move-all" role="dialog" aria-label={t('seating.moveAll')}>
+    <div
+      ref={box}
+      className={`st-pop is-move-all ${inline ? 'is-inline' : 'st-float'}`}
+      role="dialog"
+      aria-label={t('seating.moveAll')}
+    >
       <h2>{t('seating.moveAll')}</h2>
-      <p className="st-line">
+      <p className="st-line" tabIndex={none ? -1 : undefined} data-said={none ? 'pop' : undefined}>
         {t(room.length === 0 ? 'seating.roomForNone' : 'seating.roomForAll', { count: n })}
       </p>
       {room.length > 0 && (

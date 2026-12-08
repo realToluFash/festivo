@@ -23,6 +23,7 @@ services:
     # this creates a service per class whose id is the fully-qualified class name
     App\:
         resource: '../src/'
+        exclude: '../src/Integrations/SingleSignOn/SandboxProviderDocuments.php'
 
     # add more service definitions when explicit configuration is needed
     # please note that last definitions always *replace* previous ones
@@ -77,27 +78,71 @@ services:
         arguments:
             $catalogueCache: '@cache.catalogue'
 
+    App\Domain\Billing\Pricing\PublicPrices:
+        arguments:
+            $taxPreviewsCache: '@cache.tax_previews'
+
     # One adapter behind the port. Have I Been Pwned is the only corpus worth
     # querying and swapping it is this line plus a class.
     App\Domain\User\Interfaces\BreachedPasswordCheckerInterface: '@App\Integrations\Hibp\HibpBreachedPasswordChecker'
 
     # The first thing that makes PDFs (sc-3911); WeasyPrint is on the image's PATH (sc-5821).
     App\Pdf\Interfaces\PdfMakerInterface: '@App\Pdf\WeasyPrint'
+    App\Pdf\Interfaces\PngMakerInterface: '@App\Pdf\Pdftoppm'
+
+    # The documents that carry guests' names go through the render service (sc-5635), which has the fonts for every script.
+    App\Pdf\RenderService:
+        arguments:
+            $renderUrl: '%env(RENDER_URL)%'
+    seating.pdf_maker: '@App\Pdf\RenderService'
+    App\Domain\Seating\Controller\SeatingPrintController:
+        arguments:
+            $pdfMaker: '@seating.pdf_maker'
 
     # One adapter behind the port; in development it reaches the DNS mock, where a record can be published.
     App\Integrations\Dns\DnsOverHttpsTxtLookup:
         arguments:
             $endpoint: '%env(DNS_TXT_ENDPOINT)%'
     App\Domain\Organisation\Interfaces\TxtRecordLookupInterface: '@App\Integrations\Dns\DnsOverHttpsTxtLookup'
+    App\Domain\Organisation\Interfaces\OrganisationIdTokenInterface: '@App\Integrations\SingleSignOn\OidcIdToken'
+    App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+    App\Domain\Organisation\Interfaces\SamlSignOnInterface: '@App\Integrations\SingleSignOn\SamlExchange'
+    # Production lets no issuer past the https and public-network checks; when@dev may name the stack's own.
+    App\Domain\Organisation\SingleSignOn\SignOnSandbox:
+        arguments:
+            $origins: ''
+    App\Domain\Organisation\SingleSignOn\ServiceUrls:
+        arguments:
+            $ssoServiceOrigin: '%env(SSO_SERVICE_ORIGIN)%'
 
-    # One adapter behind the port; in development it reaches the SMS mock.
-    App\Integrations\Twilio\TwilioTextMessageSender:
+    # Critical lines on to Sentry (sc-86645), from production's log only (monolog.yaml); no DSN sends nothing.
+    App\Integrations\Sentry\SentryHandler:
+        arguments:
+            $dsn: '%env(SENTRY_DSN)%'
+            $environment: '%env(SENTRY_ENVIRONMENT)%'
+            $container: '%env(SENTRY_CONTAINER)%'
+    App\Integrations\Sentry\SendWindow:
+        arguments:
+            $directory: '%kernel.project_dir%/var/sentry-sent'
+
+    # A provider account for each payer (TextPayer, sc-556), and no default: each sender names the one it texts from.
+    # In development both reach the SMS mock, whose history shows each request under its account.
+    sms.soirely:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
         arguments:
             $apiBase: '%env(SMS_API_BASE)%'
-            $accountSid: '%env(SMS_ACCOUNT_SID)%'
-            $authToken: '%env(SMS_AUTH_TOKEN)%'
-            $from: '%env(SMS_FROM)%'
-    App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Integrations\Twilio\TwilioTextMessageSender'
+            $accountSid: '%env(SMS_CODES_ACCOUNT_SID)%'
+            $authToken: '%env(SMS_CODES_AUTH_TOKEN)%'
+            $from: '%env(SMS_CODES_FROM)%'
+    sms.organisation:
+        class: App\Integrations\Twilio\TwilioTextMessageSender
+        arguments:
+            $apiBase: '%env(SMS_API_BASE)%'
+            $accountSid: '%env(SMS_EVENTS_ACCOUNT_SID)%'
+            $authToken: '%env(SMS_EVENTS_AUTH_TOKEN)%'
+            $from: '%env(SMS_EVENTS_FROM)%'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $soirelyTexts: '@sms.soirely'
+    App\Domain\User\Interfaces\TextMessageSenderInterface $organisationTexts: '@sms.organisation'
 
     # Push's two providers (sc-3980), each given the notification worker's per-call limit.
     App\Integrations\WebPush\VapidWebPush:
@@ -120,6 +165,7 @@ services:
             $phoneNumberId: '%env(WHATSAPP_PHONE_NUMBER_ID)%'
             $accessToken: '%env(WHATSAPP_ACCESS_TOKEN)%'
             $template: '%env(WHATSAPP_CODE_TEMPLATE)%'
+            $noticeTimeout: !php/const App\Domain\Messaging\Command\WorkNotificationsCommand::PROVIDER_CALL_LIMIT
     App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Integrations\Meta\WhatsAppCloudSender'
     App\Domain\User\Verification\PhoneCodeChannels:
         arguments:
@@ -136,6 +182,7 @@ services:
             $apiBase: '%env(PADDLE_API_BASE)%'
             $apiKey: '%env(PADDLE_API_KEY)%'
     App\Domain\Billing\Interfaces\PaymentProviderInterface: '@App\Integrations\Paddle\PaddleApi'
+    App\Domain\Billing\Contract\Interfaces\InvoiceProviderInterface: '@App\Integrations\Paddle\PaddleApi'
     App\Integrations\Paddle\PaddleWebhookController:
         arguments:
             $secret: '%env(PADDLE_WEBHOOK_SECRET)%'
@@ -167,17 +214,26 @@ services:
             $googleRedemptionEndpoint: '%env(OAUTH_GOOGLE_TOKEN_URI)%'
             $googleWebClientId: '%env(OAUTH_GOOGLE_WEB_CLIENT_ID)%'
             $googleWebClientSecret: '%env(OAUTH_GOOGLE_WEB_CLIENT_SECRET)%'
+            $googleAppRedemptionEndpoint: '%env(OAUTH_GOOGLE_APP_TOKEN_URI)%'
+            $googleAppClientId: '%env(OAUTH_GOOGLE_APP_CLIENT_ID)%'
             $appleRedemptionEndpoint: '%env(OAUTH_APPLE_TOKEN_URI)%'
             $appleWebClientId: '%env(OAUTH_APPLE_WEB_CLIENT_ID)%'
     App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Integrations\OpenIdConnect\HttpCodeRedeemer'
     App\Integrations\OpenIdConnect\SigningKeysInterface: '@App\Integrations\OpenIdConnect\HttpSigningKeys'
+    App\Domain\Organisation\Controller\SingleSignOnCallbackController:
+        arguments:
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\User\Controller\AppleReturnController:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
             $appleAppLink: '%env(OAUTH_APPLE_APP_LINK)%'
-    App\Domain\User\Provider\AppleAppReturn:
+    App\Domain\User\Controller\GoogleReturnController:
+        arguments:
+            $googleAppLink: '%env(OAUTH_GOOGLE_APP_LINK)%'
+    App\Domain\User\Provider\ProviderAppReturn:
         arguments:
             $appleReturnUri: '%env(OAUTH_APPLE_RETURN_URI)%'
+            $googleReturnUri: '%env(OAUTH_GOOGLE_RETURN_URI)%'
     App\Domain\User\Registration\RegistrationMail:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
@@ -204,9 +260,6 @@ services:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Guest\Link\LinkCard:
-        arguments:
-            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
-    App\Domain\Staff\Link\StaffLinks:
         arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Domain\Event\DoorCode\DoorCodeLink:
@@ -242,6 +295,9 @@ services:
     App\Domain\User\TwoFactor\Recovery\NotMeLink:
         arguments:
             $secret: '%kernel.secret%'
+            $webOrigin: '%env(CORS_WEB_ORIGIN)%'
+    App\Domain\Budget\Controller\PayerSendController:
+        arguments:
             $webOrigin: '%env(CORS_WEB_ORIGIN)%'
     App\Http\LinkTokens:
         arguments:
@@ -282,11 +338,32 @@ services:
     App\Http\Access\Interfaces\PlanFeaturesInterface: '@App\Domain\Billing\PlanFeatures'
 
     App\Domain\Billing\Interfaces\HardLimitsInterface: '@App\Domain\Billing\HardLimits'
+    App\Domain\Billing\Interfaces\BillingReadOnlyInterface: '@App\Domain\Billing\BillingReadOnly'
 
     App\Domain\Menu\Interfaces\MenuPicksInterface: '@App\Domain\Menu\Pick\StoredMenuPicks'
     App\Domain\Menu\Interfaces\ServingStationsInterface: '@App\Domain\Staff\Station\ServingStations'
 
     App\Domain\Messaging\Interfaces\NotificationPreferencesInterface: '@App\Domain\Messaging\StoredNotificationPreferences'
+
+when@dev:
+    parameters:
+        env(SSO_SANDBOX_ORIGINS): ''
+    services:
+        # The QA stack's identity provider (compose's `oidc`), connected from the form like a real one (sc-610).
+        App\Domain\Organisation\SingleSignOn\SignOnSandbox:
+            arguments:
+                $origins: '%env(SSO_SANDBOX_ORIGINS)%'
+        sso.sandbox_documents:
+            class: App\Integrations\SingleSignOn\HttpProviderDocuments
+            autowire: true
+            arguments:
+                $publicOnly: false
+        App\Integrations\SingleSignOn\SandboxProviderDocuments:
+            arguments:
+                $public: '@App\Integrations\SingleSignOn\HttpProviderDocuments'
+                $sandbox: '@sso.sandbox_documents'
+                $signOnSandbox: '@App\Domain\Organisation\SingleSignOn\SignOnSandbox'
+        App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Integrations\SingleSignOn\SandboxProviderDocuments'
 
 when@test:
     services:
@@ -297,6 +374,7 @@ when@test:
             arguments:
                 $mailer: '@Symfony\Component\Mailer\MailerInterface'
                 $mailFrom: '%env(MAIL_FROM)%'
+                $memberEmailHtml: '@App\Domain\Messaging\Mail\MemberEmailHtml'
         App\Tests\Double\Messaging\RecordingEmailSender:
             public: true
             autoconfigure: true
@@ -512,6 +590,10 @@ when@test:
             public: true
             arguments: ['@App\Pdf\WeasyPrint']
         App\Pdf\Interfaces\PdfMakerInterface: '@App\Tests\Double\ScriptedPdfMaker'
+        App\Tests\Double\ScriptedRenderMaker:
+            public: true
+            arguments: ['@App\Pdf\RenderService']
+        seating.pdf_maker: '@App\Tests\Double\ScriptedRenderMaker'
 
         # No test reaches Have I Been Pwned. The stand-in's list is what makes
         # "this password is in a breach" assertable at all: the real corpus is
@@ -520,6 +602,8 @@ when@test:
 
         # No test asks real DNS: a test publishes the record it means to be found.
         App\Domain\Organisation\Interfaces\TxtRecordLookupInterface: '@App\Domain\Organisation\OwnerClaims\ScriptedTxtRecordLookup'
+        # No test reaches an identity provider: a test publishes the metadata or discovery document it means to be read.
+        App\Domain\Organisation\Interfaces\ProviderDocumentsInterface: '@App\Domain\Organisation\SingleSignOn\ScriptedProviderDocuments'
 
         # No test reaches a provider; the suite signs its own tokens and can rotate the key.
         App\Tests\Fixtures\OpenIdConnect\TestSigningKeys:
@@ -529,10 +613,23 @@ when@test:
             public: true
         App\Domain\User\Interfaces\CodeRedeemerInterface: '@App\Tests\Fixtures\OpenIdConnect\TestCodeRedeemer'
 
-        # No test sends a text; what would have been sent is kept for the test to read.
+        # No test sends a text; what would have been sent is kept for the test to read, with who it was sent for.
         App\Domain\User\Verification\RecordingTextMessageSender:
             public: true
-        App\Domain\User\Interfaces\TextMessageSenderInterface: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        App\Tests\Double\AnsweringTextMessageSender:
+            public: true
+            arguments:
+                $recorder: '@App\Domain\User\Verification\RecordingTextMessageSender'
+        sms.soirely:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Soirely
+        sms.organisation:
+            class: App\Tests\Double\PayerTextMessageSender
+            arguments:
+                - '@App\Tests\Double\AnsweringTextMessageSender'
+                - !php/enum App\Enum\TextPayer::Organisation
         App\Domain\User\Verification\RecordingWhatsAppSender:
             public: true
         App\Domain\User\Interfaces\WhatsAppSenderInterface: '@App\Domain\User\Verification\RecordingWhatsAppSender'

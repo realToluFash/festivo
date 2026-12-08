@@ -75,7 +75,7 @@ final class SubscriptionTest extends ApiTestCase
         );
 
         $account = $subscription->getBillingAccount();
-        self::assertSame(['folake@ire.events', 'NGN', 'NG', null, 0], [$account->getContactEmail(), $account->getCurrency(), $account->getCountryCode(), $account->getTaxId(), $account->getCreditBalance()]);
+        self::assertSame(['folake@ire.events', 'USD', 'NG', null, 0], [$account->getContactEmail(), $account->getCurrency(), $account->getCountryCode(), $account->getTaxId(), $account->getCreditBalance()]);
 
         $this->signIn($this->owner);
         $this->client->request('GET', '/api/orgs');
@@ -181,7 +181,7 @@ final class SubscriptionTest extends ApiTestCase
 
             self::assertResponseIsSuccessful();
             self::assertSame(
-                ['contactEmail' => 'folake@ire.events', 'currency' => 'NGN', 'countryCode' => 'NG', 'taxId' => null, 'creditBalance' => 0, 'paymentMethod' => null],
+                ['contactEmail' => 'folake@ire.events', 'currency' => 'USD', 'countryCode' => 'NG', 'taxId' => null, 'creditBalance' => 0, 'organisations' => 1, 'paymentMethod' => null],
                 Json\decode((string) $this->client->getResponse()->getContent()),
             );
         }

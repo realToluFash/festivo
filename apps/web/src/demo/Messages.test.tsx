@@ -34,6 +34,13 @@ function list(): HTMLElement {
   return screen.getByRole('region', { name: 'Messages' });
 }
 
+/** The list's conversations, without the Automatic messages row pinned above them (sc-3974). */
+function conversations(): HTMLElement[] {
+  return within(list())
+    .queryAllByRole('link')
+    .filter((one) => !one.hasAttribute('data-auto-row'));
+}
+
 function row(name: RegExp): HTMLElement {
   return within(list()).getByRole('link', { name });
 }
@@ -66,11 +73,14 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
   it('links every state from the demo home, in a Messages group', SLOW, async () => {
     open('/demo');
-    const group = (await screen.findByRole('heading', { level: 4, name: 'Messages' }, WAIT))
+    fireEvent.click(
+      await screen.findByRole('button', { name: '36 · Messaging · Messages on an event' }, WAIT),
+    );
+    const group = screen.getByRole('heading', { level: 4, name: 'Messages' })
       .parentElement as HTMLElement;
     const links = within(group).getAllByRole('link');
 
-    expect(links).toHaveLength(147);
+    expect(links).toHaveLength(150);
     expect(links[0]?.getAttribute('href')).toBe(`${AT}?state=first`);
     expect(links[7]?.getAttribute('href')).toBe(`${AT}?state=noticeCost`);
     expect(links.some((one) => one.getAttribute('href') === `${AT}?state=bell`)).toBe(false);
@@ -320,14 +330,10 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     expect(within(list()).queryByRole('link', { name: /^Lucía Ortega/ })).toBeNull();
     expect(await screen.findByText('Lucía Ortega answered on their page.', {}, WAIT)).toBeDefined();
-    expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toMatch(
-      /^Lucía Ortega, .*, now$/,
-    );
+    expect(conversations()[0]?.getAttribute('aria-label')).toMatch(/^Lucía Ortega, .*, now$/);
     await vi.waitFor(
       () =>
-        expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toMatch(
-          /^Lucía Ortega, .*, 09:41$/,
-        ),
+        expect(conversations()[0]?.getAttribute('aria-label')).toMatch(/^Lucía Ortega, .*, 09:41$/),
       WAIT,
     );
 
@@ -479,11 +485,11 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       await messages('check');
 
       fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
+      expect(screen.queryByText(/Sending in/)).toBeNull();
+      await seconds(2);
       expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
       expect(said()).toContain('Sending in 10…');
-      expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toContain(
-        'Sending in 10…',
-      );
+      expect(conversations()[0]?.getAttribute('aria-label')).toContain('Sending in 10…');
 
       await seconds(4);
       expect(screen.getByText('Sending in 6…', { selector: '.mg-countdown-words' })).toBeDefined();
@@ -492,6 +498,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(said()).toContain('Sending in 5…');
 
       press('z', { metaKey: true });
+      await seconds(2);
 
       expect(
         screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
@@ -502,6 +509,82 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       expect(screen.getByRole('textbox', { name: 'Message' }).textContent).toContain(
         'a few things before Thursday.',
       );
+    },
+  );
+
+  it('greys the check while Soirely answers, then counts from 10 (sc-134137)', SLOW, async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await messages('checkWaiting');
+
+    const check = screen.getByRole('alertdialog');
+    for (const name of ['Send to 96 people', 'Later…', 'Change it'])
+      expect(within(check).getByRole('button', { name }).getAttribute('aria-disabled')).toBe(
+        'true',
+      );
+    fireEvent.click(within(check).getByRole('button', { name: 'Change it' }));
+    expect(screen.getByRole('alertdialog')).toBe(check);
+
+    await seconds(2);
+    expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
+  });
+
+  it.each([
+    ['checkOffline', 'Not sent. Check your connection and try again.'],
+    ['checkRefused', 'Not sent. Try again in a moment.'],
+  ] as const)(
+    'keeps the check on %s, with its line under the buttons and no countdown',
+    SLOW,
+    async (state, line) => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages(state);
+
+      const check = screen.getByRole('alertdialog');
+      expect(within(check).getByRole('alert').textContent).toContain(line);
+      expect(screen.queryByText(/Sending in/)).toBeNull();
+
+      fireEvent.click(within(check).getByRole('button', { name: 'Send to 96 people' }));
+      expect(within(check).queryByRole('alert')).toBeNull();
+      await seconds(2);
+      expect(screen.getByText('Sending in 10…', { selector: '.mg-countdown-words' })).toBeDefined();
+    },
+  );
+
+  it(
+    'drops a not-sent line once the check closes, so the next check opens clean',
+    SLOW,
+    async () => {
+      await messages('checkOffline');
+
+      fireEvent.click(
+        within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Change it' }),
+      );
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+
+      const check = await screen.findByRole('alertdialog');
+      expect(within(check).queryByRole('alert')).toBeNull();
+    },
+  );
+
+  it(
+    'holds the countdown while a Cancel is on its way, never reading Sending… (sc-134137)',
+    SLOW,
+    async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      await messages('countdown');
+
+      await seconds(9);
+      expect(screen.getByText('Sending in 1…', { selector: '.mg-countdown-words' })).toBeDefined();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await act(() => vi.advanceTimersByTime(1500));
+      expect(screen.getByText('Sending in 1…', { selector: '.mg-countdown-words' })).toBeDefined();
+      expect(screen.queryByText(/^Sending…/)).toBeNull();
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+
+      await act(() => vi.advanceTimersByTime(600));
+      expect(
+        screen.getByText('Cancelled. Nothing was sent; your message is back in the box.'),
+      ).toBeDefined();
+      expect(screen.queryByText(/^Sending…/)).toBeNull();
     },
   );
 
@@ -578,7 +661,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     expect(within(log).getByText('One more thing.')).toBeDefined();
     expect(within(log).getByText(goes)).toBeDefined();
-    expect(within(list()).getAllByRole('link')[0]?.getAttribute('aria-label')).toMatch(
+    expect(conversations()[0]?.getAttribute('aria-label')).toMatch(
       /^Parking and the dress code, Follow-up · Sending in 10…/,
     );
   });
@@ -605,6 +688,63 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     expect(screen.queryByText('To')).toBeNull();
     expect(within(field.closest('form')!).getByText(goes)).toBeDefined();
   });
+
+  it(
+    'writes a follow-up under its conversation’s head, through the check (sc-131925)',
+    SLOW,
+    async () => {
+      await messages(null);
+      fireEvent.click(row(/^Parking at The Landmark/));
+
+      const head = screen.getByRole('heading', { level: 2, name: /^Parking at The Landmark/ });
+      const line = head.nextElementSibling?.textContent;
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      await screen.findByRole('textbox', { name: 'Message' });
+
+      const kept = () =>
+        screen.getByRole('heading', { level: 2, name: /^Parking at The Landmark/ });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+      expect(kept().closest('.mg-head')!.querySelector('.mg-bell-at')).not.toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      await screen.findByRole('button', { name: 'Edit' });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+      await screen.findByRole('textbox', { name: 'Message' });
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      await screen.findByRole('button', { name: 'Send to 142 people' });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+    },
+  );
+
+  it(
+    'writes a follow-up to a message sent to conditions under that message’s head (sc-131925)',
+    SLOW,
+    async () => {
+      await messages('resolvedRow');
+      fireEvent.click(row(/^Please reply by Friday/));
+
+      const kept = () => screen.getByRole('heading', { level: 2, name: 'Please reply by Friday' });
+      const line = kept().nextElementSibling?.textContent;
+
+      fireEvent.change(screen.getByRole('textbox', { name: 'Write a follow-up' }), {
+        target: { value: 'One more thing.' },
+      });
+      await screen.findByRole('textbox', { name: 'Message' });
+
+      expect(kept().nextElementSibling?.textContent).toBe(line);
+      expect(screen.queryByRole('heading', { name: 'New message' })).toBeNull();
+    },
+  );
 
   it('names a message with no Subject by its first line, shortened', SLOW, async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
@@ -939,7 +1079,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     );
     expect(screen.getByRole('heading', { level: 2, name: 'Reached 132 of 142' })).toBeDefined();
     expect(screen.getByRole('heading', { level: 3, name: 'Bounced · 2' })).toBeDefined();
-    expect(said()).toContain('Yuki Tanaka is marked as told in person.');
+    expect(said()).toContain('Yuki Tanaka is marked as told.');
   });
 
   it('counts a saved address in the resend before Send again or Not now', SLOW, async () => {
@@ -976,7 +1116,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 132 of 142' })).toBeDefined();
       expect(screen.queryByText('Amaka Eze')).toBeNull();
-      expect(said()).toContain('Amaka Eze is marked as told in person.');
+      expect(said()).toContain('Amaka Eze is marked as told.');
 
       fireEvent.click(screen.getByRole('button', { name: 'Filter' }));
       fireEvent.click(screen.getByRole('menuitemradio', { name: 'Marked as told · 1' }));
@@ -984,8 +1124,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
       const told = screen.getByRole('region', { name: 'Marked as told · 1' });
 
       expect(screen.getByRole('heading', { level: 3, name: 'Marked as told · 1' })).toBeDefined();
-      expect(within(told).getByText('Told in person')).toBeDefined();
-      expect(within(told).getByText(/Marked by Folake Adeyemi at 09:44/u)).toBeDefined();
+      expect(within(told).getByText('Marked as told by Folake Adeyemi at 09:44')).toBeDefined();
 
       fireEvent.click(within(told).getByRole('button', { name: 'Undo' }));
       expect(screen.getByRole('heading', { level: 2, name: 'Reached 131 of 142' })).toBeDefined();
@@ -1348,7 +1487,9 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     const bell = screen.getByRole('dialog', { name: 'Notifications' });
 
     expect(within(bell).getByText('Refreshing…')).toBeDefined();
-    expect(within(bell).getByText(/^Offline · as of/u)).toBeDefined();
+    expect(
+      within(bell).getByText('Offline · as of 09:40', { selector: '.offline-band-words span' }),
+    ).toBeDefined();
   });
 
   it('opens the bell with the batched replies and a message that missed people', SLOW, async () => {
@@ -1434,7 +1575,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
 
     await messages('check');
     fireEvent.click(screen.getByRole('button', { name: 'Send to 96 people' }));
-    await seconds(14);
+    await seconds(16);
 
     expect(fetched).not.toHaveBeenCalled();
     fetched.mockRestore();
@@ -1579,7 +1720,7 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     async () => {
       await messages('closedDraft');
 
-      expect(within(list()).queryAllByRole('link')).toHaveLength(0);
+      expect(conversations()).toHaveLength(0);
       expect(
         screen.getAllByText(/Each guest who answers gets a conversation here/),
       ).not.toHaveLength(0);
@@ -1725,6 +1866,23 @@ describe('Messages in B · Conversations at a desk (sc-31371)', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'WhatsApp' }));
     expect(screen.queryByText(line)).toBeNull();
   });
+
+  it(
+    'previews WhatsApp’s approved template for a guest WhatsApp reaches, never the hosts’ words',
+    SLOW,
+    async () => {
+      await messages('whatsAppLine');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
+      const sends = await screen.findByRole('region', { name: 'What Soirely sends' }, WAIT);
+      const bubble = sends.querySelector('.mg-notice-bubble.is-wa');
+
+      expect(within(sends).getByText('WhatsApp · the approved template')).toBeDefined();
+      expect(bubble?.textContent).toMatch(/sent you a message about/u);
+      expect(bubble?.textContent).toContain('Read it on your page');
+      expect(bubble?.textContent).not.toContain('Marylebone Road');
+    },
+  );
 
   it(
     'checks with WhatsApp: its reach beside who can’t be told, its credits by country',

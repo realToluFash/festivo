@@ -19,7 +19,7 @@ import {
   RETRY_AT,
   ROSTER_NAME,
   S,
-  SHIFT_HREF,
+  landingOf,
   authenticatorLine,
   freshCode,
   freshTwoFactor,
@@ -38,7 +38,7 @@ export function StaffSignIn() {
   const [params] = useSearchParams();
   const state = linkStateOf(params.get('state'));
 
-  return <LinkPage key={state} state={state} />;
+  return <LinkPage key={state} state={state} landing={landingOf(params.get('then'))} />;
 }
 
 type Want = 'title' | 'field' | 'select' | null;
@@ -53,7 +53,7 @@ function firstFocus(state: LinkState): Want {
   return 'title';
 }
 
-function LinkPage({ state }: { state: LinkState }) {
+function LinkPage({ state, landing }: { state: LinkState; landing: string }) {
   const navigate = useNavigate();
   const [start] = useState(() => linkStart(state));
   const [step, setStep] = useState<LinkStep>(start.step);
@@ -83,7 +83,7 @@ function LinkPage({ state }: { state: LinkState }) {
         if (start.alternative === true) go({ kind: 'alternative' });
         else if (start.providers != null) go(refusedStep(start.providers));
         else if (start.twoFactor) go(freshTwoFactor(), 'field');
-        else void navigate(SHIFT_HREF);
+        else void navigate(landing);
         return;
       }
       const wrongs = step.wrongs + 1;
@@ -96,11 +96,11 @@ function LinkPage({ state }: { state: LinkState }) {
     }
     // Google or Apple signs them in, and the link opens signed in: its shift, with no code asked (sc-94849).
     if (step.kind === 'providerOnly') {
-      void navigate(SHIFT_HREF);
+      void navigate(landing);
       return;
     }
     if (step.kind === 'twoFactor') {
-      if (rightAuthenticator(step.digits)) void navigate(SHIFT_HREF);
+      if (rightAuthenticator(step.digits)) void navigate(landing);
       else go({ ...step, wrong: true, busy: 'no' }, 'select');
     }
   });

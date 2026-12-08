@@ -39,6 +39,7 @@ import {
   formDraftReasons,
   hasChoiceProblem,
   hasProblem,
+  isItem,
   type ItemRow,
   listFormat,
   menuClose,
@@ -71,12 +72,14 @@ import {
   useAnsweredAgain,
   useKeptAsShown,
 } from '../../../tabKept.ts';
+import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { keepsWhatLoaded, useOffline } from '../../../offline.ts';
 import { pageTitle, usePageTitle } from '../../../pageTitle.ts';
 import { dateLocale } from '../../../i18n/index.ts';
+import { useZoneCity } from '../../../zoneCities.ts';
 import { canOn, outsideOn, useSession } from '../../../session.ts';
 import {
   type CourseForm,
@@ -88,7 +91,6 @@ import {
   menuCounts,
   moveTarget,
   servedTime,
-  zoneCity,
 } from './menuArea.ts';
 import { type ChoiceAsk, ChoiceFields, ChoiceIntro } from './ChoiceParts.tsx';
 import { allergensInSentence } from './allergenWords.ts';
@@ -129,6 +131,7 @@ import {
   variantLeavesDefault,
 } from './courseDefault.ts';
 import { DefaultFields, MoveDialog } from './MenuDefault.tsx';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -331,28 +334,31 @@ function Crumbs({ event }: { event: OrganisationEvent }) {
   const outside = outsideOn(useSession(), event.id) != null;
 
   return (
-    <div className="ev-crumb-row">
-      {!outside && (
-        <nav className="ev-crumb" aria-label={t('eventMenu.crumb')}>
-          <ol>
-            <li className="ev-crumb-part">
-              <Link to="/app/events">{t('eventMenu.events')}</Link>
-            </li>
-            <li className="ev-crumb-part">
-              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-              <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
-                {event.name}
-              </Link>
-            </li>
-            <li className="ev-crumb-part" aria-current="page">
-              <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
-              <span className="ev-crumb-name">{t('eventMenu.title')}</span>
-            </li>
-          </ol>
-        </nav>
-      )}
-      {desk.bell}
-    </div>
+    <>
+      <div className="ev-crumb-row">
+        {!outside && (
+          <nav className="ev-crumb" aria-label={t('eventMenu.crumb')}>
+            <ol>
+              <li className="ev-crumb-part">
+                <Link to="/app/events">{t('eventMenu.events')}</Link>
+              </li>
+              <li className="ev-crumb-part">
+                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                <Link className="ev-crumb-name" to={`/app/events/${encodeURIComponent(event.id)}`}>
+                  {event.name}
+                </Link>
+              </li>
+              <li className="ev-crumb-part" aria-current="page">
+                <Glyph name="chevron" size={15} weight={2.4} className="desk-chevron" />
+                <span className="ev-crumb-name">{t('eventMenu.title')}</span>
+              </li>
+            </ol>
+          </nav>
+        )}
+        {desk.bell}
+      </div>
+      <MovedHere />
+    </>
   );
 }
 
@@ -386,6 +392,7 @@ function Courses({
   onMenu: (menu: EventMenu) => void;
 }) {
   const { t, i18n } = useTranslation();
+  const zone = useZoneCity(event.timeZone);
   const session = useSession();
   const organisation = session.organisation;
   const language = moneyLanguage(i18n.language);
@@ -444,6 +451,7 @@ function Courses({
       ? (openDish?.choices.find((one) => one.id === open.choiceId) ?? null)
       : null;
   const orList = useOrList();
+  const firedLock = useFiredWords(event.timeZone)(openCourse?.firedAt ?? null);
   const editingDish =
     open?.kind === 'editDish'
       ? (openCourse?.dishes.find((one) => one.id === open.dishId) ?? null)
@@ -2017,7 +2025,7 @@ function Courses({
                   form={open.form}
                   adding={open.kind === 'addCourse'}
                   problems={open.pressed ? courseProblems(open.form) : null}
-                  zone={zoneCity(event.timeZone)}
+                  zone={zone}
                   linked={
                     open.kind === 'editCourse' &&
                     openCourse?.scheduleItem != null &&
@@ -2027,6 +2035,7 @@ function Courses({
                   }
                   own={open.own}
                   ownProblems={open.pressed ? ownItemProblems(open.own) : null}
+                  firedLock={open.kind === 'editCourse' ? firedLock : null}
                   onOwn={(own) => setOpen({ ...open, own })}
                   onPatch={(next) =>
                     setOpen({ ...open, form: { ...open.form, ...next }, full: false })
@@ -2043,7 +2052,7 @@ function Courses({
                       ? checkDefault(open.pair, openCourse, datesOf(openCourse), t, day)
                       : null
                   }
-                  zone={zoneCity(event.timeZone)}
+                  zone={zone}
                   day={day}
                   onPatch={(pair) => setOpen({ ...open, pair, move: null })}
                 />
@@ -2109,6 +2118,7 @@ function Courses({
                   prices={prices}
                   language={language}
                   currency={event.currency}
+                  firedLock={firedLock}
                   others={(dish) => variantOthers(dish, open.variantId, open.mode)}
                   onPatch={(at, next) =>
                     setOpen({
@@ -2137,6 +2147,9 @@ function Courses({
                       : null
                   }
                   optionsFull={open.optionsFull}
+                  optionsLock={
+                    open.choiceId != null && isItem(openDish, open.choiceId) ? firedLock : null
+                  }
                   intro={
                     <ChoiceIntro
                       ways={openDish.variants.length}
@@ -2173,6 +2186,7 @@ function Courses({
                       ? dishItemProblems(open.items, editingDish, orList)
                       : null
                   }
+                  firedLock={firedLock}
                   onItems={(items) => setOpen({ ...open, items })}
                   onPatch={(next) => setOpen({ ...open, form: { ...open.form, ...next } })}
                 />
@@ -2345,6 +2359,7 @@ function VariantPanel({
   prices,
   language,
   currency,
+  firedLock,
   others,
   onPatch,
 }: {
@@ -2353,6 +2368,7 @@ function VariantPanel({
   prices: boolean;
   language: ReturnType<typeof moneyLanguage>;
   currency: string;
+  firedLock: string | null;
   others: (dish: MenuDish | null) => MenuDish['variants'];
   onPatch: (at: number, next: Partial<VariantForm>) => void;
 }) {
@@ -2379,6 +2395,7 @@ function VariantPanel({
       language={language}
       eventCurrency={currency}
       pricedIn={variant?.pricedIn ?? null}
+      nameLock={isItem(dish, null) ? firedLock : null}
       after={
         dish.libraryDishId != null && <p className="lib-own-copy">{t('eventMenu.copyOnly')}</p>
       }

@@ -53,7 +53,10 @@ export function trailLine(t: TFunction, entry: StaffEntry, locale: string): stri
     case 'copied':
       return t('staffLink.trailCopied', { name, time });
     case 'sent':
-      return t('staffLink.trailSent', { name, time });
+      return t(entry.linkVia === 'text' ? 'staffLink.trailTexted' : 'staffLink.trailSent', {
+        name,
+        time,
+      });
     case 'opened':
       return t('staffLink.trailOpened', { time });
     default:
@@ -85,4 +88,16 @@ export function helpLine(t: TFunction, link: StaffLink): string {
   if (link === 'no_mobile') return t('staffLink.noMobileLine');
 
   return t('staffLink.help');
+}
+
+export type StaffLinkSeen =
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'notOnStaff' }
+  | { kind: 'shown'; entry: StaffEntry }
+  | { kind: 'removed'; entry: StaffEntry };
+
+/** The title at a staff link's top (sc-110944): the person's full name once the link is read, and none while it loads, after it fails, or for somebody not on the staff. */
+export function staffLinkTitle(seen: StaffLinkSeen, read: boolean): string | null {
+  return read && (seen.kind === 'shown' || seen.kind === 'removed') ? seen.entry.fullName : null;
 }

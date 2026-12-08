@@ -10,6 +10,7 @@ import { type DishProblems, type MoneyLanguage, amountExample, dishLength } from
 import { type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 
+import { FiredLine } from '../../../components/FiredLine.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { currencyCodeChoices } from '../../../zoneAndCurrencyChoices.ts';
 import { describedBy } from '../events/eventFieldOrder.ts';
@@ -37,6 +38,7 @@ export function NameField({
   value,
   most,
   wrong,
+  lock = null,
   onChange,
 }: {
   prefix: string;
@@ -44,6 +46,8 @@ export function NameField({
   value: string;
   most: number;
   wrong: string | null;
+  /** sc-4009: the fired line, when the name is one of a fired course's items and reads only. */
+  lock?: string | null;
   onChange: (name: string) => void;
 }) {
   const { t } = useTranslation();
@@ -64,11 +68,14 @@ export function NameField({
           aria-invalid={wrong != null}
           aria-describedby={describedBy(
             `${prefix}name-count`,
+            lock == null ? null : `${prefix}name-lock`,
             wrong == null ? null : `${prefix}name-error`,
           )}
+          readOnly={lock != null}
           onChange={(event) => onChange(event.target.value)}
         />
       </div>
+      {lock != null && <FiredLine id={`${prefix}name-lock`} words={lock} />}
       <p
         id={`${prefix}name-count`}
         className={length > most ? 'lib-counter is-over' : 'lib-counter'}
@@ -83,10 +90,12 @@ export function NameField({
 export function DishNameField({
   value,
   problem,
+  lock = null,
   onChange,
 }: {
   value: string;
   problem: DishProblems['name'];
+  lock?: string | null;
   onChange: (name: string) => void;
 }) {
   const { t } = useTranslation();
@@ -104,6 +113,7 @@ export function DishNameField({
             ? t('menuLibrary.nameLong', { most: DISH_NAME_MAXIMUM })
             : null
       }
+      lock={lock}
       onChange={onChange}
     />
   );

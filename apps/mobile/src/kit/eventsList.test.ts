@@ -123,17 +123,20 @@ describe('rowTag', () => {
 });
 
 describe('cardStep', () => {
+  const manages = () => true;
   const NOW = new Date('2026-11-10T12:00:00Z');
   const unread = (phase: Parameters<typeof shownEvent>[1]) =>
     shownEvent({ ...listEventOf(EVENT), milestones: null }, phase);
 
   it('offers no step for a live event whose milestones are still unread, never Duplicate', () => {
-    expect(cardStep(unread('live'), NOW, 'en', t)).toBeNull();
-    expect(cardStep(unread('happening_now'), NOW, 'en', t)).toBeNull();
+    expect(cardStep(unread('live'), NOW, 'en', t, manages)).toBeNull();
+    expect(cardStep(unread('happening_now'), NOW, 'en', t, manages)).toBeNull();
   });
 
   it('offers no step while an event is on with no milestone left, in the room its Duplicate takes', () => {
-    expect(cardStep(shownEvent(listEventOf(EVENT), 'happening_now'), NOW, 'en', t)).toEqual({
+    expect(
+      cardStep(shownEvent(listEventOf(EVENT), 'happening_now'), NOW, 'en', t, manages),
+    ).toEqual({
       kind: 'none',
       keeps: {
         kind: 'button',
@@ -145,7 +148,9 @@ describe('cardStep', () => {
   });
 
   it('offers Duplicate once it is over', () => {
-    expect(cardStep(shownEvent(listEventOf(EVENT), 'finished'), NOW, 'en', t)).toMatchObject({
+    expect(
+      cardStep(shownEvent(listEventOf(EVENT), 'finished'), NOW, 'en', t, manages),
+    ).toMatchObject({
       kind: 'button',
       line: 'timeline.finished',
       action: 'duplicate',
@@ -174,20 +179,63 @@ describe('cardStep', () => {
         'live',
       );
 
-    expect(cardStep(nextUpAt('2028-04-29T17:00:00+02:00'), NOW, 'en-GB', withDate)).toMatchObject({
+    expect(
+      cardStep(nextUpAt('2028-04-29T17:00:00+02:00'), NOW, 'en-GB', withDate, manages),
+    ).toMatchObject({
       kind: 'next',
       when: 'Sat, 29 Apr 2028, 17:00',
     });
-    expect(cardStep(nextUpAt('2026-11-13T17:00:00+01:00'), NOW, 'en-GB', withDate)).toMatchObject({
+    expect(
+      cardStep(nextUpAt('2026-11-13T17:00:00+01:00'), NOW, 'en-GB', withDate, manages),
+    ).toMatchObject({
       kind: 'next',
       when: 'Fri 13 Nov, 17:00',
     });
   });
 
   it('does not wait on milestones where the phase alone decides the step', () => {
-    expect(cardStep(unread('draft'), NOW, 'en', t)).toMatchObject({ action: 'makeLive' });
-    expect(cardStep(unread('paused'), NOW, 'en', t)).toMatchObject({ action: 'resume' });
-    expect(cardStep(unread('finished'), NOW, 'en', t)).toMatchObject({ action: 'duplicate' });
+    expect(cardStep(unread('draft'), NOW, 'en', t, manages)).toMatchObject({ action: 'makeLive' });
+    expect(cardStep(unread('paused'), NOW, 'en', t, manages)).toMatchObject({ action: 'resume' });
+    expect(cardStep(unread('finished'), NOW, 'en', t, manages)).toMatchObject({
+      action: 'duplicate',
+    });
+  });
+
+  describe('sc-111057: by who can take the step', () => {
+    const passed = shownEvent(
+      { ...listEventOf({ ...EVENT, status: 'draft', endsAt: '2026-11-01T23:00:00+01:00' }) },
+      'draft',
+    );
+    const reads = () => false;
+
+    it('tells a manager of a Draft whose end has passed to change its dates, and tells a reader who can', () => {
+      expect(cardStep(passed, NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextChangeDates',
+        action: 'changeDates',
+      });
+      expect(cardStep(passed, NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventLive.endPassedReader',
+        action: 'changeDates',
+      });
+    });
+
+    it('tells a manager of a Paused event to resume it, and a reader that it waits to be resumed', () => {
+      expect(cardStep(unread('paused'), NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextResume',
+      });
+      expect(cardStep(unread('paused'), NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventsScreen.nextResumeReader',
+      });
+    });
+
+    it('says the same to both while the Draft can still go live', () => {
+      expect(cardStep(unread('draft'), NOW, 'en', t, reads)).toMatchObject({
+        line: 'eventsScreen.nextMakeLive',
+      });
+      expect(cardStep(unread('draft'), NOW, 'en', t, manages)).toMatchObject({
+        line: 'eventsScreen.nextMakeLive',
+      });
+    });
   });
 });
 

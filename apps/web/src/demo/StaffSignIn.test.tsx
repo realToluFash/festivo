@@ -93,6 +93,22 @@ describe('the phone code, then the shift (sc-4235)', () => {
     expect(router.state.location.pathname).toBe('/demo/my-night');
   });
 
+  it('lets a wrong-code line go once the code changes, and not on a refused key (sc-110350)', async () => {
+    await open('/demo/staff-sign-in?state=code-wrong');
+    const field = screen.getByLabelText('Code from WhatsApp') as HTMLInputElement;
+    const line = screen.getByRole('alert').textContent ?? '';
+
+    expect(line).not.toBe('');
+    expect(field.value).toBe('482914');
+    type('Code from WhatsApp', '482914x');
+    expect(screen.getByRole('alert').textContent).toBe(line);
+    expect(field.getAttribute('aria-invalid')).toBe('true');
+
+    type('Code from WhatsApp', '48291');
+    expect(screen.queryByText(line)).toBeNull();
+    expect(field.getAttribute('aria-invalid')).toBe('false');
+  });
+
   it('asks for the authenticator code next when the account has two-factor', async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     const router = await open('/demo/staff-sign-in?state=two-factor');

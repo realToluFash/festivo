@@ -18,6 +18,19 @@ just qa-mobile sign-in                    # a flow, by file name
 Maestro needs a Java runtime. `java -version` failing means
 `brew install --cask temurin@21` first.
 
+## A TalkBack pass
+
+Two adb commands defeat a TalkBack pass: `uiautomator dump` (and so `maestro hierarchy`)
+turns TalkBack off, and `input tap` skips touch exploration, so focus never moves. Drive and
+read it with the harness instead, which keeps TalkBack on:
+
+```sh
+node .qa/bin/qa-env.mjs talkback touch <x> <y>   # explore by touch: focus moves to what is there
+node .qa/bin/qa-env.mjs talkback double-tap      # activate what has focus
+node .qa/bin/qa-env.mjs talkback next            # swipe right; `prev` swipes left
+node .qa/bin/qa-env.mjs talkback said            # what TalkBack spoke since the last command
+```
+
 ## Shared flows
 
 The steps every QA pass repeats. Each finds its controls by `testID`, so it runs in any
@@ -42,13 +55,21 @@ it opens signed out (on Welcome or on Sign in), and leaves the app on Home. Ever
 phone starts with it. On Android it gives Enter time to reach Home before tapping Sign in, and
 never hides the keyboard there: Android's Back, with the keyboard already down, leaves Sign in.
 
+`release-sign-in-push-unset` starts with `release-sign-in`, then relaunches with notifications unset
+(a plain launchApp grants every permission on Android) and waits for Home, so the bell's first opening
+is the app's own. The `sc110164-release-*` flows and `release-sign-in-allow-push` start with it.
+
+`sc110164-ios-settings-expo-go-notifications` opens iOS Settings › Apps › Expo Go › Notifications and
+screenshots it, to read whether the simulator allows them. It is a step of sc-110164's iOS pass, not a check.
+
 `release-sign-in-allow-push` starts with `release-sign-in`, opens the bell by link, taps Turn on
 and then the system's Allow, and leaves the app on the bell with push allowed (sc-4333). After
 signing in, it relaunches the app with notifications unset, because Maestro's launchApp grants
 every permission on Android, and opens the link only once Home shows, since a link sent while
-the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where push was
-never asked: `pushAskDue` asks only once, so on any other install the wait on Turn on fails, and
-so does the wait on Allow when the permission was already answered.
+the app is still starting is lost. It needs `EMAIL`, `PASSWORD` and a fresh install where the card
+was never answered: after Turn on or Not now `pushAskDue` stops offering it, so on an answered
+install the wait on Turn on fails, and so does the wait on Allow when the permission was already
+answered.
 
 `switch-organisation`'s `ORG` is the organisation's id, not its name: the switcher's rows are
 `switcher.<id>`.
@@ -139,9 +160,17 @@ A check is written like a flow, and also:
   `EMAIL=` (any address without it). So a subflow's `{{t:}}` passing alone still fails in a batch.
 - **A wait or an assertion before every screenshot**, on what that screen shows (an id or
   `{{t:}}` text), never a screenshot alone: a renamed, missing or blank screen would still pass.
-  The rule on conditional taps above is one case of this.
+  The rule on conditional taps above is one case of this. `qa-env.mjs batch` refuses a check whose
+  `takeScreenshot` has anything but an `extendedWaitUntil` or `assert*` before it (a
+  `waitForAnimationToEnd` or another screenshot between them is skipped over);
+  checks older than the rule are listed in `screenshot-baseline.txt`, and a new one is never added there.
 - **`takeScreenshot: <name>`, on one line.** The harness prefixes the check and language, so
   `settings` in a Spanish batch lands in `.qa/<batch>/settings.es-settings.png`.
+
+Every outside state a check needs (the API, the hub, the heartbeat, another member's action) is set
+through `batch/helper.js` and named in the check's header. A check whose state has no harness path
+waits for that path rather than landing: stopping the API alone, or a proxy answer no one backs
+with real server state, makes a check that cannot pass in a batch.
 
 A check that needs one request held, not the whole API, runs with `QA_API_URL` pointed at
 `node scripts/qa-slow-proxy.mjs --target <api url> --path <regex> [--method POST] [--delay ms]`,
@@ -167,6 +196,11 @@ onFlowComplete:
 ---
 ```
 
+A check that needs Soirely to answer with a failure asks `ASK: /db?to=down`, which stops the QA
+stack's `postgres`; `ASK: /db?to=up`, or any `/api?to=up`, starts it again, so the same
+`onFlowComplete` covers it. Starting it again also restarts the services labelled
+`soirely.after-migrations` and waits until they are healthy.
+
 `up` answers once `/api/health` does, from paused as from stopped. `paused` to `stopped` kills
 the paused container: `docker stop` would thaw it to deliver SIGTERM, and the API answers the
 held request while it drains. `stopped` to `paused` passes through
@@ -177,7 +211,8 @@ a paused API before starting the stack, so a batch killed mid-hold does not bloc
 and wait out the unhealthy status a long pause leaves before `up --wait`, which would give up on
 it. The `sc17675-*` checks and the `sc59333-*-tablet` ones turn the device with `${ORIENT}`:
 pass `ORIENT=PORTRAIT` (`LANDSCAPE_LEFT` on a landscape-natural tablet), or Maestro reports the
-unset value as a driver crash.
+unset value as a driver crash. `sc126365-automatic-receipts-tablet` turns the other way: it is
+landscape only, so pass `ORIENT=LANDSCAPE_LEFT` (`PORTRAIT` on a landscape-natural tablet, see below).
 The `sc6476-*` checks also turn the tablet through the harness with `${ROT}`: the path `/portrait`
 or `/landscape`, never the bare word (the harness answers 404 and `helper.js` throws "the harness
 refused"), and the same way round as `ORIENT`.
@@ -185,6 +220,12 @@ A picture at a held moment, which `takeScreenshot` would take only once the scre
 `ASK: /shot?name=<name>`: the harness screenshots the device at once and saves it with the
 batch's screenshots under the same check-and-language prefix, so `held-1` in an English batch
 lands in `.qa/<batch>/<check>.en-held-1.png`. sc27096-ipad-side-refreshing is the example.
+`ASK: /totp?secret=<key>` answers the six-digit code for a setup key the screen shows (a check that
+turns two-factor on copies the key from `security.setup.key`). That check turns it off again in its
+`onFlowComplete` with `ASK: /two-factor-off`: the harness signs in with the key `/totp` last
+answered for and disables, which waits up to a minute for the key's next steps: the first ask starts the disable and
+answers `wait`, and `batch/helper.js` asks again until it settles. It answers `off` at once when no
+key was asked or the sign-in gives no challenge, so a check that failed early reports its own step. sc111447-setup-success is the example.
 The harness is reached only through `batch/helper.js`, never a literal port.
 
 A check that changes the account's membership from outside the phone asks
@@ -194,10 +235,23 @@ Then `change=pause` (through the domain, written in the database), `suspend`, `r
 with the same `org`. Before each check `batch/reset.yaml` deletes what the last one joined, so
 Access paused never outlives its check. sc-28178's checks are the example.
 
+A check that needs a colleague with the seating plan open asks
+`ASK: /colleague?event=<id>&to=here` once the plan is on screen. The harness makes a second account
+(kept in `.qa/qa-colleague.json`) an administrator in the event's organisation, opens its hub line on
+the plan and says it is here every five seconds, so the plan shows its chip, and answers its id
+(`output.helper.userId`, the chip's `seating.person.<id>`). `to=gone` closes the line
+and takes the membership away; the check asks it in its `onFlowComplete`, and the batch asks it again
+when it ends. sc133063-tablet-on-plan is the example.
+
 sc-95859's day sheet checks need an account no fresh `qa-account.mjs` gives: a QA Organisation
 with 12 or more events on 25 Nov (the long day) and one on 27 Nov, made through
 `POST /api/orgs/{org}/events`. On a fresh account the long day's sheet has one row and never
 scrolls, so `sc95859-day-foot` and `sc95859-day-scroll` fail without saying why.
+
+sc-111057's reader checks (`sc111057-*`, except the `demo-` ones) need `${ENDED}`, `${FUTURE}` and `${PAUSED}` (the ids of a
+passed Draft, a future Draft and a Paused event) and the account signed in as a **Can view** Member of an
+organisation holding "Ended Draft", "Paused Gala" and a guest "Funke Bello". Without them each times out
+waiting on its screen and says nothing more.
 
 A check that must prove what reached the server, not what the screen draws, asks
 `ASK: /schedule?event=<id>&place=<place>&done=<n>`. The harness reads the event's schedule as the
@@ -359,6 +413,14 @@ link, which in Expo Go lands on Home (sc-22740): each starts from Home or from a
   no Expo Go): each fills, reveals, sends or screenshots one thing, and the pass chains them,
   passing `ID`, `NEXT`, `OUT`, `EMAIL`, `PASSWORD`, `SUBMIT`, `ANSWER`, `PWD_ID` and `EMAIL_ID`
   as each needs. None is a check on its own.
+- **The `_sc123666-*` flows are sc-123666's QA.** `checks/_sc123666-create.yaml` is a batch check:
+  it fills New event, picks `Hoxton Square` from the suggestions and reads the created line.
+  `sc123666-slow-swipe.yaml` is a hand run, not a check: it needs a lookup that answers about 2 s
+  late, which no `batch/helper.js` path sets, and it only screenshots for a person to read.
+  `sc123666-tap-as-arrives-android.sh` is an Android-only hand run, not a check (decided with qa, 6 Dec): the text and the
+  tap leave one `adb shell`, the tap 0.9 s after the last letter, aimed at the list's expected arrival and not tied to it (Maestro cannot tap that soon after its own `inputText`; iOS has no way to). It has not been shown to go red with `PICKS_HELD_MS` at 0, so a slow lookup passes it too; it is
+  not in `checks/`, so no batch runs it. A green run counts only if a person saw the list on screen when the tap landed (watch the emulator, or the screenshot the read step takes). Its two Maestro steps are `sc123666-tap-as-arrives-android-{focus,read}.yaml`, run through `qa-env.mjs maestro --android` from the QA checkout. The tap point is read before the form scrolls the arriving list into view, so where it lands against the list shows only on screen.
+  The tap point is read from Address's bounds and is unverified on a device: set `TAP_X` and `TAP_Y` if it misses.
 - **The `_sc4235q1-*` flows are sc-4235's qa1 app checks**, run in this order on qa1's stack.
   `_sc4235q1-again` (`CODE`, `CAP`, `CAP2`, `TITLE`) then `_sc4235q1-holder` (`CODE`, `CAP`,
   `TITLE`) and `_sc4235q1-pw-code` (`CODE`, `EMAIL` of the password account) are checks.

@@ -19,6 +19,7 @@ import {
   type Ref,
   type RefObject,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -42,11 +43,13 @@ import { EventField as ProductField } from './EventField.tsx';
 import { EventMesh } from './EventMesh.tsx';
 import { currencyMatches } from './currencyMatches.ts';
 import { EventNotice } from './EventNotice.tsx';
+import { fieldListed, fieldUnlisted, holdPicks, picksHeld } from './focusedField.ts';
 import { SearchField } from './EventsSearch.tsx';
 import { TextField, type TextFieldProps, focusNewField } from './Field.tsx';
 import { Glyph } from './Glyph.tsx';
-import { BoxField, MomentBox, type Picking, PickerLayer } from './MomentPick.tsx';
+import { BoxField, MomentBox, type Picking, PickerLayer, rememberOpener } from './MomentPick.tsx';
 import { RadioMark } from './RadioMark.tsx';
+import { ZoneChoices } from './ZoneLists.tsx';
 import { useReadOut } from './ReadOut.tsx';
 import { hostTarget } from './hostTarget.ts';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -303,17 +306,27 @@ export function DatePair({
   children?: ReactNode;
 }) {
   const { t } = useTranslation();
+  const dateRef = useRef<ViewInstance | null>(null);
+  const timeRef = useRef<ViewInstance | null>(null);
   const slot = (mode: 'date' | 'time') => {
     const value = mode === 'date' ? at.date : at.time;
     const word = mode === 'date' ? t('eventForm.date') : t('eventForm.time');
     const width = mode === 'time' ? 104 : undefined;
     const id = `${testID}${mode === 'date' ? 'Date' : 'Time'}`;
-    const ref = mode === 'date' ? firstRef : undefined;
+    const own = mode === 'date' ? dateRef : timeRef;
+    const ref = (view: ViewInstance | null) => {
+      own.current = view;
+      if (mode === 'date' && firstRef != null) firstRef.current = view;
+    };
+    const open = () => {
+      rememberOpener(own);
+      onPick(mode);
+    };
 
     return value === '' ? (
       <Pressable
         ref={ref}
-        onPress={() => onPick(mode)}
+        onPress={open}
         style={({ pressed }) => [
           styles.select,
           width == null ? styles.grow : { width },
@@ -331,7 +344,7 @@ export function DatePair({
       </Pressable>
     ) : (
       <MomentBox
-        {...(ref == null ? {} : { ref })}
+        ref={ref}
         label={`${label}, ${word}`}
         mode={mode}
         value={value}
@@ -339,7 +352,7 @@ export function DatePair({
         {...(width == null ? {} : { width })}
         wrong={wrong}
         line={line}
-        onPress={() => onPick(mode)}
+        onPress={open}
         testID={id}
       />
     );
@@ -422,6 +435,7 @@ export interface Wall {
 export function DatesView({
   from,
   to,
+  held,
   zone,
   locale,
   startError = null,
@@ -429,7 +443,7 @@ export function DatesView({
   endError = null,
   moved = null,
   endLine = null,
-  zones,
+  zoneTitle,
   zonesOpen,
   onZonesOpen,
   onZone,
@@ -440,6 +454,8 @@ export function DatesView({
 }: {
   from: Wall;
   to: Wall;
+  /** The zone the event holds, kept in the list after another is chosen. */
+  held: string;
   zone: string;
   locale: string;
   startError?: string | null;
@@ -449,7 +465,8 @@ export function DatesView({
   moved?: string | null;
   /** Under Ends instead of its hint: a time the clocks skip. */
   endLine?: string | null;
-  zones: readonly string[];
+  /** The closed field's words, as the list's row names the zone; the zone itself until given. */
+  zoneTitle?: string | undefined;
   zonesOpen: boolean;
   onZonesOpen: (open: boolean) => void;
   onZone: (zone: string) => void;
@@ -495,7 +512,7 @@ export function DatesView({
       <Labelled label={t('eventForm.timeZone')}>
         <SelectBox
           label={t('eventForm.timeZone')}
-          value={zone}
+          value={zoneTitle ?? zone}
           expanded={zonesOpen}
           onPress={() => onZonesOpen(!zonesOpen)}
           testID="event.edit.dates.zone"
@@ -503,9 +520,9 @@ export function DatesView({
         <Hint words={t('eventForm.timesIn', { zone })} />
       </Labelled>
       {zonesOpen && (
-        <Choices
-          items={zones.map((one) => ({ key: one, title: one }))}
-          on={zone}
+        <ZoneChoices
+          held={held}
+          value={zone}
           onPick={(one) => {
             onZone(one);
             onZonesOpen(false);
@@ -548,6 +565,7 @@ export function VenueFieldsView({
   addressRef,
   autoFocus = false,
   off = false,
+  listInSight = false,
   testID,
 }: {
   name: string;
@@ -565,6 +583,8 @@ export function VenueFieldsView({
   addressRef?: RefObject<TextInputInstance | null>;
   autoFocus?: boolean;
   off?: boolean;
+  /** Suggestions arriving with the keys up come into view under the address, and a tap on one picks nothing as they arrive (sc-123666). Each answer is a new `suggestions`, the same set again included. */
+  listInSight?: boolean;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -573,6 +593,20 @@ export function VenueFieldsView({
     suggestions.length > 0
       ? t('eventForm.venueSuggestionsBelow', { count: suggestions.length })
       : null;
+  const firstSuggestion = useRef<ViewInstance>(null);
+  const listed = useRef(false);
+  useLayoutEffect(() => {
+    if (!listInSight) return;
+    const fresh = !listed.current;
+    listed.current = suggestions.length > 0;
+    const box = addressRef?.current ?? null;
+    if (!listed.current) {
+      if (!fresh && box?.isFocused() === true) fieldUnlisted();
+      return;
+    }
+    holdPicks();
+    if (box?.isFocused() === true) fieldListed(box, firstSuggestion.current, fresh);
+  }, [suggestions, listInSight, addressRef]);
 
   return (
     <>
@@ -613,17 +647,21 @@ export function VenueFieldsView({
         <>
           <Hint words={below} />
           <RowList
-            items={suggestions.map((one) => ({
+            items={suggestions.map((one, index) => ({
               key: one.key,
               inset: 40,
               row: (
-                <Row
-                  title={one.title}
-                  line={one.line}
-                  lead={<LineIcon name="pin" />}
-                  onPress={() => onSuggestion(one.key)}
-                  testID={`${testID}.suggestion.${one.title}`}
-                />
+                <View ref={index === 0 ? firstSuggestion : undefined} collapsable={false}>
+                  <Row
+                    title={one.title}
+                    line={one.line}
+                    lead={<LineIcon name="pin" />}
+                    onPress={() => {
+                      if (!listInSight || !picksHeld()) onSuggestion(one.key);
+                    }}
+                    testID={`${testID}.suggestion.${one.title}`}
+                  />
+                </View>
               ),
             }))}
           />

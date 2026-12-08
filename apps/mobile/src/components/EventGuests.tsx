@@ -83,6 +83,7 @@ import { SearchField } from './EventsSearch.tsx';
 import { Glyph } from './Glyph.tsx';
 import { GuestDetails, type GuestNotice, type GuestPane } from './GuestDetails.tsx';
 import { GuestRecord } from './GuestRecord.tsx';
+import { AgreeWhatsApp } from './GuestWhatsApp.tsx';
 import { GuestForm, type GuestFormMode } from './GuestForm.tsx';
 import {
   ChoosePeople,
@@ -119,6 +120,8 @@ import {
 } from './SummaryOverlays.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { Text, type TextHandle } from './Text.tsx';
+import type { SeatingOpens } from '../kit/seatingTap.ts';
+import { GuestSeat } from './seating/GuestSeat.tsx';
 import type { ToastAction } from './Toast.tsx';
 
 /** How often the list is read again while open with no live line to the hub: changes from others show within 10 seconds. */
@@ -178,7 +181,9 @@ export function EventGuests({
   onEventChange,
   onEventStale,
   tell,
+  onMessages,
   withdrawAction,
+  onSeating,
 }: {
   event: OrganisationEvent;
   /** The choice it opens on: a figure elsewhere opens the guests it counts (sc-3786). */
@@ -203,8 +208,12 @@ export function EventGuests({
   onEventStale: () => void;
   /** The event's toast: Link copied, with Mark as invited for a guest not yet invited (sc-55558). */
   tell: (words: string, action?: ToastAction | null) => void;
+  /** Opens the event's Messages on one conversation: the toast's Messages after Make live's Send them (sc-3971). */
+  onMessages?: ((messageId: string) => void) | undefined;
   /** Takes the toast's step away and leaves its words, once the guest it was for is no longer open. */
   withdrawAction: () => void;
+  /** Opens Seating from a guest's Seat card; without it there is no Seat card. */
+  onSeating?: ((opens: SeatingOpens) => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const { account, organisation } = useSignedIn();
@@ -256,6 +265,7 @@ export function EventGuests({
   );
   const [markOpen, setMarkOpen] = useState(false);
   const [recording, setRecording] = useState<TaggedGuest | null>(null);
+  const [agreeing, setAgreeing] = useState<TaggedGuest | null>(null);
   const [pasted, setPasted] = useState<Pasted | null>(null);
   const [fromMessage, setFromMessage] = useState<Guest | null>(null);
   const [flagged, setFlagged] = useState<ReadonlySet<string>>(new Set());
@@ -277,6 +287,8 @@ export function EventGuests({
   const whoseTitle = useRef<TextHandle>(null);
   const recordButton = useRef<ViewInstance>(null);
   const recordNotYet = useRef<ViewInstance>(null);
+  const whatsAppRow = useRef<ViewInstance>(null);
+  const agreeButton = useRef<ViewInstance>(null);
   const title = useRef<TextHandle>(null);
   const guestName = useRef<TextHandle>(null);
   const emptyAdd = useRef<ViewInstance>(null);
@@ -287,7 +299,13 @@ export function EventGuests({
   const reopenButton = useRef<ViewInstance>(null);
   const [reopening, setReopening] = useState({ busy: false, failed: false });
   const liveOpener = useRef<ViewInstance>(null);
-  const makeLive = useMakeLive({ event, onChange: onEventChange, opener: liveOpener });
+  const makeLive = useMakeLive({
+    event,
+    onChange: onEventChange,
+    onLive: tell,
+    onMessages,
+    opener: liveOpener,
+  });
   const unmarking = useRef(false);
   const markOpener = useRef<ScreenReaderTarget | null>(null);
   const searchField = useRef<TextInputInstance>(null);
@@ -370,8 +388,9 @@ export function EventGuests({
   );
   const reload = useCallback(() => {
     readList(watch);
-    if (open != null && form == null && recording == null) readGuest(open, true);
-  }, [readList, watch, open, form, recording, readGuest]);
+    if (open != null && form == null && recording == null && agreeing == null)
+      readGuest(open, true);
+  }, [readList, watch, open, form, recording, agreeing, readGuest]);
 
   useEffect(() => {
     reloadRef.current = reload;
@@ -855,8 +874,29 @@ export function EventGuests({
           setRound((was) => was + 1);
           setRecording(tagged);
         }}
+        whatsAppRowRef={whatsAppRow}
+        agreeRef={agreeButton}
+        onAgree={() => {
+          const tagged = tags.current.get(open);
+          if (tagged == null) return;
+          setNotice(null);
+          setSaved(false);
+          opener.current = agreeButton.current;
+          setRound((was) => was + 1);
+          setAgreeing(tagged);
+        }}
         onBack={guestBack}
         onRetry={() => readGuest(open, false)}
+        seat={
+          onSeating == null ? null : (
+            <GuestSeat
+              eventId={eventId}
+              guestId={open}
+              manages={event.permissions.includes('seating.manage')}
+              onSeating={onSeating}
+            />
+          )
+        }
       />
     );
 
@@ -969,6 +1009,27 @@ export function EventGuests({
             // The sheet unmounts rather than closing, and the Reply section's Record a reply mounts only with this save.
             if (invites)
               setTimeout(() => moveScreenReaderFocus(recordButton.current), FOCUS_AFTER_MS);
+          }}
+        />
+      )}
+      {agreeing != null && (
+        <AgreeWhatsApp
+          key={`whatsApp.${round}`}
+          open
+          guest={agreeing.guest}
+          eventId={eventId}
+          opener={opener}
+          onClose={() => setAgreeing(null)}
+          onGone={() => {
+            setAgreeing(null);
+            readGuest(agreeing.guest.id, false);
+            readList(watch);
+          }}
+          onSaved={(tagged) => {
+            opener.current = whatsAppRow.current;
+            setAgreeing(null);
+            setSaved(true);
+            showGuest(tagged);
           }}
         />
       )}

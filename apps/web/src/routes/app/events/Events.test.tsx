@@ -90,6 +90,13 @@ function problem(status: number, code: string, extra: Record<string, unknown> = 
   );
 }
 
+function unreachable(count: number): Response {
+  return problem(422, 'validation_failed', {
+    count,
+    violations: [{ propertyPath: 'audience', message: 'No.', code: 'invitation_unreachable' }],
+  });
+}
+
 function answering(answers: Record<string, Answer>) {
   const sent: { line: string; body: unknown }[] = [];
 
@@ -232,6 +239,7 @@ describe('Events', () => {
     );
     expect(document.querySelectorAll('.ev-steps > li')).toHaveLength(3);
     expect(screen.queryByRole('tablist')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Guests across your events' })).toBeNull();
   });
 
   it('shows no button without Create events, and says who can create one', async () => {
@@ -430,7 +438,7 @@ describe('Events Home (sc-3594)', () => {
     expect(within(unread!).getAllByRole('link')).toHaveLength(1);
   });
 
-  it("changes an event's guest line in place when a reply lands, from one token for the listed events (sc-3786)", async () => {
+  function liveHub() {
     const before = config();
     const made: { url: string; onmessage: ((message: { data: string }) => void) | null }[] = [];
     class StubSource {
@@ -456,10 +464,16 @@ describe('Events Home (sc-3594)', () => {
       __setConfig(before);
       vi.unstubAllGlobals();
     });
-    signedIn();
     const hub = () =>
       json({ token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString() });
     const headcounts = () => made.filter((one) => one.url.includes('headcount'));
+
+    return { hub, headcounts };
+  }
+
+  it("changes an event's guest line in place when a reply lands, from one token for the listed events (sc-3786)", async () => {
+    const { hub, headcounts } = liveHub();
+    signedIn();
     let figures = { invited: 142, coming: 96, notReplied: 25, attended: 0, expected: 0 };
     const sent = answering({
       'GET /api/orgs/org_1/events': (body, url) =>
@@ -487,6 +501,246 @@ describe('Events Home (sc-3594)', () => {
       await screen.findByRole('link', { name: /^97 coming,/u }, { timeout: 3_000 }),
     ).toBeDefined();
     expect(screen.getByRole('link', { name: /^24 haven’t replied,/u })).toBeDefined();
+    expect(screen.getByRole('button', { name: /^Guests invited, 142, 97 coming,/u })).toBeDefined();
+    expect(
+      screen.getByRole('button', { name: /^Replies in, 118, 24 haven’t replied,/u }),
+    ).toBeDefined();
+  });
+
+  describe('the two tiles (sc-23284)', () => {
+    const figures = (invited: number, coming: number, notReplied: number) => ({
+      invited,
+      coming,
+      notReplied,
+      attended: 0,
+      expected: 0,
+    });
+    // The AC's worked example: Event 1 has Ana and a companion Coming, Ben Not coming, Cleo Not sure yet, and Dan and a companion owing a reply; Event 2, Paused, has Fay Coming; Event 3, Finished, has Gus.
+    const example = (one = figures(6, 2, 2)) =>
+      listed(
+        [
+          live('Event 1', { guests: one }),
+          live('Event 2', {
+            status: 'paused',
+            phase: 'paused',
+            startsAt: '2026-11-20T16:00:00+01:00',
+            endsAt: '2026-11-20T22:00:00+01:00',
+            guests: figures(1, 1, 0),
+          }),
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ],
+        [
+          event({
+            id: 'ev_3',
+            name: 'Event 3',
+            status: 'ended',
+            phase: 'finished',
+            startsAt: '2026-09-01T10:00:00+01:00',
+            endsAt: '2026-09-01T12:00:00+01:00',
+            concludedAt: '2026-09-01T12:00:00+01:00',
+            guests: figures(1, 1, 0),
+          }),
+        ],
+      );
+    const tile = (name: RegExp) => screen.getByRole('button', { name });
+    const tileText = () =>
+      [...document.querySelectorAll('.ev-guest')].map((one) => spaced(one.textContent));
+
+    it('add up the Live, Happening now and Paused events, under the summary and above Search', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example() });
+      at('/app/events');
+
+      const list = await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited73 coming', 'Replies in52 haven’t replied']);
+      expect(tile(/^Guests invited,/u).getAttribute('aria-label')).toBe(
+        'Guests invited, 7, 3 coming, shows the events with invited guests',
+      );
+      expect(tile(/^Replies in,/u).getAttribute('aria-label')).toBe(
+        'Replies in, 5, 2 haven’t replied, shows the events with guests who haven’t replied',
+      );
+      expect(
+        list.compareDocumentPosition(screen.getByRole('searchbox', { name: 'Search events' })) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(screen.queryByText('Upcoming events')).toBeNull();
+      expect(screen.queryByText('Need attention')).toBeNull();
+    });
+
+    it('read the same on Drafts and Past', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example() });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(screen.getByRole('tab', { name: /^Drafts/u }));
+      expect(tileText()).toEqual(['Guests invited73 coming', 'Replies in52 haven’t replied']);
+      fireEvent.click(screen.getByRole('tab', { name: /^Past/u }));
+      expect(tileText()).toEqual(['Guests invited73 coming', 'Replies in52 haven’t replied']);
+    });
+
+    it('read 0 over drafts alone', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited00 coming', 'Replies in00 haven’t replied']);
+    });
+
+    it('count only the events whose guests the reader sees', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          live('Theirs', { guests: figures(6, 2, 2) }),
+          live('Not theirs', {
+            startsAt: '2026-11-20T16:00:00+01:00',
+            endsAt: '2026-11-20T22:00:00+01:00',
+            guests: null,
+          }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited62 coming', 'Replies in42 haven’t replied']);
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 1 of 1');
+    });
+
+    it('are not drawn for a reader who sees the guests of none of the events', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([live('Not theirs', { guests: null })]),
+      });
+      at('/app/events');
+
+      await screen.findAllByRole('link', { name: 'Not theirs' });
+      expect(screen.queryByRole('list', { name: 'Guests across your events' })).toBeNull();
+    });
+
+    it('narrow Events when pressed, with the tabs giving way to a line and Clear', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example() });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(tile(/^Replies in,/u));
+
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      expect(tile(/^Guests invited,/u).getAttribute('aria-pressed')).toBe('false');
+      expect(screen.queryByRole('tablist')).toBeNull();
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 1 of 2',
+      );
+      expect(
+        [...document.querySelectorAll('.ev-rows .desk-row-name')].map((one) => one.textContent),
+      ).toEqual(['Event 1']);
+
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 2 of 2');
+      expect(
+        [...document.querySelectorAll('.ev-rows .desk-row-name')].map((one) => one.textContent),
+      ).toEqual(['Event 1', 'Event 2']);
+
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('tablist')).toBeDefined();
+      expect(tile(/^Guests invited,/u).getAttribute('aria-pressed')).toBe('false');
+
+      fireEvent.click(tile(/^Replies in,/u));
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByRole('tablist')).toBeDefined();
+    });
+
+    it('say everyone has replied once Dan replies Coming and Replies in is pressed (sc-124053)', async () => {
+      signedIn();
+      answering({ 'GET /api/orgs/org_1/events': example(figures(6, 4, 0)) });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      expect(tileText()).toEqual(['Guests invited75 coming', 'Replies in70 haven’t replied']);
+      fireEvent.click(tile(/^Replies in,/u));
+
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      const line = screen.getByRole('status');
+      expect(line.textContent).toBe('Events with guests who haven’t replied · 0 of 2');
+      const title = screen.getByRole('heading', { name: 'Everyone has replied' });
+      expect(line.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(
+        screen.getByRole('button', { name: 'Clear' }).compareDocumentPosition(title) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(title.nextElementSibling?.textContent).toBe(
+        'Every guest invited has answered, so no event is waiting on a reply.',
+      );
+      expect(document.querySelector('.ev-rows')).toBeNull();
+      expect(screen.queryByText('No guests invited yet')).toBeNull();
+
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('tablist')).toBeDefined();
+      expect(screen.queryByRole('heading', { name: 'Everyone has replied' })).toBeNull();
+    });
+
+    it('say everyone has replied with Replies in pressed when the last owed reply lands, with no reload (sc-124053)', async () => {
+      const { hub, headcounts } = liveHub();
+      let served = example(figures(5, 3, 1));
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': (body, url) => served(body, url),
+        'POST /api/orgs/org_1/events/headcounts/subscriptions': hub,
+        'POST /api/realtime/subscriptions': hub,
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      await waitFor(() => expect(headcounts()).toHaveLength(1));
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 1 of 2',
+      );
+
+      served = example(figures(6, 4, 0));
+      act(() => headcounts()[0]!.onmessage?.({ data: JSON.stringify({ headcount: {} }) }));
+
+      expect(
+        await screen.findByRole('heading', { name: 'Everyone has replied' }, { timeout: 3_000 }),
+      ).toBeDefined();
+      expect(tile(/^Replies in,/u).getAttribute('aria-pressed')).toBe('true');
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 0 of 2',
+      );
+      expect(document.querySelector('.ev-rows')).toBeNull();
+    });
+
+    it('say nobody is invited yet on either tile over drafts alone, never that everyone has replied (sc-124053)', async () => {
+      signedIn();
+      answering({
+        'GET /api/orgs/org_1/events': listed([
+          event({ id: 'draft', name: 'A draft', guests: figures(0, 0, 0) }),
+        ]),
+      });
+      at('/app/events');
+
+      await screen.findByRole('list', { name: 'Guests across your events' });
+      fireEvent.click(tile(/^Guests invited,/u));
+      expect(screen.getByRole('status').textContent).toBe('Events with invited guests · 0 of 0');
+      expect(screen.getByRole('heading', { name: 'No guests invited yet' })).toBeDefined();
+      expect(screen.getByText('An event shows here once it has invited guests.')).toBeDefined();
+
+      fireEvent.click(tile(/^Replies in,/u));
+      expect(screen.getByRole('status').textContent).toBe(
+        'Events with guests who haven’t replied · 0 of 0',
+      );
+      expect(screen.getByRole('heading', { name: 'No guests invited yet' })).toBeDefined();
+      expect(screen.queryByText('Everyone has replied')).toBeNull();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+      expect(screen.getByRole('tablist')).toBeDefined();
+    });
   });
 
   it('says how soon each event starts, in days or today, and nothing once it has started, for a draft past its start or a finished event (sc-30413)', async () => {
@@ -580,14 +834,18 @@ describe('Events Home (sc-3594)', () => {
     expect(screen.getByRole('region', { name: 'Paused' })).toBeDefined();
     expect(rowNames()).toEqual(['Later']);
 
+    const shown = vi.spyOn(Element.prototype, 'scrollIntoView');
     fireEvent.keyDown(upcoming, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(screen.getByRole('tab', { name: 'Drafts 1' }));
+    expect(shown.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name: 'Drafts 1' }));
+    expect(shown).toHaveBeenLastCalledWith({ block: 'nearest', inline: 'nearest' });
     expect(screen.getByRole('tab', { name: 'Drafts 1' }).getAttribute('aria-selected')).toBe(
       'true',
     );
 
     fireEvent.keyDown(document.activeElement!, { key: 'End' });
     expect(screen.getByRole('tab', { name: 'Past 3' }).getAttribute('aria-selected')).toBe('true');
+    expect(shown.mock.contexts.at(-1)).toBe(screen.getByRole('tab', { name: 'Past 3' }));
 
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(upcoming);
@@ -885,7 +1143,7 @@ describe('New event', () => {
     answering({});
     await form();
 
-    const fields = [...document.querySelectorAll('form input, form select')].map(
+    const fields = [...document.querySelectorAll('form input, form select, #event-time-zone')].map(
       (field) => field.id,
     );
 
@@ -1131,6 +1389,26 @@ describe('New event', () => {
     );
   });
 
+  it('opens the shared time zone list from its field, and Cancel or Escape leaves the zone as it was (sc-125903)', async () => {
+    signedIn();
+    answering({});
+    await form();
+    const field = document.getElementById('event-time-zone')!;
+
+    fireEvent.click(field);
+    const list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+
+    fireEvent.click(field);
+    await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.keyDown(document, { key: 'Escape' });
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
+  });
+
   it('creates the event with the chosen zone and currency and opens its page', async () => {
     signedIn();
     const sent = answering({
@@ -1145,7 +1423,10 @@ describe('New event', () => {
     fill('event-start-time', '16:00');
     fill('event-end-date', '2026-11-15');
     fill('event-end-time', '02:00');
-    fill('event-time-zone', 'Europe/London');
+    fireEvent.click(document.getElementById('event-time-zone')!);
+    const zones = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(zones).getByRole('searchbox'), { target: { value: 'London' } });
+    fireEvent.click(within(zones).getByRole('button', { name: /^London/u }));
     fill('event-currency', 'GBP');
     create();
 
@@ -1517,16 +1798,21 @@ describe('A time the clocks skip, in New event (sc-10638)', () => {
     );
   });
 
-  it('says nothing in the hour the clocks repeat, nor without a zone', async () => {
+  it('says nothing in the hour the clocks repeat', async () => {
     answering({});
     await form();
 
     fill('event-start-date', '2027-10-31');
     fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
+  });
+
+  it('says nothing without a zone', async () => {
+    answering({});
+    await form('');
 
     fill('event-start-date', '2027-03-28');
-    fill('event-time-zone', '');
+    fill('event-start-time', '02:30');
     expect(gapLine('event-start-gap')).toBe('');
   });
 
@@ -2822,6 +3108,33 @@ describe('Change dates opens Dates in place, and Edit details is gone (sc-48602)
       );
       expect(await within(details).findByRole('group', { name: 'Starts' })).toBeDefined();
     });
+  });
+
+  it('opens the shared time zone list from Dates, keeps the held zone after a pick, and Cancel returns to the field (sc-125903)', async () => {
+    const ahead = { startsAt: '2030-11-14T16:00:00-05:00', endsAt: '2030-11-15T02:00:00-05:00' };
+    signedIn();
+    answering({
+      'GET /api/events/ev_1': () => json({ event: event({ ...ahead, timeZone: 'US/Eastern' }) }),
+    });
+    from('/app/events/ev_1');
+    const details = await screen.findByRole('region', { name: 'Details' });
+    fireEvent.click(within(details).getByRole('button', { name: /^.*Dates/u }));
+    const field = await within(details).findByRole('button', { name: /^Time zone/u });
+
+    fireEvent.click(field);
+    let list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Lagos' } });
+    fireEvent.click(within(list).getByRole('button', { name: /^Lagos/u }));
+    await waitFor(() => expect((field as HTMLButtonElement).value).toBe('Africa/Lagos'));
+
+    fireEvent.click(field);
+    list = await screen.findByRole('dialog', { name: 'Time zone' });
+    fireEvent.change(within(list).getByRole('searchbox'), { target: { value: 'Eastern' } });
+    expect(within(list).getByRole('button', { name: 'Eastern' })).toBeDefined();
+    fireEvent.click(within(list).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(document.activeElement).toBe(field));
+    expect(screen.queryByRole('dialog', { name: 'Time zone' })).toBeNull();
+    expect((field as HTMLButtonElement).value).toBe('Africa/Lagos');
   });
 
   it("opens from an Events card's step, and Back returns to Events", async () => {
@@ -4348,6 +4661,11 @@ describe('The cover (sc-3590)', () => {
     expect(document.querySelector('.ev-new-cover img')?.getAttribute('src')).toBe('blob:arch.jpg');
     expect(sent.map(({ line }) => line)).not.toContain('POST /api/orgs/org_1/event-cover-uploads');
 
+    await waitFor(() => {
+      const reload = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(reload);
+      expect(reload.defaultPrevented).toBe(true);
+    });
     fireEvent.click(document.querySelector('.ev-crumb a')!);
     fireEvent.click(
       within(await screen.findByRole('alertdialog', { name: 'Leave without saving?' })).getByRole(
@@ -5053,6 +5371,12 @@ describe('A HEIC the browser cannot show, and a cover that will not load (sc-138
 
     it('asks before leaving with only a photo on its way, and discards the copy that lands after leaving', async () => {
       const { sent, copies } = await waiting();
+      // The guard takes hold in an effect after the copy is asked for; under load, the click can beat it.
+      await waitFor(() => {
+        const leaving = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(leaving);
+        expect(leaving.defaultPrevented).toBe(true);
+      });
 
       fireEvent.click(document.querySelector('.ev-crumb a')!);
       const dialog = await screen.findByRole('alertdialog', { name: 'Leave without saving?' });
@@ -6722,4 +7046,320 @@ describe('A part’s save notices show directly above Cancel and Save (sc-74398)
       expect(within(part).queryByText(ROLE)).toBeNull();
     });
   });
+});
+
+describe("Make live's offer to send the invitations (sc-3971)", () => {
+  const AHEAD = { startsAt: '2030-11-14T16:00:00+01:00', endsAt: '2030-11-15T02:00:00+01:00' };
+  const CHECK = '/api/events/ev_1/messages/check';
+  const SEND = 'POST /api/events/ev_1/messages';
+  const NO_EVENTS_MANAGE_MESSAGES = membership({
+    ...IRE,
+    permissions: OWNER_PERMISSIONS.filter((permission) => permission !== 'messages.manage'),
+  });
+
+  function figures(overrides: Record<string, unknown> = {}) {
+    return {
+      people: 11,
+      toldByEmail: 8,
+      toldByTexts: 3,
+      cantBeTold: [{ guestId: 'g11', name: 'Kola', reason: 'no_address', reasons: [] }],
+      cantBeToldByTexts: [],
+      textsWaiting: 0,
+      textsHeld: 0,
+      toldByWhatsApp: 0,
+      insteadOfTexts: 0,
+      cantBeToldByWhatsApp: [],
+      whatsAppWaiting: 0,
+      whatsAppHeld: 0,
+      peopleWaiting: 0,
+      credits: { used: 146, after: 104 },
+      ...overrides,
+    };
+  }
+
+  type Reply = Response | (() => Response | Promise<Response>);
+
+  /** The draft's page; `check` and `send` answer the offer's two calls, and every send's key is kept. */
+  async function madeLive(check: Reply, send: Reply[] = []) {
+    const keys: (string | null)[] = [];
+    const lines: string[] = [];
+    const sends = [...send];
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const url = new URL(String(input));
+      const line = `${init?.method ?? 'GET'} ${url.pathname}`;
+      lines.push(line);
+      const answer = (reply: Reply) => (typeof reply === 'function' ? reply() : reply);
+
+      if (line === 'GET /api/events/ev_1')
+        return json({
+          event: event(
+            lines.includes('POST /api/events/ev_1/make-live')
+              ? { ...AHEAD, status: 'live', phase: 'live' }
+              : AHEAD,
+          ),
+        });
+      if (line === 'POST /api/events/ev_1/make-live')
+        return json({ event: event({ ...AHEAD, status: 'live', phase: 'live' }) });
+      if (line === `POST ${CHECK}`) return answer(check);
+      if (line === SEND) {
+        keys.push(new Headers(init?.headers).get('Idempotency-Key'));
+        const next = sends.shift();
+        return next == null ? json({}) : answer(next);
+      }
+      return url.pathname.endsWith('/headcount') ? json({ headcount: headcountOf() }) : json({});
+    });
+    at('/app/events/ev_1');
+    await screen.findByRole('heading', { level: 1, name: 'Adaeze and Tunde' });
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    const ask = await screen.findByRole('alertdialog', { name: 'Make Adaeze and Tunde live?' });
+    fireEvent.click(within(ask).getByRole('button', { name: 'Make live' }));
+
+    return { keys, lines };
+  }
+
+  const sent = (id = 'msg_1') =>
+    json({ id, goesAt: null, queued: { email: 8, sms: 2 }, notSent: { email: 3, sms: 1 } }, 202);
+
+  it('offers every guest Not yet invited, with what the texts cost and no line about later', async () => {
+    signedIn();
+    await madeLive(json(figures()));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Adaeze and Tunde is live.')).toBeDefined();
+    expect(
+      within(offer).getByText('Texts use 146 credits. Credits after sending: 104.'),
+    ).toBeDefined();
+    expect(within(offer).getByRole('button', { name: 'Not yet' })).toBeDefined();
+    expect(within(offer).getByRole('button', { name: 'Send them' })).toBeDefined();
+    expect(within(offer).queryByText(/later from Guests/u)).toBeNull();
+    expect(screen.getByText('Live')).toBeDefined();
+  });
+
+  it('says it once for one guest, and nothing of credits when every guest is sent it by email', async () => {
+    signedIn();
+    await madeLive(
+      json(
+        figures({ people: 1, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } }),
+      ),
+    );
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send the invitation to 1 guest now?',
+    });
+    expect(within(offer).getByRole('button', { name: 'Send it' })).toBeDefined();
+    expect(screen.queryByTestId('make-live-cost')).toBeNull();
+  });
+
+  it('puts sc-3963’s wait lines in Credits after sending’s place when the balance cannot cover every text', async () => {
+    signedIn();
+    await madeLive(json(figures({ textsHeld: 1, credits: { used: 22, after: 78 } })));
+
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+    expect(within(offer).getByText('Texts use 22 credits.')).toBeDefined();
+    expect(within(offer).getByText('Email goes either way.')).toBeDefined();
+    expect(within(offer).getByText('1 SMS message will wait for credits.')).toBeDefined();
+    expect(within(offer).queryByText(/Credits after sending/u)).toBeNull();
+  });
+
+  it('sends at once with no note, and the toast counts only the guests a channel reaches, its Messages opening the conversation', async () => {
+    signedIn();
+    const { keys, lines } = await madeLive(json(figures()), [sent()]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
+    const toast = await screen.findByText('Invitations queued. Sending to 10 guests now.');
+    expect(keys).toHaveLength(1);
+    expect(keys[0]).not.toBeNull();
+    fireEvent.click(
+      within(toast.closest('.toast') as HTMLElement).getByRole('button', { name: 'Messages' }),
+    );
+    await waitFor(() => expect(lines).toContain('GET /api/events/ev_1/messages'));
+  });
+
+  it('keeps the offer open after a send that did not arrive, and a second Send them is the same send', async () => {
+    signedIn();
+    const { keys } = await madeLive(json(figures()), [
+      () => Promise.reject(new TypeError('Failed to fetch')),
+      sent(),
+    ]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+    expect(await within(offer).findByText('Not sent. Try again in a moment.')).toBeDefined();
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    await screen.findByText('Invitations queued. Sending to 10 guests now.');
+    expect(keys).toHaveLength(2);
+    expect(keys[1]).toBe(keys[0]);
+  });
+
+  it('makes no offer and says ✓ Live with nobody Not yet invited', async () => {
+    signedIn();
+    await madeLive(json(figures({ people: 0, cantBeTold: [] })));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('✓ Live'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+  });
+
+  it('makes no offer, and asks nothing, for a member who manages the event but cannot send messages', async () => {
+    signedIn(NO_EVENTS_MANAGE_MESSAGES);
+    const { lines } = await madeLive(json(figures()));
+
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('✓ Live'));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(lines).not.toContain(`POST ${CHECK}`);
+  });
+
+  it('opens on the reason, with Close alone, when nobody can be reached', async () => {
+    signedIn();
+    await madeLive(unreachable(2));
+
+    const cannot = await screen.findByRole('alertdialog', {
+      name: 'The invitations cannot be sent yet.',
+    });
+    expect(
+      within(cannot).getByText(
+        'None of the 2 guests can be reached. Add an email address or a mobile number for them in Guests.',
+      ),
+    ).toBeDefined();
+    expect(
+      within(cannot)
+        .getAllByRole('button')
+        .map((one) => one.textContent),
+    ).toEqual(['Close']);
+    expect(within(cannot).queryByText(/later from Guests/u)).toBeNull();
+    expect(
+      within(cannot)
+        .getByText(/ is live\.$/u)
+        .closest('[role="alert"]'),
+    ).toBeNull();
+    expect(cannot.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  });
+
+  it('gives the same reason when the server refuses Send them', async () => {
+    signedIn();
+    await madeLive(json(figures()), [unreachable(11)]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    expect(
+      await screen.findByRole('alertdialog', { name: 'The invitations cannot be sent yet.' }),
+    ).toBeDefined();
+  });
+
+  it('says the role no longer sends after a 403, and nothing was sent', async () => {
+    signedIn();
+    await madeLive(json(figures()), [problem(403, 'permission_required')]);
+    const offer = await screen.findByRole('alertdialog', {
+      name: 'Send invitations to 11 guests now?',
+    });
+
+    fireEvent.click(within(offer).getByRole('button', { name: 'Send them' }));
+
+    const refused = await screen.findByRole('alertdialog', {
+      name: 'The invitations cannot be sent yet.',
+    });
+    expect(
+      within(refused).getByText(
+        'Your role no longer includes sending messages, so nothing was sent.',
+      ),
+    ).toBeDefined();
+    fireEvent.click(within(refused).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.getByText('Live')).toBeDefined();
+  });
+
+  it.each(
+    [
+      { refusal: '403', reply: () => problem(403, 'permission_required') },
+      { refusal: '404', reply: () => problem(404, 'not_found') },
+      { refusal: 'nobody reachable', reply: (people: number) => unreachable(people) },
+    ].flatMap((one) => [
+      { ...one, people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+      { ...one, people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+    ]),
+  )(
+    'moves focus to the alert’s title when a $refusal on $send takes the offer’s place (sc-131411)',
+    async ({ reply, people, send, title }) => {
+      signedIn();
+      await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [reply(people)],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+      const button = within(offer).getByRole('button', { name: send });
+      button.focus();
+
+      fireEvent.click(button);
+
+      const refused = await screen.findByRole('alertdialog', { name: title });
+      const heading = within(refused).getByRole('heading', { name: title });
+      await waitFor(() => expect(document.activeElement).toBe(heading));
+      expect(document.activeElement).not.toBe(document.body);
+      expect(
+        within(refused)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+    },
+  );
+
+  it.each([
+    { people: 11, send: 'Send them', title: 'The invitations cannot be sent yet.' },
+    { people: 1, send: 'Send it', title: 'The invitation cannot be sent yet.' },
+  ])(
+    'says the event is not available after a 404 on $send, with Close alone and no retry (sc-125680)',
+    async ({ people, send, title }) => {
+      signedIn();
+      const { lines } = await madeLive(
+        json(figures({ people, toldByTexts: 0, cantBeTold: [], credits: { used: 0, after: 250 } })),
+        [problem(404, 'not_found')],
+      );
+      const offer = await screen.findByRole('alertdialog', {
+        name:
+          people === 1
+            ? 'Send the invitation to 1 guest now?'
+            : 'Send invitations to 11 guests now?',
+      });
+
+      fireEvent.click(within(offer).getByRole('button', { name: send }));
+
+      const gone = await screen.findByRole('alertdialog', { name: title });
+      expect(within(gone).getByRole('alert').textContent).toBe(
+        'Nothing was sent. This event is not available.',
+      );
+      expect(within(gone).getByText('Adaeze and Tunde is live.')).toBeDefined();
+      expect(
+        within(gone)
+          .getAllByRole('button')
+          .map((one) => one.textContent),
+      ).toEqual(['Close']);
+      expect(within(gone).queryByText('Not sent. Try again in a moment.')).toBeNull();
+      expect(within(gone).queryByRole('button', { name: send })).toBeNull();
+      expect(lines.filter((line) => line === SEND)).toHaveLength(1);
+
+      fireEvent.click(within(gone).getByRole('button', { name: 'Close' }));
+      expect(screen.queryByRole('alertdialog')).toBeNull();
+      expect(screen.getByText('Live')).toBeDefined();
+    },
+  );
 });

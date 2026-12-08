@@ -32,6 +32,12 @@ final class ServicePlateRepository extends ServiceEntityRepository
         return $this->findBy(['course' => $course], ['id' => 'ASC']);
     }
 
+    /** @return list<ServicePlate> every plate of the event, of any course, oldest first */
+    public function findOnEvent(Event $event): array
+    {
+        return $this->findBy(['event' => $event], ['id' => 'ASC']);
+    }
+
     /** @return list<ServicePlate> every plate for the table, of any course, oldest first */
     public function findAtTable(Event $event, string $tableKey): array
     {
@@ -54,5 +60,15 @@ final class ServicePlateRepository extends ServiceEntityRepository
     public function findOrdersOf(Guest $guest): array
     {
         return $this->findBy(['guest' => $guest, 'isOrder' => true]);
+    }
+
+    /**
+     * @param list<Guest> $guests
+     *
+     * @return list<ServicePlate> the orders of every one of the guests
+     */
+    public function findOrdersOfGuests(array $guests): array
+    {
+        return [] === $guests ? [] : $this->findBy(['guest' => $guests, 'isOrder' => true]);
     }
 }

@@ -39,6 +39,38 @@ export function decideRow(
   });
 }
 
+/** sc-1363's tail for Not sure yet, which takes the place of the reply's own: "will be asked again Nov 1". */
+export function askAgainLine(
+  t: TFunction,
+  guest: Pick<Guest, 'reply' | 'askAgain'>,
+  locale: string,
+): string | null {
+  const ask = guest.askAgain ?? null;
+  if (guest.reply !== 'maybe' || ask == null) return null;
+  if (ask.kind === 'wont') return t('guestList.wontBeAskedAgain');
+
+  return t(ask.kind === 'will' ? 'guestList.willBeAskedAgain' : 'guestList.askedAgain', {
+    date: replyDate(`${ask.on}T12:00:00Z`, 'UTC', locale),
+  });
+}
+
+/** The list row's "Not sure yet · will be asked again Nov 1". */
+export function askAgainRow(
+  t: TFunction,
+  guest: Pick<Guest, 'reply' | 'askAgain'>,
+  locale: string,
+): string | null {
+  const ask = guest.askAgain ?? null;
+  if (guest.reply !== 'maybe' || ask == null) return null;
+  const reply = t(REPLY_KEY[guest.reply]);
+  if (ask.kind === 'wont') return t('guestList.wontBeAskedAgainRow', { reply });
+
+  return t(ask.kind === 'will' ? 'guestList.willBeAskedAgainRow' : 'guestList.askedAgainRow', {
+    reply,
+    date: replyDate(`${ask.on}T12:00:00Z`, 'UTC', locale),
+  });
+}
+
 /** The guest's card once replies have closed, or once theirs was reopened; null leaves the card as it was. */
 export function closedLine(
   t: TFunction,

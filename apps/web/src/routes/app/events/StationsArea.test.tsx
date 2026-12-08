@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 import { serverClock } from '@soirely/domain';
@@ -109,6 +109,10 @@ function person(id: string, fullName: string, at: Ref | null, more: Record<strin
     link: 'no_mobile',
     linkBy: null,
     linkAt: null,
+    linkText: null,
+    linkVia: null,
+    linkTextNotDeliveredAt: null,
+    textsStopped: false,
     briefing: 'none',
     briefingCopy: null,
     contactsErased: false,
@@ -365,7 +369,12 @@ describe('Stations on the Staff page (sc-3910)', () => {
   });
 
   it('shows who is on shift at each station now during the event, and not while planning', async () => {
-    const shift = (startsAt: string, endsAt: string) => ({ id: startsAt, startsAt, endsAt });
+    const shift = (startsAt: string, endsAt: string) => ({
+      id: startsAt,
+      startsAt,
+      endsAt,
+      cantMakeIt: false,
+    });
     const staff = STAFF.map((one) =>
       one.id === 'tayo'
         ? { ...one, shifts: [shift('2030-11-14T16:00:00+01:00', '2030-11-15T01:00:00+01:00')] }
@@ -542,5 +551,39 @@ describe('Stations on the Staff page (sc-3910)', () => {
     expect(screen.queryByRole('combobox')).toBeNull();
     const chicken = screen.getByText('Chicken').closest('li');
     expect(chicken?.textContent).toBe('ChickenServed fromGrill');
+  });
+});
+
+describe('Stations once a course is fired during service (sc-4009)', () => {
+  it('reads a fired course’s Served from and the walking order as text, dated by its fire', async () => {
+    signedIn();
+    const fired = {
+      ...PLAN,
+      stations: {
+        ...STATIONS,
+        courses: STATIONS.courses.map((one) =>
+          one.id === 'c1'
+            ? { ...one, firedAt: '2030-11-14T19:42:00+01:00' }
+            : one.id === 'c2'
+              ? { ...one, firedAt: '2030-11-14T20:41:00+01:00' }
+              : one,
+        ),
+      },
+    };
+    await onStations({ 'GET /api/events/ev_1/staff': () => json(fired) });
+
+    const main = screen.getByRole('heading', { level: 3, name: /Main/ }).parentElement!;
+    expect(
+      within(main).getByText('Fired at 20:41. This can’t be changed during service.'),
+    ).toBeDefined();
+    expect(screen.queryByRole('combobox', { name: 'Served from, Rice, Main' })).toBeNull();
+    expect(within(main).getAllByText('Served from')).toHaveLength(3);
+    expect(screen.getByRole('combobox', { name: 'Served from, Ice cream, Dessert' })).toBeDefined();
+
+    const walk = screen.getByRole('region', { name: 'Walking order' });
+    expect(
+      within(walk).getByText('Fired at 19:42. This can’t be changed during service.'),
+    ).toBeDefined();
+    expect(within(walk).queryByRole('button', { name: /^Move / })).toBeNull();
   });
 });

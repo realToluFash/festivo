@@ -3,6 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { restAfterTyping } from '../kit/fieldsAboveSend.ts';
 import { barFits, dockInline } from '../kit/keyboard.ts';
 
 const read = (...path: string[]) => readFileSync(join(...path), 'utf8');
@@ -41,6 +42,16 @@ describe('the event step keeps Your name and the number row above Send code with
     expect(barFits({ room, field: 0, bar: 152, margin })).toBe(true);
   });
 
+  it('applies the rule from the top once a typed character has settled', () => {
+    expect(read('src', 'steps', 'InsideField.tsx')).toMatch(
+      /onChangeText\?\.\(text\);\s+fieldTyped\(\);/u,
+    );
+    expect(fields).toMatch(
+      /watchFocusedFieldTyped\([\s\S]*?setTimeout\([\s\S]*?measure\(scroll, refs, last, 0\)[\s\S]*?restAfterTyping\(asked\)[\s\S]*?SETTLED_MS\)/u,
+    );
+    expect(restAfterTyping('stays')).toBe(0);
+  });
+
   it('still lands with Your name focused, and signed in shows no field', () => {
     expect(redeem).toMatch(/autoFocus=\{step\.typed == null\}/u);
     expect(redeem).toMatch(/\{!signedIn && \(\s*<View ref=\{nameBlock\}>/u);
@@ -62,5 +73,46 @@ describe('the dock gate reads the field group when the focused input measures 0 
     expect(dockInline({ ...gate, sizes })).toBe(true);
     expect(dockInline({ ...gate, sizes: { ...sizes, group: 0 } })).toBe(false);
     expect(dockInline({ ...gate, keysUp: false, sizes })).toBe(false);
+  });
+});
+
+describe('after a sign-out, the event step keeps what the keys leave of the focused field with the status (sc-116575)', () => {
+  it('hands the status rule the focused field as the keys leave it, not its whole block', () => {
+    expect(fields).toMatch(
+      /offsetKeepingStatus\(\{[\s\S]*?field: focusedInView\(fields, room, tokens\.spaceLg\)/u,
+    );
+    expect(fields).not.toMatch(/field: focusedBlock\(/u);
+  });
+});
+
+describe('a check on the event step leaves the scroll to its own rule (sc-97734, pm 1 Dec)', () => {
+  const screen = read('src', 'components', 'Screen.tsx');
+
+  it('lifts the group on a check, and the check makes no scroll to the whole box after it', () => {
+    expect(fields).toMatch(/scroll\.checkedLifts\.add\(lift\)/u);
+    expect(fields).toMatch(/scroll\.checkedLifts\.delete\(lift\)/u);
+    expect(screen).toMatch(/cancel = checkedIntoView\(scroll, field, inView, jump\)/u);
+  });
+
+  it('hands the rule where the typed text starts under the label inside the box', () => {
+    expect(fields).toMatch(/textTop: focusedFieldTextTop\(\)/u);
+    expect(read('src', 'steps', 'InsideField.tsx')).toMatch(
+      /fieldFocused\(box\.current, textTop\)[\s\S]*?paddingTop: textTop,/u,
+    );
+  });
+
+  it('reports where the typed text starts again as the label rewraps while the field keeps the focus', () => {
+    expect(read('src', 'steps', 'InsideField.tsx')).toMatch(
+      /useEffect\(\(\) => focusedTextMoved\(box\.current, textTop\), \[textTop\]\)/u,
+    );
+  });
+});
+
+describe('with no on-screen keys, the event step leaves Send code docked (sc-121298)', () => {
+  const step = read('src', 'steps', 'StepScreen.tsx');
+
+  it('feeds the dock from the on-screen keys, not from any keyboard', () => {
+    expect(step).toMatch(/const keysOnScreen = useOnScreenKeysUp\(\);/u);
+    expect(step).toMatch(/dockInline\(\{\s*keysUp: keysOnScreen,/u);
   });
 });

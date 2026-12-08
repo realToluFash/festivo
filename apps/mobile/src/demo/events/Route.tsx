@@ -19,10 +19,11 @@ import { type Opened, openerOf } from './opener.ts';
 import { backToEvents } from './EventFrame.tsx';
 import { EventsList } from './EventsList.tsx';
 import { EventGone } from './EventGone.tsx';
-import { linkStateOf } from './EventLink.ts';
+import { areaLinkStateOf, linkStateOf } from './EventLink.ts';
 import { EventLinkPage } from './EventLinkPage.tsx';
 import { eventStateBeside, listStateOf } from './EventsModel.ts';
 import { AT_READ, refusedStartOf } from './DeleteRefusal.ts';
+import { autoStateOf } from '../messages/AutomaticModel.ts';
 import { messagesStateOf } from '../messages/MessagesModel.ts';
 import { seatingStateOf } from '../seating/SeatingModel.ts';
 import { guestsFromOf, guestsStateOf } from '../guests/GuestsModel.ts';
@@ -177,7 +178,7 @@ function ListRoute({
   );
 }
 
-/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages'. */
+/** /demo/events/[id]: one event, with ?state= for each phase, edit and question, or the draft made from an enquiry (sc-31232), and ?area= for an area, ?people= for Overview's People card, ?link= for opening it from its link (sc-80863), with ?area=messages opening Messages (sc-133431), ?from= for what it was opened over, ?pushed=1 when that screen is under it and ?q= for Search's term, with ?lang=es and ?refreshing=1 (sc-83008), and ?bell=open for an iPad's bell open over it (sc-84453); with ?area=messages, ?state= is Messages' and ?auto= opens Automatic messages at that state (sc-3974). */
 export function EventRoute() {
   const params = useLocalSearchParams<{
     id?: string;
@@ -197,8 +198,10 @@ export function EventRoute() {
     lang?: string;
     refreshing?: string;
     bell?: string;
+    auto?: string;
   }>();
-  const link = linkStateOf(params.link);
+  const linksTo = params.area === 'messages' ? 'messages' : null;
+  const link = linksTo == null ? linkStateOf(params.link) : areaLinkStateOf(params.link);
   const opened: Opened = {
     opener: openerOf(params.from),
     pushed: params.pushed === '1',
@@ -220,6 +223,7 @@ export function EventRoute() {
         ? 'changed'
         : guestsFromOf(params.filter);
   const messages = area === 'messages' ? messagesStateOf(params.state) : null;
+  const auto = area === 'messages' && params.auto != null ? autoStateOf(params.auto) : null;
   const seating = area === 'seating' ? seatingStateOf(params.state) : null;
   const budget = area === 'budget' ? budgetStateOf(params.state) : null;
   // Can edit has no Budget: a deep link to it opens the event page, More open without it (sc-93).
@@ -232,7 +236,7 @@ export function EventRoute() {
   if (link != null)
     return (
       <EventsShell key={link}>
-        <EventLinkPage id={params.id} state={link} opened={opened} />
+        <EventLinkPage id={params.id} state={link} area={linksTo} opened={opened} />
       </EventsShell>
     );
 
@@ -251,11 +255,12 @@ export function EventRoute() {
         : {})}
     >
       <EventScreen
-        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}`}
+        key={`${params.id ?? ''}:${state ?? ''}:${area ?? ''}:${messages ?? ''}:${auto ?? ''}:${seating ?? ''}:${guests ?? ''}:${budget ?? ''}:${staff ?? ''}:${briefing ?? ''}:${shift ?? ''}:${people ?? ''}:${from ?? ''}:${origin ?? ''}`}
         id={params.id}
         state={state}
         area={noBudget || noStaff ? null : area}
         messages={messages}
+        auto={auto}
         seating={seating}
         guests={guests}
         budget={budget}

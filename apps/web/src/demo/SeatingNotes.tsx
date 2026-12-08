@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef } from 'react';
 
 import { Icon } from './SeatingGlyph.tsx';
-import { initials, peopleIn } from './seating.ts';
+import { type Item, initials, peopleIn } from './seating.ts';
+import { GUEST_KITCHEN_NAMES } from './guestKitchenWords.ts';
+import { FW, type NeedBroken, brokenNeeds, roomNeeds } from './roomFeatures.ts';
+import { needsFor } from './roomNeeds.ts';
 import { useSeating } from './seatingContext.ts';
 import {
   type Broken,
@@ -89,7 +92,8 @@ export function NotesButton({ name }: { name: string }) {
 
 export function TraySwitch() {
   const { ui, set } = useSeating();
-  const broken = brokenNotes(ui.plan, ui.notes.list).length;
+  const broken =
+    brokenNotes(ui.plan, ui.notes.list).length + brokenNeeds(ui.plan, ui.needs, ui.units).length;
   const without = ui.tray
     .filter((party) => party.reply === 'coming')
     .reduce((sum, party) => sum + peopleIn(party), 0);
@@ -123,13 +127,15 @@ export function TraySwitch() {
 export function NotesList() {
   const { ui, set } = useSeating();
   const broken = brokenNotes(ui.plan, ui.notes.list);
-  const show = (one: Broken) => {
-    const first = one.tables[0];
+  const needs = brokenNeeds(ui.plan, ui.needs, ui.units);
+  const held = Object.values(ui.needs).reduce((sum, one) => sum + roomNeeds(one).length, 0);
+  const show = (entry: string, tables: readonly Item[]) => {
+    const first = tables[0];
 
     if (first == null) return;
     set((now) => ({
-      ...now,
-      chosen: one.tables.map((item) => item.id),
+      ...withNotes(now, (notes) => ({ ...notes, entry })),
+      chosen: tables.map((item) => item.id),
       camera: now.camera == null ? null : { ...now.camera, cx: first.x, cy: first.y },
     }));
     window.setTimeout(
@@ -141,7 +147,7 @@ export function NotesList() {
     );
   };
 
-  if (ui.notes.list.length === 0)
+  if (ui.notes.list.length === 0 && held === 0)
     return (
       <div className="snote-none">
         <p className="st-strong">{NW.noNotes}</p>
@@ -151,9 +157,9 @@ export function NotesList() {
   return (
     <div className="st-stack is-tight">
       <div className="st-tray-head">
-        <h2 id="snote-broken">{many('brokenCount', broken.length)}</h2>
+        <h2 id="snote-broken">{many('brokenCount', broken.length + needs.length)}</h2>
       </div>
-      {broken.length === 0 ? (
+      {broken.length + needs.length === 0 ? (
         <div className="snote-none">
           <p className="snote-ok">
             <Mark kind="yes" />
@@ -164,7 +170,9 @@ export function NotesList() {
       ) : (
         <ul className="st-rows" aria-labelledby="snote-broken">
           {broken.map((one) => {
-            const on = one.tables.every((item) => ui.chosen.includes(item.id));
+            const on =
+              ui.notes.entry === one.note.id &&
+              one.tables.every((item) => ui.chosen.includes(item.id));
 
             return (
               <li key={one.note.id} className="st-party-line">
@@ -173,7 +181,7 @@ export function NotesList() {
                   className={on ? 'snote-entry is-on' : 'snote-entry'}
                   aria-pressed={on}
                   aria-label={`${one.words} ${say(NW.showTable, { table: tablesWords(one.tables) })}`}
-                  onClick={() => show(one)}
+                  onClick={() => show(one.note.id, one.tables)}
                 >
                   <span className="snote-entry-tag">
                     <TagMark />
@@ -185,9 +193,34 @@ export function NotesList() {
               </li>
             );
           })}
+          {needs.map((one) => {
+            const on = ui.notes.entry === one.id && ui.chosen.includes(one.table.id);
+
+            return (
+              <li key={one.id} className="st-party-line">
+                <button
+                  type="button"
+                  className={on ? 'snote-entry is-on' : 'snote-entry'}
+                  aria-pressed={on}
+                  aria-label={`${one.guest}. ${one.words}. ${say(NW.showTable, { table: one.table.name })}`}
+                  onClick={() => show(one.id, [one.table])}
+                >
+                  <span className="snote-entry-tag">
+                    <TagMark />
+                    {FW.needsBroken}
+                  </span>
+                  <span className="snote-entry-words">
+                    <span className="rf-guest">{one.guest}</span>
+                    {one.words}
+                  </span>
+                  <span className="st-row-line">{one.table.name}</span>
+                </button>
+              </li>
+            );
+          })}
         </ul>
       )}
-      <p className="st-line">{many('allNotes', ui.notes.list.length)}</p>
+      <p className="st-line">{many('allNotes', ui.notes.list.length + held)}</p>
     </div>
   );
 }
@@ -493,6 +526,7 @@ export function GuestNotes({ name }: { name: string }) {
         }
       />
       <p className="snote-private">{NW.private}</p>
+      <GuestNeeds name={name} />
       {ui.notes.said != null && (
         <p className="st-added" role="status">
           <Mark kind="yes" />
@@ -534,8 +568,14 @@ export function GuestNotes({ name }: { name: string }) {
 }
 
 /** The Tables card's line for each note broken at that table, in full words. */
-export function CardNotes({ broken }: { broken: readonly Broken[] }) {
-  if (broken.length === 0) return null;
+export function CardNotes({
+  broken,
+  needs = [],
+}: {
+  broken: readonly Broken[];
+  needs?: readonly NeedBroken[];
+}) {
+  if (broken.length + needs.length === 0) return null;
   return (
     <ul className="snote-card-notes">
       {broken.map((one) => (
@@ -544,6 +584,46 @@ export function CardNotes({ broken }: { broken: readonly Broken[] }) {
           <span>{one.words}</span>
         </li>
       ))}
+      {needs.map((one) => (
+        <li key={one.id} className="snote-card-note">
+          <TagMark size={14} />
+          <span>{`${one.guest}: ${one.words}`}</span>
+        </li>
+      ))}
     </ul>
+  );
+}
+
+/** sc-4010: the guest's access needs from the guest list (sc-3777), each kept or broken against the room. */
+function GuestNeeds({ name }: { name: string }) {
+  const { ui } = useSeating();
+  const wants = roomNeeds(ui.needs[name]);
+  const broken = needsFor(brokenNeeds(ui.plan, ui.needs, ui.units), name);
+  const seated = seatOf(ui.plan, name) != null;
+
+  if (wants.length === 0) return null;
+  return (
+    <>
+      <div className="st-tray-head">
+        <h3 className="snote-h" id="snote-needs">
+          {FW.needsOf}
+        </h3>
+      </div>
+      <ul className="snote-notes" aria-labelledby="snote-needs">
+        {wants.map((need) => {
+          const one = broken.find((each) => each.need === need);
+
+          return (
+            <li key={need} className="snote-note">
+              <div className="snote-note-words">
+                <span className="st-row-name">{GUEST_KITCHEN_NAMES.en.access[need]}</span>
+                <StateWord state={!seated ? 'waiting' : one != null ? 'broken' : 'kept'} />
+                {one != null && <span className="snote-note-why">{one.words}</span>}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

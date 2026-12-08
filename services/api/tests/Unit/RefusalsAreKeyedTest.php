@@ -37,7 +37,11 @@ final class RefusalsAreKeyedTest extends TestCase
 
         PHP;
 
-    private const array BUILDING = ['Http/Exception/ApiException.php', 'Http/ProblemRenderer.php', 'Domain/User/Attempts/GuardedAttempt.php'];
+    private const array BUILDING = [
+        'Http/Exception/ApiException.php',
+        'Http/ProblemRenderer.php',
+        'Domain/User/Attempts/GuardedAttempt.php',
+    ];
 
     /** @var array<string, string>|null */
     private static ?array $source = null;
@@ -64,15 +68,24 @@ final class RefusalsAreKeyedTest extends TestCase
     public static function builders(): iterable
     {
         yield 'EventRules::violation' => ['Domain/Event/EventRules.php', 'validation.event_name_required'];
-        yield 'OrganisationRules::violation' => ['Domain/Organisation/OrganisationRules.php', 'validation.organisation_name_required'];
+        yield 'OrganisationRules::violation' => [
+            'Domain/Organisation/OrganisationRules.php',
+            'validation.organisation_name_required',
+        ];
         yield 'UserRegistrar::violation' => ['Domain/User/UserRegistrar.php', 'validation.email_invalid'];
         yield 'AccountName::nameViolation' => ['Domain/User/AccountName.php', 'validation.name_required'];
         yield 'EventPeople::invalid' => ['Domain/Event/People/EventPeople.php', 'people.already_on_event'];
-        yield 'InvitationSender::invalid' => ['Domain/Organisation/Invitations/InvitationSender.php', 'validation.invite_email_required'];
+        yield 'InvitationSender::invalid' => [
+            'Domain/Organisation/Invitations/InvitationSender.php',
+            'validation.invite_email_required',
+        ];
         yield 'LinkedContacts::refusal' => ['Domain/User/Contacts/LinkedContacts.php', 'contacts.already_linked'];
         yield 'PhoneNumberParser::refusal' => ['Domain/User/Phone/PhoneNumberParser.php', 'validation.phone_required'];
         yield 'CodeField::refused' => ['Http/CodeField.php', 'validation.code_email_required'];
-        yield 'OwnerCheck::require' => ['Domain/Organisation/Controller/DeletionController.php', 'organisation.owner_required'];
+        yield 'OwnerCheck::require' => [
+            'Domain/Organisation/Controller/DeletionController.php',
+            'organisation.owner_required',
+        ];
         yield 'NewPasswordRules' => ['Domain/User/Password/NewPasswordRules.php', 'validation.password_too_short'];
         yield 'PasswordChange' => ['Domain/User/Password/PasswordChange.php', 'validation.password_unchanged'];
     }
@@ -83,7 +96,11 @@ final class RefusalsAreKeyedTest extends TestCase
     {
         $scan = self::scan('Not yours.');
 
-        self::assertNotEmpty(Vec\filter($scan->sentences(), static fn (string $leaf): bool => Str\starts_with($leaf, $file . ':') && 'Not yours.' === RefusalScan::text($leaf)));
+        self::assertNotEmpty(Vec\filter(
+            $scan->sentences(),
+            static fn (string $leaf): bool => Str\starts_with($leaf, $file . ':')
+                && 'Not yours.' === RefusalScan::text($leaf),
+        ));
     }
 
     #[Test]
@@ -92,7 +109,11 @@ final class RefusalsAreKeyedTest extends TestCase
     {
         $scan = self::scan('organisation.no_such_key');
 
-        self::assertNotEmpty(Vec\filter(self::missing($scan), static fn (string $leaf): bool => Str\starts_with($leaf, $file . ':') && 'organisation.no_such_key' === RefusalScan::text($leaf)));
+        self::assertNotEmpty(Vec\filter(
+            self::missing($scan),
+            static fn (string $leaf): bool => Str\starts_with($leaf, $file . ':')
+                && 'organisation.no_such_key' === RefusalScan::text($leaf),
+        ));
     }
 
     /** @return iterable<string, array{string, string}> a refusal added under src, and what the check says about it */
@@ -200,7 +221,10 @@ final class RefusalsAreKeyedTest extends TestCase
     #[DataProvider('refusals')]
     public function aSentenceAddedUnderSrcFailsTheCheck(string $code, string $reported): void
     {
-        $scan = new RefusalScan([...Dict\select_keys(self::source(), self::BUILDING), 'Refused.php' => self::HEAD . $code . "\n}\n"]);
+        $scan = new RefusalScan([
+            ...Dict\select_keys(self::source(), self::BUILDING),
+            'Refused.php' => self::HEAD . $code . "\n}\n",
+        ]);
 
         self::assertContains($reported, $scan->sentences());
     }
@@ -209,7 +233,10 @@ final class RefusalsAreKeyedTest extends TestCase
     public function aServerErrorsSentenceIsLeftAlone(): void
     {
         $code = "public function a(): never { throw new ApiException(ErrorCode::ServiceUnavailable, 'Lookups are down.'); }";
-        $scan = new RefusalScan([...Dict\select_keys(self::source(), self::BUILDING), 'Refused.php' => self::HEAD . $code . "\n}\n"]);
+        $scan = new RefusalScan([
+            ...Dict\select_keys(self::source(), self::BUILDING),
+            'Refused.php' => self::HEAD . $code . "\n}\n",
+        ]);
 
         self::assertSame([], $scan->sentences());
     }
@@ -221,11 +248,12 @@ final class RefusalsAreKeyedTest extends TestCase
 
         return Vec\filter(
             $scan->literals(),
-            static fn (string $leaf): bool => Regex\matches(RefusalScan::text($leaf), ProblemRenderer::KEY) && !Iter\contains_key($catalogue, RefusalScan::text($leaf)),
+            static fn (string $leaf): bool => Regex\matches(RefusalScan::text($leaf), ProblemRenderer::KEY)
+                && !Iter\contains_key($catalogue, RefusalScan::text($leaf)),
         );
     }
 
-    /** A literal is a leaf of the scan, never an edge, so one scan with every builder's key swapped tests them all. */
+    /** Only the latest scan is kept: a full-source scan holds a parsed tree of src, and three at once overran the memory limit. A literal is a leaf of the scan, never an edge, so one scan with every builder's key swapped tests them all. */
     private static function scan(?string $instead = null): RefusalScan
     {
         $kind = $instead ?? '';
@@ -238,6 +266,9 @@ final class RefusalsAreKeyedTest extends TestCase
             self::assertStringContainsString("'{$key}'", $source[$file]);
             $source[$file] = Str\replace_every($source[$file], ["'{$key}'" => "'{$instead}'"]);
         }
+
+        self::$scans = [];
+        \gc_collect_cycles();
 
         return self::$scans[$kind] = new RefusalScan($source);
     }
@@ -253,7 +284,9 @@ final class RefusalsAreKeyedTest extends TestCase
         $source = [];
         foreach (new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root)) as $file) {
             if ($file instanceof SplFileInfo && 'php' === $file->getExtension()) {
-                $source[Str\strip_prefix($file->getPathname(), $root)] = File\read(Type\non_empty_string()->assert($file->getPathname()));
+                $source[Str\strip_prefix($file->getPathname(), $root)] = File\read(
+                    Type\non_empty_string()->assert($file->getPathname()),
+                );
             }
         }
 

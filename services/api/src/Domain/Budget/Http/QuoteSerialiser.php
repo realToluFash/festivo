@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\Budget\Http;
 
+use App\Domain\Budget\Model\PaymentSums;
 use App\Entity\BudgetLine;
 use App\Entity\Event;
 use App\Entity\Quote;
@@ -77,25 +78,14 @@ final readonly class QuoteSerialiser
             }
 
             $schedule = $payments[$id] ?? [];
-            $sums = ['scheduled' => 0, 'paid' => 0, 'outstanding' => 0, 'cancelled' => 0];
+            $sums = PaymentSums::of($schedule);
 
             foreach ($schedule as $payment) {
-                if ($payment->isCancelled()) {
-                    $sums['cancelled'] += $payment->getAmountMinor();
-
-                    continue;
-                }
-
-                $sums['scheduled'] += $payment->isAddedAsPaid() ? $payment->getPaidAmountMinor() ?? 0 : $payment->getAmountMinor();
-
-                if ($payment->isPaid()) {
-                    $sums['paid'] += $payment->getPaidAmountMinor() ?? 0;
-
+                if ($payment->isCancelled() || $payment->isPaid()) {
                     continue;
                 }
 
                 $overdue = $payment->getDueOn()->format('Y-m-d') < $today;
-                $sums['outstanding'] += $payment->getAmountMinor();
                 $totals['owed'] += $payment->getAmountMinor();
 
                 if ($overdue) {
@@ -114,7 +104,7 @@ final readonly class QuoteSerialiser
                 ];
             }
 
-            $totals['paid'] += $sums['paid'];
+            $totals['paid'] += $sums->paidMinor;
 
             $quotes[] = [
                 'id' => $id,
@@ -123,18 +113,18 @@ final readonly class QuoteSerialiser
                 'earlier' => Vec\map(Vec\filter($all, static fn (Quote $quote): bool => $quote !== $current), static fn (Quote $quote): array => self::version($quote, $currency)),
                 'lines' => Vec\map($lines[$id] ?? [], static fn (BudgetLine $line): array => ['id' => $line->getId()->toRfc4122(), 'label' => $line->getLabel()]),
                 'payments' => Vec\map($schedule, static fn (ScheduledPayment $payment): array => self::payment($payment, $currency, $today)),
-                'scheduled' => Money::written($sums['scheduled'], $currency),
-                'difference' => Money::written($sums['scheduled'] - $current->getAmountMinor(), $currency),
-                'paid' => Money::written($sums['paid'], $currency),
-                'outstanding' => Money::written($sums['outstanding'], $currency),
-                'cancelled' => Money::written($sums['cancelled'], $currency),
+                'scheduled' => Money::written($sums->scheduledMinor, $currency),
+                'difference' => Money::written($sums->scheduledMinor - $current->getAmountMinor(), $currency),
+                'paid' => Money::written($sums->paidMinor, $currency),
+                'outstanding' => Money::written($sums->outstandingMinor, $currency),
+                'cancelled' => Money::written($sums->cancelledMinor, $currency),
             ];
         }
 
         return [
             'currency' => $currency,
             'timeZone' => $event->getTimeZone(),
-            'entitled' => $this->planFeatures->unlocks($event->getOrganisation()->getId(), PlanFeature::Vendors),
+            'entitled' => $this->planFeatures->unlocksOn($event, PlanFeature::Vendors),
             'quotes' => $quotes,
             'due' => Vec\sort($due, static fn (array $a, array $b): int => [$a['dueOn'], Str\lowercase($a['vendor'])] <=> [$b['dueOn'], Str\lowercase($b['vendor'])]),
             'totals' => [

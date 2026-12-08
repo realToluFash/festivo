@@ -163,6 +163,16 @@
   margin-top: 0;
 }
 
+.bt-card-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--sizeHit);
+  color: var(--colorInkOnDark);
+  font: 600 15px/1.2 var(--fontFamily);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
 .bt-dashed,
 .bt-open {
   display: inline-block;
@@ -207,6 +217,31 @@
   font: 600 15px/1.3 var(--fontFamily);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+
+.bt-row:has(> .bt-row-end) {
+  flex-wrap: wrap;
+  row-gap: var(--spaceXs);
+}
+
+.bt-row:has(> .bt-row-end) > .desk-row-words {
+  flex: 1 1 10rem;
+}
+
+.bt-row-end {
+  display: flex;
+  flex: 0 1 auto;
+  align-items: center;
+  max-width: 100%;
+  gap: var(--spaceLg);
+  margin-inline-start: auto;
+}
+
+.bt-row-end > .bt-amount {
+  flex-shrink: 1;
+  min-width: 0;
+  white-space: normal;
+  text-align: end;
 }
 
 .bt-rows {

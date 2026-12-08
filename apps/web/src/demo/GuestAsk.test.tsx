@@ -46,11 +46,10 @@ describe('when a guest who isn’t sure yet is asked again (sc-1363)', () => {
   it('is linked from the demo home, every link once', SLOW, async () => {
     const router = createMemoryRouter(routes, { initialEntries: ['/demo'] });
     render(<RouterProvider router={router} />);
-    await screen.findByRole(
-      'heading',
-      { level: 3, name: /^Not sure yet, when to ask again/u },
-      SLOW,
+    fireEvent.click(
+      await screen.findByRole('button', { name: '29 · Today · where signing in lands' }, SLOW),
     );
+    screen.getByRole('heading', { level: 3, name: /^Not sure yet, when to ask again/u });
     const links = screen
       .getAllByRole('link')
       .map((one) => one.getAttribute('href'))

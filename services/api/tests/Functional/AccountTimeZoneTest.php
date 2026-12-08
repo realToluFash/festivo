@@ -14,10 +14,12 @@ use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
+use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use stdClass;
@@ -42,26 +44,61 @@ final class AccountTimeZoneTest extends ApiTestCase
         self::mockTime(self::AT);
     }
 
+    /** sc-138899: CLDR's short name in the date's own locale, else its localized GMT format; never the tz database's abbreviation. */
     #[Test]
-    public function aLagosAccountGetsItsTimesInWat(): void
+    #[DataProvider('zoneLabels')]
+    public function aZoneIsNamedAsTheScreensNameIt(string $zone, string $at, string $locale, string $label): void
+    {
+        $user = $this->registered(Str\lowercase(Str\replace_every($zone . $locale . $at, ['/' => '', ' ' => '', ':' => '', '-' => ''])) . '@example.com', $zone);
+        $mailer = self::service(UserMailer::class);
+        $instant = new DateTimeImmutable($at);
+
+        self::assertStringEndsWith(' ' . $label, $mailer->deadline($instant, $user, $locale));
+        self::assertStringEndsWith(' ' . $label, $mailer->moment($instant, $user, $locale));
+        self::assertStringEndsWith(' ' . $label, $mailer->stamp($instant, $user, $locale));
+    }
+
+    /** @return iterable<string, array{string, string, string, string}> */
+    public static function zoneLabels(): iterable
+    {
+        yield 'Lagos in English' => ['Africa/Lagos', '2026-10-24 13:20:00 UTC', 'en', 'GMT+1'];
+        yield 'London in January' => ['Europe/London', '2026-01-15 12:00:00 UTC', 'en', 'GMT'];
+        yield 'London in July' => ['Europe/London', '2026-07-15 12:00:00 UTC', 'en', 'BST'];
+        yield 'Paris in January' => ['Europe/Paris', '2026-01-15 12:00:00 UTC', 'en', 'CET'];
+        yield 'Paris in July' => ['Europe/Paris', '2026-07-15 12:00:00 UTC', 'en', 'CEST'];
+        yield 'Dubai in English' => ['Asia/Dubai', '2026-01-15 12:00:00 UTC', 'en', 'GST'];
+        yield 'Kolkata in English' => ['Asia/Kolkata', '2026-01-15 12:00:00 UTC', 'en', 'GMT+5:30'];
+        yield 'Lagos in French' => ['Africa/Lagos', '2026-01-15 12:00:00 UTC', 'fr', 'UTC+1'];
+        yield 'Paris in French' => ['Europe/Paris', '2026-01-15 12:00:00 UTC', 'fr', 'UTC+1'];
+        yield 'Dubai in French' => ['Asia/Dubai', '2026-01-15 12:00:00 UTC', 'fr', 'UTC+4'];
+        yield 'Kolkata in French' => ['Asia/Kolkata', '2026-01-15 12:00:00 UTC', 'fr', 'UTC+5:30'];
+        yield 'London in January in French' => ['Europe/London', '2026-01-15 12:00:00 UTC', 'fr', 'UTC'];
+        yield 'Paris in Spanish' => ['Europe/Paris', '2026-01-15 12:00:00 UTC', 'es', 'CET'];
+        yield 'Dubai in Spanish' => ['Asia/Dubai', '2026-01-15 12:00:00 UTC', 'es', 'GMT+4'];
+        yield 'Dubai in Portuguese' => ['Asia/Dubai', '2026-01-15 12:00:00 UTC', 'pt', 'GMT+4'];
+        yield 'London in July on an en-US screen' => ['Europe/London', '2026-07-15 12:00:00 UTC', 'en-US', 'GMT+1'];
+        yield 'Dubai on an en-US screen' => ['Asia/Dubai', '2026-07-15 12:00:00 UTC', 'en-US', 'GMT+4'];
+        yield 'Coyhaique, a zone the ICU may not know, in English' => ['America/Coyhaique', '2026-01-15 12:00:00 UTC', 'en', 'GMT-3'];
+        yield 'Coyhaique, a zone the ICU may not know, in French' => ['America/Coyhaique', '2026-01-15 12:00:00 UTC', 'fr', "UTC\u{2212}3"];
+    }
+
+    #[Test]
+    public function aLagosAccountGetsItsTimesInGmtPlusOne(): void
     {
         $user = $this->registered('folake@example.com', 'Africa/Lagos');
 
-        self::assertSame('17 October 2026 at 14:05 WAT', $this->moment($user, 'en'));
-        self::assertSame('17 octobre 2026 à 14:05 WAT', $this->moment($user, 'fr'));
-    }
-
-    /** A zone with no common short name shows its offset. */
-    #[Test]
-    public function aZoneWithNoShortNameShowsItsOffset(): void
-    {
-        self::assertSame('17 October 2026 at 17:05 UTC+04:00', $this->moment($this->registered('dubai@example.com', 'Asia/Dubai'), 'en'));
+        self::assertSame('17 October 2026 at 14:05 GMT+1', $this->moment($user, 'en'));
+        self::assertSame('17 octobre 2026 à 14:05 UTC+1', $this->moment($user, 'fr'));
     }
 
     #[Test]
     public function anAccountWithNoneGetsUtcLabelled(): void
     {
-        self::assertSame('17 October 2026 at 13:05 UTC', $this->moment($this->registered('nobody@example.com', null), 'en'));
+        $user = $this->registered('nobody@example.com', null);
+
+        self::assertSame('17 October 2026 at 13:05 UTC', $this->moment($user, 'en'));
+        self::assertStringEndsWith(' 13:05 UTC', $this->moment($user, 'fr'));
+        self::assertStringEndsWith(' 13:05 UTC', self::service(UserMailer::class)->deadline(new DateTimeImmutable(self::AT), $user, 'en-US'));
     }
 
     /** The clock is two-digit in every locale, as a deadline beside it is: Spanish's own pattern writes "4:05". */
@@ -205,6 +242,45 @@ final class AccountTimeZoneTest extends ApiTestCase
         self::assertSame('Asia/Kolkata', $this->fresh($user)->getTimezone(), 'only the current IANA id is ever stored');
         self::assertSame(['timezone' => 'Europe/Kyiv'], $this->call('PUT', '/api/auth/timezone', ['timezone' => 'Europe/Zaporozhye'], $user), 'a merged zone is returned as the zone it joined');
         self::assertSame('Europe/Kyiv', $this->fresh($user)->getTimezone());
+    }
+
+    /** sc-122966: Soirely's Portuguese is European, so a zone's city and country are CLDR's pt_PT, else pt's. */
+    #[Test]
+    public function portugueseCitiesAndCountriesAreEuropean(): void
+    {
+        $user = $this->registered('pt-pt@example.com', null);
+        $zones = Type\vec(Type\shape([
+            'id' => Type\string(),
+            'city' => Type\string(),
+            'ianaCity' => Type\string(),
+            'aliases' => Type\vec(Type\string()),
+            'formerName' => Type\nullable(Type\string()),
+            'country' => Type\string(),
+        ], true))->coerce($this->call('GET', '/api/auth/timezones', null, $user, language: 'pt')['timezones']);
+        $row = static fn (string $id): array => Iter\first(Vec\filter($zones, static fn (array $zone): bool => $zone['id'] === $id)) ?? [];
+        $cities = [
+            'Europe/Amsterdam' => 'Amesterdão',
+            'America/New_York' => 'Nova Iorque',
+            'Europe/Madrid' => 'Madrid',
+            'Asia/Tehran' => 'Teerão',
+            'Europe/Moscow' => 'Moscovo',
+            'Europe/Monaco' => 'Mónaco',
+            'Asia/Bahrain' => 'Barém',
+            'Indian/Mauritius' => 'Maurícia',
+            'Asia/Qatar' => 'Catar',
+            'America/Mexico_City' => 'Cidade do México',
+            'Europe/Lisbon' => 'Lisboa',
+            'Africa/Lagos' => 'Lagos',
+        ];
+
+        foreach ($cities as $id => $city) {
+            self::assertSame($city, $row($id)['city'] ?? null, $id);
+        }
+
+        self::assertSame('Irão', $row('Asia/Tehran')['country'] ?? null);
+        $newYork = $row('America/New_York');
+        self::assertSame('New York', $newYork['ianaCity'] ?? null, 'the English city still finds it');
+        self::assertNotContains('Nova York', [$newYork['city'] ?? null, $newYork['formerName'] ?? null, ...$newYork['aliases'] ?? []], 'pt’s spelling is no search term');
     }
 
     private function moment(User $user, string $locale): string

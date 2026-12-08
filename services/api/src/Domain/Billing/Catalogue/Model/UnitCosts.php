@@ -19,6 +19,7 @@ final readonly class UnitCosts
      * @param int<1, max>                               $providerMicroDollarsPerCredit the formula's divisor: credits = ⌈provider cost ÷ this⌉
      * @param array<string, int<0, max>>                $smsPerSegment                 by ISO 3166-1 alpha-2 country
      * @param array<string, array<string, int<0, max>>> $whatsApp                      by `WhatsAppCategory` value, then country
+     * @param list<CreditPack>                          $packs                         smallest first; none in a version published before sc-3932
      */
     public function __construct(
         public Uuid $versionId,
@@ -32,7 +33,19 @@ final readonly class UnitCosts
         public int $aiQuestion,
         private array $smsPerSegment,
         private array $whatsApp,
+        public array $packs = [],
     ) {
+    }
+
+    public function pack(int $credits): ?CreditPack
+    {
+        foreach ($this->packs as $pack) {
+            if ($pack->credits === $credits) {
+                return $pack;
+            }
+        }
+
+        return null;
     }
 
     /** @return ?int<0, max> null when this version leaves the country to the formula */
@@ -53,6 +66,41 @@ final readonly class UnitCosts
     public function creditsForProviderCost(int $providerMicroDollars): int
     {
         return Math\maxva(0, Math\div($providerMicroDollars + $this->providerMicroDollarsPerCredit - 1, $this->providerMicroDollarsPerCredit));
+    }
+
+    /**
+     * Each unit that costs more here than in `$was`, both prices known, as Plan and billing lists them under its notice (sc-3934).
+     *
+     * @return list<array{unit: 'email'|'assistant_draft'|'assistant_question'|'sms'|'whatsapp', country: ?string, category: ?string, from: int, to: int}>
+     */
+    public function risesOver(self $was): array
+    {
+        $pairs = [
+            ['unit' => 'email', 'country' => null, 'category' => null, 'from' => $was->email, 'to' => $this->email],
+        ];
+
+        foreach ($this->smsPerSegment as $country => $to) {
+            $pairs[] = ['unit' => 'sms', 'country' => $country, 'category' => null, 'from' => $was->smsPerSegment[$country] ?? null, 'to' => $to];
+        }
+
+        foreach (WhatsAppCategory::cases() as $category) {
+            foreach ($this->whatsApp[$category->value] ?? [] as $country => $to) {
+                $pairs[] = ['unit' => 'whatsapp', 'country' => $country, 'category' => $category->value, 'from' => $was->whatsApp[$category->value][$country] ?? null, 'to' => $to];
+            }
+        }
+
+        $pairs[] = ['unit' => 'assistant_draft', 'country' => null, 'category' => null, 'from' => $was->aiProposal, 'to' => $this->aiProposal];
+        $pairs[] = ['unit' => 'assistant_question', 'country' => null, 'category' => null, 'from' => $was->aiQuestion, 'to' => $this->aiQuestion];
+
+        $rises = [];
+
+        foreach ($pairs as $pair) {
+            if (null !== $pair['from'] && $pair['to'] > $pair['from']) {
+                $rises[] = [...$pair, 'from' => $pair['from']];
+            }
+        }
+
+        return $rises;
     }
 
     /** Whether any unit costs more here than in `$was`, which takes the notice before it applies. A cell only one of the two prices counts as a rise either way, since nothing here shows what the formula charges for it. */

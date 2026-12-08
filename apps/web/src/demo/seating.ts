@@ -2,8 +2,12 @@ import { writtenTime } from './clock.ts';
 import { demoWords } from './demoWords.ts';
 import { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW } from './seatingWords.ts';
 import type { DemoLink } from './settings.ts';
+import type { Feature } from './roomFeatures.ts';
 import { NOTE_GROUP, NOTE_KEYS, NOTE_STATES } from './seatingNotes.ts';
+import { FEATURE_GROUP, FEATURE_KEYS, FEATURE_STATES } from './roomFeatureStates.ts';
 import { SHARE_STATES } from './shareTables.ts';
+
+export { countryName } from './taxInvoices.ts';
 
 /** Seating · A · The room (page e31, board/seating-a-spec.md): the sample, the room's geometry and the plan's rules; the words are in seatingWords.ts. */
 export { CRUMB_WORDS, type CrumbLang, LONG_NAME, QA_NAME, SW };
@@ -32,10 +36,14 @@ export interface Chair {
   state: ChairState;
   who?: string | undefined;
   party?: string | undefined;
+  /** sc-5031: a companion entered with no name; `who` is the words the room prints for them, and their host is their party's name. */
+  unnamed?: true | undefined;
   reply?: Reply | undefined;
   /** Auto-seat's proposal on an Empty chair (sc-4019): the seat stays free until it is accepted. */
   proposed?: string | undefined;
   proposedParty?: string | undefined;
+  /** sc-4010: a chair position with no chair; it still counts as a seat. */
+  space?: boolean | undefined;
 }
 
 export interface Item {
@@ -71,6 +79,7 @@ export interface Plan {
   room: Room | null;
   items: Item[];
   sections: Section[];
+  features?: Feature[] | undefined;
 }
 
 export type Reply = 'coming' | 'notSure' | 'noReply';
@@ -82,6 +91,8 @@ export interface Party {
   group: string | null;
   reply: Reply;
   behind?: boolean;
+  /** How many of `companions`, counted from the last, came with no name of their own. */
+  unnamed?: number;
 }
 
 export function freedParty(who: string): Party {
@@ -144,6 +155,7 @@ export const EVENT_NAME = 'Adaeze & Tunde’s wedding';
 export const VENUE = 'The Landmark';
 export const CITY = 'London';
 export const ORGANISATION = 'Ire Events';
+export const ORGANISATION_COUNTRY = 'GB';
 export const EVENT_DAY = '2026-11-05T17:00:00Z';
 export const MADE_AT = '2026-11-03T16:05:00Z';
 export const TIME_ZONE = 'Europe/London';
@@ -158,16 +170,44 @@ export function eventDay(iso: string, locale: string, timeZone = TIME_ZONE): str
   }).format(new Date(iso));
 }
 
-/** When a document was made (sc-4024): the reader's date and the 24-hour time (sc-30243), "Tuesday, Nov 3, 16:05" in en-US. */
+/** When a document was made (sc-4024): the reader's date and the 24-hour time (sc-30243), "Tuesday, November 3, 16:05" in en-US. */
 export function asOf(iso: string, locale: string, timeZone = TIME_ZONE): string {
   const day = new Intl.DateTimeFormat(locale, {
     weekday: 'long',
-    month: 'short',
+    month: 'long',
     day: 'numeric',
     timeZone,
   }).format(new Date(iso));
 
   return `${day}, ${writtenTime(iso, locale, timeZone)}`;
+}
+
+/** The reader's locale, as the browser gives it; dates on paper follow it (CLDR). */
+export function readerLocale(): string {
+  return navigator.language === '' ? 'en-US' : navigator.language;
+}
+
+/** CLDR's paperSize: the regions where Letter is the usual sheet. */
+const LETTER_REGIONS = new Set([
+  'BZ',
+  'CA',
+  'CL',
+  'CO',
+  'CR',
+  'GT',
+  'MX',
+  'NI',
+  'PA',
+  'PH',
+  'PR',
+  'SV',
+  'US',
+  'VE',
+]);
+
+/** The paper usual in the organisation's country (sc-127585, CLDR paperSize); the browser's language plays no part. */
+export function usualPaper(country: string): 'A4' | 'Letter' {
+  return LETTER_REGIONS.has(country.toUpperCase()) ? 'Letter' : 'A4';
 }
 
 export const ROOM: Room = { name: 'Main hall', w: 2400, l: 1800 };
@@ -354,6 +394,12 @@ export function sampleItems(): Item[] {
   ];
 }
 
+export function moreTables(): Item[] {
+  return [11, 12, 13, 14, 15, 16, 17, 18].map((n, i) =>
+    table(`t${n}`, 'round', `Table ${n}`, 300 + 260 * i, 1980, 8, 0, 'garden', { d: 140 }),
+  );
+}
+
 export function samplePlan(): Plan {
   return { room: { ...ROOM }, items: sampleItems(), sections: SECTIONS.map((one) => ({ ...one })) };
 }
@@ -364,23 +410,24 @@ function party(
   companions: readonly string[],
   group: string | null,
   reply: Reply = 'coming',
+  unnamed = 0,
 ): Party {
-  return { id, name, companions: [...companions], group, reply };
+  return { id, name, companions: [...companions], group, reply, ...(unnamed > 0 && { unnamed }) };
 }
 
 const FAMILY = 'Adaeze’s family';
 
 export function sampleTray(): Party[] {
   return [
-    party('kwame', 'Kwame Mensah', ['Guest of Kwame Mensah'], 'Friends'),
+    party('kwame', 'Kwame Mensah', ['Guest of Kwame Mensah'], 'Friends', 'coming', 1),
     party('ines', 'Inês Duarte', ['Rui Duarte'], 'Friends'),
     party('lucia', 'Lucía Ortega', [], 'Friends'),
     party('tomas', 'Tomás Ferreira', [], 'Friends'),
-    party('amaka', 'Amaka Eze', ['Guest of Amaka Eze', 'Guest of Amaka Eze'], FAMILY),
+    party('amaka', 'Amaka Eze', ['Guest of Amaka Eze', 'Guest of Amaka Eze'], FAMILY, 'coming', 2),
     party('sophie', 'Sophie Laurent', ['Marc Laurent'], 'Work'),
     party('marta', 'Marta Silva', [], 'Work'),
     party('hugo', 'Hugo Lambert', [], 'Work', 'notSure'),
-    party('nadia', 'Nadia Rahman', ['Guest of Nadia Rahman'], 'Friends', 'noReply'),
+    party('nadia', 'Nadia Rahman', ['Guest of Nadia Rahman'], 'Friends', 'noReply', 1),
   ];
 }
 
@@ -395,6 +442,26 @@ export const GROUP_ORDER: readonly string[] = [FAMILY, 'Friends', 'Work'];
 
 export function peopleIn(party: Party): number {
   return (party.behind === true ? 0 : 1) + party.companions.length;
+}
+
+/** The summary line's numbers, as sc-103 counts them: seated and coming are Coming guests only, so a seated Not sure yet guest counts in neither. */
+export function planSummary(
+  plan: Plan,
+  tray: readonly Party[],
+): { tables: number; seated: number; coming: number; free: number } {
+  const seated = plan.items
+    .flatMap((item) => item.chairs)
+    .filter((chair) => chair.state === 'taken' && (chair.reply ?? 'coming') === 'coming').length;
+  const waiting = tray
+    .filter((party) => party.reply === 'coming')
+    .reduce((sum, party) => sum + peopleIn(party), 0);
+
+  return {
+    tables: plan.items.filter(isTable).length,
+    seated,
+    coming: seated + waiting,
+    free: plan.items.reduce((sum, item) => sum + free(item), 0),
+  };
 }
 
 export function partyTitle(party: Party): string {
@@ -436,6 +503,15 @@ export const ZOOMS: readonly number[] = [25, 40, 50, 75, 100, 150, 200, 300, 400
 export const SMALLEST_SCALE = 0.25 * AT_100;
 export const LARGEST_SCALE = 4 * AT_100;
 export const FIT_PAD = { top: 84, right: 16, bottom: 84, left: 16 } as const;
+/** sc-115089 */
+export const CHOOSE_BOTTOM = 124;
+/** sc-115089 */
+export const UNDER_CHOOSE = 32;
+
+/** sc-115089 */
+export function fitTop(chooseBottom: number | null): number {
+  return chooseBottom == null ? FIT_PAD.top : Math.max(FIT_PAD.top, chooseBottom + UNDER_CHOOSE);
+}
 
 export type Point = readonly [number, number];
 
@@ -642,51 +718,75 @@ function axesOf(rot: number): Point[] {
   return [turn([1, 0], rot), turn([0, 1], rot)];
 }
 
-function cornersOf(item: Item): Point[] {
+/** An item with what overlap needs of it worked out once: its extent, and a box's turned corners and axes. */
+type Outline = { item: Item; extent: Point; corners: Point[]; axes: Point[] };
+
+function outlineOf(item: Item): Outline {
   const [ex, ey] = extent(item);
 
-  return (
+  if (isRound(item)) return { item, extent: [ex, ey], corners: [], axes: [] };
+  const corners = (
     [
       [-ex, -ey],
       [ex, -ey],
       [ex, ey],
       [-ex, ey],
     ] as const
-  ).map((corner) => {
+  ).map((corner): Point => {
     const [x, y] = turn(corner, item.rot);
 
-    return [item.x + x, item.y + y] as const;
+    return [item.x + x, item.y + y];
   });
+
+  return { item, extent: [ex, ey], corners, axes: axesOf(item.rot) };
+}
+
+/** The outline of an item drawn at the origin, moved to x and y, as outlineOf would draw it there. */
+function outlineAt(origin: Outline, x: number, y: number): Outline {
+  return {
+    ...origin,
+    item: { ...origin.item, x, y },
+    corners: origin.corners.map(([cx, cy]): Point => [x + cx, y + cy]),
+  };
 }
 
 function project(points: readonly Point[], axis: Point): [number, number] {
-  const values = points.map(([x, y]) => x * axis[0] + y * axis[1]);
+  let low = Infinity;
+  let high = -Infinity;
 
-  return [Math.min(...values), Math.max(...values)];
+  for (const [x, y] of points) {
+    const value = x * axis[0] + y * axis[1];
+
+    if (value < low) low = value;
+    if (value > high) high = value;
+  }
+  return [low, high];
 }
 
 export function overlap(a: Item, b: Item): boolean {
+  return outlinesOverlap(outlineOf(a), outlineOf(b));
+}
+
+function outlinesOverlap(a: Outline, b: Outline): boolean {
   const gap = 1;
 
-  if (isRound(a) && isRound(b)) {
-    return Math.hypot(a.x - b.x, a.y - b.y) < extent(a)[0] + extent(b)[0] - gap;
+  if (a.axes.length === 0 && b.axes.length === 0) {
+    return Math.hypot(a.item.x - b.item.x, a.item.y - b.item.y) < a.extent[0] + b.extent[0] - gap;
   }
-  if (isRound(a) !== isRound(b)) {
-    const circle = isRound(a) ? a : b;
-    const box = isRound(a) ? b : a;
-    const [ex, ey] = extent(box);
-    const [lx, ly] = turn([circle.x - box.x, circle.y - box.y], -box.rot);
+  if (a.axes.length === 0 || b.axes.length === 0) {
+    const circle = a.axes.length === 0 ? a : b;
+    const box = a.axes.length === 0 ? b : a;
+    const [ex, ey] = box.extent;
+    const [lx, ly] = turn([circle.item.x - box.item.x, circle.item.y - box.item.y], -box.item.rot);
     const nx = Math.max(-ex, Math.min(ex, lx));
     const ny = Math.max(-ey, Math.min(ey, ly));
 
-    return Math.hypot(lx - nx, ly - ny) < extent(circle)[0] - gap;
+    return Math.hypot(lx - nx, ly - ny) < circle.extent[0] - gap;
   }
-  const pa = cornersOf(a);
-  const pb = cornersOf(b);
 
-  return [...axesOf(a.rot), ...axesOf(b.rot)].every((axis) => {
-    const [a0, a1] = project(pa, axis);
-    const [b0, b1] = project(pb, axis);
+  return [...a.axes, ...b.axes].every((axis) => {
+    const [a0, a1] = project(a.corners, axis);
+    const [b0, b1] = project(b.corners, axis);
 
     return a1 - gap > b0 && b1 - gap > a0;
   });
@@ -736,6 +836,39 @@ function preferred([dx, dy]: Point): number {
 
 const RING_STEP = 10;
 const CLEAR_REACH = Math.ceil((PLACE_CLEAR + SEAT_NAME_ROOM) / RING_STEP);
+const NEAR_CELL = 100;
+
+/** The boxes that an own box moved to a point could come within clear of, looked up by the point's cell, so a full room is not searched box by box at every point. */
+function nearOf(
+  boxes: readonly Box[],
+  own: Box,
+  clear: number,
+): (x: number, y: number) => number[] {
+  const cells = new Map<number, number[]>();
+  const cell = (v: number) => Math.floor(v / NEAR_CELL);
+  const key = (cx: number, cy: number) => cx * 1_000_000 + cy;
+
+  boxes.forEach((box, i) => {
+    for (
+      let cx = cell(box.x0 - clear - own.x1 - 1);
+      cx <= cell(box.x1 + clear - own.x0 + 1);
+      cx += 1
+    )
+      for (
+        let cy = cell(box.y0 - clear - own.y1 - 1);
+        cy <= cell(box.y1 + clear - own.y0 + 1);
+        cy += 1
+      ) {
+        const near = cells.get(key(cx, cy));
+
+        if (near == null) cells.set(key(cx, cy), [i]);
+        else near.push(i);
+      }
+  });
+
+  return (x, y) => cells.get(key(cell(x), cell(y))) ?? [];
+}
+
 const rings: Point[][] = [];
 
 function ringOf(ring: number): Point[] {
@@ -744,10 +877,12 @@ function ringOf(ring: number): Point[] {
   if (known != null) return known;
   const tries: Point[] = [];
 
-  for (let dx = -ring; dx <= ring; dx += 1)
-    for (let dy = -ring; dy <= ring; dy += 1)
-      if (Math.max(Math.abs(dx), Math.abs(dy)) === ring)
-        tries.push([dx * RING_STEP, dy * RING_STEP]);
+  for (let dx = -ring; dx <= ring; dx += 1) {
+    const edge = Math.abs(dx) === ring;
+
+    for (let dy = -ring; dy <= ring; dy += edge ? 1 : 2 * ring)
+      tries.push([dx * RING_STEP, dy * RING_STEP]);
+  }
   tries.sort((a, b) => Math.hypot(...a) - Math.hypot(...b) || preferred(a) - preferred(b));
   rings[ring] = tries;
 
@@ -758,9 +893,18 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   const others = items.filter((other) => other.id !== item.id);
   const spaces = others.map((other) => placingBox(other));
   const bodies = others.map((other) => bounds(other));
+  const outlines = others.map((other) => outlineOf(other));
   const space = placingBox(item, [0, 0]);
   const body = bounds(item, [0, 0]);
-  const last = Math.ceil(Math.max(room.w, room.l) / RING_STEP);
+  const outline = outlineOf({ ...item, x: 0, y: 0 });
+  const crowding = nearOf(spaces, space, PLACE_CLEAR);
+  const touching = nearOf(bodies, body, 0);
+  const reachX = Math.max(room.w + 0.5 - body.x1 - from[0], from[0] + 0.5 + body.x0);
+  const reachY = Math.max(room.l + 0.5 - body.y1 - from[1], from[1] + 0.5 + body.y0);
+  const last = Math.min(
+    Math.ceil(Math.max(room.w, room.l) / RING_STEP),
+    Math.ceil((Math.max(reachX, reachY) + RING_STEP) / RING_STEP),
+  );
   let free: Point | null = null;
   let freeRing = 0;
 
@@ -774,11 +918,15 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
       if (at.x0 < -0.5 || at.y0 < -0.5 || at.x1 > room.w + 0.5 || at.y1 > room.l + 0.5) continue;
       const mine = shifted(space, x, y);
 
-      if (spaces.every((other) => apart(mine, other, PLACE_CLEAR))) return [x, y];
+      if (crowding(x, y).every((i) => apart(mine, spaces[i]!, PLACE_CLEAR))) return [x, y];
       if (free != null) continue;
-      const moved = { ...item, x, y };
+      const moved = outlineAt(outline, x, y);
 
-      if (others.every((other, i) => apart(at, bodies[i]!, 0) || !overlap(moved, other))) {
+      if (
+        touching(x, y).every(
+          (i) => apart(at, bodies[i]!, 0) || !outlinesOverlap(moved, outlines[i]!),
+        )
+      ) {
         free = [x, y];
         freeRing = ring;
       }
@@ -788,19 +936,33 @@ export function nearestFree(item: Item, items: readonly Item[], room: Room, from
   return free ?? within(item, room, from);
 }
 
+/** As the API's FloorGeometry::inReadingOrder, for Tab, the List, the grid and Renumber: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
 export function readingOrder(items: readonly Item[]): Item[] {
-  return [...items].sort((a, b) => Math.round(a.y / 120) - Math.round(b.y / 120) || a.x - b.x);
+  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: Item[] = [];
+
+  while (left.length > 0) {
+    const first = left[0]!;
+    const b = bounds(first);
+    const reach = (b.y1 - b.y0) / 2;
+    const line = left.filter((item) => Math.abs(item.y - first.y) <= reach);
+
+    out.push(...line.sort((a, c) => a.x - c.x));
+    for (const item of line) left.splice(left.indexOf(item), 1);
+  }
+  return out;
 }
 
 export function fitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)));
+  return centred(width, height, room, Math.max(0.05, Math.min(w / room.w, h / room.l)), top);
 }
 
 export function clampScale(s: number): number {
@@ -812,15 +974,16 @@ export function planFitOf(
   width: number,
   height: number,
   room: Room,
+  top: number = FIT_PAD.top,
 ): { s: number; ox: number; oy: number } {
-  return centred(width, height, room, clampScale(fitOf(width, height, room).s));
+  return centred(width, height, room, clampScale(fitOf(width, height, room, top).s), top);
 }
 
-function centred(width: number, height: number, room: Room, s: number) {
+function centred(width: number, height: number, room: Room, s: number, top: number) {
   const w = width - FIT_PAD.left - FIT_PAD.right;
-  const h = height - FIT_PAD.top - FIT_PAD.bottom;
+  const h = height - top - FIT_PAD.bottom;
 
-  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: FIT_PAD.top + (h - room.l * s) / 2 };
+  return { s, ox: FIT_PAD.left + (w - room.w * s) / 2, oy: top + (h - room.l * s) / 2 };
 }
 
 /** How far to slide the picture, in screen px, so a focused box (canvas px) shows clear of the floating bars (WCAG 2.2 2.4.11). Each axis is decided on its own: one where the box is larger than the view lines up with its top or left edge, and the bars are cleared along the other (sc-57361). */
@@ -1466,6 +1629,7 @@ export function membersOf(party: Party): string[] {
 
 export function seatAt(item: Item, party: Party, chairs: readonly number[]): Item {
   const who = membersOf(party);
+  const named = who.length - Math.min(party.unnamed ?? 0, party.companions.length);
 
   return {
     ...item,
@@ -1474,7 +1638,13 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 
       return at < 0 || who[at] == null
         ? chair
-        : { state: 'taken', who: who[at], party: party.id, reply: party.reply };
+        : {
+            state: 'taken',
+            who: who[at],
+            party: party.id,
+            reply: party.reply,
+            ...(at >= named && { unnamed: true as const }),
+          };
     }),
   };
 }
@@ -1482,12 +1652,66 @@ export function seatAt(item: Item, party: Party, chairs: readonly number[]): Ite
 const SHARE_GROUP = 'Share tables with guests (sc-4022)';
 const AUTO_GROUP = 'Auto-seat by group (sc-4019)';
 
+const PRINT_FEATURES = 'The floor plan with the room’s features (sc-110753)';
+const PRINT_CROWDED = 'The crowded floor plan (sc-111738)';
+const PRINT_PARTS = 'The plan on several pages (sc-124567)';
+
 export const SEATING_STATES = [
   { key: 'plan', name: 'The plan in use, nothing chosen', group: 'The plan' },
+  {
+    key: 'planWide',
+    name: 'A 40 m × 18 m room: the caption under the select bar (sc-115089)',
+    group: 'The plan',
+  },
+  {
+    key: 'planTall',
+    name: 'An 18 m × 24 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planNarrow',
+    name: 'A 10 m × 30 m room: the caption under the select bar',
+    group: 'The plan',
+  },
+  {
+    key: 'planLongRoom',
+    name: 'A long room name under the select bar',
+    group: 'The plan',
+  },
   { key: 'noPlan', name: 'No seating plan yet', group: 'The plan' },
   { key: 'startBlank', name: 'Start the plan, Length blank', group: 'The plan' },
   { key: 'startRange', name: 'Start the plan, out of range', group: 'The plan' },
   { key: 'newPlan', name: 'A new plan, an empty room', group: 'The plan' },
+  {
+    key: 'featuresNoTable',
+    name: 'A stage and a bar, no table yet: the banner at the top (sc-114994)',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableWide',
+    name: 'A 40 m room with a stage, no table yet: the banner clears the caption',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableTall',
+    name: 'An 18 m × 24 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableNarrow',
+    name: 'A 10 m × 30 m room with a stage, no table yet: the caption above the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLong',
+    name: 'A long room name with a stage, no table yet: the name gives way before the banner',
+    group: 'The plan',
+  },
+  {
+    key: 'featuresNoTableLongWide',
+    name: 'A long room name, 40 m, with a stage: the caption below the banner, whole',
+    group: 'The plan',
+  },
   { key: 'loading', name: 'Loading', group: 'The plan' },
   { key: 'failed', name: 'Could not load', group: 'The plan' },
   { key: 'readOnly', name: 'Read only, Can view', group: 'The plan' },
@@ -1680,6 +1904,11 @@ export const SEATING_STATES = [
     group: 'Who else is here',
   },
   {
+    key: 'presenceFiveTables',
+    name: 'Tables: five colleagues on Table 4, the fifth as +1, four on Tables 3 and 6',
+    group: 'Who else is here',
+  },
+  {
     key: 'presenceBothTables',
     name: 'Tables: you and Priya Shah chose Table 7',
     group: 'Who else is here',
@@ -1718,6 +1947,17 @@ export const SEATING_STATES = [
     name: 'Move everyone to…, no other table has room',
     group: 'Seating guests',
   },
+  {
+    key: 'moveAllThree',
+    name: 'Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'moveAllMany',
+    name: 'Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
+  { key: 'undone', name: 'Undone: the message stays, focus on it', group: 'Seating guests' },
   { key: 'emptyTable', name: 'An empty table', group: 'Seating guests' },
   { key: 'everyoneSeated', name: 'Everyone coming has a seat', group: 'Seating guests' },
   { key: 'nobodyComing', name: 'Nobody coming yet', group: 'Seating guests' },
@@ -1741,21 +1981,336 @@ export const SEATING_STATES = [
     group: 'Seating guests',
   },
   { key: 'tablesMoved', name: 'The Tables view, a seated guest moved', group: 'Seating guests' },
+  { key: 'tablesMoveAll', name: 'The Tables view, Move everyone to…', group: 'Seating guests' },
+  {
+    key: 'tablesMoveAllNone',
+    name: 'The Tables view, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllThree',
+    name: 'The Tables view, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'tablesMoveAllMany',
+    name: 'The Tables view, Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
+  { key: 'tablesUndone', name: 'The Tables view, Undone', group: 'Seating guests' },
   { key: 'list', name: 'The List view', group: 'Seating guests' },
   { key: 'listOpen', name: 'The List, Table 8 opened', group: 'Seating guests' },
+  {
+    key: 'listSeated',
+    name: 'The List, Table 7 opened, nobody picked: chairs to pick, Unseat, the row’s actions',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoving',
+    name: 'The List, a seated guest picked: Seat here, Swap with',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listSwap',
+    name: 'The List, a guest picked from Without a seat: Swap with',
+    group: 'Seating guests',
+  },
+  { key: 'listUnseated', name: 'The List, a guest unseated, with Undo', group: 'Seating guests' },
+  {
+    key: 'listUndoRefused',
+    name: 'The List, a guest unseated and their chair taken since: Undo refused',
+    group: 'Seating guests',
+  },
+  { key: 'listReadOnly', name: 'The List, Table 7 opened, Can view', group: 'Seating guests' },
+  { key: 'listMoveAll', name: 'The List, Move everyone to…', group: 'Seating guests' },
+  {
+    key: 'listMoveAllNone',
+    name: 'The List, Move everyone to…, no other table has room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoveAllThree',
+    name: 'The List, Move everyone to…, three tables have room',
+    group: 'Seating guests',
+  },
+  {
+    key: 'listMoveAllMany',
+    name: 'The List, Move everyone to…, 17 tables have room: the list scrolls',
+    group: 'Seating guests',
+  },
+  { key: 'listUndone', name: 'The List, Undone', group: 'Seating guests' },
   { key: 'print', name: 'Print', group: 'Print and paper' },
+  { key: 'printA4', name: 'Print, an organisation in Nigeria: A4', group: 'Print and paper' },
+  {
+    key: 'printLetter',
+    name: 'Print, an organisation in the United States: US Letter',
+    group: 'Print and paper',
+  },
   { key: 'printPreparing', name: 'Print, preparing', group: 'Print and paper' },
   { key: 'printDone', name: 'Print, downloaded', group: 'Print and paper' },
+  {
+    key: 'printFloorDone',
+    name: 'Print, the floor plan downloaded as an image',
+    group: 'Print and paper',
+  },
+  { key: 'printWhoPreparing', name: 'Print, preparing Who sits where', group: 'Print and paper' },
+  { key: 'printWhoDone', name: 'Print, Who sits where downloaded', group: 'Print and paper' },
   { key: 'printFailed', name: 'Print, failed', group: 'Print and paper' },
   { key: 'printReadOnly', name: 'Print, read only', group: 'Print and paper' },
   { key: 'paperFloor', name: 'Paper: the floor plan, A4', group: 'Print and paper' },
-  { key: 'paperFloorLetter', name: 'Paper: the floor plan, Letter', group: 'Print and paper' },
+  { key: 'paperFloorLetter', name: 'Paper: the floor plan, US Letter', group: 'Print and paper' },
   { key: 'paperFloorImage', name: 'Paper: the floor plan, image', group: 'Print and paper' },
+  {
+    key: 'paperFeatures',
+    name: 'The room’s features and a wheelchair space, A4',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesLetter', name: 'The room’s features, US Letter', group: PRINT_FEATURES },
+  { key: 'paperFeaturesImage', name: 'The room’s features, image', group: PRINT_FEATURES },
+  { key: 'paperFeaturesTurned', name: 'An oval area turned to 45°', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesSpaces',
+    name: 'A wheelchair space empty and one taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesLong',
+    name: 'Long names typed in Spanish, French and Portuguese',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCrowded',
+    name: 'A bar whose middle falls under Table 10’s name',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesHemmed',
+    name: 'A small pillar with names between it and every spot beside it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesEdge',
+    name: 'A pillar whose edge Table 9’s name covers, its only clear spot beyond that name',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesCorner',
+    name: 'A pillar whose far corner Table 2’s name clips, named just below it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpacePillar',
+    name: 'A pillar beside Table 7’s empty wheelchair space, named clear of it',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceTaken',
+    name: 'The same pillar with the wheelchair space taken',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceLetter',
+    name: 'The same pillar with the space taken, US Letter',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'paperFeaturesSpaceBoxed',
+    name: 'A pillar whose every spot beside it covers a wheelchair space or a name',
+    group: PRINT_FEATURES,
+  },
+  { key: 'paperFeaturesDense', name: '120 tables and 20 features', group: PRINT_FEATURES },
+  {
+    key: 'paperFeaturesWide',
+    name: 'A long room whose Exit goes to a narrow margin, drawn smaller',
+    group: PRINT_FEATURES,
+  },
+  {
+    key: 'crowdedA4',
+    name: 'QA’s 120 tables, Table 1 to Table 120: references and the key, A4',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLetter', name: 'The same on Letter: the key at 7 pt', group: PRINT_CROWDED },
+  { key: 'crowdedImage', name: 'The same as the image', group: PRINT_CROWDED },
+  {
+    key: 'crowdedNumbers',
+    name: 'Tables named 1 to 120: each carries its own name',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedRenamed',
+    name: 'Table 5 renamed 12: it carries 12, and Table 12 carries 5',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedLong',
+    name: 'A table with an 84-character name, wrapping whole',
+    group: PRINT_CROWDED,
+  },
+  { key: 'crowdedLongLetter', name: 'The long name on Letter', group: PRINT_CROWDED },
+  {
+    key: 'crowdedFeatures',
+    name: 'The 120 tables with sc-110753’s 20 features',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedMixed',
+    name: 'Sections, a row, single seats, and a table named 12 beside Table 12',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedFeaturesLetter',
+    name: 'The 120 tables with the features on Letter: two names above the plan',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedSmall',
+    name: '120 tables of 40 cm, A4: every reference on a line',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedRefused',
+    name: '200 tables of 40 cm: Print refuses the floor plan (before sc-124567)',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'crowdedNamesRefused',
+    name: 'sc-110753’s named grid on US Letter: Print refuses the floor plan',
+    group: PRINT_CROWDED,
+  },
+  {
+    key: 'partsA4',
+    name: '200 tables of 40 cm in 60 × 40 m, A4: the overview and 4 parts',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsSmallRoom',
+    name: '200 tables of 40 cm in 40 × 26 m, A4: 2 upright parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsLetter', name: 'The 200 tables on US Letter', group: PRINT_PARTS },
+  {
+    key: 'partsSpace',
+    name: 'The 200 tables with a wheelchair space at Table 8, in Part A',
+    group: PRINT_PARTS,
+  },
+  {
+    key: 'partsTwo',
+    name: '120 tables in a 60 × 20 m room: 2 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsSix', name: 'Tables set out over the whole hall: 6 parts', group: PRINT_PARTS },
+  {
+    key: 'partsNine',
+    name: 'Tables 1.8 m apart over the whole hall: 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsImage', name: 'The 200 tables as the Image (PNG): the .zip', group: PRINT_PARTS },
+  {
+    key: 'partsRefused',
+    name: 'Tables 1.6 m apart: refused even on 9 parts',
+    group: PRINT_PARTS,
+  },
+  { key: 'partsPreparing', name: 'Print, preparing the floor plan', group: PRINT_PARTS },
   { key: 'paperLists', name: 'Paper: table lists, page 1', group: 'Print and paper' },
   { key: 'paperListsEnd', name: 'Paper: table lists, page 3', group: 'Print and paper' },
   { key: 'paperNobody', name: 'Paper: table lists, nobody seated', group: 'Print and paper' },
   { key: 'paperCard', name: 'Paper: a table card', group: 'Print and paper' },
   { key: 'paperCardTop', name: 'Paper: the head table’s card', group: 'Print and paper' },
+  {
+    key: 'paperWho',
+    name: 'Paper: who sits where, page 1, A4, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLetter',
+    name: 'Paper: who sits where, page 1, US Letter, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoEnd',
+    name: 'Paper: who sits where, last page, A4, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoEndLetter',
+    name: 'Paper: who sits where, last page, US Letter, page breaks estimated',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoNobody',
+    name: 'Paper: who sits where, nobody seated, A4',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoNobodyLetter',
+    name: 'Paper: who sits where, nobody seated, US Letter',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoGuests',
+    name: 'Paper: who sits where, unnamed companions after their host, A4',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoGuestsLetter',
+    name: 'Paper: who sits where, unnamed companions after their host, US Letter',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperListsLongWord',
+    name: 'Paper: table lists, page 1, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWord',
+    name: 'Paper: who sits where, page 1, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordLetter',
+    name: 'Paper: who sits where, page 1, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEnd',
+    name: 'Paper: who sits where, last page, A4, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperWhoLongWordEndLetter',
+    name: 'Paper: who sits where, last page, US Letter, a 120-character one-word name and venue, page breaks estimated (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWord',
+    name: 'Paper: floor plan, A4, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperFloorLongWordLetter',
+    name: 'Paper: floor plan, US Letter, a 120-character one-word name and venue (sc-137985)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWord',
+    name: 'Paper: a table card, Table 12, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordLetter',
+    name: 'Paper: a table card, Table 12, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordName',
+    name: 'Paper: a table card, a 30-character one-word table name, A4, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
+  {
+    key: 'paperCardLongWordNameLetter',
+    name: 'Paper: a table card, a 30-character one-word table name, US Letter, a 120-character one-word event name (sc-138040)',
+    group: 'Print and paper',
+  },
   { key: 'autoBefore', name: 'Auto-seat by group, before a run', group: AUTO_GROUP },
   { key: 'autoAsk', name: 'The confirmation: who it seats', group: AUTO_GROUP },
   { key: 'autoNobody', name: 'Nobody to seat: the button disabled', group: AUTO_GROUP },
@@ -1781,6 +2336,7 @@ export const SEATING_STATES = [
   { key: 'autoList', name: 'Proposed, in the List view', group: AUTO_GROUP },
   { key: 'autoReadOnly', name: 'Without seating.manage: no button', group: AUTO_GROUP },
   ...NOTE_KEYS.map((key) => ({ key, name: NOTE_STATES[key], group: NOTE_GROUP })),
+  ...FEATURE_KEYS.map((key) => ({ key, name: FEATURE_STATES[key], group: FEATURE_GROUP })),
   { key: 'shareNotShared', name: SHARE_STATES.shareNotShared.name, group: SHARE_GROUP },
   { key: 'shareAllSeated', name: SHARE_STATES.shareAllSeated.name, group: SHARE_GROUP },
   { key: 'shareBySet', name: SHARE_STATES.shareBySet.name, group: SHARE_GROUP },

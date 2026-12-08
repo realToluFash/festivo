@@ -6,10 +6,12 @@ namespace App\Domain\Staff\Link;
 
 use App\Domain\Event\LocalTimeResolver;
 use App\Domain\Menu\Interfaces\ServingStationsInterface;
+use App\Domain\Staff\Absence\ShiftAbsences;
 use App\Domain\Staff\Attendance\Clocking;
 use App\Domain\Staff\Http\ClockCardSerialiser;
 use App\Domain\Staff\LeadFinder;
 use App\Domain\Staff\ShiftClock;
+use App\Domain\Staff\ShiftNotice\ShiftNoticeWording;
 use App\Domain\Staff\WhosHere\WhosHereAccess;
 use App\Entity\Event;
 use App\Entity\Guest;
@@ -52,6 +54,7 @@ final readonly class MyNight
         private Clocking $clocking,
         private WhosHereAccess $whosHereAccess,
         private ClockInterface $clock,
+        private ShiftAbsences $shiftAbsences,
     ) {
     }
 
@@ -73,7 +76,9 @@ final readonly class MyNight
             'station' => null,
             'job' => null,
             'shift' => null,
-            'later' => null,
+            'later' => [],
+            'longEvent' => ShiftNoticeWording::isLong($event),
+            'organisation' => $event->getOrganisation()->getName(),
             'lead' => null,
             'timing' => [],
             'doorsAt' => $event->getStartsAt()->setTimezone($zone)->format(\DATE_ATOM),
@@ -86,6 +91,25 @@ final readonly class MyNight
         ];
     }
 
+    /**
+     * Before the link opens (sc-112423): when it opens, and the person's own shifts still to start, as the closed link page has them (sc-112434); nothing else of the event.
+     *
+     * @return array<string, mixed>
+     */
+    public function closed(StaffMember $entry, DateTimeImmutable $from): array
+    {
+        $event = $entry->getEvent();
+        $zone = new DateTimeZone($event->getTimeZone());
+
+        return [
+            'event' => ['id' => $event->getId()->toRfc4122(), 'name' => $event->getName(), 'timeZone' => $event->getTimeZone()],
+            'from' => $from->setTimezone($zone)->format(\DATE_ATOM),
+            'organisation' => $event->getOrganisation()->getName(),
+            'longEvent' => ShiftNoticeWording::isLong($event),
+            'shifts' => $this->shiftAbsences->ahead($entry),
+        ];
+    }
+
     /** @return array<string, mixed>|null */
     private function card(StaffMember $entry): ?array
     {
@@ -94,7 +118,7 @@ final readonly class MyNight
         return null === $card ? null : ClockCardSerialiser::card($card['shift'], $card['attendance'], $this->clock->now());
     }
 
-    /** @return array<string, mixed> times in the event's offset; `tables` is null with no section station, and empty until doors open; `checksIn` when their level opens the door (sc-28230): their job's, or a join code's for the night it opened (sc-234); `dishes` when their station dishes and their account opens the kitchen stations (sc-95382); `floor` when their station is a section station and their account opens the floor (sc-98893); `whosHere` when their account may open Who's here (sc-3918) */
+    /** @return array<string, mixed> times in the event's offset; `later` each shift after the one shown, soonest first; `tables` is null with no section station, and empty until doors open; `checksIn` when their level opens the door (sc-28230): their job's, or a join code's for the night it opened (sc-234); `dishes` when their station dishes and their account opens the kitchen stations (sc-95382); `floor` when their station is a section station and their account opens the floor (sc-98893); `whosHere` when their account may open Who's here (sc-3918) */
     public function of(StaffMember $entry, DateTimeImmutable $until, ?EventRole $level = null): array
     {
         $event = $entry->getEvent();
@@ -102,7 +126,7 @@ final readonly class MyNight
         $now = $this->clock->now();
         $shifts = $this->staffShiftRepository->findOfPerson($entry);
         $shown = self::shown($shifts, $event, $now);
-        $later = null === $shown ? null : Iter\first(Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt() > $shown->getStartsAt()));
+        $later = null === $shown ? [] : Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt() > $shown->getStartsAt());
         $station = $entry->getStation();
         $doorsAt = $event->getStartsAt()->setTimezone($zone);
 
@@ -113,12 +137,10 @@ final readonly class MyNight
             'endsAt' => $until->setTimezone($zone)->format(\DATE_ATOM),
             'station' => null === $station ? null : self::stationName($station),
             'job' => $shown?->getJob()->getName() ?? $entry->getJob()?->getName(),
-            'shift' => null === $shown ? null : [
-                'job' => $shown->getJob()->getName(),
-                'startsAt' => self::at($shown->getStartsAt(), $event, $zone),
-                'endsAt' => self::at($shown->getEndsAt(), $event, $zone),
-            ],
-            'later' => null === $later ? null : ['job' => $later->getJob()->getName(), 'startsAt' => self::at($later->getStartsAt(), $event, $zone)],
+            'shift' => null === $shown ? null : $this->ownShift($shown, $entry, $zone),
+            'later' => Vec\map($later, fn (StaffShift $shift): array => $this->ownShift($shift, $entry, $zone)),
+            'longEvent' => ShiftNoticeWording::isLong($event),
+            'organisation' => $event->getOrganisation()->getName(),
             'lead' => $this->lead($entry),
             'timing' => $this->timing($event, $zone),
             'doorsAt' => $doorsAt->format(\DATE_ATOM),
@@ -128,6 +150,20 @@ final readonly class MyNight
             'floor' => $this->worksFloor($entry),
             'whosHere' => $this->readsWhosHere($entry),
             'rules' => $event->getStaffRules(),
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    private function ownShift(StaffShift $shift, StaffMember $entry, DateTimeZone $zone): array
+    {
+        $event = $entry->getEvent();
+
+        return [
+            'id' => $shift->getId()->toRfc4122(),
+            'job' => $shift->getJob()->getName(),
+            'startsAt' => self::at($shift->getStartsAt(), $event, $zone),
+            'endsAt' => self::at($shift->getEndsAt(), $event, $zone),
+            ...$this->shiftAbsences->stateOf($shift, $entry),
         ];
     }
 

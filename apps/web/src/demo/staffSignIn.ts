@@ -224,6 +224,11 @@ export function linkStart(state: LinkState): LinkStart {
 /** Where the right phone code lands: the authenticator next when the account has two-factor, else the shift at once. */
 export const SHIFT_HREF = '/demo/my-night';
 
+/** A press on the staff link signed out signs in first and comes back to it (sc-112434): only the demo's own staff-link pages. */
+export function landingOf(raw: string | null): string {
+  return raw != null && raw.startsWith('/demo/staff-link/') ? raw : SHIFT_HREF;
+}
+
 const at = (state: LinkState, name: string): DemoLink => ({
   to: `/demo/staff-sign-in?state=${state}`,
   name,

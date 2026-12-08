@@ -52,6 +52,14 @@ const GUESTS: Record<GuestsState, Board> = {
   offline: ['offline', 'Offline · as of 09:32; the list as last loaded'],
   viewer: ['Can view', 'No step, no plus, no contact details; the group, and no Allergy'],
   draft: ['a Draft', 'Nobody can be invited yet, with Make live'],
+  draftPast: [
+    'a Draft whose end has passed',
+    'sc-111057: Change its dates first, and no Make live',
+  ],
+  draftPastReader: [
+    'a Draft whose end has passed, Can view',
+    'sc-111057: someone who can edit this event can change its dates, and no button',
+  ],
   paused: ['a Paused event', 'The card says why nobody new can be invited'],
   emptyDraft: ['first time on a Draft', 'Draft, No guests yet, the line, Add guest and Make live'],
   emptyDraftViewer: ['first time on a Draft, Can view', 'Draft, No guests yet and the line alone'],

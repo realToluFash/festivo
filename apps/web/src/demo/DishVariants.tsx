@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { HintButton } from '../components/HintButton.tsx';
+import { LockLine } from './LockLine.tsx';
 import { useVariantPicks } from './MenuPicks.tsx';
 import {
   type Variant,
@@ -148,6 +149,7 @@ export function VariantInsets({
   onConfirmRemove,
   onConfirmFold,
   foldItem = null,
+  removable = true,
 }: {
   dish: WithVariants;
   where: Where;
@@ -164,6 +166,8 @@ export function VariantInsets({
   onConfirmFold: (variant: Variant) => void;
   /** sc-34230: the fold question's line when the variants are one of the dish's items. */
   foldItem?: string | null;
+  /** sc-4009: false on a fired course whose variants are one of the dish's items. */
+  removable?: boolean;
 }) {
   const variants = variantsOf(dish);
 
@@ -214,15 +218,17 @@ export function VariantInsets({
                     >
                       <ActionGlyph icon="edit" />
                     </HintButton>
-                    <HintButton
-                      id={`${ids}-vremove-${variant.id}`}
-                      label={VW.removeAria(variant.name)}
-                      hint={VW.remove}
-                      className="lib-act"
-                      onClick={() => onRemove(variant)}
-                    >
-                      <ActionGlyph icon="remove" />
-                    </HintButton>
+                    {removable && (
+                      <HintButton
+                        id={`${ids}-vremove-${variant.id}`}
+                        label={VW.removeAria(variant.name)}
+                        hint={VW.remove}
+                        className="lib-act"
+                        onClick={() => onRemove(variant)}
+                      >
+                        <ActionGlyph icon="remove" />
+                      </HintButton>
+                    )}
                   </div>
                 )}
               </div>
@@ -351,6 +357,7 @@ function VariantBlock({
   budget,
   lang,
   pricedIn,
+  nameLock,
   onPatch,
 }: {
   at: number;
@@ -361,6 +368,7 @@ function VariantBlock({
   budget: boolean;
   lang: Lang;
   pricedIn: string | null;
+  nameLock: string | null;
   onPatch: (next: Partial<VariantForm>) => void;
 }) {
   const p = blockPrefix(at);
@@ -382,10 +390,16 @@ function VariantBlock({
             spellCheck={false}
             autoComplete="off"
             aria-invalid={errors?.name != null}
-            aria-describedby={described(`${p}name-count`, errors?.name != null && `${p}name-error`)}
+            aria-describedby={described(
+              `${p}name-count`,
+              nameLock != null && `${p}name-lock`,
+              errors?.name != null && `${p}name-error`,
+            )}
+            readOnly={nameLock != null}
             onChange={(event) => onPatch({ name: event.target.value })}
           />
         </div>
+        {nameLock != null && <LockLine id={`${p}name-lock`} words={nameLock} />}
         <p
           id={`${p}name-count`}
           className={length > VARIANT_NAME_MAX ? 'lib-counter is-over' : 'lib-counter'}
@@ -627,6 +641,7 @@ export function VariantFields({
   lang,
   pricedIn,
   after = null,
+  nameLock = null,
   onPatch,
 }: {
   mode: VariantMode;
@@ -638,6 +653,8 @@ export function VariantFields({
   lang: Lang;
   pricedIn: string | null;
   after?: ReactNode;
+  /** sc-4009: the fired line, when the variants are one of a fired course's items. */
+  nameLock?: string | null;
   onPatch: (at: number, next: Partial<VariantForm>) => void;
 }) {
   return (
@@ -661,6 +678,7 @@ export function VariantFields({
           budget={budget}
           lang={lang}
           pricedIn={mode === 'edit' ? pricedIn : null}
+          nameLock={nameLock}
           onPatch={(next) => onPatch(at, next)}
         />
       ))}
@@ -673,10 +691,12 @@ export function VariantFields({
 export function NameDescFields({
   form,
   errors,
+  nameLock = null,
   onPatch,
 }: {
   form: { name: string; desc: string };
   errors: Pick<FormErrors, 'name' | 'desc'> | null;
+  nameLock?: string | null;
   onPatch: (next: { name?: string; desc?: string }) => void;
 }) {
   const nameLength = lengthOf(form.name);
@@ -696,10 +716,16 @@ export function NameDescFields({
             spellCheck={false}
             autoComplete="off"
             aria-invalid={errors?.name != null}
-            aria-describedby={described('lib-name-count', errors?.name != null && 'lib-name-error')}
+            aria-describedby={described(
+              'lib-name-count',
+              nameLock != null && 'lib-name-lock',
+              errors?.name != null && 'lib-name-error',
+            )}
+            readOnly={nameLock != null}
             onChange={(event) => onPatch({ name: event.target.value })}
           />
         </div>
+        {nameLock != null && <LockLine id="lib-name-lock" words={nameLock} />}
         <p
           id="lib-name-count"
           className={nameLength > NAME_MAX ? 'lib-counter is-over' : 'lib-counter'}

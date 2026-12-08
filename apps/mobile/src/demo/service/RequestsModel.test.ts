@@ -9,18 +9,22 @@ import {
   STAFFED,
   THE_LEAD,
   TRAYS,
+  OFFLINE_FORM,
+  UNREAD_ERROR,
   actions,
   add,
   check,
   decline,
   dishOptions,
   done,
+  keep,
   noSeatCanChange,
   nextOrder,
   offered,
   openDecline,
   otherLine,
   ownerLine,
+  readAgain,
   refusal,
   requestSeed,
   requests,
@@ -28,9 +32,13 @@ import {
   seatWhy,
   servingName,
   table12,
+  table14,
   table7,
   table9,
   take,
+  toggleLead,
+  unreadLine,
+  viewerLine,
 } from './RequestsModel.ts';
 
 const byId = (id: string) => {
@@ -166,6 +174,37 @@ describe('Add request checks before it sends', () => {
     expect(check({ ...EMPTY_FORM, kind: 'table', words: 'A high chair.' }, table9())).toEqual([]);
   });
 
+  it('holds Change a plate when the dishes could not be loaded, until Try again loads them', () => {
+    const d = requestSeed('addPlateUnread');
+    expect(check(d.form ?? EMPTY_FORM, d.table, true)).toEqual(['seat', 'dish', 'words']);
+    const full = { ...d, form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' } };
+    const held = add(full);
+    expect(held.wrong).toEqual(['dish']);
+    expect(held.d.say).toBe(UNREAD_ERROR);
+    expect(unreadLine(d.table)).toBe(`The dishes for ${d.table.name} could not be loaded.`);
+    expect(UNREAD_ERROR).toBe('The new dish cannot be chosen until the dishes are loaded');
+    expect(held.d.list).toHaveLength(d.list.length);
+    expect(readAgain(full).unread).toBe(false);
+    expect(readAgain(full).say).toBe(`The dishes for ${d.table.name} are loaded.`);
+    expect(readAgain({ ...full, online: false })).toMatchObject({
+      unread: true,
+      refused: '',
+      say: OFFLINE_FORM,
+    });
+    expect(add({ ...full, form: { ...full.form, kind: 'table' } }).wrong).toEqual([]);
+  });
+
+  it('keeps a seat the read rules out picked, and marks it', () => {
+    const d = { ...requestSeed('addPlateUnread'), table: table7(true) };
+    const picked = {
+      ...d,
+      form: { ...EMPTY_FORM, kind: 'plate' as const, who: 1, words: 'Stew.' },
+    };
+    const read = readAgain(picked);
+    expect(read.form?.who).toBe(1);
+    expect(add(read).wrong).toEqual(['seat']);
+  });
+
   it('says where the request goes', () => {
     expect(routeLine({ ...EMPTY_FORM, kind: 'table' }, table9())).toBe(
       'Goes to Section B: you and Grace Udo. Whoever takes it first has it.',
@@ -174,8 +213,74 @@ describe('Add request checks before it sends', () => {
       'Goes to Ifeoma Nduka, floor lead. Nobody is on Section C.',
     );
     expect(routeLine({ ...EMPTY_FORM, kind: 'moment' }, table9())).toBe(
-      'Goes to Ifeoma Nduka, floor lead, and onto the run of show.',
+      'Goes to Ifeoma Nduka, floor lead.',
     );
+    expect(routeLine({ ...EMPTY_FORM, kind: 'other' }, table14())).toBe(
+      'Goes to Ifeoma Nduka, floor lead.',
+    );
+  });
+});
+
+describe('nobody leads the floor (sc-114607)', () => {
+  const form = (kind: 'table' | 'plate' | 'moment' | 'other') => ({ ...EMPTY_FORM, kind });
+
+  it('names nobody at a section with nobody on it, for every kind but a moment', () => {
+    for (const kind of ['table', 'plate', 'other'] as const)
+      expect(routeLine(form(kind), table12(), ME, null)).toBe(
+        'Nobody is on Section C. Whoever on the floor takes it first has it.',
+      );
+  });
+
+  it('names no section at a table on none', () => {
+    expect(routeLine(form('table'), table14(), ME, null)).toBe(
+      'This table is not on a section. Whoever on the floor takes it first has it.',
+    );
+  });
+
+  it('sends a moment to whoever manages service', () => {
+    expect(routeLine(form('moment'), table9(), ME, null)).toBe(
+      'Goes to whoever manages service, who marks it Done or declines it. Nobody takes it.',
+    );
+    expect(ownerLine(byId('song'), ME, null)).toBe('With whoever manages service · open 16 min');
+  });
+
+  it('leaves a staffed section as it is', () => {
+    expect(routeLine(form('table'), table9(), ME, null)).toBe(
+      routeLine(form('table'), table9(), ME),
+    );
+  });
+
+  it('never leaves an empty name, comma or section in a line', () => {
+    for (const t of [table9(), table12(), table14()])
+      for (const kind of ['table', 'plate', 'moment', 'other'] as const) {
+        const line = routeLine(form(kind), t, ME, null);
+        expect(line).not.toMatch(/ ,|Section \.|Section null|undefined|null/);
+      }
+  });
+
+  it('gives service.manage Done and Decline on a moment, and service.work none', () => {
+    expect(actions(byId('song'), HOST, null)).toEqual(['done', 'decline']);
+    expect(actions(byId('song'), ME, null)).toEqual([]);
+    expect(actions(byId('song'), HOST)).toEqual([]);
+  });
+
+  it('opens the no-lead states with nobody leading', () => {
+    const d = requestSeed('noLeadMoment');
+    expect(d.lead).toBeNull();
+    expect(offered(byId('song'), d)).toEqual(['done', 'decline']);
+    expect(viewerLine(d)).toBe('You have service.manage. Nobody leads the floor.');
+    expect(requestSeed('noLeadAddNoSection').table.section).toBeNull();
+  });
+
+  it('gives the lead their own view back when the switch makes them lead again', () => {
+    const lead = { ...requestSeed('addPlateUnread'), viewer: THE_LEAD };
+    const nobody = toggleLead(lead);
+    expect(nobody.lead).toBeNull();
+    expect(nobody.viewer).toEqual(HOST);
+    const back = toggleLead(nobody);
+    expect(back.lead).toBe('Ifeoma Nduka');
+    expect(back.viewer).toEqual(THE_LEAD);
+    expect(toggleLead(toggleLead(requestSeed('addPlateUnread'))).viewer).toEqual(ME);
   });
 });
 
@@ -227,6 +332,58 @@ describe('what each action does to a request', () => {
       at: '20:23',
     });
     expect(d.notice.chair).toBe('Not closed. Grace Udo closed this request at 20:23.');
+  });
+
+  it('leaves a request nobody’s when I’ll do it fails, says so on its card, and takes it on a second try', () => {
+    const failed = requestSeed('takeFailed');
+    const chair = failed.list.find((r) => r.id === 'chair')!;
+    expect(chair.owner).toBeNull();
+    expect(offered(chair, failed)).toEqual(actions(chair, failed.viewer));
+    expect(failed.notice.chair).toBe('The request was not taken. Try again.');
+    expect(failed.refused).toBe('');
+    const again = take(failed, 'chair');
+    expect(again.list.find((r) => r.id === 'chair')?.owner).toBe(ME.name);
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('closes a request declined or done after a failed take, with no notice left on it', () => {
+    const failed = requestSeed('takeFailed');
+    const declined = decline({ ...openDecline(failed, 'chair'), reason: 'No high chair left.' });
+    expect(declined.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(declined.notice.chair).toBeUndefined();
+    const closed = done({ ...failed, viewer: THE_LEAD }, 'chair');
+    expect(closed.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(closed.notice.chair).toBeUndefined();
+  });
+
+  it('keeps a request open when Done fails, says so on its card, and closes it on a second try', () => {
+    const failed = requestSeed('closeFailed');
+    const chair = failed.list.find((r) => r.id === 'chair')!;
+    expect(chair.closed).toBeUndefined();
+    expect(offered(chair, failed)).toEqual(actions(chair, failed.viewer));
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = done(failed, 'chair');
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Done');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('keeps the decline and its reason open when Decline request fails, and declines on a second try', () => {
+    const failed = requestSeed('declineFailed');
+    expect(failed.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
+    expect(failed.declining).toBe('chair');
+    expect(failed.reason).toBe('No high chair left. Offered a booster cushion.');
+    expect(failed.notice.chair).toBe('The request was not closed. Try again.');
+    const again = decline(failed);
+    expect(again.declining).toBeNull();
+    expect(again.list.find((r) => r.id === 'chair')?.closed?.outcome).toBe('Declined');
+    expect(again.notice.chair).toBeUndefined();
+  });
+
+  it('puts the card back as it was when Keep it follows a failed decline', () => {
+    const kept = keep(requestSeed('declineFailed'));
+    expect(kept.declining).toBeNull();
+    expect(kept.notice.chair).toBeUndefined();
+    expect(kept.list.find((r) => r.id === 'chair')?.closed).toBeUndefined();
   });
 
   it('withholds Done after a refusal, keeps Decline, and names the course from the menu', () => {

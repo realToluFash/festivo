@@ -21,6 +21,7 @@ import { AskLayer, type AskProps, TextAction } from '../../components/Summary.ts
 import { cardLine, type DoorCode, type HoldStart } from './DoorCodeModel.ts';
 import { DoorQr } from './DoorQr.tsx';
 import { doorCodeSaid, newLine, stopLine, W } from './DoorCodeWords.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 export const SEND_MS = 1200;
 const JOIN_MS = 2500;
@@ -154,6 +155,7 @@ export function HoldItUp({
       onRequestClose={asking == null ? onClose : asking.onKeep}
       onDismiss={gone}
     >
+      <EscapeAsBack />
       <View
         style={[styles.screen, { paddingTop: insets.top }]}
         accessibilityViewIsModal

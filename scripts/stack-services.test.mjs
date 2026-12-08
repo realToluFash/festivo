@@ -35,4 +35,9 @@ describe('compose.yaml', () => {
 
     expect(lasting.filter((name) => stack[name].restart !== 'unless-stopped')).toEqual([]);
   });
+
+  it('loads the mocks each time Smocker starts, as they are lost with the process', () => {
+    expect(stack.smocker.volumes).toContain('./infra/smocker:/mocks:ro');
+    expect(stack.smocker.command.at(-1)).toContain('--post-file /mocks/mocks.yml');
+  });
 });

@@ -6,7 +6,7 @@ import {
 } from '@soirely/api-client';
 import { listFormat, phoneLengthProblem } from '@soirely/domain';
 import { router } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, type TextInputInstance, View, type ViewInstance } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
@@ -37,12 +37,14 @@ import { NavBar, StepScreen } from '../steps/StepScreen.tsx';
 import { tokens } from '../theme/tokens.ts';
 import { PrimaryButton, QuietButton } from './Buttons.tsx';
 import { EventThumb } from './EventThumb.tsx';
-import { FieldsAboveSend } from './FieldsAboveSend.tsx';
+import { FieldsAboveSend, useStatusInView } from './FieldsAboveSend.tsx';
 import { Glyph } from './Glyph.tsx';
 import { focusChecked } from './Field.tsx';
 import { deviceNow } from './CreateWalkWindow.tsx';
+import { SingleSignOnContinue } from './SingleSignOnContinue.tsx';
 import { ProviderButtons, failedOver } from './ProviderSignIn.tsx';
 import { useReadOut } from './ReadOut.tsx';
+import { ShapeMark } from './StatusMark.tsx';
 import { type CodeLeave, NumberFields, PhoneCodeScreen, shownNumber } from './RedeemPhone.tsx';
 import { TextAction } from './SummaryRows.tsx';
 import { Text } from './Text.tsx';
@@ -64,6 +66,8 @@ type Step =
       typed?: Typed;
       /** Back from the phone code: an alternative number's line, or sc-72's one refusal. */
       back?: 'alternative' | 'refused' | 'failed';
+      /** Just signed out of Join as: "Signed out." above the tile, until the phone code (sc-108230). */
+      signedOut?: boolean;
     }
   | { kind: 'member'; organisation: string; eventId: string }
   | {
@@ -72,6 +76,14 @@ type Step =
       opened: OpenedDoorCode;
       organisation: string;
       providers: string[];
+    }
+  | {
+      kind: 'ssoRequired';
+      code: string;
+      opened: OpenedDoorCode;
+      organisation: string;
+      provider: string;
+      email: string;
     }
   | {
       kind: 'code';
@@ -179,6 +191,10 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
       });
       return;
     }
+    if (leave.kind === 'ssoRequired') {
+      go({ ...leave, code: at.code, opened: at.opened });
+      return;
+    }
     if (leave.kind === 'refused') {
       const refusal = joinRefusal(leave.error);
       if (refusal.kind === 'tooMany') go(refusal);
@@ -248,12 +264,25 @@ export function Redeem({ code, signedOut = false }: { code: string; signedOut?: 
           onTooMany={go}
           onSignedOut={() => {
             setAccount(null);
-            go({ ...step });
+            go({ kind: 'event', code: step.code, opened: step.opened, signedOut: true });
           }}
         />
       );
     case 'member':
       return <MemberStep step={step} />;
+    case 'ssoRequired':
+      return (
+        <SsoRequiredStep
+          key={key}
+          step={step}
+          onClose={() => go({ kind: 'enter', typed: '', line: null, busy: false })}
+          onSignedIn={async (who) => {
+            await reloadSignedIn().catch(() => undefined);
+            setAccount(who);
+            go({ kind: 'event', code: step.code, opened: step.opened });
+          }}
+        />
+      );
     case 'providerOnly':
       return (
         <ProviderOnlyStep
@@ -320,20 +349,28 @@ function Refused({ words }: { words: string }) {
 }
 
 /** "Signed out." as a status above the page's own heading, said without focus moving (sc-4235, Decided 12 Nov). */
-function SignedOutLine() {
+function SignedOutLine({ ref }: { ref?: RefObject<ViewInstance | null> }) {
   const { t } = useTranslation();
   const size = useStepTitleSize();
   const words = t('redeem.signedOut');
   useReadOut(words);
 
   return (
-    <View style={styles.signedOut} testID="redeem.signedOut">
+    <View ref={ref} style={styles.signedOut} testID="redeem.signedOut">
       <Glyph name="signOut" size={26} ink={tokens.colorInkSecondary} weight={2.2} />
       <Text size={size} weight="bold" style={[styles.grow, stepTitle(size)]}>
         {words}
       </Text>
     </View>
   );
+}
+
+/** SignedOutLine kept in view with the focused field; rendered inside the StepScreen, where the hook finds its scroll (sc-29069). */
+function SignedOutInView() {
+  const status = useRef<ViewInstance>(null);
+  useStatusInView(status, true);
+
+  return <SignedOutLine ref={status} />;
 }
 
 function EnterStep({
@@ -372,7 +409,7 @@ function EnterStep({
         />
       }
     >
-      {step.signedOut === true && <SignedOutLine />}
+      {step.signedOut === true && <SignedOutInView />}
       <Heading title={t('redeem.enterTitle')} />
       <View style={styles.fields}>
         <InsideField
@@ -447,8 +484,9 @@ function EventStep({
   const refusalBlock = useRef<ViewInstance>(null);
   const nameBlock = useRef<ViewInstance>(null);
   const numberBlock = useRef<ViewInstance>(null);
+  const status = useRef<ViewInstance>(null);
   const blocks = useMemo(
-    () => ({ refusal: refusalBlock, name: nameBlock, number: numberBlock }),
+    () => ({ refusal: refusalBlock, name: nameBlock, number: numberBlock, status }),
     [],
   );
   const [country, setCountry] = useState(() => step.typed?.country ?? startCountry(step.opened));
@@ -562,6 +600,7 @@ function EventStep({
         )
       }
     >
+      {step.signedOut === true && !signedIn && <SignedOutLine ref={status} />}
       <EventTile id={event.id} />
       <Heading title={event.name} intro={eventLine(t, step.opened, dateLocale())} answer={step} />
       <FieldsAboveSend refs={blocks} style={styles.fields}>
@@ -679,6 +718,37 @@ function ProviderOnlyStep({
   );
 }
 
+/** Required sign-on's refusal at a door code (sc-610), drawn as the Google-or-Apple-only one with the sign-in's sentence and button. */
+function SsoRequiredStep({
+  step,
+  onClose,
+  onSignedIn,
+}: {
+  step: Extract<Step, { kind: 'ssoRequired' }>;
+  onClose: () => void;
+  onSignedIn: (account: Account) => Promise<void>;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <StepScreen
+      nav={<NavBar left="close" onLeft={onClose} testID="redeem.nav" />}
+      foot={
+        <SingleSignOnContinue email={step.email} provider={step.provider} onSignedIn={onSignedIn} />
+      }
+    >
+      <EventTile id={step.opened.event.id} />
+      <Heading
+        title={t('signIn.ssoNotice', {
+          organisation: step.organisation,
+          provider: step.provider,
+        })}
+        answer={step}
+      />
+    </StepScreen>
+  );
+}
+
 function InStep({
   step,
   onSignedOut,
@@ -724,12 +794,44 @@ function InStep({
         intro={t('redeem.endsLine')}
         answer={step}
       />
+      {redeemed.shift?.landsOn === 'in' && (
+        <NotOnShift job={redeemed.shift.job} why={redeemed.shift.notJoined} />
+      )}
     </StepScreen>
+  );
+}
+
+/** The code's shift was full or over, so they joined without it (sc-234). */
+function NotOnShift({ job, why }: { job: string; why: 'full' | 'ended' }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.notOn} testID={`redeem.in.${why}`}>
+      {why === 'full' ? (
+        <ShapeMark kind="ended" side={18} ink={tokens.colorInkSecondary} />
+      ) : (
+        <Glyph name="clock" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+      )}
+      <Text size={15} weight="medium" style={styles.grow}>
+        {t(why === 'full' ? 'redeem.notOnFull' : 'redeem.notOnEnded', { job })}
+      </Text>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
+  notOn: {
+    marginTop: tokens.spaceLg,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: tokens.spaceMd,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusInset,
+    backgroundColor: tokens.colorInset,
+    borderWidth: 1,
+    borderColor: tokens.colorInsetBorder,
+  },
   signedOut: {
     flexDirection: 'row',
     alignItems: 'center',

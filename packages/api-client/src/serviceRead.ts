@@ -5,16 +5,10 @@ import {
   type ItemState,
   PLATE_STAGES,
   type PlateStage,
+  type ServiceFlags,
   SERVICE_PHASES,
   type ServicePhase,
 } from '@soirely/domain';
-
-export interface ServiceFlags {
-  allergens: string[];
-  allergenOther: string | null;
-  diet: string[];
-  dietOther: string | null;
-}
 
 export interface ServicePlateItem {
   key: string;

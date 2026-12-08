@@ -13,6 +13,7 @@ import {
   destinations,
   listedFor,
   settingsGroups,
+  settingsListRows,
 } from './appNav.ts';
 
 const APP = join(import.meta.dirname, '..', '..', 'app');
@@ -141,6 +142,35 @@ describe('the Settings list', () => {
     ).toEqual(['organisation', 'members', 'signInRules']);
   });
 
+  it('puts Plan straight after Organisation for an Owner, and Data and control last (sc-3948)', () => {
+    const owner = {
+      permissions: ['members.read', 'organisation.manage', 'billing.read', 'billing.manage'],
+    };
+
+    expect(settingsListRows(owner)).toEqual([
+      { heading: 'yourAccount', rows: ['security', 'notifications', 'personalisation'] },
+      {
+        heading: 'organisationHeading',
+        rows: ['organisation', 'plan', 'members', 'signInRules', 'dataAndControl'],
+      },
+    ]);
+  });
+
+  it('lists Plan for a role that reads billing and manages nothing else (sc-3948)', () => {
+    expect(settingsListRows({ permissions: ['billing.read'] })[1]?.rows).toEqual([
+      'organisation',
+      'plan',
+      'signInRules',
+    ]);
+  });
+
+  it('lists neither Plan nor Data and control for a Member (sc-3948)', () => {
+    expect(settingsListRows({ permissions: ['events.read'] })[1]?.rows).toEqual([
+      'organisation',
+      'signInRules',
+    ]);
+  });
+
   it('leaves the Organisation rows out while the account is in no organisation', () => {
     expect(settingsGroups(null)).toEqual([
       {
@@ -184,12 +214,14 @@ describe('Events titles itself once, in the frame header (sc-17559)', () => {
 describe("A phone's event page keeps its name out of the header (sc-22871)", () => {
   it('titles the header Events with an event open, and the name is the heading on the card', () => {
     const events = source(join(SRC, 'components', 'EventsScreen.tsx'));
-    const page = source(join(SRC, 'components', 'Events.tsx'));
+    const card = source(join(SRC, 'components', 'EventCard.tsx'));
 
     expect(events).toMatch(
       /<AppFrame\s+current="events"\s+top="scrolls"\s+title=\{t\('eventsScreen\.title'\)\}/u,
     );
-    expect(page).toMatch(/accessibilityRole="header">\s*\{event\.name\}/u);
+    expect(card).toMatch(
+      /<CardSays ref=\{nameRef\} text=\{event\.name\} heading=\{onOpen == null\} \/>/u,
+    );
   });
 });
 
@@ -238,6 +270,18 @@ describe('The bell titles itself once (sc-3980)', () => {
     expect(screen).toMatch(/kind: 'framed', heading: title, onOffline: setOffline/u);
   });
 
+  it('spends the push ask on its answer alone, and reads it again on each opening (sc-110164)', () => {
+    const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
+
+    expect(feed.match(/markPushAsked\(\)/gu)).toHaveLength(1);
+    expect(feed).toMatch(
+      /async function answerPush\(turnOn: boolean\): Promise<void> \{\s*nextAction\(\);\s*await markPushAsked\(\);\s*if \(turnOn\) await turnOnAppPush\(\)/u,
+    );
+    expect(feed).toMatch(
+      /if \(!opened\) return undefined;[\s\S]{0,80}void pushAskDue\(\)[\s\S]{0,240}\}, \[opened\]\);/u,
+    );
+  });
+
   it('moves focus after the push ask to the title, which is a header', () => {
     const feed = source(join(SRC, 'components', 'NotificationsFeed.tsx'));
 
@@ -260,15 +304,13 @@ describe('The bell in the B frame (sc-83081)', () => {
     expect(parts()).toMatch(/styles\.bellPage,\s*sides/u);
   });
 
-  it('puts Back and Mark all read on one row, the title under them, and no card', () => {
+  it('puts Back and Mark all read on one row where both fit whole, else Mark all read under the title, and no card (sc-107962)', () => {
     const source = parts();
 
     expect(source).toMatch(
-      /<Back label=\{where\.back\} onPress=\{where\.onBack\} \/>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
+      /<BackPill\s+place=\{where\.back\}[\s\S]*?onPress=\{where\.onBack\}\s*\/>\s*\{!top\.under && \(\s*<>\s*<View style=\{styles\.grow\} \/>\s*\{markAll\}/u,
     );
-    expect(source.indexOf('{markAll}\n      </View>')).toBeLessThan(
-      source.indexOf('<PageTitle heading'),
-    );
+    expect(source).toMatch(/<PageTitle heading[^\n]*\/>\s*\{top\.under && markAll\}/u);
     expect(feed()).not.toMatch(/cardTop|cardFoot|radiusCardPhone/u);
   });
 
@@ -387,5 +429,44 @@ describe('Sign in pushed over welcome knows welcome is under it (sc-67709)', () 
   it('is not read from the stack while Sign in is drawn, which expo-router hands over as it was before the push', () => {
     expect(source(join(APP, '(sign-in)', 'sign-in.tsx'))).not.toMatch(/navigation\.canGoBack\(\)/u);
     expect(source(join(APP, '_layout.tsx'))).toMatch(/opensOver\(route\.key\)/u);
+  });
+});
+
+describe('An area that is not built opens with its top and its name as a plain line (sc-102550)', () => {
+  const screen = source(join(SRC, 'components', 'EventScreen.tsx'));
+  const placeholder = screen.slice(
+    screen.indexOf('function PlaceholderArea('),
+    screen.indexOf('function RunViewEntry('),
+  );
+
+  it('puts no header role on the area name', () => {
+    expect(placeholder).toMatch(/t\(`eventNav\.\$\{area\}`\)/u);
+    expect(placeholder).not.toMatch(/accessibilityRole="header"/u);
+  });
+
+  it("draws the coming card as its demo's AreaPage does, not as the settings card (QA #109421)", () => {
+    expect(placeholder).not.toMatch(/cardFrame/u);
+    expect(placeholder).toMatch(/style=\{styles\.coming\}/u);
+  });
+
+  it('sets the coming gaps on the coming areas alone, and the card 18 under the event row (#109466)', () => {
+    expect(screen).toMatch(/\.\.\.\(comingArea \? COMING_UNDER_TITLE\[kind\] : null\)/u);
+    expect(screen).toMatch(
+      /COMING_AREAS: readonly EventPlace\[\] = \['seating', 'schedule', 'reports'\]/u,
+    );
+    expect(placeholder).toMatch(/<View style=\{styles\.comingStack\}/u);
+    expect(screen).toMatch(/comingStack: \{ gap: 18 \}/u);
+  });
+
+  it("sets the coming areas' event row 18 under the title's row on its side, the frame's foot counted (QA #111856)", () => {
+    expect(screen).toMatch(
+      /COMING_UNDER_TITLE = StyleSheet\.create\(\{[\s\S]*?tabletLandscape: \{ paddingTop: 18 - tokens\.spaceLg \}/u,
+    );
+  });
+
+  it('draws the event card inside the placeholder branch, as the area top', () => {
+    expect(screen).toMatch(
+      /<PlaceholderArea[\s\S]*?>\s*<EventStrip event=\{event\} phase=\{phase \?\? event\.phase\} now=\{now\} \/>\s*<\/PlaceholderArea>/u,
+    );
   });
 });

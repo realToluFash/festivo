@@ -331,6 +331,12 @@ export function Legend({ reach }: { reach: Reach }) {
 export function LeadMark({ lead, size = 40 }: { lead: Lead; size?: 40 | 44 }) {
   const { mesh } = useInbox();
 
+  if (lead.kind === 'auto')
+    return (
+      <span className={`mg-group today-cover is-${mesh} is-${size}`} aria-hidden="true">
+        <Glyph name="clock" size={size / 2} weight={2.1} />
+      </span>
+    );
   if (lead.kind === 'many')
     return (
       <span className={`mg-group today-cover is-${mesh} is-${size}`} aria-hidden="true">

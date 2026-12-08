@@ -146,7 +146,7 @@ export function Account({ viewer, state, tell }: { viewer: Viewer; state: string
           step={
             card.waiting == null
               ? null
-              : { label: W.sendCode, onClick: () => card.waiting && verify(card.waiting) }
+              : { label: W.verify, onClick: () => card.waiting && verify(card.waiting) }
           }
         />
         <section className="desk-block">
@@ -393,7 +393,7 @@ function Contacts({
           <RowOffers line={W.removeLine}>
             {offers.verify && (
               <button type="button" className="desk-text" onClick={() => onAct(row, 'verify')}>
-                {W.sendCode}
+                {W.verify}
               </button>
             )}
             {offers.makePrimary && (

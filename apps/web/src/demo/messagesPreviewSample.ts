@@ -58,7 +58,7 @@ export const PEOPLE: readonly Person[] = [
     greetAs: null,
     language: 'en',
     from: 'set',
-    has: ['email', 'sms'],
+    has: ['email', 'sms', 'whatsApp'],
   },
   {
     id: 'lucia',
@@ -66,7 +66,7 @@ export const PEOPLE: readonly Person[] = [
     greetAs: null,
     language: 'es',
     from: 'set',
-    has: ['email', 'sms'],
+    has: ['email', 'sms', 'whatsApp'],
   },
 ];
 

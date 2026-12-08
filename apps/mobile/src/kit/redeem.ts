@@ -2,7 +2,7 @@ import { ApiError, type OpenedDoorCode } from '@soirely/api-client';
 import { formatDay, formatEventDate, formatTimeOfDay, lockLiftsAt } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
-import { ruleRefusal } from './signInRules.ts';
+import { type RuleRefusal, ruleRefusal } from './signInRules.ts';
 
 export const DOOR_CODE_LENGTH = 8;
 
@@ -63,6 +63,15 @@ export function providerOnlyRefusal(
     ? { kind: 'providerOnly', organisation: rule.organisation, providers: rule.providers }
     : null;
 }
+
+/** The right phone code refused under required single sign-on (sc-610). */
+export function ssoRequiredRefusal(error: unknown): SsoRequiredStep | null {
+  const rule = error instanceof ApiError ? ruleRefusal(error.problem) : null;
+
+  return rule?.kind === 'ssoRequired' ? rule : null;
+}
+
+export type SsoRequiredStep = Extract<RuleRefusal, { kind: 'ssoRequired' }>;
 
 /** A failed Join: the member's 409, too many tries, the one refusal for a code that filled or stopped meanwhile, or the way there failing. */
 export function joinRefusal(error: unknown, now: Date = new Date()): JoinRefusal {

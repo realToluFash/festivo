@@ -43,7 +43,7 @@ final readonly class PaymentRemindersController
 
     /** A whole number of days from 1 to 30. Reminders not sent yet move to the new day; one already sent is never sent again. */
     #[Route('/api/orgs/{organisationId}/payment-reminders', name: 'orgs_payment_reminders_update', methods: ['PUT'])]
-    #[InOrganisation(Permission::OrganisationManage)]
+    #[InOrganisation(Permission::OrganisationManage, feature: PlanFeature::Vendors, featureHeldByLiveEvents: true)]
     public function update(Request $request, string $organisationId): JsonResponse
     {
         $organisation = $this->organisation($organisationId);

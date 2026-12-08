@@ -22,7 +22,7 @@ export interface Flag {
 }
 
 const FISH: Flag = { kind: 'allergen', code: 'fish', words: 'Fish allergy' };
-const HALAL: Flag = { kind: 'diet', code: 'halal', words: 'Halal' };
+const HALAL: Flag = { kind: 'diet', code: 'halal', words: 'Halal meal' };
 const KIWI: Flag = { kind: 'other', code: 'other', words: 'Other allergy · kiwi' };
 
 export interface Guest {

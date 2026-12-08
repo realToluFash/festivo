@@ -31,6 +31,11 @@ final readonly class ChannelSelector
             return Vec\filter($offered, static fn (NotificationChannel $channel): bool => NotificationChannel::Push !== $channel);
         }
 
+        // A person on the staff gets push or a text, never both: the audience names them by their account for push, by their roster entry for a text (sc-96965).
+        if (NotificationAudienceKind::Staff === $kind) {
+            return Iter\contains($offered, NotificationChannel::Push) && $this->notificationPreferences->allows($recipientId, $category, NotificationChannel::Push) ? [NotificationChannel::Push] : [];
+        }
+
         if ($eventMuted && $category->heldByMute()) {
             return Vec\filter($offered, static fn (NotificationChannel $channel): bool => NotificationChannel::InApp === $channel);
         }
@@ -39,7 +44,7 @@ final readonly class ChannelSelector
             NotificationChannel::InApp => true,
             NotificationChannel::Email => NotificationCategory::AccountSecurity === $category
                 || $this->notificationPreferences->allows($recipientId, $category, $channel),
-            NotificationChannel::Push => false,
+            NotificationChannel::Push, NotificationChannel::Sms, NotificationChannel::WhatsApp => false,
         });
 
         // Push rides along and is never the only way somebody hears: a closed tab or a muted phone would be silence.

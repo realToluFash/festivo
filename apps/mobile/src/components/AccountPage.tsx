@@ -317,7 +317,7 @@ export function AccountPage({
           waiting == null
             ? null
             : {
-                label: t('contacts.sendCode'),
+                label: t('contacts.verify'),
                 onPress: () => verify(waiting.kind, waiting.row, 'step'),
                 testID: 'account.step',
                 ref: targets.step,
@@ -599,6 +599,7 @@ function VerifyStep({
 
   return (
     <VerifyScreen
+      pastes={!email}
       open={open}
       title={words.title}
       lead={words.lead}

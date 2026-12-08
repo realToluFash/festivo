@@ -8,6 +8,7 @@ import { EventScreen } from '../events/EventPage.tsx';
 import { OfflineBand } from '../events/EventsList.tsx';
 import { EventsShell } from '../events/Route.tsx';
 import { floorOverviewOf, floorWayInStateOf } from '../floor/floorWayInBoards.ts';
+import { wentOverviewOf, wentRowStateOf } from '../service/HowServiceWentRowBoards.ts';
 import { nightOf, rowLineOf } from '../myNight/myNightModel.ts';
 import { EVENT } from './stationModel.ts';
 import { overviewOf, wayInStateOf } from './wayInBoards.ts';
@@ -25,6 +26,13 @@ export function FloorWayInRoute() {
   const { state } = useLocalSearchParams<{ state?: string }>();
 
   return <WayIn key={state} shown={floorOverviewOf(floorWayInStateOf(state))} />;
+}
+
+/** /demo/how-service-went-row: the same Overview once service has ended, with How service went (sc-4029). */
+export function WentRowRoute() {
+  const { state } = useLocalSearchParams<{ state?: string }>();
+
+  return <WayIn key={state} shown={wentOverviewOf(wentRowStateOf(state))} />;
 }
 
 function WayIn({ shown }: { shown: WayInOverview }) {
@@ -84,6 +92,7 @@ function useRows(shown: WayInOverview) {
   const floorLine = useLine(shown.floor);
   const station = row(shown.station, stationLine);
   const floor = row(shown.floor, floorLine);
+  const went = row(shown.went ?? null, shown.went?.line ?? null);
 
   return {
     ...(shown.rostered && {
@@ -94,6 +103,7 @@ function useRows(shown: WayInOverview) {
     }),
     ...(station != null && { station }),
     ...(floor != null && { floor }),
+    ...(went != null && { went }),
   };
 }
 

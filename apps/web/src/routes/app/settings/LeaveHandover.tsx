@@ -7,31 +7,34 @@ import { api } from '../../../api.ts';
 import {
   type AskWords,
   HandoverAsk,
-  WorkNotIn,
+  NotLoadedAsk,
+  type Work,
   refusedHandTo,
-  useWork,
 } from '../../../components/Handover.tsx';
 import { Ask } from '../../../components/SettingsParts.tsx';
 import { refreshAccount } from '../../../session.ts';
 
-/** Leave's confirm (sc-614), at every width (sc-105426): what the leaver leads first, then who takes it, nobody meaning every other owner; Leave as it was when they lead nothing. */
+/** Leave's confirm (sc-614), at every width (sc-105426), opened once what the leaver leads is in (sc-120407): what they lead first, then who takes it, nobody meaning every other owner; Leave as it was when they lead nothing. */
 export function LeaveHandover({
   organisation,
-  holding = false,
+  work,
   onKeep,
+  onTryAgain,
+  onReread,
   onLastOwner,
 }: {
   organisation: Membership;
-  holding?: boolean;
+  work: Work;
   onKeep: () => void;
+  onTryAgain: () => void;
+  onReread: () => void;
   onLastOwner: () => void;
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
-  const { work, retry } = useWork(organisation.id, 'self', () => api.myWork(organisation.id));
   const [to, setTo] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const [failed, setFailed] = useState<string | null>(null);
+  const [failed, setFailed] = useState(false);
   const [refused, setRefused] = useState(false);
   const count = work.state === 'loaded' ? work.events.length : 0;
   const words: AskWords = {
@@ -42,14 +45,13 @@ export function LeaveHandover({
     go: t('ownership.leave', { organisation: organisation.name }),
     red: true,
     busy: t('handover.busyLeave'),
-    failed: failed ?? t('handover.failedLeave'),
-    checking: t('handover.checkingYou'),
+    failed: t('handover.failedLeave'),
     notLoaded: t('handover.notLoadedYou'),
   };
 
   async function go(handTo: string | null): Promise<void> {
     setLeaving(true);
-    setFailed(null);
+    setFailed(false);
     setRefused(false);
 
     try {
@@ -60,19 +62,14 @@ export function LeaveHandover({
       setLeaving(false);
       if (refusedHandTo(error)) {
         setRefused(true);
-        retry();
+        onReread();
       } else if (error instanceof ApiError && error.is('last_owner')) onLastOwner();
-      else
-        setFailed(
-          error instanceof ApiError ? error.problem.title : t('membersScreen.actionFailed'),
-        );
+      else setFailed(true);
     }
   }
 
-  if (holding)
-    return <WorkNotIn work={{ state: 'checking' }} words={words} onKeep={onKeep} onRetry={retry} />;
   if (work.state !== 'loaded')
-    return <WorkNotIn work={work} words={words} onKeep={onKeep} onRetry={retry} />;
+    return <NotLoadedAsk words={words} onKeep={onKeep} onTryAgain={onTryAgain} />;
   if (work.events.length === 0)
     return (
       <Ask
@@ -81,7 +78,7 @@ export function LeaveHandover({
         keep={words.keep}
         go={words.go}
         busy={leaving ? t('generalDesk.leaving') : undefined}
-        failed={failed ?? undefined}
+        failed={failed ? words.failed : undefined}
         onKeep={onKeep}
         onGo={() => void go(null)}
       />
@@ -96,7 +93,7 @@ export function LeaveHandover({
       viewer={work.viewer ?? ''}
       organisation={organisation.name}
       to={to}
-      sending={leaving ? 'sending' : refused ? 'refused' : failed != null ? 'failed' : 'asking'}
+      sending={leaving ? 'sending' : refused ? 'refused' : failed ? 'failed' : 'asking'}
       onPick={setTo}
       onKeep={onKeep}
       onGo={() => void go(to)}

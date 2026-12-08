@@ -12,6 +12,11 @@ export function headerVerbShown(stage: ProviderStage): boolean {
   return stage === 'code';
 }
 
+/** The screen's lead: once Google or Apple has answered, the trip's line would ask for a proof already given. */
+export function leadFor(stage: ProviderStage, lead: string, codeLead: string): string {
+  return stage === 'code' ? codeLead : lead;
+}
+
 /** Where the trip lands: the code step with two-factor on, else proved. */
 export function afterTrip(twoFactor: boolean): 'code' | 'proved' {
   return twoFactor ? 'code' : 'proved';

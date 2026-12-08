@@ -17,6 +17,8 @@ import { Link } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../tabKept.ts';
+import { FiredLine } from '../../../components/FiredLine.tsx';
+import { useFiredWords } from '../../../components/firedWords.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
 import { HintButton } from '../../../components/HintButton.tsx';
 import { Skeleton } from '../../../components/Skeleton.tsx';
@@ -30,6 +32,7 @@ import { StaffTabs } from './StaffTabs.tsx';
 import { stationLabel } from './stationWords.ts';
 import { clockWords, rangeWords, staffTimes } from './staffTimes.ts';
 import { useHubTopics } from './useHubTopics.ts';
+import { MovedHere } from './MovedHere.tsx';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -126,6 +129,7 @@ export function StationsArea({ event }: { event: OrganisationEvent }) {
           </nav>
           {desk.bell}
         </div>
+        <MovedHere />
         <header className="gs-top">
           <div className="mn-head">
             <h1 className="gs-title">{t('roster.title')}</h1>
@@ -192,6 +196,7 @@ function Stations({
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState<string | null>(null);
   const focusAfter = useRef<string | null>(null);
+  const firedWords = useFiredWords(event.timeZone);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
@@ -200,6 +205,11 @@ function Stations({
   });
 
   const { places, sections, floorLead, courses, walk } = plan.stations;
+  const walkLock = firedWords(
+    courses
+      .flatMap((one) => (one.firedAt == null ? [] : [one.firedAt]))
+      .sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null,
+  );
   const stations = stationsOf(plan);
   const stationById = (id: string) => stations.find((one) => one.id === id);
   const personById = (id: string) => plan.staff.find((one) => one.id === id);
@@ -738,6 +748,7 @@ function Stations({
                     </span>
                     {course.name}
                   </h3>
+                  <CourseFired words={firedWords(course.firedAt)} />
                   {course.items.length === 0 ? (
                     <p className="sn-empty">{t('stations.noDishes')}</p>
                   ) : (
@@ -751,7 +762,7 @@ function Stations({
                             <span className="sn-item-name" translate="no">
                               {item.name}
                             </span>
-                            {manage ? (
+                            {manage && course.firedAt == null ? (
                               <StationSelect
                                 id={`sn-at-${course.id}-${at}`}
                                 value={item.dishedAt}
@@ -784,6 +795,7 @@ function Stations({
               <h2 id="sn-walk-title">{t('stations.walk')}</h2>
               <p className="mn-sub">{t('stations.walkSub')}</p>
             </div>
+            {walkLock != null && <FiredLine words={walkLock} />}
             {walk.length === 0 ? (
               <p className="sn-empty">{t('stations.walkEmpty')}</p>
             ) : (
@@ -813,7 +825,7 @@ function Stations({
                           {dishes > 0 ? t('stations.dishesItems', { count: dishes }) : null}
                         </span>
                       </span>
-                      {manage && (
+                      {manage && walkLock == null && (
                         <span className="sn-stop-acts">
                           {at > 0 ? (
                             <HintButton
@@ -1127,6 +1139,10 @@ interface StationOption {
 }
 
 /** A native select drawn as the demo's box; `groups` follow `options`, each an optgroup. */
+function CourseFired({ words }: { words: string | null }) {
+  return words == null ? null : <FiredLine words={words} />;
+}
+
 export function StationSelect({
   id,
   value,

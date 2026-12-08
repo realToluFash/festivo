@@ -8,6 +8,7 @@ import { useTranslation } from 'react-i18next';
 
 import { api } from '../../../src/api.ts';
 import { DataFrame, useEmailDomainsPage } from '../../../src/components/DataAndControl.tsx';
+import { EnterpriseLockStep } from '../../../src/components/EnterpriseLockStep.tsx';
 import { Lead, TagRow } from '../../../src/components/DataParts.tsx';
 import {
   ProveScreen,
@@ -251,7 +252,7 @@ export default function EmailDomains() {
       <>
         <SummaryCard
           size={kind === 'tabletPortrait' ? 'wide' : 'page'}
-          height={step == null ? 170 : 210}
+          height={step == null && loaded.plan !== 'free' ? 170 : 210}
           step={
             step == null
               ? null
@@ -268,6 +269,9 @@ export default function EmailDomains() {
             <CardSays text={card.says} size={kind === 'tabletLandscape' ? 26 : 24} heading />
           )}
           <OnCard text={card.line} />
+          {loaded.plan === 'free' && (
+            <EnterpriseLockStep page="email_domains" testID="emailDomains.enterprise" />
+          )}
         </SummaryCard>
         {loaded.plan !== 'free' && (
           <Section

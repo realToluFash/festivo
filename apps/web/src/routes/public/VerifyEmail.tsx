@@ -389,6 +389,7 @@ function CodeScreen({
                     onBlur={(event) => checks.left('code', event.target.value)}
                     onChange={(event) => {
                       event.target.value = codeDigits(event.target.value);
+                      check.typed(event.target.value);
                       checks.edited('code', event.target.value);
                     }}
                   />

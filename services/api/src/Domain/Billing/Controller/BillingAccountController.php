@@ -7,11 +7,12 @@ namespace App\Domain\Billing\Controller;
 use App\Enum\Permission;
 use App\Http\Access\Policy\InOrganisation;
 use App\Repository\SubscriptionRepository;
+use Psl\Iter;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Uid\Uuid;
 
-/** Who pays for the organisation's subscription: its Owners and Admins only, where the plan and status are any member's (sc-3927). */
+/** Who pays for the organisation's subscription, and for every other organisation on the account (sc-3944): its Owners and Admins only, where the plan and status are any member's (sc-3927). */
 final readonly class BillingAccountController
 {
     public function __construct(
@@ -32,6 +33,7 @@ final readonly class BillingAccountController
             'countryCode' => $account->getCountryCode(),
             'taxId' => $account->getTaxId(),
             'creditBalance' => $account->getCreditBalance(),
+            'organisations' => Iter\count($this->subscriptionRepository->findOn($account)),
             // Only what the provider returns (sc-3933): a card's brand (null for unknown), last four and expiry, a wallet's type alone.
             'paymentMethod' => null === $method ? null : [
                 'type' => $method->value,

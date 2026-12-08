@@ -82,6 +82,7 @@ export {
   AskLayer,
   type AskProps,
   FilterMenu,
+  FocusedBodyScroll,
   FocusedScreen,
   type FocusVerb,
   type Layer,
@@ -359,11 +360,8 @@ export function CardSays({
       weight="bold"
       accessibilityRole={heading ? 'header' : undefined}
       testID={testID}
-      style={[
-        styles.white,
-        !besideGlyph && styles.says,
-        { lineHeight: Math.round(size * 1.15), letterSpacing: size * -0.015 },
-      ]}
+      line={1.15}
+      style={[styles.white, !besideGlyph && styles.says, { letterSpacing: size * -0.015 }]}
     >
       {text}
     </WholeWords>

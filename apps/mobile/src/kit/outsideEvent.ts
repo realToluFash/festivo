@@ -7,6 +7,7 @@ import {
 } from '@soirely/domain';
 import type { TFunction } from 'i18next';
 
+import type { EventBack } from './eventBack.ts';
 import { EVENT_PLACES, type EventPlace, eventHref } from './eventNav.ts';
 
 const READING_PLACES: readonly EventPlace[] = [
@@ -100,10 +101,21 @@ export function cardWhen(
 }
 
 export const CAME_FROM = 'cameFrom';
+export const CHOSEN = 'chosen';
+
+/** An event held from outside chosen from a list, which changes the event the person is in rather than opening a page over where they are (sc-68438). */
+export function chosenHref(eventId: string): `/events/${string}` {
+  return `${eventHref(eventId)}?${CHOSEN}=1`;
+}
 
 /** Another event held from outside, opened on its Overview, remembering the one it was chosen in. */
 export function outsideHref(eventId: string, from: string): `/events/${string}` {
-  return `${eventHref(eventId)}?${CAME_FROM}=${encodeURIComponent(from)}`;
+  return `${chosenHref(eventId)}&${CAME_FROM}=${encodeURIComponent(from)}`;
+}
+
+/** Held from outside, Overview draws ‹ only over a screen of the app a link or a push opened it on: where the account landed nothing is behind it (sc-71), and one chosen from a list keeps the top it had (sc-68438, sc-113614). */
+export function heldOverScreen(behind: EventBack, chosen: boolean): boolean {
+  return !chosen && behind.way !== 'events';
 }
 
 /** What More lists inside an event held from outside (sc-68438): a member's organisations, and the events once there are two. */

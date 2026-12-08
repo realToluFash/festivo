@@ -11,7 +11,7 @@ import { t, init } from 'i18next';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import en from '../i18n/locales/en.json';
-import { dataAndControlListed } from './appNav.ts';
+import { DATA_AND_CONTROL, dataAndControlListed, settingsListRows } from './appNav.ts';
 import {
   domainFieldProblem,
   domainRefusal,
@@ -353,11 +353,11 @@ describe('Data and control in Settings', () => {
   });
 
   it('adds the row after the organisation’s rows only where it is listed', () => {
-    const list = readFileSync(join('src', 'components', 'SettingsList.tsx'), 'utf8');
+    const manager = settingsListRows({ permissions: ['organisation.manage'] });
+    const member = settingsListRows({ permissions: ['events.read'] });
 
-    expect(list).toMatch(
-      /heading === 'organisationHeading' && dataAndControlListed\(organisation\)\s+\? \[\.\.\.rows, dataRow\]/u,
-    );
+    expect(manager[1]?.rows.at(-1)).toBe(DATA_AND_CONTROL);
+    expect(member[1]?.rows).not.toContain(DATA_AND_CONTROL);
     expect(en.settings.dataAndControlLine).toBe('Email domains and the audit log');
   });
 

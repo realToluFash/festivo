@@ -3,7 +3,6 @@ import {
   type KeptServiceTap,
   type KitchenStationsRead,
   type ServiceCourseItem,
-  type ServiceFlags,
   type ServicePlate,
   type ServiceRead,
   type ServiceTray,
@@ -11,6 +10,7 @@ import {
 import {
   type ItemMark,
   type ItemState,
+  type ServiceFlags,
   type ServicePhase,
   type TapExpected,
   type TapRefusal,
@@ -51,6 +51,8 @@ export interface FacedPlate {
   variant: string | null;
   flags: ServiceFlags;
   flagged: boolean;
+  /** At the Pass a flagged plate is marked as it is set out (sc-4012): a line, never a control. */
+  markThis: boolean;
   items: FacedItem[];
 }
 
@@ -67,6 +69,8 @@ export interface StationTray {
 
 export interface StationView {
   fired: boolean;
+  /** The Pass sees every tray as it starts, so it has no Heading here and marks flagged plates (sc-4012). */
+  pass: boolean;
   latest: string | null;
   left: StationItemLine[];
   heading: StationTray[];
@@ -120,6 +124,15 @@ export function hereSince(tray: ServiceTray, station: string): string | null {
   const at = [doneBefore, firstHere].filter((one) => !Number.isNaN(one));
 
   return at.length === 0 ? null : new Date(Math.min(...at)).toISOString();
+}
+
+/** A tray is done at the Pass once each Pass item on it is marked, or, with none, once any plate is marked at a later stop (sc-4012). */
+function doneAtPass(tray: ServiceTray): boolean {
+  const [pass, ...later] = tray.stops;
+
+  if (pass != null && pass.marks.length > 0) return pass.marks.every((one) => one.mark != null);
+
+  return later.some((stop) => stop.marks.some((one) => one.mark != null));
 }
 
 interface Seen {
@@ -178,24 +191,31 @@ function markHere(
   return stop?.marks.find((one) => one.plateId === plate.id && one.item === key)?.mark ?? null;
 }
 
-function trayName(t: TFunction, key: string, all: Seen): string {
+function trayName(t: TFunction, key: string, all: Seen, unknown = key): string {
   const name = all.tables.get(key);
   if (name != null) return name;
   const seats = all.blocks.get(key) ?? [];
 
-  return seats.length === 0 ? key : blockName(t, { name: null, seats });
+  return seats.length === 0 ? unknown : blockName(t, { name: null, seats });
 }
 
-/** @param fired every fired course's read, in the menu's order; the last is the latest fired */
+/**
+ * @param fired every fired course's read, in the menu's order; the last is the latest fired
+ * @param passId the first stop of the station list, which is the Pass
+ */
 export function stationView(
   station: string,
   fired: readonly ServiceRead[],
   now: Date,
   t: TFunction,
+  passId: string | null,
 ): StationView {
+  const isPass = passId != null && station === passId;
   const latest = fired.at(-1) ?? null;
 
-  if (latest == null) return { fired: false, latest: null, left: [], heading: [], here: [] };
+  if (latest == null) {
+    return { fired: false, pass: isPass, latest: null, left: [], heading: [], here: [] };
+  }
   const all = seen(fired);
   const courseLabel = (courseId: string) =>
     courseId === latest.course.id ? null : (all.courses.get(courseId) ?? null);
@@ -247,8 +267,13 @@ export function stationView(
   for (const tray of all.trays.values()) {
     if (!travelling(tray)) continue;
     const stop = tray.stops.find((one) => one.id === station);
-    if (stop == null || stop.marks.length === 0) continue;
-    if (stop.marks.every((one) => one.mark != null)) continue;
+    if (stop == null) continue;
+    if (isPass) {
+      if (tray.plates.length === 0 || doneAtPass(tray)) continue;
+    } else {
+      if (stop.marks.length === 0) continue;
+      if (stop.marks.every((one) => one.mark != null)) continue;
+    }
 
     const plates = tray.plates.flatMap((id) => {
       const plate = all.plates.get(id);
@@ -298,6 +323,7 @@ export function stationView(
         variant: plate.variant,
         flags,
         flagged: isFlagged(flags),
+        markThis: isPass && isFlagged(flags),
         items: mine.map((one) => ({
           key: one.item,
           name: plate.items.find((item) => item.key === one.item)?.name ?? null,
@@ -313,7 +339,7 @@ export function stationView(
   heading.sort((a, b) => time(a.startedAt) - time(b.startedAt));
   here.sort((a, b) => time(a.tray.hereSince) - time(b.tray.hereSince));
 
-  return { fired: true, latest: latest.course.name, left, heading, here };
+  return { fired: true, pass: isPass, latest: latest.course.name, left, heading, here };
 }
 
 /** Where a station's screen opens (sc-4015): the roster's station always; on none, the last one picked on this device for the event if it is still a kitchen station; else the list. */
@@ -401,14 +427,20 @@ export function undoPlan(
       };
 }
 
-/** The marks still open to Undo once these taps were refused as Not sent: a refused mark never landed, so there is nothing to undo. */
-export function withoutRefused<K>(
-  marks: ReadonlyMap<K, StationMark>,
-  refused: readonly { tap: { key: string } }[],
-): Map<K, StationMark> {
-  const keys = new Set(refused.map((one) => one.tap.key));
+/** The marks left once their taps were refused as Not sent or dropped (`goneAfter`): a refused mark never landed, so it is neither shown as made nor open to Undo. A mark with no tap stays. */
+export function withoutRefused<K, M extends { tapKey: string | null }>(
+  marks: ReadonlyMap<K, M>,
+  gone: ReadonlySet<string>,
+): Map<K, M> {
+  return new Map([...marks].filter(([, mark]) => mark.tapKey == null || !gone.has(mark.tapKey)));
+}
 
-  return new Map([...marks].filter(([, mark]) => !keys.has(mark.tapKey)));
+/** The device's own marks still drawn over a read that just landed: each one whose tap is still kept, or was answered after that read started (sc-123009). A mark with no tap, or whose tap the read has, gives way to the read. */
+export function marksStanding<K, M extends { tapKey: string | null }>(
+  mine: ReadonlyMap<K, M>,
+  standing: ReadonlySet<string>,
+): Map<K, M> {
+  return new Map([...mine].filter(([, mark]) => mark.tapKey != null && standing.has(mark.tapKey)));
 }
 
 /** What the undo line says was marked: the state the mark left, so a new time while Preparing reads Preparing. */
@@ -429,6 +461,18 @@ export function stationAsOf(at: Date | number | string, locale: string, timeZone
   return formatTimeOfDay(new Date(at), locale, timeZone);
 }
 
+/** The station names a plate by its seat, as its rows do; the table's own name where the seat is not read here, never its key. */
+function refusedPlateName(
+  t: TFunction,
+  line: { guestId: string; table: string },
+  all: Seen,
+): string {
+  const seat = all.seats.get(line.guestId)?.seat;
+  if (seat != null) return t('station.seat', { seat });
+
+  return trayName(t, line.table, all, '');
+}
+
 export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly ServiceRead[]): string {
   const key = refusalKey(line);
   if (key == null) return line.kind === 'other' ? line.title : '';
@@ -441,7 +485,7 @@ export function notSentLine(t: TFunction, line: TapRefusal, reads: readonly Serv
   return t(key, {
     item,
     by: 'by' in line ? (line.by ?? '') : '',
-    who: 'table' in line ? line.table : '',
+    who: 'guestId' in line ? refusedPlateName(t, line, seen(reads)) : '',
     name: line.kind === 'trayNotYours' ? line.name : '',
     count: UNDO_MINUTES,
   });

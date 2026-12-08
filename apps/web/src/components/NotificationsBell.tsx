@@ -30,7 +30,7 @@ import { api } from '../api.ts';
 import { currentLocale } from '../i18n/index.ts';
 import { useLiveNotifications } from '../liveNotifications.ts';
 import { type Stale, keepsWhatLoaded, useStaleWatch } from '../offline.ts';
-import { markPushAsked, pushAskDue } from '../pushAsk.ts';
+import { markPushAnswered, pushAskDue } from '../pushAsk.ts';
 import { subscribeWebPush } from '../webPush.ts';
 import { stateFor } from '../routes/app/pageUnder.ts';
 import { placeUnder } from './bellPlace.ts';
@@ -76,6 +76,30 @@ export function NotificationsBell({
   const button = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
+  const mounted = useRef(false);
+
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  /** What the bell started settles into nothing once it is gone: a late answer or error would update state it no longer owns, and in a torn-down test file that update throws (sc-128637). */
+  const whileMounted = useCallback(
+    <T,>(started: Promise<T>): Promise<T> =>
+      new Promise<T>((resolve, reject) => {
+        started.then(
+          (answer) => {
+            if (mounted.current) resolve(answer);
+          },
+          (error: unknown) => {
+            if (mounted.current) reject(error);
+          },
+        );
+      }),
+    [],
+  );
 
   const reload = useRef(() => {});
   const { watch, stale, refreshing } = useStaleWatch({
@@ -95,10 +119,12 @@ export function NotificationsBell({
 
   /** The feed's band is its own (sc-27096): every read of page one goes through `watch`, and one Soirely never answered keeps what the feed showed. */
   const load = useCallback((): Promise<void> => {
-    return watch(
-      readSettled(
-        () => api.notifications(),
-        () => arrivals.current,
+    return whileMounted(
+      watch(
+        readSettled(
+          () => api.notifications(),
+          () => arrivals.current,
+        ),
       ),
     ).then(
       (loaded) =>
@@ -110,7 +136,7 @@ export function NotificationsBell({
         }),
       notLoaded,
     );
-  }, [watch, notLoaded]);
+  }, [watch, notLoaded, whileMounted]);
 
   useEffect(() => {
     reload.current = () => void load();
@@ -148,10 +174,12 @@ export function NotificationsBell({
 
   /** A page worked out before the latest arrival misses it, so it is read again rather than taken. */
   function reread(): void {
-    watch(
-      readSettled(
-        () => api.notifications(),
-        () => arrivals.current,
+    whileMounted(
+      watch(
+        readSettled(
+          () => api.notifications(),
+          () => arrivals.current,
+        ),
       ),
     ).then((page) => {
       setFeed((current) =>
@@ -180,9 +208,7 @@ export function NotificationsBell({
   }, [open]);
 
   function openBell(): void {
-    const due = !open && pushAskDue();
-    if (due) markPushAsked();
-    setAsking(due);
+    setAsking(!open && pushAskDue());
     bellOpen.current = !open;
     setOpen(!open);
     setNotSaved(false);
@@ -208,12 +234,12 @@ export function NotificationsBell({
   }
 
   async function answerPush(turnOn: boolean): Promise<void> {
-    if (turnOn) {
-      const answer = await Notification.requestPermission().catch(() => undefined);
-      if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
-    }
+    markPushAnswered();
     setAsking(false);
     heading.current?.focus();
+    if (!turnOn) return;
+    const answer = await Notification.requestPermission().catch(() => undefined);
+    if (answer === 'granted') void subscribeWebPush().catch(() => undefined);
   }
 
   useEffect(() => {
@@ -288,7 +314,7 @@ export function NotificationsBell({
           : current,
       );
       const seen = arrivals.current;
-      void api.readNotification(item.id).then(
+      void whileMounted(api.readNotification(item.id)).then(
         (answer) => countedSince(seen, answer.unreadCount),
         () =>
           setFeed((current) =>
@@ -318,7 +344,7 @@ export function NotificationsBell({
     setSaid('');
     const seen = arrivals.current;
     try {
-      countedSince(seen, await api.readAllNotifications());
+      countedSince(seen, await whileMounted(api.readAllNotifications()));
       setSaid(t('notifications.allRead'));
     } catch {
       if (bellOpen.current) setNotSaved(true);
@@ -336,7 +362,7 @@ export function NotificationsBell({
 
   function showMore(after: string, shown: NotificationItem[]): void {
     setMore('loading');
-    api.notifications(after).then(
+    whileMounted(api.notifications(after)).then(
       (page) => {
         const { added } = feedWithPage({ items: shown, unread: 0, next: after }, page);
 

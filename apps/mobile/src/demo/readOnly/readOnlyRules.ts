@@ -1,6 +1,12 @@
 /** sc-3937 in the app: read-only refuses new work where it is made. The app has no banner, no import, no new message and no invitation. */
 
-export const APP_REFUSED = ['makeLive', 'createEvent', 'duplicate', 'guestNotLive'] as const;
+export const APP_REFUSED = [
+  'makeLive',
+  'createEvent',
+  'duplicate',
+  'guestNotLive',
+  'guestContacts',
+] as const;
 
 export type AppRefused = (typeof APP_REFUSED)[number];
 
@@ -35,6 +41,11 @@ export const REFUSALS = {
     back: 'Back to the form',
     on: 'Guests of a draft · Add guest',
   },
+  guestContacts: {
+    safe: 'The form is kept as you left it.',
+    back: 'Back to the form',
+    on: 'Guests of a draft · From contacts · Add 3 guests',
+  },
 } as const satisfies Record<AppRefused, { safe: string; back: string; on: string }>;
 
 /** In the app billing.manage reads that the payment is not made here, with no link; anyone else, who can act. */
@@ -54,6 +65,8 @@ const STATES = {
   duplicate: { refused: 'duplicate', role: 'other' },
   guestNotLive: { refused: 'guestNotLive', role: 'manage' },
   guestNotLiveOther: { refused: 'guestNotLive', role: 'other' },
+  guestContacts: { refused: 'guestContacts', role: 'manage' },
+  guestContactsOther: { refused: 'guestContacts', role: 'other' },
 } as const satisfies Record<string, ReadOnlyState>;
 
 export type ReadOnlyStateName = keyof typeof STATES;

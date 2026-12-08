@@ -29,6 +29,7 @@ export function ProviderTransferScreen({
   twoFactor,
   organisation,
   candidates,
+  startPicked = null,
   opener,
   onClose,
   onDone,
@@ -38,14 +39,18 @@ export function ProviderTransferScreen({
   twoFactor: boolean;
   organisation: string;
   candidates: readonly Candidate[];
+  /** Opens at the code step with this candidate chosen, as though the provider had answered. */
+  startPicked?: string | null;
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
   onDone: (name: string) => void;
 }) {
   const { t } = useTranslation();
   const name = PROVIDER_NAME[provider];
-  const [picked, setPicked] = useState<string | null>(null);
-  const [stage, setStage] = useState<ProviderStage | 'signedIn'>('trip');
+  const [picked, setPicked] = useState<string | null>(startPicked);
+  const [stage, setStage] = useState<ProviderStage | 'signedIn'>(
+    startPicked != null && twoFactor ? 'code' : 'trip',
+  );
   const [ownerSays, setOwnerSays] = useState<{ words: string; answer: object } | null>(null);
   const [codeSays, setCodeSays] = useState<string | null>(null);
   const code = useRef('');

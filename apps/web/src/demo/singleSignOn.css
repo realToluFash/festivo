@@ -18,6 +18,11 @@
   margin-top: var(--spaceXl);
 }
 
+.sso-steps .desk-text {
+  color: var(--deskOnCard);
+  text-decoration: underline;
+}
+
 .sso-mark {
   display: flex;
   flex: none;

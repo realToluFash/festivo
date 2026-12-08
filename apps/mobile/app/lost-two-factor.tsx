@@ -1,4 +1,5 @@
 import { ApiError, type RecoveryOpening, type RecoveryState } from '@soirely/api-client';
+import { PasteCode, usePasteCode } from '../src/components/PasteCode.tsx';
 import {
   cleanCode,
   codeWording,
@@ -30,8 +31,9 @@ import { leaveTimedOutSignIn } from '../src/steps/leaveTimedOutSignIn.ts';
 import { signInOver } from '../src/steps/signInOver.ts';
 import { Pending } from '../src/components/Pending.tsx';
 import { readOut } from '../src/components/ReadOut.tsx';
-import { useFocusOnAnswer } from '../src/components/Screen.tsx';
+import { AboveKeyboardView, useFocusOnAnswer } from '../src/components/Screen.tsx';
 import { type MarkTone } from '../src/components/StatusMark.tsx';
+import { SupportReference } from '../src/components/SupportReference.tsx';
 import { Text, type TextHandle } from '../src/components/Text.tsx';
 import { dropRecovery, heldRecovery, holdRecovery } from '../src/heldRecovery.ts';
 import { currentLocale } from '../src/i18n/index.ts';
@@ -152,7 +154,11 @@ export default function LostTwoFactor() {
         });
       } else if (why === 'nobody') {
         markTap();
-        setView({ kind: 'nobody', supportAddress: opening.supportAddress });
+        setView({
+          kind: 'nobody',
+          supportAddress: opening.supportAddress,
+          reference: refusal instanceof ApiError ? refusal.reference : null,
+        });
       } else {
         markTap();
         setView(why === 'timedOut' ? { kind: 'timedOut' } : { kind: 'failed' });
@@ -181,7 +187,8 @@ export default function LostTwoFactor() {
         />
       );
     }
-    if (view.kind === 'nobody') return <Nobody supportAddress={view.supportAddress} />;
+    if (view.kind === 'nobody')
+      return <Nobody supportAddress={view.supportAddress} reference={view.reference} />;
     if (view.kind === 'replaced') return <Replaced onStartAgain={() => void startAgain()} />;
     if (view.kind === 'failed') return <Failed failure={view} onRetry={reload} />;
 
@@ -195,9 +202,9 @@ export default function LostTwoFactor() {
           if (state.status !== view.state.status) markTap();
           setView({ ...view, state });
         }}
-        onNobody={() => {
+        onNobody={(reference) => {
           void dropRecovery();
-          setView({ kind: 'nobody', supportAddress: view.state.supportAddress });
+          setView({ kind: 'nobody', supportAddress: view.state.supportAddress, reference });
         }}
         onAskAgain={() => {
           void dropRecovery().then(reload);
@@ -253,12 +260,14 @@ function Ending({
   title,
   intro,
   note,
+  reference = null,
   button,
 }: {
   mark?: [MarkTone, string];
   title: string;
   intro: string;
   note?: string;
+  reference?: string | null;
   button: { label: string; onPress: () => void; testID: string };
 }) {
   const tapped = useContext(Tapped);
@@ -266,6 +275,11 @@ function Ending({
   return (
     <StepScreen nav={<CloseBar />} foot={<PrimaryButton {...button} />}>
       <Heading {...(mark != null && { mark })} title={title} intro={intro} answer={tapped} />
+      <SupportReference
+        reference={reference}
+        top={tokens.spaceXl}
+        testID="lostTwoFactor.reference"
+      />
       {note != null && <Plain top={tokens.spaceXl}>{note}</Plain>}
     </StepScreen>
   );
@@ -357,13 +371,20 @@ function Start({
   );
 }
 
-function Nobody({ supportAddress }: { supportAddress: string }) {
+function Nobody({
+  supportAddress,
+  reference,
+}: {
+  supportAddress: string;
+  reference: string | null;
+}) {
   const { t } = useTranslation();
 
   return (
     <Ending
       title={t('lostTwoFactor.nobodyTitle')}
       intro={t('lostTwoFactor.nobodyIntro')}
+      reference={reference}
       button={{
         label: t('lostTwoFactor.emailSoirely'),
         onPress: () => emailSupport(supportAddress),
@@ -414,7 +435,7 @@ function Request({
   /** The next change of step answers a tap. */
   onTap: () => void;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onAskAgain: () => void;
   onReplaced: () => void;
 }) {
@@ -659,7 +680,7 @@ function Codes({
   state: RecoveryState;
   onTap: () => void;
   onState: (state: RecoveryState) => void;
-  onNobody: () => void;
+  onNobody: (reference: string | null) => void;
   onReplaced: () => void;
 }) {
   const { t } = useTranslation();
@@ -782,7 +803,7 @@ function Codes({
       // The last approver left while the codes were out: the request is cancelled, nobody is told.
       if (startRefusal(refusal) === 'nobody') {
         onTap();
-        onNobody();
+        onNobody(refusal instanceof ApiError ? refusal.reference : null);
         return;
       }
 
@@ -937,7 +958,7 @@ function Codes({
               const label = t(recoveryCodeLabel(field, wording.fromWhatsApp));
 
               return (
-                <View key={field}>
+                <AboveKeyboardView key={field}>
                   {hasPhone && <CodeLabel words={label} />}
                   <CodeBoxes
                     ref={boxes[field]}
@@ -948,8 +969,7 @@ function Codes({
                       if (next !== '') setErrors((now) => ({ ...now, [field]: undefined }));
                     }}
                     onFull={() => {
-                      if (field === 'emailCode' && hasPhone)
-                        boxes.phoneCode.current?.focusChecked();
+                      if (field === 'emailCode' && hasPhone) boxes.phoneCode.current?.focus();
                     }}
                     line={errors[field] ?? null}
                     autoFocus={index === 0}
@@ -963,8 +983,21 @@ function Codes({
                         : sent
                     }
                     answer={field === 'phoneCode' ? texted : undefined}
+                    testID={
+                      field === 'phoneCode' ? `lostTwoFactor.sent.${wording.line}` : undefined
+                    }
                   />
-                </View>
+                  {field === 'phoneCode' && (
+                    <PastePhoneCode
+                      typed={typed.phoneCode}
+                      onCode={(found) => {
+                        setTyped((now) => ({ ...now, phoneCode: found }));
+                        setErrors(({ phoneCode: _gone, ...rest }) => rest);
+                        boxes.phoneCode.current?.focusBeside();
+                      }}
+                    />
+                  )}
+                </AboveKeyboardView>
               );
             })}
           </View>
@@ -998,19 +1031,39 @@ function Codes({
 }
 
 /** Where a code went, under its boxes; with each new `answer`, a screen reader's focus moves onto it. */
-function SentLine({ words, answer }: { words: string; answer: unknown }) {
+function SentLine({
+  words,
+  answer,
+  testID,
+}: {
+  words: string;
+  answer: unknown;
+  testID?: string | undefined;
+}) {
   const { read } = useFocusOnAnswer<TextHandle>(answer);
 
   return (
-    <Text ref={read} size={tokens.typeSmall.size} style={styles.small}>
+    <Text ref={read} size={tokens.typeSmall.size} style={styles.small} testID={testID}>
       {words}
     </Text>
   );
 }
 
+/** Paste code under the phone's code boxes: it fills them and sends nothing, the screen's own button asks (sc-99215). The line goes when the boxes change. */
+function PastePhoneCode({ typed, onCode }: { typed: string; onCode: (code: string) => void }) {
+  const paste = usePasteCode(onCode);
+  const { typed: forget } = paste;
+
+  useEffect(() => {
+    forget();
+  }, [typed, forget]);
+
+  return <PasteCode nothing={paste.nothing} onText={paste.onText} />;
+}
+
 const styles = StyleSheet.create({
   notice: { marginTop: tokens.spaceXl },
-  codes: { marginTop: tokens.spaceXl, gap: tokens.spaceXl },
+  codes: { marginTop: tokens.spaceXl },
   ways: { marginTop: tokens.spaceLg, alignItems: 'flex-start' },
   small: { marginTop: tokens.spaceSm, color: tokens.colorInkSecondary },
   foot: { alignItems: 'center', gap: tokens.spaceXs },

@@ -2,7 +2,7 @@
 
 import re
 
-DEVELOPERS = {"dev": "dev1", "dev2": "dev2", "dev3": "dev3", "dev4": "dev4"}
+DEVELOPERS = {"dev": "dev1", "dev2": "dev2", "dev3": "dev3", "dev4": "dev4", "dev5": "dev5"}
 DEVS = tuple(DEVELOPERS)
 
 TRANSLATION_QUEUE = ["To Do", "Ready For Dev", "Failed Code Review", "In Progress", "Failed QA"]
@@ -133,6 +133,10 @@ def invoke(role):
     return config.get("invoke", f"/{config['skill']}")
 
 
+def skill_file(role):
+    return f".claude/skills/{ROLES[role]['skill']}/SKILL.md"
+
+
 def pool(role, state, labels):
     """Roles that share a queue claim from one pool, so two never take the same story."""
     if role.startswith("qa"):
@@ -219,11 +223,17 @@ def needs_xcode(story):
     return NEEDS_XCODE in set(story.get("labels") or [])
 
 
+XCODE_ONLY = "dev5"
+
+
 def can_take(role, story, has_ios):
     """A tester on a machine with no iOS simulator never takes a story that needs one, and a
-    developer there never picks up one whose build needs Xcode from Ready For Dev; a story
-    already claimed stays with whoever holds it. `has_ios` asks the machine, and is called
-    only for such a story."""
+    developer there never picks up one whose build needs Xcode from Ready For Dev; the
+    developer on the Mac, running a time-boxed batch, takes only stories that need Xcode. A
+    story already claimed stays with whoever holds it. `has_ios` asks the machine, and is
+    called only for such a story."""
+    if role == XCODE_ONLY and not needs_xcode(story):
+        return False
     held = (needs_ios(story) if role in TESTERS
             else role in DEVS and story.get("state") == "Ready For Dev" and needs_xcode(story))
     return not held or has_ios()
@@ -252,6 +262,7 @@ MAY = {
     "drawn": ("ux",),
     "report": TESTERS,
     "unclaim": TESTERS,
+    "unhold": ("pm",),
     "pr-create": BUILDERS,
     "review": ("lead",),
     "pr-reply": DEVS + LINGUISTS + ("lead", "ops", "ux"),

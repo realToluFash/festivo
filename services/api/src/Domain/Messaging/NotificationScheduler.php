@@ -207,13 +207,15 @@ final readonly class NotificationScheduler
      * Fanned out now, in the caller's transaction (sc-3942): each delivery is queued, or recorded Not sent with its reason, with the address fixed as it goes. The send's answer counts exactly these rows.
      *
      * @param array<string, mixed>  $payload
-     * @param list<PlannedDelivery> $deliveries
+     * @param list<PlannedDelivery> $deliveries the emails
+     * @param list<PlannedDelivery> $texts      the texts, each held until its notBefore when it has one
+     * @param list<PlannedDelivery> $whatsApp   the WhatsApp messages, held as the texts are
      */
-    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries): Uuid
+    public function scheduleFannedOut(string $type, string $sourceId, Audience $audience, array $payload, Event $event, array $deliveries, array $texts = [], array $whatsApp = []): Uuid
     {
         $definition = $this->notificationRegistry->type($type);
 
-        if ($definition->audienceKind() !== $audience->kind || [NotificationChannel::Email] !== $definition->channels()) {
+        if ($definition->audienceKind() !== $audience->kind || !Iter\contains($definition->channels(), NotificationChannel::Email)) {
             throw new InvalidArgumentException(Str\format('"%s" is not emailed to a fixed list.', $type));
         }
 
@@ -240,7 +242,14 @@ final readonly class NotificationScheduler
             'finished_at' => $now,
         ], ['due_at' => Types::DATETIME_IMMUTABLE, 'created_at' => Types::DATETIME_IMMUTABLE, 'finished_at' => Types::DATETIME_IMMUTABLE]);
 
-        foreach ($deliveries as $delivery) {
+        // The paid ones in one pass by guest, a text before a WhatsApp message, so their time-ordered ids keep the order they were priced and held in (sc-3932).
+        $paid = Vec\sort_by(
+            [...Vec\map($texts, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Sms, $delivery]), ...Vec\map($whatsApp, static fn (PlannedDelivery $delivery): array => [NotificationChannel::WhatsApp, $delivery])],
+            static fn (array $row): string => $row[1]->recipientId->toRfc4122() . (NotificationChannel::Sms === $row[0] ? '/0' : '/1'),
+        );
+        $rows = [...Vec\map($deliveries, static fn (PlannedDelivery $delivery): array => [NotificationChannel::Email, $delivery]), ...$paid];
+
+        foreach ($rows as [$channel, $delivery]) {
             $this->connection->insert('notification_deliveries', [
                 'id' => Uuid::v7()->toRfc4122(),
                 'scheduled_notification_id' => $id->toRfc4122(),
@@ -249,13 +258,15 @@ final readonly class NotificationScheduler
                 'source_id' => $sourceId,
                 'recipient_kind' => $audience->kind->value,
                 'recipient_id' => $delivery->recipientId->toRfc4122(),
-                'channel' => NotificationChannel::Email->value,
+                'channel' => $channel->value,
                 'priority' => $definition->priority()->value,
                 'status' => ($delivery->isQueued() ? NotificationDeliveryStatus::Pending : NotificationDeliveryStatus::Failed)->value,
                 'not_sent_reason' => $delivery->notSent?->value,
+                'held' => $delivery->held?->value,
                 'address' => $delivery->address,
                 'due_at' => $now,
-                'next_attempt_at' => $now,
+                // One held for credits is looked at now, so it stops reading Held once they cover it, night or not.
+                'next_attempt_at' => null === $delivery->held ? $delivery->notBefore ?? $now : $now,
                 'attempts' => 0,
                 'finished_at' => $delivery->isQueued() ? null : $now,
                 'created_at' => $now,

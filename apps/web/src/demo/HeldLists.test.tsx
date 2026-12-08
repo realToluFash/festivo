@@ -64,14 +64,26 @@ describe('the demo hides what a held member cannot open, as the product does (sc
     },
   );
 
-  it('keeps Members, Vendors and Data and control for the same admin unheld', SLOW, async () => {
-    open('/demo/settings?as=julien');
-    await screen.findByRole('navigation', { name: 'Settings' }, WAIT);
+  it(
+    'keeps Members, Vendors, Data and control and Plan and billing for the same admin unheld',
+    SLOW,
+    async () => {
+      open('/demo/settings?as=julien');
+      await screen.findByRole('navigation', { name: 'Settings' }, WAIT);
 
-    expect(sectionsOf()).toEqual(
-      listed([...YOURS, 'General', 'Members', 'Sign-in rules', 'Vendors', 'Data and control']),
-    );
-  });
+      expect(sectionsOf()).toEqual(
+        listed([
+          ...YOURS,
+          'General',
+          'Members',
+          'Sign-in rules',
+          'Vendors',
+          'Data and control',
+          'Plan and billing',
+        ]),
+      );
+    },
+  );
 
   it.each(['overdue', 'overdue-alone'])(
     'lists only what needs no permission with ?switcher=%s, on Settings and on Events',

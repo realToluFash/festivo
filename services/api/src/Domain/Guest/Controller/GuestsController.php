@@ -109,9 +109,8 @@ final readonly class GuestsController
             $body['greetAs'] ?? null,
         );
         $guest = $this->guestAdder->add($event, $new, $this->user(), $body['allowDuplicate'] ?? false);
-        $added = Iter\search($this->guestSerialiser->list($event, contacts: true)['guests'], static fn (array $row): bool => $row['id'] === $guest->getId()->toRfc4122());
 
-        return new JsonResponse(['guest' => $added], Response::HTTP_CREATED);
+        return new JsonResponse(['guest' => $this->guestSerialiser->row($guest, contacts: true)], Response::HTTP_CREATED);
     }
 
     /** Picked from a phone's contacts and checked on the review list (sc-7579): every row or none, `validation_failed` with each row's path (`guests[2].email`), and 403 `plan_limit_reached` for the batch as a whole. A name already listed is added. */
@@ -271,12 +270,14 @@ final readonly class GuestsController
         return $this->tagged($guest, contacts: true);
     }
 
-    /** A hub token for this event's guest list and its headcount; each add and edit publishes the whole list there, without contacts, so a manager reads them again. */
+    /** A hub token for this event's guest list and its headcount, and with seating.read its seating plan (sc-4025), with no payload so a reader of the list is never shown as having the plan open; each add and edit publishes the whole list there, without contacts, so a manager reads them again. */
     #[Route('/api/events/{eventId}/guests/subscriptions', name: 'guests_subscribe', methods: ['POST'])]
     #[InEvent(Permission::GuestsRead)]
     public function subscribe(string $eventId): JsonResponse
     {
-        $issued = $this->subscriberTokenIssuer->issueForEventGuests($this->event($eventId)->getId());
+        $event = $this->event($eventId);
+        $seating = $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->allows(Permission::SeatingRead) ?? false;
+        $issued = $this->subscriberTokenIssuer->issueForEventGuests($event->getId(), $seating);
 
         return new JsonResponse([
             'token' => $issued->token,

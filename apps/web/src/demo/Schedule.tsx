@@ -23,6 +23,7 @@ import {
   type Failure,
   type Form,
   type Item,
+  type NotDismissed,
   type Panel,
   type Reader,
   type ScheduleStart,
@@ -66,6 +67,8 @@ import {
 import { RW as RUN_WORDS, runViewAt } from './runView.ts';
 import { SHOW_WORDS } from './roomScreen.ts';
 import { ShowOnScreen } from './ShowOnScreen.tsx';
+import { CUE_LINK_WORDS, ownersOf } from './cueLinks.ts';
+import { CueLinks } from './CueLinks.tsx';
 import { useSwitcherStart } from './switcher.ts';
 import './guests.css';
 import './menu.css';
@@ -154,8 +157,6 @@ const FIELD_IDS: Record<Field, string> = {
   note: 'ro-note',
 };
 
-let added = 0;
-
 /** The crumb row; on the night, once this tab has loaded it, with the switch back to the Run of show (sc-65646). */
 function ScheduleCrumbs({ event, tell }: { event: SampleEvent; tell: Tell }) {
   return (
@@ -238,11 +239,18 @@ function ScheduleView({
   const [picked, setPicked] = useState<string | null>(null);
   const [said, setSaid] = useState('');
   const [screens, setScreens] = useState(first.screens);
+  const [cues, setCues] = useState(first.cues);
   const [courseOpen, setCourseOpen] = useState(first.courseOpen);
   const [moveTo, setMoveTo] = useState(first.moveTo);
   const [unlinked, setUnlinked] = useState(first.unlinked);
+  const [notDismissed, setNotDismissed] = useState<Line[]>(() =>
+    first.notDismissed.map((one) => ({ ...one, press: 0 })),
+  );
+  const [failsNext, setFailsNext] = useState(first.failsNext);
+  const presses = useRef(0);
   const courses = first.courses;
   const focusAfter = useRef<string | null>(null);
+  const added = useRef(0);
   const manage = first.manage;
   const days = first.days;
 
@@ -258,17 +266,25 @@ function ScheduleView({
               ? 'ro-keep'
               : first.focus === 'course'
                 ? COURSE_FIRST
-                : first.focus === 'move'
-                  ? 'ro-move-cancel'
-                  : first.focus == null
-                    ? null
-                    : FIELD_IDS[first.focus];
-    if (at != null) document.getElementById(at)?.focus();
+                : first.focus === 'dismiss'
+                  ? noticeId(first.notDismissed.at(-1)?.title ?? '')
+                  : first.focus === 'move'
+                    ? 'ro-move-cancel'
+                    : first.focus == null
+                      ? null
+                      : FIELD_IDS[first.focus];
+    if (at == null) return;
+    const there = document.getElementById(at);
+    (first.focus === 'dismiss' ? there?.querySelector('button') : there)?.focus();
   }, [first]);
 
   useEffect(() => {
     if (focusAfter.current == null) return;
-    document.getElementById(focusAfter.current)?.focus();
+    const at =
+      focusAfter.current === AFTER_NOTICES
+        ? afterNotices()
+        : document.getElementById(focusAfter.current);
+    at?.focus();
     focusAfter.current = null;
   });
 
@@ -339,7 +355,7 @@ function ScheduleView({
     setPicked(placeOf(saved));
     setSaid(words);
     setUnrestored(null);
-    if (editing?.title === unlinked) setUnlinked(null);
+    endNotice(editing?.title);
     close(`ro-open-${saved.id}`);
   }
 
@@ -366,8 +382,11 @@ function ScheduleView({
       keep(itemOf(panel.id, form, formPlaces(items, form)), RW.saved(form.title.trim()));
       return;
     }
-    added += 1;
-    keep(itemOf(`added-${added}`, form, formPlaces(items, form)), RW.added(form.title.trim()));
+    added.current += 1;
+    keep(
+      itemOf(`added-${added.current}`, form, formPlaces(items, form)),
+      RW.added(form.title.trim()),
+    );
   }
 
   function useTheirs() {
@@ -395,9 +414,29 @@ function ScheduleView({
     setItems((was) => was.filter((one) => one.id !== editing.id));
     setDeleted(editing);
     setUnrestored(null);
-    if (editing.title === unlinked) setUnlinked(null);
+    endNotice(editing.title);
     setSaid('');
     close('ro-add');
+  }
+
+  function endNotice(title: string | undefined) {
+    if (title == null) return;
+    setUnlinked((was) => was.filter((one) => one !== title));
+    setNotDismissed((was) => was.filter((one) => one.title !== title));
+  }
+
+  function dismiss(title: string) {
+    const [why, ...later] = failsNext;
+    if (why != null) {
+      presses.current += 1;
+      const line = { title, why, press: presses.current };
+      setNotDismissed((was) => [...was.filter((one) => one.title !== title), line]);
+      setFailsNext(later);
+      return;
+    }
+    const after = unlinked[unlinked.indexOf(title) + 1];
+    endNotice(title);
+    focusAfter.current = after != null ? noticeId(after) : AFTER_NOTICES;
   }
 
   function undo() {
@@ -449,6 +488,17 @@ function ScheduleView({
             >
               <Glyph name="device" size={17} weight={2.2} />
               {SHOW_WORDS.open}
+            </button>
+          )}
+          {manage && ownersOf(items).length > 0 && (
+            <button
+              id="ro-cues"
+              type="button"
+              className="gs-pill is-secondary ro-run"
+              onClick={() => setCues('list')}
+            >
+              <Glyph name="link" size={17} weight={2.2} />
+              {CUE_LINK_WORDS.open}
             </button>
           )}
           {manage && (
@@ -511,16 +561,33 @@ function ScheduleView({
             {RW.notRestored(unrestored)}
           </p>
         )}
-        {manage && unlinked != null && (
-          <div className="sn-alert ro-unlinked ro-chrome" role="status">
-            <Glyph name="warn" size={18} weight={2.2} />
-            <div className="ro-unlinked-words">
-              <p className="ro-unlinked-title">{RW.unlinked(unlinked)}</p>
-              <p className="desk-help">{RW.unlinkedWhy}</p>
-            </div>
-            <TextAction label={RW.dismiss} onClick={() => setUnlinked(null)} />
-          </div>
-        )}
+        {manage &&
+          unlinked.map((title) => {
+            const line = notDismissed.find((one) => one.title === title);
+            return (
+              <div
+                key={title}
+                id={noticeId(title)}
+                className="sn-alert ro-unlinked ro-chrome"
+                role="status"
+                aria-atomic="false"
+                tabIndex={-1}
+              >
+                <Glyph name="warn" size={18} weight={2.2} />
+                <div className="ro-unlinked-words">
+                  <p className="ro-unlinked-title">{RW.unlinked(title)}</p>
+                  <p className="desk-help">{RW.unlinkedWhy}</p>
+                  {line != null && (
+                    <p key={line.press} className="desk-error ro-not-dismissed" role="alert">
+                      <Glyph name="alert" size={15} weight={2.2} />
+                      {RW.notDismissed[line.why]}
+                    </p>
+                  )}
+                </div>
+                <TextAction label={RW.dismiss} onClick={() => dismiss(title)} />
+              </div>
+            );
+          })}
         <div className="mn-split">
           <div
             id="ro-tables"
@@ -531,7 +598,9 @@ function ScheduleView({
             {tables.length === 0 ? (
               <section className="sn-card ro-empty" aria-labelledby="ro-empty">
                 <Glyph name="clock" size={28} weight={2} />
-                <h2 id="ro-empty">{RW.empty}</h2>
+                <h2 id="ro-empty" tabIndex={-1}>
+                  {RW.empty}
+                </h2>
                 <p className="mn-sub">{RW.emptyLine}</p>
                 {manage && <Pill label={RW.addItem} primary onClick={openAdd} />}
               </section>
@@ -632,6 +701,16 @@ function ScheduleView({
           }}
         />
       )}
+      {cues != null && (
+        <CueLinks
+          start={cues}
+          items={items}
+          onClose={() => {
+            setCues(null);
+            focusAfter.current = 'ro-cues';
+          }}
+        />
+      )}
       {deleted != null && (
         <Toast
           key={deleted.id}
@@ -729,7 +808,7 @@ function PlaceTable({
       aria-labelledby={id}
     >
       <div className="sn-card-top">
-        <h2 id={id} className="ro-place">
+        <h2 id={id} className="ro-place" tabIndex={-1}>
           {place}
         </h2>
         <p className="mn-sub ro-place-count">{RW.items(items.length)}</p>
@@ -1308,6 +1387,20 @@ function CourseField({
     </div>
   );
 }
+
+/** Where focus goes once the lowest notice is dismissed: the first table's name, or the empty card's (sc-128238). */
+const AFTER_NOTICES = 'ro-after-notices';
+
+function afterNotices(): HTMLElement | null {
+  const picker = document.getElementById('ro-picker');
+  if (picker != null && picker.getClientRects().length > 0) return picker;
+  return document.querySelector<HTMLElement>('#ro-tables h2');
+}
+
+/** A failed Dismiss's line, keyed by its press so each failure is read once (sc-134826). */
+type Line = NotDismissed & { press: number };
+
+const noticeId = (title: string) => `ro-unlinked-${title.replace(/\W+/g, '-').toLowerCase()}`;
 
 const FAILED_IDS: Record<Failure, string> = {
   save: 'ro-failed',

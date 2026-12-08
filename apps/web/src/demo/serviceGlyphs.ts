@@ -36,3 +36,8 @@ export const CHECK_GLYPH = ['M20 6 9 17l-5-5'];
 export const CLOSE_GLYPH = ['M18 6 6 18', 'm6 6 12 12'];
 export const BUBBLE_GLYPH = ['M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'];
 export const CHEVRON_GLYPH = ['m9 18 6-6-6-6'];
+export const ALERT_GLYPH = [
+  'M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z',
+  'M12 9v4',
+  'M12 17h.01',
+];

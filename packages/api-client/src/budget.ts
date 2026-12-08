@@ -34,6 +34,34 @@ export interface BudgetPerHead {
   heads: number;
 }
 
+/** Where a total stands against its ceiling (sc-90, "Which state"), worked out by the API so every surface agrees. */
+export const CEILING_STATES = ['within', 'close', 'over_if_all_come', 'over'] as const;
+export type CeilingState = (typeof CEILING_STATES)[number];
+
+/** A ceiling with its state and the totals it is held against, as decimal strings in the event's currency. */
+export interface CeilingHeld {
+  amount: string;
+  state: CeilingState;
+  confirmed: string;
+  potential: string;
+}
+
+export interface CategoryCeiling extends CeilingHeld {
+  category: VendorCategory;
+}
+
+/** The organiser's own ceilings (sc-90): none for the whole event when `whole` is null, and only the categories that have one, in sc-82's order. */
+export interface BudgetCeiling {
+  whole: CeilingHeld | null;
+  categories: CategoryCeiling[];
+}
+
+/** What Save the ceiling sends: each field as typed, an empty one clearing its ceiling. */
+export interface BudgetCeilingTyped {
+  whole: string;
+  categories: Partial<Record<VendorCategory, string>>;
+}
+
 /** sc-84's range: never one figure, per head null with nobody to divide by. */
 export interface EventBudget {
   currency: string;
@@ -45,6 +73,7 @@ export interface EventBudget {
   lines: BudgetLine[];
   /** Staff rates' headline (sc-101): the staff-time line's amount and the hours behind it. */
   staff: StaffHeadline;
+  ceiling: BudgetCeiling;
 }
 
 /** What Add a cost and a rate's change send: the API trims and checks each field (sc-83's Form checks). */
@@ -87,7 +116,7 @@ export function asCostBasis(value: unknown): CostBasis | null {
   return COST_BASES.find((one) => one === value) ?? null;
 }
 
-function asLine(value: unknown): BudgetLine | null {
+export function asBudgetLine(value: unknown): BudgetLine | null {
   const one = record(value);
   const category = VENDOR_CATEGORIES.find((each) => each === one.category);
   const basis = asCostBasis(one.basis);
@@ -107,6 +136,33 @@ function asLine(value: unknown): BudgetLine | null {
     quantity: asQuantity(one.quantity),
     cost: { confirmed: text(cost.confirmed) || '0', potential: text(cost.potential) || '0' },
   };
+}
+
+function asCeilingHeld(value: unknown): CeilingHeld | null {
+  const one = record(value);
+  const state = CEILING_STATES.find((each) => each === one.state);
+  if (typeof one.amount !== 'string' || state == null) return null;
+
+  return {
+    amount: one.amount,
+    state,
+    confirmed: text(one.confirmed) || '0',
+    potential: text(one.potential) || '0',
+  };
+}
+
+export function asBudgetCeiling(value: unknown): BudgetCeiling {
+  const body = record(value);
+  const categories = (Array.isArray(body.categories) ? body.categories : []).flatMap(
+    (raw): CategoryCeiling[] => {
+      const held = asCeilingHeld(raw);
+      const category = VENDOR_CATEGORIES.find((each) => each === record(raw).category);
+
+      return held == null || category == null ? [] : [{ ...held, category }];
+    },
+  );
+
+  return { whole: asCeilingHeld(body.whole), categories };
 }
 
 function asPerHead(value: unknown): BudgetPerHead {
@@ -130,9 +186,10 @@ export function asEventBudget(value: unknown): EventBudget {
       COST_BASES.map((basis) => [basis, asQuantity(quantities[basis])]),
     ) as Record<CostBasis, BudgetQuantity>,
     lines: (Array.isArray(body.lines) ? body.lines : [])
-      .map(asLine)
+      .map(asBudgetLine)
       .filter((line): line is BudgetLine => line != null),
     staff: asStaffHeadline(body.staff),
+    ceiling: asBudgetCeiling(body.ceiling),
   };
 }
 
@@ -166,12 +223,35 @@ export interface MovedLine {
   cost: { confirmed: Moved; potential: Moved } | null;
 }
 
+/** The ceiling a change would raise a total above (sc-90): the whole event's when `category` is null, settled before if all come. */
+export interface CeilingCrossing {
+  category: VendorCategory | null;
+  figure: 'settled' | 'if_all_come';
+  total: string;
+  ceiling: string;
+}
+
 export interface WhatIf {
   currency: string;
   confirmed: Moved;
   potential: Moved;
   fullCostKnown: boolean;
   lines: MovedLine[];
+  ceiling: CeilingCrossing | null;
+}
+
+function asCrossing(raw: unknown): CeilingCrossing | null {
+  const one = record(raw);
+  const category =
+    one.category == null ? null : VENDOR_CATEGORIES.find((each) => each === one.category);
+  const figure = one.figure === 'settled' || one.figure === 'if_all_come' ? one.figure : null;
+
+  return category === undefined ||
+    figure == null ||
+    typeof one.total !== 'string' ||
+    typeof one.ceiling !== 'string'
+    ? null
+    : { category, figure, total: one.total, ceiling: one.ceiling };
 }
 
 function asMoved(raw: unknown): Moved | null {
@@ -253,5 +333,6 @@ export function asWhatIf(raw: unknown): WhatIf | null {
     potential,
     fullCostKnown: body.fullCostKnown,
     lines: lines as MovedLine[],
+    ceiling: asCrossing(body.ceiling),
   };
 }

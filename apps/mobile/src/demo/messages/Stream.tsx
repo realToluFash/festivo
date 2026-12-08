@@ -517,6 +517,30 @@ export function FailedLine({
   );
 }
 
+const NOT_CANCELLED = {
+  offline: W.notCancelledOffline,
+  retry: W.notCancelledRetry,
+  went: W.notCancelledWent,
+} as const;
+
+/** sc-134174: a Cancel that did not stop it, under the message where the countdown is: the attention mark and one line, said once, politely, with no focus move. */
+export function NotCancelledLine({ line }: { line: keyof typeof NOT_CANCELLED }) {
+  const words = NOT_CANCELLED[line];
+
+  return (
+    <View style={styles.right}>
+      <ReadOut words={words} style={styles.failed}>
+        <View style={styles.markTop}>
+          <Glyph name="alert" size={15} ink={tokens.colorAttention} weight={2.2} />
+        </View>
+        <Text size={14} weight="medium" style={[styles.body14, styles.shrink]}>
+          {words}
+        </Text>
+      </ReadOut>
+    </View>
+  );
+}
+
 export function StreamParts({ children }: { children: ReactNode }) {
   return <View style={styles.stream}>{children}</View>;
 }
@@ -622,6 +646,7 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs },
   receipt: { width: '86%', maxWidth: 500 },
   rightText: { textAlign: 'right' },
+  shrink: { flexShrink: 1 },
   countdown: {
     flexDirection: 'row',
     alignItems: 'center',

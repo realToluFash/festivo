@@ -1,6 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { type RefObject, useRef, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
+import { Fragment, type RefObject, useRef, useState } from 'react';
+import {
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  useWindowDimensions,
+} from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { PrimaryButton, SecondaryButton } from '../../components/Buttons.tsx';
@@ -60,12 +67,43 @@ import {
   waitingWords,
 } from './RunOutModel.ts';
 import { Refusal, RunOutPanel } from './RunOutPanel.tsx';
+import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { GOING_ORDER } from './serviceUprightLayout.ts';
+import { FitTabBar, WholeTitle } from '../undoDock/UndoDock.tsx';
+import {
+  type ServiceTab,
+  TAB_WORDS,
+  type TabLanguage,
+  tabLanguageOf,
+  undoScale,
+  undoSizeOf,
+} from '../undoDock/undoDockRules.ts';
 
+/** ?size= stands in for the device's text size on the title and the tabs, ?lang=fr for their words (sc-126439, sc-135108). */
 export function HowItsGoingRoute() {
-  const params = useLocalSearchParams<{ state?: string }>();
+  const params = useLocalSearchParams<{ state?: string; size?: string; lang?: string }>();
   const state = serviceStateOf(params.state);
+  const size = undoSizeOf(params.size);
+  const language = tabLanguageOf(params.lang);
 
-  return <ServiceLead key={state} start={state} />;
+  return (
+    <ServiceLead
+      key={`${state}:${size}:${language}`}
+      start={state}
+      size={size}
+      language={language}
+    />
+  );
+}
+
+function titleWord(tab: TabId, language: TabLanguage): string {
+  return tab === 'team' ? 'Team' : TAB_WORDS[language][tab];
+}
+
+function serviceTabs(tabs: readonly TabId[]): ServiceTab[] | null {
+  const service = tabs.filter((t): t is ServiceTab => t !== 'team');
+
+  return service.length === tabs.length ? service : null;
 }
 
 const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
@@ -74,9 +112,71 @@ const TEAM_PLACE: Partial<Record<Alert['kind'], string>> = {
   heldUp: 'the Grill',
 };
 
-function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
+/** How it's going inside the room's own demo upright, on sc-34107's sample, with its Give to… and run-out panels, online and with service.manage as the room is. */
+export function HowItsGoingInRoom({
+  wide,
+  online,
+  manage,
+}: {
+  wide: boolean;
+  online: boolean;
+  manage: boolean;
+}) {
+  const [s, setS] = useState<ServiceState>(() => ({ ...seed('populated'), online, manage }));
+  const [said, setSaid] = useState(0);
+  const [note, setNote] = useState<Note>(null);
+  const opener = useRef<ViewInstance | null>(null);
+  const runOpener = useRef<ViewInstance | null>(null);
+  const can: Can = { online: s.online, manage: s.manage };
+
+  useReadOut(said === 0 || s.say === '' ? null : s.say, { answer: said });
+
+  function apply(next: ServiceState): void {
+    setS(next);
+    setSaid((n) => n + 1);
+  }
+
+  function applyRunOut(next: RunOut): void {
+    apply({ ...s, runOut: next, say: next.say });
+  }
+
+  return (
+    <>
+      <Blocks
+        s={s}
+        apply={apply}
+        note={note}
+        setNote={setNote}
+        opener={opener}
+        wide={wide}
+        onChoose={(ref) => {
+          if (s.runOut == null) return;
+          runOpener.current = ref;
+          applyRunOut(openPanel(s.runOut, can));
+        }}
+      />
+      <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
+      <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
+    </>
+  );
+}
+
+function ServiceLead({
+  start,
+  size,
+  language,
+}: {
+  start: ReturnType<typeof serviceStateOf>;
+  size: ReturnType<typeof undoSizeOf>;
+  language: TabLanguage;
+}) {
   const insets = useSafeAreaInsets();
-  const wide = useLayout().kind === 'tabletLandscape';
+  const { fontScale } = useWindowDimensions();
+  const scale = undoScale(size, fontScale);
+  const [titleRoom, setTitleRoom] = useState(0);
+  const kind = useLayout().kind;
+  const wide = kind === 'tabletLandscape';
+  const upright = kind === 'tabletPortrait';
   const [s, setS] = useState<ServiceState>(() => seed(start));
   const [said, setSaid] = useState(0);
   const [tab, setTab] = useState<TabId>(() => (seed(start).manage ? 'service' : 'next'));
@@ -106,6 +206,7 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
     ? ['next', 'floor', 'service', ...(s.teamLanded ? (['team'] as const) : [])]
     : ['next', 'floor'];
   const shown = tabs.includes(tab) ? tab : (tabs[0] ?? 'next');
+  const fitTabs = serviceTabs(tabs);
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -120,24 +221,35 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
             Back
           </Text>
         </Pressable>
-        <View style={styles.header}>
-          <Text size={30} weight="bold" accessibilityRole="header">
-            {shown === 'service'
-              ? 'Service'
-              : shown === 'next'
-                ? 'Next'
-                : shown === 'floor'
-                  ? 'Floor'
-                  : 'Team'}
-          </Text>
+        <View style={styles.header} onLayout={(e) => setTitleRoom(e.nativeEvent.layout.width)}>
+          <WholeTitle
+            words={titleWord(shown, language)}
+            scale={scale}
+            room={titleRoom}
+            testID="service.title"
+          />
           <Text size={15} weight="medium" style={shared.secondary}>
             {s.started ? `Mains · ${EVENT}` : EVENT}
           </Text>
+          {upright && shown === 'service' && s.started && s.manage && (
+            <FireControls course="Mains" testPrefix="service" />
+          )}
           <Strip online={s.online} refused={s.give == null ? s.refused : ''} />
           {s.runOut != null && !s.runOut.panel && (
             <Refusal words={s.runOut.refused} offline={!s.online} />
           )}
         </View>
+        {upright && shown === 'service' && (
+          <ViewButtons
+            current="going"
+            onPick={(v) => {
+              if (v !== 'going')
+                router.push(`/demo/service-room?state=${v === 'list' ? 'list' : 'populated'}`);
+            }}
+            upright
+            testPrefix="service"
+          />
+        )}
         {shown === 'service' ? (
           s.started ? (
             <Blocks
@@ -222,12 +334,23 @@ function ServiceLead({ start }: { start: ReturnType<typeof serviceStateOf> }) {
           )}
         </DemoOnly>
       </ScrollView>
-      <TabBar
-        tabs={tabs}
-        current={shown}
-        onPick={setTab}
-        bottom={Math.max(insets.bottom, tokens.spaceSm)}
-      />
+      {fitTabs != null && shown !== 'team' ? (
+        <FitTabBar
+          tabs={fitTabs}
+          current={shown}
+          onPick={setTab}
+          bottom={Math.max(insets.bottom, tokens.spaceSm)}
+          scale={scale}
+          language={language}
+        />
+      ) : (
+        <TabBar
+          tabs={tabs}
+          current={shown}
+          onPick={setTab}
+          bottom={Math.max(insets.bottom, tokens.spaceSm)}
+        />
+      )}
       <GiveSheet s={s} apply={apply} opener={opener} setNote={setNote} />
       <RunOutPanel r={s.runOut} can={can} onChange={applyRunOut} opener={runOpener} />
     </View>
@@ -363,14 +486,13 @@ function Blocks({
     </View>
   );
 
+  const parts = { course, sections, kitchen, alerts, earlier };
   if (!wide)
     return (
       <>
-        {course}
-        {sections}
-        {kitchen}
-        {alerts}
-        {earlier}
+        {GOING_ORDER.map((b) => (
+          <Fragment key={b}>{parts[b]}</Fragment>
+        ))}
       </>
     );
   return (

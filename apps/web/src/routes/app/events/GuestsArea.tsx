@@ -9,6 +9,10 @@ import {
   type GuestGroup,
   type GuestList,
   type OrganisationEvent,
+  type SeatingMove,
+  type SeatingPlan,
+  asSeating,
+  isSeatingNumbers,
   GUESTS_TOGETHER_MOST,
   asGuestList,
   realtimeTopic,
@@ -65,6 +69,7 @@ import {
   changedRows,
   readerZoneOf,
   GREET_AS_MAXIMUM,
+  GROUPS,
 } from '@soirely/domain';
 import {
   type ReactNode,
@@ -87,6 +92,7 @@ import { keptKeys, keptLoad, useAnsweredAgain, useKeptAsShown } from '../../../t
 import { GlassMark } from '../../../components/EventCard.tsx';
 import { useDeskTop } from '../../../deskTop.ts';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import { LimitRefusalDialog } from '../../../components/LimitRefusal.tsx';
 import { SearchField } from '../../../components/SearchField.tsx';
 import {
@@ -107,7 +113,7 @@ import { useLoadedAt, useServerNow } from '../../../serverNow.ts';
 import { canOn, useSession } from '../../../session.ts';
 import { useMakeLive } from './MakeLive.tsx';
 import { inPlace } from './openInPlace.ts';
-import { writingToNotReplied } from './messagesArea.ts';
+import { sendingInvitations, writingToNotReplied } from './messagesArea.ts';
 import { ExportDialog } from './GuestExport.tsx';
 import { GroupChips, GroupField, GroupTag, GroupsColumn } from './GuestGroups.tsx';
 import {
@@ -118,6 +124,19 @@ import {
   SelectBar,
   SelectedSaid,
 } from './GuestSelect.tsx';
+import { SeatChooser, SeatResultLine, SeatSection, SeatTools } from './GuestSeating.tsx';
+import {
+  type SeatedResult,
+  assignedResult,
+  byChair,
+  chairOfGuest,
+  hasPlaces,
+  seatCell,
+  seatLong,
+  seatedView,
+  undoneResult,
+} from './guestSeating.ts';
+import { guestOf, unseatedComing } from './seatingGuests.ts';
 import {
   type Action,
   type Line,
@@ -131,7 +150,7 @@ import {
 } from './guestSelect.ts';
 import { choiceLine, groupChipsOf, groupRefusal, listOpen, refusedLine } from './guestGroups.ts';
 import { GuestColumn, ReplyMark, guestAddress } from './GuestColumn.tsx';
-import { decideRow, repliesOf } from './guestReplyBy.ts';
+import { askAgainRow, decideRow, repliesOf } from './guestReplyBy.ts';
 import {
   CompanionField,
   GreetAsField,
@@ -160,18 +179,33 @@ import '../../../components/EventsList.css';
 import '../../../components/eventPage.css';
 import { DecisionAnswer } from './DecisionAnswer.tsx';
 import { useWhatAddingCosts } from './whatAddingCosts.ts';
+import { MovedHere } from './MovedHere.tsx';
 import './guests.css';
 
 type Load = { kind: 'loading' } | { kind: 'failed' } | { kind: 'loaded'; list: GuestList };
 
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]';
 
-/** The guest list as the API holds it, published to every page open on it. */
-function useLiveGuests(eventId: string, onList: (list: GuestList) => void, onGap: () => void) {
+/** The guest list as the API holds it, published to every page open on it, with the seating plan for one who reads it (sc-4025). */
+function useLiveGuests(
+  eventId: string,
+  onList: (list: GuestList) => void,
+  onGap: () => void,
+  onSeating: ((plan: SeatingPlan | null) => void) | null,
+) {
   useHubTopics(
-    [realtimeTopic('EventGuests', eventId), realtimeTopic('EventCheckIn', eventId)],
+    [
+      realtimeTopic('EventGuests', eventId),
+      realtimeTopic('EventCheckIn', eventId),
+      ...(onSeating == null ? [] : [realtimeTopic('EventSeating', eventId)]),
+    ],
     () => api.guestsSubscription(eventId),
     (data) => {
+      if (onSeating != null) {
+        if (isSeatingNumbers(data)) return;
+        const seating = asSeating(data);
+        if (seating != null) return onSeating(seating.plan);
+      }
       const list = asGuestList(data);
       if (list == null) onGap();
       else onList(list);
@@ -327,6 +361,18 @@ export function GuestsArea({
   const column = useRef<HTMLElement>(null);
   const manages = canOn(event, 'guests.manage');
   const country = useStartingCountry(manages);
+  const readsSeating = canOn(event, 'seating.read');
+  const seats = canOn(event, 'seating.manage');
+  const [seatingPlan, setSeatingPlan] = useState<SeatingPlan | null>(null);
+  const [bySeat, setBySeat] = useState<'name' | 'table'>('name');
+  const [unseatedOnly, setUnseatedOnly] = useState(false);
+  const [choosingTable, setChoosingTable] = useState(false);
+  // Assign table's line; `moves` is its one Undo, until the next action.
+  const [assigned, setAssigned] = useState<{
+    result: SeatedResult;
+    moves: SeatingMove[] | null;
+    before: SeatingPlan;
+  } | null>(null);
   const away = useBlocker(dirty);
   const navigate = useNavigate();
   const opener = useRef<HTMLButtonElement>(null);
@@ -466,6 +512,20 @@ export function GuestsArea({
     };
   }, [event.id, since, attempt, heard]);
 
+  useEffect(() => {
+    if (!readsSeating) return;
+    let current = true;
+
+    api.seating(event.id).then(
+      (seating) => current && setSeatingPlan(seating.plan),
+      () => undefined,
+    );
+
+    return () => {
+      current = false;
+    };
+  }, [event.id, readsSeating, attempt, recount, answeredAgain]);
+
   useLiveGuests(
     event.id,
     (list) => {
@@ -476,6 +536,7 @@ export function GuestsArea({
       else setLoad({ kind: 'loaded', list });
     },
     () => setAttempt((n) => n + 1),
+    readsSeating ? setSeatingPlan : null,
   );
 
   function withGuest(id: string | null) {
@@ -722,7 +783,18 @@ export function GuestsArea({
     [groupChips, groups],
   );
   const groupFilter = useMemo(() => groupsOn.map((chip) => chip.key), [groupsOn]);
-  const { view, shown } = useMemo(() => {
+  const seatPlan =
+    readsSeating && seatingPlan != null && hasPlaces(seatingPlan) ? seatingPlan : null;
+  const unseated = useMemo(
+    () => (seatPlan == null ? [] : unseatedComing(seatPlan.guests)),
+    [seatPlan],
+  );
+  const unseatedOn = seatPlan != null && unseatedOnly;
+  const sortedByTable = seatPlan != null && bySeat === 'table';
+  const { view: listed, shown: listedShown } = useMemo(() => {
+    // Narrowing or sorting by table works on everyone, not on each group's first rows.
+    const open = unseatedOn || sortedByTable ? new Set(GROUPS) : expanded;
+
     if (changedOn) {
       const rows = changedRows(guests, changes ?? [], q);
 
@@ -731,11 +803,42 @@ export function GuestsArea({
 
     return counts == null
       ? { view: { kind: 'rows' as const, rows: [] }, shown: 0 }
-      : viewOf(guests, counts, choice, q, expanded, dietaryOn, groupFilter);
-  }, [guests, counts, changedOn, changes, choice, q, expanded, dietaryOn, groupFilter]);
+      : viewOf(guests, counts, choice, q, open, dietaryOn, groupFilter);
+  }, [
+    guests,
+    counts,
+    changedOn,
+    changes,
+    choice,
+    q,
+    expanded,
+    dietaryOn,
+    groupFilter,
+    unseatedOn,
+    sortedByTable,
+  ]);
+  const unseatedGuests = useMemo(
+    () => new Set(unseated.map((one) => one.leadId ?? one.id)),
+    [unseated],
+  );
+  const { view, shown } = useMemo(
+    () =>
+      seatedView(
+        listed,
+        listedShown,
+        unseatedOn ? unseatedGuests : null,
+        sortedByTable ? byChair(t, seatPlan) : null,
+      ),
+    [listed, listedShown, unseatedOn, unseatedGuests, sortedByTable, seatPlan, t],
+  );
   const looking =
-    changedOn || choice !== 'all' || q.trim() !== '' || dietaryOn || groupFilter.length > 0;
-  const listLook = `${changedOn ? `changed ${since ?? ''}` : choice}\n${q}\n${dietaryOn}\n${groupFilter.join(' ')}`;
+    changedOn ||
+    choice !== 'all' ||
+    q.trim() !== '' ||
+    dietaryOn ||
+    groupFilter.length > 0 ||
+    unseatedOn;
+  const listLook = `${changedOn ? `changed ${since ?? ''}` : choice}\n${q}\n${dietaryOn}\n${groupFilter.join(' ')}\n${unseatedOn}`;
   const [lookedAt, setLookedAt] = useState(listLook);
 
   // A tab, a search or a filter changes what is shown, so nothing hidden stays selected (PM #5003).
@@ -776,6 +879,7 @@ export function GuestsArea({
   }
 
   function ended(next: Line): void {
+    setAssigned(null);
     setLine(next);
     setSheet(null);
     setRemoving(null);
@@ -787,6 +891,49 @@ export function GuestsArea({
   function endUndo(): void {
     if (removal != null) void api.eraseGuestsRemoval(event.id, removal).catch(() => undefined);
     setRemoval(null);
+  }
+
+  function pressAssign(): void {
+    if (picked.size > GUESTS_TOGETHER_MOST) return;
+    setChoosingTable(true);
+  }
+
+  async function assign(
+    table: { id: string; name: string },
+    freeWhenChosen: number,
+    before: SeatingPlan,
+  ): Promise<void> {
+    const answer = await api.assignTable(event.id, [...picked], table.id, freeWhenChosen);
+
+    endUndo();
+    setLine(null);
+    setSeatingPlan(answer.seating.plan);
+    setAssigned({
+      result: assignedResult(t, guests, before, table.name, answer),
+      moves: answer.moves.length > 0 ? answer.moves : null,
+      before,
+    });
+    setSelected(NONE);
+    setChoosingTable(false);
+    focus('many-line');
+  }
+
+  function undoAssigned(moves: SeatingMove[], before: SeatingPlan): void {
+    api.undoAssignTable(event.id, moves).then(
+      (answer) => {
+        const after = answer.seating.plan ?? before;
+
+        setSeatingPlan(answer.seating.plan);
+        setAssigned({
+          result: undoneResult(t, guests, before, after, moves, answer),
+          moves: null,
+          before,
+        });
+        focus('many-line');
+      },
+      () =>
+        setAssigned({ result: { tone: 'held', words: [t('guestSelect.failed')] }, moves, before }),
+    );
   }
 
   function pressMark(): void {
@@ -1021,13 +1168,36 @@ export function GuestsArea({
   }
 
   function clearView(): void {
+    setUnseatedOnly(false);
     clearLook();
     focus('find');
   }
 
   const card = shows === 'loaded' && counts != null ? cover(counts) : null;
+  const sendsMessages = canOn(event, 'messages.manage');
+  // A companion is never Not yet invited on their own: their invitation is the main guest's.
+  const sendsInvitations =
+    sendsMessages && invites && guests.some((guest) => shownReply(guest) === 'notYetInvited');
+
+  function sendInvitations(guestId: string | null): void {
+    const send = sendingInvitations(event.id, guestId);
+    void navigate(send.to, { state: send.state });
+  }
   const said = (
     <div className="gm-said" data-focus="many-line" tabIndex={-1} role="status">
+      {assigned != null && (
+        <SeatResultLine
+          result={assigned.result}
+          undo={assigned.moves != null}
+          onUndo={() => {
+            if (assigned.moves != null) undoAssigned(assigned.moves, assigned.before);
+          }}
+          onClose={() => {
+            setAssigned(null);
+            focus('many-all', 'title');
+          }}
+        />
+      )}
       {line != null && (
         <ResultLine
           key={line.kind === 'removed' ? line.removed.removal : line.kind}
@@ -1068,6 +1238,7 @@ export function GuestsArea({
             </nav>
             {desk.bell}
           </div>
+          <MovedHere />
           <header className="gs-top">
             <h1 ref={heading} className="gs-title" tabIndex={-1} data-focus="title">
               {t('eventPage.guests')}
@@ -1092,6 +1263,25 @@ export function GuestsArea({
               >
                 {t('guestExport.export')}
               </button>
+            )}
+            {shows === 'loaded' && sendsInvitations && (
+              <button
+                type="button"
+                className="gs-pill is-secondary"
+                data-focus="send-invitations"
+                onClick={() => sendInvitations(null)}
+              >
+                {t('guestList.sendInvitations')}
+              </button>
+            )}
+            {manages && card != null && card.step !== 'add' && (
+              <Link
+                className="gs-pill is-secondary"
+                data-focus="import"
+                to={`/app/events/${encodeURIComponent(event.id)}/guests/import`}
+              >
+                {t('guestImport.import')}
+              </Link>
             )}
             {manages && card != null && card.step !== 'add' && (
               <button type="button" className="ev-new" data-focus="add" onClick={startAdd}>
@@ -1175,6 +1365,15 @@ export function GuestsArea({
                           </div>
                         )}
                         <GroupChips chips={groupChips} on={groupFilter} onToggle={toggleGroup} />
+                        {seatPlan != null && (
+                          <SeatTools
+                            unseated={unseated.length}
+                            on={unseatedOnly}
+                            onUnseated={() => setUnseatedOnly(!unseatedOnly)}
+                            sort={bySeat}
+                            onSort={setBySeat}
+                          />
+                        )}
                         {changedFailed && (
                           <div className="gs-shown gs-changed-failed" role="alert">
                             <p>
@@ -1210,6 +1409,9 @@ export function GuestsArea({
                         {!manages && (
                           <p className="desk-note gb-note">{t('guestSelect.viewOnly')}</p>
                         )}
+                        {seatPlan != null && !seats && (
+                          <p className="desk-note gb-note">{t('guestSeating.viewOnly')}</p>
+                        )}
                         {manages && shownIds.length > 0 && (
                           <label className="gs-tick gm-all">
                             <input
@@ -1239,6 +1441,7 @@ export function GuestsArea({
                                 companions={companionsPicked}
                                 onMark={invites && notLiveAt !== tag ? pressMark : null}
                                 onAdd={pressAdd}
+                                onAssign={seats && seatPlan != null ? pressAssign : null}
                                 onRemove={pressRemove}
                                 onClear={() => {
                                   select(NONE);
@@ -1279,6 +1482,7 @@ export function GuestsArea({
                             replyBy={replies.replyBy}
                             open={open}
                             onOpen={openGuest}
+                            seatPlan={seatPlan}
                             picked={manages ? picked : null}
                             onPick={toggle}
                           />
@@ -1304,6 +1508,7 @@ export function GuestsArea({
                                 replyBy={replies.replyBy}
                                 open={open}
                                 onOpen={openGuest}
+                                seatPlan={seatPlan}
                                 picked={manages ? picked : null}
                                 onPick={toggle}
                               />
@@ -1357,6 +1562,33 @@ export function GuestsArea({
                           invites={invites}
                           draft={phase === 'draft'}
                           flagged={flagged.has(open)}
+                          seatSection={
+                            seatPlan == null ? null : (
+                              <SeatSection
+                                eventId={event.id}
+                                guestId={open}
+                                plan={seatPlan}
+                                manages={seats && guestOf(seatPlan, open) != null}
+                                onSeating={setSeatingPlan}
+                                onUnseated={() => setAssigned(null)}
+                              />
+                            )
+                          }
+                          companionSeat={
+                            seatPlan == null
+                              ? null
+                              : (id) => {
+                                  const chair = chairOfGuest(seatPlan, id);
+
+                                  return t('guestSeating.companionSeat', {
+                                    place:
+                                      chair == null
+                                        ? t('guestSeating.noSeat')
+                                        : seatLong(t, seatPlan, chair),
+                                  });
+                                }
+                          }
+                          onSendInvitation={sendsMessages ? () => sendInvitations(open) : null}
                           onCopy={() => api.guestLink(event.id, open).catch(phaseRefused)}
                           onLink={() => api.guestLink(event.id, open)}
                           onMark={(how) => api.markInvited(event.id, open, how).catch(phaseRefused)}
@@ -1469,6 +1701,24 @@ export function GuestsArea({
             onMove={(to) => move(to)}
           />
         )}
+        {choosingTable && seatingPlan != null && picked.size > 0 && (
+          <SeatChooser
+            guests={guests}
+            plan={seatingPlan}
+            order={[...picked]}
+            onCancel={() => {
+              setChoosingTable(false);
+              focus('many-assign');
+            }}
+            onAssign={(table, free) =>
+              assign(table, free, seatingPlan).catch((error: unknown) => {
+                if (error instanceof ApiError && error.is('seating_table_gone'))
+                  setAttempt((n) => n + 1);
+                throw error;
+              })
+            }
+          />
+        )}
         {marking != null && (
           <MarkMany
             asked={marking.asked}
@@ -1494,7 +1744,9 @@ export function GuestsArea({
         {exporting && (
           <ExportDialog
             event={event}
-            inView={peopleInView(guests, choice, q, dietaryOn, groupFilter).map((one) => one.id)}
+            inView={peopleInView(guests, choice, q, dietaryOn, groupFilter)
+              .filter((one) => !unseatedOn || unseatedGuests.has(one.guest.id))
+              .map((one) => one.id)}
             everyone={peopleInView(guests, 'all', '').map((one) => one.id)}
             narrowing={exportNarrowing(t, t(CHOICE_KEY[choice]), q, [
               ...(dietaryOn ? [t('guestNeeds.dietaryNotes')] : []),
@@ -1748,6 +2000,8 @@ function Rows({
   /** The guests selected, or null without guests.manage, when no row has a box (sc-3776). */
   picked: ReadonlySet<string> | null;
   onPick: (id: string) => void;
+  /** The plan the Table column reads, or null when there is no column (sc-4025). */
+  seatPlan: SeatingPlan | null;
 }) {
   const [drawn, setDrawn] = useState({ look, upTo: ROWS_PER_FRAME });
   const upTo = drawn.look === look ? drawn.upTo : ROWS_PER_FRAME;
@@ -1787,6 +2041,7 @@ function RowsFrom({
   onOpen,
   picked,
   onPick,
+  seatPlan,
 }: {
   rows: readonly ViewRow[];
   from: number;
@@ -1802,8 +2057,10 @@ function RowsFrom({
   onOpen: (id: string) => void;
   picked: ReadonlySet<string> | null;
   onPick: (id: string) => void;
+  seatPlan: SeatingPlan | null;
 }) {
   const { t } = useTranslation();
+  const locale = dateLocale();
 
   return (
     <>
@@ -1812,15 +2069,15 @@ function RowsFrom({
         const { guest, companion } = person;
         const noReply = choice === 'noReply';
         const change = 'change' in row ? (row as ChangedRow).change : null;
-        const words = rowWords(t, person, indent, timeZone, dateLocale(), {
+        const words = rowWords(t, person, indent, timeZone, locale, {
           places: noReply ? null : 'named',
           contact: true,
           invitation:
             companion != null
               ? null
               : noReply
-                ? invitationLine(t, guest, timeZone, dateLocale())
-                : decideRow(t, guest, replyBy, dateLocale()),
+                ? invitationLine(t, guest, timeZone, locale)
+                : (askAgainRow(t, guest, locale) ?? decideRow(t, guest, replyBy, locale)),
         });
         const name = words.name;
         const line =
@@ -1828,7 +2085,7 @@ function RowsFrom({
             ? words.line
             : t('guestList.changed.line', {
                 answer: changeAnswer(t, change, person),
-                when: changeWhen(t, change, readerZone, dateLocale(), new Date()),
+                when: changeWhen(t, change, readerZone, locale, new Date()),
               });
 
         if (companion == null)
@@ -1846,6 +2103,7 @@ function RowsFrom({
                 </label>
               )}
               <RowLink
+                hasCell={seatPlan != null}
                 eventId={eventId}
                 guestId={guest.id}
                 rowId={guest.id}
@@ -1861,6 +2119,7 @@ function RowsFrom({
                     <NeedsTags needs={guest.needs} group={guest.group?.name ?? null} />
                   )}
                 </span>
+                {seatPlan != null && <SeatCell plan={seatPlan} id={guest.id} />}
               </RowLink>
             </li>
           );
@@ -1868,6 +2127,7 @@ function RowsFrom({
         return (
           <li key={companion.id} className={indent ? 'is-companion' : undefined}>
             <RowLink
+              hasCell={seatPlan != null}
               eventId={eventId}
               guestId={guest.id}
               rowId={companion.id}
@@ -1884,10 +2144,27 @@ function RowsFrom({
                   group={indent ? null : (guest.group?.name ?? null)}
                 />
               </span>
+              {seatPlan != null && <SeatCell plan={seatPlan} id={companion.id} />}
             </RowLink>
           </li>
         );
       })}
+    </>
+  );
+}
+
+/** The row's Table column, named for a screen reader. */
+function SeatCell({ plan, id }: { plan: SeatingPlan; id: string }) {
+  const { t } = useTranslation();
+  const chair = chairOfGuest(plan, id);
+  const place = seatCell(t, plan, chair);
+
+  return (
+    <>
+      <span className="visually-hidden">{t('guestSeating.cellSaid', { place })}</span>
+      <span className={chair == null ? 'gst-cell is-none' : 'gst-cell'} aria-hidden="true">
+        {place}
+      </span>
     </>
   );
 }
@@ -1915,11 +2192,14 @@ function RowLink({
   rowId,
   open,
   onOpen,
+  hasCell,
   children,
 }: {
   eventId: string;
   guestId: string;
   rowId: string;
+  /** The row has a Table cell, which wraps under the name when narrow. */
+  hasCell: boolean;
   open: string | null;
   onOpen: (id: string) => void;
   children: ReactNode;
@@ -1929,7 +2209,7 @@ function RowLink({
   return (
     <Link
       to={guestAddress(eventId, guestId)}
-      className={on ? 'desk-row gs-row is-on' : 'desk-row gs-row'}
+      className={['desk-row gs-row', hasCell && 'gst-row', on && 'is-on'].filter(Boolean).join(' ')}
       aria-current={on ? 'true' : undefined}
       data-focus={`row:${rowId}`}
       onClick={(press) => {
@@ -1995,6 +2275,7 @@ function AddForm({
   const [duplicate, setDuplicate] = useState(false);
   const [failed, setFailed] = useState(false);
   const [limited, setLimited] = useState<LimitRefusal | null>(null);
+  const readOnly = useReadOnlyRefusal('guestNotLive', () => focus('fullName'));
   const [said, setSaid] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [group, setGroup] = useState<GroupChoice | undefined>(undefined);
@@ -2095,6 +2376,8 @@ function AddForm({
       setDuplicate(false);
       focus('fullName');
     } catch (error) {
+      if (readOnly.refuse(error)) return;
+
       const limit = limitRefusalOf(error, 'guestAdded', t, dateLocale());
 
       if (limit != null) {
@@ -2276,12 +2559,14 @@ function AddForm({
         <LimitRefusalDialog
           refusal={limited}
           guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
           onBack={() => {
             setLimited(null);
             focus('fullName');
           }}
         />
       )}
+      {readOnly.dialog}
     </div>
   );
 }

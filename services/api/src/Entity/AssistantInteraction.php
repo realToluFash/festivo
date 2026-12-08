@@ -15,8 +15,9 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Index(name: 'idx_assistant_occurred', columns: ['occurred_at'])]
 #[ORM\Index(name: 'idx_assistant_actor', columns: ['actor_type', 'actor_id'])]
 #[ORM\Index(name: 'idx_assistant_session', columns: ['session_id'])]
-
 #[ORM\Index(name: 'idx_assistant_feature', columns: ['usage_feature', 'occurred_at'])]
+#[ORM\Index(name: 'idx_assistant_organisation', columns: ['organisation_id'])]
+#[ORM\Index(name: 'idx_assistant_event', columns: ['event_id'])]
 class AssistantInteraction
 {
     #[ORM\Id]
@@ -38,6 +39,13 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 64, nullable: true)]
     private ?string $sessionId;
 
+    /** Bare ids, not relations: the row outlives the organisation and the event it concerned, for the meter. */
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $organisationId;
+
+    #[ORM\Column(type: 'uuid', nullable: true)]
+    private ?Uuid $eventId;
+
     #[ORM\Column(type: Types::STRING, length: 40)]
     private string $context;
 
@@ -56,8 +64,8 @@ class AssistantInteraction
     #[ORM\Column(type: Types::STRING, length: 20)]
     private string $outcome;
 
-    #[ORM\Column(type: Types::TEXT)]
-    private string $systemPrompt;
+    #[ORM\Column(type: Types::TEXT, nullable: true)]
+    private ?string $systemPrompt;
 
     #[ORM\Column(type: Types::TEXT, nullable: true)]
     private ?string $userPrompt;
@@ -81,12 +89,17 @@ class AssistantInteraction
     #[ORM\Column(type: Types::INTEGER)]
     private int $outputTokens;
 
+    #[ORM\Column(type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $textErasedAt = null;
+
     /** @param list<string> $toolsOffered */
     public function __construct(
         Actor $actorType,
         ?Uuid $actorId,
         ?string $actorLabel,
         ?string $sessionId,
+        ?Uuid $organisationId,
+        ?Uuid $eventId,
         string $context,
         string $usageFeature,
         string $provider,
@@ -108,6 +121,8 @@ class AssistantInteraction
         $this->actorId = $actorId;
         $this->actorLabel = $actorLabel;
         $this->sessionId = $sessionId;
+        $this->organisationId = $organisationId;
+        $this->eventId = $eventId;
         $this->context = $context;
         $this->usageFeature = $usageFeature;
         $this->provider = $provider;
@@ -144,6 +159,16 @@ class AssistantInteraction
         return $this->sessionId;
     }
 
+    public function getOrganisationId(): ?Uuid
+    {
+        return $this->organisationId;
+    }
+
+    public function getEventId(): ?Uuid
+    {
+        return $this->eventId;
+    }
+
     public function getContext(): string
     {
         return $this->context;
@@ -174,7 +199,7 @@ class AssistantInteraction
         return $this->outcome;
     }
 
-    public function getSystemPrompt(): string
+    public function getSystemPrompt(): ?string
     {
         return $this->systemPrompt;
     }
@@ -213,5 +238,10 @@ class AssistantInteraction
     public function getOutputTokens(): int
     {
         return $this->outputTokens;
+    }
+
+    public function getTextErasedAt(): ?DateTimeImmutable
+    {
+        return $this->textErasedAt;
     }
 }

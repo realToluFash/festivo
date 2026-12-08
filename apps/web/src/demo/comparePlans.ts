@@ -3,6 +3,7 @@ import { writtenTime } from './clock.ts';
 import { type Lang, count } from './credits.ts';
 import { viewerOf } from './budgetSample.ts';
 import { ORG } from './dataControl.ts';
+import { size } from './planBillingA.ts';
 
 export type PlanKey = 'free' | 'enterprise';
 export type Sales = 'self_serve' | 'contract';
@@ -216,7 +217,7 @@ type Words = (typeof COMPARE_WORDS)[Lang];
 
 function amountWords(amount: Amount, key: LimitKey, locale: string, w: Words): string {
   if (amount === 'unlimited') return w.unlimited;
-  if (key === 'storageGb') return `${count(amount, locale)} GB`;
+  if (key === 'storageGb') return size(amount * 1e9, locale);
 
   return count(amount, locale);
 }
@@ -229,6 +230,46 @@ export function includes(plan: PlanTerms, feature: Feature): boolean {
   return plan.features.includes(feature);
 }
 
+export type TaxName = 'vat' | 'sales_tax' | 'gst' | 'iva';
+
+/** sc-3940's per-country row for the sample buyer: USD a United States buyer, prices before sales tax; EUR and GBP a buyer in France or the UK, prices with 20% VAT unless the account has a tax ID. */
+export interface Buyer {
+  tax: TaxName;
+  rate: number;
+  withTax: boolean;
+}
+
+export function buyerOf(currency: Currency, taxId: boolean): Buyer {
+  if (currency === 'USD') return { tax: 'sales_tax', rate: 0, withTax: false };
+
+  return { tax: 'vat', rate: 0.2, withTax: !taxId };
+}
+
+/** An amount with the buyer's tax on it, to the cent, worked in whole cents and basis points so 249 at 7.5% is 267.68 and not a float's 267.67. */
+export function taxed(amount: number, buyer: Buyer): number {
+  return Math.round((amount * 100 * (10000 + Math.round(buyer.rate * 10000))) / 10000) / 100;
+}
+
+/** A price as this buyer pays it: with tax where the buyer's prices include it, else the price and the tax it is before. */
+export function priceText(
+  amount: number,
+  currency: Currency,
+  buyer: Buyer,
+  locale: string,
+  lang: Lang,
+): string {
+  const w = COMPARE_WORDS[lang];
+  if (amount === 0) return money(0, currency, locale);
+  if (buyer.withTax) return money(taxed(amount, buyer), currency, locale);
+
+  return w.plusTax(money(amount, currency, locale), w.taxNames[buyer.tax]);
+}
+
+/** The line under Compare plans' table: only where its prices are with tax, since a price before tax already says so. */
+export function taxLine(buyer: Buyer, lang: Lang): string | null {
+  return buyer.withTax ? COMPARE_WORDS[lang].taxIncluded[buyer.tax] : null;
+}
+
 export interface PriceLines {
   main: string;
   under: string | null;
@@ -239,9 +280,10 @@ export function priceLines(
   currency: Currency,
   locale: string,
   lang: Lang,
+  buyer: Buyer = buyerOf(currency, false),
 ): PriceLines {
   const w = COMPARE_WORDS[lang];
-  const month = money(plan.prices[currency].month, currency, locale);
+  const month = priceText(plan.prices[currency].month, currency, buyer, locale, lang);
   if (plan.sales === 'contract') {
     return plan.fromLine
       ? { main: w.fromMonth(month), under: w.soldByContract }
@@ -251,7 +293,7 @@ export function priceLines(
 
   return {
     main: w.perMonth(month),
-    under: w.orYear(money(plan.prices[currency].year, currency, locale)),
+    under: w.orYear(priceText(plan.prices[currency].year, currency, buyer, locale, lang)),
   };
 }
 
@@ -261,10 +303,8 @@ function limitOf(plan: PlanTerms, key: LimitKey): number | null {
   return amount === 'unlimited' ? null : amount;
 }
 
-function list(items: readonly string[], and: string): string {
-  if (items.length < 2) return items.join('');
-
-  return `${items.slice(0, -1).join(', ')} ${and} ${items.at(-1) ?? ''}`;
+function list(items: readonly string[], locale: string): string {
+  return new Intl.ListFormat(locale, { type: 'conjunction' }).format(items);
 }
 
 export function changesFor(
@@ -308,7 +348,7 @@ export function changesFor(
     }
   }
 
-  lines.push(w.monthly(monthly(target), list(monthly(current), w.and)));
+  lines.push(w.monthly(monthly(target), list(monthly(current), locale)));
 
   if (down) {
     const off = meter.settings.filter((one) => includes(current, one) && !includes(target, one));
@@ -322,7 +362,7 @@ export function changesFor(
         w.adds(
           list(
             gained.map((one) => w.features[one]),
-            w.and,
+            locale,
           ),
         ),
       );
@@ -346,7 +386,16 @@ export const COMPARE_WORDS = {
     orYear: (price: string) => `or ${price} a year`,
     fromMonth: (price: string) => `From ${price} a month`,
     soldByContract: 'Sold by contract',
-    tax: 'Prices exclude tax for business buyers.',
+    plusTax: (price: string, tax: string) => `${price} plus ${tax}`,
+    taxNames: { vat: 'VAT', sales_tax: 'sales tax', gst: 'GST', iva: 'IVA' } as Readonly<
+      Record<TaxName, string>
+    >,
+    taxIncluded: {
+      vat: 'Prices include VAT.',
+      sales_tax: 'Prices include sales tax.',
+      gst: 'Prices include GST.',
+      iva: 'Prices include IVA.',
+    } as Readonly<Record<TaxName, string>>,
     limits: {
       liveEvents: 'Live events',
       peoplePerEvent: 'People per event',
@@ -376,7 +425,6 @@ export const COMPARE_WORDS = {
       branding: 'Branding',
       api: 'API',
     } as Readonly<Record<Feature, string>>,
-    and: 'and',
     changes: `What changes for ${ORG}`,
     nothing: `Nothing. This is the plan ${ORG} is on.`,
     eventsOver: (have: string, allows: string) =>
@@ -453,7 +501,16 @@ export const COMPARE_WORDS = {
     orYear: (price: string) => `ou ${price} par an`,
     fromMonth: (price: string) => `À partir de ${price} par mois`,
     soldByContract: 'Vendu sur contrat',
-    tax: 'Prix hors taxes pour les clients professionnels.',
+    plusTax: (price: string, tax: string) => `${price} hors ${tax}`,
+    taxNames: { vat: 'TVA', sales_tax: 'taxe de vente', gst: 'GST', iva: 'IVA' } as Readonly<
+      Record<TaxName, string>
+    >,
+    taxIncluded: {
+      vat: 'Les prix incluent la TVA.',
+      sales_tax: 'Les prix incluent la taxe de vente.',
+      gst: 'Les prix incluent la GST.',
+      iva: 'Les prix incluent l’IVA.',
+    } as Readonly<Record<TaxName, string>>,
     limits: {
       liveEvents: 'Événements actifs',
       peoplePerEvent: 'Personnes par événement',
@@ -483,7 +540,6 @@ export const COMPARE_WORDS = {
       branding: 'Image de marque',
       api: 'API',
     } as Readonly<Record<Feature, string>>,
-    and: 'et',
     changes: `Ce qui change pour ${ORG}`,
     nothing: `Rien. ${ORG} est déjà sur ce forfait.`,
     eventsOver: (have: string, allows: string) =>

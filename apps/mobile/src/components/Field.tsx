@@ -19,7 +19,9 @@ import {
   StyleSheet,
   TextInput,
   type TextInputInstance,
+  type StyleProp,
   type TextInputProps,
+  type TextStyle,
   useWindowDimensions,
   View,
   type ViewInstance,
@@ -46,8 +48,9 @@ import {
 import { useBoldText } from '../theme/boldText.ts';
 import { inputFaced } from '../theme/fonts.ts';
 import { tokens } from '../theme/tokens.ts';
-import { fieldChecked, fieldFocused, fieldLeft, fieldTyped, focusedField } from './focusedField.ts';
-import { raiseKeysOn } from './keyboardWatch.ts';
+import { fieldChecked, fieldTyped, focusedField, useFocusedFieldWatch } from './focusedField.ts';
+import { blurOnPurpose, raiseKeysOn } from './keyboardWatch.ts';
+import { endRaiseWatch } from '../kit/keyboard.ts';
 import { useReadOut } from './ReadOut.tsx';
 import {
   arrivedFocusStep,
@@ -62,6 +65,8 @@ import { capUnderTitle, CONTROL_TEXT_SIZE } from '../layout/textSize.ts';
 import { Text, type TextHandle, TitleCap } from './Text.tsx';
 import { UnseenName } from './UnseenName.tsx';
 import { useMarkSide } from './markSide.ts';
+import { drawnScale, grownIn } from './grownField.ts';
+import { FIELD_BOX, FIELD_BOX_LIT } from './fieldBox.ts';
 
 export { CONTROL_TEXT_SIZE };
 
@@ -148,20 +153,10 @@ export function Field({
   const { t } = useTranslation();
   const { read: helpRead } = useFocusOnAnswer<TextHandle>(helpAnswer);
   const helpLines = typeof help === 'string' ? [help] : (help ?? []);
-  useEffect(() => {
-    const mounted = field.current;
+  const watch = useFocusedFieldWatch(field);
 
-    return () => fieldLeft(mounted);
-  }, [field]);
-
-  // A control's focus and blur bubble up to here.
   return (
-    <View
-      ref={field}
-      onFocus={() => fieldFocused(field.current)}
-      onBlur={() => fieldLeft(field.current)}
-      style={styles.field}
-    >
+    <View ref={field} {...watch} style={styles.field}>
       <View style={styles.labelRow}>
         <Text size={tokens.typeButton.size} weight="medium" nativeID={labelID}>
           {label}
@@ -283,6 +278,8 @@ export type TextFieldProps = TextInputProps & {
   wrong?: boolean;
   submitting?: boolean;
   ref?: Ref<TextInputInstance> | undefined;
+  /** Wraps, growing to this many lines, or to every line its text needs with `true`: at one line as tall as a single-line field, its text where theirs is. */
+  grows?: number | true | undefined;
 };
 
 /** Held while a submit runs: focused and the keyboard up, which `editable={false}` would drop, but nothing typed is taken. */
@@ -385,6 +382,18 @@ export function focusChecked(field: RefObject<TextInputInstance | null>): void {
   input.focus();
 }
 
+/** To a field from a control beside it, as a found paste, with no check: a check's scroll brings the field alone and pushes the control under the keys, so the lift of the group holding both places them, keys up or not (sc-99215). */
+export function focusBeside(field: RefObject<TextInputInstance | null>): void {
+  const input = field.current;
+  if (input == null || (input.isFocused() && Keyboard.isVisible())) return;
+  if (Platform.OS === 'android' && input.isFocused()) {
+    raiseKeysOn(input);
+    return;
+  }
+  if (input.isFocused()) blurOnPurpose(input);
+  input.focus();
+}
+
 /** Android binds the keyboard to a field only after the field's first layout, and shows no keys for a field focused before that. */
 const NEW_FIELD_BOUND_MS = 150;
 
@@ -468,6 +477,7 @@ export function useOpenedFocus(
 
 /** At a submit the client checks passed: keys hidden over a focused field stay hidden while it runs and after it. */
 export function keysStayDown(): void {
+  endRaiseWatch();
   // A header tap on an iPhone hides the keys and leaves the field focused, and iOS raises them again as the held field changes.
   // Android reads the keys as hidden over a Modal, so there the blur would put them down on a return-key submit.
   if (Platform.OS === 'ios' && !Keyboard.isVisible())
@@ -510,9 +520,21 @@ function useUnderTitle(size: number, own: number | undefined): number | undefine
   return cap == null ? own : capUnderTitle(cap, size, own);
 }
 
+/** The most a field's words grow, under a title no larger than it, and the scale they are drawn at. */
+export function useDrawnSize(
+  style: StyleProp<TextStyle>,
+  own: number | undefined,
+): { most: number | undefined; scale: number } {
+  const { fontScale } = useWindowDimensions();
+  const most = useUnderTitle(StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE, own);
+
+  return { most, scale: drawnScale(fontScale, most) };
+}
+
 export function TextField({
   wrong = false,
   submitting = false,
+  grows,
   style,
   ref,
   value,
@@ -525,6 +547,7 @@ export function TextField({
   const { focused, edging } = useFocusEdge(rest.onFocus, rest.onBlur);
   const bold = useBoldText();
   const opened = useOpenedFocus(rest.autoFocus, focused);
+  const { most, scale } = useDrawnSize(style, rest.maxFontSizeMultiplier);
 
   return (
     <TextInput
@@ -536,11 +559,24 @@ export function TextField({
       {...holding}
       ref={bothRefs(opened.input, ref)}
       {...edging}
-      style={inputFaced([styles.input, focusEdge(focused, wrong), style], 'sans', bold)}
-      maxFontSizeMultiplier={useUnderTitle(
-        StyleSheet.flatten(style)?.fontSize ?? CONTROL_TEXT_SIZE,
-        rest.maxFontSizeMultiplier,
+      multiline={grows != null || rest.multiline}
+      style={inputFaced(
+        [
+          styles.input,
+          focusEdge(focused, wrong),
+          grows != null &&
+            grownIn(
+              grows,
+              StyleSheet.flatten([styles.input, focusEdge(focused, wrong), style]) ?? {},
+              scale,
+              Platform.OS,
+            ),
+          style,
+        ],
+        'sans',
+        bold,
       )}
+      maxFontSizeMultiplier={most}
       aria-invalid={wrong}
     />
   );
@@ -589,23 +625,8 @@ export function CodeField({
 }
 
 export const fieldStyles = StyleSheet.create({
-  input: {
-    minHeight: tokens.sizeHitPhonePrimary,
-    paddingHorizontal: tokens.spaceLg,
-    paddingVertical: tokens.spaceSm,
-    borderWidth: 1,
-    borderColor: tokens.colorFieldBorder,
-    borderRadius: tokens.radiusField,
-    backgroundColor: tokens.colorCard,
-    color: tokens.colorInk,
-    fontSize: CONTROL_TEXT_SIZE,
-  },
-  edge: {
-    paddingHorizontal: tokens.spaceLg - 1,
-    paddingVertical: tokens.spaceSm - 1,
-    borderWidth: 2,
-    borderColor: tokens.colorAccent,
-  },
+  input: { ...FIELD_BOX },
+  edge: { ...FIELD_BOX_LIT },
   over: {
     position: 'absolute',
     top: -1,

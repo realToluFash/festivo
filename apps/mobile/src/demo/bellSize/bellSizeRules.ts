@@ -32,6 +32,7 @@ export {
   PHONE_TITLE,
   PHONE_TITLE_LINE,
   PHONE_TITLE_TRACKING,
+  phoneBack,
 } from '../../components/bellTop.ts';
 
 export function markAllStart(scale: number): number {
@@ -60,3 +61,5 @@ export function emptyStart(scale: number): number {
 export function settingsStart(scale: number): number {
   return wordsStart(SETTINGS_LINK, scale, Number.POSITIVE_INFINITY);
 }
+
+export { pillWidth } from '../../layout/focusedHeader.ts';

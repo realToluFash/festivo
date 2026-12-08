@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { pillWidth } from '../layout/focusedHeader.ts';
+
 import {
   BELL_BESIDE_GAP,
   BELL_MARK_ALL,
@@ -10,6 +12,10 @@ import {
   emptyTileAbove,
   markAllSize,
   markAllUnder,
+  type MeasuredAt,
+  PHONE_BESIDE_GAP,
+  phoneBack,
+  phoneTopFrom,
   SETTINGS_LINK,
   settingsSize,
 } from './bellTop.ts';
@@ -86,5 +92,111 @@ describe('Notification settings at the panel’s foot, by the sentence’s rule 
   it('never draws under 15, and below AX1 draws as on main', () => {
     expect(settingsSize(AX5, 5000, IPAD_LINE)).toBe(SETTINGS_LINK);
     expect(settingsSize(SEVENTH, 5000, IPAD_LINE)).toBeCloseTo(SETTINGS_LINK * SEVENTH);
+  });
+});
+
+describe('the phone bell screen’s top, from its measures (sc-107962)', () => {
+  const PLACE = 'Retour';
+  const LABEL = 'Tout marquer comme lu';
+  const TITLE_AT = 30 * AX5;
+  const back = phoneBack(AX5, TITLE_AT);
+  const markStart = BELL_MARK_ALL * AX5;
+
+  function measured(widths: Record<string, number>): MeasuredAt {
+    return (size, text) => widths[`${size}|${text}`];
+  }
+
+  function pieces(widest: number): Record<string, number> {
+    return {
+      [`${markStart}|Tout`]: widest / 2,
+      [`${markStart}|marquer`]: widest,
+      [`${markStart}|comme`]: widest / 2,
+      [`${markStart}|lu`]: widest / 4,
+    };
+  }
+
+  it('puts Mark all read under the title by its whole label’s width, not its widest word’s', () => {
+    const word = 100;
+    const heading = pillWidth(back, word, back.full);
+    const markAt = markAllSize(AX5, 120, ROOM);
+    const fits = ROOM - heading - PHONE_BESIDE_GAP;
+    const widths = { [`${back.full}|${PLACE}`]: word, ...pieces(120) };
+
+    const wide = phoneTopFrom(
+      AX5,
+      TITLE_AT,
+      ROOM,
+      PLACE,
+      LABEL,
+      measured({ ...widths, [`${markAt}|${LABEL}`]: fits + 1 }),
+      'ios',
+    );
+    const narrow = phoneTopFrom(
+      AX5,
+      TITLE_AT,
+      ROOM,
+      PLACE,
+      LABEL,
+      measured({ ...widths, [`${markAt}|${LABEL}`]: fits }),
+      'ios',
+    );
+
+    expect(120).toBeLessThanOrEqual(fits);
+    expect(wide).toMatchObject({ pending: false, under: true });
+    expect(narrow).toMatchObject({ pending: false, under: false });
+  });
+
+  it('shares the row wherever main’s row of Back, a spacer and Mark all read fits, with no gap added (step 7 in Spanish)', () => {
+    const word = 100;
+    const heading = pillWidth(back, word, back.full);
+    const markAt = markAllSize(AX5, 120, ROOM);
+    const widths = {
+      [`${back.full}|${PLACE}`]: word,
+      ...pieces(120),
+      [`${markAt}|${LABEL}`]: ROOM - heading,
+    };
+
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios')).toMatchObject({
+      pending: false,
+      under: false,
+    });
+  });
+
+  it('reads the label at the size its widest word steps it down to', () => {
+    const markAt = markAllSize(AX5, 600, ROOM);
+    const widths = { [`${back.full}|${PLACE}`]: 100, ...pieces(600), [`${markAt}|${LABEL}`]: 900 };
+
+    expect(markAt).toBeLessThan(markStart);
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios')).toMatchObject({
+      markAt,
+      pending: false,
+      under: true,
+    });
+  });
+
+  it('measures Back’s word at its full size and steps it down only for the room', () => {
+    const word = ROOM * 2;
+    const widths = {
+      [`${back.full}|${PLACE}`]: word,
+      ...pieces(120),
+      [`${markStart}|${LABEL}`]: 200,
+    };
+    const top = phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios');
+
+    expect(top.backAt).toBeLessThan(back.full);
+    expect(top).toMatchObject({ pending: false, under: true });
+  });
+
+  it('decides nothing until the room and every width are measured', () => {
+    const widths = { [`${back.full}|${PLACE}`]: 100, ...pieces(120) };
+
+    expect(phoneTopFrom(AX5, TITLE_AT, ROOM, PLACE, LABEL, measured(widths), 'ios')).toMatchObject({
+      pending: true,
+      under: false,
+    });
+    expect(phoneTopFrom(AX5, TITLE_AT, 0, PLACE, LABEL, measured({}), 'ios')).toMatchObject({
+      pending: true,
+      under: false,
+    });
   });
 });

@@ -1,6 +1,8 @@
 import { type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DIALOG_WIDTH, LAYER_WIDTH, layerSheetFoot, SHEET_FOOT } from '../kit/sheet.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Glyph } from './Glyph.tsx';
 import { useReadOut } from './ReadOut.tsx';
@@ -24,40 +26,56 @@ export function Legend({ text, line }: { text: string; line?: string | null }) {
   );
 }
 
-/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. */
+/** A sheet over a focused screen, in that screen's window, since iOS shows one window at a time. With `scrolls` false the child gets the bounded box and scrolls its own lines, so a heading and a way back stay put. */
 export function SheetLayer({
   onClose,
   label,
   alert = false,
+  scrolls = true,
+  dialog = false,
   onDrawn,
   children,
 }: {
   onClose: () => void;
   label: string;
   alert?: boolean;
+  scrolls?: boolean;
+  /** On a tablet, the app's dialog card over the dimmed screen, as Sheet draws it, rather than a layer as wide as the screen's own. */
+  dialog?: boolean;
   onDrawn?: () => void;
   children: ReactNode;
 }) {
   const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
 
   return (
     <View style={[StyleSheet.absoluteFill, !phone && styles.centred]}>
       <Pressable
-        style={[StyleSheet.absoluteFill, styles.scrim]}
+        style={[StyleSheet.absoluteFill, !phone && dialog ? styles.scrimDialog : styles.scrim]}
         onPress={onClose}
         accessibilityRole="button"
         accessibilityLabel={label}
       />
       <View
-        style={phone ? styles.layerPhone : styles.layerWide}
+        style={
+          phone
+            ? [styles.layerPhone, { left: insets.left, right: insets.right }]
+            : dialog
+              ? styles.layerDialog
+              : styles.layerWide
+        }
         onLayout={onDrawn}
         accessibilityViewIsModal
         onAccessibilityEscape={onClose}
         accessibilityRole={alert ? 'alert' : undefined}
       >
-        <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
-          {children}
-        </ScrollView>
+        {scrolls ? (
+          <ScrollView bounces={false} keyboardShouldPersistTaps="handled">
+            {children}
+          </ScrollView>
+        ) : (
+          children
+        )}
       </View>
     </View>
   );
@@ -76,8 +94,16 @@ export function SheetBody({
   closeTestID?: string;
   children: ReactNode;
 }) {
+  const phone = useShellLayout() === 'phone';
+  const insets = useSafeAreaInsets();
+
   return (
-    <View style={styles.sheet}>
+    <View
+      style={[
+        styles.sheet,
+        { paddingBottom: layerSheetFoot({ os: Platform.OS, phone, bottomInset: insets.bottom }) },
+      ]}
+    >
       <View style={styles.sheetHead}>
         <Text size={20} weight="bold" accessibilityRole="header" style={styles.grow}>
           {title}
@@ -119,13 +145,11 @@ const styles = StyleSheet.create({
   secondary: { color: tokens.colorInkSecondary },
   figures: { fontVariant: ['tabular-nums'] },
   legend: { gap: 4 },
-  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 20, paddingBottom: 34 },
+  sheet: { gap: 14, paddingHorizontal: tokens.spaceXxl, paddingTop: 20, paddingBottom: SHEET_FOOT },
   centred: { alignItems: 'center', justifyContent: 'center' },
   scrim: { backgroundColor: tokens.scrimSheet },
   layerPhone: {
     position: 'absolute',
-    left: 0,
-    right: 0,
     bottom: 0,
     maxHeight: '88%',
     borderTopLeftRadius: 30,
@@ -133,10 +157,21 @@ const styles = StyleSheet.create({
     backgroundColor: tokens.colorCard,
   },
   layerWide: {
-    width: 540,
+    width: LAYER_WIDTH,
     maxWidth: '92%',
     maxHeight: '88%',
     borderRadius: tokens.space3xl,
+    backgroundColor: tokens.colorCard,
+    overflow: 'hidden',
+  },
+  scrimDialog: { backgroundColor: tokens.scrimDialog },
+  layerDialog: {
+    width: DIALOG_WIDTH,
+    maxWidth: '92%',
+    maxHeight: '88%',
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    borderRadius: tokens.radiusCardPhone,
     backgroundColor: tokens.colorCard,
     overflow: 'hidden',
   },

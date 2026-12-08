@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   DECLINE_BLANK,
+  FLAGGED_KEY,
+  KEY,
   OFFLINE_ACTION,
   alertsOf,
   ariaSort,
@@ -10,6 +12,7 @@ import {
   flaggedSeats,
   SECTIONS,
   goToTable,
+  keyOf,
   onItLine,
   offered,
   openDecline,
@@ -95,6 +98,14 @@ describe('the room (sc-4026)', () => {
     expect(sectionBehind(room(), 'A')).toBe(false);
   });
 
+  it('has no tables without a floor plan, as tables only exist on one (epic 31)', () => {
+    const r = roomSeed('noPlan');
+    expect(r.hasPlan).toBe(false);
+    expect(r.view).toBe('list');
+    expect(r.tables).toEqual([]);
+    expect(alertsOf(r.tables)).toEqual([]);
+  });
+
   it('raises the three alerts, newest first, with no time', () => {
     const alerts = alertsOf(room());
     expect(alerts.map((a) => a.title)).toEqual([
@@ -122,11 +133,13 @@ describe('requests in the panel (sc-4026)', () => {
     return q == null ? [] : offered(r, q);
   };
 
-  it('offers I’ll do it and Decline on a request nobody has, Done and Decline otherwise', () => {
-    expect(offeredOn('reqNobody', 'chair')).toEqual(['take', 'decline']);
+  it('offers I’ll do it, Done and Decline on a request nobody has, Done and Decline otherwise', () => {
+    expect(offeredOn('reqNobody', 'chair')).toEqual(['take', 'done', 'decline']);
     expect(offeredOn('reqYours', 'chair')).toEqual(['done', 'decline']);
     expect(offeredOn('reqOther', 'blind')).toEqual(['done', 'decline']);
     expect(offeredOn('reqMoment', 'song')).toEqual(['done', 'decline']);
+    expect(offeredOn('reqMomentNotLead', 'song')).toEqual([]);
+    expect(offeredOn('reqMomentNotLead', 'chair')).toEqual(['take', 'done', 'decline']);
     expect(offeredOn('noManage', 'chair')).toEqual([]);
   });
 
@@ -168,5 +181,46 @@ describe('requests in the panel (sc-4026)', () => {
     expect(take(r, 'chair').refused).toBe(OFFLINE_ACTION);
     expect(done(r, 'blind').refused).toBe(OFFLINE_ACTION);
     expect(openDecline(r, 'chair').refused).toBe(OFFLINE_ACTION);
+  });
+});
+
+describe('the Key in words (sc-119118)', () => {
+  const lines = [...KEY.map((k) => k.label), FLAGGED_KEY];
+
+  it('says when a table is Behind and what the flag counts, with no placeholder', () => {
+    expect(KEY.find((k) => k.word === 'behind')?.label).toBe(
+      'Behind: waiting 20 min or more, nothing on its way',
+    );
+    expect(FLAGGED_KEY).toBe('Flagged: the number of guests with a flag still to serve');
+    for (const line of lines) expect(line).not.toMatch(/[{}]/);
+  });
+
+  it('keeps the other lines as they were, in their order', () => {
+    expect(KEY.filter((k) => k.word !== 'behind').map((k) => k.label)).toEqual([
+      'Waiting for a choice',
+      'To serve',
+      'On a tray',
+      'Waiting on the kitchen',
+      'Not here yet',
+      'Not fired yet',
+      'Served',
+    ]);
+  });
+});
+
+describe('the Key names the seven words of sc-4026 (QA #135780)', () => {
+  const seven = ['behind', 'serve', 'tray', 'kitchen', 'notHere', 'notFired', 'served'];
+
+  it('leaves out Waiting for a choice in every room state with nobody waiting for one', () => {
+    for (const state of ['populated', 'noPlan', 'notStarted', 'earlier'] as const) {
+      expect(keyOf(roomSeed(state).tables).map((k) => k.word)).toEqual(seven);
+    }
+  });
+
+  it('adds it second, after Behind, while a table has a guest waiting for a choice (sc-59384)', () => {
+    const tables = roomSeed('populated').tables.map((t, i) =>
+      i === 0 ? { ...t, has: { ...t.has, choice: true } } : t,
+    );
+    expect(keyOf(tables).map((k) => k.word)).toEqual(['behind', 'choice', ...seven.slice(1)]);
   });
 });

@@ -18,16 +18,8 @@ import {
   zonedAt,
 } from '@soirely/domain';
 import { randomUUID } from 'expo-crypto';
-import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AppState,
-  Modal,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  type ViewStyle,
-} from 'react-native';
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Modal, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useTranslation } from 'react-i18next';
 
@@ -58,6 +50,7 @@ import { useSignedIn } from '../signedIn.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import type { LayoutKind } from '../layout/classify.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { usePhaseOf } from './Events.tsx';
 import {
@@ -77,7 +70,9 @@ import { useReadOut } from './ReadOut.tsx';
 import { SETTLED_MS, Screen } from './Screen.tsx';
 import { bodyEdges } from './bodyEdges.ts';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
-import { Text } from './Text.tsx';
+import { PushedTitle, pushedBody } from './PushedTop.tsx';
+import { Text, type TextHandle } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const READ_AGAIN_MS = 10_000;
 const SEND_AGAIN_MS = 10_000;
@@ -257,17 +252,19 @@ export function useNight(eventId: string) {
 export function NightView({
   eventId,
   kind,
-  top,
-  contentStyle,
+  back,
+  title,
+  titleRef,
   onEvent,
   onEndNow,
   track,
 }: {
   eventId: string;
   kind: LayoutKind;
-  /** Above the night, at the top of what scrolls: a tablet's Back. */
-  top: ReactNode;
-  contentStyle: ViewStyle;
+  /** Above the title, at the top of what scrolls: a tablet's Back. */
+  back: ReactNode;
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
   onEvent: (event: OrganisationEvent) => void;
   onEndNow: () => void;
   /** The track shown first, as Today's Open run of show names it (sc-29875). */
@@ -283,11 +280,13 @@ export function NightView({
 
   if (night.load.kind === 'failed')
     return (
-      <Screen edges={bodyEdges(kind)} contentStyle={contentStyle}>
-        {top}
-        <Text size={15} style={styles.secondary} accessibilityRole="alert" testID="night.failed">
-          {t('runView.failed')}
-        </Text>
+      <Screen edges={bodyEdges(kind)} contentStyle={pushedBody(kind)}>
+        {back}
+        <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+          <Text size={15} style={styles.secondary} accessibilityRole="alert" testID="night.failed">
+            {t('runView.failed')}
+          </Text>
+        </PushedTitle>
       </Screen>
     );
 
@@ -296,8 +295,9 @@ export function NightView({
       night={night}
       schedule={night.load.kind === 'loaded' ? night.load.schedule : null}
       kind={kind}
-      top={top}
-      contentStyle={contentStyle}
+      back={back}
+      title={title}
+      titleRef={titleRef}
       onEndNow={onEndNow}
       track={track}
     />
@@ -308,16 +308,18 @@ function Shown({
   night,
   schedule,
   kind,
-  top,
-  contentStyle,
+  back: backTop,
+  title,
+  titleRef,
   onEndNow,
   track: first,
 }: {
   night: ReturnType<typeof useNight>;
   schedule: Schedule | null;
   kind: LayoutKind;
-  top: ReactNode;
-  contentStyle: ViewStyle;
+  back: ReactNode;
+  title: string;
+  titleRef: RefObject<TextHandle | null>;
   onEndNow: () => void;
   track?: string | undefined;
 }) {
@@ -348,7 +350,8 @@ function Shown({
   const view = track == null ? null : nightView(track, now, timeZone);
   const label = track == null ? '' : trackLabel(track, today, locale, t);
   const chosenRow = view?.later.find((row) => row.item.id === chosen) ?? null;
-  const sheetShown = useModalOpen(kind !== 'tabletLandscape' && chosenRow != null);
+  const sheetOpen = kind !== 'tabletLandscape' && chosenRow != null;
+  const sheetShown = useModalOpen(sheetOpen);
   const manage = event != null && roleHolds(event, 'run_of_show.manage');
   const endNow = event != null && endNowFor(items, now, event, phase === 'happening_now');
   const phone = kind === 'phone';
@@ -415,6 +418,7 @@ function Shown({
     setChosen(null);
     setMoving(false);
   };
+  useOpenSheet(sheetOpen, close);
   const act = (how: ScheduleItemPress, item: NightShownItem) => {
     if (shown == null || track == null) return;
     carded.current.add(track.key);
@@ -456,21 +460,23 @@ function Shown({
 
   return (
     <View style={styles.split}>
-      <Screen edges={bodyEdges(kind)} style={styles.grow} contentStyle={contentStyle}>
-        {top}
-        <NightHead
-          subtitle={
-            event == null
-              ? null
-              : t('night.eventAt', { name: event.name, ...timeSlot(now, locale) })
-          }
-          view={view}
-          label={label}
-          sub={view == null ? '' : subWords(view, locale, t)}
-          many={tracks.length > 1}
-          menuOpen={menuOpen}
-          onMenu={() => setMenuOpen(!menuOpen)}
-        />
+      <Screen edges={bodyEdges(kind)} style={styles.grow} contentStyle={pushedBody(kind)}>
+        {backTop}
+        <PushedTitle kind={kind} title={title} titleRef={titleRef}>
+          <NightHead
+            subtitle={
+              event == null
+                ? null
+                : t('night.eventAt', { name: event.name, ...timeSlot(now, locale) })
+            }
+            view={view}
+            label={label}
+            sub={view == null ? '' : subWords(view, locale, t)}
+            many={tracks.length > 1}
+            menuOpen={menuOpen}
+            onMenu={() => setMenuOpen(!menuOpen)}
+          />
+        </PushedTitle>
         {menuOpen && view != null && track != null && tracks.length > 1 && (
           <TrackMenu
             tracks={tracks.map((one) => ({
@@ -532,6 +538,7 @@ function Shown({
           supportedOrientations={['landscape', 'portrait']}
           onRequestClose={close}
         >
+          <EscapeAsBack />
           <View
             style={[nightStyles.scrim, phone ? nightStyles.scrimPhone : nightStyles.scrimDialog]}
             accessibilityViewIsModal

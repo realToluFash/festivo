@@ -241,8 +241,14 @@ export type CardStep =
   /** On with nothing ahead: no step, in the room its finished step takes, so nothing below moves when it comes (sc-93858). */
   | { kind: 'none'; keeps: ButtonStep };
 
-/** The card's one step, by the domain's nextStep: what the phase asks for, else the next thing that happens; Duplicate once it is over. Null while a live event's milestones are still unread. */
-export function cardStep(event: Shown, now: Date, locale: string, t: TFunction): CardStep | null {
+/** The card's one step, by the domain's nextStep: what the phase asks for, else the next thing that happens; Duplicate once it is over. Null while a live event's milestones are still unread. A step the viewer cannot `take` says who can instead (sc-111057). */
+export function cardStep(
+  event: Shown,
+  now: Date,
+  locale: string,
+  t: TFunction,
+  takes: (action: StepAction) => boolean,
+): CardStep | null {
   if (event.milestones == null && stepAwaitsMilestones(event.phase)) return null;
 
   const step = nextStep({ ...event, milestones: event.milestones ?? [] }, event.phase, now);
@@ -258,14 +264,16 @@ export function cardStep(event: Shown, now: Date, locale: string, t: TFunction):
     case 'changeDates':
       return {
         kind: 'button',
-        line: t('eventsScreen.nextChangeDates'),
+        line: t(
+          takes('changeDates') ? 'eventsScreen.nextChangeDates' : 'eventLive.endPassedReader',
+        ),
         label: t('eventLive.changeDates'),
         action: 'changeDates',
       };
     case 'resume':
       return {
         kind: 'button',
-        line: t('eventsScreen.nextResume'),
+        line: t(takes('resume') ? 'eventsScreen.nextResume' : 'eventsScreen.nextResumeReader'),
         label: t('eventPause.resume'),
         action: 'resume',
       };

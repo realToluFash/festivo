@@ -16,6 +16,7 @@ use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\NeedKind;
 use App\Enum\Permission;
+use App\Pdf\WeasyPrint;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\ScriptedPdfMaker;
 use App\Tests\Double\WithholdingMembershipDirectory;
@@ -308,6 +309,43 @@ final class FinalNumbersTest extends ApiTestCase
     }
 
     #[Test]
+    public function aRunThatNeverFinishesIsGivenUpWithin25SecondsOfTheRequest(): void
+    {
+        [$binary, $runs] = $this->neverFinishingWeasyPrint();
+        self::service(ScriptedPdfMaker::class)->through(new WeasyPrint($binary));
+
+        $this->assertGivenUp($this->sheetPath() . '/pdf', 25.0);
+        $this->assertNothingLeftBehind($runs, 1);
+    }
+
+    #[Test]
+    public function aGivenUpRunRecordsNothingAndLeavesNothingBehindOnEachRoute(): void
+    {
+        $token = $this->coming([]);
+        $bisi = $this->personId('Bisi Adewale');
+        $this->meals($token, [['person' => $bisi, 'course' => $this->id($this->main), 'answer' => 'chosen', 'dish' => $this->id($this->jollof)]]);
+        $this->give();
+        $first = $this->copyIds()[0];
+        self::mockTime(new DateTimeImmutable('2026-10-04T09:00:00+00:00'));
+        $this->meals($token, [['person' => $bisi, 'course' => $this->id($this->main), 'answer' => 'chosen', 'dish' => $this->id($this->egusi)]]);
+        $before = $this->final();
+        [$binary, $runs] = $this->neverFinishingWeasyPrint();
+        self::service(ScriptedPdfMaker::class)->through(new WeasyPrint($binary, 1.0));
+
+        $this->assertGivenUp($this->sheetPath() . '/pdf', 5.0);
+        $this->assertGivenUp($this->copyPath($first), 5.0);
+        $this->assertGivenUp($this->sheetPath() . '/copies', 5.0);
+        $tried = self::service(ScriptedPdfMaker::class)->html;
+        $this->assertNothingLeftBehind($runs, 3);
+        self::assertSame($before, $this->final(), 'nothing recorded');
+
+        self::service(ScriptedPdfMaker::class)->answer('%PDF-1.7');
+        $this->give();
+        self::assertSame($tried, self::service(ScriptedPdfMaker::class)->html, 'the next changes count from the same copy');
+        self::assertCount(2, $this->copyIds());
+    }
+
+    #[Test]
     public function aCopyHoldsItsFiguresAsGivenInTheReadersLanguage(): void
     {
         $token = $this->coming([]);
@@ -417,6 +455,40 @@ final class FinalNumbersTest extends ApiTestCase
         }
 
         self::assertStringContainsString('isCompliant="true"', $report, $report);
+    }
+
+    /** @return array{non-empty-string, non-empty-string} a stand-in for weasyprint that writes part of a PDF and a temporary file and then hangs, and where it notes each run */
+    private function neverFinishingWeasyPrint(): array
+    {
+        $binary = Filesystem\create_temporary_file(null, 'never-finishes');
+        $runs = Filesystem\create_temporary_file(null, 'never-finished-runs');
+        File\write($binary, "#!/bin/sh\nfor out; do :; done\necho part > \"\$out\"\nstray=\$(mktemp)\necho \"\$\$ \$out \$stray\" >> '{$runs}'\nexec sleep 60\n", File\WriteMode::Truncate);
+        Filesystem\change_permissions($binary, 0o700);
+
+        return [$binary, $runs];
+    }
+
+    private function assertGivenUp(string $path, float $within): void
+    {
+        $started = \hrtime(true);
+        $this->as('POST', $path);
+        $took = (\hrtime(true) - $started) / 1e9;
+
+        self::assertSame([503, 'https://soirely.com/errors/service_unavailable'], [$this->statusCode(), $this->last()['type'] ?? null], $path);
+        self::assertLessThanOrEqual($within, $took, $path);
+    }
+
+    private function assertNothingLeftBehind(string $runs, int $count): void
+    {
+        $noted = Str\split(Str\trim(File\read(Type\non_empty_string()->coerce($runs))), "\n");
+        self::assertCount($count, $noted);
+
+        foreach ($noted as $run) {
+            [$pid, $out, $stray] = Str\split($run, ' ');
+            self::assertFalse(Filesystem\exists('/proc/' . $pid), 'still running');
+            self::assertSame(Filesystem\get_directory(Type\non_empty_string()->coerce($out)), Filesystem\get_directory(Type\non_empty_string()->coerce($stray)), 'its temporary files go with the run');
+            self::assertFalse(Filesystem\exists(Filesystem\get_directory(Type\non_empty_string()->coerce($out))), 'files left');
+        }
     }
 
     private function due(?string $day): void

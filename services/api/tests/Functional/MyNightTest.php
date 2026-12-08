@@ -33,6 +33,7 @@ use App\Tests\Traits\ReadsSentPhoneCodes;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\SecureRandom;
@@ -95,7 +96,7 @@ final class MyNightTest extends ApiTestCase
         $night = $this->night($this->signedIn());
 
         self::assertSame(200, $this->statusCode(), Json\encode($night));
-        self::assertSame(['pastAccess', 'clock', 'event', 'endsAt', 'station', 'job', 'shift', 'later', 'lead', 'timing', 'doorsAt', 'tables', 'checksIn', 'dishes', 'floor', 'whosHere', 'rules'], Vec\keys($night));
+        self::assertSame(['pastAccess', 'clock', 'event', 'endsAt', 'station', 'job', 'shift', 'later', 'longEvent', 'organisation', 'lead', 'timing', 'doorsAt', 'tables', 'checksIn', 'dishes', 'floor', 'whosHere', 'rules'], Vec\keys($night));
         self::assertFalse($night['whosHere'], 'a waiter who leads nothing does not read Who\'s here');
         self::assertSame(['id' => $this->eventId, 'name' => 'Owambe', 'timeZone' => 'Africa/Lagos'], $night['event']);
         self::assertFalse($night['checksIn']);
@@ -103,8 +104,8 @@ final class MyNightTest extends ApiTestCase
         self::assertTrue($night['floor'], "a Waiter's Can work the floor on a section station opens it");
         self::assertSame('2027-03-07T02:00:00+01:00', $night['endsAt'], "the event's end, before 2 hours after the last shift");
         self::assertSame(['Section B', 'Waiter'], [$night['station'], $night['job']]);
-        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T17:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00'], $night['shift']);
-        self::assertNull($night['later']);
+        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T17:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false], Dict\select_keys(Type\dict(Type\string(), Type\mixed())->coerce($night['shift']), ['job', 'startsAt', 'endsAt', 'cantMakeIt']));
+        self::assertSame([], $night['later']);
         self::assertSame(['name' => 'Dayo Okafor', 'phone' => self::LEAD_NUMBER, 'floor' => false], $night['lead']);
         self::assertSame([
             ['at' => '2027-03-06T18:30:00+01:00', 'title' => 'Staff briefing', 'for' => 'staff'],
@@ -337,7 +338,30 @@ final class MyNightTest extends ApiTestCase
         $night = $this->night($this->signedIn());
 
         self::assertSame('2027-03-06T17:00:00+01:00', Type\shape(['startsAt' => Type\string()], true)->coerce($night['shift'])['startsAt']);
-        self::assertSame(['job' => 'Waiter', 'startsAt' => '2027-03-06T23:00:00+01:00'], $night['later']);
+        self::assertSame([['job' => 'Waiter', 'startsAt' => '2027-03-06T23:00:00+01:00', 'endsAt' => '2027-03-07T01:00:00+01:00', 'cantMakeIt' => false, 'changeable' => true]], self::later($night, ['job', 'startsAt', 'endsAt', 'cantMakeIt', 'changeable']));
+    }
+
+    #[Test]
+    public function withThreeShiftsEachAfterTheShownOneIsLaterSoonestFirst(): void
+    {
+        $this->onShift($this->grace, '2027-03-06T17:00', '2027-03-06T21:00');
+        $this->onShift($this->grace, '2027-03-06T23:00', '2027-03-07T01:00');
+        $this->onShift($this->grace, '2027-03-06T21:00', '2027-03-06T23:00');
+        $night = $this->night($this->signedIn());
+
+        self::assertSame('2027-03-06T17:00:00+01:00', Type\shape(['startsAt' => Type\string()], true)->coerce($night['shift'])['startsAt']);
+        self::assertSame([['startsAt' => '2027-03-06T21:00:00+01:00', 'changeable' => true], ['startsAt' => '2027-03-06T23:00:00+01:00', 'changeable' => true]], self::later($night, ['startsAt', 'changeable']));
+    }
+
+    /**
+     * @param array<string, mixed> $night
+     * @param list<string>         $keys
+     *
+     * @return list<array<string, mixed>>
+     */
+    private static function later(array $night, array $keys): array
+    {
+        return Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($night['later']), static fn (array $shift): array => Dict\select_keys($shift, $keys));
     }
 
     #[Test]

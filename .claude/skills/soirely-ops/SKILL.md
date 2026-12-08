@@ -74,7 +74,7 @@ Read this, then check it is still true. It is a snapshot, and the repository is 
 - **Local stack**: `compose.yaml`, project `soirely`, managed with `just up`, `just down` and
   the rest. **QA stack**: `../soirely-qa`, project `soirely-qa`, ports moved up by 10000, run
   through `.qa/bin/qa-env.mjs` (`CONTRIBUTING.md`). **Role stacks**: `../soirely-<role>` for
-  `dev2`, `dev3`, `dev4`, `lead`, `ops` and `l10n`, made by `just dev-env setup --role <role>`,
+  `dev2`, `dev3`, `dev4`, `dev5`, `lead`, `ops` and `l10n`, made by `just dev-env setup --role <role>`,
   on the offsets in `STACKS` in `scripts/dev-env.mjs`. All of these belong to other roles day
   to day. You keep them working.
 - **CI**: `.github/workflows/pull-request.yml`, which runs on pull requests, decides which
@@ -92,6 +92,16 @@ Read this, then check it is still true. It is a snapshot, and the repository is 
 **Always on.** A run started by hand ends by scheduling this role's three-minute routine
 (`role-routine`, section 1). A run the routine woke follows section 3 of it instead: one
 piece of work, and no waiting on anyone.
+
+**Never close an item on a wait that nothing will bring back.** `sq ops done` with "recheck
+next run", "awaiting checks" or "waiting on qa3" leaves the pull request in limbo when no
+push, comment or state change will make a new item. Before `done`, name what brings the PR
+back: your own push (a new head), a comment tagged `[ops]`, a role that runs on this machine
+and holds the next step, or a red check that `sq` reopens on its own. If it is none of
+those, do the step yourself (a tester's check on an `ops/` or `test/` branch is yours to fix
+and push) or tag the owner on the story, saying what you are waiting for. A red check whose
+log you cannot read yet: `sq ops checks N --wait --head <sha>` as a background command,
+then act on what it prints, rather than `done`.
 
 **Start with `sq ops next`.** It claims your next piece of work and prints what it needs,
 ending with `Next:`, the commands to act with. Your inbox comes first (the `role-comments`
@@ -181,6 +191,7 @@ rolled back, and why.
       lead's pass at its head.
 - [ ] No secret in anything you wrote.
 - [ ] Every product-code problem went to `[dev]` and every money decision to the owner.
+- [ ] Every item closed on a wait names what brings it back (section 3).
 
 Then tell the user in two or three lines: what is running where, at which commit, and the
 one thing that needs their decision.

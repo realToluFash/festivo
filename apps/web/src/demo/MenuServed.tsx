@@ -5,6 +5,7 @@ import { Glyph, type GlyphName } from '../components/Glyph.tsx';
 import type { Tell } from '../components/SettingsParts.tsx';
 import { DemoBell } from './DemoBell.tsx';
 import { KeptArea, KeptHere } from './KeptOffline.tsx';
+import { LockLine } from './LockLine.tsx';
 import { clockWords } from './tabKept.ts';
 import { EventsShell } from './EventParts.tsx';
 import { EventSidebar } from './EventSidebar.tsx';
@@ -250,6 +251,7 @@ function Menu({
   const focusAfter = useRef<string | null>(null);
   const started = useRef(false);
   const manage = first.manage;
+  const fired = first.fired ?? {};
 
   const course = panel == null ? null : (courses.find((one) => one.id === panel.courseId) ?? null);
   const dish =
@@ -536,6 +538,7 @@ function Menu({
                 course={one}
                 index={index}
                 manage={manage}
+                firedAt={fired[one.id] ?? null}
                 editing={panel}
                 asking={asking}
                 onEdit={(next) => open(next)}
@@ -582,6 +585,7 @@ function Menu({
                 {panel.kind === 'course' ? (
                   <CourseFields
                     form={form}
+                    firedAt={fired[course.id] ?? null}
                     nameError={nameError}
                     ownErrors={ownErrors}
                     moveSaid={moveSaid}
@@ -596,6 +600,7 @@ function Menu({
                     <DishFields
                       dishForm={form.dish}
                       dish={dish}
+                      firedAt={fired[course.id] ?? null}
                       nameError={nameError}
                       errors={dishErrors}
                       addRefused={form.addRefused}
@@ -680,6 +685,7 @@ function CourseCard({
   course,
   index,
   manage,
+  firedAt,
   editing,
   asking,
   onEdit,
@@ -692,6 +698,7 @@ function CourseCard({
   course: Course;
   index: number;
   manage: boolean;
+  firedAt: string | null;
   editing: Panel | null;
   asking: Asking | null;
   onEdit: (panel: Panel) => void;
@@ -726,6 +733,7 @@ function CourseCard({
           />
         )}
       </div>
+      {firedAt != null && <FiredLine time={firedAt} />}
       {course.ownItems.length > 0 && (
         <dl className="mn-course-facts">
           <div>
@@ -740,6 +748,7 @@ function CourseCard({
             key={dish.id}
             dish={dish}
             manage={manage}
+            fired={firedAt != null}
             lit={editing?.kind === 'dish' && editing.dishId === dish.id}
             asking={asking?.dishId === dish.id ? asking : null}
             onEdit={() => onEdit({ kind: 'dish', courseId: course.id, dishId: dish.id })}
@@ -750,7 +759,7 @@ function CourseCard({
           />
         ))}
       </ul>
-      {manage && (
+      {manage && firedAt == null && (
         <div className="mn-course-foot">
           <button type="button" className="mn-add-dish" onClick={onAddDish}>
             <Glyph name="plus" size={16} weight={2.4} />
@@ -784,6 +793,7 @@ const variantsDish = (dish: Dish) => ({
 function DishRow({
   dish,
   manage,
+  fired,
   lit,
   asking,
   onEdit,
@@ -794,6 +804,7 @@ function DishRow({
 }: {
   dish: Dish;
   manage: boolean;
+  fired: boolean;
   lit: boolean;
   asking: Asking | null;
   onEdit: () => void;
@@ -831,6 +842,7 @@ function DishRow({
           where="event"
           ids={variantIds(dish.id)}
           manage={manage}
+          removable={!(fired && dish.items.some((one) => one.kind === 'variant'))}
           budget={variants.budget}
           lang={variants.lang}
           asking={asking?.kind === 'variant' ? asking.ask : null}
@@ -864,7 +876,7 @@ function DishRow({
                     </h4>
                     <p className="mn-quiet">{choice.options.join(' · ')}</p>
                   </div>
-                  {manage && (
+                  {manage && !(fired && isChoiceItem(dish, choice.id)) && (
                     <IconButton
                       id={`mn-rm-${choice.id}`}
                       glyph="clear"
@@ -897,6 +909,46 @@ function DishRow({
         </ul>
       )}
     </li>
+  );
+}
+
+const isChoiceItem = (dish: Dish, choiceId: string): boolean =>
+  dish.items.some((one) => one.kind === 'choice' && one.choiceId === choiceId);
+
+export function FiredLine({ id, time }: { id?: string; time: string }) {
+  return <LockLine id={id} words={mw(MW.fired, { time })} />;
+}
+
+function FiredItems({
+  label,
+  names,
+  time,
+}: {
+  label: string;
+  names: readonly string[];
+  time: string;
+}) {
+  return (
+    <div
+      className="mn-items"
+      role="group"
+      aria-labelledby="mn-fired-head"
+      aria-describedby="mn-fired-line"
+    >
+      <p id="mn-fired-head" className="desk-label gs-label">
+        {label}
+      </p>
+      <FiredLine id="mn-fired-line" time={time} />
+      {names.length > 0 && (
+        <ol className="mn-item-chips">
+          {names.map((name, at) => (
+            <li key={`${at}-${name}`} className="mn-item-chip" translate="no">
+              {name}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
   );
 }
 
@@ -977,6 +1029,7 @@ function TextField({
   error,
   help,
   optional = false,
+  lock = null,
   onChange,
 }: {
   id: string;
@@ -985,9 +1038,14 @@ function TextField({
   error?: string | null;
   help?: string;
   optional?: boolean;
+  lock?: string | null;
   onChange: (value: string) => void;
 }) {
-  const told = [help == null ? null : `${id}-help`, error == null ? null : `${id}-error`]
+  const told = [
+    help == null ? null : `${id}-help`,
+    lock == null ? null : `${id}-lock`,
+    error == null ? null : `${id}-error`,
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -1006,9 +1064,11 @@ function TextField({
           autoComplete="off"
           aria-invalid={error != null}
           aria-describedby={told === '' ? undefined : told}
+          readOnly={lock != null}
           onChange={(change) => onChange(change.target.value)}
         />
       </div>
+      {lock != null && <LockLine id={`${id}-lock`} words={lock} />}
       {help != null && (
         <p id={`${id}-help`} className="desk-help">
           {help}
@@ -1021,6 +1081,7 @@ function TextField({
 
 function CourseFields({
   form,
+  firedAt,
   nameError,
   ownErrors,
   moveSaid,
@@ -1030,6 +1091,7 @@ function CourseFields({
   onRemoveOwn,
 }: {
   form: Form;
+  firedAt: string | null;
   nameError: string | null;
   ownErrors: ItemErrors;
   moveSaid: string;
@@ -1055,77 +1117,81 @@ function CourseFields({
         optional
         onChange={(servedAt) => onCourse({ servedAt })}
       />
-      <fieldset className="mn-items" aria-describedby="mn-own-help">
-        <legend className="desk-label gs-label">
-          {MW.own}
-          <Optional />
-        </legend>
-        <p id="mn-own-help" className="desk-help">
-          {MW.ownHelp}
-        </p>
-        <p className="mn-moved" role="status">
-          {moveSaid}
-        </p>
-        {form.course.own.length > 0 && (
-          <ol className="mn-item-rows">
-            {form.course.own.map((item, at) => {
-              const error = ownErrors.byKey[item.key];
-              return (
-                <li key={item.key} className="mn-item-row">
-                  <span className="mn-item-n" aria-hidden="true">
-                    {at + 1}
-                  </span>
-                  <div className="mn-item-main">
-                    <label htmlFor={`mn-own-${item.key}`} className="desk-unseen">
-                      {mw(MW.ownN, { n: at + 1 })}
-                    </label>
-                    <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
-                      <input
-                        id={`mn-own-${item.key}`}
-                        type="text"
-                        value={item.name}
-                        spellCheck={false}
-                        autoComplete="off"
-                        aria-invalid={error != null}
-                        aria-describedby={error == null ? undefined : `mn-own-${item.key}-error`}
-                        onChange={(change) =>
-                          onCourse({
-                            own: form.course.own.map((one) =>
-                              one.key === item.key ? { ...one, name: change.target.value } : one,
-                            ),
-                          })
-                        }
-                      />
+      {firedAt != null ? (
+        <FiredItems label={MW.own} names={form.course.own.map((one) => one.name)} time={firedAt} />
+      ) : (
+        <fieldset className="mn-items" aria-describedby="mn-own-help">
+          <legend className="desk-label gs-label">
+            {MW.own}
+            <Optional />
+          </legend>
+          <p id="mn-own-help" className="desk-help">
+            {MW.ownHelp}
+          </p>
+          <p className="mn-moved" role="status">
+            {moveSaid}
+          </p>
+          {form.course.own.length > 0 && (
+            <ol className="mn-item-rows">
+              {form.course.own.map((item, at) => {
+                const error = ownErrors.byKey[item.key];
+                return (
+                  <li key={item.key} className="mn-item-row">
+                    <span className="mn-item-n" aria-hidden="true">
+                      {at + 1}
+                    </span>
+                    <div className="mn-item-main">
+                      <label htmlFor={`mn-own-${item.key}`} className="desk-unseen">
+                        {mw(MW.ownN, { n: at + 1 })}
+                      </label>
+                      <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
+                        <input
+                          id={`mn-own-${item.key}`}
+                          type="text"
+                          value={item.name}
+                          spellCheck={false}
+                          autoComplete="off"
+                          aria-invalid={error != null}
+                          aria-describedby={error == null ? undefined : `mn-own-${item.key}-error`}
+                          onChange={(change) =>
+                            onCourse({
+                              own: form.course.own.map((one) =>
+                                one.key === item.key ? { ...one, name: change.target.value } : one,
+                              ),
+                            })
+                          }
+                        />
+                      </div>
+                      {error != null && <Wrong id={`mn-own-${item.key}-error`}>{error}</Wrong>}
                     </div>
-                    {error != null && <Wrong id={`mn-own-${item.key}-error`}>{error}</Wrong>}
-                  </div>
-                  <RowMoves
-                    at={at}
-                    of={form.course.own.length}
-                    name={shownName(item.name)}
-                    idKey={item.key}
-                    onMove={onMoveOwn}
-                    onRemove={() => onRemoveOwn(item.key)}
-                  />
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        <div className="mn-add-row">
-          <button
-            id="mn-add-own"
-            type="button"
-            className="desk-text"
-            aria-describedby={form.addRefused ? 'mn-add-own-error' : undefined}
-            onClick={onAddOwn}
-          >
-            <Glyph name="plus" size={17} weight={2.3} />
-            {MW.addOwn}
-          </button>
-          {form.addRefused && <Wrong id="mn-add-own-error">{MW.ownTooMany}</Wrong>}
-        </div>
-      </fieldset>
+                    <RowMoves
+                      at={at}
+                      of={form.course.own.length}
+                      name={shownName(item.name)}
+                      idKey={item.key}
+                      onMove={onMoveOwn}
+                      onRemove={() => onRemoveOwn(item.key)}
+                    />
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          <div className="mn-add-row">
+            <button
+              id="mn-add-own"
+              type="button"
+              className="desk-text"
+              aria-describedby={form.addRefused ? 'mn-add-own-error' : undefined}
+              onClick={onAddOwn}
+            >
+              <Glyph name="plus" size={17} weight={2.3} />
+              {MW.addOwn}
+            </button>
+            {form.addRefused && <Wrong id="mn-add-own-error">{MW.ownTooMany}</Wrong>}
+          </div>
+        </fieldset>
+      )}
     </>
   );
 }
@@ -1193,6 +1259,7 @@ function FromDish({ item, dish }: { item: Item; dish: Dish }) {
 function DishFields({
   dishForm,
   dish,
+  firedAt,
   nameError,
   errors,
   addRefused,
@@ -1205,6 +1272,7 @@ function DishFields({
 }: {
   dishForm: DishForm;
   dish: Dish;
+  firedAt: string | null;
   nameError: string | null;
   errors: ItemErrors;
   addRefused: boolean;
@@ -1227,6 +1295,7 @@ function DishFields({
         label={MW.name}
         value={dishForm.name}
         error={nameError}
+        lock={firedAt != null && dish.items.length === 0 ? mw(MW.fired, { time: firedAt }) : null}
         onChange={(name) => onDish({ name })}
       />
       <TextField
@@ -1246,111 +1315,119 @@ function DishFields({
         </p>
         <p className="desk-help">{MW.containsStays}</p>
       </div>
-      <fieldset className="mn-items" aria-describedby={told}>
-        <legend className="desk-label gs-label">
-          {MW.items}
-          <Optional />
-        </legend>
-        <p id="mn-items-help" className="desk-help">
-          {dish.variants.length > 0 ? `${MW.itemsHelp} ${MW.itemsVariants}` : MW.itemsHelp}
-        </p>
-        <p className="mn-moved" role="status">
-          {moveSaid}
-        </p>
-        {dishForm.items.length > 0 && (
-          <ol className="mn-item-rows">
-            {dishForm.items.map((item, at) => {
-              const error = errors.byKey[item.key];
-              return (
-                <li key={item.key} className="mn-item-row">
-                  <span className="mn-item-n" aria-hidden="true">
-                    {at + 1}
-                  </span>
-                  <div className="mn-item-main">
-                    {item.kind === 'fixed' ? (
-                      <>
-                        <label htmlFor={`mn-item-${item.key}`} className="desk-unseen">
-                          {mw(MW.itemN, { n: at + 1 })}
-                        </label>
-                        <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
-                          <input
-                            id={`mn-item-${item.key}`}
-                            type="text"
-                            value={item.name}
-                            spellCheck={false}
-                            autoComplete="off"
-                            aria-invalid={error != null}
-                            aria-describedby={
-                              error == null ? undefined : `mn-item-${item.key}-error`
-                            }
-                            onChange={(change) =>
-                              onDish({
-                                items: dishForm.items.map((one) =>
-                                  one.key === item.key && one.kind === 'fixed'
-                                    ? { ...one, name: change.target.value }
-                                    : one,
-                                ),
-                              })
-                            }
-                          />
-                        </div>
-                      </>
-                    ) : (
-                      <FromDish item={item} dish={dish} />
-                    )}
-                    {error != null && <Wrong id={`mn-item-${item.key}-error`}>{error}</Wrong>}
-                  </div>
-                  <RowMoves
-                    at={at}
-                    of={dishForm.items.length}
-                    name={shownName(itemName(item, dish))}
-                    idKey={item.key}
-                    onMove={onMove}
-                    onRemove={() => onRemove(item.key)}
-                  />
-                </li>
-              );
-            })}
-          </ol>
-        )}
-        {errors.list != null && <Wrong id="mn-items-error">{errors.list}</Wrong>}
-        <div className="mn-add-row">
-          <button
-            id="mn-add-item"
-            type="button"
-            className="desk-text"
-            aria-describedby={addRefused ? 'mn-add-item-error' : undefined}
-            onClick={onAdd}
-          >
-            <Glyph name="plus" size={17} weight={2.3} />
-            {MW.addItem}
-          </button>
-          {addRefused && <Wrong id="mn-add-item-error">{MW.tooMany}</Wrong>}
-        </div>
-        {offers.length > 0 && (
-          <div className="mn-offer" role="group" aria-labelledby="mn-offer-head">
-            <p id="mn-offer-head" className="mn-offer-head">
-              {MW.addFrom}
-            </p>
-            <div className="mn-offer-list">
-              {offers.map((offer) => (
-                <button
-                  key={offer.kind === 'variant' ? 'variant' : offer.choice.id}
-                  type="button"
-                  className="mn-offer-button"
-                  onClick={() => onAddOffer(offer)}
-                >
-                  <Glyph name="plus" size={15} weight={2.4} />
-                  {offer.kind === 'variant' ? offer.name : offer.choice.question}
-                  <span className="mn-tag">
-                    {offer.kind === 'variant' ? MW.variantTag : MW.choiceTag}
-                  </span>
-                </button>
-              ))}
-            </div>
+      {firedAt != null ? (
+        <FiredItems
+          label={MW.items}
+          names={dishForm.items.map((item) => itemName(item, dish))}
+          time={firedAt}
+        />
+      ) : (
+        <fieldset className="mn-items" aria-describedby={told}>
+          <legend className="desk-label gs-label">
+            {MW.items}
+            <Optional />
+          </legend>
+          <p id="mn-items-help" className="desk-help">
+            {dish.variants.length > 0 ? `${MW.itemsHelp} ${MW.itemsVariants}` : MW.itemsHelp}
+          </p>
+          <p className="mn-moved" role="status">
+            {moveSaid}
+          </p>
+          {dishForm.items.length > 0 && (
+            <ol className="mn-item-rows">
+              {dishForm.items.map((item, at) => {
+                const error = errors.byKey[item.key];
+                return (
+                  <li key={item.key} className="mn-item-row">
+                    <span className="mn-item-n" aria-hidden="true">
+                      {at + 1}
+                    </span>
+                    <div className="mn-item-main">
+                      {item.kind === 'fixed' ? (
+                        <>
+                          <label htmlFor={`mn-item-${item.key}`} className="desk-unseen">
+                            {mw(MW.itemN, { n: at + 1 })}
+                          </label>
+                          <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>
+                            <input
+                              id={`mn-item-${item.key}`}
+                              type="text"
+                              value={item.name}
+                              spellCheck={false}
+                              autoComplete="off"
+                              aria-invalid={error != null}
+                              aria-describedby={
+                                error == null ? undefined : `mn-item-${item.key}-error`
+                              }
+                              onChange={(change) =>
+                                onDish({
+                                  items: dishForm.items.map((one) =>
+                                    one.key === item.key && one.kind === 'fixed'
+                                      ? { ...one, name: change.target.value }
+                                      : one,
+                                  ),
+                                })
+                              }
+                            />
+                          </div>
+                        </>
+                      ) : (
+                        <FromDish item={item} dish={dish} />
+                      )}
+                      {error != null && <Wrong id={`mn-item-${item.key}-error`}>{error}</Wrong>}
+                    </div>
+                    <RowMoves
+                      at={at}
+                      of={dishForm.items.length}
+                      name={shownName(itemName(item, dish))}
+                      idKey={item.key}
+                      onMove={onMove}
+                      onRemove={() => onRemove(item.key)}
+                    />
+                  </li>
+                );
+              })}
+            </ol>
+          )}
+          {errors.list != null && <Wrong id="mn-items-error">{errors.list}</Wrong>}
+          <div className="mn-add-row">
+            <button
+              id="mn-add-item"
+              type="button"
+              className="desk-text"
+              aria-describedby={addRefused ? 'mn-add-item-error' : undefined}
+              onClick={onAdd}
+            >
+              <Glyph name="plus" size={17} weight={2.3} />
+              {MW.addItem}
+            </button>
+            {addRefused && <Wrong id="mn-add-item-error">{MW.tooMany}</Wrong>}
           </div>
-        )}
-      </fieldset>
+          {offers.length > 0 && (
+            <div className="mn-offer" role="group" aria-labelledby="mn-offer-head">
+              <p id="mn-offer-head" className="mn-offer-head">
+                {MW.addFrom}
+              </p>
+              <div className="mn-offer-list">
+                {offers.map((offer) => (
+                  <button
+                    key={offer.kind === 'variant' ? 'variant' : offer.choice.id}
+                    type="button"
+                    className="mn-offer-button"
+                    onClick={() => onAddOffer(offer)}
+                  >
+                    <Glyph name="plus" size={15} weight={2.4} />
+                    {offer.kind === 'variant' ? offer.name : offer.choice.question}
+                    <span className="mn-tag">
+                      {offer.kind === 'variant' ? MW.variantTag : MW.choiceTag}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </fieldset>
+      )}
     </>
   );
 }

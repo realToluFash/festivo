@@ -1,4 +1,4 @@
-import { ApiError, type OrganisationEvent } from '@soirely/api-client';
+import { ApiError, type GuestMessageCheck, type OrganisationEvent } from '@soirely/api-client';
 import type { AskConfirm } from '../components/AskLayer.tsx';
 import {
   type EventPhase,
@@ -18,10 +18,19 @@ export const PHASE_WORD = {
   finished: 'eventsScreen.finished',
 } as const satisfies Record<EventPhase, string>;
 
+export type DraftLine = MakeLiveRow['line'] | 'endPassedReader';
+
 export interface DraftRow {
-  line: MakeLiveRow['line'];
+  line: DraftLine;
   offersMakeLive: boolean;
 }
+
+/** Someone who cannot change the dates is told who can, not to change them (sc-111057). */
+export const DRAFT_LINE = {
+  guestsBlocked: 'eventLive.guestsBlocked',
+  endPassed: 'eventLive.endPassed',
+  endPassedReader: 'eventLive.endPassedReader',
+} as const satisfies Record<DraftLine, string>;
 
 /** The row `/event-states.json` gives the event (sc-3584); Make live only to someone who manages it. `now` is the corrected clock's. */
 export function draftRowOf(
@@ -31,7 +40,12 @@ export function draftRowOf(
 ): DraftRow | null {
   const row = makeLiveRow(event, now, true);
 
-  return row == null ? null : { line: row.line, offersMakeLive: manages && row.makeLive };
+  if (row == null) return null;
+
+  return {
+    line: row.line === 'endPassed' && !manages ? 'endPassedReader' : row.line,
+    offersMakeLive: manages && row.makeLive,
+  };
 }
 
 /** The read as the sheet opened already differs from the page, so the sheet says what it found instead of saving (sc-22143). Once this sheet's own save has gone through the page has its host, and a retry only goes live. */
@@ -88,7 +102,25 @@ export interface LiveTold {
   changeDates: boolean;
 }
 
-export type LiveAsking = LiveQuestion | LiveTold;
+/** Once the event is live, the alert turned into the offer to send the invitations (sc-3971): `count` is every guest Not yet invited, `reached` those a channel reaches; `key` is the send's, kept for a retry. */
+export interface LiveOffer {
+  kind: 'offer';
+  check: GuestMessageCheck;
+  count: number;
+  reached: number;
+  key: string;
+  sending: boolean;
+  failed: boolean;
+}
+
+/** The offer's place taken by why nothing can be sent. */
+export interface LiveStopped {
+  kind: 'stopped';
+  why: 'nobody' | 'forbidden' | 'notAvailable';
+  count: number;
+}
+
+export type LiveAsking = LiveQuestion | LiveTold | LiveOffer | LiveStopped;
 
 /** What a refusal says in the question's place; a plain failure is null, said under the question. */
 export function toldOf(refusal: MakeLiveRefusal, t: Translate): LiveTold | null {
@@ -115,6 +147,45 @@ export function liveAlertOf(
   changesDates: boolean,
 ): LiveAlert | null {
   if (asking == null) return null;
+  if (asking.kind === 'offer')
+    return {
+      ...PLAIN,
+      turn: 'offer',
+      title: t('eventLive.offerTitle', { count: asking.count }),
+      line: t('eventLive.isLive', { name: event.name }),
+      alert: false,
+      failed: null,
+      host: null,
+      hostsNow: null,
+      later: t('eventLive.later', { count: asking.count }),
+      failedLast: asking.failed ? t('eventLive.notSent') : null,
+      keep: { label: t('eventLive.notYet'), off: asking.sending },
+      confirm: {
+        label: t('eventLive.sendThem', { count: asking.count }),
+        busy: asking.sending ? t('eventLive.sending') : undefined,
+        busyWords: t('eventLive.sending'),
+      },
+    };
+  if (asking.kind === 'stopped')
+    return {
+      ...PLAIN,
+      turn: 'stopped',
+      title: t('eventLive.cannotTitle', { count: asking.count }),
+      line: t('eventLive.isLive', { name: event.name }),
+      alert: false,
+      failed: null,
+      host: null,
+      hostsNow: null,
+      reason:
+        asking.why === 'forbidden'
+          ? t('eventLive.forbidden')
+          : asking.why === 'notAvailable'
+            ? t('eventMessages.failDeleted')
+            : t('eventLive.nobody', { count: asking.count }),
+      later: asking.why === 'nobody' ? t('eventLive.later', { count: asking.count }) : null,
+      keep: { label: t('eventLive.close'), off: false },
+      confirm: null,
+    };
   if (asking.kind === 'told')
     return {
       ...PLAIN,

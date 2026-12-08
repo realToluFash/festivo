@@ -4,23 +4,39 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\AI\Availability;
+use App\AI\InteractionRecorder;
 use App\AI\Interfaces\AssistantInterface;
 use App\AI\Model\Answer;
 use App\AI\Model\Ask;
+use App\AI\SystemPrompt;
+use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
 use App\Entity\AssistantInteraction;
+use App\Entity\Event;
+use App\Entity\Membership;
+use App\Entity\Organisation;
 use App\Enum\ErrorCode;
+use App\Enum\EventType;
+use App\Integrations\Anthropic\AnthropicAssistant;
 use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use App\Tests\Traits\OnboardsAccounts;
+use App\Tests\Traits\RunsReplayServer;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use LogicException;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Monolog\LogRecord;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Json;
+use Psl\Str;
 use Psl\Vec;
+use Symfony\Component\Clock\MockClock;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 
 /**
@@ -33,11 +49,34 @@ use Symfony\Component\RateLimiter\RateLimiterFactory;
 final class AssistantTest extends ApiTestCase
 {
     use OnboardsAccounts;
+    use RunsReplayServer;
+
+    private static int $anthropicPort;
 
     private EntityManagerInterface $em;
 
+    private Organisation $organisation;
+
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    public static function setUpBeforeClass(): void
+    {
+        parent::setUpBeforeClass();
+        self::$anthropicPort = self::startReplay(\dirname(__DIR__) . '/Fixtures/AnthropicAnswers/replay.php');
+    }
+
+    public static function tearDownAfterClass(): void
+    {
+        self::stopReplay();
+        parent::tearDownAfterClass();
+    }
+
+    protected function tearDown(): void
+    {
+        unset($_ENV['ANTHROPIC_BASE_URL']);
+        parent::tearDown();
+    }
 
     /** The assistant needs an account, so every request here carries one. */
     protected function setUp(): void
@@ -47,6 +86,9 @@ final class AssistantTest extends ApiTestCase
 
         $user = self::service(UserRegistrar::class)->register('assistant@example.com', 'Asks', self::PASSWORD)->user;
         self::onboard($user);
+        $membership = $this->em->getRepository(Membership::class)->findOneBy(['user' => $user->getId()]);
+        self::assertInstanceOf(Membership::class, $membership);
+        $this->organisation = $membership->getOrganisation();
 
         $this->client->setServerParameter(
             'HTTP_AUTHORIZATION',
@@ -230,7 +272,7 @@ final class AssistantTest extends ApiTestCase
     {
         $this->client->request(
             'POST',
-            '/api/assistant/chat',
+            $this->organisationChat(),
             server: ['CONTENT_TYPE' => 'application/json'],
             content: '{"context": ',
         );
@@ -302,7 +344,7 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(['count_replies'], $recorded->getToolsOffered());
         self::assertNull($recorded->getToolCalled());
         // The prompt as sent, so a later prompt edit does not rewrite history.
-        self::assertStringContainsString('You are the assistant inside Soirely', $recorded->getSystemPrompt());
+        self::assertStringContainsString('You are the assistant inside Soirely', (string) $recorded->getSystemPrompt());
     }
 
     #[Test]
@@ -353,7 +395,7 @@ final class AssistantTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertStringContainsString('fr', $body['data']['text']);
         self::assertSame('fr', $this->lastInteraction()->getLocale());
-        self::assertStringContainsString('French', $this->lastInteraction()->getSystemPrompt());
+        self::assertStringContainsString('French', (string) $this->lastInteraction()->getSystemPrompt());
     }
 
     /** An unsupported language narrows to the default rather than being refused. */
@@ -405,6 +447,70 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
     }
 
+    /** sc-80876: no retry works at the spend limit until it is raised, so the host is told the assistant is off. */
+    #[Test]
+    #[DataProvider('spendLimitRefusals')]
+    public function anthropicsSpendLimitSwitchesTheAssistantOffRatherThanBusy(string $fixture, string $line): void
+    {
+        $log = $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [
+            ['role' => 'user', 'content' => 'How many guests said yes to the Adeyemi wedding?'],
+        ]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantUnavailable->type(), $body['type']);
+        self::assertSame('unavailable', $this->lastInteraction()->getOutcome());
+        self::assertTrue($log->hasErrorThatContains('The assistant is not available.'), 'the request wrote nothing, so nothing was checked');
+        $critical = $this->criticalLines($log);
+        self::assertSame([$line], Vec\map($critical, static fn (LogRecord $record): string => $record->message));
+        self::assertSame([], $critical[0]->context, 'no question, answer or event detail rides on the line');
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function spendLimitRefusals(): iterable
+    {
+        yield 'documented, 400 invalid_request_error' => ['spend_limit', AnthropicAssistant::SPEND_LIMIT_REACHED];
+        yield 'the same message on a 429' => ['spend_limit_429', AnthropicAssistant::SPEND_LIMIT_REACHED];
+        yield 'the tier\'s monthly cap, 429 enforced_spend_limit_reached' => ['tier_limit', AnthropicAssistant::TIER_LIMIT_REACHED];
+    }
+
+    #[Test]
+    #[DataProvider('passingRefusals')]
+    public function aRateLimitOrAnOverloadIsStillBusyAndAlertsNobody(string $fixture, string $code): void
+    {
+        $log = $this->anthropicAnswering($fixture);
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertSame($code, $body['type']);
+        self::assertTrue($log->hasErrorRecords(), 'the request wrote nothing, so nothing was checked');
+        self::assertSame([], $this->criticalLines($log));
+    }
+
+    /** sc-80876's third busy error: nothing answers, so the SDK never gets an HTTP status to judge. */
+    #[Test]
+    public function aLostConnectionIsStillBusyAndAlertsNobody(): void
+    {
+        $log = $this->anthropicAt(Str\format('http://127.0.0.1:%d', self::freePort()));
+
+        $body = $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseStatusCodeSame(503);
+        self::assertSame(ErrorCode::AssistantBusy->type(), $body['type']);
+        self::assertSame(InteractionRecorder::UNAVAILABLE, $this->lastInteraction()->getOutcome());
+        self::assertTrue($log->hasWarning('Assistant provider unavailable'), 'the request wrote nothing, so nothing was checked');
+        self::assertSame([], $this->criticalLines($log));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function passingRefusals(): iterable
+    {
+        yield 'rate limit, 429' => ['rate_limited', ErrorCode::AssistantBusy->type()];
+        yield 'overloaded, 529' => ['overloaded', ErrorCode::AssistantBusy->type()];
+        yield 'credit balance, 400' => ['credit_balance', ErrorCode::InternalError->type()];
+    }
+
     /**
      * The limiter is swapped for one with nothing left: the configured pool is tagged `kernel.reset`, so its
      * budget is full again on every request. That the configured numbers are real is the test below.
@@ -453,17 +559,61 @@ final class AssistantTest extends ApiTestCase
         self::assertSame(20, $accepted);
     }
 
+    /** sc-127459: without the organisation and event on the row, nothing could find them to erase early. */
+    #[Test]
+    public function aTurnAboutNoEventRecordsItsOrganisationAndNoEvent(): void
+    {
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]]);
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        self::assertEquals($this->organisation->getId(), $recorded->getOrganisationId());
+        self::assertNull($recorded->getEventId());
+    }
+
+    #[Test]
+    public function aTurnAboutAnEventRecordsTheEventAndItsOrganisation(): void
+    {
+        $event = $this->anEvent($this->organisation);
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'who has replied?']]], path: self::eventChat($event));
+
+        self::assertResponseIsSuccessful();
+        $recorded = $this->lastInteraction();
+        self::assertEquals($event->getId(), $recorded->getEventId());
+        self::assertEquals($this->organisation->getId(), $recorded->getOrganisationId());
+        self::assertSame('who has replied?', $recorded->getUserPrompt());
+    }
+
+    /** A turn can only be filed against an organisation or event the caller reaches, so nobody files theirs against another's. */
+    #[Test]
+    public function anotherOrganisationsOrEventIsNotFoundAndNothingIsRecorded(): void
+    {
+        $stranger = self::service(UserRegistrar::class)->register('stranger@example.com', 'Stranger', self::PASSWORD)->user;
+        self::onboard($stranger, withOrganisation: false);
+        $theirs = self::service(OrganisationFounder::class)->found($stranger, 'Other Events', 'NG', 'Africa/Lagos');
+        $this->em->flush();
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]], path: '/api/assistant/organisations/' . $theirs->getId()->toRfc4122() . '/chat');
+        self::assertResponseStatusCodeSame(404);
+
+        $this->chat(['context' => 'organiser', 'messages' => [['role' => 'user', 'content' => 'hello']]], path: self::eventChat($this->anEvent($theirs)));
+        self::assertResponseStatusCodeSame(404);
+
+        self::assertSame(0, $this->interactionCount());
+    }
+
     /**
      * @param array<string, mixed>  $payload
      * @param array<string, string> $server
      *
      * @return array<string, mixed>
      */
-    private function chat(array $payload, array $server = []): array
+    private function chat(array $payload, array $server = [], ?string $path = null): array
     {
         $this->client->request(
             'POST',
-            '/api/assistant/chat',
+            $path ?? $this->organisationChat(),
             server: ['CONTENT_TYPE' => 'application/json', ...$server],
             content: Json\encode($payload),
         );
@@ -472,6 +622,56 @@ final class AssistantTest extends ApiTestCase
             (string) $this->client->getResponse()->getContent(),
             \Psl\Type\dict(\Psl\Type\string(), \Psl\Type\mixed()),
         );
+    }
+
+    private function organisationChat(): string
+    {
+        return '/api/assistant/organisations/' . $this->organisation->getId()->toRfc4122() . '/chat';
+    }
+
+    private static function eventChat(Event $event): string
+    {
+        return '/api/assistant/events/' . $event->getId()->toRfc4122() . '/chat';
+    }
+
+    private function anEvent(Organisation $organisation): Event
+    {
+        $event = new Event($organisation, 'Ada’s Wedding', EventType::Wedding, new DateTimeImmutable('+30 days'), new DateTimeImmutable('+30 days 6 hours'), 'NGN');
+        $this->em->persist($event);
+        $this->em->flush();
+
+        return $event;
+    }
+
+    private function anthropicAnswering(string $fixture): TestHandler
+    {
+        return $this->anthropicAt(Str\format('http://127.0.0.1:%d/%s', self::$anthropicPort, $fixture));
+    }
+
+    /** The application's own log, the framework's request channel with it, so a second line from either shows. */
+    private function anthropicAt(string $baseUrl): TestHandler
+    {
+        $_ENV['ANTHROPIC_BASE_URL'] = $baseUrl;
+        $log = new TestHandler();
+        foreach (['logger', 'monolog.logger.request'] as $channel) {
+            self::serviceById($channel, Logger::class)->pushHandler($log);
+        }
+
+        self::getContainer()->set(AssistantInterface::class, new AnthropicAssistant(
+            new Availability('anthropic', 'sk-synthetic', true),
+            new SystemPrompt(new MockClock('2026-12-07 09:00:00')),
+            self::serviceById('logger', Logger::class),
+            'sk-synthetic',
+            'claude-opus-5-5',
+        ));
+
+        return $log;
+    }
+
+    /** @return list<LogRecord> */
+    private function criticalLines(TestHandler $log): array
+    {
+        return Vec\filter($log->getRecords(), static fn (LogRecord $record): bool => Level::Critical->includes($record->level));
     }
 
     private function interactionCount(): int

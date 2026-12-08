@@ -4,10 +4,15 @@ declare(strict_types=1);
 
 namespace App\Domain\Organisation\Http;
 
+use App\Domain\Billing\Contract\ContractCalendar;
+use App\Domain\Billing\Contract\ContractStanding;
+use App\Domain\Billing\StatusChangeEffects;
 use App\Domain\Organisation\SignInRules\SignInRulesEditor;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\Permission;
+use App\Enum\SubscriptionSource;
+use App\Enum\SubscriptionStatus;
 use App\Http\Access\Grants;
 use App\Repository\SubscriptionRepository;
 use DateTimeInterface;
@@ -17,6 +22,8 @@ final readonly class OrganisationSerialiser
 {
     public function __construct(
         private SubscriptionRepository $subscriptionRepository,
+        private StatusChangeEffects $statusChangeEffects,
+        private ContractStanding $contractStanding,
     ) {
     }
 
@@ -24,6 +31,7 @@ final readonly class OrganisationSerialiser
     public function organisation(Organisation $organisation): array
     {
         $subscription = $this->subscriptionRepository->findCurrentOf($organisation->getId());
+        $pastDueSince = SubscriptionStatus::PastDue === $subscription->getStatus() ? $subscription->getPastDueSince() : null;
 
         return [
             'id' => $organisation->getId()->toRfc4122(),
@@ -38,6 +46,12 @@ final readonly class OrganisationSerialiser
             'subscription' => [
                 'status' => $subscription->getStatus()->value,
                 'periodEnd' => $subscription->getPeriodEnd()?->format(DateTimeInterface::ATOM),
+                // sc-613: a contract is paid by bank transfer, so no banner offers a payment method.
+                'invoiced' => SubscriptionSource::Invoice === $subscription->getSource(),
+                'retryAt' => $subscription->getRetryAt()?->format(DateTimeInterface::ATOM),
+                'readOnlyAt' => null === $pastDueSince
+                    ? null
+                    : $this->statusChangeEffects->readOnlyAt($subscription, $pastDueSince)?->format(DateTimeInterface::ATOM),
             ],
         ];
     }
@@ -67,12 +81,27 @@ final readonly class OrganisationSerialiser
             'withheldUntilTwoFactor' => Vec\map($grants->withheld(), $name),
             'readOnlyUntilLinked' => $grants->isReadOnly(),
             'withheldUntilLinked' => Vec\map($grants->withheldUntilLinked(), $name),
+            // sc-613: the oldest invoice past its due date, which sets the day read-only begins; only billing.read sees the banner, so only they are sent it.
+            'overdueInvoice' => $grants->allows(Permission::BillingRead) ? $this->overdueInvoice($organisation) : null,
             // sc-609: the deadline for two-factor of everyone, while this member has none.
             'twoFactorDue' => $twoFactorDue,
             'signInRules' => [
                 ...SignInRulesEditor::rulesOf($organisation),
                 'changedAt' => $organisation->getSignInRulesChangedAt()?->format(DateTimeInterface::ATOM),
             ],
+        ];
+    }
+
+    /** @return ?array{owed: int, currency: string, dueOn: string, lastDay: string} */
+    private function overdueInvoice(Organisation $organisation): ?array
+    {
+        $invoice = $this->contractStanding->oldestOverdue($organisation);
+
+        return null === $invoice ? null : [
+            'owed' => $invoice->getOwed(),
+            'currency' => $invoice->getCurrency(),
+            'dueOn' => $invoice->getDueOn()->format('Y-m-d'),
+            'lastDay' => ContractCalendar::lastDayBeforeReadOnly($invoice->getDueOn())->format('Y-m-d'),
         ];
     }
 }

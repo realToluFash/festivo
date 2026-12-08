@@ -24,9 +24,11 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked } from '../../components/Field.tsx';
+import { OfflineBand } from '../../components/OfflineBand.tsx';
 import { useKeysUp } from '../../components/keyboardWatch.ts';
 import { readOut } from '../../components/ReadOut.tsx';
 import { SETTLED_MS } from '../../components/Screen.tsx';
+import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
@@ -40,6 +42,7 @@ import type { AreaKey } from '../events/EventsSample.ts';
 import { PHONE_TAB_BAR } from '../../components/TodayCover.tsx';
 import { useShell } from '../../components/settingsShell.ts';
 import { Bell } from '../settings/Frame.tsx';
+import { barTitlePlace } from '../../components/messages/barTitlePlace.ts';
 import { BellPlace } from './BellPlace.tsx';
 import type { BellState } from './BellStates.ts';
 import { Back } from '../../components/SettingsParts.tsx';
@@ -72,6 +75,7 @@ import {
   toChip,
 } from './MessagesModel.ts';
 import { FilterPicker, MatchPicker, ToPicker, TopToast, WhenItGoes } from './MessagesOverlays.tsx';
+import { bandTried } from './PreviewModel.ts';
 import {
   FIXED_ADDRESS,
   GUESTS,
@@ -109,7 +113,18 @@ import { StopActions, StopAsk } from './StopWritingParts.tsx';
 import { HoldTop } from './HoldTop.tsx';
 import { markLooked } from '../guests/ChangedSince.ts';
 import { measuredUnder } from '../measuredUnder.ts';
-import { openOnceSettled } from '../menuSettles.ts';
+import { openOnceSettled, useSheetSettles } from '../menuSettles.ts';
+import { AutomaticCard } from './AutomaticScreen.tsx';
+import { heldCounts, heldOf, heldOpens } from './Held.ts';
+import { HeldPage } from './HeldPage.tsx';
+import { AutoSentPage } from './AutomaticSent.tsx';
+import {
+  AW,
+  type AutoState,
+  type AutoStateName,
+  entryLine,
+  seed as autoSeed,
+} from './AutomaticModel.ts';
 
 const SAMPLE_CHANNELS: readonly ChannelKey[] = ['email', 'sms'];
 
@@ -173,6 +188,8 @@ export function MessagesScreen({
   onChanged,
   start,
   extra,
+  auto = null,
+  linked = false,
 }: {
   m: Messages;
   dispatch: (action: Action) => void;
@@ -185,11 +202,35 @@ export function MessagesScreen({
   onChanged?: () => void;
   start: { fix: boolean; push: boolean; keys: boolean; bell: BellState };
   extra?: ReactNode;
+  /** Automatic messages open at this state (sc-3974, #107681): in the pane in landscape, else on its own screen. */
+  auto?: AutoStateName | null;
+  /** Opened from its link in another organisation, the account moved (sc-133431): Now working in ‹name›. at the head of Messages, until the person moves on. */
+  linked?: boolean;
 }) {
   const shell = useShell();
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
+  const [offlineAsOf] = useState(() => {
+    const day = new Date();
+    day.setHours(9, 40, 0, 0);
+
+    return day;
+  });
+  const previewing = m.preview;
+  // sc-124562: the preview failed offline, so the band's Try again is the only one; its retry reaches no server.
+  const band =
+    previewing?.offline == null ? null : (
+      <OfflineBand
+        stale={{
+          at: offlineAsOf,
+          unanswered: previewing.offline.unanswered,
+          retry: () => dispatch({ type: 'previewing', previewing: bandTried(previewing) }),
+        }}
+        inFront
+      />
+    );
   const phone = shell.layout === 'phone';
   const wide = !phone;
+  const sheetSettled = useSheetSettles(phone);
   const insets = useSafeAreaInsets();
   const refs = useRef<Partial<Record<string, ViewInstance | null>>>({});
   const liveRef = (key: string): RefObject<ViewInstance | null> => ({
@@ -230,6 +271,41 @@ export function MessagesScreen({
   const focusBody = useRef(start.keys);
   const focusOver = useRef(m.draft?.over[0] ?? null);
   const reading = readsOnly(m);
+  const [automatic, setAutomatic] = useState<AutoState>(() =>
+    autoSeed(auto ?? (m.closed === 'draft' ? 'draft' : 'live')),
+  );
+  const [autoOpen, setAutoOpen] = useState(auto != null);
+  const [autoStarted] = useState(auto != null && m.open != null);
+  useEffect(() => {
+    if (autoStarted) dispatch({ type: 'back' });
+  }, [autoStarted, dispatch]);
+  const openAutomatic = () => {
+    setHeldOpen(false);
+    from('row.automatic');
+    if (m.open != null) dispatch({ type: 'back' });
+    setAutoOpen(true);
+    if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
+  const closeAutomatic = () => {
+    setAutoOpen(false);
+    setTimeout(() => moveScreenReaderFocus(refs.current['row.automatic'] ?? null), 350);
+  };
+  const heldList = heldOf(m.held);
+  const [heldOpen, setHeldOpen] = useState(() => auto == null && heldOpens(m.held));
+  const [movedOn, setMovedOn] = useState(false);
+  if (linked && !movedOn && (m.open != null || autoOpen || heldOpen)) setMovedOn(true);
+  const notice = linked && !movedOn ? <SwitchedNotice /> : null;
+  const openHeld = () => {
+    from('row.held');
+    if (m.open != null) dispatch({ type: 'back' });
+    setAutoOpen(false);
+    setHeldOpen(true);
+    if (shell.layout !== 'landscape') setTimeout(() => moveScreenReaderFocus(headRef.current), 350);
+  };
+  const closeHeld = () => {
+    setHeldOpen(false);
+    setTimeout(() => moveScreenReaderFocus(refs.current['row.held'] ?? null), 350);
+  };
   const closed = m.closed == null || reading ? null : CLOSED_WORDS[m.closed];
   const [typed, setTyped] = useState<Partial<Record<GuestKey, string>>>(m.typed);
   const [toAt, setToAt] = useState<Anchor | null>(null);
@@ -271,6 +347,16 @@ export function MessagesScreen({
 
     return () => clearInterval(tick);
   }, [ticking, dispatch]);
+  // sc-134137: the cancelled line only once Soirely has answered the Cancel, never at the press.
+  const wasStep = useRef(step);
+  useEffect(() => {
+    const was = wasStep.current;
+    wasStep.current = step;
+    if (was !== 'countdown' || step !== 'write' || draft?.cancelled !== true) return;
+    if (phone) dispatch({ type: 'told', words: W.cancelled });
+    else readOut(W.cancelled);
+    setTimeout(() => focusChecked(bodyRef), 350);
+  }, [step, draft?.cancelled, phone, dispatch]);
   useEffect(() => {
     if (step === 'countdown' && seconds != null) {
       const words = spokenAt(seconds, count);
@@ -366,6 +452,8 @@ export function MessagesScreen({
   useAnchorFollowsTurn(bellRef, m.bell && !phone && bellAt != null, setBellAt);
 
   const open = (id: RowId) => {
+    setHeldOpen(false);
+    setAutoOpen(false);
     from(`row.${rowName(id)}`);
     if (id.kind === 'guest' && id.key === 'unknown') {
       ownDesign(W.notMatched);
@@ -497,12 +585,7 @@ export function MessagesScreen({
     },
     onRetry: () => dispatch({ type: 'retry' }),
     onConfirm: () => dispatch({ type: 'confirm' }),
-    onCancelCountdown: () => {
-      dispatch({ type: 'cancelCountdown' });
-      if (phone) dispatch({ type: 'told', words: W.cancelled });
-      else readOut(W.cancelled);
-      setTimeout(() => focusChecked(bodyRef), 350);
-    },
+    onCancelCountdown: () => dispatch({ type: 'cancelCountdown' }),
     onChangeIt: () => {
       dispatch({ type: 'changeIt' });
       setTimeout(() => moveScreenReaderFocus(refs.current.send ?? null), 350);
@@ -577,8 +660,53 @@ export function MessagesScreen({
         dispatch({ type: 'told', words: W.dismissed });
       }}
       closed={closed}
+      automatic={{
+        line: entryLine(automatic),
+        selected: shell.layout === 'landscape' && autoOpen,
+        onPress: openAutomatic,
+      }}
+      held={
+        heldList.length === 0
+          ? null
+          : {
+              line: heldCounts(heldList),
+              selected: shell.layout === 'landscape' && heldOpen,
+              onPress: openHeld,
+            }
+      }
+      onLoadAgain={() => dispatch({ type: 'loadAgain' })}
+      said={shell.layout === 'portrait' ? null : notice}
     />
   );
+  const autoSentOpen = m.open?.kind === 'many' && m.open.key === 'auto';
+  const autoSent = (phone: boolean) => (
+    <AutoSentPage
+      phone={phone}
+      loading={m.autoSentLoading === true}
+      both={m.autoBoth === true}
+      headRef={headRef}
+    />
+  );
+  const heldPage = heldOpen && shell.layout !== 'landscape' && (
+    <HeldPage list={heldList} state={m.held} phone headRef={headRef} />
+  );
+  const pushedPage =
+    heldPage ||
+    (autoOpen && shell.layout !== 'landscape' && (
+      <AutomaticCard
+        s={automatic}
+        onChange={setAutomatic}
+        manage={!reading}
+        wide={false}
+        pushed
+        headRef={headRef}
+      />
+    ));
+  const messagesBack = heldOpen
+    ? { label: AW.title, onPress: closeHeld }
+    : autoOpen
+      ? { label: AW.title, onPress: closeAutomatic }
+      : { label: AW.title, onPress: () => dispatch({ type: 'back' }) };
   const focusPerson = (person: ReachPerson) =>
     setTimeout(() => moveScreenReaderFocus(refs.current[`person.${person.key}`] ?? null), 350);
   const sendAgain = (person: ReachPerson) => {
@@ -665,7 +793,7 @@ export function MessagesScreen({
   const overlays = (
     <>
       <ToPicker
-        open={m.picking && (phone || toAt != null)}
+        open={m.picking && (phone ? sheetSettled : toAt != null)}
         to={draft?.to ?? 'all'}
         zero={draft?.zero ?? []}
         phone={phone}
@@ -675,7 +803,7 @@ export function MessagesScreen({
         onClose={() => dispatch({ type: 'picking', open: false })}
       />
       <InsertMenu
-        open={m.inserting === true && (phone || insertAt != null)}
+        open={m.inserting === true && (phone ? sheetSettled : insertAt != null)}
         phone={phone}
         at={m.inserting === true ? insertAt : null}
         opener={openerRef}
@@ -686,7 +814,7 @@ export function MessagesScreen({
         }}
       />
       <FilterPicker
-        open={m.filtering && view != null && (phone || filterAt != null)}
+        open={m.filtering && view != null && (phone ? sheetSettled : filterAt != null)}
         options={view?.options ?? []}
         on={view?.filterOn ?? 'notReached'}
         phone={phone}
@@ -775,7 +903,7 @@ export function MessagesScreen({
         }}
       />
       <StopActions
-        open={stop.menu && stopKey != null && (phone || actionsAt != null)}
+        open={stop.menu && stopKey != null && (phone ? sheetSettled : actionsAt != null)}
         phone={phone}
         at={stop.menu ? actionsAt : null}
         item={stopKey == null ? '' : itemLabel(stop, stopKey, stopName)}
@@ -802,6 +930,8 @@ export function MessagesScreen({
     </>
   );
 
+  const phonePage = pushedPage || (autoSentOpen && autoSent(true));
+
   if (phone)
     return (
       <EventFrame
@@ -811,12 +941,13 @@ export function MessagesScreen({
         onArea={onArea}
         more={more}
         onMore={onMore}
-        fill
+        fill={phonePage === false}
+        back={phonePage === false ? null : messagesBack}
         badge={badgeFor(m)}
         onBell={() => dispatch({ type: 'bell', open: true })}
         overlay={
           <>
-            {m.open != null && (
+            {m.open != null && !autoSentOpen && (
               <Pushed key={m.open.kind === 'draft' ? 'draft' : JSON.stringify(m.open)}>
                 {m.open.kind === 'reached' ? (
                   <View style={[styles.fill, { paddingTop: insets.top }]}>
@@ -846,6 +977,7 @@ export function MessagesScreen({
                   <PhoneConversation
                     talk={talk}
                     open={m.open}
+                    band={band}
                     headRef={headRef}
                     onBack={() => dispatch({ type: 'back' })}
                   />
@@ -860,9 +992,11 @@ export function MessagesScreen({
         }
       >
         {m.forbidden ? (
-          <Refusal />
-        ) : (
+          <Refusal said={notice} />
+        ) : phonePage === false ? (
           <PhoneList list={list} onNew={onNew} closed={closed} readOnly={reading} />
+        ) : (
+          phonePage
         )}
       </EventFrame>
     );
@@ -871,6 +1005,10 @@ export function MessagesScreen({
   let pane: ReactNode;
   if (m.forbidden) pane = null;
   else if (m.phase === 'loading') pane = <LoadingPane />;
+  else if (heldOpen && landscape)
+    pane = <HeldPage list={heldList} state={m.held} phone={false} headRef={headRef} />;
+  else if (autoOpen && landscape)
+    pane = <AutomaticCard s={automatic} onChange={setAutomatic} manage={!reading} wide />;
   else if (m.open == null)
     pane = (
       <View style={styles.fill}>
@@ -902,6 +1040,7 @@ export function MessagesScreen({
       null,
       0,
     );
+  else if (autoSentOpen) pane = autoSent(false);
   else pane = <PaneConversation talk={talk} open={m.open} headRef={headRef} />;
 
   return (
@@ -912,7 +1051,8 @@ export function MessagesScreen({
       onArea={onArea}
       more={more}
       onMore={onMore}
-      fill
+      fill={pushedPage === false}
+      back={pushedPage === false ? null : messagesBack}
       badge={badgeFor(m)}
       bellRef={bellRef}
       onBell={() => dispatch({ type: 'bell', open: true })}
@@ -923,39 +1063,45 @@ export function MessagesScreen({
       }
       overlay={overlays}
     >
-      {m.forbidden ? (
+      {pushedPage !== false && !m.forbidden ? (
+        pushedPage
+      ) : m.forbidden ? (
         <View style={[styles.fill, !landscape && styles.panesUp]}>
-          <Refusal />
+          <Refusal said={notice} />
         </View>
       ) : (
-        <View style={[styles.panes, !landscape && styles.panesUp]}>
-          <ScrollView
-            style={[styles.listPane, { width: landscape ? 330 : 320 }]}
-            contentContainerStyle={styles.listBody}
-            showsVerticalScrollIndicator={false}
-          >
-            {list}
-          </ScrollView>
-          <View
-            style={[
-              styles.pane,
-              {
-                paddingHorizontal: landscape ? 28 : 24,
-                paddingBottom: Math.max(insets.bottom, 22),
-              },
-            ]}
-          >
-            {pane}
+        <>
+          {band}
+          {!landscape && notice != null && <View style={styles.across}>{notice}</View>}
+          <View style={[styles.panes, !landscape && styles.panesUp]}>
+            <ScrollView
+              style={[styles.listPane, { width: landscape ? 330 : 320 }]}
+              contentContainerStyle={styles.listBody}
+              showsVerticalScrollIndicator={false}
+            >
+              {list}
+            </ScrollView>
+            <View
+              style={[
+                styles.pane,
+                {
+                  paddingHorizontal: landscape ? 28 : 24,
+                  paddingBottom: Math.max(insets.bottom, 22),
+                },
+              ]}
+            >
+              {pane}
+            </View>
           </View>
-        </View>
+        </>
       )}
     </EventFrame>
   );
 }
 
-/** Without messages.read (sc-3976, Decided 1 Nov, point 3): the app's refusal, with no button, no count and no list. */
-function Refusal() {
-  return (
+/** Without messages.read (sc-3976, Decided 1 Nov, point 3): the app's refusal, with no button, no count and no list. A link that moved the account says so above it (sc-133431). */
+function Refusal({ said = null }: { said?: ReactNode }) {
+  const refusal = (
     <View style={styles.refusal} testID="messages.forbidden">
       <Text size={22} weight="bold" accessibilityRole="header" style={styles.refusalTitle}>
         {W.forbiddenTitle}
@@ -963,6 +1109,15 @@ function Refusal() {
       <Text size={15} weight="medium" style={[styles.secondary, styles.refusalBody]}>
         {W.forbiddenBody}
       </Text>
+    </View>
+  );
+
+  if (said == null) return refusal;
+
+  return (
+    <View style={styles.fill}>
+      <View style={styles.across}>{said}</View>
+      {refusal}
     </View>
   );
 }
@@ -1047,11 +1202,14 @@ type Opened = Exclude<Open, null | { kind: 'reached' }>;
 function PhoneConversation({
   talk,
   open,
+  band,
   headRef,
   onBack,
 }: {
   talk: Talk;
   open: Opened;
+  /** Under the one bar, across the screen, as the product's New message has it. */
+  band: ReactNode;
   headRef: RefObject<TextHandle | null>;
   onBack: () => void;
 }) {
@@ -1060,8 +1218,8 @@ function PhoneConversation({
   const keysUp = useKeysUp();
   const stream = useRef<ScrollViewInstance>(null);
   const [sides, setSides] = useState({ left: 0, right: 0, nav: 0, title: 0 });
-  const room = sides.nav - sides.left - Math.max(sides.left, sides.right) - 2 * tokens.spaceXl;
-  const moved = parts.right != null && sides.nav > 0 && sides.title > room;
+  const place = barTitlePlace(sides, parts.right != null, tokens.spaceXl);
+  const { moved } = place;
   const rightAt = (
     <View
       onLayout={(event) => setSides((now) => ({ ...now, right: event.nativeEvent.layout.width }))}
@@ -1126,10 +1284,8 @@ function PhoneConversation({
         <View
           style={[
             styles.navTitle,
-            {
-              left: sides.left + tokens.spaceXl,
-              right: (moved ? sides.left : Math.max(sides.left, sides.right)) + tokens.spaceXl,
-            },
+            !place.centred && styles.navTitleStart,
+            { left: place.left, right: place.right },
           ]}
           pointerEvents="none"
         >
@@ -1140,6 +1296,7 @@ function PhoneConversation({
         <View style={styles.grow} />
         {!moved && rightAt}
       </View>
+      {band}
       {(headFixed || (parts.head == null && parts.line != null) || moved) && (
         <View style={styles.phoneHead}>
           {headFixed
@@ -1314,6 +1471,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  navTitleStart: { alignItems: 'flex-start' },
   measure: { position: 'absolute', top: 0, left: 0, opacity: 0 },
   movedRight: { alignSelf: 'flex-end' },
   phoneHead: {
@@ -1344,6 +1502,7 @@ const styles = StyleSheet.create({
   reachedTop: { minHeight: 48, flexDirection: 'row', alignItems: 'center' },
   reachedTitle: { gap: tokens.spaceXxs },
   panes: { flex: 1, flexDirection: 'row' },
+  across: { paddingHorizontal: tokens.spaceXxl, paddingTop: tokens.spaceLg },
   panesUp: { borderTopWidth: 1, borderTopColor: tokens.colorBorder, marginTop: tokens.spaceSm },
   listPane: { flexGrow: 0, borderRightWidth: 1, borderRightColor: tokens.colorBorder },
   listBody: { paddingTop: 22, paddingHorizontal: tokens.spaceXxl, paddingBottom: 14 },

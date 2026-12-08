@@ -22,6 +22,7 @@ import { Text } from '../../components/Text.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
+import { withFrom } from '../events/opener.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { goBack } from '../DemoScreen.tsx';
 import { SelectRow } from '../SelectRow.tsx';
@@ -218,6 +219,11 @@ function WhosHere({ start }: { start: WhStateName }) {
               testID="wh.demo.dropCover"
             />
           )}
+          <SecondaryButton
+            label="A push to an event’s page is tapped here"
+            onPress={() => router.push(withFrom('/demo/events/evt-wed-4', 'whosHere') as Href)}
+            testID="wh.demo.push"
+          />
           <SecondaryButton
             label="Start again"
             onPress={() => setS(seed(start))}

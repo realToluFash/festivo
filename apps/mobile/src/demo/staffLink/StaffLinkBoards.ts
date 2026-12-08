@@ -46,7 +46,7 @@ const TEXT: Record<TextStateName, readonly [string, string]> = {
     'The check with no credits',
     '1 SMS message will wait for credits. Credits cannot be added in the app.',
   ],
-  textCheckQuiet: ['The check at 22:40', 'Texts to 1 person wait until 09:00, their time.'],
+  textCheckQuiet: ['The check at 22:40', 'The text to 1 person waits until 09:00, their time.'],
   textNotSent: ['Not sent', 'That did not work. Try again in a moment. in the check; status kept'],
   textSending: ['Sending text…', 'Until Twilio reports sent; Sending the link to Ada Obi.'],
   textSent: ['Link sent', 'Sent by Amara Nwosu · 19:12'],

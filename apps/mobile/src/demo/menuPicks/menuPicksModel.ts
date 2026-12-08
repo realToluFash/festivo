@@ -168,7 +168,7 @@ export const MW = {
   held: (n: number, room: number) =>
     `${n} places not yet named · held for guests who haven’t named their companions. They can’t pick, so they are counted apart and are not in the room of ${room}.`,
   menuChanged:
-    'Menu changed: the dish these guests picked was taken off. They are asked again, and are not counted as in.',
+    'Menu changed: the dish these guests picked has changed or been taken off. They are asked again, and are not counted as in.',
   needsHost: 'Needs the host',
   needsHostBody: 'Nothing is decided for these people on these courses until you step in.',
   nothingFor: (course: string) => `${course}: nothing on this course can be picked for them.`,

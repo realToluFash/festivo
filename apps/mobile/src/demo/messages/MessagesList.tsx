@@ -1,6 +1,7 @@
 import { changeTitle } from './TellKinds.ts';
-import { type ReactNode, useEffect, useState } from 'react';
-import { Animated, Easing, StyleSheet, View, type ViewInstance } from 'react-native';
+import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Animated, Easing, Pressable, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
@@ -17,6 +18,7 @@ import {
   RowShapes,
   TextAction,
 } from '../../components/Summary.tsx';
+import { TopPrimary, usePrimaryLabel } from '../../components/TopPrimary.tsx';
 import { WhyNot } from './Composers.tsx';
 import { MessageGlyph } from './MessageMarks.tsx';
 import {
@@ -38,12 +40,17 @@ import {
   DAYS,
   INVITATION,
   RECEIPTS,
+  AUTO_SENT,
 } from './MessagesSample.ts';
 import { CHANNEL_WORD, W, say } from './MessagesWords.ts';
 import { parkingReachOf } from './ReasonsSample.ts';
 import { caseFor, guestOf, readsOnly } from './NoticeStates.ts';
 import { NW } from './NoticeWords.ts';
 import { tapRowOf } from './TapStates.ts';
+import { AW } from './AutomaticModel.ts';
+import { AUTO_SENT_TITLE, AutoTile } from './AutomaticSent.tsx';
+import { HW } from './Held.ts';
+import { autoSentLine } from './AutoSentBoth.ts';
 
 export type { RowId };
 
@@ -89,6 +96,55 @@ export function GroupTile({ side = 40 }: { side?: number }) {
   );
 }
 
+/** The way in to Automatic messages (sc-3974, #107681): one row pinned above every conversation, there with none and while the list loads. Not a conversation, so it has no time. */
+export interface AutomaticEntry {
+  line: string;
+  selected: boolean;
+  onPress: () => void;
+}
+
+function AutomaticRow({
+  entry,
+  refFor,
+  name = 'automatic',
+  title = AW.heading,
+}: {
+  entry: AutomaticEntry;
+  refFor: (key: string) => (node: ViewInstance | null) => void;
+  name?: string;
+  title?: string;
+}) {
+  return (
+    <View style={styles.bleed}>
+      <RowList
+        gutter={10}
+        items={[
+          {
+            key: name,
+            inset: 52,
+            selected: entry.selected,
+            row: (
+              <Row
+                ref={refFor(`row.${name}`)}
+                title={title}
+                line={entry.line}
+                lead={<AutoTile />}
+                selected={entry.selected}
+                gutter={10}
+                onPress={entry.onPress}
+                accessibilityRole="link"
+                accessibilityLabel={`${title}, ${entry.line}`}
+                accessibilityState={{ selected: entry.selected }}
+                testID={`messages.row.${name}`}
+              />
+            ),
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
 interface Shown {
   title: string;
   titleLines?: number;
@@ -129,6 +185,13 @@ function shownRow(m: Messages, id: RowId, locale: string): Shown {
     };
   }
   if (id.kind === 'many') {
+    if (id.key === 'auto')
+      return {
+        title: AUTO_SENT_TITLE,
+        line: autoSentLine(m.autoBoth === true),
+        time: AUTO_SENT.row,
+        lead: <AutoTile />,
+      };
     const change = m.changeRow;
     if (id.key === 'change' && change != null) {
       const missed = change.of - change.reached;
@@ -307,6 +370,22 @@ export function Untold({
   );
 }
 
+/** The round + where New does not fit, off on an event that cannot send: no fill of its own, a tap opens nothing (sc-107762). */
+function OffRound({ name }: { name: string }) {
+  return (
+    <Pressable
+      disabled
+      style={styles.round}
+      accessibilityRole="button"
+      accessibilityState={{ disabled: true }}
+      accessibilityLabel={name}
+      testID="messages.new"
+    >
+      <Glyph name="plus" size={20} ink={tokens.colorInkSecondary} weight={2.6} />
+    </Pressable>
+  );
+}
+
 /** The list of conversations: Messages, then Needs you, Scheduled and Done; the open one lit in Tint, reaching 10 past the row. */
 export function MessagesList({
   m,
@@ -319,6 +398,10 @@ export function MessagesList({
   onTell,
   onDismiss,
   closed = null,
+  automatic = null,
+  held = null,
+  onLoadAgain,
+  said = null,
 }: {
   m: Messages;
   wide: boolean;
@@ -331,8 +414,43 @@ export function MessagesList({
   onNew: () => void;
   onTell: () => void;
   onDismiss: () => void;
+  automatic?: AutomaticEntry | null;
+  /** sc-3932: Waiting for credits, under Automatic messages while anything waits. */
+  held?: AutomaticEntry | null;
+  onLoadAgain?: () => void;
+  /** Now working in ‹name›. after a link moved the account (sc-133431): under the title row on a phone; on an iPad on its side, above the title in the row the bell ends, to its left. */
+  said?: ReactNode;
 }) {
+  const { i18n } = useTranslation();
+  const french = useMemo(() => i18n.getFixedT('fr'), [i18n]);
+  const inFrench = m.titleIn === 'fr';
+  const heading = inFrench ? french('eventNav.messages') : W.messages;
+  const newWord = inFrench ? french('eventMessages.new') : W.newButton;
+  const why =
+    closed == null || !inFrench
+      ? closed
+      : french(m.closed === 'draft' ? 'eventMessages.closedDraft' : 'eventMessages.closedEnded');
+  const writes = wide && !readsOnly(m);
+  const size = wide ? 26 : 30;
+  // sc-51444's rule reaching Messages (sc-107762): New keeps its label only where Messages at its size, it and the bell all fit on the row's one line.
+  const label = usePrimaryLabel({
+    title: heading,
+    size,
+    style: styles.title,
+    label: writes ? newWord : undefined,
+    gap: tokens.spaceMd,
+    labelled: wide,
+  });
+  const newName = why == null ? newWord : `${newWord}, ${why}`;
   const sections = sectionsOf(m);
+  const auto = (
+    <>
+      {automatic != null && <AutomaticRow entry={automatic} refFor={refFor} />}
+      {held != null && (
+        <AutomaticRow entry={held} refFor={refFor} name="held" title={HW.waitingForCredits} />
+      )}
+    </>
+  );
   const lit = (id: RowId) => wide && sameOpen(m, id);
   const item = (id: RowId): ListItem => {
     const shown = shownRow(m, id, locale);
@@ -365,48 +483,85 @@ export function MessagesList({
         id.kind === 'guest' && id.key === 'lucia' && m.arrived ? <Arriving>{row}</Arriving> : row,
     };
   };
-  const title = (
-    <View style={styles.head}>
-      <View style={styles.titleRow}>
-        <Text
-          size={wide ? 26 : 30}
-          weight="bold"
-          accessibilityRole="header"
-          style={[styles.grow, styles.title]}
-        >
-          {W.messages}
+  const titleRow = (
+    <View style={styles.titleRow}>
+      <View style={styles.grow} onLayout={label.onSlot}>
+        {label.measure}
+        <Text size={size} weight="bold" accessibilityRole="header" style={styles.title}>
+          {heading}
         </Text>
-        {wide && !readsOnly(m) && (
-          <Pill
-            label={W.newButton}
-            glyph="plus"
-            height={tokens.sizeHit}
-            full={false}
-            kind={closed == null ? 'primary' : 'off'}
-            onPress={onNew}
-            testID="messages.new"
-          />
-        )}
-        {head}
       </View>
-      {wide && closed != null && m.phase !== 'loading' && <WhyNot words={closed} />}
+      {writes && label.wide && (
+        <Pill
+          label={newWord}
+          glyph="plus"
+          height={tokens.sizeHit}
+          full={false}
+          kind={why == null ? 'primary' : 'off'}
+          accessibilityLabel={newName}
+          onPress={onNew}
+          testID="messages.new"
+        />
+      )}
+      {writes && !label.wide && why == null && (
+        <TopPrimary label={newWord} onPress={onNew} wide={false} testID="messages.new" />
+      )}
+      {writes && !label.wide && why != null && <OffRound name={newName} />}
+      {said == null && head}
     </View>
   );
+  const title = (
+    <View style={styles.head}>
+      {said != null && head != null ? (
+        <View style={styles.bellRow}>
+          <View style={styles.besideBell}>
+            {said}
+            {titleRow}
+          </View>
+          {head}
+        </View>
+      ) : (
+        titleRow
+      )}
+      {wide && why != null && m.phase !== 'loading' && <WhyNot words={why} />}
+    </View>
+  );
+  const under = said != null && head == null ? said : null;
 
   if (m.phase === 'loading')
     return (
       <View style={styles.list}>
         {title}
+        {under}
+        {auto}
         <Text size={14} weight="medium" accessible={false} style={styles.secondary}>
           {W.loading}
         </Text>
         <RowShapes words={W.loading} />
       </View>
     );
+  if (m.notLoaded)
+    return (
+      <View style={styles.list}>
+        {title}
+        {under}
+        {auto}
+        <View style={styles.empty} accessibilityRole="alert" testID="messages.notLoaded">
+          <Text size={17} weight="bold" style={styles.centred}>
+            {W.loadFailed}
+          </Text>
+          {onLoadAgain != null && (
+            <TextAction label={W.tryAgain} onPress={onLoadAgain} testID="messages.loadAgain" />
+          )}
+        </View>
+      </View>
+    );
   if (m.phase === 'first' && ownThreads(m).length === 0)
     return (
       <View style={styles.list}>
         {title}
+        {under}
+        {auto}
         <View style={styles.empty}>
           <Text size={17} weight="bold" style={styles.centred}>
             {W.noneYet}
@@ -425,6 +580,8 @@ export function MessagesList({
   return (
     <View style={styles.list}>
       {title}
+      {under}
+      {auto}
       {m.untold && <Untold what={m.change.what} onTell={onTell} onDismiss={onDismiss} />}
       {sections.top.length > 0 && (
         <View style={styles.bleed}>
@@ -470,6 +627,8 @@ const styles = StyleSheet.create({
   centred: { textAlign: 'center' },
   list: { gap: tokens.spaceLg },
   head: { gap: tokens.spaceSm },
+  bellRow: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceLg },
+  besideBell: { flex: 1, minWidth: 0, gap: tokens.spaceMd },
   titleRow: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
@@ -477,6 +636,14 @@ const styles = StyleSheet.create({
     gap: tokens.spaceMd,
   },
   title: { letterSpacing: -0.6 },
+  round: {
+    width: tokens.sizeHit,
+    height: tokens.sizeHit,
+    borderRadius: tokens.sizeHit / 2,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorNeutralFill,
+  },
   bleed: { marginHorizontal: -10 },
   sectionHead: {
     minHeight: 36,

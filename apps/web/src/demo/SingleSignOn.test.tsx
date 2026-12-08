@@ -85,6 +85,14 @@ describe('single sign-on in the web demo (sc-610)', () => {
     expect(screen.getByText('On')).toBeDefined();
   });
 
+  it('puts Test again beside Change once a test worked, off the purple card', async () => {
+    await page('state=test_passed');
+
+    const again = screen.getByRole('button', { name: 'Test again' });
+    expect(again.closest('.desk-summary')).toBeNull();
+    expect(again.parentElement?.textContent).toContain('Change');
+  });
+
   it('asks before requiring sign-on, naming the owners’ way in', async () => {
     await page('state=on');
 

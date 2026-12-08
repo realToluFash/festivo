@@ -1,4 +1,4 @@
-import type { EventRole } from '@soirely/api-client';
+import { type EventRole, isServiceLevel } from '@soirely/api-client';
 import { EVENT_AREAS, type EventArea } from '@soirely/domain';
 
 import type { GlyphName } from './Glyph.tsx';
@@ -26,9 +26,22 @@ export const SIDE_AREA_GLYPHS: Record<SideArea, GlyphName> = {
   reports: 'reports',
 };
 
-const READING_AREAS: readonly SideArea[] = ['overview', 'guests', 'schedule', 'seating', 'people'];
+/** Service (sc-4009) follows Menu in an event's navigation; the app has it as a tab beside Next and Floor. */
+export type NavArea = SideArea | 'service';
 
-/** What a level held from outside an organisation opens (sc-71): the reading levels the event's own screens, Can edit every area but Budget. */
-export function outsideAreas(role: EventRole): readonly SideArea[] {
-  return role === 'can_edit' ? SIDE_AREAS.filter((area) => area !== 'budget') : READING_AREAS;
+export const NAV_AREAS: readonly NavArea[] = [
+  ...SIDE_AREAS.slice(0, SIDE_AREAS.indexOf('menu') + 1),
+  'service',
+  ...SIDE_AREAS.slice(SIDE_AREAS.indexOf('menu') + 1),
+];
+
+const READING_AREAS: readonly NavArea[] = ['overview', 'guests', 'schedule', 'seating', 'people'];
+
+const SERVICE_AREAS: readonly NavArea[] = ['overview', 'service'];
+
+/** What a level held from outside an organisation opens (sc-71): Can edit every area but Budget, the reading levels the event's own screens, the service levels its card and Service (sc-95382). */
+export function outsideAreas(role: EventRole): readonly NavArea[] {
+  if (role === 'can_edit') return NAV_AREAS.filter((area) => area !== 'budget');
+
+  return isServiceLevel(role) ? SERVICE_AREAS : READING_AREAS;
 }

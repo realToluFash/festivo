@@ -18,6 +18,7 @@ import { TABLET_TABS_BOARDS } from '../../src/demo/tabletTabs/TabletTabsBoards.t
 import { TEXT_SIZE_BOARDS } from '../../src/demo/textSize/TextSizeBoards.ts';
 import { NARROW_BARS_BOARDS } from '../../src/demo/narrowBars/NarrowBarsBoards.ts';
 import { DATA_BOARDS } from '../../src/demo/settings/DataBoards.ts';
+import { PLAN_BOARDS } from '../../src/demo/settings/PlanModel.ts';
 import { SSO_BOARDS } from '../../src/demo/settings/SingleSignOnBoards.ts';
 import { CONSULTATION_BOARDS } from '../../src/demo/enquiries/ConsultationsModel.ts';
 import {
@@ -28,16 +29,24 @@ import {
 } from '../../src/demo/enquiries/EnquiriesBoards.ts';
 import { TELL_BOARDS } from '../../src/demo/enquiries/TellClientModel.ts';
 import { ENQUIRY_EVENT_BOARDS } from '../../src/demo/enquiries/EnquiryEventBoards.ts';
+import {
+  ASSIST_BOARDS,
+  ASSIST_FORM,
+  ASSIST_SOURCE,
+} from '../../src/demo/enquiries/AssistantDraftModel.ts';
+import { EVENT_ENQUIRIES, FORM_ENQUIRY } from '../../src/demo/enquiries/EnquiryToEventModel.ts';
 import { ERASE_BOARDS } from '../../src/demo/enquiries/EraseModel.ts';
 import { FOCUSED_HEADER_BOARDS } from '../../src/demo/focusedHeader/FocusedHeaderBoards.ts';
 import { SIGN_OUT_SIZE_BOARDS } from '../../src/demo/signOutSize/SignOutSizeBoards.ts';
 import { SIDEBAR_SIZE_BOARDS } from '../../src/demo/sidebarSize/SidebarSizeBoards.ts';
 import { ROWS_SIZE_BOARDS } from '../../src/demo/rowsSize/RowsSizeBoards.ts';
 import {
+  FILTER_ANDROID_BOARDS,
   FILTER_DRILLED_BOARDS,
   FILTER_SIZE_BOARDS,
 } from '../../src/demo/filterSize/FilterSizeBoards.ts';
 import { COUNT_SIZE_BOARDS } from '../../src/demo/countSize/CountSizeBoards.ts';
+import { TILES_SIZE_BOARDS } from '../../src/demo/tilesSize/TilesSizeBoards.ts';
 import { SHOW_SIZE_BOARDS } from '../../src/demo/showSize/ShowSizeBoards.ts';
 import { TODAY_SIZE_BOARDS } from '../../src/demo/todaySize/TodaySizeBoards.ts';
 import { TODAY_FOLD_BOARDS } from '../../src/demo/todayFold/TodayFoldBoards.ts';
@@ -48,17 +57,20 @@ import {
   BELL_SIZE_BOARDS,
   PHONE_BELL_ROWS_BOARDS,
   PHONE_BELL_SIZE_BOARDS,
+  PHONE_BELL_TOP_BOARDS,
 } from '../../src/demo/bellSize/BellSizeBoards.ts';
 import { BAND_LIVE_BOARDS } from '../../src/demo/bandLive/BandLiveBoards.ts';
 import { CALENDAR_HEADER_BOARDS } from '../../src/demo/calendarHeader/CalendarHeaderBoards.ts';
 import { SWITCHER_BOARDS } from '../../src/demo/OrgSwitcherBoards.ts';
+import { GOOGLE_BOARDS } from '../../src/demo/googleChooser/googleChooser.ts';
 import { Heading } from '../../src/steps/Lines.tsx';
 import { SAMPLE } from '../../src/demo/samples.ts';
 import { SEARCH_BOARDS } from '../../src/demo/search/searchRules.ts';
 import { DOOR_CODE_BOARDS } from '../../src/demo/doorCode/DoorCodeBoards.ts';
 import { OUTSIDE_BOARDS } from '../../src/demo/outsideEvents/OutsideModel.ts';
-import { LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
+import { AREA_LINK_BOARDS, LINK_BOARDS } from '../../src/demo/events/EventLink.ts';
 import { BEHIND_BOARDS } from '../../src/demo/events/opener.ts';
+import { HELD_BOARDS } from '../../src/demo/heldBack/heldBackModel.ts';
 import { GUESTS_BOARDS } from '../../src/demo/guests/GuestsBoards.ts';
 import { PASS_BOARDS } from '../../src/demo/pass/PassBoards.ts';
 import { NEXT_BOARDS, QUEUE_BOARDS } from '../../src/demo/queue/QueueBoards.ts';
@@ -66,9 +78,15 @@ import { SERVICE_BOARDS, SERVICE_NEXT_BOARDS } from '../../src/demo/service/HowI
 import { REQUEST_BOARDS } from '../../src/demo/service/RequestsBoards.ts';
 import { ROOM_BOARDS } from '../../src/demo/service/ServiceRoomBoards.ts';
 import { FIRE_BOARDS } from '../../src/demo/service/ServiceFireBoards.ts';
+import { HSW_BOARDS } from '../../src/demo/service/HowServiceWentBoards.ts';
+import { WENT_ROW_BOARDS } from '../../src/demo/service/HowServiceWentRowBoards.ts';
 import { FLOOR_BOARDS } from '../../src/demo/floor/FloorBoards.ts';
 import { RUN_OUT_TRAY_BOARDS } from '../../src/demo/runOut/RunOutTrayBoards.ts';
 import { NEXT_TRAY_BOARDS } from '../../src/demo/nextTray/NextTrayBoards.ts';
+import { UNDO_DOCK_BOARDS } from '../../src/demo/undoDock/UndoDockBoards.ts';
+import { WHOLE_WORDS_BOARDS } from '../../src/demo/undoDock/WholeWordsBoards.ts';
+import { FLAGGED_WORDS_BOARDS } from '../../src/demo/undoDock/FlaggedWordsBoards.ts';
+import { REQUESTS_WORDS_BOARDS } from '../../src/demo/undoDock/RequestsWordsBoards.ts';
 import { ASK_AT_TABLE_BOARDS } from '../../src/demo/askAtTable/AskAtTableBoards.ts';
 import { BELL_GROUP, isBellState } from '../../src/demo/messages/BellStates.ts';
 import { MESSAGES_BOARDS } from '../../src/demo/messages/MessagesBoards.ts';
@@ -80,8 +98,9 @@ import { SEATING_BOARDS } from '../../src/demo/seating/SeatingBoards.ts';
 import { RUN_BOARDS, RUN_READ_BOARDS } from '../../src/demo/runView/runViewModel.ts';
 import { LOCK_CARD_BOARDS } from '../../src/demo/night/lockCard.ts';
 import { MY_NIGHT_BOARDS } from '../../src/demo/myNight/myNightModel.ts';
+import { CANT_BOARDS } from '../../src/demo/cantMakeIt/cantMakeItModel.ts';
 import { NIGHT_BOARDS } from '../../src/demo/night/nightModel.ts';
-import { STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
+import { PRINT_BOARDS, STATION_BOARDS } from '../../src/demo/station/StationBoards.ts';
 import { KITCHEN_WAY_IN_BOARDS } from '../../src/demo/station/wayInBoards.ts';
 import { FLOOR_WAY_IN_BOARDS } from '../../src/demo/floor/floorWayInBoards.ts';
 import { MENU_PICKS_BOARDS } from '../../src/demo/menuPicks/MenuPicksBoards.ts';
@@ -156,6 +175,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: '31221 · Enquiries · The assistant drafts the event (sc-31233)',
+    boards: ASSIST_BOARDS.map(([state, title, what]) => ({
+      title,
+      what,
+      href: `/demo/enquiries/${EVENT_ENQUIRIES[FORM_ENQUIRY[ASSIST_FORM[ASSIST_SOURCE[state]]]].id}?new=${state}` as Href,
+    })),
+  },
+  {
     page: '31221 · Enquiries · Erased after 12 months, and Delete enquiry (sc-31235)',
     boards: ERASE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
@@ -174,6 +201,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: '37 · Billing · A plan’s hard limit, or the ceiling, refused (sc-3930)',
     boards: LIMIT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: '37 · Billing · The app shows the plan, read only, in Settings (sc-3948)',
+    boards: PLAN_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: '37 · Billing · Read-only refuses new work, never a live event (sc-3937)',
@@ -260,6 +291,14 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'The iPhone bell’s screen · ‹ Back and Mark all read each whole, side by side or Mark all read under the title, at the largest text sizes (sc-107962)',
+    boards: PHONE_BELL_TOP_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
     page: 'The iPad bell’s panel · its rows read their words whole at the largest text sizes (sc-102956)',
     boards: BELL_ROWS_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -310,6 +349,22 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
   {
     page: 'Events · the count line whole at the largest text sizes (sc-75214)',
     boards: COUNT_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the guest tiles whole on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: TILES_SIZE_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Events · the Filter menu and Hosted by on a 320dp Android phone at 180% and 200% (sc-131078)',
+    boards: FILTER_ANDROID_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
       href: href as Href,
@@ -980,7 +1035,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Security · everywhere else, two-factor',
-        what: 'Google, then the code and Continue',
+        what: 'Signed in with Google, at the code and Continue',
         href: '/demo/settings/security?state=everywhereGoogleCode',
       },
       {
@@ -1104,6 +1159,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/notifications?state=pushBlocked',
       },
       {
+        title: 'Notifications · push not asked',
+        what: 'Not on yet, Turn on push',
+        href: '/demo/settings/notifications?state=pushNotAsked',
+      },
+      {
+        title: 'Notifications · push not asked, French',
+        what: 'The longest words, whole on an iPhone SE',
+        href: '/demo/settings/notifications?state=pushNotAsked&lang=fr',
+      },
+      {
         title: 'Notifications · saving',
         what: 'Messages email off, Saving…',
         href: '/demo/settings/notifications?state=saving',
@@ -1209,6 +1274,71 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/organisation?state=cardsLoading',
       },
       {
+        title: 'Organisation · time zone, the list',
+        what: 'Lagos chosen, A to Z by city',
+        href: '/demo/settings/organisation?state=zone',
+      },
+      {
+        title: 'Organisation · time zone, by city',
+        what: '“New York”',
+        href: '/demo/settings/organisation?state=zoneCity',
+      },
+      {
+        title: 'Organisation · time zone, by country',
+        what: '“Iran”: one row per zone',
+        href: '/demo/settings/organisation?state=zoneCountry',
+      },
+      {
+        title: 'Organisation · time zone, by country, Portuguese',
+        what: '“Irão”: Teerão over Irão',
+        href: '/demo/settings/organisation?state=zoneCountryPt',
+      },
+      {
+        title: 'Organisation · time zone, by offset',
+        what: '“+5”: +05:00, +05:30 and +05:45',
+        href: '/demo/settings/organisation?state=zoneOffset',
+      },
+      {
+        title: 'Organisation · time zone, by a former name',
+        what: '“Calcutta”: India · was Calcutta',
+        href: '/demo/settings/organisation?state=zoneFormer',
+      },
+      {
+        title: 'Organisation · time zone, a former name, Portuguese',
+        what: 'Índia · ex-Calcutta',
+        href: '/demo/settings/organisation?state=zoneFormerPt',
+      },
+      {
+        title: 'Organisation · time zone, UTC',
+        what: 'The city and offset, no country',
+        href: '/demo/settings/organisation?state=zoneUtc',
+      },
+      {
+        title: 'Organisation · time zone, no match',
+        what: '“Atlantis”: the list empty, as today',
+        href: '/demo/settings/organisation?state=zoneNone',
+      },
+      {
+        title: 'Organisation · time zone, no offset match',
+        what: '“+13:15”: the list empty',
+        href: '/demo/settings/organisation?state=zoneOffsetNone',
+      },
+      {
+        title: 'Organisation · time zone, a held zone the list lacks',
+        what: 'Calcutta, its city alone, first',
+        href: '/demo/settings/organisation?state=zoneHeld',
+      },
+      {
+        title: 'Organisation · time zone, French',
+        what: 'The longest rows: “+5”',
+        href: '/demo/settings/organisation?state=zoneFr',
+      },
+      {
+        title: 'Organisation · time zone, Portuguese',
+        what: 'The longest rows: “Terr”',
+        href: '/demo/settings/organisation?state=zonePt',
+      },
+      {
         title: 'Organisation · no currency',
         what: 'Never chosen: Choose a currency.',
         href: '/demo/settings/organisation?state=currencyBlank',
@@ -1230,7 +1360,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Organisation · transfer, two-factor',
-        what: 'Google, then the code and Transfer',
+        what: 'Signed in with Google, at the code and Transfer',
         href: '/demo/settings/organisation?state=transferGoogleCode',
       },
       { title: 'Members', what: 'Requests, people, roles', href: '/demo/settings/members' },
@@ -1296,8 +1426,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       },
       {
         title: 'Members · the domain managed elsewhere',
-        what: 'ire.events is managed by another organisation',
+        what: 'Refused, with Reference A1B2-C3D4',
         href: '/demo/settings/members?state=claimManaged',
+      },
+      {
+        title: 'Members · managed elsewhere, no id',
+        what: 'Refused, no reference line',
+        href: '/demo/settings/members?state=claimManagedNoReference',
       },
       {
         title: 'Members · two requests waiting',
@@ -1543,13 +1678,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/members?state=handoverLongNames',
       },
       {
-        title: 'Removing · the work list loading',
-        what: 'Keep Priya only: nothing to confirm yet',
-        href: '/demo/settings/members?state=handoverLoading',
+        title: 'Removing · checking what Priya leads',
+        what: 'On the Remove row, no Ask yet; then the Ask whole',
+        href: '/demo/settings/members?state=removeChecking',
       },
       {
         title: 'Removing · the work list failed',
-        what: 'Try again, no Remove',
+        what: 'Try again in the body, Keep Priya alone, no Remove',
         href: '/demo/settings/members?state=handoverLoadFailed',
       },
       {
@@ -1623,13 +1758,13 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/settings/organisation?state=leaveOne&as=member',
       },
       {
-        title: 'Leaving · the work list loading',
-        what: 'Stay only: nothing to confirm yet',
-        href: '/demo/settings/organisation?state=leaveLoading&as=member',
+        title: 'Leaving · checking what you lead',
+        what: 'On the Leave row, no Ask yet; then the Ask whole',
+        href: '/demo/settings/organisation?state=leaveChecking&as=member',
       },
       {
         title: 'Leaving · the work list failed',
-        what: 'Try again, no Leave',
+        what: 'Try again in the body, Stay alone, no Leave',
         href: '/demo/settings/organisation?state=leaveLoadFailed&as=member',
       },
       {
@@ -1684,6 +1819,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: [
       { title: 'Events', what: 'Upcoming, the soonest as the card', href: '/demo/events' },
       { title: 'Events · drafts', what: 'Drafts, newest first', href: '/demo/events?state=drafts' },
+      {
+        title: 'Events · drafts, Can view',
+        what: 'sc-111057: its end passed; who can change its dates, and no Change dates',
+        href: '/demo/events?state=draftsReader',
+      },
+      {
+        title: 'Events · paused as the card',
+        what: 'Resume is the step',
+        href: '/demo/events?state=pausedCard',
+      },
+      {
+        title: 'Events · paused as the card, Can view',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
+        href: '/demo/events?state=pausedReader',
+      },
       { title: 'Events · past', what: 'Past, ten at a time', href: '/demo/events?state=past' },
       {
         title: 'Events · past, more shown',
@@ -1775,6 +1925,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Events · Replies in chosen',
         what: 'The events with guests who haven’t replied, and Clear',
         href: '/demo/events?state=tileReplied',
+      },
+      {
+        title: 'Events · Replies in chosen, everyone replied',
+        what: '0 events left, and the line that says everyone has replied',
+        href: '/demo/events?state=tileRepliedNone',
       },
       {
         title: 'Events · without guests.read',
@@ -1912,6 +2067,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-draft-4?state=makeLiveOfferForbidden',
       },
       {
+        title: 'Make live · the event is no longer available',
+        what: '404 after Send them: the composer’s reason, and Close alone',
+        href: '/demo/events/evt-draft-4?state=makeLiveOfferNotAvailable',
+      },
+      {
         title: 'Make live · end has passed',
         what: 'Not made live: Close, or Change dates',
         href: '/demo/events/evt-shower-2?state=makeLiveEndPassed',
@@ -1935,6 +2095,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'An event · draft, dates gone',
         what: 'Change the dates',
         href: '/demo/events/evt-shower-2?state=draftPast',
+      },
+      {
+        title: 'An event · draft, dates gone, Can view',
+        what: 'sc-111057: who can change its dates, no Change dates, no edits, the switch as it is',
+        href: '/demo/events/evt-shower-2?state=draftPastReader',
       },
       {
         title: 'Needs you · rows',
@@ -2003,6 +2168,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         href: '/demo/events/evt-party-2?state=paused',
       },
       {
+        title: 'An event · paused, Can view',
+        what: 'sc-111057: until it is resumed, no Resume, no edits, the switch as it is',
+        href: '/demo/events/evt-party-2?state=pausedReader',
+      },
+      {
         title: 'An event · finished',
         what: 'Duplicate is the step',
         href: '/demo/events/evt-wed-4?state=finished',
@@ -2041,6 +2211,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'Dates',
         what: 'Start, end and time zone',
         href: '/demo/events/evt-wed-4?state=dates',
+      },
+      {
+        title: 'Dates · time zone list',
+        what: 'Account’s row: city and offset over the country',
+        href: '/demo/events/evt-wed-4?state=datesZone',
       },
       {
         title: 'Dates · changed',
@@ -2293,6 +2468,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         title: 'New event · refused by the server',
         what: 'Under Time zone',
         href: '/demo/events?state=newServer',
+      },
+      {
+        title: 'New event · time zone list',
+        what: 'Account’s row, a radio, no search',
+        href: '/demo/events?state=newZone',
+      },
+      {
+        title: 'New event · a venue’s zone',
+        what: 'A spelling the list lacks: its city alone',
+        href: '/demo/events?state=newZoneVenue',
       },
       {
         title: 'New event · offline',
@@ -2734,8 +2919,16 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: LINK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'A link to an event’s Messages from another organisation · sc-133431',
+    boards: AREA_LINK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'An event’s ‹ names the screen it goes back to · sc-83008 · phone and tablet portrait',
     boards: BEHIND_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'An event held from outside, opened over another screen: ‹ above its Overview · sc-113614 · phone and tablet portrait',
+    boards: HELD_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
     page: 'Events from outside · sc-68438',
@@ -2801,6 +2994,21 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
+    page: 'Overview · All dates (sc-129079) · phone, tablet portrait and landscape',
+    boards: [
+      {
+        title: 'All dates · live, 20:40',
+        what: 'Pushed inside the event’s frame: Back to event above the title, as the night',
+        href: '/demo/all-dates?state=liveOneDay' as Href,
+      },
+      {
+        title: 'All dates · live, 21:15',
+        what: 'Next up on Run of show begins, the rows before it passed',
+        href: '/demo/all-dates?state=liveOneDaySpeeches' as Href,
+      },
+    ],
+  },
+  {
     page: 'Staffing · the event’s Staff, its roster in the app (sc-77903) · phone, tablet portrait and landscape',
     boards: STAFF_ROSTER_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -2809,7 +3017,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     })),
   },
   {
-    page: 'Staffing · the briefing above the roster, house rules and everyone’s shift (sc-3917) · tablet portrait and landscape',
+    page: 'Staffing · the briefing above the roster, house rules and everyone’s shift (sc-3917, on a phone sc-138190) · phone, tablet portrait and landscape',
     boards: BRIEFING_BOARDS.map(({ title, what, href }) => ({
       title,
       what,
@@ -2869,7 +3077,11 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: MY_NIGHT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
-    page: 'Service · the pass’s print controls (sc-4018) · tablet landscape',
+    page: 'Staffing · a person says from the reminder they can’t make their shift (sc-112423) · phone, tablet portrait and landscape',
+    boards: CANT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · the pass’s print controls, a ticket per table (sc-4018), superseded on 29 Nov 2026 by the Kitchen station Pass’s · tablet landscape',
     boards: PASS_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
@@ -2917,6 +3129,10 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: STATION_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'Service · Kitchen station · Pass, printing: a ticket is a tray (sc-4018) · tablet landscape, tablet portrait and phone',
+    boards: PRINT_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Service · the way in to Kitchen station, from Overview and Your night (sc-95382), and a service level’s Overview (sc-96279) · phone, tablet portrait and landscape',
     boards: KITCHEN_WAY_IN_BOARDS.map(({ title, what, href }) => ({
       title,
@@ -2941,8 +3157,44 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
     boards: FIRE_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
   },
   {
+    page: 'How service went · each course’s waits, what ran out and what guests asked for (sc-4029) · phone from 320 px, tablet portrait and landscape',
+    boards: HSW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'How service went · its row on Overview once service has ended (sc-4029)',
+    boards: WENT_ROW_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
     page: 'Service · Next, the waiter’s tray from start to table (sc-1361) · phone from 320 px, tablet portrait and landscape',
     boards: NEXT_TRAY_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · Next and Floor at the accessibility text sizes: the Undo line docked above the tabs, the tabs whole (sc-126439) · phone, tablet portrait and landscape',
+    boards: UNDO_DOCK_BOARDS.map(({ title, what, href }) => ({ title, what, href: href as Href })),
+  },
+  {
+    page: 'Service · the Service title and a table’s seats at the accessibility text sizes, every word whole (sc-135108) · phone, tablet portrait and landscape',
+    boards: WHOLE_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Service · a table’s Flagged guests at the accessibility text sizes, every word whole (sc-136118) · phone, tablet portrait and landscape',
+    boards: FLAGGED_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
+  },
+  {
+    page: 'Service · a table’s Requests at the accessibility text sizes: the heading, its count and Add request whole (sc-137720) · phone, tablet portrait and landscape',
+    boards: REQUESTS_WORDS_BOARDS.map(({ title, what, href }) => ({
+      title,
+      what,
+      href: href as Href,
+    })),
   },
   {
     page: 'Service · the waiter’s tray when an item runs out (sc-59384) · phone, tablet portrait and landscape',
@@ -3128,6 +3380,7 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
         what: 'A two-factor sign-in ran out, email kept',
         href: '/demo/welcome?signIn=timedOut',
       },
+      ...GOOGLE_BOARDS,
     ],
   },
   {
@@ -3309,8 +3562,23 @@ const PAGES: readonly { page: string; boards: readonly Board[] }[] = [
       { title: 'Replaced', what: 'A newer request', href: '/demo/ending?kind=replaced' },
       {
         title: 'Nobody can confirm',
-        what: 'Contact Soirely support',
+        what: 'Contact Soirely support, on opening: no reference',
         href: '/demo/ending?kind=nobody',
+      },
+      {
+        title: 'Nobody can confirm · send refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=send',
+      },
+      {
+        title: 'Nobody can confirm · ask refused',
+        what: 'Reference A1B2-C3D4, Copy reference',
+        href: '/demo/ending?kind=nobody&refused=ask',
+      },
+      {
+        title: 'Nobody can confirm · refused, no id',
+        what: 'No reference line',
+        href: '/demo/ending?kind=nobody&refused=send&reference=none',
       },
       {
         title: 'Set up two-factor again',

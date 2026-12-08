@@ -78,6 +78,19 @@ export const JULIEN: Person = { name: 'Julien Moreau', colour: PRESENCE[3], view
 export const TOM: Person = { name: 'Tom Baker', colour: PRESENCE[5], viewer: false };
 /** The fifth here when three colleagues chose one table (sc-60717), in the colour a viewer would otherwise have. */
 export const NGOZI: Person = { name: 'Ngozi Eze', colour: PRESENCE[1], viewer: false };
+/** Four colleagues on Table 10, beside the five on Table 9, and four on Table 6, above it on the iPad, so full cards meet side by side and row above row (sc-138508). */
+export const NEXT_FOUR: readonly Person[] = [
+  { name: 'Diego Ruiz', colour: PRESENCE[5], viewer: false },
+  { name: 'Bea Costa', colour: PRESENCE[3], viewer: false },
+  { name: 'Marc Laurent', colour: PRESENCE[0], viewer: false },
+  { name: 'Hana Ito', colour: PRESENCE[4], viewer: false },
+];
+export const ABOVE_FOUR: readonly Person[] = [
+  { name: 'Lena Fischer', colour: PRESENCE[3], viewer: false },
+  { name: 'Sofia Rossi', colour: PRESENCE[5], viewer: false },
+  { name: 'Yuki Tanaka', colour: PRESENCE[2], viewer: false },
+  { name: 'Amir Haddad', colour: PRESENCE[0], viewer: false },
+];
 export const SIX: readonly Person[] = [
   PRIYA,
   SADE,

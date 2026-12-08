@@ -1,5 +1,6 @@
 import type { KeyboardEvent, MouseEvent, PointerEvent, ReactNode } from 'react';
 
+import { WheelchairGlyph } from './RoomFeatures.tsx';
 import {
   type Chair,
   type Detail,
@@ -29,7 +30,7 @@ import {
   turn,
   usable,
 } from './seating.ts';
-import { roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
+import { type Banner, roomCaption, textWidth, useFontsArrived } from './seatingText.ts';
 import type { Outline, Rect } from './selection.ts';
 
 export type Handle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -59,6 +60,7 @@ export interface RoomHands {
   onItemFocus?: (id: string | null) => void;
   onItemEnter?: (id: string | null) => void;
   onChair?: (id: string, index: number) => void;
+  onChairSpace?: (id: string, index: number, repeat: boolean) => void;
   onChairLabel?: (spot: { id: string; i: number } | null) => void;
   onHandleDown?: (event: PointerEvent<SVGRectElement>, id: string, handle: Handle) => void;
 }
@@ -119,6 +121,29 @@ export function ChairMark({
       <circle className={className} cx={f(x)} cy={f(y)} r={f(r)} />
     );
   const edge = near ? ' is-near' : '';
+
+  if ('space' in chair && chair.space === true) {
+    const taken = chair.state === 'taken';
+    const k = r * 1.5;
+
+    return (
+      <>
+        <rect
+          className={`rf-space${taken ? ' is-taken' : ''}${edge}`}
+          x={f(x - r)}
+          y={f(y - r)}
+          width={f(2 * r)}
+          height={f(2 * r)}
+          rx={f(r * 0.35)}
+        />
+        {r >= 6 && (
+          <g className={taken ? 'rf-space-mark is-on-dark' : 'rf-space-mark'}>
+            <WheelchairGlyph x={x - k / 2} y={y - k / 2} size={k} />
+          </g>
+        )}
+      </>
+    );
+  }
 
   if (chair.state === 'proposed' || ('proposed' in chair && chair.proposed != null))
     return (
@@ -265,6 +290,24 @@ function ItemDrawing({
   const marks: ReactNode[] = [];
   const near = detail === 'near';
   const note = look.notes?.get(item.id);
+  const proposed = item.chairs.some((chair) => chair.proposed != null);
+  const nameClass = (quiet: boolean) =>
+    ['st-name', quiet && 'is-quiet', proposed && 'is-proposed'].filter(Boolean).join(' ');
+  const nameEdge = (x: number, y: number, start: boolean) => {
+    const w = textWidth(item.name, '600 12px "Instrument Sans", sans-serif', 6.2) + 12;
+
+    return (
+      <rect
+        key="name-edge"
+        className="st-proposed-edge is-name"
+        x={f(start ? x - 6 : x - w / 2)}
+        y={f(y - 10)}
+        width={f(w)}
+        height="20"
+        rx="6"
+      />
+    );
+  };
 
   if (lit)
     shapes.push(
@@ -416,6 +459,7 @@ function ItemDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${item.id}:${index}`}
               tabIndex={look.chairsFor === item.id ? 0 : -1}
               aria-label={
                 say(SW.chairName, { table: item.name, n: index + 1, word: chairSaid(chair) }) +
@@ -438,7 +482,8 @@ function ItemDrawing({
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
                 event.stopPropagation();
-                hands.onChair?.(item.id, index);
+                if (event.key === ' ') hands.onChairSpace?.(item.id, index, event.repeat);
+                else hands.onChair?.(item.id, index);
               }}
             />
           )}
@@ -453,10 +498,11 @@ function ItemDrawing({
   if (detail === 'out') {
     const by = nameAt(item, s, oy);
 
+    if (proposed) words.push(nameEdge(cx, by, false));
     words.push(
       <text
         key="name"
-        className="st-name"
+        className={nameClass(false)}
         x={f(cx)}
         y={f(by)}
         textAnchor="middle"
@@ -499,10 +545,11 @@ function ItemDrawing({
       );
     }
   } else if (item.kind === 'single') {
+    if (proposed) words.push(nameEdge(cx + CHAIR_R * s + 6, cy, true));
     words.push(
       <text
         key="name"
-        className="st-name is-quiet"
+        className={nameClass(true)}
         x={f(cx + CHAIR_R * s + 6)}
         y={f(cy)}
         dominantBaseline="central"
@@ -515,10 +562,11 @@ function ItemDrawing({
     const bodyH = (round ? (item.d ?? 180) : (item.l ?? 76)) * s;
     const inside = fits(item.name, bodyW) && bodyH >= 15;
 
+    if (proposed && !inside) words.push(nameEdge(cx, cy + ey * s + 10, false));
     words.push(
       <text
         key="name"
-        className="st-name"
+        className={nameClass(false)}
         x={f(cx)}
         y={f(inside ? cy : cy + ey * s + 10)}
         textAnchor="middle"
@@ -549,6 +597,29 @@ function ItemDrawing({
       ),
     );
   }
+  if (proposed && item.kind !== 'single')
+    marks.push(
+      round ? (
+        <circle
+          key="proposed"
+          className="st-proposed-edge"
+          cx={f(cx)}
+          cy={f(cy)}
+          r={f(ex * s + 4)}
+        />
+      ) : (
+        <g key="proposed" transform={rot}>
+          <rect
+            className="st-proposed-edge"
+            x={f(-ex * s - 4)}
+            y={f(-ey * s - 4)}
+            width={f(2 * ex * s + 8)}
+            height={f(2 * ey * s + 8)}
+            rx="8"
+          />
+        </g>
+      ),
+    );
   onItem.forEach(({ who }, k) => {
     const pad = (lit ? 10 : 2) + RING_STEP * k;
     const lift = PILL_STEP * k;
@@ -663,7 +734,12 @@ function ItemDrawing({
       aria-label={
         faint
           ? undefined
-          : [itemName(plan, item, chosenWords(choices)), note?.words].filter(Boolean).join(' ')
+          : [
+              itemName(plan, item, (proposed ? SW.tableProposed : '') + chosenWords(choices)),
+              note?.words,
+            ]
+              .filter(Boolean)
+              .join(' ')
       }
       aria-pressed={faint ? undefined : chosen}
       aria-hidden={faint ? true : undefined}
@@ -925,9 +1001,13 @@ export function RoomDrawing({
   box = null,
   outlines = [],
   cover = null,
+  under = null,
+  banner = null,
   onFloor,
   onFloorMouse,
 }: {
+  under?: ReactNode;
+  banner?: Banner | null;
   width: number;
   height: number;
   s: number;
@@ -984,12 +1064,14 @@ export function RoomDrawing({
   }
   const ordered = readingOrder(items.filter((item) => !look.faint.has(item.id)));
   const faint = items.filter((item) => look.faint.has(item.id));
+  const captionY = oy - 14;
   const caption = roomCaption(
     room.name,
     lengthOf(room.w, units),
     lengthOf(room.l, units),
     ox,
     width,
+    { clear: { y: captionY, banner } },
   );
 
   return (
@@ -1013,12 +1095,13 @@ export function RoomDrawing({
       <text
         className="st-room-line"
         x={f(caption.x)}
-        y={f(oy - 14)}
+        y={f(captionY)}
         dominantBaseline="central"
         aria-hidden="true"
       >
         {caption.text}
       </text>
+      {under}
       {shrinkTo != null && (
         <line
           className="st-new-wall"

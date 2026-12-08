@@ -2,8 +2,9 @@ import { useEffect, useId, useRef, useState } from 'react';
 
 import { Glyph } from '../components/Glyph.tsx';
 import { Ask, Dialog } from '../components/SettingsParts.tsx';
-import { type Currency, money } from './billing.ts';
+import type { Currency } from './billing.ts';
 import {
+  type Buyer,
   COMPARE_WORDS,
   type Catalogue,
   FEATURE_ORDER,
@@ -20,8 +21,10 @@ import {
   includes,
   limitCell,
   priceLines,
+  priceText,
   sentWhen,
   stepOf,
+  taxLine,
   upgradeDue,
   yearlyDue,
 } from './comparePlans.ts';
@@ -53,6 +56,7 @@ export function ComparePlans({
   current,
   meter,
   currency,
+  buyer,
   lang,
   locale,
   talk,
@@ -61,6 +65,7 @@ export function ComparePlans({
   onDowngrade,
   onClose,
 }: Shared & {
+  buyer: Buyer;
   talk: Talk;
   onTalk: (talk: Talk) => void;
   onUpgrade: () => void;
@@ -69,6 +74,7 @@ export function ComparePlans({
 }) {
   const w = COMPARE_WORDS[lang];
   const captionId = useId();
+  const tax = taxLine(buyer, lang);
   const plans = PLAN_ORDER.map((key) => catalogue[key]);
   const selfServe = plans.some((plan) => plan.key !== 'free' && plan.sales === 'self_serve');
 
@@ -77,7 +83,7 @@ export function ComparePlans({
       <div className="cp">
         {selfServe && <p className="cp-test">{w.testCatalogue}</p>}
         <div className="cp-table-wrap">
-          <table className="cp-table" aria-describedby={captionId}>
+          <table className="cp-table" aria-describedby={tax == null ? undefined : captionId}>
             <caption className="cp-hidden">{w.caption}</caption>
             <thead>
               <tr>
@@ -88,6 +94,7 @@ export function ComparePlans({
                     plan={plan}
                     current={current}
                     currency={currency}
+                    buyer={buyer}
                     lang={lang}
                     locale={locale}
                   />
@@ -128,9 +135,11 @@ export function ComparePlans({
             </tbody>
           </table>
         </div>
-        <p id={captionId} className="cp-tax">
-          {w.tax}
-        </p>
+        {tax != null && (
+          <p id={captionId} className="cp-tax">
+            {tax}
+          </p>
+        )}
 
         <h3 className="cp-changes-title">{w.changes}</h3>
         <div className="cp-boxes">
@@ -160,17 +169,19 @@ function PlanHead({
   plan,
   current,
   currency,
+  buyer,
   lang,
   locale,
 }: {
   plan: PlanTerms;
   current: PlanKey;
   currency: Currency;
+  buyer: Buyer;
   lang: Lang;
   locale: string;
 }) {
   const w = COMPARE_WORDS[lang];
-  const price = priceLines(plan, currency, locale, lang);
+  const price = priceLines(plan, currency, locale, lang, buyer);
 
   return (
     <th scope="col" className={plan.key === current ? 'cp-head is-current' : 'cp-head'}>
@@ -319,6 +330,7 @@ export function PlanAsk({
   current,
   meter,
   currency,
+  buyer,
   lang,
   locale,
   ends,
@@ -329,6 +341,7 @@ export function PlanAsk({
   onUpdate,
 }: Shared & {
   kind: PlanAskKind;
+  buyer: Buyer;
   /** The day the period ends: when a downgrade takes effect, and what a switch to yearly credits back. */
   ends: string;
   previewed: boolean;
@@ -375,7 +388,7 @@ export function PlanAsk({
               <p className="cp-due">
                 <span>{w.dueToday}</span>
                 <span className="cp-due-amount">
-                  {money(upgradeDue(enterprise, currency), currency, locale)}
+                  {priceText(upgradeDue(enterprise, currency), currency, buyer, locale, lang)}
                 </span>
               </p>
               <p>{w.newPeriod(houseDate(NEXT_MONTH, locale))}</p>
@@ -400,6 +413,7 @@ export function PlanAsk({
         keep={w.keepMonthly}
         go={w.updateMethod}
         red={false}
+        wraps
         onKeep={onKeep}
         onGo={onUpdate}
       />
@@ -413,8 +427,8 @@ export function PlanAsk({
         line={
           ready
             ? w.yearlyLine(
-                money(enterprise.prices[currency].year, currency, locale),
-                money(yearlyDue(enterprise, currency, ends), currency, locale),
+                priceText(enterprise.prices[currency].year, currency, buyer, locale, lang),
+                priceText(yearlyDue(enterprise, currency, ends), currency, buyer, locale, lang),
                 houseDate(NEXT_YEAR, locale),
               )
             : w.previewing

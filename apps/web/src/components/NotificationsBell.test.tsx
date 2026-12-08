@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Outlet, RouterProvider, createMemoryRouter } from 'react-router';
 
@@ -7,6 +7,9 @@ import { MuteSwitch } from './MuteSwitch.tsx';
 import { cssRule, stylesheet } from '../test-styles.ts';
 import { NotificationsBell } from './NotificationsBell.tsx';
 import { placeUnder } from './bellPlace.ts';
+import { subscribeWebPush } from '../webPush.ts';
+
+vi.mock('../webPush.ts', () => ({ subscribeWebPush: vi.fn(async () => undefined) }));
 
 const BELL_CSS = stylesheet(import.meta.dirname, 'BellPanel.css');
 
@@ -625,9 +628,17 @@ describe('the push ask', () => {
     return requestPermission;
   }
 
-  it('shows on the first opening of the bell only, never on page load', async () => {
+  const noFeed = () => json({ items: [], unreadCount: 0, next: null });
+
+  function openedAfterLoad() {
+    cleanup();
+    bell();
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+  }
+
+  it('shows on each opening until it is answered, never on page load, and after a reload too (sc-113226)', async () => {
     permission('default');
-    answering({ 'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }) });
+    answering({ 'GET /api/notifications': noFeed });
     bell();
 
     expect(screen.queryByText('Turn on push?')).toBeNull();
@@ -637,21 +648,91 @@ describe('the push ask', () => {
     expect(await screen.findByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
 
     fireEvent.click(bellButton);
+    expect(screen.queryByText('Turn on push?')).toBeNull();
     fireEvent.click(bellButton);
+    expect(screen.getByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    openedAfterLoad();
+    expect(screen.getByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
+  });
+
+  it('shows in a browser holding the old mark, which recorded a showing and not an answer (sc-113226)', () => {
+    permission('default');
+    window.localStorage.setItem('soirely.pushAsked', '2026-11-20T10:00:00.000Z');
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(screen.getByRole('heading', { name: 'Turn on push?' })).toBeTruthy();
+  });
+
+  it('Not now spends it in this browser, after a reload too (sc-113226)', () => {
+    permission('default');
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    const bellButton = screen.getByRole('button', { name: 'Notifications' });
+    fireEvent.click(bellButton);
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
+    fireEvent.click(bellButton);
+    fireEvent.click(bellButton);
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+
+    openedAfterLoad();
     expect(screen.queryByText('Turn on push?')).toBeNull();
   });
 
-  it('asks the browser on Turn on, then goes and moves focus to the heading', async () => {
+  it('Turn on spends it the moment it is pressed, whatever the prompt then does (sc-113226)', () => {
     const requestPermission = permission('default');
+    requestPermission.mockImplementation(() => new Promise<NotificationPermission>(() => {}));
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+    expect(requestPermission).toHaveBeenCalledOnce();
+
+    openedAfterLoad();
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+  });
+
+  it('Turn on takes the card away while the browser prompt is unanswered, focus on the heading (sc-115252)', async () => {
+    const requestPermission = permission('default');
+    requestPermission.mockImplementation(() => new Promise<NotificationPermission>(() => {}));
     answering({ 'GET /api/notifications': () => json({ items: [], unreadCount: 0, next: null }) });
     bell();
 
     fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Turn on' }));
 
-    await waitFor(() => expect(screen.queryByText('Turn on push?')).toBeNull());
     expect(requestPermission).toHaveBeenCalledOnce();
+    expect(screen.queryByText('Turn on push?')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notifications' }));
+  });
+
+  it('shows no card in a tab already open once another tab has answered (sc-113226)', () => {
+    permission('default');
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+    window.localStorage.setItem('soirely.pushAnswered', '2026-11-30T10:00:00.000Z');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    expect(screen.queryByText('Turn on push?')).toBeNull();
+  });
+
+  it('registers this browser for push once Allow is pressed on the browser prompt (sc-115252)', async () => {
+    const requestPermission = permission('default');
+    requestPermission.mockResolvedValue('granted');
+    vi.mocked(subscribeWebPush).mockClear();
+    answering({ 'GET /api/notifications': noFeed });
+    bell();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Notifications' }));
+    vi.mocked(subscribeWebPush).mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Turn on' }));
+
+    await waitFor(() => expect(subscribeWebPush).toHaveBeenCalledOnce());
   });
 
   it('goes on Not now without asking the browser, and the feed is unchanged', async () => {
@@ -1092,5 +1173,64 @@ describe('offline (sc-27096)', () => {
     expect(band()).toBeNull();
     expect(sent).toEqual(['GET /api/notifications']);
     expect(screen.queryByText(/Nothing yet/)).toBeNull();
+  });
+});
+
+describe('once unmounted (sc-128637)', () => {
+  /** React reads `window.event` to schedule every state update, which is what threw once a torn-down file's jsdom had no window. */
+  function updatesAsked(): { count: number; stop: () => void } {
+    const asked = { count: 0, stop: () => undefined };
+    const jsdoms = Object.getOwnPropertyDescriptor(window, 'event');
+    Object.defineProperty(window, 'event', {
+      configurable: true,
+      get: () => {
+        asked.count += 1;
+        return undefined;
+      },
+    });
+    asked.stop = () => {
+      Reflect.deleteProperty(window, 'event');
+      if (jsdoms !== undefined) {
+        Object.defineProperty(window, 'event', jsdoms);
+      }
+    };
+
+    return asked;
+  }
+
+  it.each([
+    [
+      'an answer',
+      (settle: { resolve: (answer: Response) => void }) =>
+        settle.resolve(json({ items: [item()], unreadCount: 1, next: null })),
+    ],
+    [
+      'an error',
+      (settle: { reject: (error: Error) => void }) =>
+        settle.reject(new TypeError('Failed to fetch')),
+    ],
+  ] as const)('drops its page-one load that settles with %s', async (_with, settleIt) => {
+    const settle = {
+      resolve: (_answer: Response): void => undefined,
+      reject: (_error: Error): void => undefined,
+    };
+    const held = new Promise<Response>((resolve, reject) => {
+      settle.resolve = resolve;
+      settle.reject = reject;
+    });
+    const sent = answering({ 'GET /api/notifications': () => held });
+    const { unmount } = renderedBell();
+    await waitFor(() => expect(sent).toContain('GET /api/notifications'));
+
+    unmount();
+    const asked = updatesAsked();
+    try {
+      settleIt(settle);
+      await new Promise((settled) => setTimeout(settled, 50));
+
+      expect(asked.count).toBe(0);
+    } finally {
+      asked.stop();
+    }
   });
 });

@@ -21,6 +21,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api.ts';
 import { registerAppPush } from './appPush.ts';
 import { currentLocale } from './i18n/index.ts';
+import { forgetAllFigures, pruneFigures } from './kit/budgetStore.ts';
 import { forgetDoor } from './kit/doorStore.ts';
 import { leaveThen, leaveWithoutAsking } from './leaveHeld.ts';
 import { takeDownRunOfShowCards } from './runOfShowCards.ts';
@@ -89,6 +90,24 @@ export function reloadSignedIn(): Promise<void> {
   return launchSignedIn().then(() => {});
 }
 
+/** A permission the API has just refused, taken off the organisation in use until the next read, so no list draws what it opens (sc-3948). */
+export function forgetPermission(permission: string): void {
+  const organisation = state.organisation;
+  if (organisation == null) return;
+  const held = {
+    ...organisation,
+    permissions: organisation.permissions.filter((holds) => holds !== permission),
+  };
+
+  set({
+    ...state,
+    organisation: held,
+    organisations: state.organisations.map((membership) =>
+      membership.id === held.id ? held : membership,
+    ),
+  });
+}
+
 /** The account alone, read again; a failed read rejects and leaves the screen where it is. */
 export async function rereadAccount(): Promise<void> {
   if (state.account == null) return;
@@ -126,6 +145,7 @@ export async function rereadOrganisations(): Promise<void> {
   )
     return;
 
+  pruneKeptBudgets(read.organisations);
   const kept = read.organisations.find((membership) => membership.id === state.organisation?.id);
 
   // The organisation being worked in is gone from the list: what a relaunch would open in its place (sc-28178).
@@ -151,6 +171,11 @@ export async function rereadOrganisations(): Promise<void> {
       : (read.paused.find((paused) => paused.id === state.pausedIn?.id) ?? state.pausedIn);
 
   set({ ...state, organisations: read.organisations, organisation, pausedIn });
+}
+
+/** A budget kept for reading with no connection goes from the device as soon as an organisations read shows the person can no longer read it (sc-93). */
+function pruneKeptBudgets(organisations: readonly Membership[]): void {
+  void pruneFigures(organisations, (eventId) => api.event(eventId));
 }
 
 i18next.on('languageChanged', () => void rereadOrganisations());
@@ -186,6 +211,7 @@ function load(): Promise<boolean> {
       const pausedIn = choosePaused(paused, id, organisations.length);
       set({ ...state, account, organisations, organisation, pausedIn, invitations });
       void rememberWorkingIn(account.id, organisation, pausedIn, id);
+      pruneKeptBudgets(organisations);
       if (!device) void registerAppPush().catch(() => {});
       // The account's language, followed at launch while this read was on its way (sc-9267).
       if (currentLocale() !== askedIn) void rereadOrganisations();
@@ -291,6 +317,7 @@ export function endedHere(): void {
 function forget(): void {
   void takeDownRunOfShowCards().catch(() => undefined);
   void forgetDoor();
+  void forgetAllFigures();
   ended = true;
   loading = null;
   set(SIGNED_OUT);

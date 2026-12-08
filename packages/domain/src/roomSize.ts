@@ -71,6 +71,18 @@ export function readTableSide(text: string, units: RoomUnits, locale: string): R
 export const TABLE_MINIMUM_CM = 40;
 export const TABLE_MAXIMUM_CM = 1000;
 
+/** A room feature's side (sc-4010): whole centimetres, from 30 cm to the room's own side. */
+export function readFeatureSide(
+  text: string,
+  units: RoomUnits,
+  locale: string,
+  roomCm: number,
+): RoomSideReading {
+  return readLength(text, units, locale, 1, [FEATURE_MINIMUM_CM, roomCm]);
+}
+
+export const FEATURE_MINIMUM_CM = 30;
+
 /** A row's spacing, centre to centre (sc-4003). */
 export function readRowSpacing(text: string, units: RoomUnits, locale: string): RoomSideReading {
   return readLength(text, units, locale, 1, [ROW_SPACING_MINIMUM_CM, ROW_SPACING_MAXIMUM_CM]);

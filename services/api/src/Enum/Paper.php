@@ -29,4 +29,22 @@ enum Paper: string
             self::Letter => 'letter',
         };
     }
+
+    /** @return array{float, float} the sheet's width and height upright, in millimetres */
+    public function millimetres(): array
+    {
+        return match ($this) {
+            self::A4 => [210.0, 297.0],
+            self::Letter => [215.9, 279.4],
+        };
+    }
+
+    /** A card's height: the page less a millimetre, so one table is one page and the fold sits at the sheet's half. */
+    public function cardHeight(): string
+    {
+        return match ($this) {
+            self::A4 => '296mm',
+            self::Letter => '278.4mm',
+        };
+    }
 }

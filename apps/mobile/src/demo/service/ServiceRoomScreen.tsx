@@ -1,5 +1,5 @@
 import { useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Circle, Defs, Path, Pattern, Rect, Text as SvgText } from 'react-native-svg';
@@ -10,7 +10,7 @@ import {
   type ScreenReaderTarget,
   moveScreenReaderFocus,
 } from '../../components/screenReaderFocus.ts';
-import { Sheet } from '../../components/Sheet.tsx';
+import { Sheet, SheetScrollView } from '../../components/Sheet.tsx';
 import { Text } from '../../components/Text.tsx';
 import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
@@ -27,6 +27,7 @@ import {
   TabBar,
   shared,
 } from './HowItsGoingParts.tsx';
+import { HowItsGoingInRoom } from './HowItsGoingScreen.tsx';
 import { RequestCardView } from './RequestsScreen.tsx';
 import {
   AS_OF,
@@ -34,7 +35,8 @@ import {
   type Alert,
   COURSE,
   EVENT,
-  KEY,
+  FLAGGED_KEY,
+  keyOf,
   LEAD,
   NO_MANAGE,
   type Request,
@@ -45,11 +47,11 @@ import {
   type SeatState,
   type Section,
   type SortKey,
-  type View as RoomView,
   WAITER,
   type Word,
   alertsOf,
   ariaSort,
+  closeCard,
   closePanel,
   closedLine,
   closedRequests,
@@ -87,6 +89,8 @@ import {
   waitWord,
   wordOf,
 } from './ServiceRoomModel.ts';
+import { FireControls, ViewButtons } from './ServiceUprightParts.tsx';
+import { type Block, columnOrder, lineInCard, panelPlace } from './serviceUprightLayout.ts';
 
 export function ServiceRoomRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
@@ -94,12 +98,6 @@ export function ServiceRoomRoute() {
 
   return <ServiceRoom key={state} start={state} />;
 }
-
-const VIEW_WORDS: Record<RoomView, string> = {
-  going: 'How it’s going',
-  plan: 'Plan',
-  list: 'List',
-};
 
 const WARN = [
   'M12 9v4',
@@ -118,11 +116,15 @@ type Aim = string | null;
 
 function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   const insets = useSafeAreaInsets();
-  const wide = useLayout().kind === 'tabletLandscape';
+  const kind = useLayout().kind;
+  const wide = kind === 'tabletLandscape';
+  const upright = kind === 'tabletPortrait';
   const [r, setR] = useState<Room>(() => roomSeed(start));
   const [said, setSaid] = useState(0);
   const [aim, setAim] = useState<Aim>(null);
   const targets = useRef(new Map<string, ScreenReaderTarget | null>());
+  const from = useRef('');
+  const opener = useRef<ScreenReaderTarget | null>(null);
 
   useReadOut(said === 0 || r.say === '' ? null : r.say, { answer: said });
   useEffect(() => {
@@ -140,16 +142,132 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
     targets.current.set(key, node);
   };
   const open = tableOf(r, r.open);
-  const toTable = (n: number) => apply(openPanel(r, n), 'panel');
+  const inCard = lineInCard(panelPlace(kind), open != null);
+
+  function openFrom(next: Room, key: string): void {
+    from.current = key;
+    apply(next, 'panel');
+  }
+
+  function close(): void {
+    const back = from.current !== '' ? from.current : open == null ? '' : `tile.${open.n}`;
+    from.current = '';
+    if (wide) {
+      apply(closePanel(r), back);
+      return;
+    }
+    opener.current = targets.current.get(back) ?? null;
+    apply(upright ? closeCard(r) : closePanel(r));
+  }
+
+  const toTable = (n: number) => openFrom(openPanel(r, n), `tile.${n}`);
+  const toAlert = (id: string) => openFrom(goToTable(r, id), `go.${id}`);
   const panel = open != null && (
     <Panel
       r={r}
       t={open}
       apply={apply}
       target={target}
-      onClose={() => apply(closePanel(r), `tile.${open.n}`)}
+      onClose={close}
+      inSheet={upright}
+      card={inCard}
     />
   );
+
+  const header = (
+    <View style={styles.header} key="header">
+      <Text size={30} weight="bold" accessibilityRole="header">
+        Service
+      </Text>
+      <Text size={15} weight="medium" style={shared.secondary}>
+        {r.started ? `${COURSE} · ${EVENT}` : EVENT}
+      </Text>
+      {upright && r.started && r.manage && <FireControls course={COURSE} testPrefix="room" />}
+      {!upright && <RoomStrip r={r} />}
+      {!r.started && <NotStarted manage={r.manage} online={r.strip !== 'offline'} />}
+    </View>
+  );
+  const views = (
+    <ViewButtons
+      key="views"
+      current={r.view}
+      onPick={(v) => apply({ ...r, view: v })}
+      upright={upright}
+      testPrefix="room"
+    />
+  );
+  const loading = (
+    <View
+      key="loading"
+      accessible
+      accessibilityLabel="Loading the room"
+      style={styles.loading}
+      testID="room.loading"
+    >
+      <View style={[styles.skeleton, { height: 88 }]} />
+      <View style={[styles.skeleton, { height: 360 }]} />
+    </View>
+  );
+  const middle =
+    r.view === 'list' ? (
+      r.hasPlan ? (
+        <List r={r} apply={apply} onOpen={toTable} target={target} />
+      ) : (
+        <NoPlanList />
+      )
+    ) : r.hasPlan ? (
+      <Plan r={r} onOpen={toTable} target={target} />
+    ) : (
+      <NoPlan onShow={() => apply({ ...r, view: 'list' })} />
+    );
+  const alerts = <Alerts r={r} onGo={toAlert} target={target} />;
+
+  function block(b: Block): React.ReactNode {
+    switch (b) {
+      case 'header':
+        return header;
+      case 'strip':
+        return <RoomStrip key="strip" r={r} />;
+      case 'line':
+        return <Refused key="line" words={r.refused} quiet={inCard} />;
+      case 'views':
+        return views;
+      case 'course':
+        return upright ? (
+          <HowItsGoingInRoom
+            key={`going.${r.strip}.${r.manage}`}
+            wide={false}
+            online={r.strip !== 'offline'}
+            manage={r.manage}
+          />
+        ) : (
+          <GoingElsewhere key="going" />
+        );
+      case 'sections':
+        return r.view === 'going' || !r.hasPlan ? null : (
+          <Sections key="sections" r={r} upright={upright} />
+        );
+      case 'plan':
+      case 'noPlan':
+      case 'list':
+        return <Fragment key="middle">{middle}</Fragment>;
+      case 'alerts':
+        return r.view === 'going' ? null : <Fragment key="alerts">{alerts}</Fragment>;
+      default:
+        return null;
+    }
+  }
+
+  const order = columnOrder(kind, r.view, {
+    line: r.refused !== '',
+    started: r.started,
+    hasPlan: r.hasPlan,
+    manage: r.manage,
+    open: open != null,
+  });
+  const column = r.loading
+    ? [...order.slice(0, order.indexOf('views') + 1).map(block), loading]
+    : order.map(block);
 
   return (
     <View style={[styles.page, { paddingTop: insets.top }]}>
@@ -165,83 +283,28 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
               Back
             </Text>
           </Pressable>
-          <View style={styles.header}>
-            <Text size={30} weight="bold" accessibilityRole="header">
-              Service
-            </Text>
-            <Text size={15} weight="medium" style={shared.secondary}>
-              {r.started ? `${COURSE} · ${EVENT}` : EVENT}
-            </Text>
-            <RoomStrip r={r} />
-          </View>
-          <View style={styles.views} accessibilityRole="tablist">
-            {(['going', 'plan', 'list'] as const).map((v) => (
-              <Pressable
-                key={v}
-                onPress={() => apply({ ...r, view: v })}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: r.view === v }}
-                style={[styles.view, r.view === v && styles.viewOn]}
-                testID={`room.view.${v}`}
-              >
-                <Text size={15} weight={r.view === v ? 'bold' : 'semibold'}>
-                  {VIEW_WORDS[v]}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-          {r.loading ? (
-            <View
-              accessible
-              accessibilityLabel="Loading the room"
-              style={styles.loading}
-              testID="room.loading"
-            >
-              <View style={[styles.skeleton, { height: 88 }]} />
-              <View style={[styles.skeleton, { height: 360 }]} />
-            </View>
-          ) : r.view === 'going' ? (
-            <View style={shared.card}>
-              <Text size={15} style={shared.secondary}>
-                How it’s going is sc-34107’s, in its own demo (/demo/how-its-going).
-              </Text>
-            </View>
+          {!wide ? (
+            column
           ) : (
             <>
-              {r.refused !== '' && (
-                <View accessibilityRole="alert" style={styles.notice}>
-                  <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
-                  <Text size={15} weight="semibold" style={shared.grow}>
-                    {r.refused}
-                  </Text>
-                </View>
+              {header}
+              {views}
+              {r.loading ? (
+                loading
+              ) : r.view === 'going' ? (
+                <GoingElsewhere />
+              ) : (
+                <>
+                  {r.refused !== '' && <Refused words={r.refused} />}
+                  <View style={styles.columns}>
+                    <View style={[shared.grow, styles.stack]}>
+                      {r.hasPlan && <Sections r={r} upright={false} />}
+                      {middle}
+                    </View>
+                    {open == null && r.manage && alerts}
+                  </View>
+                </>
               )}
-              {!r.started && <NotStarted />}
-              <View style={wide ? styles.columns : styles.stack}>
-                <View style={[shared.grow, styles.stack]}>
-                  <Sections r={r} />
-                  {r.view === 'plan' ? (
-                    r.hasPlan ? (
-                      <Plan r={r} onOpen={toTable} target={target} />
-                    ) : (
-                      <View style={shared.card}>
-                        <Text size={20} weight="bold" accessibilityRole="header">
-                          No floor plan for this venue
-                        </Text>
-                        <SecondaryButton
-                          label="Show the list"
-                          onPress={() => apply({ ...r, view: 'list' })}
-                          testID="room.showList"
-                        />
-                      </View>
-                    )
-                  ) : (
-                    <List r={r} apply={apply} onOpen={toTable} target={target} />
-                  )}
-                </View>
-                {wide && (open == null ? r.manage && <Alerts r={r} apply={apply} /> : null)}
-              </View>
-              {!wide && open == null && r.manage && <Alerts r={r} apply={apply} />}
             </>
           )}
           <DemoOnly title="Demo only: the board’s switches">
@@ -281,9 +344,9 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
       {!wide && (
         <Sheet
           open={open != null}
-          onClose={() => apply(closePanel(r))}
+          onClose={close}
           scrimLabel="Close the table"
-          opener={{ current: null }}
+          opener={opener}
           testID="room.sheet"
         >
           {panel}
@@ -299,16 +362,66 @@ function ServiceRoom({ start }: { start: ReturnType<typeof roomStateOf> }) {
   );
 }
 
+function Refused({
+  words,
+  quiet = false,
+  testID = 'room.refused',
+}: {
+  words: string;
+  quiet?: boolean;
+  testID?: string;
+}) {
+  return (
+    <View accessibilityRole={quiet ? undefined : 'alert'} style={styles.notice} testID={testID}>
+      <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={18} />
+      <Text size={15} weight="semibold" style={shared.grow}>
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+function GoingElsewhere() {
+  return (
+    <View style={shared.card}>
+      <Text size={15} style={shared.secondary}>
+        How it’s going is sc-34107’s, in its own demo (/demo/how-its-going).
+      </Text>
+    </View>
+  );
+}
+
+function NoPlan({ onShow }: { onShow: () => void }) {
+  return (
+    <View style={shared.card}>
+      <Text size={20} weight="bold" accessibilityRole="header">
+        No floor plan for this venue
+      </Text>
+      <SecondaryButton label="Show the list" onPress={onShow} testID="room.showList" />
+    </View>
+  );
+}
+
+function NoPlanList() {
+  return (
+    <View style={shared.card} testID="room.noPlanList">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        No floor plan for this venue
+      </Text>
+      <Text size={15} style={shared.secondary}>
+        Tables show here once they’re added to the event’s seating plan.
+      </Text>
+    </View>
+  );
+}
+
 function RoomStrip({ r }: { r: Room }) {
   const words = stripLine(r.strip);
   return (
     <View style={styles.strip} accessible accessibilityLabel={words} testID="room.strip">
       {r.strip === 'connected' && <View style={styles.dot} />}
       {r.strip === 'offline' && <Glyph paths={PATHS.offline} ink={tokens.colorInk} side={16} />}
-      {r.strip === 'refreshing' && <View style={styles.spinner} />}
-      {(r.strip === 'unreachable' || r.strip === 'notStarted') && (
-        <Glyph paths={WARN} ink={tokens.colorInk} side={16} />
-      )}
+      {r.strip === 'notStarted' && <Glyph paths={WARN} ink={tokens.colorInk} side={16} />}
       <Text
         size={14}
         weight={r.strip === 'connected' ? 'medium' : 'semibold'}
@@ -320,18 +433,26 @@ function RoomStrip({ r }: { r: Room }) {
   );
 }
 
-function NotStarted() {
+function NotStarted({ manage, online }: { manage: boolean; online: boolean }) {
   const [note, setNote] = useState('');
   return (
-    <View style={shared.card}>
-      <Text size={20} weight="bold" accessibilityRole="header">
-        Service hasn’t started
-      </Text>
-      <PrimaryButton
-        label="Start service"
-        onPress={() => setNote('Starting service and firing are sc-4009’s.')}
-        testID="room.start"
-      />
+    <View style={styles.bar} testID="room.notStarted">
+      <View style={styles.barLine}>
+        <View style={styles.phase} />
+        <Text size={16} weight="semibold" style={shared.grow}>
+          Service hasn’t started
+        </Text>
+      </View>
+      {manage && (
+        <View style={styles.barControls}>
+          <PrimaryButton
+            label="Start service"
+            off={!online}
+            onPress={() => setNote('Starting service and firing are sc-4009’s.')}
+            testID="room.start"
+          />
+        </View>
+      )}
       {note !== '' && (
         <Text size={14} style={shared.secondary}>
           {note}
@@ -341,20 +462,23 @@ function NotStarted() {
   );
 }
 
-function Sections({ r }: { r: Room }) {
+function Sections({ r, upright }: { r: Room; upright: boolean }) {
   return (
     <View style={styles.sections}>
       {SECTIONS.map((sec) => (
-        <SectionCard key={sec.id} sec={sec} r={r} />
+        <SectionCard key={sec.id} sec={sec} r={r} upright={upright} />
       ))}
     </View>
   );
 }
 
-function SectionCard({ sec, r }: { sec: Section; r: Room }) {
+function SectionCard({ sec, r, upright }: { sec: Section; r: Room; upright: boolean }) {
   const nobody = sec.people.length === 0;
   return (
-    <View style={[shared.card, styles.section]} testID={`room.section.${sec.id}`}>
+    <View
+      style={[shared.card, styles.section, upright && styles.sectionUpright]}
+      testID={`room.section.${sec.id}`}
+    >
       <View
         style={[styles.tile, nobody && styles.tileNobody]}
         accessibilityElementsHidden
@@ -485,7 +609,7 @@ function Plan({
           KEY
         </Text>
         <View style={styles.keyList}>
-          {KEY.map((k) => (
+          {keyOf(r.tables).map((k) => (
             <View key={k.word} style={shared.wrap}>
               <Shape word={k.word} />
               <Text size={13}>{k.label}</Text>
@@ -493,12 +617,12 @@ function Plan({
           ))}
           <View style={shared.wrap}>
             <Glyph paths={PATHS.request} ink={tokens.colorInk} side={14} />
-            <Text size={13}>Request</Text>
+            <Text size={13}>Request: a guest’s request is open</Text>
           </View>
           <View style={shared.wrap}>
             <Glyph paths={PATHS.flag} ink={tokens.colorBrokenText} side={14} />
             <Text size={13} style={styles.broken}>
-              {'{n}'} flagged
+              {FLAGGED_KEY}
             </Text>
           </View>
         </View>
@@ -596,7 +720,15 @@ function List({
   );
 }
 
-function Alerts({ r, apply }: { r: Room; apply: (next: Room, then?: Aim) => void }) {
+function Alerts({
+  r,
+  onGo,
+  target,
+}: {
+  r: Room;
+  onGo: (id: string) => void;
+  target: (key: string) => (node: ScreenReaderTarget | null) => void;
+}) {
   const alerts = r.started ? alertsOf(r.tables) : [];
   return (
     <View style={[shared.card, styles.side]} testID="room.alerts">
@@ -613,7 +745,8 @@ function Alerts({ r, apply }: { r: Room; apply: (next: Room, then?: Aim) => void
             key={a.id}
             a={a}
             first={i === 0}
-            onGo={() => apply(goToTable(r, a.id), 'panel')}
+            onGo={() => onGo(a.id)}
+            goRef={target(`go.${a.id}`) as (n: ViewInstance | null) => void}
           />
         ))
       )}
@@ -621,7 +754,17 @@ function Alerts({ r, apply }: { r: Room; apply: (next: Room, then?: Aim) => void
   );
 }
 
-function AlertRow({ a, first, onGo }: { a: Alert; first: boolean; onGo: () => void }) {
+function AlertRow({
+  a,
+  first,
+  onGo,
+  goRef,
+}: {
+  a: Alert;
+  first: boolean;
+  onGo: () => void;
+  goRef: (n: ViewInstance | null) => void;
+}) {
   const icon = ALERT_ICON[a.kind === 'allergy' ? 'allergy' : a.kind];
   return (
     <View style={[styles.alert, !first && shared.sep]} testID={`room.alert.${a.id}`}>
@@ -641,7 +784,12 @@ function AlertRow({ a, first, onGo }: { a: Alert; first: boolean; onGo: () => vo
         </Text>
         {a.flag !== '' && <FlagLine flag={a.flag} />}
         <View style={styles.alertButton}>
-          <SecondaryButton label="Go to table" onPress={onGo} testID={`room.go.${a.id}`} />
+          <SecondaryButton
+            ref={goRef}
+            label="Go to table"
+            onPress={onGo}
+            testID={`room.go.${a.id}`}
+          />
         </View>
       </View>
     </View>
@@ -675,12 +823,16 @@ function Panel({
   apply,
   target,
   onClose,
+  inSheet,
+  card,
 }: {
   r: Room;
   t: RoomTable;
   apply: (next: Room, then?: Aim) => void;
   target: (key: string) => (node: ScreenReaderTarget | null) => void;
   onClose: () => void;
+  inSheet: boolean;
+  card: boolean;
 }) {
   const flagged = flaggedSeats(t);
   const open = requestsInOrder(r, t);
@@ -696,24 +848,25 @@ function Panel({
     } else apply(openDecline(r, q.id), `reason.${q.id}`);
   }
 
-  return (
-    <View style={styles.panel} testID={`room.panel.${t.n}`}>
-      <View style={styles.panelHead}>
-        <View
-          style={[shared.grow, styles.tight]}
-          ref={target('panel') as (n: ViewInstance | null) => void}
-          accessible
-        >
-          <Text size={24} weight="bold" accessibilityRole="header">{`Table ${t.n}`}</Text>
-          <StateLine t={t} />
-          <Text
-            size={14}
-            style={shared.secondary}
-          >{`${t.covers} covers · ${sectionName(t.section)}`}</Text>
-        </View>
-        <SecondaryButton label="Close" onPress={onClose} testID="room.close" />
+  const head = (
+    <View style={styles.panelHead}>
+      <View
+        style={[shared.grow, styles.tight]}
+        ref={target('panel') as (n: ViewInstance | null) => void}
+        accessible
+      >
+        <Text size={24} weight="bold" accessibilityRole="header">{`Table ${t.n}`}</Text>
+        <StateLine t={t} />
+        <Text
+          size={14}
+          style={shared.secondary}
+        >{`${t.covers} covers · ${sectionName(t.section)}`}</Text>
       </View>
-
+      <SecondaryButton label="Close" onPress={onClose} testID="room.close" />
+    </View>
+  );
+  const body = (
+    <>
       {flagged.length > 0 && (
         <Part title="Flagged guests">
           {flagged.map((s) => (
@@ -831,6 +984,25 @@ function Panel({
           size={14}
         >{`On it · ${sectionName(t.section)} · ${sec == null ? '' : onItLine(sec)}`}</Text>
       </View>
+    </>
+  );
+
+  if (inSheet)
+    return (
+      <View style={styles.sheetPanel} testID={`room.panel.${t.n}`}>
+        <View style={styles.sheetHead}>
+          {head}
+          {card && r.refused !== '' && <Refused words={r.refused} testID="room.card.refused" />}
+        </View>
+        <SheetScrollView contentContainerStyle={styles.sheetBody} testID="room.sheet.scroll">
+          {body}
+        </SheetScrollView>
+      </View>
+    );
+  return (
+    <View style={styles.panel} testID={`room.panel.${t.n}`}>
+      {head}
+      {body}
     </View>
   );
 }
@@ -969,30 +1141,16 @@ const styles = StyleSheet.create({
   header: { gap: tokens.spaceXs },
   strip: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: tokens.colorAccent },
-  spinner: {
+  bar: { gap: tokens.spaceSm, paddingTop: tokens.spaceXs },
+  barLine: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm, minHeight: 24 },
+  barControls: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  phase: {
     width: 12,
     height: 12,
     borderRadius: 6,
     borderWidth: 2,
-    borderColor: tokens.colorTrack,
-    borderTopColor: tokens.colorAccent,
+    borderColor: tokens.colorInkSecondary,
   },
-  views: {
-    flexDirection: 'row',
-    alignSelf: 'flex-start',
-    gap: 4,
-    padding: 4,
-    borderRadius: 26,
-    backgroundColor: tokens.colorTrack,
-  },
-  view: {
-    minHeight: tokens.sizeHit,
-    paddingHorizontal: tokens.spaceLg,
-    borderRadius: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  viewOn: { backgroundColor: tokens.colorCard },
   loading: { gap: tokens.spaceMd },
   skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset },
   notice: {
@@ -1008,6 +1166,7 @@ const styles = StyleSheet.create({
   side: { width: 320 },
   sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
   section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
+  sectionUpright: { flexBasis: 300 },
   tile: {
     width: 44,
     height: 44,
@@ -1094,6 +1253,16 @@ const styles = StyleSheet.create({
   dockedBody: { padding: tokens.spaceLg, paddingTop: tokens.spaceXl },
   panel: { gap: tokens.spaceLg },
   panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  sheetPanel: { flexShrink: 1 },
+  sheetHead: {
+    gap: tokens.spaceMd,
+    paddingHorizontal: tokens.spaceXxl,
+    paddingTop: tokens.spaceXxl,
+    paddingBottom: tokens.spaceMd,
+    borderBottomWidth: 1,
+    borderBottomColor: tokens.colorBorder,
+  },
+  sheetBody: { gap: tokens.spaceLg, padding: tokens.spaceXxl, paddingTop: tokens.spaceMd },
   part: { gap: tokens.spaceSm },
   ring: { alignSelf: 'center' },
   seat: { gap: 4, paddingVertical: 10 },

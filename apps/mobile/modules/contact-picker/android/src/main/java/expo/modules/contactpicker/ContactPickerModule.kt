@@ -2,10 +2,12 @@ package expo.modules.contactpicker
 
 import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.ContactsContract.CommonDataKinds.Email
 import android.provider.ContactsContract.CommonDataKinds.Phone
 import android.provider.ContactsContract.CommonDataKinds.StructuredName
@@ -18,11 +20,22 @@ import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
 private const val PICK_ONE = 7579
+private const val PICK_MANY = 105996
+private const val ANDROID_17 = 37
+private const val MOST_PER_PICK = 100
+
+// ContactsPickerSessionContract's own values, spelled out so the module builds below compileSdk 37.
+private const val ACTION_PICK_CONTACTS = "android.provider.action.PICK_CONTACTS"
+private const val EXTRA_SELECTION_LIMIT = "android.provider.extra.PICK_CONTACTS_SELECTION_LIMIT"
+private const val EXTRA_REQUESTED_DATA_FIELDS = "android.provider.extra.PICK_CONTACTS_REQUESTED_DATA_FIELDS"
+// Without this extra the system picker hands a caller targeting below SDK 37 on to other apps, and the chooser comes up empty.
+private const val EXTRA_USE_SYSTEM_CONTACTS_PICKER = "android.intent.extra.USE_SYSTEM_CONTACTS_PICKER"
 private const val ASKED = "asked"
 
-/** Android's own checklist needs the Contacts permission; without it, the system picker hands over one number at a time (sc-7579). */
+/** Below Android 17 the Contacts permission buys a checklist and refusing it a one-person picker (sc-7579); from 17 the system's Contact Picker hands over many with no permission (sc-105996). */
 class ContactPickerModule : Module() {
   private var pickingOne: Promise? = null
+  private var pickingMany: Promise? = null
 
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
@@ -32,6 +45,29 @@ class ContactPickerModule : Module() {
 
   override fun definition() = ModuleDefinition {
     Name("ContactPicker")
+
+    Function("canPickMany") {
+      Build.VERSION.SDK_INT >= ANDROID_17 && context.packageManager.resolveActivity(Intent(ACTION_PICK_CONTACTS), 0) != null
+    }
+
+    AsyncFunction("pickMany") { promise: Promise ->
+      val activity = appContext.currentActivity ?: return@AsyncFunction promise.resolve(emptyList<Map<String, Any?>>())
+      pickingMany = promise
+      val intent = Intent(ACTION_PICK_CONTACTS)
+        .putExtra(EXTRA_USE_SYSTEM_CONTACTS_PICKER, true)
+        .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        .putExtra(EXTRA_SELECTION_LIMIT, MOST_PER_PICK)
+        .putStringArrayListExtra(
+          EXTRA_REQUESTED_DATA_FIELDS,
+          arrayListOf(StructuredName.CONTENT_ITEM_TYPE, Phone.CONTENT_ITEM_TYPE, Email.CONTENT_ITEM_TYPE),
+        )
+      try {
+        activity.startActivityForResult(intent, PICK_MANY)
+      } catch (_: ActivityNotFoundException) {
+        pickingMany = null
+        promise.resolve(emptyList<Map<String, Any?>>())
+      }
+    }
 
     Function("asked") { prefs.getBoolean(ASKED, false) }
 
@@ -63,6 +99,24 @@ class ContactPickerModule : Module() {
     }
 
     OnActivityResult { _, payload ->
+      if (payload.requestCode == PICK_MANY) {
+        val promise = pickingMany ?: return@OnActivityResult
+        pickingMany = null
+        val session = payload.data?.data
+        val people = if (payload.resultCode != Activity.RESULT_OK || session == null) {
+          emptyList()
+        } else {
+          try {
+            read(session, null, null, sorted = false)
+          } catch (_: SecurityException) {
+            emptyList()
+          } catch (_: IllegalArgumentException) {
+            emptyList()
+          }
+        }
+        promise.resolve(people)
+        return@OnActivityResult
+      }
       if (payload.requestCode != PICK_ONE) return@OnActivityResult
       val promise = pickingOne ?: return@OnActivityResult
       pickingOne = null
@@ -84,10 +138,10 @@ class ContactPickerModule : Module() {
   }
 
   /** Only the display name, the numbers and the first email: nothing else of the address book is read. */
-  private fun read(uri: Uri, selection: String?, args: Array<String>?): List<Map<String, Any?>> {
+  private fun read(uri: Uri, selection: String?, args: Array<String>?, sorted: Boolean = true): List<Map<String, Any?>> {
     val columns = arrayOf(Data.CONTACT_ID, Data.DISPLAY_NAME_PRIMARY, Data.MIMETYPE, Data.DATA1, Data.DATA2, Data.DATA3)
     val people = LinkedHashMap<Long, Person>()
-    context.contentResolver.query(uri, columns, selection, args, "${Data.DISPLAY_NAME_PRIMARY} COLLATE LOCALIZED ASC, ${Data.CONTACT_ID}, ${Data.IS_PRIMARY} DESC, ${Data._ID}")?.use { rows ->
+    context.contentResolver.query(uri, columns, selection, args, if (sorted) "${Data.DISPLAY_NAME_PRIMARY} COLLATE LOCALIZED ASC, ${Data.CONTACT_ID}, ${Data.IS_PRIMARY} DESC, ${Data._ID}" else null)?.use { rows ->
       while (rows.moveToNext()) {
         val person = people.getOrPut(rows.getLong(0)) { Person(rows.getString(1) ?: "") }
         val value = rows.getString(3) ?: continue

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Domain\Staff\ShiftNotice;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UsageMeter;
 use App\Domain\Messaging\Model\Audience;
 use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Trigger;
@@ -12,6 +14,7 @@ use App\Domain\Messaging\NotificationScheduler;
 use App\Domain\Staff\ShiftClock;
 use App\Domain\Staff\StaffRosterPublisher;
 use App\Entity\Event;
+use App\Entity\ShiftAbsence;
 use App\Entity\StaffMember;
 use App\Entity\StaffShift;
 use App\Entity\User;
@@ -20,8 +23,10 @@ use App\Enum\ErrorCode;
 use App\Enum\EventPhase;
 use App\Enum\NotificationDeliveryStatus;
 use App\Enum\ScheduledNotificationStatus;
+use App\Enum\ShiftNoticeRoute;
 use App\Enum\StaffBriefStatus;
 use App\Http\Exception\ApiException;
+use App\Repository\ShiftAbsenceRepository;
 use App\Repository\StaffMemberRepository;
 use App\Repository\StaffShiftRepository;
 use DateTimeImmutable;
@@ -32,7 +37,6 @@ use Psl\Iter;
 use Psl\Type;
 use Psl\Vec;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\Uid\Uuid;
 use Symfony\Contracts\Translation\TranslatorInterface;
 
 /** S3, the reminder the day before (sc-4333): planned for each person whenever their shifts, their briefing or the switch change, and the staffing page's card. */
@@ -45,8 +49,11 @@ final readonly class ShiftReminders
     public function __construct(
         private NotificationScheduler $notificationScheduler,
         private StaffShiftRepository $staffShiftRepository,
+        private ShiftAbsenceRepository $shiftAbsenceRepository,
         private StaffMemberRepository $staffMemberRepository,
         private ShiftNoticeReach $shiftNoticeReach,
+        private ShiftReminderNotice $shiftReminderNotice,
+        private UsageMeter $usageMeter,
         private Connection $connection,
         private EntityManagerInterface $entityManager,
         private StaffRosterPublisher $staffRosterPublisher,
@@ -67,7 +74,9 @@ final readonly class ShiftReminders
             $firstStart = [];
 
             if ($event->remindsStaff() && StaffBriefStatus::None !== $entry->getBriefStatus() && EventPhase::Finished !== self::phase($event, $now)) {
-                foreach ($this->staffShiftRepository->findOfPerson($entry) as $shift) {
+                $absent = self::marked($this->shiftAbsenceRepository->findOfPerson($entry));
+
+                foreach (Vec\filter($this->staffShiftRepository->findOfPerson($entry), static fn (StaffShift $shift): bool => !isset($absent[self::place($shift, $entry)])) as $shift) {
                     $day = $shift->getStartsAt()->format('Y-m-d');
                     $key = ShiftReminderNotice::key($entry, $day);
                     $wanted[$key] = $day;
@@ -128,7 +137,7 @@ final readonly class ShiftReminders
         $this->staffRosterPublisher->publish($event);
     }
 
-    /** @return array<string, mixed> `next` and `sent` dated the day the reminder goes, `sent` the last that went to anyone */
+    /** @return array<string, mixed> `next` and `sent` dated the day the reminder goes, `sent` the last that went to anyone; `texts` the next one's going by text, priced, until one has gone (sc-96965) */
     public function card(Event $event): array
     {
         $now = $this->clock->now();
@@ -152,21 +161,28 @@ final readonly class ShiftReminders
             }
         }
 
-        $reach = $this->reach(...self::people(...$shifts));
+        $routes = $this->shiftNoticeReach->routes($event, self::people(...$shifts));
+        $reaches = static fn (StaffMember $one): bool => ($routes[$one->getId()->toRfc4122()] ?? ShiftNoticeRoute::None)->reaches();
+        $absent = self::marked($this->shiftAbsenceRepository->findOnEvent($event));
         $next = null;
+        $texts = null;
 
         foreach ($days as $day) {
             if (self::trigger($day)->dueAt($times) <= $now) {
                 continue;
             }
 
-            $count = Iter\count(Vec\filter(
-                self::people(...Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day)),
-                static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus() && isset($reach[$one->getId()->toRfc4122()]),
-            ));
+            $onDay = Vec\filter($shifts, static fn (StaffShift $shift): bool => $shift->getStartsAt()->format('Y-m-d') === $day);
+            $reminded = Vec\filter(
+                self::people(...$onDay),
+                static fn (StaffMember $one): bool => StaffBriefStatus::None !== $one->getBriefStatus()
+                    && $reaches($one)
+                    && Iter\any($onDay, static fn (StaffShift $shift): bool => Iter\contains($shift->getPeople(), $one) && !isset($absent[self::place($shift, $one)])),
+            );
 
-            if ($count > 0) {
-                $next = ['date' => self::dayBefore($day), 'count' => $count];
+            if ([] !== $reminded) {
+                $next = ['date' => self::dayBefore($day), 'count' => Iter\count($reminded)];
+                $texts = $this->texts($event, Vec\filter($reminded, static fn (StaffMember $one): bool => ShiftNoticeRoute::Text === $routes[$one->getId()->toRfc4122()]), $day);
 
                 break;
             }
@@ -180,7 +196,8 @@ final readonly class ShiftReminders
             'time' => self::AT,
             'next' => $next,
             'notBriefed' => Iter\count($ahead) - Iter\count($briefed),
-            'unreachable' => Iter\count(Vec\filter($briefed, static fn (StaffMember $one): bool => !isset($reach[$one->getId()->toRfc4122()]))),
+            'unreachable' => Iter\count(Vec\filter($briefed, static fn (StaffMember $one): bool => !$reaches($one))),
+            'texts' => null === $sent ? $texts : null,
             'sent' => $sent,
             'concluded' => match (true) {
                 EventPhase::Finished !== $phase => null,
@@ -190,22 +207,27 @@ final readonly class ShiftReminders
         ];
     }
 
-    /** @return array<string, true> by the person's id, those push reaches */
-    private function reach(StaffMember ...$people): array
+    /**
+     * The next reminder's texts as sc-3931's preview prices them now: each paid only while the credits cover its whole cost, and those they do not cover counted apart. Push is never counted, and texts have nothing included (sc-3931, Decided, 31 Oct).
+     *
+     * @param list<StaffMember> $byText
+     *
+     * @return ?array{count: int, credits: int, short: int}
+     */
+    private function texts(Event $event, array $byText, string $day): ?array
     {
-        $accounts = Vec\filter_nulls(Vec\map($people, static fn (StaffMember $one): ?Uuid => $one->getAccount()?->getId()));
-        $reached = $this->shiftNoticeReach->of(...$accounts);
-        $found = [];
-
-        foreach ($people as $one) {
-            $account = $one->getAccount();
-
-            if (null !== $account && isset($reached[$account->getId()->toRfc4122()])) {
-                $found[$one->getId()->toRfc4122()] = true;
-            }
+        if ([] === $byText) {
+            return null;
         }
 
-        return $found;
+        $uses = Vec\filter_nulls(Vec\map($byText, fn (StaffMember $one): ?MeteredUse => $this->shiftReminderNotice->textUse($one, $day)));
+        $forecast = $this->usageMeter->forecast($event->getOrganisation()->getId(), $uses);
+
+        return [
+            'count' => Iter\count($byText),
+            'credits' => $forecast->credits,
+            'short' => Iter\count(Vec\filter($forecast->covered, static fn (bool $covered): bool => !$covered)),
+        ];
     }
 
     private function sentOn(Event $event, string $day): int
@@ -228,6 +250,27 @@ final readonly class ShiftReminders
             "SELECT cancellation_key FROM scheduled_notifications WHERE type = :type AND split_part(source_id, ':', 1) = :person AND status = :pending",
             ['type' => ShiftReminderNotice::NAME, 'person' => $entry->getId()->toRfc4122(), 'pending' => ScheduledNotificationStatus::Pending->value],
         ));
+    }
+
+    /**
+     * @param list<ShiftAbsence> $marks
+     *
+     * @return array<string, true> the places marked Can't make it (sc-112434): a day whose shifts are all marked is skipped
+     */
+    private static function marked(array $marks): array
+    {
+        $absent = [];
+
+        foreach ($marks as $mark) {
+            $absent[self::place($mark->getShift(), $mark->getStaffMember())] = true;
+        }
+
+        return $absent;
+    }
+
+    private static function place(StaffShift $shift, StaffMember $person): string
+    {
+        return $shift->getId()->toRfc4122() . ':' . $person->getId()->toRfc4122();
     }
 
     /** @return list<StaffMember> each once */

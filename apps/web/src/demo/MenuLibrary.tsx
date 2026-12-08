@@ -8,6 +8,7 @@ import { DemoOffline } from './DemoOffline.tsx';
 import { EventsShell } from './EventParts.tsx';
 import { HintButton } from '../components/HintButton.tsx';
 import { Pill } from './GuestsParts.tsx';
+import { LockLine } from './LockLine.tsx';
 import {
   type Variant,
   type VariantAsk,
@@ -1191,6 +1192,7 @@ export function DishFields({
   budget,
   lang,
   beforePrice = null,
+  nameLock = null,
   onPatch,
 }: {
   form: DishForm;
@@ -1200,6 +1202,8 @@ export function DishFields({
   budget: boolean;
   lang: Lang;
   beforePrice?: ReactNode;
+  /** sc-4009: the fired line, when the dish's name is one of a fired course's items. */
+  nameLock?: string | null;
   onPatch: (next: Partial<DishForm>) => void;
 }) {
   const nameLength = lengthOf(form.name);
@@ -1220,12 +1224,18 @@ export function DishFields({
             spellCheck={false}
             autoComplete="off"
             aria-invalid={errors?.name != null}
-            aria-describedby={['lib-name-count', errors?.name == null ? '' : 'lib-name-error']
-              .join(' ')
-              .trim()}
+            aria-describedby={[
+              'lib-name-count',
+              nameLock == null ? '' : 'lib-name-lock',
+              errors?.name == null ? '' : 'lib-name-error',
+            ]
+              .filter(Boolean)
+              .join(' ')}
+            readOnly={nameLock != null}
             onChange={(event) => onPatch({ name: event.target.value })}
           />
         </div>
+        {nameLock != null && <LockLine id="lib-name-lock" words={nameLock} />}
         <p
           id="lib-name-count"
           className={nameLength > NAME_MAX ? 'lib-counter is-over' : 'lib-counter'}

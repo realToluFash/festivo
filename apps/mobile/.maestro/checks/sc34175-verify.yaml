@@ -1,4 +1,4 @@
-# sc-34175: the card's Send a code for the one unverified contact ALT, its Verify sheet, and the verified-alternative notice after the code.
+# sc-34175: the card's Verify… for the one unverified contact ALT, its Verify sheet, and the verified-alternative notice after the code.
 appId: host.exp.Exponent
 ---
 - openLink: ${METRO_URL}/--/settings/account

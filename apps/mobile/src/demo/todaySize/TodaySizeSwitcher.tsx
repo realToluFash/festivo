@@ -1,6 +1,7 @@
 import { createContext, type RefObject, useContext, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Platform,
   type LayoutChangeEvent,
   Modal,
   Pressable,
@@ -36,6 +37,7 @@ import {
   piecesKeepingDot,
   switcherOrgs,
 } from './todaySizeRules.ts';
+import { EscapeAsBack } from '../../components/EscapeAsBack.tsx';
 
 const ROLE = 'Owner';
 const BADGE = 26;
@@ -131,6 +133,7 @@ function SizeSwitcher({
       navigationBarTranslucent
       onRequestClose={onClose}
     >
+      <EscapeAsBack />
       <Pressable
         style={StyleSheet.absoluteFill}
         onPress={onClose}
@@ -258,7 +261,7 @@ function Row({
         {line != null && (
           <FitWords
             text={line}
-            pieces={piecesKeepingDot(line)}
+            pieces={piecesKeepingDot(line, Platform.OS)}
             size={SWITCHER_LINE}
             scale={scale}
             cap={under}

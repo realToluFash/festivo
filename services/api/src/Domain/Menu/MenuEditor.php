@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Menu;
 
 use App\Audit\Auditor;
+use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Menu\Interfaces\SchedulePublishedInterface;
 use App\Domain\Menu\Model\ChoiceDetails;
 use App\Domain\Menu\Model\CourseDetails;
@@ -24,6 +25,7 @@ use App\Entity\MenuCourse;
 use App\Entity\MenuDish;
 use App\Entity\MenuDishChoice;
 use App\Entity\MenuDishVariant;
+use App\Entity\ServiceFiring;
 use App\Entity\User;
 use App\Enum\Actor;
 use App\Enum\ErrorCode;
@@ -37,6 +39,7 @@ use App\Repository\MenuDishChoiceRepository;
 use App\Repository\MenuDishRepository;
 use App\Repository\MenuDishVariantRepository;
 use App\Repository\ScheduleItemRepository;
+use App\Repository\ServiceFiringRepository;
 use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psl\Dict;
@@ -99,9 +102,12 @@ final readonly class MenuEditor
         private DefaultMoves $defaultMoves,
         private ClockInterface $clock,
         private ScheduleItemRepository $scheduleItemRepository,
+        private ServiceFiringRepository $serviceFiringRepository,
+        private CourseItemLister $courseItemLister,
         private SchedulePublishedInterface $schedulePublished,
         private EntityManagerInterface $entityManager,
         private Auditor $auditor,
+        private AnswerReminders $answerReminders,
     ) {
     }
 
@@ -255,11 +261,15 @@ final readonly class MenuEditor
         $this->menuPublisher->published($event);
     }
 
-    /** Refused 409 `menu_course_picked` once anyone has picked from it. Its dishes go with it. */
+    /** Refused 409 `course_fired` once fired, and 409 `menu_course_picked` once anyone has picked from it. Its dishes go with it. */
     public function deleteCourse(Event $event, MenuCourse $course, User $by): void
     {
         $linked = false;
         $this->locked($event, function () use ($event, $course, $by, &$linked): void {
+            if ($this->serviceFiringRepository->anyOf($course)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
             $dishes = $this->menuDishRepository->findOnCourse($course);
 
             if (Iter\any($dishes, fn (MenuDish $dish): bool => [] !== $this->menuReasks->naming($dish))) {
@@ -680,6 +690,35 @@ final readonly class MenuEditor
         return $dish;
     }
 
+    /**
+     * A fired course's items, and the dishes they come from, as one comparable value: the kitchen plates them and later arrivals are ordered from them (sc-4009).
+     *
+     * @return array<string, array{dishes: list<string>, items: list<string>}>
+     */
+    private function firedItems(Event $event): array
+    {
+        $fired = Vec\map($this->serviceFiringRepository->findOnEvent($event), static fn (ServiceFiring $firing): string => $firing->getCourse()->getId()->toRfc4122());
+
+        if ([] === $fired) {
+            return [];
+        }
+
+        $items = [];
+
+        foreach ($this->courseItemLister->onEvent($event) as ['course' => $course, 'items' => $names]) {
+            $id = $course->getId()->toRfc4122();
+
+            if (Iter\contains($fired, $id)) {
+                $items[$id] = [
+                    'dishes' => Vec\map($this->menuDishRepository->findOnCourse($course), static fn (MenuDish $dish): string => $dish->getId()->toRfc4122()),
+                    'items' => $names,
+                ];
+            }
+        }
+
+        return $items;
+    }
+
     private static function keepAnswerHonest(MenuCourse $course, int $dishes): void
     {
         if (!$course->guestsChoose() && 1 !== $dishes) {
@@ -698,9 +737,16 @@ final readonly class MenuEditor
     {
         return $this->entityManager->wrapInTransaction(function () use ($event, $change): mixed {
             $this->entityManager->refresh($event, LockMode::PESSIMISTIC_WRITE);
+            $fired = $this->firedItems($event);
             $changed = $change();
             $this->menuReasks->refusePast($event);
             $this->entityManager->flush();
+
+            if ([] !== $fired && $fired !== $this->firedItems($event)) {
+                throw new ApiException(ErrorCode::CourseFired, 'service.course_fired');
+            }
+
+            $this->answerReminders->plan($event);
 
             return $changed;
         });

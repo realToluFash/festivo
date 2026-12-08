@@ -37,7 +37,7 @@ export function replyBySays(
   now: Date,
   timeZone: string,
 ): { toast: string; line: string } {
-  if (next == null) return { toast: REPLY_BY_WORDS.savedNone, line: REPLY_BY_WORDS.rowNone };
+  if (next == null) return { toast: REPLY_BY_WORDS.savedNone, line: REPLY_BY_WORDS.openUntilStart };
   if (next < localDay(now.toISOString(), timeZone))
     return { toast: REPLY_BY_WORDS.savedClosed, line: REPLY_BY_WORDS.nowClosed };
   const day = formatWallDay(next, LOCALE);
@@ -67,9 +67,9 @@ export function rowDay(date: string): string {
 /** The board's English for Reply by (sc-3780's Design, 7 Nov), held in the demo until the product's screen puts it in the catalogues. */
 export const REPLY_BY_WORDS = {
   replyBy: 'Reply by',
-  rowCloses: (zone: string) => `Replies close at ${CLOSES_AT}, ${zone} time.`,
-  rowClosed: 'Replies closed.',
-  rowNone: 'Replies stay open until the event starts.',
+  rowCloses: (zone: string) => `Replies close at ${CLOSES_AT}, ${zone} time`,
+  rowClosed: 'Replies closed',
+  rowNone: 'Replies stay open until the event starts',
   hint: (zone: string) =>
     `Replies close at the end of this day, ${CLOSES_AT} ${zone} time. Leave it empty and replies stay open until the event starts.`,
   remove: 'Remove the date',
@@ -91,4 +91,5 @@ export const REPLY_BY_WORDS = {
   closesOn: (date: string, zone: string) =>
     `Replies close on ${date} at ${CLOSES_AT}, ${zone} time.`,
   nowClosed: 'Replies are now closed.',
+  openUntilStart: 'Replies stay open until the event starts.',
 };

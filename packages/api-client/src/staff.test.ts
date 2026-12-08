@@ -17,16 +17,26 @@ const entry = {
   leads: false,
   floorLead: false,
   shifts: [
-    { id: 'h1', startsAt: '2026-11-07T16:00:00+01:00', endsAt: '2026-11-08T01:00:00+01:00' },
+    {
+      id: 'h1',
+      startsAt: '2026-11-07T16:00:00+01:00',
+      endsAt: '2026-11-08T01:00:00+01:00',
+      cantMakeIt: false,
+    },
   ],
   link: 'no_mobile',
   linkBy: null,
   linkAt: null,
+  linkText: null,
+  linkVia: null,
+  linkTextNotDeliveredAt: null,
+  textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
 };
 
 const plan = {
@@ -40,6 +50,7 @@ const plan = {
       endsAt: '2026-11-08T01:00:00+01:00',
       needed: 1,
       people: ['s1'],
+      cantMakeIt: [],
     },
   ],
   stations: {
@@ -108,6 +119,30 @@ describe('asStaffPlan', () => {
     const read = { ...plan, staff: [waiting, told, calledOff] };
 
     expect(asStaffPlan(read)).toEqual(read);
+  });
+
+  it('reads a change by text held for quiet hours and not delivered, and how each is reached (sc-96965)', () => {
+    const quiet = {
+      ...entry,
+      noticeReach: 'text',
+      notice: { state: 'quiet', goesAt: '2026-11-02T09:00:00+01:00' },
+    };
+    const failed = {
+      ...entry,
+      id: 'f',
+      noticeReach: 'text',
+      notice: { state: 'failed', reason: 'phone_off', code: '30003' },
+    };
+    const read = { ...plan, staff: [quiet, failed] };
+
+    expect(asStaffPlan(read)).toEqual(read);
+    expect(
+      asStaffPlan({
+        ...plan,
+        staff: [{ ...failed, notice: { state: 'failed', reason: 'lost', code: null } }],
+      }),
+    ).toBeNull();
+    expect(asStaffPlan({ ...plan, staff: [{ ...entry, noticeReach: 'pigeon' }] })).toBeNull();
   });
 
   it('reads a change without the day its times need not name as none, undated', () => {
@@ -196,6 +231,7 @@ describe('asStaffPlan', () => {
         {
           id: 'c1',
           name: 'Main',
+          firedAt: '2030-11-14T20:41:00.000+00:00',
           items: [
             { name: 'Rice', dishedAt: 'pass' },
             { name: 'Chicken', dishedAt: 'grill' },
@@ -210,6 +246,26 @@ describe('asStaffPlan', () => {
       staff: [onIt],
       stations,
     });
+  });
+
+  it('reads a place its person can’t make on the shift and on their own shifts, and refuses one without the mark (sc-112434)', () => {
+    const marked = { ...entry, shifts: [{ ...entry.shifts[0], cantMakeIt: true }] };
+    const read = {
+      ...plan,
+      staff: [marked],
+      shifts: [{ ...plan.shifts[0], cantMakeIt: ['s1'] }],
+    };
+
+    expect(asStaffPlan(read)).toEqual(read);
+    expect(
+      asStaffPlan({ ...plan, shifts: [{ ...plan.shifts[0], cantMakeIt: undefined }] }),
+    ).toBeNull();
+    expect(
+      asStaffPlan({
+        ...plan,
+        staff: [{ ...entry, shifts: [{ ...entry.shifts[0], cantMakeIt: undefined }] }],
+      }),
+    ).toBeNull();
   });
 
   it('refuses a plan without stations, and a station of a kind it does not know', () => {
@@ -270,11 +326,44 @@ describe('asStaffLinkWindow', () => {
 
   it('reads a link not open yet with no time as one for someone with no shift', () => {
     expect(asStaffLinkWindow({ state: 'not_yet' })).toEqual({ state: 'not_yet', from: null });
-    expect(asStaffLinkWindow({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' })).toEqual({
-      state: 'not_yet',
-      from: '2026-10-24T05:00:00+01:00',
-    });
     expect(asStaffLinkWindow({ state: 'not_yet', from: 5 })).toBeNull();
+  });
+
+  it('reads a link not open yet with the shifts still to start, and refuses one without them (sc-112434)', () => {
+    const shift = {
+      id: 's1',
+      job: 'Door',
+      startsAt: '2026-10-24T16:30:00+01:00',
+      endsAt: '2026-10-24T21:00:00+01:00',
+      cantMakeIt: true,
+      changeable: true,
+    };
+    const closed = {
+      state: 'not_yet',
+      from: '2026-10-24T04:30:00+01:00',
+      shifts: [shift],
+      longEvent: false,
+      event: { name: 'Owambe' },
+      organisation: null,
+      job: 'Door',
+      mobile: { countryCode: 'NG', lastDigits: '4512' },
+      reader: 'other',
+      name: 'Ada Obi',
+    };
+
+    expect(asStaffLinkWindow(closed)).toEqual({
+      ...closed,
+      event: 'Owambe',
+    });
+    expect(asStaffLinkWindow({ ...closed, reader: null })).toMatchObject({
+      reader: null,
+      name: null,
+    });
+    expect(
+      asStaffLinkWindow({ ...closed, reader: 'yours', name: null, organisation: 'Lumen Feiras' }),
+    ).toMatchObject({ reader: 'yours', organisation: 'Lumen Feiras' });
+    expect(asStaffLinkWindow({ ...closed, shifts: [{ ...shift, cantMakeIt: 'yes' }] })).toBeNull();
+    expect(asStaffLinkWindow({ state: 'not_yet', from: '2026-10-24T05:00:00+01:00' })).toBeNull();
   });
 });
 
@@ -287,6 +376,7 @@ describe('asStaffReminder', () => {
     unreachable: 2,
     sent: null,
     concluded: null,
+    texts: null,
   };
 
   it('reads the card (sc-4333)', () => {
@@ -304,6 +394,13 @@ describe('asStaffReminder', () => {
       sent: { date: '2026-10-16', count: 5 },
       concluded: 'called_off',
     });
+  });
+
+  it('reads the texts of the next reminder with their cost (sc-96965)', () => {
+    const texts = { count: 2, credits: 124, short: 1 };
+
+    expect(asStaffReminder({ ...card, texts })).toEqual({ ...card, texts });
+    expect(asStaffReminder({ ...card, texts: { count: 2 } })).toBeNull();
   });
 
   it('refuses a shape it does not know', () => {

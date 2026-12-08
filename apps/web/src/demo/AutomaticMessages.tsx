@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { useEffect, useRef } from 'react';
+import { Link, Navigate, useSearchParams } from 'react-router';
 
 import { ActionPair } from '../components/ActionPair.tsx';
 import { Glyph } from '../components/Glyph.tsx';
@@ -11,8 +11,7 @@ import {
   AW,
   type AutoKey,
   type AutoState,
-  type AutoStateName,
-  EVENT,
+  NO_SWITCH,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -22,24 +21,33 @@ import {
   press,
   publish,
   rowOf,
-  seed,
 } from './automaticMessages.ts';
 import { MESSAGES_AT } from './messages.ts';
-import './howItsGoing.css';
+import { BellRow } from './MessagesBell.tsx';
+import { AutoRowBones } from './MessagesBones.tsx';
+import '../routes/app/events/automaticMessages.css';
 import './automaticMessages.css';
 
-const AREAS = ['Overview', 'Guests', 'Seating', 'Menu', 'Service', 'Messages', 'Reports'];
-
-/** /demo/automatic-messages (sc-3974): the Messages page's Automatic messages card under All messages, at 1280 × 800. */
+/** /demo/automatic-messages (sc-3974): the card's states, now in Messages' own pane (#107681), so the 28 Nov page of its own goes. */
 export function AutomaticMessagesPage() {
   const [params] = useSearchParams();
   const name = autoStateOf(params.get('state'));
 
-  return <AutomaticMessages key={name} name={name} />;
+  return <Navigate to={`${MESSAGES_AT}/automatic?state=${name}`} replace />;
 }
 
-function AutomaticMessages({ name }: { name: AutoStateName }) {
-  const [s, setS] = useState<AutoState>(() => seed(name));
+/** The Automatic messages card in Messages' right-hand pane, or on its own screen in the app. Without messages.manage the switches show On or Off and cannot be pressed. */
+export function AutomaticPane({
+  s,
+  onChange,
+  manage,
+  whyOff,
+}: {
+  s: AutoState;
+  onChange: (next: AutoState) => void;
+  manage: boolean;
+  whyOff: string | null;
+}) {
   const focusTo = useRef('');
 
   useEffect(() => {
@@ -50,83 +58,43 @@ function AutomaticMessages({ name }: { name: AutoStateName }) {
 
   function act(next: AutoState, focus = ''): void {
     focusTo.current = focus;
-    setS(next);
+    onChange(next);
   }
 
   const draft = draftLine(s);
 
   return (
-    <div className="hig-page">
-      <div className="hig-desk">
-        <nav className="hig-side" aria-label="Event">
-          <div className="hig-org">
-            <span className="hig-org-mark" aria-hidden="true">
-              IE
-            </span>
-            <span>Ire Events</span>
-          </div>
-          <Link className="hig-side-link" to="/demo">
-            ‹ All states in the demo
-          </Link>
-          <div className="hig-event">
-            <strong>{EVENT}</strong>
-            <span className="hig-live-pill am-phase" data-draft={draft != null || undefined}>
-              <span className="am-phase-mark" aria-hidden="true" />
-              {draft == null ? 'Live' : 'Draft'}
-            </span>
-          </div>
-          <ul className="hig-areas">
-            {AREAS.map((area) => (
-              <li
-                key={area}
-                className="hig-area"
-                aria-current={area === 'Messages' ? 'page' : undefined}
-              >
-                {area}
-              </li>
-            ))}
-          </ul>
-        </nav>
-        <main id="content" className="hig-main">
-          <header className="hig-header">
-            <div>
-              <h1>{AW.title}</h1>
-              <p className="hig-meta">{EVENT}</p>
-            </div>
-          </header>
-          <div className="hig-scroll">
-            <section className="am-card" aria-labelledby="am-all">
-              <h2 id="am-all" className="am-heading">
-                {AW.allMessages}
-              </h2>
-              <p className="am-line">{AW.allMessagesLine}</p>
-              <Link className="am-open" to={MESSAGES_AT}>
-                Open All messages
-                <Glyph name="chevron" size={16} weight={2.2} />
-              </Link>
-            </section>
-            <Card s={s} act={act} />
-            <div className="am-demo-only">
-              <p>{`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}”`}</p>
-              <span className="am-pill">{SAID_WORDS.proposed}</span>
-              {draft != null && (
-                <>
-                  <p>Demo only: the event’s own Make live publishes it.</p>
-                  <button
-                    type="button"
-                    className="button"
-                    data-am="publish"
-                    onClick={() => act(publish(s), '[data-am="switch-reminders"]')}
-                  >
-                    Publish the event
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </main>
-        {s.confirm != null && <TurnOff s={s} act={act} />}
+    <div className="am-pane">
+      <BellRow>
+        <h2
+          id="am-auto"
+          className="am-heading"
+          tabIndex={s.loading ? undefined : -1}
+          data-focus={s.loading ? undefined : 'automatic'}
+        >
+          {AW.heading}
+        </h2>
+      </BellRow>
+      <Card s={s} act={act} manage={manage} whyOff={whyOff} />
+      <div className="am-demo-only">
+        <p>{`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}”`}</p>
+        <span className="am-pill">{SAID_WORDS.proposed}</span>
+        {!manage && <p>{`Without messages.manage, under the heading: “${NO_SWITCH}”`}</p>}
+        {draft != null && manage && (
+          <>
+            <p>Demo only: the event’s own Make live publishes it.</p>
+            <button
+              type="button"
+              className="button"
+              data-am="publish"
+              onClick={() => act(publish(s), '[data-am="switch-reminders"]')}
+            >
+              Publish the event
+            </button>
+          </>
+        )}
       </div>
+      {s.confirm != null && <TurnOff s={s} act={act} />}
       <p className="desk-unseen" role="status">
         {s.said}
       </p>
@@ -134,35 +102,37 @@ function AutomaticMessages({ name }: { name: AutoStateName }) {
   );
 }
 
-function Card({ s, act }: { s: AutoState; act: (next: AutoState, focus?: string) => void }) {
+function Card({
+  s,
+  act,
+  manage,
+  whyOff,
+}: {
+  s: AutoState;
+  act: (next: AutoState, focus?: string) => void;
+  manage: boolean;
+  whyOff: string | null;
+}) {
   const draft = draftLine(s);
 
   if (s.loading)
     return (
       <section className="am-card" aria-labelledby="am-auto" aria-busy="true">
-        <h2 id="am-auto" className="am-heading">
-          {AW.heading}
-        </h2>
         <p className="desk-unseen" role="status">
           {AW.loading}
         </p>
-        <ul className="am-rows" aria-hidden="true">
-          {AUTO_KEYS.map((key) => (
-            <li key={key} className="am-row am-bones">
-              <span className="am-bone am-bone-title" />
-              <span className="am-bone am-bone-line" />
-              <span className="am-bone am-bone-inset" />
-            </li>
-          ))}
-        </ul>
+        <AutoRowBones />
       </section>
     );
 
   return (
     <section className="am-card" aria-labelledby="am-auto">
-      <h2 id="am-auto" className="am-heading">
-        {AW.heading}
-      </h2>
+      {whyOff != null && (
+        <p id="am-why" className="mg-why">
+          <Glyph name="info" size={16} weight={2.2} />
+          <span>{whyOff}</span>
+        </p>
+      )}
       {draft != null && (
         <p className="am-inset am-draft">
           <span className="am-ring" aria-hidden="true" />
@@ -171,7 +141,7 @@ function Card({ s, act }: { s: AutoState; act: (next: AutoState, focus?: string)
       )}
       <ul className="am-rows">
         {AUTO_KEYS.map((key) => (
-          <Row key={key} s={s} k={key} act={act} />
+          <Row key={key} s={s} k={key} act={act} manage={manage} />
         ))}
       </ul>
       <p className="am-footer">{AW.footer}</p>
@@ -183,13 +153,16 @@ function Row({
   s,
   k,
   act,
+  manage,
 }: {
   s: AutoState;
   k: AutoKey;
   act: (next: AutoState, focus?: string) => void;
+  manage: boolean;
 }) {
   const row = rowOf(s, k);
   const told = `am-${k}-when`;
+  const off = !row.live || !manage;
 
   return (
     <li className="am-row">
@@ -201,10 +174,10 @@ function Row({
           className="general-switch am-switch"
           aria-checked={row.shownOn}
           aria-label={row.name}
-          aria-describedby={told}
+          aria-describedby={manage ? told : `am-why ${told}`}
           data-am={`switch-${k}`}
-          data-dim={!row.live || undefined}
-          {...offButton(!row.live, { dim: false })}
+          data-dim={off || undefined}
+          {...offButton(off, { dim: false })}
           onClick={() => {
             const next = press(s, k);
             act(next, next.confirm == null ? `[data-am="switch-${k}"]` : '');

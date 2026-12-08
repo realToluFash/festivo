@@ -52,6 +52,12 @@ export function useProof(via: 'password' | Provider | null, twoFactorOn: boolean
     setCodeAsked(fresh.codeAsked);
   }
 
+  /** The held proof ran out: the step starts over at the provider's button with the notice that says so. */
+  function lapse() {
+    startOver();
+    setExpired({});
+  }
+
   async function submit(password: string, code: string): Promise<ProofOutcome> {
     keysStayDown();
     setChecking(true);
@@ -82,8 +88,7 @@ export function useProof(via: 'password' | Provider | null, twoFactorOn: boolean
       }
 
       if (via !== 'password' && keptProofRanOut(error, sentKept)) {
-        startOver();
-        setExpired({});
+        lapse();
 
         return { kind: 'expired' };
       }
@@ -104,5 +109,5 @@ export function useProof(via: 'password' | Provider | null, twoFactorOn: boolean
     }
   }
 
-  return { codeAsked, expired, signedIn, checking, refusal, setRefusal, submit, startOver };
+  return { codeAsked, expired, signedIn, checking, refusal, setRefusal, submit, startOver, lapse };
 }

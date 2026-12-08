@@ -6,6 +6,8 @@ namespace App\Domain\Budget\Http;
 
 use App\Domain\Budget\BudgetRange;
 use App\Domain\Budget\BudgetWhatIf;
+use App\Domain\Budget\CeilingTotals;
+use App\Domain\Budget\Model\CeilingCrossing;
 use App\Domain\Budget\Model\LineCost;
 use App\Domain\Budget\Model\LineMove;
 use App\Domain\Budget\Model\Quantity;
@@ -13,10 +15,14 @@ use App\Domain\Budget\Model\QuantityFacts;
 use App\Domain\Budget\Model\WhatIfChanges;
 use App\Domain\Budget\QuantityResolver;
 use App\Domain\Budget\StaffCosts;
+use App\Entity\BudgetCeiling;
 use App\Entity\BudgetLine;
 use App\Entity\Event;
+use App\Enum\CeilingState;
 use App\Enum\CostBasis;
+use App\Enum\CostCategory;
 use App\Locale\Money;
+use App\Repository\BudgetCeilingRepository;
 use App\Repository\BudgetLineRepository;
 use BcMath\Number;
 use Psl\Dict;
@@ -27,18 +33,23 @@ use Psl\Vec;
  * @phpstan-type CostedLine array{id: string, label: string, category: string, basis: string, rate: ?string, amount: ?string, currency: string, note: ?string, notPriced: bool, quantity: array{count: int, source: string, reason: ?string}, createdAt: string, updatedAt: string, cost: array{confirmed: string, potential: string}}
  * @phpstan-type PerHead array{amount: ?string, heads: int}
  * @phpstan-type Counted array{count: int, source: string, reason: ?string}
- * @phpstan-type Range array{currency: string, confirmed: string, potential: string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, staff: StaffHeadline, quantities: array<string, Counted>, lines: list<CostedLine>}
+ * @phpstan-type Held array{amount: string, state: string, confirmed: string, potential: string}
+ * @phpstan-type CategoryHeld array{category: string, amount: string, state: string, confirmed: string, potential: string}
+ * @phpstan-type Ceiling array{whole: ?Held, categories: list<CategoryHeld>}
+ * @phpstan-type Range array{currency: string, confirmed: string, potential: string, perHead: array{confirmed: PerHead, potential: PerHead}, notPriced: int, staff: StaffHeadline, quantities: array<string, Counted>, lines: list<CostedLine>, ceiling: Ceiling}
  *
  * @phpstan-import-type Headline from StaffRatesSerialiser as StaffHeadline
  *
  * @phpstan-type Moved array{from: string, to: string, delta: string}
  * @phpstan-type MovedLine array{id: string, label: string, category: string, basis: string, quantity: array{confirmed: array{from: int, to: int}, potential: array{from: int, to: int}, reason: ?string}, known: bool, cost: array{confirmed: Moved, potential: Moved}|null}
- * @phpstan-type WhatIf array{currency: string, confirmed: Moved, potential: Moved, fullCostKnown: bool, lines: list<MovedLine>}
+ * @phpstan-type Crossing array{category: ?string, figure: string, total: string, ceiling: string}
+ * @phpstan-type WhatIf array{currency: string, confirmed: Moved, potential: Moved, fullCostKnown: bool, lines: list<MovedLine>, ceiling: ?Crossing}
  */
 final readonly class BudgetSerialiser
 {
     public function __construct(
         private BudgetLineRepository $budgetLineRepository,
+        private BudgetCeilingRepository $budgetCeilingRepository,
         private QuantityResolver $quantityResolver,
         private StaffCosts $staffCosts,
         private StaffRatesSerialiser $staffRatesSerialiser,
@@ -84,6 +95,39 @@ final readonly class BudgetSerialiser
                 ...self::line($cost->line, $facts),
                 'cost' => ['confirmed' => Money::written($cost->confirmedMinor, $currency), 'potential' => Money::written($cost->potentialMinor, $currency)],
             ]),
+            'ceiling' => $this->ceiling($range, $this->budgetCeilingRepository->findOnEvent($event), $currency),
+        ];
+    }
+
+    /**
+     * Each ceiling with its state and the totals it is held against (sc-90): worked out here once, so the web, the apps and the what-if answer cannot disagree.
+     *
+     * @param list<BudgetCeiling> $ceilings
+     *
+     * @return Ceiling
+     */
+    private function ceiling(BudgetRange $range, array $ceilings, string $currency): array
+    {
+        $held = static function (BudgetCeiling $ceiling) use ($range, $currency): array {
+            [$confirmed, $potential] = CeilingTotals::of($range, $ceiling->getCategory());
+
+            return [
+                'amount' => Money::written($ceiling->getAmountMinor(), $currency),
+                'state' => CeilingState::of($confirmed, $potential, $ceiling->getAmountMinor())->value,
+                'confirmed' => Money::written($confirmed, $currency),
+                'potential' => Money::written($potential, $currency),
+            ];
+        };
+        $whole = Vec\filter($ceilings, static fn (BudgetCeiling $ceiling): bool => null === $ceiling->getCategory());
+        $byCategory = Dict\reindex(Vec\filter($ceilings, static fn (BudgetCeiling $ceiling): bool => null !== $ceiling->getCategory()), static fn (BudgetCeiling $ceiling): string => $ceiling->getCategory()?->value ?? '');
+
+        return [
+            'whole' => [] === $whole ? null : $held($whole[0]),
+            'categories' => Vec\filter_nulls(Vec\map(CostCategory::cases(), static function (CostCategory $category) use ($byCategory, $held): ?array {
+                $ceiling = $byCategory[$category->value] ?? null;
+
+                return null === $ceiling ? null : ['category' => $category->value, ...$held($ceiling)];
+            })),
         ];
     }
 
@@ -92,6 +136,7 @@ final readonly class BudgetSerialiser
     {
         $currency = $event->getCurrency();
         $answer = BudgetWhatIf::of($this->budgetLineRepository->findOnEvent($event), $facts, $changes);
+        $crossing = CeilingTotals::crossed($answer->now, $answer->then, $this->budgetCeilingRepository->findOnEvent($event));
         $moved = static fn (Number $from, Number $to): array => [
             'from' => Money::written($from, $currency),
             'to' => Money::written($to, $currency),
@@ -119,6 +164,7 @@ final readonly class BudgetSerialiser
                     'potential' => $moved($move->now->potentialMinor, $move->then->potentialMinor),
                 ] : null,
             ]),
+            'ceiling' => null === $crossing ? null : self::crossing($crossing, $currency),
         ];
     }
 
@@ -129,7 +175,7 @@ final readonly class BudgetSerialiser
     }
 
     /** @return Line */
-    private static function line(BudgetLine $line, QuantityFacts $facts): array
+    public static function line(BudgetLine $line, QuantityFacts $facts): array
     {
         $currency = $line->getEvent()->getCurrency();
         $price = $line->getPriceMinor();
@@ -149,6 +195,17 @@ final readonly class BudgetSerialiser
             'quantity' => $quantity,
             'createdAt' => $line->getCreatedAt()->format(\DATE_ATOM),
             'updatedAt' => $line->getUpdatedAt()->format(\DATE_ATOM),
+        ];
+    }
+
+    /** @return Crossing */
+    private static function crossing(CeilingCrossing $crossing, string $currency): array
+    {
+        return [
+            'category' => $crossing->category?->value,
+            'figure' => $crossing->settled ? 'settled' : 'if_all_come',
+            'total' => Money::written($crossing->totalMinor, $currency),
+            'ceiling' => Money::written($crossing->ceilingMinor, $currency),
         ];
     }
 

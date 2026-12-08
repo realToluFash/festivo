@@ -6,10 +6,18 @@ import {
   TextInput,
   type TextInputInstance,
   View,
+  type ViewInstance,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
 
-import { FocusEdge, focusChecked, focusRefused, useHeld } from '../components/Field.tsx';
+import {
+  FocusEdge,
+  focusBeside,
+  focusChecked,
+  focusRefused,
+  useHeld,
+} from '../components/Field.tsx';
+import { fieldFocused, fieldLeft } from '../components/focusedField.ts';
 import { Text } from '../components/Text.tsx';
 import { codeProps, fieldName, refusedHint, refusedName } from '../kit/fields.ts';
 import { useBoldText } from '../theme/boldText.ts';
@@ -27,6 +35,8 @@ export interface CodeBoxesHandle {
   focus: () => void;
   /** To the boxes a client check names, the keys up on them. */
   focusChecked: () => void;
+  /** To the boxes from a control beside them, as Paste: boxes holding the keys stay as they are, so their group's lift keeps the control in sight. */
+  focusBeside: () => void;
   /** To the boxes a server refusal names, never raising the keys. */
   focusRefused: () => void;
 }
@@ -57,6 +67,7 @@ export function CodeBoxes({
   const { t } = useTranslation();
   const refused = line == null ? null : { word: t('forms.invalid'), line };
   const input = useRef<TextInputInstance>(null);
+  const boxes = useRef<ViewInstance>(null);
   const [focused, setFocused] = useState(false);
   const [wrong, setWrong] = useState(false);
   const bold = useBoldText();
@@ -76,6 +87,7 @@ export function CodeBoxes({
     },
     focus: () => input.current?.focus(),
     focusChecked: () => focusChecked(input),
+    focusBeside: () => focusBeside(input),
     focusRefused: () => focusRefused(input),
   }));
 
@@ -83,10 +95,16 @@ export function CodeBoxes({
     if (done) tap.done();
   }, [done]);
 
+  useEffect(() => {
+    const mounted = boxes.current;
+
+    return () => fieldLeft(mounted);
+  }, []);
+
   const digits = [...value];
 
   return (
-    <View>
+    <View ref={boxes}>
       <Animated.View
         style={[styles.row, shaken]}
         accessibilityElementsHidden
@@ -121,8 +139,14 @@ export function CodeBoxes({
         contextMenuHidden={false}
         selectionColor="transparent"
         selectionHandleColor="transparent"
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
+        onFocus={() => {
+          setFocused(true);
+          fieldFocused(boxes.current);
+        }}
+        onBlur={() => {
+          setFocused(false);
+          fieldLeft(boxes.current);
+        }}
         style={inputFaced(styles.input, 'sans', bold)}
         aria-invalid={wrong}
         testID={testID}

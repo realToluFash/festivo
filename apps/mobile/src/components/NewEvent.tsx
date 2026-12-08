@@ -6,6 +6,7 @@ import {
   type EventFormField,
   type HostErrors,
   type HostRow,
+  type ReadOnlyRefusal,
   type VenueDraft,
   addressLookup,
   coverTypeOf,
@@ -18,17 +19,16 @@ import {
   hostErrorsOf,
   isEventType,
   newEventHosts,
+  readOnlyRefusalOf,
+  roleHolds,
   skippedLine,
   startMoved,
-  timezoneLabel,
   visibleLength,
-  withCurrent,
 } from '@soirely/domain';
 import { launchImageLibraryAsync } from 'expo-image-picker';
 import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Platform,
-  ScrollView,
   StyleSheet,
   type TextInputInstance,
   View,
@@ -53,15 +53,17 @@ import {
 import { markCoverRefused } from '../kit/eventSaved.ts';
 import { pickedBytes } from '../kit/pickedBytes.ts';
 import { tokens } from '../theme/tokens.ts';
+import { ReadOnlyRefusalLayer } from './ReadOnlyRefusal.tsx';
 import { AlertLine } from './AlertLine.tsx';
 import { focusPicker } from './CountryPicker.tsx';
 import { discardCoverUpload } from './CoverField.tsx';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { useZoneTitle } from '../zoneCities.ts';
+import { ZoneChoices } from './ZoneLists.tsx';
 import { useEarlyBack } from './earlyBack.ts';
 import { EventCover } from './EventCover.tsx';
 import {
   ArrivalNoteField,
-  Choices,
   CoverPhotoFields,
   CoverPreview,
   CoverUpload,
@@ -89,7 +91,7 @@ import { type FormSection, keysGoDownFor, sectionQuiet, typedIn } from './refuse
 import { type ScreenReaderTarget, useScreenReaderOn } from './screenReaderFocus.ts';
 import { usePickerFocusBack } from './pickerFocusBack.ts';
 import { Pill } from './SettingsParts.tsx';
-import { ASK_WIDTH, type AskProps, FocusedScreen } from './Summary.tsx';
+import { ASK_WIDTH, type AskProps, FocusedBodyScroll, FocusedScreen } from './Summary.tsx';
 
 type Status = 'editing' | 'sending' | 'failed' | 'created';
 
@@ -125,6 +127,7 @@ export function NewEventScreen({
   const locale = currentLocale();
   const wallLocale = dateLocale();
   const [from] = useState<EventTyped>(() => blankEvent(organisation));
+  const [readOnly, setReadOnly] = useState<ReadOnlyRefusal | null>(null);
   const [typed, setTyped] = useState(from);
   const [endChosen, setEndChosen] = useState(false);
   const [moved, setMoved] = useState<string | null>(null);
@@ -137,7 +140,7 @@ export function NewEventScreen({
   const [picking, setPicking] = useState<Picking | null>(null);
   const [list, setList] = useState<ListOpen | null>(null);
   const [leaving, setLeaving] = useState(false);
-  const listFocusBack = usePickerFocusBack(list == null);
+  const listFocusBack = usePickerFocusBack(list == null, true);
   const closeList = () => {
     listFocusBack.closing();
     setList(null);
@@ -199,6 +202,7 @@ export function NewEventScreen({
     return () => clearTimeout(id);
   }, [opening]);
   const { draft, venue, timeZone, currency, hosts } = typed;
+  const zoneTitle = useZoneTitle(timeZone);
   const quietAfter = quietOn?.field ?? null;
   const dirty = isDirty(typed, from) || photo.kind !== 'none';
   const leaves = useLeaveAsk(dirty && status !== 'created', () => setLeaving(true), onClose);
@@ -260,10 +264,6 @@ export function NewEventScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusOn]);
 
-  const zones = useMemo(
-    () => withCurrent(Intl.supportedValuesOf('timeZone'), from.timeZone),
-    [from.timeZone],
-  );
   const currencies = useMemo(
     () => currencyChoices('', locale, (code) => t('orgGeneral.currencyRetired', { code })),
     [locale, t],
@@ -430,6 +430,14 @@ export function NewEventScreen({
       setStatus('created');
       setOpening(created.id);
     } catch (error) {
+      const refused = readOnlyRefusalOf(error, 'createEvent', t, organisation.name);
+
+      if (refused != null) {
+        setStatus('editing');
+        setReadOnly(refused);
+        return;
+      }
+
       const outcome = sendOutcome(error, t, newEventHosts(hosts));
 
       if (outcome.kind === 'refused') {
@@ -521,9 +529,9 @@ export function NewEventScreen({
         ? {
             title: t('eventForm.timeZone'),
             body: (
-              <Choices
-                items={zones.map((zone) => ({ key: zone, title: timezoneLabel(zone) }))}
-                on={timeZone}
+              <ZoneChoices
+                held={from.timeZone}
+                value={timeZone}
                 onPick={(zone) => {
                   change('timeZone', { timeZone: zone });
                   closeList();
@@ -549,6 +557,19 @@ export function NewEventScreen({
             }
           : null;
   const over =
+    (readOnly == null
+      ? null
+      : {
+          layer: (
+            <ReadOnlyRefusalLayer
+              refusal={readOnly}
+              billing={roleHolds(organisation, 'billing.manage')}
+              onBack={() => setReadOnly(null)}
+              testID="eventForm.readOnly"
+            />
+          ),
+          onClose: () => setReadOnly(null),
+        }) ??
     pickerOver(picking, wallLocale, () => setPicking(null)) ??
     (listed == null
       ? null
@@ -572,11 +593,15 @@ export function NewEventScreen({
           onClose: closeList,
         });
 
-  const suggestions: Suggested[] = seen.suggestions.map((one) => ({
-    key: one.id,
-    title: one.text,
-    line: one.secondaryText ?? undefined,
-  }));
+  const suggestions = useMemo<Suggested[]>(
+    () =>
+      seen.suggestions.map((one) => ({
+        key: one.id,
+        title: one.text,
+        line: one.secondaryText ?? undefined,
+      })),
+    [seen.suggestions],
+  );
   const offer =
     seen.offered != null && seen.offered.zone !== timeZone
       ? {
@@ -624,7 +649,7 @@ export function NewEventScreen({
       fills
       testID="eventForm"
     >
-      <ScrollView
+      <FocusedBodyScroll
         style={styles.fill}
         contentContainerStyle={styles.body}
         keyboardShouldPersistTaps="handled"
@@ -791,6 +816,7 @@ export function NewEventScreen({
             nameRef={venueNameInput}
             addressRef={venueAddressInput}
             off={busy}
+            listInSight
             testID="eventForm.venue"
           />
           <ArrivalNoteField
@@ -823,7 +849,7 @@ export function NewEventScreen({
                 key={listFocusBack.openerKey}
                 ref={pickers.timeZone}
                 label={t('eventForm.timeZone')}
-                value={timezoneLabel(timeZone)}
+                value={zoneTitle}
                 wrong={errors.timeZone != null}
                 onPress={() => !busy && openList('zone', pickers.timeZone)}
                 testID="eventForm.timeZone"
@@ -856,7 +882,7 @@ export function NewEventScreen({
             </EventField>
           </View>
         </Part>
-      </ScrollView>
+      </FocusedBodyScroll>
       <View style={[styles.foot, { paddingBottom: insets.bottom > 0 ? 12 : 34 }]}>
         {status === 'failed' && <EventNotice tone="broken" words={failed} interrupts />}
         {problems != null && (

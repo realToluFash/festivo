@@ -15,11 +15,13 @@ use App\Entity\SeatAssignment;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
+use App\Entity\ServiceRun;
 use App\Entity\User;
 use App\Enum\EventStatus;
 use App\Enum\SectionColour;
 use App\Enum\TableShape;
 use App\Locale\NameNormaliser;
+use App\Repository\ServiceRunRepository;
 use App\Tests\ApiTestCase;
 use App\Tests\Traits\OnboardsAccounts;
 use DateTimeImmutable;
@@ -146,7 +148,23 @@ abstract class ServiceTestCase extends ApiTestCase
     {
         $serving = self::service(ServingTables::class)->find($this->event, $tableKey) ?? self::fail('no table ' . $tableKey);
         $course = self::em()->find(MenuCourse::class, $course->getId()) ?? self::fail('no course');
+        $this->started($course);
         self::service(ServiceSteps::class)->fire($course, $serving, self::em()->find(User::class, $this->owner->getId()) ?? self::fail('no owner'));
+    }
+
+    /** Service as Start service leaves it, on the event's own course, whatever the event's phase: a fire needs it (sc-4009). */
+    protected function started(?MenuCourse $course = null): ServiceRun
+    {
+        $event = self::em()->find(Event::class, $this->event->getId()) ?? self::fail('no event');
+        $run = self::service(ServiceRunRepository::class)->findOneOf($event);
+
+        if (null === $run) {
+            $run = new ServiceRun($event, $course ?? $this->course, new DateTimeImmutable('2027-03-06T18:45:00Z'), self::em()->find(User::class, $this->owner->getId()));
+            self::em()->persist($run);
+            self::em()->flush();
+        }
+
+        return $run;
     }
 
     protected static function keyOf(SeatingTable $table): string
@@ -345,7 +363,7 @@ abstract class ServiceTestCase extends ApiTestCase
             return ['plates' => [] !== $onTray ? $onTray : $this->stagesOf([$subject])];
         }
 
-        $matches = Regex\first_match($path, '#/trays/([^/]+)/(check|take-to-table|all-served)$#');
+        $matches = Regex\first_match($path, '#/trays/([^/]+)/(check|take-to-table|all-served|pause)$#');
 
         if (null !== $matches) {
             return ['plates' => $this->stagesOnTray($matches[1])];

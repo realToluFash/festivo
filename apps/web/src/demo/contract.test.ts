@@ -25,7 +25,7 @@ describe('the overdue banner (sc-613)', () => {
     const { invoices, today } = contractStart('overdue');
 
     expect(bannerWords(standingOf(invoices, today), CONTRACT, 'en-GB')).toBe(
-      'Your invoice for US$2,490.00 is 2 days overdue. After Sunday 29 November, Ire Events becomes read-only. Live events will keep running.',
+      'Your invoice for $2,490.00 is 2 days overdue. After Sunday 29 November, Ire Events becomes read-only. Live events will keep running.',
     );
   });
 
@@ -45,7 +45,7 @@ describe('the overdue banner (sc-613)', () => {
     const { invoices, today } = contractStart('two_overdue');
     const words = bannerWords(standingOf(invoices, today), CONTRACT, 'en-GB');
 
-    expect(words).toContain('US$2,490.00 is 17 days overdue');
+    expect(words).toContain('$2,490.00 is 17 days overdue');
     expect(words).toContain('After Sunday 29 November');
   });
 
@@ -76,7 +76,7 @@ describe('the end of the term', () => {
 
   it('bills each term once', () => {
     const { invoices } = contractStart('two_overdue');
-    const terms = invoices.filter((invoice) => invoice.total === CONTRACT.pricePerYear);
+    const terms = invoices.filter((invoice) => invoice.total === CONTRACT.priceForTerm);
 
     expect(terms.map((invoice) => invoice.issued)).toEqual(['2026-09-30', '2025-09-30']);
     expect(CONTRACT.start).toBe('2026-10-01');

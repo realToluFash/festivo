@@ -33,6 +33,7 @@ import { useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { type CoverSent, useCoverSending } from '../../../coverPick.ts';
+import { useReadOnlyRefusal } from '../../../components/useReadOnlyRefusal.tsx';
 import {
   CoverPreview,
   CoverUpload,
@@ -41,6 +42,7 @@ import {
 } from '../../../components/EventFormParts.tsx';
 import { Broken, DateTime, EditText } from '../../../components/EventPageParts.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
+import { ZoneField } from '../../../components/ZonePicker.tsx';
 import { CoverPhotoFields } from '../../../components/CoverEdit.tsx';
 import { Ask, RedAction, TitleRow } from '../../../components/SettingsParts.tsx';
 import { currentLocale, dateLocale } from '../../../i18n/index.ts';
@@ -48,7 +50,7 @@ import { LayersContext, useDeskLayers } from '../../../layers.ts';
 import { meshFor } from '../../../mesh.ts';
 import { focusWhereSent, offField } from '../../../offField.ts';
 import { can, useSession } from '../../../session.ts';
-import { currencyChoices, timeZoneChoices } from '../../../zoneAndCurrencyChoices.ts';
+import { currencyChoices } from '../../../zoneAndCurrencyChoices.ts';
 import { Forbidden } from '../Forbidden.tsx';
 import { discardCoverUpload, refusalOf } from './coverPhoto.ts';
 import { HostFields, VenueFields } from './EventFormFields.tsx';
@@ -129,6 +131,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
   const [unsent, setUnsent] = useState(0);
   const [moved, setMoved] = useState<string | null>(null);
   const [status, setStatus] = useState<Status>('editing');
+  const readOnly = useReadOnlyRefusal('createEvent');
   const focusNext = useRef<(() => void) | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadButton = useRef<HTMLButtonElement>(null);
@@ -138,10 +141,6 @@ function EventForm({ organisation }: { organisation: Membership }) {
   const createdAt = useRef(0);
   const copying = useCoverSending<Copy>();
   const currencies = useMemo(() => currencyChoices('', currency, locale, t), [currency, locale, t]);
-  const zones = useMemo(
-    () => timeZoneChoices(organisation.timezone, timeZone),
-    [organisation.timezone, timeZone],
-  );
   const types = useMemo(() => typeChoices(draft.type, t), [draft.type, t]);
   const busy = status === 'creating' || status === 'created';
   const typed = JSON.stringify({
@@ -381,6 +380,11 @@ function EventForm({ organisation }: { organisation: Membership }) {
         coverRefused == null ? undefined : { state: { coverRefused } },
       );
     } catch (error) {
+      if (readOnly.refuse(error)) {
+        setStatus('editing');
+        return;
+      }
+
       const refused = error instanceof ApiError && error.status === 422 ? error.fieldErrors() : {};
       const fromServer: Errors = {};
       for (const field of FIELDS) if (refused[field] != null) fromServer[field] = refused[field];
@@ -639,11 +643,11 @@ function EventForm({ organisation }: { organisation: Membership }) {
 
       <FormBlock title={t('eventForm.zoneHeading')}>
         <div className="ev-new-pair">
-          <Select
+          <ZoneField
             id="event-time-zone"
             label={t('eventForm.timeZone')}
+            held={organisation.timezone}
             value={timeZone}
-            choices={zones.map((one) => [one.value, one.label] as const)}
             error={errors.timeZone}
             help={t('eventPage.timesIn', { timeZone })}
             off={busy}
@@ -701,6 +705,7 @@ function EventForm({ organisation }: { organisation: Membership }) {
           onGo={leave.asking.go}
         />
       )}
+      {readOnly.dialog}
     </form>
   );
 }

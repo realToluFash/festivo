@@ -49,7 +49,7 @@ describe("the sidebar's word widths", () => {
     widths.subscribe(() => (first += 1));
     widths.subscribe(() => (second += 1));
 
-    expect(sideReadings(widths, 'Calendar', 45, 'medium', 'label').read).toBeNull();
+    expect(sideReadings(widths, 'Calendar', 45, 'medium', 'label', 'ios').read).toBeNull();
 
     widths.keep(45, 'medium', 'Calendar', 210);
     widths.keep(45, 'medium', '\nCalendar', 210);
@@ -57,7 +57,7 @@ describe("the sidebar's word widths", () => {
     widths.keep(45, 'medium', '\nCalendar', 210);
 
     expect([first, second]).toEqual([2, 2]);
-    expect(sideReadings(widths, 'Calendar', 45, 'medium', 'label').read).toEqual({
+    expect(sideReadings(widths, 'Calendar', 45, 'medium', 'label', 'ios').read).toEqual({
       words: [{ width: 210, letters: 8 }],
       whole: { width: 210, letters: 8 },
     });
@@ -68,7 +68,7 @@ describe("the sidebar's word widths", () => {
     widths.keep(45, 'semibold', '\nAda Lovelace', 300);
     widths.keep(45, 'semibold', 'Ada', 80);
 
-    expect(sideReadings(widths, 'Ada Lovelace', 45, 'semibold', 'lines').read).toBeNull();
+    expect(sideReadings(widths, 'Ada Lovelace', 45, 'semibold', 'lines', 'ios').read).toBeNull();
   });
 
   it('is what every sidebar reads and redraws on, not a copy of its own', () => {

@@ -1,9 +1,10 @@
+import { type Colleague, type ColleagueRing } from '@soirely/api-client';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
 import { f } from './seatingDraw.ts';
-import { type Colleague, type ColleagueRing, useRings } from './seatingPresence.ts';
+import { useRings } from './seatingRings.ts';
 
 /** Each further colleague's ring sits outside the last: its 2 px white gap, then its 3 px line. */
 const RING_STEP = 5;

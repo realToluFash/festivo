@@ -95,6 +95,8 @@ export interface MenuCourse {
   scheduleItem: { id: string; title: string } | null;
   answer: MenuAnswer;
   skippable: boolean;
+  /** When the course was first fired for any table during service (sc-4009); null before. From then its items can't change. */
+  firedAt: string | null;
   dishes: MenuDish[];
   /** Served with this course (sc-34230): on every plate of it, after the dish's items. */
   ownItems: string[];
@@ -344,6 +346,7 @@ function asMenuCourse(raw: unknown): MenuCourse | null {
       ? { id: linked.id, title: linked.title }
       : null;
   const given = asCourseDefault(raw.default);
+  const firedAt = typeof raw.firedAt === 'string' ? raw.firedAt : null;
 
   return read.every((dish) => dish != null) &&
     ownItems != null &&
@@ -357,6 +360,7 @@ function asMenuCourse(raw: unknown): MenuCourse | null {
         scheduleItem,
         answer,
         skippable,
+        firedAt,
         dishes: read as MenuDish[],
         ownItems,
         items,

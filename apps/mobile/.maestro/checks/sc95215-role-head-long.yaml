@@ -15,6 +15,7 @@ appId: host.exp.Exponent
 - waitForAnimationToEnd
 - tapOn:
     id: 'people.row.${PERSON2}'
+    point: '50%,85%'
 - extendedWaitUntil:
     visible:
       id: 'people.roleSheet.scroll'

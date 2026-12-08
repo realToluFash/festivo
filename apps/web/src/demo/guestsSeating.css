@@ -214,7 +214,7 @@
   text-align: center;
 }
 
-/* A 1280-wide window at 400% zoom: the Table cell wraps under the name, and the details stack under the list. */
+/* A 1280-wide window at 400% zoom: the Table cell wraps under the name, and the details come before the list (wideDesk.css, sc-32279). */
 @media (width <= 40rem) {
   .gst .gs-cols {
     grid-template-columns: minmax(0, 1fr);

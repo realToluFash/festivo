@@ -1,16 +1,7 @@
 # Release build: signs in as EMAIL with PASSWORD and allows notifications from the bell, so `push` shows banners. sc-4333.
 appId: com.soirely.app
 ---
-- runFlow: release-sign-in.yaml
-- takeScreenshot: rel-signed-in
-- launchApp:
-    appId: com.soirely.app
-    permissions:
-      notifications: unset
-- extendedWaitUntil:
-    visible:
-      id: 'home.openSettings'
-    timeout: 60000
+- runFlow: release-sign-in-push-unset.yaml
 - openLink: soirely://notifications
 - extendedWaitUntil:
     visible:

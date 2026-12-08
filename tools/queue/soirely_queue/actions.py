@@ -437,6 +437,9 @@ def claim(c, a):
                 or not R.ROLES[c.role]["filter"](set(story["labels"]), story["state"]):
             raise Refused(f"sc-{story['id']} is {story['state']} "
                           f"({', '.join(story['labels']) or 'no labels'}), not in your queue")
+        if c.role == R.XCODE_ONLY and not R.needs_xcode(story):
+            raise Refused(f"{c.role} takes only needs xcode stories, and sc-{story['id']} is not "
+                          "one. Nothing claimed: pick another")
         if not R.can_take(c.role, story, machine.has_xcode):
             raise Refused(NEEDS_XCODE.format(story["id"]))
         held = W.held_epic(story, store.get_meta(c.db, "epics"))
@@ -501,6 +504,40 @@ def claim(c, a):
         c.shortcut.comment(story["id"], f"QA claim: {c.role}{takeover}")
     c.refresh(story["id"])
     return None
+
+
+def unhold(c, a):
+    """The product manager hands a story a person holds to the agent testers: the listed
+    testers leave Owners, `manual qa` comes off, and the person's claim is released."""
+    guard(c, "unhold")
+    story = c.story(a.story)
+    sid = story["id"]
+    if story["state"] not in ("Ready For QA", "In QA"):
+        raise Refused(f"sc-{sid} is {story['state']}: unhold takes a story in Ready For QA "
+                      "or In QA")
+    people = machine.manual_testers()
+    if not R.kept_for_person(story, people):
+        raise Refused(f"sc-{sid} is not kept for a person: nothing changed")
+    why = (a.text or "").strip()
+    if not why:
+        raise Refused("say why, with --text")
+    owners = list(story.get("owners") or [])
+    named = [name for name, entry in people.items() if entry.get("member") in owners]
+    claim = R.last_claim(story)
+    claimed = R.claimant(claim) if claim else None
+    if R.is_person(claimed) and claimed not in named:
+        named.append(claimed)
+    members = {entry.get("member") for entry in people.values()}
+    if any(owner in members for owner in owners):
+        c.shortcut.update(sid, owner_ids=[o for o in owners if o not in members])
+    set_labels(c, sid, remove={R.MANUAL_QA})
+    set_state(c, story, "Ready For QA", check=False)
+    text = f"{R.RELEASED} pm, {why}"
+    if named:
+        text += "\n" + " ".join(named)
+    c.shortcut.comment(sid, text)
+    c.refresh(sid)
+    return f"sc-{sid} is back in Ready For QA for the agent testers"
 
 
 def unclaim(c, a):

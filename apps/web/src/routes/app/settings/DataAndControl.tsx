@@ -9,6 +9,7 @@ import { Link, useNavigate } from 'react-router';
 
 import { api } from '../../../api.ts';
 import { DrawnGlyph, LockTag, PageLoading } from '../../../components/DataControlParts.tsx';
+import { EnterpriseLockStep } from '../../../components/EnterpriseLockStep.tsx';
 import { Refreshing } from '../../../components/OfflineBand.tsx';
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
@@ -33,6 +34,7 @@ import { domainsRow, hubCard } from './emailDomains.ts';
 import { EMAIL_DOMAINS } from './EmailDomains.tsx';
 import { exportRow, saveArchive } from './exportAllData.ts';
 import { DATA_AND_CONTROL } from './ExportAllData.tsx';
+import { GUEST_REQUEST } from './GuestRequest.tsx';
 import { useEmailDomains } from './useEmailDomains.ts';
 import { useOrganisationExport } from './useOrganisationExport.ts';
 import '../../../components/SettingsParts.css';
@@ -50,7 +52,7 @@ export function DataAndControl() {
 
 function Hub({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
-  const { layers } = useDeskLayers();
+  const { layers, covered, setHost } = useDeskLayers();
   const title = useRef<HTMLHeadingElement>(null);
   const [both, setBoth] = useState(false);
   const exported = useOrganisationExport(organisation.id, title, both);
@@ -65,7 +67,7 @@ function Hub({ organisation }: { organisation: Membership }) {
 
   return (
     <DeskPage layers={layers}>
-      <div className="desk-column">
+      <div className="desk-column" inert={covered}>
         {(exported.refreshing || domains.refreshing) && <Refreshing />}
         <TitleRow title={t('dataControl.title')} titleRef={title} />
         {!failed && (exported.load.kind === 'loading' || domains.load.kind === 'loading') && (
@@ -87,6 +89,7 @@ function Hub({ organisation }: { organisation: Membership }) {
           />
         )}
       </div>
+      <div ref={setHost} className="desk-layers" />
     </DeskPage>
   );
 }
@@ -132,6 +135,7 @@ function Loaded({
           <Says>{ask.says}</Says>
           {ask.line != null && <OnCard>{ask.line}</OnCard>}
         </div>
+        {ask.does === 'enterprise' && <EnterpriseLockStep page="data_and_control" />}
         {ask.does === 'download' && exported != null && (
           <CardStep
             label={t('exportAllData.download')}
@@ -199,6 +203,18 @@ function Loaded({
                 title={t('exportAllData.title')}
                 tag={row.ready && <Tag kind="yes" word={t('dataControl.ready')} />}
                 lines={[row.line]}
+              />
+              <Chevron />
+            </Link>
+          </li>
+          <li>
+            <Link className="desk-row dc-row" to={GUEST_REQUEST}>
+              <span className="dc-lead" aria-hidden="true">
+                <Glyph name="users" size={22} />
+              </span>
+              <RowWords
+                title={t('guestRequest.title')}
+                lines={[t('dataControl.guestRequestLine')]}
               />
               <Chevron />
             </Link>

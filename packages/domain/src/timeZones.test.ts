@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
-import { exactZone, formerName, matchingZones, zoneLabel, zoneValue } from './timeZones.ts';
+import {
+  exactZone,
+  formerName,
+  matchingZones,
+  pickerZoneTitle,
+  pickerZones,
+  type ZoneRow,
+  zoneCityBook,
+  zoneLabel,
+  zoneValue,
+} from './timeZones.ts';
 
 const ZONES = [
   { id: 'Africa/Lagos', city: 'Lagos', country: 'Nigeria', offset: '+01:00' },
@@ -228,5 +238,180 @@ describe("the account's zone on its card", () => {
 
   it('shows an id with no slash once', () => {
     expect(zoneValue('UTC', [])).toEqual({ kind: 'shown', name: 'UTC', id: null });
+  });
+});
+
+describe('the zone cities of each language (sc-120018)', () => {
+  it('asks once per language, in that language, and keeps what came', async () => {
+    const load = vi.fn(async (language: string) => [
+      { id: 'Europe/Lisbon', city: language === 'fr' ? 'Lisbonne' : 'Lisbon' },
+    ]);
+    const book = zoneCityBook(load);
+
+    expect(book.known('fr')).toBeNull();
+    await Promise.all([book.ask('fr'), book.ask('fr')]);
+    await book.ask('fr');
+
+    expect(load.mock.calls).toEqual([['fr']]);
+    expect(book.known('fr')?.get('Europe/Lisbon')).toBe('Lisbonne');
+    expect(book.known('en')).toBeNull();
+  });
+
+  it('asks again after a failed ask', async () => {
+    const load = vi
+      .fn<(language: string) => Promise<{ id: string; city: string }[]>>()
+      .mockRejectedValueOnce(new Error('offline'))
+      .mockResolvedValueOnce([{ id: 'Europe/Lisbon', city: 'Lisbonne' }]);
+    const book = zoneCityBook(load);
+
+    await expect(book.ask('fr')).rejects.toThrow('offline');
+    await book.ask('fr');
+
+    expect(book.known('fr')?.get('Europe/Lisbon')).toBe('Lisbonne');
+  });
+
+  it('waits for the cities no longer than it is told, and never throws', async () => {
+    vi.useFakeTimers();
+    const book = zoneCityBook(() => new Promise<ZoneRow[]>(() => {}));
+    const ready = book.ready('fr', 2000);
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await expect(ready).resolves.toBeUndefined();
+    vi.useRealTimers();
+
+    await expect(
+      zoneCityBook(() => Promise.reject(new Error('offline'))).ready('fr', 2000),
+    ).resolves.toBeUndefined();
+  });
+
+  it('writes a line in the language whose city it has, never the shown words round another language’s city', async () => {
+    const book = zoneCityBook(async (language) => {
+      if (language === 'es') throw new Error('503');
+
+      return [{ id: 'Europe/Lisbon', city: language === 'fr' ? 'Lisbonne' : 'Lisbon' }];
+    });
+
+    expect(book.lineLanguage('fr')).toBe('en');
+    await book.ask('en');
+    await book.ask('fr');
+    expect(book.lineLanguage('fr')).toBe('fr');
+    await expect(book.ask('es')).rejects.toThrow('503');
+    expect(book.lineLanguage('es')).toBe('fr');
+    expect(book.lineLanguage('en')).toBe('en');
+    expect(book.lineLanguage('es')).toBe('en');
+  });
+});
+
+describe('the shared time zone list (sc-125903)', () => {
+  const named: ZoneRow[] = [
+    { id: 'Asia/Tehran', city: 'Teerão', ianaCity: 'Tehran', country: 'Irão', offset: '+03:30' },
+    {
+      id: 'Asia/Kolkata',
+      city: 'Calcutá',
+      ianaCity: 'Kolkata',
+      aliases: ['Calcutta'],
+      formerName: 'Calcutta',
+      country: 'Índia',
+      offset: '+05:30',
+    },
+    { id: 'Asia/Karachi', city: 'Karachi', country: 'Paquistão', offset: '+05:00' },
+    { id: 'Asia/Kathmandu', city: 'Catmandu', country: 'Nepal', offset: '+05:45' },
+    { id: 'Etc/UTC', city: 'UTC', country: '', offset: '+00:00' },
+    { id: 'Etc/GMT+5', city: 'GMT+5', country: '', offset: '-05:00' },
+    {
+      id: 'America/New_York',
+      city: 'Nova Iorque',
+      ianaCity: 'New York',
+      country: 'Estados Unidos',
+      offset: '-05:00',
+    },
+  ];
+  const offered = named.map((zone) => zone.id);
+  const words = {
+    was: (name: string) => `ex-${name}`,
+    countryWas: (country: string, name: string) => `${country} · ex-${name}`,
+  };
+  const ids = (typed: string, list: ZoneRow[] | null = named, held = 'Asia/Tehran') =>
+    pickerZones(offered, list, [held], typed, 'pt', words).map((row) => row.id);
+
+  it('names each row as Account does, A to Z by city in the reader’s language', () => {
+    const rows = pickerZones(offered, named, ['Asia/Tehran'], '', 'pt', words);
+
+    expect(rows.map((row) => row.title)).toEqual([
+      'Calcutá (UTC+05:30)',
+      'Catmandu (UTC+05:45)',
+      'GMT+5 (UTC-05:00)',
+      'Karachi (UTC+05:00)',
+      'Nova Iorque (UTC-05:00)',
+      'Teerão (UTC+03:30)',
+      'UTC (UTC+00:00)',
+    ]);
+    expect(rows.find((row) => row.id === 'Asia/Tehran')?.line).toBe('Irão');
+    expect(rows.find((row) => row.id === 'Etc/UTC')?.line).toBeNull();
+  });
+
+  it('finds a zone by its country, its offset, its former name and what found it before', () => {
+    expect(ids('irao')).toEqual(['Asia/Tehran']);
+    expect(ids('Índia')).toEqual(['Asia/Kolkata']);
+    for (const typed of ['+03:30', '+3:30', 'UTC+3:30', 'GMT+03:30']) {
+      expect(ids(typed)).toEqual(['Asia/Tehran']);
+    }
+    expect(ids('+5')).toEqual(['Asia/Kolkata', 'Asia/Kathmandu', 'Asia/Karachi']);
+    expect(ids('-5')).toEqual(['Etc/GMT+5', 'America/New_York']);
+    expect(ids('−5')).toEqual(ids('-5'));
+    expect(ids('Calcutta')).toEqual(['Asia/Kolkata']);
+    expect(ids('New York')).toEqual(['America/New_York']);
+    expect(ids('America/New_York')).toEqual(['America/New_York']);
+    expect(ids('teerao')).toEqual(['Asia/Tehran']);
+    expect(ids('Atlantis')).toEqual([]);
+    expect(ids('+13:15')).toEqual([]);
+    expect(ids('+25')).toEqual([]);
+  });
+
+  it('says the former name a row was found by', () => {
+    const [row] = pickerZones(offered, named, ['Asia/Tehran'], 'Calcutta', 'pt', words);
+
+    expect(row?.line).toBe('Índia · ex-Calcutta');
+  });
+
+  it('shows the city alone while the names are on their way, found by its city and identifier', () => {
+    const rows = pickerZones(offered, null, ['Asia/Tehran'], '', 'pt', words);
+
+    expect(rows.find((row) => row.id === 'Asia/Tehran')).toEqual({
+      id: 'Asia/Tehran',
+      title: 'Tehran',
+      line: null,
+    });
+    expect(ids('Tehran', null)).toEqual(['Asia/Tehran']);
+    expect(ids('Asia/Kolkata', null)).toEqual(['Asia/Kolkata']);
+    expect(ids('+03:30', null)).toEqual([]);
+    expect(ids('Tehran', [])).toEqual(['Asia/Tehran']);
+  });
+
+  it('lists Account’s zones once named, not the browser’s other spellings of them', () => {
+    expect(
+      pickerZones(['Asia/Calcutta', ...offered], named, ['Asia/Tehran'], 'Calcutta', 'pt', words),
+    ).toEqual([{ id: 'Asia/Kolkata', title: 'Calcutá (UTC+05:30)', line: 'Índia · ex-Calcutta' }]);
+  });
+
+  it('puts a held zone the list lacks first, as its city alone', () => {
+    const rows = pickerZones(offered, named, ['Asia/Calcutta'], '', 'pt', words);
+
+    expect(rows[0]).toEqual({ id: 'Asia/Calcutta', title: 'Calcutta', line: null });
+    expect(pickerZoneTitle('Asia/Calcutta', named)).toBe('Calcutta');
+    expect(pickerZoneTitle('Asia/Tehran', named)).toBe('Teerão (UTC+03:30)');
+    expect(pickerZoneTitle('Asia/Tehran', null)).toBe('Tehran');
+  });
+
+  it('keeps the held zone the list lacks once another is chosen, so the choice can go back to it', () => {
+    const rows = pickerZones(offered, named, ['Asia/Calcutta', 'Asia/Tehran'], '', 'pt', words);
+
+    expect(rows[0]).toEqual({ id: 'Asia/Calcutta', title: 'Calcutta', line: null });
+    expect(rows.filter((row) => row.id === 'Asia/Tehran')).toHaveLength(1);
+    expect(
+      pickerZones(offered, named, ['Europe/Kiev', 'Asia/Calcutta'], '', 'pt', words)
+        .slice(0, 2)
+        .map((row) => row.id),
+    ).toEqual(['Europe/Kiev', 'Asia/Calcutta']);
   });
 });

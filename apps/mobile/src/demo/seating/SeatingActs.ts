@@ -32,14 +32,18 @@ import {
   type ViewName,
   SHAPE_CHOICES,
   SHAPE_KIND,
+  handlesLive,
   isTable,
   itemOf,
   length as shown,
+  listed,
   leastUsed,
   nextRowLabel,
   nextSeatName,
   nextTableName,
   partyOf,
+  seatOfPick,
+  isPickedChair,
   partySize,
   sameName,
   sectionOf,
@@ -95,8 +99,6 @@ export type Action =
   | { type: 'undo' }
   | { type: 'unseat'; id: string; chair: number }
   | { type: 'moveTo'; id: string; chair: number; to: string }
-  | { type: 'unseatAll'; id: string }
-  | { type: 'moveAll'; id: string; to: string }
   | { type: 'sheet'; sheet: Sheet | null }
   | { type: 'sheetChair'; chair: number | null }
   | { type: 'listTab'; tab: ListTab }
@@ -116,7 +118,7 @@ export type Action =
   | { type: 'refreshed' }
   | { type: 'tryAgain' }
   | { type: 'dismissBar' }
-  | { type: 'fromGuest'; sheet: string | null; chair: number | null; pick: string | null };
+  | { type: 'fromGuest'; pick: string; seated: boolean };
 
 const TIMERS = new Set<Action['type']>(['saved', 'printed', 'loaded', 'refreshed', 'laid']);
 const LOOKS = new Set<Action['type']>([
@@ -144,9 +146,39 @@ const LOOKS = new Set<Action['type']>([
 
 /** A deep link holds its moment (Saving…, Preparing…) until the first thing the person does; Undo lasts until the next thing they do. */
 export function reduce(m: Seating, a: Action): Seating {
-  const next = act(TIMERS.has(a.type) ? m : { ...m, held: false }, a);
+  const next = stillListed(m, act(TIMERS.has(a.type) ? m : { ...m, held: false }, a));
   if (LOOKS.has(a.type) || a.type === 'undo' || next.undo !== m.undo || m.undo == null) return next;
   return { ...next, undo: null, bar: next.bar?.undo === true ? null : next.bar };
+}
+
+/** The tab's empty line, as the place a screen reader goes when the last row leaves it. */
+export const LIST_EMPTY = 'empty';
+
+/** An open row that leaves the List (another tab, deleted, or no longer matching its tab) closes, and none opens in its place (sc-138425). */
+function stillListed(was: Seating, m: Seating): Seating {
+  const shown = listed(m.items, m.listTab);
+  if (m.listOpen == null || shown.some((it) => it.id === m.listOpen)) return m;
+  const closed = { ...m, listOpen: null, chair: m.view === 'List' ? null : m.chair };
+  if (m.view !== 'List' || m.listTab !== was.listTab) return closed;
+  const to = focusAfter(listed(was.items, was.listTab), shown, m.listOpen);
+  return { ...closed, listFocus: { to, n: (m.listFocus?.n ?? 0) + 1 } };
+}
+
+/** The next row on the tab, or the one before when the row was last, or the tab's empty line (WCAG 2.2 §2.4.3). */
+function focusAfter(before: readonly Item[], shown: readonly Item[], gone: string): string {
+  const still = new Set(shown.map((it) => it.id));
+  const at = before.findIndex((it) => it.id === gone);
+  const after = before.slice(at + 1).find((it) => still.has(it.id));
+  const earlier = before
+    .slice(0, Math.max(at, 0))
+    .reverse()
+    .find((it) => still.has(it.id));
+  return after?.id ?? earlier?.id ?? LIST_EMPTY;
+}
+
+/** Closing Move to… from an open List row leaves the chair chosen (pm, 8 Dec, #138456). */
+function closesListMove(m: Seating, next: Seating['sheet']): boolean {
+  return next == null && m.sheet?.kind === 'move' && m.view === 'List' && m.listOpen === m.sheet.id;
 }
 
 function serial(m: Seating, prefix: string): [string, Seating] {
@@ -262,6 +294,15 @@ function seatedBar(party: Party, table: string, count: number, apart: boolean): 
   return { kind: 'white', words: say.seatedParty(party.lead, count - 1, table, apart), undo: true };
 }
 
+function vacate(m: Seating, to: Chair = { state: 'empty', who: null }): Seating {
+  const seat = seatOfPick(m.picked);
+  if (seat == null) return m;
+  return patch(m, seat.item, (one) => ({
+    ...one,
+    chairs: one.chairs.map((c, i) => (i === seat.chair ? to : c)),
+  }));
+}
+
 function seatAt(m: Seating, id: string, at?: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
@@ -280,7 +321,12 @@ function seatAt(m: Seating, id: string, at?: number): Seating {
     const order = it.chairs.map((_, k) => (at + k) % it.chairs.length);
     chairs = order.filter((i) => it.chairs[i]?.state === 'empty').slice(0, size);
   }
-  const placed = placeParty({ ...m, undo: snapshot(m) }, party, id, chairs ?? firstEmpty(it, size));
+  const placed = placeParty(
+    vacate({ ...m, undo: snapshot(m) }),
+    party,
+    id,
+    chairs ?? firstEmpty(it, size),
+  );
   return {
     ...placed,
     lit: [id],
@@ -294,7 +340,7 @@ function seatJust(m: Seating, id: string): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
   if (party == null || it == null) return m;
-  const placed = placeParty({ ...m, undo: snapshot(m) }, party, id, firstEmpty(it, 1));
+  const placed = placeParty(vacate({ ...m, undo: snapshot(m) }), party, id, firstEmpty(it, 1));
   return { ...placed, lit: [id], pop: null, sheet: null, bar: seatedBar(party, it.name, 1, false) };
 }
 
@@ -302,18 +348,17 @@ function swapDo(m: Seating, id: string, chair: number): Seating {
   const party = partyOf(m, m.picked);
   const it = itemOf(m, id);
   const who = it?.chairs[chair]?.who;
-  if (party == null || it == null || who == null) return m;
+  if (party == null || it == null || who == null || isPickedChair(m, id, chair)) return m;
   const cleared = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
     ...one,
     chairs: one.chairs.map((c, i) => (i === chair ? { state: 'empty', who: null } : c)),
   }));
   const [backId, counted] = serial(cleared, 'back');
-  const placed = placeParty(
-    { ...counted, tray: [...counted.tray, personBack(who, backId)] },
-    party,
-    id,
-    [chair],
-  );
+  const swapped =
+    seatOfPick(m.picked) == null
+      ? { ...counted, tray: [...counted.tray, personBack(who, backId)] }
+      : vacate(counted, { state: 'taken', who });
+  const placed = placeParty(swapped, party, id, [chair]);
   return { ...placed, lit: [id], pop: null, ask: null, bar: seatedBar(party, it.name, 1, false) };
 }
 
@@ -357,31 +402,6 @@ function moveTo(m: Seating, id: string, chair: number, to: string): Seating {
   };
 }
 
-function moveAll(m: Seating, id: string, to: string): Seating {
-  const it = itemOf(m, id);
-  const dest = itemOf(m, to);
-  if (it == null || dest == null) return m;
-  const who = it.chairs.flatMap((c) => (c.state === 'taken' ? [c.who] : []));
-  if (free(dest) < who.length) return m;
-  const targets = firstEmpty(dest, who.length);
-  const out = patch({ ...m, undo: snapshot(m) }, id, (one) => ({
-    ...one,
-    chairs: one.chairs.map((c) => (c.state === 'taken' ? { state: 'empty', who: null } : c)),
-  }));
-  return {
-    ...patch(out, to, (one) => ({
-      ...one,
-      chairs: one.chairs.map((c, i) => {
-        const k = targets.indexOf(i);
-        return k < 0 ? c : { state: 'taken', who: who[k] ?? null };
-      }),
-    })),
-    pop: null,
-    lit: [to],
-    bar: { kind: 'white', words: say.movedAll(who.length, dest.name), undo: true },
-  };
-}
-
 function unseatOne(m: Seating, id: string, chair: number): Seating {
   const who = itemOf(m, id)?.chairs[chair]?.who;
   if (who == null) return m;
@@ -392,16 +412,6 @@ function unseatOne(m: Seating, id: string, chair: number): Seating {
     sheet: m.layout === 'phone' ? null : m.sheet,
     lit: [id],
     bar: { kind: 'white', words: say.noSeatNow(who), undo: true },
-  };
-}
-
-function unseatAll(m: Seating, id: string): Seating {
-  const it = itemOf(m, id);
-  if (it == null || filled(it) === 0) return m;
-  return {
-    ...unseatChairs({ ...m, undo: snapshot(m) }, id, () => true),
-    lit: [id],
-    bar: { kind: 'white', words: say.emptyNow(it.name), undo: true },
   };
 }
 
@@ -827,11 +837,18 @@ function tapChair(m: Seating, id: string, chair: number): Seating {
   const c = it?.chairs[chair];
   if (it == null || c == null) return m;
   if (m.picked != null) {
+    if (isPickedChair(m, id, chair)) return m;
     if (c.state === 'taken') return { ...m, pop: { kind: 'swap', id, chair }, lit: [id] };
     if (c.state === 'empty') return seatAt(m, id, chair);
     return m;
   }
+  if (!handlesLive(m)) return opened(m, id, chair);
   return { ...choose(m, id), chair };
+}
+
+/** With nobody picked, outside Arrange on the Floor plan, a tap opens the table's sheet and the tab stays (sc-5033, 6 Dec). */
+function opened(m: Seating, id: string, chair: number | null): Seating {
+  return { ...m, sheet: { kind: 'table', id }, chair, pop: null, fields: NO_FIELDS };
 }
 
 function mark(m: Seating, id: string, chair: number): Seating {
@@ -875,6 +892,7 @@ function act(m: Seating, a: Action): Seating {
       return { ...m, tab: a.tab, pop: null };
     case 'tapItem':
       if (m.picked != null) return seatAt(m, a.id);
+      if (!handlesLive(m)) return opened(m, a.id, null);
       return refusedOnLeaving(m, a.id) ?? choose(m, a.id);
     case 'tapChair':
       return tapChair(m, a.id, a.chair);
@@ -1055,28 +1073,31 @@ function act(m: Seating, a: Action): Seating {
       if (m.undoRefuses) return { ...m, bar: { kind: 'amber', words: W.undidRefused }, undo: null };
       return m.undo == null
         ? m
-        : saving({ ...m, items: m.undo.items, tray: m.undo.tray, undo: null, bar: null, lit: [] });
+        : saving({
+            ...m,
+            items: m.undo.items,
+            tray: m.undo.tray,
+            undo: null,
+            bar: { kind: 'white', words: W.undone },
+            lit: [],
+          });
     case 'unseat':
       return unseatOne(m, a.id, a.chair);
     case 'moveTo':
       return moveTo(m, a.id, a.chair, a.to);
-    case 'unseatAll':
-      return unseatAll(m, a.id);
-    case 'moveAll':
-      return moveAll(m, a.id, a.to);
     case 'sheet':
       return {
         ...m,
         sheet: a.sheet,
-        chair: a.sheet?.kind === 'move' ? m.chair : null,
+        chair: a.sheet?.kind === 'move' || closesListMove(m, a.sheet) ? m.chair : null,
         fields: NO_FIELDS,
       };
     case 'sheetChair':
       return { ...m, chair: m.chair === a.chair ? null : a.chair, fields: NO_FIELDS };
     case 'listTab':
-      return { ...m, listTab: a.tab };
+      return { ...m, listTab: a.tab, chair: null, fields: NO_FIELDS };
     case 'listOpen':
-      return { ...m, listOpen: m.listOpen === a.id ? null : a.id };
+      return { ...m, listOpen: m.listOpen === a.id ? null : a.id, chair: null, fields: NO_FIELDS };
     case 'tableFilter':
       return { ...m, tableFilter: a.key };
     case 'trayOpen':
@@ -1115,13 +1136,8 @@ function act(m: Seating, a: Action): Seating {
     case 'dismissBar':
       return { ...m, bar: null };
     case 'fromGuest': {
-      const base = {
-        ...m,
-        guest: null,
-        sheet: a.sheet == null ? null : ({ kind: 'table', id: a.sheet } as const),
-        chair: a.chair,
-      };
-      return a.pick == null ? base : act({ ...base, trayOpen: true }, { type: 'pick', id: a.pick });
+      const base = { ...m, guest: null, sheet: null, chair: null, trayOpen: !a.seated };
+      return act(base, { type: 'pick', id: a.pick });
     }
   }
 }

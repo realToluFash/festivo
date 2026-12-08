@@ -736,6 +736,13 @@ export type Refused =
   | { kind: 'addVariant'; dishId: string; why: 'limit' | 'picked' }
   | { kind: 'addChoice'; dishId: string; why: 'limit' | 'picked' };
 
+/** sc-4009: a course fired during service, and which of its dishes' parts are items (sc-34230). */
+export interface FiredCourse {
+  at: string;
+  /** By dish id; a dish not here has no items, so its name is the course's item. */
+  items: Readonly<Record<string, { choices: readonly string[]; variants: boolean }>>;
+}
+
 export interface CoursesStart {
   name: string;
   note: string;
@@ -774,6 +781,8 @@ export interface CoursesStart {
   changingBack?: string | null;
   /** sc-3913: the event's date has passed, so Change and ask them gets the 409. */
   pastDate?: boolean;
+  /** sc-4009: the courses fired for any table, by course id. */
+  fired?: Readonly<Record<string, FiredCourse>>;
 }
 
 function start(over: Partial<CoursesStart> & { name: string; note: string }): CoursesStart {
@@ -878,6 +887,22 @@ function defaultCourses(): EvCourse[] {
 }
 
 const MAIN_OWN = { k2: '2026-10-16' };
+
+/** The Starter fired at 19:42, its dishes no items; the Main at 20:41: Jollof rice's Two sides? and Coconut rice's variants are items, Coconut rice's side is not, and Suya wrap's items are its own. */
+const FIRED: Readonly<Record<string, FiredCourse>> = {
+  k1: { at: '19:42', items: {} },
+  [MAIN]: {
+    at: '20:41',
+    items: {
+      'k2-jollof': { choices: ['c-two'], variants: false },
+      'k2-coconut': { choices: [], variants: true },
+      'ev-wrap': { choices: [], variants: false },
+    },
+  },
+};
+
+const fired = (over: Partial<CoursesStart> & { name: string; note: string }): CoursesStart =>
+  start({ courses: defaultCourses(), fired: FIRED, ...over });
 const AFTER_DATE: PicksDates = { ...SAMPLE_PICKS, today: '2026-10-17', own: STARTER_OWN };
 
 const SIDEBAR_NOTE =
@@ -2397,6 +2422,59 @@ const STATES = {
         choices: [sideChoice(false)],
       }),
     }),
+  firedMenu: () =>
+    fired({
+      name: 'Courses fired during service',
+      note: 'Starter fired at 19:42 and Main at 20:41 (sc-4009): no Delete course, Add dish or Remove dish on either. On Jollof rice, Two sides? is an item, so it has no Remove…; on Coconut rice the variants are an item, so no Add variant and no Remove… on them, and its side is not one, so it keeps Remove…. Dessert is not fired yet and keeps every control.',
+    }),
+  firedDishName: () =>
+    fired({
+      name: 'Edit dish, fired, a dish with no items',
+      note: 'Canapé selection has no items, so its name is the Starter’s item: Name reads only, with the line; Description and Contains still change.',
+      opened: { kind: 'editDish', courseId: 'k1', dishId: 'k1-canape' },
+    }),
+  firedDishItems: () =>
+    fired({
+      name: 'Edit dish, fired, a dish with items',
+      note: 'Suya wrap’s items are its own, so its name is not one of them: every field still changes.',
+      opened: { kind: 'editDish', courseId: MAIN, dishId: 'ev-wrap' },
+    }),
+  firedChoice: () =>
+    fired({
+      name: 'Edit a choice that is an item, fired',
+      note: 'Two sides? is one of Jollof rice’s items: its options’ names read only, with no Remove {option} and no Add an option. The question, each option’s Contains and how many to pick still change.',
+      opened: {
+        kind: 'choice',
+        courseId: MAIN,
+        dishId: 'k2-jollof',
+        mode: 'edit',
+        choiceId: 'c-two',
+      },
+    }),
+  firedChoiceFree: () =>
+    fired({
+      name: 'Edit a choice that is not an item, fired',
+      note: 'Coconut rice’s And a side? is not one of its items: options, names and Add an option all still change.',
+      opened: {
+        kind: 'choice',
+        courseId: MAIN,
+        dishId: 'k2-coconut',
+        mode: 'edit',
+        choiceId: 'c-side',
+      },
+    }),
+  firedVariant: () =>
+    fired({
+      name: 'Edit a variant, fired, the variants an item',
+      note: 'Coconut rice’s variants are one of its items: the variant’s Name reads only, with the line; For, Contains and Suitable for still change.',
+      opened: {
+        kind: 'variants',
+        courseId: MAIN,
+        dishId: 'k2-coconut',
+        mode: 'edit',
+        variantId: 'v-fish',
+      },
+    }),
   courseOfDrafts: () =>
     start({
       name: 'A course of drafts',
@@ -2659,6 +2737,19 @@ export const COURSES_PAGES: readonly { name: string; states: readonly DemoLink[]
         'setCourseChildrenChoice',
         'courseOfDrafts',
         'courseOneFinished',
+      ] as const
+    ).map(link),
+  },
+  {
+    name: 'Courses fired during service (sc-4009)',
+    states: (
+      [
+        'firedMenu',
+        'firedDishName',
+        'firedDishItems',
+        'firedChoice',
+        'firedChoiceFree',
+        'firedVariant',
       ] as const
     ).map(link),
   },

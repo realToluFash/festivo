@@ -1,10 +1,12 @@
-import type { Milestone } from './timeline.ts';
+import { eventFormat } from './datetime.ts';
+import type { EventState } from './eventStates.ts';
+import { type Milestone, isNeed, needOrder } from './timeline.ts';
 
 export type CalendarView = 'month' | 'agenda';
 
-export type CalendarShow = 'all' | 'events';
+export type CalendarShow = 'all' | 'events' | 'needs';
 
-export const CALENDAR_SHOWS: readonly CalendarShow[] = ['all', 'events'];
+export const CALENDAR_SHOWS: readonly CalendarShow[] = ['all', 'events', 'needs'];
 
 /** A calendar month, `month` counted from 1. */
 export interface CalendarMonth {
@@ -18,6 +20,11 @@ export interface CalendarEvent {
   timeZone: string;
   dayCount: number;
   milestones: readonly Milestone[];
+  /** What Only what needs you (sc-32803) reads to ask Today's Needs you rule; a calendar without them lists nothing there. */
+  permissions?: readonly string[];
+  name?: string;
+  endsAt?: string;
+  status?: EventState;
 }
 
 export type CalendarItem<E extends CalendarEvent> =
@@ -34,7 +41,7 @@ export interface CalendarCell<E extends CalendarEvent> {
 
 /** The calendar day in `timeZone`, `2026-11-14`: each date sits on its event's own day, never the reader's (sc-98). */
 export function wallDay(moment: string | Date, timeZone: string): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
+  const parts = eventFormat('en-CA', {
     timeZone,
     year: 'numeric',
     month: '2-digit',
@@ -75,6 +82,7 @@ export function dayDate(day: string): Date {
 export function calendarDays<E extends CalendarEvent>(
   events: readonly E[],
   show: CalendarShow,
+  now: Date = new Date(),
 ): Map<string, CalendarItem<E>[]> {
   const days = new Map<string, Ranked<E>[]>();
   const add = (day: string, ranked: Ranked<E>) => {
@@ -83,6 +91,8 @@ export function calendarDays<E extends CalendarEvent>(
     items.push(ranked);
     days.set(day, items);
   };
+
+  if (show === 'needs') return needsDays(events, now);
 
   for (const event of events) {
     const first = wallDay(event.startsAt, event.timeZone);
@@ -129,6 +139,55 @@ export function calendarDays<E extends CalendarEvent>(
         .map(({ item }) => item),
     ]),
   );
+}
+
+/** Only what needs you (sc-32803): the rows Today's Needs you lists, by its rule and its order, each on its event's own day. */
+function needsDays<E extends CalendarEvent>(
+  events: readonly E[],
+  now: Date,
+): Map<string, CalendarItem<E>[]> {
+  const days = new Map<string, Extract<CalendarItem<E>, { kind: 'milestone' }>[]>();
+
+  for (const event of events) {
+    if (event.status == null || event.endsAt == null) continue;
+
+    const reader = {
+      permissions: event.permissions ?? [],
+      status: event.status,
+      startsAt: event.startsAt,
+      endsAt: event.endsAt,
+    };
+
+    for (const milestone of event.milestones) {
+      if (!isNeed(milestone, reader, now)) continue;
+
+      const day = wallDay(milestone.at, event.timeZone);
+
+      days.set(day, [...(days.get(day) ?? []), { kind: 'milestone', event, milestone, day }]);
+    }
+  }
+
+  const key = ({ event, milestone }: { event: E; milestone: Milestone }) => ({
+    at: milestone.at,
+    title: milestone.title,
+    startsAt: event.startsAt,
+    name: event.name ?? '',
+  });
+
+  return new Map(
+    [...days].map(([day, items]) => [day, items.sort((a, b) => needOrder(key(a), key(b)))]),
+  );
+}
+
+/** Where Today and Agenda land under Only what needs you: the day asked for when it holds a row, else the month's next that does, else its last, else `empty`. */
+export function needsLanding<E extends CalendarEvent>(
+  days: ReadonlyMap<string, CalendarItem<E>[]>,
+  from: string,
+  empty: string,
+): string {
+  const held = agendaDays(monthOfDay(from), days).map(({ day }) => day);
+
+  return held.find((day) => day >= from) ?? held.at(-1) ?? empty;
 }
 
 /** The weeks a month grid shows, each starting on `firstDay` (0 Sunday to 6 Saturday), with a multi-day event in one lane across its week. */
@@ -324,4 +383,9 @@ function laidOut<E extends CalendarEvent>(
 
     return { day, inMonth: inMonth(day, month), slots: [...slots, ...rest], items };
   });
+}
+
+/** A row is overdue once its `at` has passed and its area still returns it; it stays on its own day (sc-32803). */
+export function isOverdue(at: string, now: Date): boolean {
+  return Date.parse(at) <= now.getTime();
 }

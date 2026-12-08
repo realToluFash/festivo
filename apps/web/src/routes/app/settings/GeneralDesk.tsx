@@ -1,12 +1,5 @@
 import { type CompanyDomains, type Membership, type RequestLink } from '@soirely/api-client';
-import {
-  countryChoices,
-  heldCurrencyLabel,
-  initials,
-  keptBackBy,
-  roleName,
-  timezoneLabel,
-} from '@soirely/domain';
+import { countryChoices, heldCurrencyLabel, initials, keptBackBy, roleName } from '@soirely/domain';
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
@@ -39,6 +32,7 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { focusWhenFree, useDeskLayers } from '../../../layers.ts';
 import { useOffline } from '../../../offline.ts';
 import { can, useSession } from '../../../session.ts';
+import { useZoneTitle } from '../../../zoneCities.ts';
 import { AddDomainDialog, DetailsDialog } from './GeneralDeskDialogs.tsx';
 import { Ownership } from './GeneralDeskOwnership.tsx';
 import { languageName, rereadOrganisation } from './organisationDetails.ts';
@@ -203,6 +197,7 @@ function OrganisationCard({
 
 function Details({ organisation }: { organisation: Membership }) {
   const { t } = useTranslation();
+  const zoneTitle = useZoneTitle(organisation.timezone);
   const locale = currentLocale();
   const country =
     countryChoices(locale).find(({ code }) => code === organisation.countryCode)?.name ??
@@ -215,7 +210,10 @@ function Details({ organisation }: { organisation: Membership }) {
         t('orgGeneral.currencyRetired', { code }),
       ),
     },
-    { label: t('orgGeneral.timezone'), value: timezoneLabel(organisation.timezone) },
+    {
+      label: t('orgGeneral.timezone'),
+      value: zoneTitle,
+    },
     { label: t('orgGeneral.language'), value: languageName(t, organisation.locale) },
   ];
 

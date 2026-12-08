@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Domain\Service\Controller;
 
 use App\Domain\Service\FloorRead;
+use App\Domain\Service\GuestRequests;
 use App\Domain\Service\Model\Expected;
+use App\Domain\Service\QuickWords;
 use App\Domain\Service\ServiceRead;
 use App\Domain\Service\ServiceSteps;
 use App\Domain\Service\ServiceTaps;
@@ -21,6 +23,7 @@ use App\Enum\ItemMark;
 use App\Enum\ItemState;
 use App\Enum\Permission;
 use App\Enum\PlateStage;
+use App\Enum\RequestKind;
 use App\Enum\SentBackReason;
 use App\Enum\ServicePlace;
 use App\Http\Access\Grants;
@@ -56,6 +59,8 @@ final readonly class ServiceController
         private ServiceTaps $serviceTaps,
         private FloorRead $floorRead,
         private KitchenStationList $kitchenStationList,
+        private GuestRequests $guestRequests,
+        private QuickWords $quickWords,
     ) {
     }
 
@@ -74,6 +79,77 @@ final readonly class ServiceController
         $event = $this->event($eventId);
 
         return new JsonResponse($this->floorRead->of($event, $this->grants($event), $this->user()));
+    }
+
+    /** What Change a plate may give each seat at a table (sc-105404): its guest's flags, and each course with the dishes it can still change to. */
+    #[Route('/api/events/{eventId}/service/requests/plates', name: 'service_request_plates', methods: ['GET'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function plates(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['seats' => $this->guestRequests->plates($event, $request->query->getString('table'), $this->grants($event), $this->user())]);
+    }
+
+    /** Add request's quick words (sc-120206), read once when the form opens. */
+    #[Route('/api/events/{eventId}/service/requests/quick-words', name: 'service_request_quick_words', methods: ['GET'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function quickWords(string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return new JsonResponse(['words' => $this->quickWords->of($event, $this->grants($event))]);
+    }
+
+    /** `seat` is a seat's name at the table, or null for the whole table; Change a plate also sends `dish` and `variant` by id (sc-105404). Each missing field is named. */
+    #[Route('/api/events/{eventId}/service/requests', name: 'service_request_add', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function addRequest(Request $request, string $eventId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape([
+            'table' => Type\string(),
+            'seat' => Type\optional(Type\nullable(Type\string())),
+            'kind' => Type\nullable(Type\string()),
+            'words' => Type\string(),
+            'dish' => Type\optional(Type\nullable(Type\string())),
+            'variant' => Type\optional(Type\nullable(Type\string())),
+        ]));
+        $plate = ['dish' => $body['dish'] ?? null, 'variant' => $body['variant'] ?? null];
+        $added = $this->guestRequests->add($event, $body['table'], $body['seat'] ?? null, null === $body['kind'] ? null : RequestKind::tryFrom($body['kind']), $body['words'], $plate, $this->grants($event), $this->user());
+
+        return new JsonResponse(['id' => $added->getId()->toRfc4122(), 'requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())], Response::HTTP_CREATED);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/taken', name: 'service_request_take', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function takeRequest(string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->guestRequests->take($event, $requestId, $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/done', name: 'service_request_done', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function finishRequest(string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $this->guestRequests->finish($event, $requestId, $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
+    }
+
+    #[Route('/api/events/{eventId}/service/requests/{requestId}/declined', name: 'service_request_decline', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function declineRequest(Request $request, string $eventId, string $requestId): JsonResponse
+    {
+        $event = $this->event($eventId);
+        $body = Input::body($request, Type\shape(['reason' => Type\string()]));
+        $this->guestRequests->decline($event, $requestId, $body['reason'], $this->grants($event), $this->user());
+
+        return new JsonResponse(['requests' => $this->guestRequests->of($event, $this->grants($event), $this->user())]);
     }
 
     /** Kitchen stations open with the pass (sc-4002), so working only the floor is refused here (sc-4015). */
@@ -214,6 +290,36 @@ final readonly class ServiceController
         });
     }
 
+    /** Pause the tray (sc-1361): kept offline like any other step, as Carry on is. */
+    #[Route('/api/events/{eventId}/service/trays/{trayId}/pause', name: 'service_tray_pause', methods: ['POST'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function pause(Request $request, string $eventId, string $trayId): JsonResponse
+    {
+        return $this->paused($request, $eventId, $trayId, true);
+    }
+
+    #[Route('/api/events/{eventId}/service/trays/{trayId}/pause', name: 'service_tray_carry_on', methods: ['DELETE'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function carryOn(Request $request, string $eventId, string $trayId): JsonResponse
+    {
+        return $this->paused($request, $eventId, $trayId, false);
+    }
+
+    /** `waiterId` is the caller's own user id: nobody sets another waiter's number (sc-1361). */
+    #[Route('/api/events/{eventId}/service/waiters/{waiterId}/plates-per-trip', name: 'service_plates_per_trip', methods: ['PUT'])]
+    #[InEvent(Permission::ServiceWork)]
+    public function platesPerTrip(Request $request, string $eventId, string $waiterId): JsonResponse
+    {
+        $event = $this->event($eventId);
+
+        return $this->tapped($request, $event, function () use ($request, $event, $waiterId): JsonResponse {
+            $body = Input::body($request, Type\shape(['plates' => Type\int(), 'expected' => self::expectedShape()]));
+            $this->serviceSteps->setPlatesPerTrip($event, $waiterId, $body['plates'], $this->grants($event), $this->user());
+
+            return new JsonResponse(['plates' => $body['plates']]);
+        });
+    }
+
     #[Route('/api/events/{eventId}/service/plates/{plateId}/sent-back', name: 'service_send_back', methods: ['POST'])]
     #[InEvent(Permission::ServiceWork)]
     public function sendBack(Request $request, string $eventId, string $plateId): JsonResponse
@@ -240,6 +346,17 @@ final readonly class ServiceController
             $this->serviceSteps->undo($event, $body['subject'], self::expected($body, null), $this->grants($event), $this->user());
 
             return new JsonResponse(null, Response::HTTP_NO_CONTENT);
+        });
+    }
+
+    private function paused(Request $request, string $eventId, string $trayId, bool $paused): JsonResponse
+    {
+        $tray = $this->tray($eventId, $trayId);
+
+        return $this->tapped($request, $tray->getEvent(), function () use ($request, $tray, $paused): JsonResponse {
+            $this->serviceSteps->pause($tray, $paused, self::expected(self::expectedBody($request), 'plates'), $this->grants($tray->getEvent()), $this->user());
+
+            return $this->answered($tray->getCourse());
         });
     }
 

@@ -28,6 +28,9 @@ import { useHeldChoice } from './PersonalisationModel.ts';
 import { SettingsDemoRow } from './SettingsDemoRow.tsx';
 import { dataHref } from './DataModel.ts';
 import { DataTile, useDataNav, useDataOpen } from './DataParts.tsx';
+import { PlanTile } from '../../components/PlanParts.tsx';
+import { usePlanOpen } from './Plan.tsx';
+import { planHref, PW } from './PlanModel.ts';
 import { demoGroups, managesOrganisation, YOU } from './sample.ts';
 import { type ShellSection, useShell, type Viewer } from '../../components/settingsShell.ts';
 import {
@@ -41,11 +44,12 @@ import { SettingsListBody } from '../../components/SettingsList.tsx';
 import { SwitchedNotice } from '../../components/SwitchedNotice.tsx';
 import { LegalLinks } from '../LegalLinks.tsx';
 import { PausedHere } from '../OrgSwitcher.tsx';
-import { PAGE_TITLE, TOP_TITLE, topTitle } from '../../components/topTitle.ts';
+import { PAGE_TITLE, TOP_TITLE, TOP_TITLE_LINE, topTitle } from '../../components/topTitle.ts';
 
 type Listed = Exclude<ShellSection, 'account'>;
 
 const DATA_ROW = 'dataAndControl';
+const PLAN_ROW = 'plan';
 
 /** The sections a viewer sees; Your account is the card at the top. Data and control follows Sign-in rules for whoever manages the organisation (sc-560). */
 function groupsFor(viewer: Viewer, paused: boolean) {
@@ -127,6 +131,27 @@ function useDataRow(dense: boolean) {
   };
 }
 
+/** Plan, a row of the demo's own for billing.read, after the organisation's own row (sc-3948). */
+function usePlanRow(dense: boolean) {
+  const shell = useShell();
+  const lit = usePlanOpen();
+  const href = planHref(null) as Href;
+
+  return {
+    lit,
+    row: {
+      key: PLAN_ROW,
+      title: PW.row,
+      line: PW.rowLine,
+      tile: <PlanTile side={rowSide(dense)} />,
+    },
+    open: () => {
+      if (shell.layout !== 'landscape') router.push(href);
+      else if (!lit) router.replace(href);
+    },
+  };
+}
+
 /** The product's rows, Personalisation's tile showing the demo's held pick, and Data and control after the organisation's. */
 function useDemoList(
   dense: boolean,
@@ -138,18 +163,28 @@ function useDemoList(
   const { t } = useTranslation();
   const rowOf = useSectionRows(YOU.organisation, useHeldChoice());
   const dataRow = useDataRow(dense);
+  const planRow = usePlanRow(dense);
   const side = rowSide(dense);
   const paused = useContext(PausedHere);
   const groups = groupsFor(shell.viewer, paused).map(({ heading, sections, data }) => {
-    const rows = sections.map((section) => rowOf(section, side));
+    const rows = sections.flatMap((section) =>
+      data && section === 'organisation'
+        ? [rowOf(section, side), planRow.row]
+        : [rowOf(section, side)],
+    );
 
     return { heading: t(`settings.${heading}`), rows: data ? [...rows, dataRow.row] : rows };
   });
 
   return {
     groups,
-    open: dataRow.lit ? DATA_ROW : open,
-    onOpen: (key: string) => (key === DATA_ROW ? dataRow.open() : shell.openSection(key as Listed)),
+    open: dataRow.lit ? DATA_ROW : planRow.lit ? PLAN_ROW : open,
+    onOpen: (key: string) =>
+      key === DATA_ROW
+        ? dataRow.open()
+        : key === PLAN_ROW
+          ? planRow.open()
+          : shell.openSection(key as Listed),
     renderCard: (size: 'phone' | 'portrait' | 'column') => (
       <PersonCard size={size} open={dense && shell.open === 'account'} />
     ),
@@ -186,7 +221,13 @@ export function SettingsHome({
   // As the product's frame: the title keeps its words whole, and nothing under it draws larger than it drew (sc-13496, sc-67338).
   const titleCap = useTitleCap(`${shell.layout}|${t('settings.title')}`, PAGE_TITLE);
   const title = (
-    <Title size={TOP_TITLE} accessibilityRole="header" style={topTitle} onDrawn={titleCap.onDrawn}>
+    <Title
+      size={TOP_TITLE}
+      accessibilityRole="header"
+      line={TOP_TITLE_LINE}
+      style={topTitle}
+      onDrawn={titleCap.onDrawn}
+    >
       {t('settings.title')}
     </Title>
   );
@@ -242,7 +283,7 @@ export function SettingsHome({
               <SearchAndBell tell={shell.tell} role={shell.looking.role} />
             )}
           </View>
-          <View style={styles.titleRow}>
+          <View style={styles.phoneTitle}>
             <View style={styles.grow}>{title}</View>
           </View>
           <TitleCap.Provider value={titleCap.cap}>
@@ -269,7 +310,9 @@ export function SettingsHome({
         }}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.portraitTitle}>{title}</View>
+        <View style={[styles.portraitTitle, backToNone !== false && styles.portraitTitleBack]}>
+          {title}
+        </View>
         <TitleCap.Provider value={titleCap.cap}>
           <SwitchedNotice style={styles.switched} />
           <SettingsListBody size="portrait" {...list} />
@@ -422,7 +465,7 @@ export function SettingsColumn({ onSignOut, onDemo }: Handlers) {
               accessibilityRole="header"
               numberOfLines={1}
               adjustsFontSizeToFit
-              style={[styles.grow, topTitle]}
+              style={[styles.grow, topTitle, { lineHeight: TOP_TITLE * TOP_TITLE_LINE }]}
             >
               {t('settings.title')}
             </Text>
@@ -470,6 +513,7 @@ const styles = StyleSheet.create({
     paddingTop: tokens.spaceXs,
     paddingBottom: 18,
   },
+  phoneTitle: { flexDirection: 'row', alignItems: 'center', minHeight: 48, marginBottom: 18 },
   columnTop: {
     minHeight: tokens.sizeHit,
     flexDirection: 'row',
@@ -479,7 +523,9 @@ const styles = StyleSheet.create({
   },
   portraitBack: { flexDirection: 'row', paddingHorizontal: tokens.space5xl },
   columnBack: { flexDirection: 'row', marginBottom: tokens.spaceXs },
-  portraitTitle: { paddingTop: 30, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
+  // 30 under the top's row, as `/demo/top-size` draws it, less the 4 `PortraitTop` already ends with (sc-107444).
+  portraitTitle: { paddingTop: 26, paddingBottom: 22, paddingHorizontal: tokens.spaceHair },
+  portraitTitleBack: { paddingTop: 30 },
   switched: { marginBottom: tokens.spaceXl },
   legal: { marginTop: tokens.spaceXs },
   legalUnder: { marginTop: tokens.spaceXl },

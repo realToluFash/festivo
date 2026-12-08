@@ -11,13 +11,15 @@ import es from '../i18n/locales/es.json';
 import fr from '../i18n/locales/fr.json';
 import pt from '../i18n/locales/pt.json';
 
-/** sc-611's six with sc-71986's six between them, in the AC's order. */
+/** sc-611's six with sc-71986's six and sc-114856's two between them, in the AC's order. */
 export const TYPES = [
   'Events',
   'Event access',
   'Guests',
   'Menu',
   'Seating',
+  'Messages',
+  'Service',
   'Schedule',
   'Staff',
   'Budget',
@@ -36,6 +38,8 @@ const SECTIONS = {
   Guests: 'guests',
   Menu: 'menu',
   Seating: 'seating',
+  Messages: 'messages',
+  Service: 'service',
   Schedule: 'schedule',
   Staff: 'staff',
   Budget: 'budget',
@@ -47,7 +51,7 @@ const sectionWords = (nav: Record<(typeof SECTIONS)[keyof typeof SECTIONS], stri
     string
   >;
 
-/** The six new types are the event's sections' own words (eventNav); sc-611's six outside English are proposals for the linguist. */
+/** The event's sections' own words (eventNav); sc-611's six outside English are proposals for the linguist. */
 export const TYPE_WORDS: Record<TypeLang, Record<EntryType, string>> = {
   en: Object.fromEntries(TYPES.map((type) => [type, type])) as Record<EntryType, string>,
   es: {
@@ -79,6 +83,14 @@ export const TYPE_WORDS: Record<TypeLang, Record<EntryType, string>> = {
   },
 };
 
+/** The menu's first row, as the product's own auditLog.allTypes reads it. */
+export const ALL_TYPES: Record<TypeLang, string> = {
+  en: en.auditLog.allTypes,
+  es: es.auditLog.allTypes,
+  fr: fr.auditLog.allTypes,
+  pt: pt.auditLog.allTypes,
+};
+
 export interface Entry {
   id: string;
   at: string;
@@ -87,7 +99,7 @@ export interface Entry {
   type: EntryType;
   action: string;
   reference: string;
-  /** What it was done to: a link to where it is seen while it exists. */
+  /** What inside the organisation it was done to (an event, its section, a guest, a dish), linked while it exists; none for the organisation itself, as the API gives none (sc-121073). */
   on?: { name: string; link?: string; gone?: boolean };
   /** The event it belongs to, for the Event filter; an organisation's dish has none. */
   event?: string;
@@ -117,9 +129,11 @@ export const EVENTS = [
 
 const WEDDING = 'Adaeze & Tunde’s wedding';
 const WEDDING_ID = 'evt-wed-4';
+/** The floor lead's Service, where service is started and each course fired (sc-4009). */
+const SERVICE_LINK = '/demo/service-fire?state=started';
 const section = (
   type: EntryType,
-  area: 'guests' | 'menu' | 'seating' | 'schedule' | 'staff' | 'budget',
+  area: 'guests' | 'menu' | 'seating' | 'messages' | 'schedule' | 'staff' | 'budget',
 ) => ({
   name: `${WEDDING} · ${type}`,
   link: areaPath(WEDDING_ID, area),
@@ -127,7 +141,6 @@ const section = (
 const FOLAKE = VIEWERS.folake.name;
 const JULIEN = VIEWERS.julien.name;
 const ADDRESS = '203.0.113.17';
-const ON_ORG = { name: ORG };
 
 /** Newest first, as the boards list them; the seconds, codes and references the spec leaves out are the sample's. */
 export const ENTRIES: readonly Entry[] = [
@@ -138,7 +151,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Audit log',
     action: 'audit_log.exported',
-    on: ON_ORG,
     reference: '7c3e9a14-2b6d-4f81-9e05-d8a1f62b3c47',
     recorded: [
       { label: 'Format', value: 'CSV' },
@@ -153,7 +165,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Organisation',
     action: 'organisation.export_downloaded',
-    on: ON_ORG,
     reference: '5b0e2d71-8c4a-4f3e-b1d9-2e6a7c90f413',
   },
   {
@@ -163,7 +174,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Organisation',
     action: 'organisation.export_requested',
-    on: ON_ORG,
     reference: '9e47c1a2-3d5f-4b80-a6e2-71c9f0d84b26',
   },
   {
@@ -178,6 +188,17 @@ export const ENTRIES: readonly Entry[] = [
     event: WEDDING,
   },
   {
+    id: 'courseFired',
+    at: '2026-10-18T20:05:44+01:00',
+    what: 'Fired a course',
+    who: 'Priya Shah',
+    type: 'Service',
+    action: 'service.fired',
+    reference: '4b7e2a91-0c5d-4f38-9a16-e3d8b5c7f204',
+    on: { name: `${WEDDING} · Service`, link: SERVICE_LINK },
+    event: WEDDING,
+  },
+  {
     id: 'skipped',
     at: '2026-10-18T19:42:09+01:00',
     what: 'Skipped Toasts during the event',
@@ -189,16 +210,26 @@ export const ENTRIES: readonly Entry[] = [
     event: WEDDING,
   },
   {
+    id: 'messageSent',
+    at: '2026-10-18T17:30:18+01:00',
+    what: 'Sent a message to the guests',
+    who: JULIEN,
+    type: 'Messages',
+    action: 'guest_message.sent',
+    reference: 'e2a9c4f7-6b13-4d85-8f0a-1c7d3b5e9a62',
+    on: section('Messages', 'messages'),
+    event: WEDDING,
+  },
+  {
     id: 'floorLead',
     at: '2026-10-18T16:10:31+01:00',
-    what: 'Made Ifeoma Nduka the floor lead',
+    what: 'Chose the floor lead',
     who: 'Priya Shah',
     type: 'Staff',
     action: 'stations.floor_lead_set',
     reference: '3f9d1b6e-7c24-4a85-9e0b-5d8c2a7f1e43',
     on: section('Staff', 'staff'),
     event: WEDDING,
-    changes: 'Floor lead: None → Ifeoma Nduka',
   },
   {
     id: 'budgetLine',
@@ -262,7 +293,6 @@ export const ENTRIES: readonly Entry[] = [
     who: FOLAKE,
     type: 'Organisation',
     action: 'organisation.retention_changed',
-    on: ON_ORG,
     reference: 'd61b9e4f-0a27-4c83-9f15-6e8d2b7a3c50',
     changes: 'Delete guest data after an event: Off → 90 days',
   },
@@ -285,7 +315,6 @@ export const ENTRIES: readonly Entry[] = [
     who: JULIEN,
     type: 'Members and invitations',
     action: 'invitation.created',
-    on: ON_ORG,
     reference: '7a3d5e90-b6c1-4f28-8d47-c0e2a19f6b35',
   },
   {
@@ -296,7 +325,6 @@ export const ENTRIES: readonly Entry[] = [
     type: 'Sign-in and security',
     action: 'sign_in_rules.changed',
     reference: '0c9f2b18-4e6a-4d73-b25e-8a1f7d3c6e09',
-    on: { name: `${ORG}’s sign-in rules` },
     changes: 'Everyone needs two-factor: Off → On',
     address: ADDRESS,
     device: 'Safari on macOS',
@@ -308,7 +336,6 @@ export const ENTRIES: readonly Entry[] = [
     who: JULIEN,
     type: 'Sign-in and security',
     action: 'email_domain.added',
-    on: { name: 'ireevents.com' },
     reference: 'e83a7f25-6b9d-4c10-a4e8-3f5b2d0c9a61',
     address: ADDRESS,
   },
@@ -330,7 +357,6 @@ export const ENTRIES: readonly Entry[] = [
     who: SUPPORT,
     type: 'Organisation',
     action: 'organisation.plan_changed',
-    on: ON_ORG,
     reference: '3b8e1f6a-0c4d-4a92-b7e5-6d2f9a1c8e07',
     changes: 'Plan: Free → Enterprise',
     recorded: [{ label: 'Reason', value: 'QA retest' }],
@@ -342,7 +368,6 @@ export const ENTRIES: readonly Entry[] = [
     who: SYSTEM,
     type: 'Sign-in and security',
     action: 'email_domain.proved',
-    on: { name: 'ire.events' },
     reference: 'a95f0c3e-2d81-4e6b-9c7a-1b8e4d2f0c37',
   },
   {
@@ -581,6 +606,7 @@ export const AUDIT_STATES = [
   'dates',
   'date_invalid',
   'filtered',
+  'filtered_service',
   'empty_filter',
   'detail',
   'detail_gone',
@@ -594,6 +620,8 @@ export const AUDIT_STATES = [
   'detail_dish',
   'detail_export',
   'detail_plan',
+  'detail_message',
+  'detail_service',
   'export',
   'export_small',
   'export_preparing',
@@ -616,6 +644,8 @@ const DETAILS: Record<string, string> = {
   detail_dish: 'dish',
   detail_export: 'exported',
   detail_plan: 'planChanged',
+  detail_message: 'messageSent',
+  detail_service: 'courseFired',
 };
 
 export function auditStart(state: string): AuditStart {
@@ -653,6 +683,8 @@ export function auditStart(state: string): AuditStart {
       return { ...start, dates: { from: '2026-10-19', to: '2026-10-01' } };
     case 'filtered':
       return { ...start, filters: { ...NO_FILTERS, type: 'Sign-in and security' } };
+    case 'filtered_service':
+      return { ...start, filters: { ...NO_FILTERS, type: 'Service' } };
     case 'empty_filter':
       return { ...start, filters: { ...NO_FILTERS, person: VIEWERS.ana.name, type: 'Events' } };
     case 'export':

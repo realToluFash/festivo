@@ -19,10 +19,24 @@ export const OFFLINE_BEFORE_LINE = 'Starting service needs a connection.';
 export const NO_MENU_LINE = 'Add a menu to start service';
 export const NOTHING_TICKED = 'Choose at least one table. Nothing was fired.';
 
+/** The API's own words for each refusal (services/api/translations/messages.en.json), shown as the server sends them. */
+export const SERVER_SAYS = {
+  eventNotHappening: 'Service can start only while the event is happening now or paused.',
+  serviceEnded: 'Service has ended, so no more courses can be fired.',
+  courseFired: 'This course has been fired, so it can no longer be changed.',
+} as const;
+
 export type Phase = 'notStarted' | 'on' | 'ended';
 export type Section = (typeof SECTIONS)[number];
 export type Scope = 'all' | 'choose' | Section;
 export type Confirm = 'next' | 'end' | null;
+export type RefusedAt = 'start' | 'fire' | 'next' | 'end' | 'threshold';
+
+export interface Refusal {
+  at: RefusedAt;
+  course: number;
+  line: string;
+}
 
 export interface FireTable {
   name: string;
@@ -60,6 +74,9 @@ export interface FireState {
   thresholdsOpen: boolean;
   result: string[];
   offlineTried: boolean;
+  /** The demo's switch: the server refuses the next press, as it would if another device had changed the run. */
+  refusing: boolean;
+  refusal: Refusal | null;
   say: string;
 }
 
@@ -124,6 +141,11 @@ export const FIRE_STATES = [
   'offline',
   'offlineBefore',
   'noManage',
+  'refusedStart',
+  'refusedFire',
+  'refusedNext',
+  'refusedEnd',
+  'refusedThreshold',
 ] as const;
 
 export type FireStateName = (typeof FIRE_STATES)[number];
@@ -157,6 +179,16 @@ export const FIRE_STATE_WHAT: Record<FireStateName, string> = {
   offlineBefore:
     'No connection before service starts: Start service disabled, “Starting service needs a connection.”',
   noManage: 'Without service.manage: the service line only',
+  refusedStart:
+    'Start service refused by the server: its words under the service line, nothing started',
+  refusedFire:
+    'Fire refused because service ended on another device: the choice closes, nothing fired, the page reloads as ended',
+  refusedNext:
+    'Next course refused because service ended on another device: the server’s words, the page reloads as ended',
+  refusedEnd:
+    'End service refused because it already ended on another device: the server’s words, the page as ended',
+  refusedThreshold:
+    'A threshold refused because dessert was fired on another device: the line in the thresholds, dessert’s stepper gone',
 };
 
 function base(): FireState {
@@ -178,6 +210,8 @@ function base(): FireState {
     thresholdsOpen: false,
     result: [],
     offlineTried: false,
+    refusing: false,
+    refusal: null,
     say: '',
   };
 }
@@ -241,6 +275,16 @@ export function seed(name: FireStateName): FireState {
       return { ...before, online: false };
     case 'noManage':
       return { ...b, manage: false, runStarted: true };
+    case 'refusedStart':
+      return startService({ ...before, refusing: true });
+    case 'refusedFire':
+      return pressFire({ ...openFire(b), refusing: true });
+    case 'refusedNext':
+      return confirm({ ...b, confirm: 'next', refusing: true });
+    case 'refusedEnd':
+      return confirm({ ...lastCourse(), confirm: 'end', refusing: true });
+    case 'refusedThreshold':
+      return step({ ...b, thresholdsOpen: true, refusing: true }, RUN_COURSE, 1);
   }
 }
 
@@ -266,6 +310,55 @@ export function offlineLine(s: FireState): string {
 
 export function offlineTry(s: FireState): FireState {
   return { ...s, offlineTried: true, say: offlineLine(s) };
+}
+
+/** What did not happen, before the server's own words. */
+export function refusalTitle(r: Refusal): string {
+  switch (r.at) {
+    case 'start':
+      return 'Service was not started.';
+    case 'fire':
+      return 'Nothing was fired.';
+    case 'next':
+      return 'The room was not moved to the next course.';
+    case 'end':
+      return 'Service was not ended.';
+    case 'threshold':
+      return `The threshold for ${courseWord(r.course)} was not changed.`;
+  }
+}
+
+/** Another device changed the run, so the server refuses: dialogs close, nothing is changed here, and the page reloads what the server has. */
+function refuse(s: FireState, at: RefusedAt, course: number): FireState {
+  const closed = { ...s, fire: null, confirm: null, result: [], refusing: false };
+  if (at === 'start') {
+    return { ...closed, refusal: { at, course, line: SERVER_SAYS.eventNotHappening }, say: '' };
+  }
+  if (at === 'threshold') {
+    const tables = s.tables.map((t) =>
+      t.seated > 0 && !isFired(t, course) ? { ...t, fired: { ...t.fired, [course]: NOW } } : t,
+    );
+    return {
+      ...closed,
+      tables,
+      current: course,
+      since: NOW,
+      notYetUntil: null,
+      promptDone: true,
+      refusal: { at, course, line: SERVER_SAYS.courseFired },
+      say: '',
+    };
+  }
+  return {
+    ...closed,
+    phase: 'ended',
+    refusal: { at, course, line: SERVER_SAYS.serviceEnded },
+    say: '',
+  };
+}
+
+export function setRefusing(s: FireState, refusing: boolean): FireState {
+  return { ...s, refusing };
 }
 
 export function serviceLine(s: FireState): string {
@@ -337,7 +430,9 @@ export function scopeLine(s: FireState, course: number, scope: Scope): string {
 }
 
 export function fireLabel(s: FireState, f: FireChoice): string {
-  return `Fire ${courseWord(f.course)} at ${plural(targets(s, f).length, 'table', 'tables')}`;
+  const n = targets(s, f).length;
+  if (n === 0) return `Fire ${courseWord(f.course)}`;
+  return `Fire ${courseWord(f.course)} at ${plural(n, 'table', 'tables')}`;
 }
 
 export function courseOffer(s: FireState, course: number): string {
@@ -373,7 +468,7 @@ export function tableLine(t: FireTable, course: number): string {
 }
 
 export function openFire(s: FireState, course = s.current): FireState {
-  return { ...s, fire: choice(course, 'all'), confirm: null, result: [], say: '' };
+  return { ...s, fire: choice(course, 'all'), confirm: null, result: [], refusal: null, say: '' };
 }
 
 export function closeFire(s: FireState): FireState {
@@ -412,6 +507,7 @@ export function pressFire(s: FireState): FireState {
   if (f.scope === 'choose' && f.ticked.length === 0) {
     return { ...s, fire: { ...f, error: true }, say: NOTHING_TICKED };
   }
+  if (s.refusing) return refuse(s, 'fire', f.course);
   const to = targets(s, f);
   const refused = refusedIn(s, f);
   if (to.length === 0 && refused.length === 0) {
@@ -526,8 +622,10 @@ export function step(s: FireState, course: number, by: 1 | -1): FireState {
   const was = threshold(s, course);
   const next = Math.min(THRESHOLD_MAX, Math.max(THRESHOLD_MIN, was + by * THRESHOLD_STEP));
   if (next === was || !s.online) return s;
+  if (s.refusing) return refuse(s, 'threshold', course);
   return {
     ...s,
+    refusal: null,
     thresholds: s.thresholds.map((v, i) => (i === course ? next : v)),
     say: `${courseName(course)} is suggested from ${next}% of tables served.`,
   };
@@ -545,8 +643,10 @@ export function validThreshold(v: number): boolean {
 export function startService(s: FireState): FireState {
   if (!s.online) return offlineTry(s);
   if (!s.manage || s.phase !== 'notStarted' || !s.menu) return s;
+  if (s.refusing) return refuse(s, 'start', 0);
   return {
     ...s,
+    refusal: null,
     phase: 'on',
     current: 0,
     since: NOW,
@@ -556,7 +656,7 @@ export function startService(s: FireState): FireState {
 
 export function askNext(s: FireState): FireState {
   if (!s.online) return offlineTry(s);
-  return { ...s, fire: null, confirm: isLast(s) ? 'end' : 'next' };
+  return { ...s, fire: null, refusal: null, confirm: isLast(s) ? 'end' : 'next' };
 }
 
 export function confirmTitle(s: FireState): string {
@@ -581,6 +681,7 @@ export function closeConfirm(s: FireState): FireState {
 
 export function confirm(s: FireState): FireState {
   if (!s.online) return offlineTry(s);
+  if (s.refusing && s.confirm != null) return refuse(s, s.confirm, s.current);
   if (s.confirm === 'end') {
     return { ...s, phase: 'ended', confirm: null, fire: null, say: 'Service has ended.' };
   }

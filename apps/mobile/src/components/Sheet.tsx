@@ -32,6 +32,8 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import {
+  DIALOG_WIDTH,
+  LAYER_WIDTH,
   sheetDragCloses,
   sheetDragSpeed,
   sheetDragStarts,
@@ -43,7 +45,7 @@ import {
 } from '../kit/sheet.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
-import { noteOpenSheet, noteSheetSettled } from '../openSheets.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { glide } from '../motion.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { useModalOpen } from '../updateRequired.ts';
@@ -52,6 +54,7 @@ import { useKeyboardTop, useKeysUp } from './keyboardWatch.ts';
 import { SETTLED_MS } from './Screen.tsx';
 import { type ScreenReaderTarget, moveScreenReaderFocus } from './screenReaderFocus.ts';
 import { Text } from './Text.tsx';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 type SheetProps = {
   open: boolean;
@@ -67,6 +70,8 @@ type SheetProps = {
   headingTakesFocus?: boolean;
   /** On a tablet on its side, a panel docked at the right edge rather than a centred card (sc-3785's overlays). */
   docked?: boolean;
+  /** On a tablet, a card as wide as a focused screen's dialog, as the refusals are drawn (sc-3937). */
+  wide?: boolean;
   testID?: string;
   children: ReactNode;
 };
@@ -139,32 +144,15 @@ function SheetFrame({
   opener,
   headingTakesFocus = false,
   docked = false,
+  wide = false,
   testID,
   children,
 }: SheetProps) {
   const close = held ? () => undefined : onClose;
-  const closeRef = useRef(onClose);
-  const heldRef = useRef(held);
-  useEffect(() => {
-    closeRef.current = onClose;
-    heldRef.current = held;
-  });
   // A sheet holding a request that closing would not stop stays open, as for the scrim and the escape; a push or link waits for its answer.
-  useEffect(
-    () =>
-      open
-        ? noteOpenSheet(
-            () => closeRef.current(),
-            () => heldRef.current,
-          )
-        : undefined,
-    [open],
-  );
-  useEffect(() => {
-    if (!held) noteSheetSettled();
-  }, [held]);
-  const back = () => {
-    if (!pickerTookBack()) close();
+  useOpenSheet(open, onClose, held);
+  const back = ({ timeStamp }: { timeStamp: number }) => {
+    if (!pickerTookBack(timeStamp)) close();
   };
   const { kind, height } = useLayout();
   const insets = useSafeAreaInsets();
@@ -223,6 +211,7 @@ function SheetFrame({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && headingTakesFocus && <SilentWindowName />}
+      <EscapeAsBack />
       {/* A modal is its own window: iOS never resizes it for the keyboard, Android not with the props above. */}
       <KeyboardAvoidingView
         style={styles.fill}
@@ -241,6 +230,7 @@ function SheetFrame({
               paddingTop: padding.scrimTop,
               paddingLeft: padding.scrimLeft,
               paddingRight: padding.scrimRight,
+              paddingBottom: padding.scrimBottom,
             },
           ]}
         >
@@ -265,6 +255,7 @@ function SheetFrame({
             style={[
               styles.frame,
               phone ? styles.framePhone : docks ? styles.frameDocked : styles.frameTablet,
+              !phone && !docks && wide && styles.frameWide,
               docks
                 ? {
                     paddingTop: insets.top,
@@ -699,9 +690,10 @@ const styles = StyleSheet.create({
   frameTablet: {
     alignSelf: 'center',
     width: '100%',
-    maxWidth: 480,
+    maxWidth: DIALOG_WIDTH,
     borderRadius: tokens.radiusCardPhone,
   },
+  frameWide: { maxWidth: LAYER_WIDTH },
   actionsStacked: { gap: tokens.spaceSm },
   actionsRow: {
     flexDirection: 'row',

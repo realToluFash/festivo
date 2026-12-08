@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
+import { FiredLine } from '../../../components/FiredLine.tsx';
 import { HintButton } from '../../../components/HintButton.tsx';
 import { Wrong } from '../menu/MenuFields.tsx';
 import { DraftTag } from './ChoiceParts.tsx';
@@ -77,6 +78,51 @@ export function ItemsLine({ dish }: { dish: MenuDish }) {
       </ol>
     </div>
   );
+}
+
+/** sc-4009: a fired course's items, as text under the fired line, in place of the field that changes them. */
+function FiredItems({ label, names, lock }: { label: string; names: string[]; lock: string }) {
+  return (
+    <div
+      className="mn-items"
+      role="group"
+      aria-labelledby="mc-fired-head"
+      aria-describedby="mc-fired-line"
+    >
+      <p id="mc-fired-head" className="desk-label gs-label">
+        {label}
+      </p>
+      <FiredLine id="mc-fired-line" words={lock} />
+      {names.length > 0 && (
+        <ol className="mn-item-chips">
+          {names.map((name, at) => (
+            <li key={`${at}-${name}`} className="mn-item-chip" translate="no">
+              {name}
+            </li>
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+export function FiredDishItems({ dish, lock }: { dish: MenuDish; lock: string }) {
+  const { t } = useTranslation();
+  const orList = useOrList();
+
+  return (
+    <FiredItems
+      label={t('dishItems.items')}
+      names={dish.items.map((item) => shownItem(t, item, dish, orList))}
+      lock={lock}
+    />
+  );
+}
+
+export function FiredOwnItems({ rows, lock }: { rows: FixedRow[]; lock: string }) {
+  const { t } = useTranslation();
+
+  return <FiredItems label={t('dishItems.own')} names={rows.map((one) => one.name)} lock={lock} />;
 }
 
 export function OwnItemsFacts({ course }: { course: MenuCourse }) {

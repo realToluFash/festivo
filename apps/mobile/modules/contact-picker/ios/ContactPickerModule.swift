@@ -18,7 +18,7 @@ public class ContactPickerModule: Module {
       let picking = Picking { contacts in
         self.picking = nil
         Self.once(presenter, isClearOf: picker) {
-          promise.resolve(contacts.map(Self.kept))
+          promise.resolve(Self.inListOrder(contacts).map(Self.kept))
         }
       }
       self.picking = picking
@@ -41,6 +41,14 @@ public class ContactPickerModule: Module {
     DispatchQueue.main.asyncAfter(deadline: .now() + 0.05) {
       once(presenter, isClearOf: picker, waited: waited + 1, then: then)
     }
+  }
+
+  /// The picker hands the picked back in no set order, so they are put in the order its list showed them before the review keeps the first 250 (sc-7579).
+  private static func inListOrder(_ contacts: [CNContact]) -> [CNContact] {
+    let keys = [CNContact.descriptorForAllComparatorKeys()]
+    guard contacts.allSatisfy({ $0.areKeysAvailable(keys) }) else { return contacts }
+    let comparator = CNContact.comparator(forNameSortOrder: .userDefault)
+    return contacts.sorted { comparator($0, $1) == .orderedAscending }
   }
 
   /// The phone's own labels are worded by Soirely in its own language, so only a label the person wrote is passed on as text.

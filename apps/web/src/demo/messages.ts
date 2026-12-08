@@ -14,6 +14,7 @@ import { writtenTime } from './clock.ts';
 import type { SampleEvent } from './events.ts';
 import { demoWords } from './demoWords.ts';
 import { MESSAGES_WORD, MW } from './messagesWords.ts';
+import { AW } from './automaticMessages.ts';
 import {
   type Audience,
   type Group,
@@ -39,6 +40,7 @@ import {
   refusalSeedOf,
 } from './messagesRefusals.ts';
 import { EMAIL_ONLY, WAITS_STATES, waitsTicksOf } from './messagesWaits.ts';
+import { HELD_STATES, type HeldAfterSend, heldAfterSendOf, isHeldState } from './messagesHeld.ts';
 import {
   OTHER_MEMBER,
   type Stop,
@@ -87,20 +89,47 @@ import {
   QUIET_UNTIL,
   noticeCaseOf,
   noticeCredits,
+  noticeIn,
   noticeSmsOf,
   stampOf,
 } from './messagesNotice.ts';
 import { NW } from './messagesNoticeWords.ts';
 import { smsEncoding } from './inviteSms.ts';
+import { type GuestLanguage, ORGANISATION_LANGUAGE } from './guests.ts';
 import type { DemoLink } from './settings.ts';
 import type { Field, TellKind } from './messagesTell.ts';
 import { TELL_GROUP, TELL_STATES, isTellState } from './messagesTellStates.ts';
 import { BELL_GROUP, BELL_STATES, isBellState } from './bellFeed.ts';
+import {
+  LEFT_AT_OPEN,
+  NOT_CANCELLED_GROUP,
+  NOT_CANCELLED_STATES,
+  type NotCancelled,
+  atZero,
+  isNotCancelledState,
+  notCancelledOf,
+} from './messagesNotCancelled.ts';
 
 /** Messaging B · Conversations (page e36, board/messaging-b-spec.md): the sample and the inbox's rules; the words are in messagesWords.ts. */
 export { MW };
 
 export const { filled, many, listed } = demoWords(MW);
+
+/** sc-3974, #108088: a day's Reminders to answer, as its row in Done and opened. */
+export const AUTO_SENT_STATES = [
+  { key: 'automaticSent', name: 'An automatic send, its row in Done' },
+  { key: 'automaticSentOpen', name: 'An automatic send, opened: who it reached' },
+  { key: 'automaticSentLoading', name: 'An automatic send, opened while its deliveries load' },
+  { key: 'automaticSentBoth', name: 'An automatic send by email and SMS, opened: who it reached' },
+] as const;
+
+/** sc-134137: the check while Soirely answers or when it refuses, and the countdown held while a Cancel is on its way. */
+export const SLOW_ANSWER_STATES = [
+  { key: 'checkWaiting', name: 'The check, waiting for Soirely' },
+  { key: 'checkOffline', name: 'The check, not sent: no connection' },
+  { key: 'checkRefused', name: 'The check, not sent: refused' },
+  { key: 'cancelHeld', name: 'Cancel on its way: the countdown holds' },
+] as const;
 
 export const MESSAGE_STATES = [
   { key: 'first', name: 'Messages, first time' },
@@ -219,6 +248,9 @@ export const MESSAGE_STATES = [
   { key: 'trySmsShort', name: 'Try SMS instead, too few credits' },
   { key: 'trySmsSent', name: 'Then Send by SMS' },
   { key: 'closedReached', name: 'Who it reached, the sends off' },
+  { key: 'tellWhatsApp', name: 'Tell on WhatsApp, offered' },
+  { key: 'tellQuestion', name: 'Tell on WhatsApp, the question' },
+  { key: 'tellNotSaved', name: 'Tell on WhatsApp, the mark not saved' },
   { key: 'reachedQuiet', name: 'A text waiting for the morning' },
   { key: 'unbrokenSubject', name: 'A subject of 150 with no spaces' },
   { key: 'tallMessage', name: 'A message taller than the pane' },
@@ -234,8 +266,13 @@ export const MESSAGE_STATES = [
   ...TAP_STATES,
   ...REFUSAL_STATES,
   ...CHOOSE_STATES,
+  { key: 'notLoaded', name: 'The list did not load, the row kept' },
+  ...AUTO_SENT_STATES,
   { key: 'bell', name: 'The bell' },
   ...BELL_STATES,
+  ...HELD_STATES,
+  ...SLOW_ANSWER_STATES,
+  ...NOT_CANCELLED_STATES,
 ] as const;
 
 export type MessagesState = (typeof MESSAGE_STATES)[number]['key'];
@@ -272,7 +309,12 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
         !isTapState(one.key) &&
         !isRefusalState(one.key) &&
         !isChooseState(one.key) &&
-        !isBellState(one.key),
+        one.key !== 'notLoaded' &&
+        !AUTO_SENT_STATES.some((auto) => auto.key === one.key) &&
+        !isBellState(one.key) &&
+        !isHeldState(one.key) &&
+        !SLOW_ANSWER_STATES.some((slow) => slow.key === one.key) &&
+        !isNotCancelledState(one.key),
     ).map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
@@ -317,8 +359,38 @@ export const MESSAGES_PAGES: readonly { name: string; states: readonly DemoLink[
     states: CHOOSE_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
   },
   {
+    name: 'Messages with the Automatic messages row (sc-3974)',
+    states: [
+      { to: `${MESSAGES_AT}?state=notLoaded`, name: 'The list did not load, the row kept' },
+      { to: `${MESSAGES_AT}/automatic?state=live`, name: 'The card open in the pane, the row lit' },
+      {
+        to: `${MESSAGES_AT}/automatic?state=viewOnly`,
+        name: 'The card without messages.manage: On or Off, not pressable',
+      },
+      ...AUTO_SENT_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+    ],
+  },
+  {
     name: BELL_GROUP,
     states: [{ key: 'bell', name: 'The bell' }, ...BELL_STATES].map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: 'Waiting for credits (sc-3932)',
+    states: HELD_STATES.map((one) => ({ to: `${MESSAGES_AT}?state=${one.key}`, name: one.name })),
+  },
+  {
+    name: 'A slow answer from Soirely (sc-134137)',
+    states: SLOW_ANSWER_STATES.map((one) => ({
+      to: `${MESSAGES_AT}?state=${one.key}`,
+      name: one.name,
+    })),
+  },
+  {
+    name: NOT_CANCELLED_GROUP,
+    states: NOT_CANCELLED_STATES.map((one) => ({
       to: `${MESSAGES_AT}?state=${one.key}`,
       name: one.name,
     })),
@@ -350,6 +422,7 @@ export type ConvoId =
   | 'invite'
   | 'receipts'
   | SentToId
+  | 'auto'
   | `sched${string}`
   | `new${string}`
   | `change${string}`;
@@ -1022,7 +1095,7 @@ export type Kind =
   | 'none'
   | 'cant';
 export type AddressFix = 'fixEmail' | 'addEmail' | 'addPhone';
-export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms';
+export type Fix = AddressFix | 'toldInPerson' | 'copyLink' | 'trySms' | 'tellWhatsApp';
 
 export interface Line {
   mark: Delivery;
@@ -1041,6 +1114,8 @@ export interface Unreached {
   updated?: readonly string[];
   offer?: boolean;
   phone?: Phone;
+  /** sc-3790's rule already applied: their own choice, else the host's Language, else the organisation's. */
+  language?: GuestLanguage;
 }
 
 /** A mobile number Try SMS instead could text: its country's credits a part, the guest's own time now, and whether they stopped texts. */
@@ -1048,6 +1123,7 @@ export interface Phone {
   perPart: number;
   theirTime: string;
   stopped?: boolean;
+  digits?: string;
 }
 
 export type Texted = 'sent' | 'waiting' | 'held';
@@ -1223,7 +1299,7 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [bounced(`${MW.inboxFull} (4.2.2)`)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 62, theirTime: '10:41' },
+      { perPart: 62, theirTime: '10:41', digits: '2348035550142' },
     ),
     address: 'olumide.bello@outlook.com',
   },
@@ -1236,7 +1312,7 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [emailFailed(MW.couldNotSendEmail)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 62, theirTime: '10:41' },
+      { perPart: 62, theirTime: '10:41', digits: '2348055550177' },
     ),
     address: 'chidi.okeke@gmail.com',
   },
@@ -1249,14 +1325,18 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [emailFailed(MW.cannotEmailAddress)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 10, theirTime: '06:41' },
+      { perPart: 10, theirTime: '06:41', digits: '5511955550123' },
     ),
     address: 'rafael.costa@uol.com.br',
+    language: 'pt',
   },
-  withPhone(person('sophie', 'Sophie Laurent', 'optedOut', [optedOut('email')], ['toldInPerson']), {
-    perPart: 8,
-    theirTime: '10:41',
-  }),
+  {
+    ...withPhone(
+      person('sophie', 'Sophie Laurent', 'optedOut', [optedOut('email')], ['toldInPerson']),
+      { perPart: 8, theirTime: '10:41', digits: '33655501234' },
+    ),
+    language: 'fr',
+  },
   {
     ...withPhone(
       person(
@@ -1266,7 +1346,7 @@ export const REASONS_UNREACHED: readonly Unreached[] = [
         [emailSkipped(MW.addressBouncing)],
         ['fixEmail', 'toldInPerson'],
       ),
-      { perPart: 9, theirTime: '09:41' },
+      { perPart: 9, theirTime: '09:41', digits: '819055501234' },
     ),
     address: 'yuki.tanaka@icloud.com',
   },
@@ -1376,6 +1456,26 @@ export function textedPerson(one: Unreached, texted: Texted | undefined): Unreac
   };
 }
 
+/** sc-115363: offered wherever Mark as told in person is, to a mobile number that has not stopped texts; Soirely sends nothing. */
+export function tellOffered(one: Unreached): boolean {
+  return one.phone != null && one.phone.stopped !== true && one.fixes.includes('toldInPerson');
+}
+
+function offeredTell(one: Unreached): Unreached {
+  if (!tellOffered(one) || one.fixes.includes('tellWhatsApp')) return one;
+
+  const at = one.fixes.indexOf('toldInPerson');
+
+  return { ...one, fixes: [...one.fixes.slice(0, at), 'tellWhatsApp', ...one.fixes.slice(at)] };
+}
+
+/** WhatsApp's own address on the device with the notice Try SMS instead sends, in the guest's language, never wa.me or a web page (sc-26025). */
+export function tellHref(one: Unreached): string {
+  const text = noticeIn(one.language ?? ORGANISATION_LANGUAGE, HOSTS, EVENT_NAME);
+
+  return `whatsapp://send?phone=${one.phone?.digits ?? ''}&text=${encodeURIComponent(text)}`;
+}
+
 function offeredSms(one: Unreached): Unreached {
   if (!trySmsOffered(one)) return { ...one, fixes: one.fixes.filter((fix) => fix !== 'trySms') };
 
@@ -1383,6 +1483,169 @@ function offeredSms(one: Unreached): Unreached {
 }
 
 const NOT_INVITED: Line = { mark: 'none', word: MW.theirInvitation, why: MW.notYetInvited };
+
+/** The 58 guests one day's Reminders to answer reached (sc-3974); the three it could not reach are AUTO_SENT's unreached. */
+const AUTO_REACHED_NAMES: readonly string[] = [
+  'Abena Mensah',
+  'Adwoa Banda',
+  'Ama Adebayo',
+  'Amara Nwosu',
+  'Bayo Okafor',
+  'Bisi Adewale',
+  'Bruno Alves',
+  'Camille Dubois',
+  'Carmen Reyes',
+  'Chidi Okeke',
+  'Clara Moreau',
+  'Dayo Afolabi',
+  'Diego Torres',
+  'Efua Amoah',
+  'Elena Rossi',
+  'Farid Haddad',
+  'Femi Ogunde',
+  'Gabriel Mendes',
+  'Gloria Eze',
+  'Hana Sato',
+  'Hannah Schmidt',
+  'Hugo Lambert',
+  'Ifeoma Bello',
+  'Ikenna Nwosu',
+  'Inês Duarte',
+  'Ivan Petrov',
+  'Jana Weber',
+  'Jide Usman',
+  'Kemi Bankole',
+  'Kiran Park',
+  'Kojo Asante',
+  'Kunle Owusu',
+  'Kwame Mensah',
+  'Kwesi Boateng',
+  'Leila Diallo',
+  'Lucía Ortega',
+  'Marta Silva',
+  'Mateo Gomez',
+  'Maya Jensen',
+  'Nadia Kamara',
+  'Ngozi Obi',
+  'Nico Fernandes',
+  'Ola Quaye',
+  'Oscar Berger',
+  'Pedro Santos',
+  'Precious Abara',
+  'Quentin Varga',
+  'Rafael Costa',
+  'Rosa Campos',
+  'Sanjay Ito',
+  'Sofia Lima',
+  'Uche Okafor',
+  'Vera Yilmaz',
+  'Wei Zhou',
+  'Ximena Soto',
+  'Yetunde Bakare',
+  'Yusuf Tanaka',
+  'Zara Yamada',
+];
+
+const byGuestName = (a: string, b: string): number => a.localeCompare(b, 'en');
+
+/** One day's Reminders to answer (sc-3974, #108088): who it was for when it went at 10:00, and the three it could not reach, each with sc-3942's reason. */
+export const AUTO_SENT = {
+  day: 'Thu, Oct 29',
+  row: 'Oct 29',
+  at: '10:00',
+  of: 61,
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('lars', 'Lars Johansson', 'optedOut', [], [], optedOut('email')),
+    person('tomas', 'Tomás Ferreira', 'bounced', [], [], bounced(`${MW.doesntExist} (5.1.1)`)),
+  ] as readonly Unreached[],
+  /** Every guest it reached, by name, as an opened manual send orders them (pm, 29 Nov, on #108146). */
+  reached: [...AUTO_REACHED_NAMES].sort(byGuestName).map((name, index) =>
+    person(`reached${index}`, name, 'none', [], [], {
+      mark: 'delivered',
+      word: `${MW.email} · ${MW.delivered}`,
+      why: `10:0${index % 3}`,
+    }),
+  ),
+} as const;
+
+const emailAt = (at: string): Line => ({
+  mark: 'delivered',
+  word: `${MW.email} · ${MW.delivered}`,
+  why: at,
+});
+const smsAt = (at: string): Line => ({
+  mark: 'delivered',
+  word: `${MW.sms} · ${MW.delivered}`,
+  why: at,
+});
+const SMS_WAITING: Line = {
+  mark: 'held',
+  word: MW.sms,
+  why: filled(NW.waitingUntil, { time: QUIET_UNTIL }),
+};
+const SMS_HELD: Line = { mark: 'held', word: `${MW.sms} · ${MW.heldForCredits}` };
+const SMS_TOO_LATE: Line = { mark: 'notsent', word: `${MW.sms} · ${MW.notSentTooLate}` };
+const SMS_STOPPED_AFTER_A_DAY: Line = {
+  mark: 'notsent',
+  word: `${MW.sms} · ${MW.notSentStoppedAfterADay}`,
+};
+const SMS_FAILED_LINE = (code: '30003' | '30005'): Line => ({
+  mark: 'bounced',
+  word: `${MW.sms} · ${MW.failedReceipt}`,
+  why: failedWhy(code),
+});
+
+/** sc-112821: the reached guests whose channels are not email alone, each line as Who it reached words it for a manual send (sc-3942, sc-3946). */
+const BOTH_LINES: Readonly<Record<string, readonly Line[]>> = {
+  'Bruno Alves': [emailAt('10:00'), optedOut('sms')],
+  'Camille Dubois': [emailAt('10:00'), SMS_STOPPED_AFTER_A_DAY],
+  'Chidi Okeke': [emailAt('10:00'), SMS_FAILED_LINE('30005')],
+  'Gabriel Mendes': [smsAt('10:01')],
+  'Hana Sato': [emailAt('10:00'), SMS_WAITING],
+  'Inês Duarte': [optedOut('sms'), emailAt('10:01')],
+  'Kwame Mensah': [emailAt('10:00'), smsAt('10:01')],
+  'Lucía Ortega': [emailAt('10:00'), SMS_HELD],
+  'Pedro Santos': [emailAt('10:00'), SMS_TOO_LATE],
+};
+
+/** sc-112821: one day's Reminders to answer by email and by SMS, as each guest's invitation went; a guest counts as reached when either channel delivered. */
+export const AUTO_SENT_BOTH = {
+  ...AUTO_SENT,
+  of: 64,
+  unreached: [
+    person('joaquin', 'Joaquín Ruiz', 'cant', [], [], NO_EMAIL),
+    person('rafael', 'Rafael Costa', 'failed', [], [], SMS_FAILED_LINE('30003')),
+    person('valentina', 'Valentina Restrepo', 'inProgress', [], [], SMS_WAITING),
+    person('ana', 'Ana Pereira', 'held', [], [], SMS_HELD),
+    person('mei', 'Mei Lin Chen', 'notSent', [], [], SMS_TOO_LATE),
+  ] as readonly Unreached[],
+  reached: [...AUTO_REACHED_NAMES, 'Lars Johansson'].sort(byGuestName).map((name, index) => {
+    const lines =
+      name === 'Lars Johansson'
+        ? [optedOut('email'), smsAt('10:01')]
+        : (BOTH_LINES[name] ?? [emailAt(`10:0${index % 3}`)]);
+
+    return person(`reached${index}`, name, 'none', lines.slice(0, -1), [], lines.at(-1));
+  }),
+} as const;
+
+export type AutoSent = typeof AUTO_SENT | typeof AUTO_SENT_BOTH;
+
+export function autoSentOf(both: boolean): AutoSent {
+  return both ? AUTO_SENT_BOTH : AUTO_SENT;
+}
+
+export function autoSentReach(both = false): Reach {
+  const sent = autoSentOf(both);
+
+  return reachFrom(sent.of, 0, sent.unreached);
+}
+
+/** The channels the send went by, as a manual send's head names them (sc-112821). */
+export function autoSentChannels(both: boolean): string {
+  return both ? listed([MW.email, MW.sms]) : MW.email;
+}
 
 export const INVITE_UNREACHED: readonly Unreached[] = [
   person(
@@ -1526,6 +1789,8 @@ export function fixWord(fix: Fix): string {
       return MW.copyLink;
     case 'trySms':
       return MW.trySmsInstead;
+    case 'tellWhatsApp':
+      return MW.tellOnWhatsApp;
     default:
       return MW.toldInPerson;
   }
@@ -1630,10 +1895,14 @@ export const PARKING_OF = GUESTS_N;
 export const PARKING_SEEN = 87;
 export const INVITE_REACH = { reached: 140, of: GUESTS_N, seen: 121 };
 
+export function isFixedThread(thread: ConvoId): thread is 'parking' | 'invite' | 'receipts' {
+  return thread === 'parking' || thread === 'invite' || thread === 'receipts';
+}
+
 export function reachedOfThread(thread: ConvoId, inbox?: Pick<Inbox, 'reasons'>): ReachedOf {
   if (thread === 'parking' && inbox?.reasons === true) return 'reasons';
 
-  return thread === 'parking' || thread === 'invite' || thread === 'receipts' ? thread : 'new';
+  return isFixedThread(thread) ? thread : 'new';
 }
 
 export function phoneProblem(value: string): string | null {
@@ -1981,8 +2250,10 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
 
   const marks = inbox.marked[thread] ?? [];
   const mine = (one: Unreached) =>
-    offeredSms(
-      textedPerson(updatedPerson(one, savedOn(inbox, one.id, thread)), inbox.texted?.[one.id]),
+    offeredTell(
+      offeredSms(
+        textedPerson(updatedPerson(one, savedOn(inbox, one.id, thread)), inbox.texted?.[one.id]),
+      ),
     );
   const drawnProgress = progressOf(inbox);
   const people = baseOf(of)
@@ -1990,8 +2261,7 @@ export function whoOf(inbox: Inbox, of: ReachedOf, thread: ConvoId, groups: read
     .map(mine);
   const toldLine: Line = {
     mark: 'delivered',
-    word: MW.toldInPersonLine,
-    why: filled(MW.markedBy, { name: READER, time: SENT_AGAIN_AT }),
+    word: filled(MW.markedToldLine, { who: READER, when: SENT_AGAIN_AT }),
   };
   const markable = of === 'new' ? [...drawnProgress, ...baseOf(of)] : baseOf(of);
   const marked = marks
@@ -2242,6 +2512,11 @@ export interface Out {
   /** An invitation from the composer (sc-3971): Soirely's card, the hosts' note, and whom it went to. */
   invite?: InviteOut;
   change?: ChangeOut;
+  heldAfterSend?: HeldAfterSend;
+  /** sc-134174: the Cancel did not stop it; said under its bubble until the next send. */
+  notCancelled?: NotCancelled | undefined;
+  /** sc-134137: Cancel pressed and on its way; the countdown holds at its number until Soirely answers. */
+  holding?: boolean;
 }
 
 export interface ChangeOut {
@@ -2275,6 +2550,8 @@ export interface Draft {
   hour?: Hour;
   invite?: InviteDraft;
   follows?: number | undefined;
+  /** sc-134137: Send to {count} people pressed and Soirely not yet answered, or why it was not sent. */
+  going?: 'waiting' | 'offline' | 'refused' | undefined;
 }
 
 export interface Sched {
@@ -2361,6 +2638,8 @@ export interface Inbox {
   reasons?: boolean;
   texted?: Readonly<Record<string, Texted>>;
   quietText?: boolean;
+  /** sc-112821: the day's Reminders to answer went by email and by SMS, each guest on their invitation's channels. */
+  autoBoth?: boolean;
 }
 
 export const TICKS: Ticks = { email: true, sms: true, whatsApp: false };
@@ -2773,6 +3052,13 @@ export function seedOf(state: MessagesState | null): Inbox {
         present: ALL.map((id) => (id === 'parking' ? 'receipts' : id)),
         pane: { kind: 'reached', of: 'receipts', thread: 'receipts' },
       };
+    case 'automaticSent':
+      return { ...base, present: [...ALL, 'auto'] };
+    case 'automaticSentOpen':
+    case 'automaticSentLoading':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto') };
+    case 'automaticSentBoth':
+      return { ...base, present: [...ALL, 'auto'], pane: open('auto'), autoBoth: true };
     case 'first':
     case 'closedDraft':
       return { ...base, present: [] };
@@ -2842,6 +3128,17 @@ export function seedOf(state: MessagesState | null): Inbox {
       return compose(base, COMING, 'check', { email: true, sms: false, whatsApp: false });
     case 'cancelled':
       return { ...compose(base, COMING, 'write'), cancelled: true };
+    case 'checkWaiting':
+    case 'checkOffline':
+    case 'checkRefused': {
+      const check = compose(base, COMING, 'check');
+      const going =
+        state === 'checkWaiting' ? 'waiting' : state === 'checkOffline' ? 'offline' : 'refused';
+
+      return check.draft == null ? check : { ...check, draft: { ...check.draft, going } };
+    }
+    case 'cancelHeld':
+      return { ...base, pane: open('new'), outs: [outOf('countdown', { left: 1, holding: true })] };
     case 'countdown':
     case 'sending':
     case 'sent':
@@ -2893,6 +3190,9 @@ export function seedOf(state: MessagesState | null): Inbox {
     case 'reasons':
     case 'trySms':
     case 'trySmsQuiet':
+    case 'tellWhatsApp':
+    case 'tellQuestion':
+    case 'tellNotSaved':
       return reasons;
     case 'trySmsShort':
       return { ...reasons, balance: 0 };
@@ -3017,6 +3317,22 @@ export function seedOf(state: MessagesState | null): Inbox {
         draft: { ...draftOf(to), nobodyLeft: { name: 'Camille Dubois', to } },
       };
     }
+    case 'heldSent':
+    case 'heldSentOne':
+    case 'heldSentSms':
+    case 'heldSentSmsOne':
+    case 'heldSentBoth':
+    case 'heldSentBothOne':
+    case 'heldSentBothSame': {
+      const heldAfterSend = heldAfterSendOf(state);
+
+      return {
+        ...base,
+        balance: 0,
+        pane: open('new'),
+        outs: [outOf('sent', heldAfterSend == null ? {} : { heldAfterSend })],
+      };
+    }
     case 'sendWithout':
       return {
         ...base,
@@ -3078,6 +3394,7 @@ export function seedOf(state: MessagesState | null): Inbox {
       }
 
       if (isRefusalState(state)) return refusedSeed(base, state);
+      if (isNotCancelledState(state)) return notCancelledSeed(base, state);
       if (isChooseState(state)) {
         const seed = chooseSeedOf(state);
 
@@ -3145,7 +3462,10 @@ function tapSeed(base: Inbox, tap: TapCase): Inbox {
 }
 
 export type Lead =
-  { kind: 'guest'; initials: string; unread: boolean } | { kind: 'unknown' } | { kind: 'many' };
+  | { kind: 'guest'; initials: string; unread: boolean }
+  | { kind: 'unknown' }
+  | { kind: 'many' }
+  | { kind: 'auto' };
 
 export interface Tag {
   kind: 'notyet' | 'waiting' | 'ended';
@@ -3304,6 +3624,25 @@ export function cancelledWords(sched: Sched): string {
   });
 }
 
+/** A day's Reminders to answer (sc-3974, #108088): a sent message with no host-written subject, so its title is [en]'s `Automatic · {name}`; never tagged, so never in Needs you. */
+export function autoSentRow(both = false): Row {
+  const reach = autoSentReach(both);
+
+  return {
+    id: 'auto',
+    title: autoSentTitle(),
+    line: `${autoSentChannels(both)} · ${filled(MW.reached, { count: reach.reached, total: reach.of })}`,
+    when: AUTO_SENT.row,
+    lead: { kind: 'auto' },
+    tag: null,
+    fresh: false,
+  };
+}
+
+export function autoSentTitle(): string {
+  return filled(MW.automaticRow, { name: AW.reminders });
+}
+
 function schedRow(sched: Sched, groups: readonly Group[]): Row {
   if (sched.cancelledAt != null)
     return manyRow(
@@ -3343,6 +3682,7 @@ export function rowOf(inbox: Inbox, id: ConvoId, groups: readonly Group[]): Row 
   if (isGuest(id)) return guestRow(inbox, id);
   if (id === 'unknown') return unknownRow(inbox);
   if (isSentTo(id)) return sentToRow(id, groups);
+  if (id === 'auto') return autoSentRow(inbox.autoBoth === true);
 
   const outs = outsIn(inbox, id);
   const last = outs.at(-1);
@@ -3515,6 +3855,7 @@ export function sectionsOf(inbox: Inbox, groups: readonly Group[]): Sections {
     ),
   );
   if (here('parking') && inbox.unreached.length === 0) done.push(rowOf(inbox, 'parking', groups));
+  if (here('auto')) done.push(autoSentRow(inbox.autoBoth === true));
   if (here('invite')) done.push(rowOf(inbox, 'invite', groups));
 
   return {
@@ -3586,7 +3927,9 @@ export type Change =
   | { kind: 'compose'; draft: Draft }
   | { kind: 'draft'; draft: Partial<Draft> }
   | { kind: 'go' }
+  | { kind: 'press' }
   | { kind: 'tick' }
+  | { kind: 'hold' }
   | { kind: 'cancel' }
   | { kind: 'stage'; from: Stage; to: Stage }
   | { kind: 'reached'; of: ReachedOf; thread: ConvoId }
@@ -3612,12 +3955,71 @@ function lastAt(outs: readonly Out[], stage: Stage): number {
   return -1;
 }
 
+/** Where a working Cancel leaves focus: a Scheduled row's Send now, back in its row, or the field the words went back to (sc-134174). */
+export function cancelledFocus(inbox: Inbox): 'send-now' | 'body' {
+  const out = inbox.outs[lastAt(inbox.outs, 'countdown')];
+
+  return out != null && inbox.scheds.some((one) => one.id === out.thread) ? 'send-now' : 'body';
+}
+
 function restage(inbox: Inbox, from: Stage, next: (out: Out) => Out): Inbox {
   const at = lastAt(inbox.outs, from);
 
   if (at < 0) return inbox;
 
   return { ...inbox, outs: inbox.outs.map((out, index) => (index === at ? next(out) : out)) };
+}
+
+/** A new send takes the earlier message's Not cancelled. line away (sc-134174). */
+function unsaid(outs: readonly Out[]): Out[] {
+  return outs.map((out) => (out.notCancelled == null ? out : { ...out, notCancelled: undefined }));
+}
+
+/** sc-134174's states: the follow-up, New, or a Scheduled row's Send now, its Cancel refused, counting at 7 or gone. */
+function notCancelledSeed(base: Inbox, state: Parameters<typeof notCancelledOf>[0]): Inbox {
+  const { line, counting, of } = notCancelledOf(state);
+  const stage: Stage = counting ? 'countdown' : 'sent';
+  const left = counting ? LEFT_AT_OPEN : 0;
+
+  switch (of) {
+    case 'followUp':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: 'new' },
+        outs: [
+          outOf('sent', { seen: 41 }),
+          outOf(stage, {
+            subject: '',
+            body: [{ kind: 'text', text: FOLLOW_UP }],
+            at: '10:05',
+            left,
+            notCancelled: line,
+          }),
+        ],
+      };
+    case 'new':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: 'new' },
+        outs: [outOf(stage, { left, notCancelled: line })],
+      };
+    case 'sendNow':
+      return {
+        ...base,
+        pane: { kind: 'convo', id: SCHEDULED.id },
+        outs: [
+          outOf(stage, {
+            thread: SCHEDULED.id,
+            subject: SCHEDULED.subject,
+            body: SCHEDULED.body,
+            to: SCHEDULED.to,
+            ticks: SCHEDULED.ticks,
+            left,
+            notCancelled: line,
+          }),
+        ],
+      };
+  }
 }
 
 function going(draft: Pick<Draft, 'thread' | 'subject' | 'body' | 'to' | 'ticks'>): Out {
@@ -3737,16 +4139,33 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...inbox,
-        outs: [...inbox.outs, draft.invite == null ? going(draft) : invitationOut(draft, inbox)],
+        outs: [
+          ...unsaid(inbox.outs),
+          draft.invite == null ? going(draft) : invitationOut(draft, inbox),
+        ],
         draft: null,
         cancelled: false,
         pane: { kind: 'convo', id: draft.thread },
       };
     }
+    case 'press':
+      return inbox.draft == null
+        ? inbox
+        : { ...inbox, outs: unsaid(inbox.outs), draft: { ...inbox.draft, going: 'waiting' } };
     case 'tick':
       return restage(inbox, 'countdown', (out) =>
-        out.left <= 1 ? { ...out, stage: 'sending', left: 0 } : { ...out, left: out.left - 1 },
+        out.holding === true
+          ? out
+          : out.left <= 1
+            ? { ...out, stage: 'sending', left: 0, notCancelled: atZero(out.notCancelled) }
+            : { ...out, left: out.left - 1 },
       );
+    case 'hold':
+      return restage(inbox, 'countdown', (out) => ({
+        ...out,
+        holding: true,
+        notCancelled: undefined,
+      }));
     case 'cancel': {
       const at = lastAt(inbox.outs, 'countdown');
       const out = inbox.outs[at];
@@ -3880,7 +4299,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
         ...inbox,
         untold: change.untold,
         toldAs: null,
-        outs: change.out == null ? inbox.outs : [...inbox.outs, change.out],
+        outs: change.out == null ? inbox.outs : [...unsaid(inbox.outs), change.out],
       };
     case 'match':
       return { ...inbox, matched: change.name };
@@ -3924,7 +4343,7 @@ export function changed(inbox: Inbox, change: Change): Inbox {
 
       return {
         ...inbox,
-        outs: [...inbox.outs, going({ ...sched, thread: sched.id })],
+        outs: [...unsaid(inbox.outs), going({ ...sched, thread: sched.id })],
         pane: { kind: 'convo', id: sched.id },
       };
     }

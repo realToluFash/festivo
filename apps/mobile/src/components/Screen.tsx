@@ -41,7 +41,6 @@ import {
   barFits,
   heightFromFocus,
   groupInWindow,
-  keysOver,
   liftNeeded,
   liftUnderFocus,
   type LiftFromTop,
@@ -75,9 +74,16 @@ import {
   putKeysDownThen,
   scrollLaidOut,
   useKeysUp,
+  useKeysCover,
   watchKeyboardTop,
 } from './keyboardWatch.ts';
-import { type Sight, SETTLED_MS, bringIntoView, followIntoView } from './intoView.ts';
+import {
+  type Sight,
+  SETTLED_MS,
+  bringIntoView,
+  checkedIntoView,
+  followIntoView,
+} from './intoView.ts';
 
 export { SETTLED_MS } from './intoView.ts';
 
@@ -91,6 +97,8 @@ export interface ScreenScrollView {
   settle(): void;
   /** Called with the height a lift group needs from the focused field's top to its own end, as the group lifts with focus inside it. */
   focusedGroup: Set<(height: number) => void>;
+  /** Lift groups that bring a field a client check focuses into view themselves while the keys are up, as their rule may keep less than its whole box: while one is set and the keys are up or arrive, the check makes no scroll of its own to the box, which would land after the group's and undo it (sc-97734). */
+  checkedLifts: Set<() => void>;
   /** Where a view at the screen's top measures in the window. */
   origin: { current: number };
   /** The offset the native scroll view last reported. */
@@ -135,18 +143,49 @@ const Dock = createContext<ScreenDock | null>(null);
 
 const Origin = createContext(0);
 
-// At the app's root, not a Screen's: under the frame's header a Screen's root starts lower.
-export function WindowOrigin({ children }: { children: ReactNode }) {
+function useOriginProbe() {
   const probe = useRef<ViewInstance>(null);
   const [origin, setOrigin] = useState<number | null>(null);
+  const measure = useCallback(() => probe.current?.measureInWindow((_x, y) => setOrigin(y)), []);
+
+  return { probe, origin, measure };
+}
+
+// At the app's root, not a Screen's: under the frame's header a Screen's root starts lower.
+export function WindowOrigin({ children }: { children: ReactNode }) {
+  const { probe, origin, measure } = useOriginProbe();
 
   return (
-    <View
-      ref={probe}
-      onLayout={() => probe.current?.measureInWindow((_x, y) => setOrigin(y))}
-      style={styles.fill}
-    >
+    <View ref={probe} onLayout={measure} style={styles.fill}>
       {origin != null && <Origin.Provider value={origin}>{children}</Origin.Provider>}
+    </View>
+  );
+}
+
+/** An overlay's window, as WindowOrigin is the app's: its content shows from the first frame, reading the origin around it until its own window's is measured, and is measured again once the window has `arrived`; `originRef` is kept at the same origin for its owner (sc-116662). */
+export function OwnWindowOrigin({
+  arrived,
+  originRef,
+  children,
+}: {
+  arrived: boolean;
+  originRef?: RefObject<number> | undefined;
+  children: ReactNode;
+}) {
+  const around = useContext(Origin);
+  const { probe, origin, measure } = useOriginProbe();
+  const value = origin ?? around;
+
+  useLayoutEffect(() => {
+    if (originRef != null) originRef.current = value;
+  }, [originRef, value]);
+  useEffect(() => {
+    if (arrived) measure();
+  }, [arrived, measure]);
+
+  return (
+    <View ref={probe} onLayout={measure} style={styles.fill}>
+      <Origin.Provider value={value}>{children}</Origin.Provider>
     </View>
   );
 }
@@ -154,9 +193,14 @@ export function WindowOrigin({ children }: { children: ReactNode }) {
 /** Where the frame's body starts under its header, lower while the offline band shows (sc-83081). */
 export const BodyTop = createContext(0);
 
-/** Where the app's root starts in measureInWindow's frame, for reading the keys' top against it. */
+/** Where the window it is in starts in measureInWindow's frame, the app's root's or an overlay's own, for reading the keys' top against it. */
 export function useWindowOrigin(): number {
   return useContext(Origin);
+}
+
+/** useWindowOrigin for what its owner draws inside another window: a layer handed to an Ask. */
+export function WithWindowOrigin({ children }: { children: (origin: number) => ReactNode }) {
+  return children(useWindowOrigin());
 }
 
 export interface AboveKeyboard {
@@ -413,7 +457,7 @@ function useCheckedFieldInView(scroll: ScreenScrollView): void {
     let cancel = () => {};
     const unwatch = watchCheckedField((field, inView, jump) => {
       cancel();
-      cancel = followIntoView(scroll, () => field, { inView, jump });
+      cancel = checkedIntoView(scroll, field, inView, jump);
     });
 
     return () => {
@@ -993,6 +1037,7 @@ export function useScreenScrollView(top = 0) {
       });
     },
     focusedGroup: new Set(),
+    checkedLifts: new Set(),
     origin,
     offset,
     scrolled: new Set(),
@@ -1254,44 +1299,14 @@ export function Screen({
   // A screen that insets the bottom itself, as a sheet does, ends above the tab bar already.
   const underTabs = edges.includes('bottom') ? 0 : tabs;
   const avoider = useRef<ViewInstance>(null);
-  const keyboardTop = useRef<number | null>(null);
-  const [keysCover, setKeysCover] = useState(0);
-  const [room, setRoom] = useState<number | null>(null);
+  // iOS needs the cover too, but only to rest a docked bar on the keys: its scroll view lifts itself.
+  const { cover: keysCover, room, measure: avoid } = useKeysCover(avoider, screenScroll.origin);
   const [docked, setDocked] = useState<Docked | null>(null);
   const barDocked = docked != null;
   const dock = useMemo<ScreenDock>(
     () => ({ room, covered: keysCover > 0, docked: barDocked, show: setDocked }),
     [room, keysCover, barDocked],
   );
-  // Not KeyboardAvoidingView: it takes the screen's top as a prop and does not re-read it when the
-  // frame's header shrinks under the keys, so the freed height ends up as padding above them.
-  const avoid = useCallback(() => {
-    const top = keyboardTop.current;
-    if (top == null) {
-      setKeysCover(0);
-      setRoom(null);
-      return;
-    }
-    avoider.current?.measureInWindow((_x, y, _w, height) => {
-      const cover = keysOver({ y, height }, top);
-      setKeysCover(cover);
-      setRoom(top - y);
-    });
-  }, []);
-  // iOS needs the cover too, but only to rest a docked bar on the keys: its scroll view lifts itself.
-  useEffect(() => {
-    keyboardTop.current = keyboardTopNow(screenScroll.origin.current);
-    avoid();
-
-    return watchKeyboardTop(
-      () => screenScroll.origin.current,
-      (top) => {
-        keyboardTop.current = top;
-        avoid();
-      },
-    );
-  }, [screenScroll, avoid]);
-
   const padding: ViewStyle = {
     paddingTop: edges.includes('top') ? insets.top : 0,
     paddingBottom: edges.includes('bottom') ? insets.bottom : 0,

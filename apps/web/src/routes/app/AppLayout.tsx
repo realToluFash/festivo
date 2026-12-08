@@ -13,6 +13,7 @@ import {
 } from 'react-router';
 
 import { followSavedLanguage } from '../../accountLanguage.ts';
+import { BillingBanner } from '../../components/BillingStatus.tsx';
 import { Brand } from '../../components/Brand.tsx';
 import { CreateOrganisation } from '../../components/CreateOrganisation.tsx';
 import { DeskEvents } from '../../components/DeskEvents.tsx';
@@ -82,7 +83,8 @@ import './wideDesk.css';
  * the way out of a broken screen is the navigation.
  *
  * Bare, it is the same gate around a page that is not the desk: Preview as
- * guest shows the guest's page as a guest sees it.
+ * guest shows the guest's page as a guest sees it, and Preview as {owner} the
+ * cue page full width, as the owner's phone shows it.
  */
 export function AppLayout({ bare = false, pages = [] }: { bare?: boolean; pages?: RouteObject[] }) {
   const state = useSessionState();
@@ -103,9 +105,13 @@ export function AppLayout({ bare = false, pages = [] }: { bare?: boolean; pages?
         to={state.ended ? '/sign-in?signed-out' : '/sign-in'}
         state={{
           ...(state.ended ? UNASKED : {}),
-          ...(state.timedOut == null && state.providerOnly == null
+          ...(state.timedOut == null && state.providerOnly == null && state.ssoRequired == null
             ? {}
-            : { timedOut: state.timedOut, providerOnly: state.providerOnly }),
+            : {
+                timedOut: state.timedOut,
+                providerOnly: state.providerOnly,
+                ssoRequired: state.ssoRequired,
+              }),
         }}
         replace
       />
@@ -282,6 +288,11 @@ function Shell({ pages }: { pages: RouteObject[] }) {
     />
   );
 
+  // sc-3937: past due and read-only, for billing.read, after the offline box.
+  const billing = organisation != null && session.pausedIn == null && (
+    <BillingBanner key={`billing:${organisation.id}`} />
+  );
+
   const [landing, ...others] = session.outsideEvents ?? [];
   const [lastHeld, setLastHeld] = useState<readonly OutsideEvent[]>([]);
   if (session.outsideEvents != null && landing != null && session.outsideEvents !== lastHeld)
@@ -437,6 +448,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
           inert={menuOpen}
         >
           {boxed ? <OfflineBox /> : !(bandless && ownNotices) && <OfflineBand />}
+          {!(bandless && ownNotices) && billing}
           {!(bandless && ownNotices) && linked}
           {!(bandless && ownNotices) && rules}
           {!(bandless && ownNotices) && said}
@@ -456,6 +468,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
                     above: ownNotices ? (
                       <>
                         <OfflineBox />
+                        {billing}
                         {linked}
                         {rules}
                       </>
@@ -474,6 +487,7 @@ function Shell({ pages }: { pages: RouteObject[] }) {
                   {bandless && ownNotices && (
                     <>
                       <OfflineBox />
+                      {billing}
                       {linked}
                       {rules}
                       {said}

@@ -48,6 +48,7 @@ export interface Night {
 
 export const NW = {
   title: 'Run of show',
+  backToEvent: 'Back to event',
   courseTag: (name: string) => `Course · ${name}`,
   now: 'Now',
   next: 'Next',

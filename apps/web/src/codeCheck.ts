@@ -66,6 +66,7 @@ export function useCodeCheck(
   const [texted, setTexted] = useState(false);
   const [textingFailed, setTextingFailed] = useState(false);
   const leavesNow = useRef(leaves);
+  const refused = useRef<string | null>(null);
   const resending = useResendCountdown({
     resend: email ? 'verifyEmail.resend' : 'verifyPhone.resend',
     resendIn: email ? 'verifyEmail.resendIn' : 'verifyPhone.resendIn',
@@ -126,6 +127,7 @@ export function useCodeCheck(
       if (leaves?.(error, 'answer')) return null;
 
       const refusal = codeRefusal(error);
+      refused.current = code;
       setStatus(refusal);
 
       return { verified: false, refusal };
@@ -178,6 +180,14 @@ export function useCodeCheck(
     }
   }
 
+  const dropWrong = (): void =>
+    setStatus((now) => (now.kind === 'wrong' ? { kind: 'entering' } : now));
+
+  /** The field now holds this code: the wrong-code line goes unless it is still the code refused. */
+  const typed = (code: string): void => {
+    if (code !== refused.current) dropWrong();
+  };
+
   /** A failure the check did not see, shown as its own: a refused resend, or a step beside the check. */
   const fail = (): void => setStatus({ kind: 'failed' });
 
@@ -191,6 +201,8 @@ export function useCodeCheck(
     verify,
     resend,
     textInstead,
+    typed,
+    pasted: dropWrong,
     fail,
   };
 }

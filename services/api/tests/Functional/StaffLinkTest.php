@@ -22,6 +22,7 @@ use App\Tests\Traits\PutsPeopleOnEvents;
 use DateTimeImmutable;
 use Lexik\Bundle\JWTAuthenticationBundle\Services\JWTTokenManagerInterface;
 use PHPUnit\Framework\Attributes\Test;
+use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
@@ -247,7 +248,7 @@ final class StaffLinkTest extends ApiTestCase
         $token = self::token($this->deliver($this->ada));
 
         $this->at('2027-03-06T04:59:59Z');
-        self::assertSame(['state' => 'not_yet', 'from' => '2027-03-06T06:00:00+01:00'], $this->open('look', $token));
+        self::assertSame(['state' => 'not_yet', 'from' => '2027-03-06T06:00:00+01:00'], Dict\select_keys($this->open('look', $token), ['state', 'from']));
         $this->at('2027-03-06T05:00:00Z');
         self::assertSame('open', $this->open('look', $token)['state']);
         $this->at('2027-03-06T23:59:59Z');
@@ -282,7 +283,7 @@ final class StaffLinkTest extends ApiTestCase
         $this->as($this->owner, 'PUT', $this->path('shifts/' . $this->shift['id'] . '/people/' . $ben));
         self::assertLessThan(300, $this->statusCode(), Json\encode($this->last()));
 
-        self::assertSame(['state' => 'not_yet', 'from' => '2027-03-06T06:00:00+01:00'], $this->open('look', $token));
+        self::assertSame(['state' => 'not_yet', 'from' => '2027-03-06T06:00:00+01:00'], Dict\select_keys($this->open('look', $token), ['state', 'from']));
         $this->at('2027-03-06T05:00:00Z');
         self::assertSame('open', $this->open('look', $token)['state']);
     }
@@ -327,18 +328,48 @@ final class StaffLinkTest extends ApiTestCase
     }
 
     #[Test]
-    public function outsideTheWindowTheAnswerCarriesNothingAboutThePersonOrTheEvent(): void
+    public function pastTheWindowTheAnswerCarriesNothingAboutThePersonOrTheEvent(): void
     {
         $token = self::token($this->deliver($this->ada));
+        $this->at('2027-03-07T03:00:00Z');
+        $this->open('look', $token);
+        $raw = (string) $this->client->getResponse()->getContent();
 
-        foreach (['2027-03-06T04:00:00Z', '2027-03-07T03:00:00Z'] as $instant) {
-            $this->at($instant);
-            $this->open('look', $token);
-            $raw = (string) $this->client->getResponse()->getContent();
+        foreach (['Ada', 'Obi', '0803', '2348031110009', 'Bartender', 'Owambe', 'Ìrè', $this->eventId, $this->ada] as $told) {
+            self::assertFalse(Str\contains($raw, $told), $told . ' in ' . $raw);
+        }
+    }
 
-            foreach (['Ada', 'Obi', '0803', '2348031110009', 'Bartender', 'Owambe', 'Ìrè', $this->eventId, $this->ada] as $told) {
-                self::assertFalse(Str\contains($raw, $told), $told . ' in ' . $raw);
-            }
+    /** sc-112434: their shifts still to start, and what an open link shows before its code; never their name, their number or the organisation before they sign in. */
+    #[Test]
+    public function beforeTheWindowTheAnswerCarriesTheirShiftsAndWhatTheSignInShows(): void
+    {
+        $token = self::token($this->deliver($this->ada));
+        $this->at('2027-03-06T04:00:00Z');
+
+        self::assertSame([
+            'state' => 'not_yet',
+            'from' => '2027-03-06T06:00:00+01:00',
+            'shifts' => [[
+                'id' => $this->shift['id'],
+                'job' => 'Bartender',
+                'startsAt' => '2027-03-06T18:00:00+01:00',
+                'endsAt' => '2027-03-06T23:00:00+01:00',
+                'cantMakeIt' => false,
+                'changeable' => true,
+            ]],
+            'longEvent' => false,
+            'event' => ['name' => 'Owambe'],
+            'organisation' => null,
+            'job' => 'Bartender',
+            'mobile' => ['countryCode' => 'NG', 'lastDigits' => '0009'],
+            'reader' => null,
+            'name' => null,
+        ], $this->open('look', $token));
+        $raw = (string) $this->client->getResponse()->getContent();
+
+        foreach (['Ada', 'Obi', '0803', '2348031110009', 'Ìrè', $this->eventId, $this->ada] as $told) {
+            self::assertFalse(Str\contains($raw, $told), $told . ' in ' . $raw);
         }
     }
 

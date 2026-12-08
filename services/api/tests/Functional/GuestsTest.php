@@ -280,14 +280,14 @@ final class GuestsTest extends ApiTestCase
     }
 
     #[Test]
-    public function aSubscriptionNamesThisEventsListAndHeadcountAlone(): void
+    public function aSubscriptionNamesThisEventsListHeadcountAndForSeatingReadItsPlan(): void
     {
         $body = $this->as($this->owner, 'POST', $this->guests() . '/subscriptions');
 
         self::assertSame(200, $this->statusCode());
         $token = new Parser(new JoseEncoder())->parse(Type\non_empty_string()->coerce($body['token'] ?? null));
         self::assertInstanceOf(UnencryptedToken::class, $token);
-        self::assertSame(['subscribe' => ['events/' . $this->eventId . '/guests', 'events/' . $this->eventId . '/headcount', 'events/' . $this->eventId . '/check-in']], $token->claims()->get('mercure'));
+        self::assertSame(['subscribe' => ['events/' . $this->eventId . '/guests', 'events/' . $this->eventId . '/headcount', 'events/' . $this->eventId . '/check-in', 'events/' . $this->eventId . '/seating']], $token->claims()->get('mercure'));
     }
 
     /** @return iterable<string, array{EventRole}> */
@@ -559,8 +559,9 @@ final class GuestsTest extends ApiTestCase
         $this->as($this->owner, 'PUT', $this->guest($guest), ['fullName' => 'Bisi Adewale', 'email' => 'bisi@example.com'], '"1"');
 
         $hub = self::service(RecordingHub::class);
-        self::assertCount($published + 3, $hub->published);
+        self::assertCount($published + 4, $hub->published);
         self::assertNotNull($hub->lastOn('events/' . $this->eventId . '/seating'), 'the room\'s numbers move with the list (sc-103)');
+        self::assertNotNull($hub->lastOn('events/' . $this->eventId . '/seating/notes'), 'the notes book reads the names and access needs again (sc-4010)');
         $update = $hub->lastOn('events/' . $this->eventId . '/guests') ?? self::fail('nothing published');
         self::assertStringNotContainsString('bisi@example.com', $update->getData());
         self::assertStringContainsString('Bisi Adewale', $update->getData());

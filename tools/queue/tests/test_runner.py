@@ -102,7 +102,7 @@ class Run(unittest.TestCase):
                       mock.patch("soirely_queue.update.check", return_value=False),
                       mock.patch("soirely_queue.machine.free_gb", return_value=100.0),
                       mock.patch("soirely_queue.local.build_cache_gb", return_value=1.0),
-                      mock.patch("soirely_queue.local.open_docker")):
+                      mock.patch.dict("soirely_queue.desktop.DOCKER_DESKTOP", clear=True)):
             patch.start()
             self.addCleanup(patch.stop)
         runner.set_started(self.db, ["ops", "dev2", "lead"], True)
@@ -291,19 +291,25 @@ class Run(unittest.TestCase):
         self.assertFalse(store.held_by(self.db, "ops", ON_ZERO))
 
     def test_a_tick_wakes_docker_and_a_dry_run_or_a_pause_does_not(self):
-        with mock.patch("soirely_queue.local.wake_docker") as woke:
+        with mock.patch("soirely_queue.desktop.wake_docker") as woke, \
+                mock.patch("soirely_queue.desktop.probe_docker") as probed:
             self.run_once(dry_run=True)
             woke.assert_not_called()
+            probed.assert_not_called()
             self.run_once()
             woke.assert_called_once()
+            probed.assert_called_once()
             woke.reset_mock()
+            probed.reset_mock()
             store.set_meta(self.db, "paused", "now")
             self.run_once(ON_ZERO + MINUTE)
             woke.assert_not_called()
+            probed.assert_not_called()
             store.set_meta(self.db, "paused", "")
             shared.pause_everywhere(self.remote, "tolu-mac", ON_ZERO)
             self.run_once(ON_ZERO + 2 * MINUTE)
             woke.assert_not_called()
+            probed.assert_not_called()
 
     def test_a_drifted_claude_warns_every_run_and_notifies_once(self):
         self.config["claudeVersion"] = "2.1.300"
@@ -320,6 +326,43 @@ class Run(unittest.TestCase):
         store.record(self.db, [work("ops")], ON_ZERO)
         self.run_once()
         self.assertEqual(self.platform.launched, [])
+
+    def on_codex(self, **pin):
+        home = self.root / "codex"
+        home.mkdir()
+        (home / "auth.json").write_text("{}")
+        self.config["roles"]["ops"] = {"runtime": "codex", "model": "gpt-6.2-sol",
+                                       "codexHome": str(home)}
+        self.config.update(pin)
+        store.record(self.db, [work("ops")], ON_ZERO)
+
+    def test_a_drifted_codex_warns_every_run_and_notifies_once(self):
+        self.on_codex(codexVersion="0.172.0")
+        self.run_once(codex_probe=lambda: "0.173.0")
+        self.run_once(ON_ZERO + 11 * MINUTE, codex_probe=lambda: "0.173.0")
+        warnings = [s for s in self.said if s.startswith("warning: codex is 0.173.0")]
+        self.assertEqual(len(warnings), 2)
+        self.assertEqual([t for t, _ in self.platform.notes], ["Soirely: codex version drifted"])
+        self.assertEqual(len(self.platform.launched), 1)
+
+    def test_codex_drift_can_stop_the_roles(self):
+        self.on_codex(codexVersion="0.172.0", onVersionDrift="stop")
+        self.run_once(codex_probe=lambda: "0.173.0")
+        self.assertEqual(self.platform.launched, [])
+        self.assertIn("held: onVersionDrift is stop, so no role ticks until the pin matches",
+                      self.said)
+
+    def test_a_matching_codex_pin_says_nothing_and_the_role_wakes(self):
+        self.on_codex(codexVersion="0.172.0", onVersionDrift="stop")
+        self.run_once(codex_probe=lambda: "0.172.0")
+        self.assertFalse([s for s in self.said if s.startswith("warning")])
+        self.assertEqual(len(self.platform.launched), 1)
+
+    def test_codex_is_not_asked_its_version_while_no_role_runs_on_it(self):
+        self.config.update(codexVersion="0.172.0", onVersionDrift="stop")
+        store.record(self.db, [work("ops")], ON_ZERO)
+        self.run_once(codex_probe=lambda: self.fail("codex was asked its version"))
+        self.assertEqual(len(self.platform.launched), 1)
 
     def test_a_matching_pin_says_nothing(self):
         self.config["claudeVersion"] = "2.1.304"
@@ -649,7 +692,7 @@ class Run(unittest.TestCase):
             self.run_once(clock=lambda: self.clock)
         slow = [line for line in self.said if line.startswith("tick took")]
         self.assertEqual(slow, ["tick took 31.0s: sync 31.0s (shortcut 30.0s, github 1.0s); "
-                                "local checks 0.0s; update and lease 0.0s; roles 0.0s"])
+                                "local checks 0.0s; update and lease 0.0s; roles 0.0s; docker probe 0.0s"])
 
     def test_a_quick_tick_says_nothing_about_time(self):
         with self.slow_sync(5):

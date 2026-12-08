@@ -14,6 +14,7 @@ import {
   readCount,
   readFeet,
   readMetres,
+  readingOrder,
   sameName,
   say,
 } from './seating.ts';
@@ -76,23 +77,6 @@ export function touched(items: readonly Item[], box: Rect): string[] {
     .map((item) => item.id);
 }
 
-/** A line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't number in a zigzag. */
-export function inReadingOrder(items: readonly Item[]): Item[] {
-  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
-  const out: Item[] = [];
-
-  while (left.length > 0) {
-    const first = left[0]!;
-    const b = bounds(first);
-    const reach = (b.y1 - b.y0) / 2;
-    const line = left.filter((item) => Math.abs(item.y - first.y) <= reach);
-
-    out.push(...line.sort((a, c) => a.x - c.x));
-    for (const item of line) left.splice(left.indexOf(item), 1);
-  }
-  return out;
-}
-
 function by(item: Item, dx: number, dy: number): Item {
   return { ...item, x: Math.round(item.x + dx), y: Math.round(item.y + dy) };
 }
@@ -145,7 +129,7 @@ export function gridOf(
   columns: number,
   gap: number,
 ): { moved: Item[]; w: number; l: number } {
-  const order = inReadingOrder(items);
+  const order = readingOrder(items);
   const all = order.map((item) => bounds(item));
   const cellW = Math.max(...all.map((one) => one.x1 - one.x0));
   const cellL = Math.max(...all.map((one) => one.y1 - one.y0));
@@ -175,7 +159,7 @@ export function outsider(plan: Plan, moved: readonly Item[]): Item | null {
   const room = plan.room;
 
   if (room == null) return null;
-  return inReadingOrder(moved).find((item) => !inside(item, room)) ?? null;
+  return readingOrder(moved).find((item) => !inside(item, room)) ?? null;
 }
 
 export function withMoved(plan: Plan, moved: readonly Item[]): Plan {
@@ -189,7 +173,7 @@ export function renamed(
   chosen: readonly Item[],
   start: number,
 ): { moved: Item[]; clash: string | null } {
-  const tables = inReadingOrder(chosen.filter(isTable));
+  const tables = readingOrder(chosen.filter(isTable));
   const moved = tables.map((item, index) => ({ ...item, name: `Table ${start + index}` }));
   const ids = new Set(chosen.map((item) => item.id));
   const others = plan.items.filter((item) => !ids.has(item.id) && isTable(item));
@@ -207,7 +191,7 @@ export function copiesOf(
   const all = [...plan.items];
   const copies: Item[] = [];
 
-  for (const item of inReadingOrder(chosen)) {
+  for (const item of readingOrder(chosen)) {
     const { name, label } = nextName(all, item.kind);
     const copy: Item = {
       ...item,

@@ -18,6 +18,7 @@ use App\Entity\SubscriptionChange;
 use App\Enum\CatalogueLimit;
 use App\Enum\CataloguePart;
 use App\Enum\Plan;
+use App\Enum\PlanFeature;
 use App\Enum\PlanSales;
 use App\Enum\SubscriptionChangeKind;
 use App\Enum\WhatsAppCategory;
@@ -39,6 +40,9 @@ final class PlanCatalogueTest extends FunctionalTestCase
 {
     /** @mago-expect lint:no-literal-password */
     private const string PASSWORD = 'a decent passphrase';
+
+    /** The plans version a new subscription is sold on: the one Version20261201180000 published. */
+    private const string IN_FORCE = '2026-12-01 non-payment';
 
     private Catalogue $catalogue;
     private CatalogueKeeper $keeper;
@@ -161,7 +165,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
 
         self::assertSame(150, $this->catalogue->inForce()->plan(Plan::Free)->limit(CatalogueLimit::GuestsPerEvent)->allowance->amount);
         self::assertSame(100, self::service(Entitlements::class)->of($this->organisation->getId())->terms->limit(CatalogueLimit::GuestsPerEvent)->allowance->amount);
-        self::assertSame('2026-10-19', $this->catalogue->soldTo($this->subscriptionOf($this->organisation))->name);
+        self::assertSame(self::IN_FORCE, $this->catalogue->soldTo($this->subscriptionOf($this->organisation))->name);
         self::assertSame('2026-12-01', $this->catalogue->soldTo($this->subscriptionOf($later))->name);
     }
 
@@ -191,7 +195,7 @@ final class PlanCatalogueTest extends FunctionalTestCase
         self::assertSame(2, $this->auditOf(CatalogueKeeper::MOVED)->getChanges()['moved'][1] ?? null);
 
         $change = self::service(EntityManagerInterface::class)->getRepository(SubscriptionChange::class)->findOneBy(['subscription' => $this->subscriptionOf($other), 'kind' => SubscriptionChangeKind::CatalogueVersion]);
-        self::assertSame(['2026-10-19', '2026-12-01', 'Ada at Soirely'], [$change?->getFromValue(), $change?->getToValue(), $change?->getActorLabel()]);
+        self::assertSame([self::IN_FORCE, '2026-12-01', 'Ada at Soirely'], [$change?->getFromValue(), $change?->getToValue(), $change?->getActorLabel()]);
         self::assertSame(0, $this->keeper->moveSubscribers($version, null, 'Again', 'Ada at Soirely'), 'nobody is left to move');
     }
 
@@ -352,6 +356,37 @@ final class PlanCatalogueTest extends FunctionalTestCase
     }
 
     #[Test]
+    #[DataProvider('featuresThatNeedBudget')]
+    public function aPlanThatTracksOrSellsWithoutPlanningIsNeverPublished(PlanFeature $feature): void
+    {
+        $terms = $this->termsOf(CataloguePart::Plans);
+        $features = Type\vec(Type\string())->coerce(Type\dict(Type\string(), Type\mixed())->coerce(Type\dict(Type\string(), Type\mixed())->coerce($terms)['enterprise'])['features']);
+        $terms = self::with($terms, ['enterprise', 'features'], Vec\values(Vec\filter([...$features, $feature->value], static fn (string $held): bool => $held === $feature->value || PlanFeature::Budget !== PlanFeature::from($held)->requires() && PlanFeature::Budget->value !== $held)));
+
+        $this->expectExceptionMessage(Str\format('The enterprise plan has %s without budget.', $feature->value));
+        $this->keeper->publish(CataloguePart::Plans, '2026-12-01', $terms, 'Broken', 'Ada at Soirely');
+    }
+
+    /** @return iterable<string, array{PlanFeature}> */
+    public static function featuresThatNeedBudget(): iterable
+    {
+        yield 'vendors' => [PlanFeature::Vendors];
+        yield 'margin' => [PlanFeature::Margin];
+    }
+
+    #[Test]
+    public function everyPlanInForceThatTracksOrSellsAlsoPlans(): void
+    {
+        foreach (Plan::cases() as $plan) {
+            $terms = $this->catalogue->inForce()->plan($plan);
+
+            foreach ([PlanFeature::Vendors, PlanFeature::Margin] as $feature) {
+                self::assertTrue(!$terms->unlocks($feature) || $terms->unlocks(PlanFeature::Budget), Str\format('%s grants %s without budget', $plan->value, $feature->value));
+            }
+        }
+    }
+
+    #[Test]
     public function aPlanWithoutAPriceInEveryCurrencySoirelyBillsInIsNeverPublished(): void
     {
         $terms = self::with($this->termsOf(CataloguePart::Plans), ['free', 'prices', 'GBP'], null);
@@ -430,12 +465,12 @@ final class PlanCatalogueTest extends FunctionalTestCase
 
         $connection->executeStatement(<<<'SQL'
             INSERT INTO catalogue_versions (id, part, name, terms, note, published_by, published_at, effective_from)
-            SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, '2026-11-01', '2026-11-01'
+            SELECT gen_random_uuid(), part, 'behind its back', terms, note, published_by, published_at + INTERVAL '1 second', effective_from + INTERVAL '1 second'
             FROM   catalogue_versions
-            WHERE  part = 'plans'
+            WHERE  part = 'plans' AND name = '2026-12-01 non-payment'
             SQL);
 
-        self::assertSame('2026-10-19', $this->catalogue->inForce()->name, 'read again without the database');
+        self::assertSame(self::IN_FORCE, $this->catalogue->inForce()->name, 'read again without the database');
 
         $this->catalogue->forget();
         self::assertSame('behind its back', $this->catalogue->inForce()->name);

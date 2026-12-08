@@ -346,6 +346,8 @@ node .qa/bin/qa-env.mjs release [--offline] [--ipad | --se] [--link <url>] # a r
 node .qa/bin/qa-env.mjs maestro sign-in EMAIL=… PASSWORD=…        # one flow, on the phone
 node .qa/bin/qa-env.mjs maestro sign-in --ipad EMAIL=… PASSWORD=… # on the tablet
 node .qa/bin/qa-env.mjs hierarchy [--ipad | --se | --android]    # what is on screen, for writing a flow
+node .qa/bin/qa-env.mjs keys off [--ipad | --se | <UDID>]   # no on-screen keys on that booted simulator, as with a hardware keyboard (run after ios)
+node .qa/bin/qa-env.mjs keys on [--ipad | --se | <UDID>]    # the full keys back; the next ios also puts them back
 ```
 
 Never a bare `maestro --device …` on iOS. Maestro's iOS driver answers on one port, so a
@@ -409,10 +411,28 @@ check in a batch costs a reload and its own few seconds.
 node .qa/bin/qa-env.mjs account --ready                  # profile complete, owning one organisation
 node .qa/bin/qa-env.mjs account --two-factor             # the same, two-factor on; prints TOTP_SECRET
 node .qa/bin/qa-env.mjs account --no-organisation        # profile complete, in no organisation
-node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [--lang en,es] [--ipad | --se | --android]
+node .qa/bin/qa-env.mjs batch <name> <check>… EMAIL=… PASSWORD=… [TOTP_SECRET=…] [SSO=true] [--lang en,es] [--ipad | --se | --android]
 node .qa/bin/qa-env.mjs batch <name>-<check> <check> --cold EMAIL=… PASSWORD=…   # one check alone, cold
 node .qa/bin/qa-env.mjs code EMAIL=… TOTP_SECRET=…        # the next code, for a two-factor sign-in on the web
+node .qa/bin/qa-env.mjs paddle subscription.created ORG=… [PLAN=enterprise] [INTERVAL=year] [DECLINED=true]   # a paid plan, without the checkout
+node .qa/bin/qa-env.mjs plans enterprise=contract       # sell a plan by contract (or self_serve) until the next setup
+node .qa/bin/qa-env.mjs whatsapp-delivered [ID=…] [STATUS=delivered]   # keep the newest WhatsApp code on WhatsApp
 ```
+
+**Billing on a QA stack** answers from Smocker's Paddle mocks, and a fresh stack sells its
+contract plans self-serve, so checkout and upgrade preview work with no catalogue published by
+hand. `paddle <event> ORG=<name or id>` signs and posts `subscription.created`, `.updated`,
+`.canceled` or `transaction.completed` to the stack's webhook, priced from the catalogue in the
+organisation's currency (`AMOUNT=`, `CURRENCY=` to set them). `PLAN=` defaults to
+`enterprise` and must be a plan in the current catalogue, or nothing is posted. Each organisation has one
+subscription, so later events move the same one. `DECLINED=true` makes it a subscription
+whose card is declined: a switch to yearly then shows the refused-payment state. Later events
+without `DECLINED` follow the organisation's declined subscription, so a cancel reaches it; pass
+`DECLINED=false` to replace it with a card that pays.
+`plans enterprise=contract` publishes a plans version selling it by contract, for "Sold by
+contract" and the founding price; `setup` sells it self-serve again. Paddle's tax preview
+taxes GB, NG, FR, ES and PT at a fixed rate; any other country, such as US, gets Pricing's
+"plus VAT" form.
 
 A check is a file in `apps/mobile/.maestro/checks/` (its README says how one is written).
 A batch launches Expo Go once, signs in only when it is not already signed in as that account
@@ -424,6 +444,9 @@ passed or failed, with every screenshot in `.qa/<name>/`. **Re-run a failure alo
 sign-in. A two-factor account is signed in with codes the harness makes as they are typed:
 pass its `TOTP_SECRET` as you pass its password, and compute and type none yourself. Two
 sign-ins inside one 30-second step wait for the next, as the API refuses a code it has used.
+Pass `SSO=true` when the account's email is at a company domain signed in through its identity
+provider: the sign-in then waits for the single sign-on handoff and fails loudly if it never comes.
+Leave it off for any other account.
 On the web, where no batch types for you, `code` prints the next code to type, waiting for
 a fresh step if a batch has just used this one; type it at once, as it lasts the rest of its step.
 
@@ -675,11 +698,10 @@ new story, and never by stopping a pass you are in.
        words they see.
      - Then the web address opens in Safari with no warning. A warning means the
        certificate is not trusted yet: they stop and say so, and report no FAIL.
-     - **The app half needs an iPhone or iPad.** Android apps do not trust a CA the user
-       installed, so Expo Go on Android fails every API call on this stack even when
-       Chrome opens the web without a warning. Give a tester with only an Android phone
-       the web steps alone, and say the app steps wait for an iPhone or iPad. An Android
-       API failure is a setup limit, never a FAIL.
+     - **An Android phone installs no certificate.** Android apps ignore a CA the user
+       installed, so for the app they open the **Android** line `serve` printed (plain http
+       for the API, Mercure and the sign-in sandbox only) in Expo Go. The web steps still
+       need the CA in the phone's browser.
    - **The accounts**, one line each, ready to copy: what it is for (which steps, on which
      device), the email, the password, and, for a two-factor account, its `TOTP_SECRET` as
      the setup key to add to an authenticator app by "enter a setup key". Say where any

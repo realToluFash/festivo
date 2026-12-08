@@ -74,6 +74,8 @@ a provider's redirect is handed back with `node .qa/bin/qa-env.mjs link 'soirely
 `android` removes any release build first, because while it is installed it owns that scheme.
 It also switches TalkBack off, and says so: turn it on again after `android` starts for a
 screen-reader pass.
+During the pass, do not run `uiautomator dump` (it turns TalkBack off) or `input tap` (it skips
+touch exploration): `node .qa/bin/qa-env.mjs talkback touch|double-tap|next|prev|said` drives and reads it.
 
 `ios` and `android` start the bundler and keep it for as long as they run, so they are
 started in the background and left running for the pass. An agent's background command is
@@ -114,7 +116,8 @@ loading state: 15000 leaves room for a slow tap on the iPad. Where no pull to re
 `--drop '<METHOD> <path regex>'` closes each matching request unanswered, so the screen goes
 stale with its rows, and Try again then starts the held reload: `--path '^/api/notifications$'
 --delay 15000 --drop '^POST /api/notifications/read-all$'` reaches the bell panel's refreshing row
-through Mark all read.
+through Mark all read. `--method '*' --path . --delay 2000` holds every request for two seconds, for a bullet
+that delays the whole network: `adb emu network delay` misses the app, which reaches the API through adb reverse.
 
 Expo Go fetches the bundle from Metro and draws its own splash, so a bullet about the app
 offline from first launch, or its own splash screen, needs the app itself.
@@ -151,12 +154,12 @@ turned on from the bell's card (Allow on the OS alert), and shows only what was 
 last started.
 
 There are several developers. Developer 1 works in this checkout on the development ports.
-`just dev-env setup --developer N` (2 to 4) makes developer N's: a worktree at
+`just dev-env setup --developer N` (2 to 5) makes developer N's: a worktree at
 `../soirely-devN` with its own containers and database, on ports of its own (`STACKS` in
 `scripts/dev-env.mjs`). Start `/soirely-developer devN` from that worktree. Every `just` recipe and `npm run` check works there as it does here,
 because its `.env` names its own compose project. A developer claims a story by adding its
 label, `dev1` to `devN`, so the others leave it alone; `.claude/skills/soirely-developer`
-has the details.
+has the details. Developer 5 runs on the Mac, takes only `needs xcode` stories, and is at +5300.
 
 Every other role that raises pull requests has a stack of its own the same way:
 `just dev-env setup --role <role>` makes `../soirely-<role>` for `lead`, `ops` or `l10n`, the

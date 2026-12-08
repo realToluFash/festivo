@@ -32,6 +32,7 @@ import { AllergyMark } from './GuestNeeds.tsx';
 import { type GuestActions, GuestView } from './GuestColumn.tsx';
 import { AgreeForm } from './GuestWhatsApp.tsx';
 import { ExportDialog } from './GuestExport.tsx';
+import { IW } from './guestImport.ts';
 import { XW, narrowing } from './guestExport.ts';
 import {
   CHOICES,
@@ -746,6 +747,11 @@ function GuestsPage({
             >
               {GW.sendInvitations}
             </button>
+          )}
+          {plus && (
+            <Link className="gs-pill is-secondary" to="/demo/guests/import" data-focus="import">
+              {IW.import}
+            </Link>
           )}
           {plus && (
             <button type="button" className="ev-new" data-focus="add" onClick={() => startAdd()}>

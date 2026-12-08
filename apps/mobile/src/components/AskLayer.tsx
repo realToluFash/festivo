@@ -10,6 +10,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Glyph } from './Glyph.tsx';
+import { holdKeysUnderLayer } from './keyboardWatch.ts';
 import { useReadOut, useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import { moveScreenReaderFocus } from './screenReaderFocus.ts';
@@ -73,6 +74,12 @@ export function AskLayer({
   const frame = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const heading = useRef<TextHandle>(null);
+  const confirmed = useRef(false);
+  const kept = useRef(false);
+  const keepAsk = () => {
+    kept.current = true;
+    onKeep();
+  };
   const [widths, setWidths] = useState({ room: 0, keep: 0, confirm: 0 });
   const [inside, setInside] = useState(0);
   const actionWords = useWholeWords(
@@ -104,7 +111,7 @@ export function AskLayer({
     <View key="keep" onLayout={laid('keep')}>
       <TextAction
         label={keep.label}
-        onPress={onKeep}
+        onPress={keepAsk}
         off={keep.off ?? false}
         maxFontSizeMultiplier={actionScale}
         testID={keep.testID}
@@ -116,7 +123,10 @@ export function AskLayer({
       {confirm.busy == null ? (
         <TextAction
           label={confirm.label}
-          onPress={() => onConfirm?.()}
+          onPress={() => {
+            confirmed.current = true;
+            onConfirm?.();
+          }}
           removes={confirm.removes ?? false}
           maxFontSizeMultiplier={actionScale}
           testID={confirm.testID}
@@ -148,6 +158,21 @@ export function AskLayer({
   useSendingWords(confirm?.busy);
   useReadOut(alert ? line : failed);
 
+  // The keys go down as the ask opens, so its buttons show whole, and on Android the field under it takes no focus while it is open (sc-117893). They come back to the field only when the person picks Keep editing or escapes; a push, a link or a parent dropping the ask leaves them down (sc-108268).
+  useEffect(() => {
+    const giveKeysBack = holdKeysUnderLayer();
+
+    return () => {
+      const field = giveKeysBack(kept.current && !confirmed.current);
+      if (field == null) return;
+      setTimeout(() => moveScreenReaderFocus(field), SETTLED_MS);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (failed != null) confirmed.current = false;
+  }, [failed]);
+
   useEffect(() => {
     const focus = setTimeout(() => moveScreenReaderFocus(heading.current), SETTLED_MS);
 
@@ -171,6 +196,7 @@ export function AskLayer({
         size={18}
         room={widths.room}
         accessibilityRole="header"
+        line={1.3}
         style={styles.askTitle}
       >
         {title}
@@ -219,7 +245,7 @@ export function AskLayer({
           { maxWidth: width ?? (phone ? 340 : 400) },
         ]}
         accessibilityViewIsModal
-        onAccessibilityEscape={onKeep}
+        onAccessibilityEscape={keepAsk}
         accessibilityElementsHidden={covered}
         importantForAccessibility={covered ? 'no-hide-descendants' : 'auto'}
         onLayout={(event) => onPlaced?.(event.nativeEvent.layout.y)}
@@ -279,7 +305,7 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceLg,
   },
   body: { gap: tokens.spaceMd },
-  askTitle: { letterSpacing: 18 * -0.01, lineHeight: 18 * 1.3 },
+  askTitle: { letterSpacing: 18 * -0.01 },
   askLine: { lineHeight: 15 * 1.45 },
   askActions: {
     flexDirection: 'row',

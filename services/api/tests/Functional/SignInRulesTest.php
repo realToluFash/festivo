@@ -716,19 +716,22 @@ final class SignInRulesTest extends ApiTestCase
     }
 
     #[Test]
-    public function aCompletedResetSetsThePasswordButIsRefusedLikeASignInUnderTheRule(): void
+    public function aResetTheRuleRefusesLeavesThePasswordAndTheLinkAsTheyWere(): void
     {
         $this->set(['providerOnly' => true]);
 
         $this->forgot('folake@ire.events');
         self::assertSame([202, []], [$this->statusCode(), $this->last()], 'the request answers as for any address');
-        $body = $this->reset($this->linkTo('folake@ire.events'));
+        $link = $this->linkTo('folake@ire.events');
+        $body = $this->reset($link);
 
         self::assertSame(403, $this->statusCode(), Json\encode($body));
         self::assertSame(ErrorCode::OAuthOnly->type(), $body['type'] ?? null);
         self::assertSame(['Ìrè Events', ['google']], [$body['organisation'] ?? null, $body['providers'] ?? null]);
         self::assertArrayNotHasKey('accessToken', $body, 'nobody is signed in');
-        self::assertTrue(self::service(PasswordResolver::class)->verify($this->fresh($this->owner), self::NEW_PASSWORD), 'the password is set');
+        self::assertFalse(self::service(PasswordResolver::class)->verify($this->fresh($this->owner), self::NEW_PASSWORD), 'the password is not set');
+        $again = $this->resetWith($link, '1');
+        self::assertSame([403, ErrorCode::OAuthOnly->type()], [$this->statusCode(), $again['type'] ?? null], 'the link still works, and is refused before the password is checked');
     }
 
     #[Test]
@@ -950,7 +953,13 @@ final class SignInRulesTest extends ApiTestCase
     /** @return array<string, mixed> */
     private function reset(#[SensitiveParameter] string $token): array
     {
-        $this->client->request('POST', '/api/auth/password/reset', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'password' => self::NEW_PASSWORD]));
+        return $this->resetWith($token, self::NEW_PASSWORD);
+    }
+
+    /** @return array<string, mixed> */
+    private function resetWith(#[SensitiveParameter] string $token, #[SensitiveParameter] string $password): array
+    {
+        $this->client->request('POST', '/api/auth/password/reset', server: ['CONTENT_TYPE' => 'application/json'], content: Json\encode(['token' => $token, 'password' => $password]));
 
         return $this->last();
     }

@@ -6,7 +6,42 @@ import { BELL_BOARDS } from './BellStates.ts';
 const BOARDS: Record<MessagesState, readonly [string, string]> = {
   ...BELL_BOARDS,
   first: ['first time', 'No conversations; the composer waits'],
+  heldList: [
+    'waiting for credits',
+    'Six held, in the order held; Credits cannot be added in the app',
+  ],
+  heldAsk: ['waiting for credits, Ask an owner', 'Bisi Okafor, Admin, without billing.manage'],
+  heldAskSending: ['Ask an owner, sending', 'A second press sends nothing more'],
+  heldAskSent: ['Ask an owner, sent', 'The owners have been sent the link to Plan and billing.'],
+  heldAskSentOne: [
+    'Ask an owner, one owner',
+    'The owner has been sent the link to Plan and billing.',
+  ],
+  heldAskFailed: ['Ask an owner, not sent', 'Not sent. Try again in a moment., in an alert'],
+  heldArrived: ['credits arrived, some went', '50 credits: the 18 went, the 124 is still first'],
+  heldSent: ['after a send, held', '3 WhatsApp messages are waiting for credits'],
+  heldSentOne: ['after a send, one held', '1 WhatsApp message is waiting for credits'],
+  heldSentSms: ['after a send, SMS held', '2 SMS messages are waiting for credits'],
+  heldSentSmsOne: ['after a send, one SMS held', '1 SMS message is waiting for credits'],
+  heldSentBoth: ['after a send, both held', 'Two lines, SMS first, for three guests'],
+  heldSentBothOne: ['after a send, one of each held', 'Two guests: The emails were sent.'],
+  heldSentBothSame: ['after a send, one guest on both', 'One guest: The email was sent.'],
+  heldNone: ['nothing waiting', 'No Waiting for credits row'],
   loading: ['loading', 'The list and the conversation as quiet shapes'],
+  notLoaded: ['the list did not load', 'Automatic messages stays above Try again'],
+  automaticSent: ['an automatic send', 'Automatic · Reminders to answer, its own row in Done'],
+  automaticSentOpen: [
+    'an automatic send, opened',
+    'Reached 58 of 61, every guest’s delivery by name, no composer',
+  ],
+  automaticSentLoading: [
+    'an automatic send, loading',
+    'The head and its line, the receipt as quiet shapes',
+  ],
+  automaticSentBoth: [
+    'an automatic send by email and SMS',
+    'Email and SMS in the head, each guest’s text beside their email',
+  ],
   inUse: ['in use', 'Needs you · 5, Scheduled · 1, Done'],
   conversation: ['a conversation', 'Inês Duarte asked on their page'],
   replyArrived: ['a reply arriving', 'Lucía Ortega’s row arrives, the badge at 5'],
@@ -21,6 +56,19 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   check: ['the check', 'Sending to 96 people cannot be undone'],
   countdown: ['ten seconds', 'The bubble counts down, with Cancel'],
   cancelled: ['cancelled', 'Nothing was sent; the words back in the box'],
+  checkWaiting: [
+    'the check, waiting for Soirely',
+    'Its buttons greyed; the ten seconds start once it answers',
+  ],
+  checkOffline: [
+    'the check, not sent: no connection',
+    'Not sent. Check your connection and try again.',
+  ],
+  checkRefused: ['the check, not sent: refused', 'Not sent. Try again in a moment.'],
+  cancelHeld: [
+    'Cancel on its way',
+    'The countdown holds at 1 until Soirely answers, then cancelled',
+  ],
   sending: ['sending', 'Reached 38 of 96 so far'],
   sent: ['sent', 'Reached 94 of 96, seen by 3 on their page'],
   failed: ['a failed send', 'No connection: nothing was sent, Try again'],
@@ -62,8 +110,24 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   checkAll: ['the check, all guests', 'Sending to 142 people; 9 can’t be told'],
   checkNotReplied: ['the check, hasn’t replied', 'Sending to 25 people; 1 can’t be told'],
   checkChannels: ['the check, SMS off', 'Email · 92; 4 can’t be told; no credits'],
+  checkNoTicks: [
+    'the check, nothing ticked',
+    'Soirely tells nobody; no counts, no credits; Send to 96 people',
+  ],
   noSubject: ['no subject', 'Named by its first line, shortened'],
   followUp: ['a follow-up', 'Under the first message, to the same 96'],
+  notCancelledOffline: [
+    'a follow-up, Cancel refused offline',
+    'Not cancelled. Check your connection and try again.',
+  ],
+  notCancelledRetry: [
+    'a follow-up, Cancel refused for another reason',
+    'Not cancelled. Try again in a moment.',
+  ],
+  notCancelledWent: [
+    'a follow-up that went before its Cancel reached Soirely',
+    'Not cancelled. It went before your Cancel reached Soirely.',
+  ],
   tellPlace: ['tell guests, a new place', 'The venue is now Rosewood London'],
   added: [
     'after Add an email address',
@@ -84,6 +148,15 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   longMessage: ['a message too long', 'Shorten the message to 10,000 characters or fewer'],
   closedDraft: ['new unavailable, a draft', 'This event is a draft; New is off'],
   closedEnded: ['new unavailable, long finished', 'Finished more than 30 days ago; New is off'],
+  titleFr: [
+    'the title row in French',
+    'Messages whole at 26; + Nouveau goes round beside the bell',
+  ],
+  titleFrDraft: ['the title row in French, a draft', 'Messages whole; the round + off, and why'],
+  titleFrEnded: [
+    'the title row in French, long finished',
+    'Messages whole; the round + off, finished more than 30 days ago',
+  ],
   noManage: [
     'reading without sending',
     'Kofi Mensah, Read-only: no New, no To; Only someone who can change Messages can send.',
@@ -99,7 +172,14 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   previewGreetAs: ['previewed as Bisi Adewale', 'Greeted as “Auntie Bisi”, their Greet as'],
   previewChose: ['previewed as Camille Dubois', 'The Date in French, the language they chose'],
   previewLoading: ['filling it in', 'Filling it in for Camille Dubois… over the shapes'],
-  previewFailed: ['could not fill it in', 'Offline: the alert in the page’s place, and Try again'],
+  previewFailed: [
+    'could not fill it in, offline',
+    'The band’s Try again is the only one; the alert in the page’s place has none',
+  ],
+  previewFailedNoBand: [
+    'could not fill it in, no band',
+    'A timeout or a server error: the alert in the page’s place, and its Try again',
+  ],
   previewGone: [
     'no longer a guest',
     'Camille Dubois left Preview as; filled in for Amaka Eze, and the line says so',
@@ -296,6 +376,10 @@ const BOARDS: Record<MessagesState, readonly [string, string]> = {
   reachedSmsFailed: [
     'who it reached, texts that failed',
     'Six reached by email whose text failed, each with its reason',
+  ],
+  sendNowQuiet: [
+    'send now at 09:41: texts wait',
+    'Send now on a scheduled message: Texts to 4 people wait until 09:00, their time',
   ],
   previewFirstText: [
     'preview: a first text',

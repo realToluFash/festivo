@@ -83,12 +83,12 @@ export const SSO_BOARDS: readonly Board[] = [
   },
   {
     title: 'Sign in · Okta required',
-    what: 'Priya: a password, Google and Apple refused',
+    what: 'Priya: another way and her password, then refused',
     href: signInSsoHref('sso_required', SSO_MEMBER),
   },
   {
     title: 'Sign in · Okta required, an owner',
-    what: 'Folake can still sign in another way',
+    what: 'Folake: another way still signs her in',
     href: signInSsoHref('sso_required', SAMPLE.email),
   },
 ];

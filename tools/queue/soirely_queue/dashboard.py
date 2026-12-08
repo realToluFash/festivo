@@ -13,7 +13,8 @@ import urllib.parse
 import webbrowser
 
 from . import (drawing, leftovers, local, logins, machine, permissions, remote, roles, runlog,
-               runner, sessions, settings, store)
+               runner, runtimes, sessions, settings, store, sync)
+from .runtimes import codex
 
 PAGE = pathlib.Path(__file__).with_name("dashboard.html")
 RECENT = 20
@@ -69,6 +70,16 @@ def spend(home, days, today=None):
     return found
 
 
+def account(config, role, runtime):
+    """Who a role's workers run as: the Claude account, or for Codex its login's home, since
+    Codex names no email."""
+    if runtime != runtimes.CODEX:
+        return machine.account(machine.claude_dir(config, role))
+    folder = machine.codex_home(config, role)
+    return f"{machine.codex_account(folder)}, {codex.shown(folder)}" \
+        if folder and machine.codex_account(folder) else None
+
+
 def snapshot(db, platform, now, home, load=machine.load):
     synced_at = store.get_meta(db, "synced_ok_at")
     view = {"now": now, "synced_ago": now - synced_at if synced_at else None,
@@ -97,7 +108,16 @@ def snapshot(db, platform, now, home, load=machine.load):
         view["free_gb"] = round(machine.free_gb(config))
         view["litter"] = local.measure_litter(config, False)
         view["errors"] += problems
+        stall = sync.stalled(db, now)
+        if stall:
+            view["warnings"].append(f"sync stalled on {view['machine']}: {stall}")
         late = runner.drift(config, (store.get_meta(db, "claude_version") or {}).get("version"))
+        if late:
+            view["warnings"].append(late)
+        # The runner reads Codex's version only while a role runs on it, so it is said only
+        # then: after the last role leaves Codex the version kept would be an old one.
+        late = any(values["runtime"] == runtimes.CODEX for values in ready.values()) and \
+            runner.codex_drift(config, (store.get_meta(db, "codex_version") or {}).get("version"))
         if late:
             view["warnings"].append(late)
         search = getattr(platform, "search_path", None)
@@ -129,7 +149,7 @@ def snapshot(db, platform, now, home, load=machine.load):
                             for name, seen in sorted((agreed.get("machines") or {}).items())]
         view["logins"] = logins.read(config)
         view["warnings"] += logins.warnings(view["logins"], now)
-        accounts = {role: machine.account(machine.claude_dir(config, role)) for role in ready}
+        accounts = {role: account(config, role, ready[role]["runtime"]) for role in ready}
         if "ux" in ready:
             folder = machine.claude_dir(config, "ux")
             view["drawing"]["config_dir"] = None if machine.is_claude_default(folder) \
@@ -165,7 +185,7 @@ def snapshot(db, platform, now, home, load=machine.load):
             view["roles"].append({
                 "role": role, "state": state, "detail": detail,
                 "model": ready[role]["model"], "effort": ready[role]["effort"],
-                "account": accounts[role],
+                "runtime": ready[role]["runtime"], "account": accounts[role],
                 "wake_every": ready[role].get("wakeEvery"),
                 "workers": len(names), "running": running,
                 "last": run_view(last) if last else None,
@@ -393,7 +413,8 @@ class LoginDoor:
         can come back, through a bridge to `base` when the login is held there; otherwise
         the link whose page shows a code to paste."""
         said["opened"] = None
-        if said.get("ended"):
+        # Codex's sign-in is a code entered on its page in any browser, so none is opened.
+        if said.get("ended") or said.get("runtime") == runtimes.CODEX:
             return
         direct, made = said.get("direct"), None
         if direct and base:

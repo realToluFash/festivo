@@ -11,6 +11,7 @@ import {
 
 import { screenReaderNow } from './screenReaderNow.ts';
 import { type TextHandle } from './Text.tsx';
+import { onceVoiceOverSaid } from './voiceOverSaying.ts';
 
 export type ScreenReaderTarget = ViewInstance | TextInputInstance | TextHandle;
 
@@ -38,8 +39,11 @@ export function moveScreenReaderFocus(view: ScreenReaderTarget | null): void {
     return;
   }
 
-  const node = findNodeHandle(view);
-  if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+  onceVoiceOverSaid(() => {
+    if (!view.isConnected) return;
+    const node = findNodeHandle(view);
+    if (node != null) AccessibilityInfo.setAccessibilityFocus(node);
+  });
 }
 
 /** Whether a screen reader is on, false until the answer comes. */

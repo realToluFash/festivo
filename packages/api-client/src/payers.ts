@@ -21,7 +21,15 @@ export interface PayerCover {
   how: CoverHow;
 }
 
-/** `paid` and `stillToCome` are null when nothing can be paid on the event (sc-91, "Paid, and still to come"). */
+/** A payer's link as Send reads it (sc-1300): never sent, a live link not yet opened or opened, or every link revoked or ended. */
+export interface PayerSending {
+  state: 'never' | 'sent' | 'opened' | 'ended';
+  opens: number;
+  lastOpenedAt: string | null;
+  passphrase: boolean;
+}
+
+/** `paid` and `stillToCome` are null when nothing can be paid on the event (sc-91, "Paid, and still to come"). `sending` is null for anyone who may not send a link (sc-1300). */
 export interface Payer {
   id: string;
   name: string;
@@ -31,6 +39,7 @@ export interface Payer {
   paid: string | null;
   stillToCome: PayerPair | null;
   covers: PayerCover[];
+  sending: PayerSending | null;
 }
 
 /** A cost's choice of who pays; a percentage is a decimal string with two places ("33.33"). */
@@ -118,6 +127,21 @@ function asCover(value: unknown): PayerCover {
   };
 }
 
+const SENDING_STATES = ['never', 'sent', 'opened', 'ended'] as const;
+
+function asSending(value: unknown): PayerSending | null {
+  const one = record(value);
+  const state = SENDING_STATES.find((each) => each === one.state);
+  if (state == null) return null;
+
+  return {
+    state,
+    opens: whole(one.opens),
+    lastOpenedAt: typeof one.lastOpenedAt === 'string' ? one.lastOpenedAt : null,
+    passphrase: one.passphrase === true,
+  };
+}
+
 export function asPayer(value: unknown): Payer {
   const one = record(value);
 
@@ -130,6 +154,7 @@ export function asPayer(value: unknown): Payer {
     paid: typeof one.paid === 'string' ? one.paid : null,
     stillToCome: one.stillToCome == null ? null : asPair(one.stillToCome),
     covers: list(one.covers).map(asCover),
+    sending: asSending(one.sending),
   };
 }
 

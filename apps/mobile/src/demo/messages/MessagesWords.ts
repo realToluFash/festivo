@@ -24,6 +24,7 @@ export const W = {
   tellNowBy: 'Or tell them now by:',
   heldForCredits: 'Held: waiting for credits',
   tooLate: 'Not sent: too late',
+  stoppedAfterADay: 'Not sent: stopped after 24 hours',
   cameBySms:
     'This came by SMS, in answer to the text. Your answer goes on their page, and Soirely texts them that it is there.',
   notSeenYet: 'Not seen yet',
@@ -48,7 +49,8 @@ export const W = {
     'Only Soirely’s own words are translated. Yours show on their page exactly as you wrote them.',
   whatSoirelySends: 'What Soirely sends',
   readOnYourPage: 'Read it on your page',
-  toldHow: 'Your message goes on their page. Soirely tells them it is there by email and text.',
+  nobodyTold:
+    'Your message goes on their page. Soirely tells nobody it is there. Guests see it only if they open their page.',
   checkName: 'Check it before it goes',
   addressBouncing: 'Address is bouncing',
   noEmail: 'No email address',
@@ -57,11 +59,15 @@ export const W = {
   changeIt: 'Change it',
   cancel: 'Cancel',
   cancelled: 'Cancelled. Nothing was sent; your message is back in the box.',
+  notCancelledOffline: 'Not cancelled. Check your connection and try again.',
+  notCancelledRetry: 'Not cancelled. Try again in a moment.',
+  notCancelledWent: 'Not cancelled. It went before your Cancel reached Soirely.',
   sending: 'Sending…',
   whoItReached: 'Who it reached',
   failed: 'Nothing was sent. There is no connection; your message is still here.',
   nothingWasSent: 'Nothing was sent',
   tryAgain: 'Try again',
+  loadFailed: 'The messages did not load.',
   writeAFollowUp: 'Write a follow-up',
   writeToThem: 'Write to them',
   doesntExist: 'This address doesn’t exist (5.1.1)',
@@ -168,7 +174,6 @@ export const W = {
   phoneAddedSince: 'A phone number has been added since. Nothing has been sent to it yet.',
   mobileNumber: 'Mobile number',
   phoneShape: 'That does not look like a phone number. Start with + and the country code.',
-  toldInPersonLine: 'Told in person',
   undo: 'Undo',
   markedAsTold: 'Marked as told',
   noneTold: 'Nobody is marked as told yet.',
@@ -257,6 +262,7 @@ function countParts(waiting: number, notMatched: number): string[] {
 export const say = {
   section: (word: string, count: number) => `${word} · ${count}`,
   where: (where: string, text: string) => `${where} · ${text}`,
+  automaticRow: (name: string) => `Automatic · ${name}`,
   notReached: (count: number) => `Not reached · ${count}`,
   didntGetIt: (count: number) => `${count} people didn’t get it`,
   doneBy: (name: string, time: string) =>
@@ -300,6 +306,9 @@ export const say = {
   emailFrom: (org: string) => `Email · from ${org} via Soirely`,
   whatsAppTemplate: 'WhatsApp · the approved template',
   stopEmails: (org: string) => `Stop emails from ${org}`,
+  noticeLink: (label: string, url: string) => `${label}: ${url}`,
+  noticeFooter: (hosts: string) =>
+    `To answer ${hosts}, reply on your page. This email cannot take replies.`,
   cannotUndo: (count: number) =>
     count === 1
       ? 'Sending to 1 person cannot be undone.'
@@ -328,8 +337,8 @@ export const say = {
       : `Includes ${count} guests whose delivery was not confirmed. They may already have this message.`,
   noneCanBeTold: (count: number) =>
     count === 1 ? 'They can’t be told yet' : `None of the ${count} can be told yet`,
-  markedBy: (name: string, time: string) => `Marked by ${name} at ${time}`,
-  markedTold: (name: string) => `${name} is marked as told in person.`,
+  markedToldLine: (who: string, when: string) => `Marked as told by ${who} at ${when}`,
+  markedTold: (name: string) => `${name} is marked as told.`,
   unmarkedTold: (name: string) => `${name} is no longer marked as told.`,
   filterItem: (word: string, count: number) => `${word} · ${count}`,
   moreReached: (count: number) => `and ${count} more`,

@@ -1,5 +1,61 @@
 import { type ShiftClockCard, asShiftClockCard } from './shiftHours.ts';
 
+/** One of the person's own shifts, as their link shows it (sc-112434): `cantMakeIt` once they said so, and `changeable` while Can't make it and I can make it after all are offered, before its start and never once the event is Finished. */
+export interface OwnShift {
+  id: string;
+  job: string;
+  startsAt: string;
+  endsAt: string;
+  cantMakeIt: boolean;
+  changeable: boolean;
+}
+
+export function asOwnShift(raw: unknown): OwnShift | null {
+  if (!isRecord(raw)) return null;
+  const { id, job, startsAt, endsAt, cantMakeIt, changeable } = raw;
+
+  return typeof id === 'string' &&
+    typeof job === 'string' &&
+    typeof startsAt === 'string' &&
+    typeof endsAt === 'string' &&
+    typeof cantMakeIt === 'boolean' &&
+    typeof changeable === 'boolean'
+    ? { id, job, startsAt, endsAt, cantMakeIt, changeable }
+    : null;
+}
+
+/** Before a person's link opens (sc-112423): when it opens, and their own shifts still to start, soonest first, as the closed link page has them (sc-112434). Nothing else of the event. */
+export interface ShiftsAhead {
+  event: { id: string; name: string; timeZone: string };
+  /** When Your night opens, in the event's offset. */
+  from: string;
+  organisation: string;
+  longEvent: boolean;
+  shifts: OwnShift[];
+}
+
+export function asShiftsAhead(raw: unknown): ShiftsAhead | null {
+  if (!isRecord(raw) || !isRecord(raw.event)) return null;
+  const { id, name, timeZone } = raw.event;
+  const shifts = every(raw.shifts, asOwnShift);
+
+  return typeof id === 'string' &&
+    typeof name === 'string' &&
+    typeof timeZone === 'string' &&
+    typeof raw.from === 'string' &&
+    typeof raw.organisation === 'string' &&
+    typeof raw.longEvent === 'boolean' &&
+    shifts != null
+    ? {
+        event: { id, name, timeZone },
+        from: raw.from,
+        organisation: raw.organisation,
+        longEvent: raw.longEvent,
+        shifts,
+      }
+    : null;
+}
+
 /** A person's own night (sc-3915): what their page shows, and nothing about anybody else beyond their lead. Times are in the event's offset. Past access (sc-234) it carries the event's name and the clock card alone: no station, shift, lead, timing or tables. */
 export interface MyNight {
   /** Past the person's access, still clocked in: the page is the clock card alone, until `endsAt`. */
@@ -11,8 +67,13 @@ export interface MyNight {
   endsAt: string;
   station: string | null;
   job: string | null;
-  shift: { job: string; startsAt: string; endsAt: string } | null;
-  later: { job: string; startsAt: string } | null;
+  shift: OwnShift | null;
+  /** Each of their shifts after `shift`, soonest first. */
+  later: OwnShift[];
+  /** The event runs over more than seven days, so each weekday on a shift's line carries its date (sc-4333). */
+  longEvent: boolean;
+  /** Who runs the event, named on Can't make it's question (sc-112434). */
+  organisation: string;
   /** Their station's lead, else the floor lead (`floor`); `phone` in E.164. */
   lead: { name: string; phone: string | null; floor: boolean } | null;
   timing: MyNightMoment[];
@@ -99,22 +160,10 @@ function asTable(raw: unknown): MyNightTable | null {
   return guests == null ? null : { name: raw.name, guests };
 }
 
-function asShift(raw: unknown): MyNight['shift'] | undefined {
+function asShift(raw: unknown): OwnShift | null | undefined {
   if (raw === null) return null;
-  if (!isRecord(raw)) return undefined;
-  const { job, startsAt, endsAt } = raw;
 
-  return typeof job === 'string' && typeof startsAt === 'string' && typeof endsAt === 'string'
-    ? { job, startsAt, endsAt }
-    : undefined;
-}
-
-function asLater(raw: unknown): MyNight['later'] | undefined {
-  if (raw === null) return null;
-  if (!isRecord(raw)) return undefined;
-  const { job, startsAt } = raw;
-
-  return typeof job === 'string' && typeof startsAt === 'string' ? { job, startsAt } : undefined;
+  return asOwnShift(raw) ?? undefined;
 }
 
 function asLead(raw: unknown): MyNight['lead'] | undefined {
@@ -133,7 +182,7 @@ export function asMyNight(raw: unknown): MyNight | null {
   const { id, name, timeZone } = raw.event;
   const { endsAt, station, job, doorsAt } = raw;
   const shift = asShift(raw.shift);
-  const later = asLater(raw.later);
+  const later = every(raw.later, asOwnShift);
   const lead = asLead(raw.lead);
   const timing = every(raw.timing, asMoment);
   const tables = raw.tables === null ? null : every(raw.tables, asTable);
@@ -148,7 +197,7 @@ export function asMyNight(raw: unknown): MyNight | null {
     !text(station) ||
     !text(job) ||
     shift === undefined ||
-    later === undefined ||
+    later == null ||
     lead === undefined ||
     timing == null ||
     (raw.tables !== null && tables == null) ||
@@ -158,6 +207,8 @@ export function asMyNight(raw: unknown): MyNight | null {
     typeof raw.whosHere !== 'boolean' ||
     !text(raw.rules) ||
     typeof raw.pastAccess !== 'boolean' ||
+    typeof raw.longEvent !== 'boolean' ||
+    typeof raw.organisation !== 'string' ||
     (raw.clock !== null && clock == null)
   )
     return null;
@@ -171,6 +222,8 @@ export function asMyNight(raw: unknown): MyNight | null {
     job,
     shift,
     later,
+    longEvent: raw.longEvent,
+    organisation: raw.organisation,
     lead,
     timing,
     doorsAt,

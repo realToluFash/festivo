@@ -10,6 +10,7 @@ import {
   type GuestGroup,
   type GuestInvitationHow,
   type TaggedGuest,
+  WHATSAPP_CONSENT_HOWS,
 } from '@soirely/api-client';
 import {
   GREET_AS_MAXIMUM,
@@ -35,6 +36,8 @@ import { dateLocale } from '../../../i18n/index.ts';
 import { type Mesh } from '../../../mesh.ts';
 import { offButton } from '../../../offButton.ts';
 import { phoneProblemMessage } from '../../../phoneProblem.ts';
+import { can, useSession } from '../../../session.ts';
+import { TheirData } from '../settings/TheirData.tsx';
 import {
   ChoseNote,
   CompanionField,
@@ -46,11 +49,13 @@ import {
 } from './GuestFields.tsx';
 import { GroupField } from './GuestGroups.tsx';
 import { RecordForm } from './GuestRecord.tsx';
+import { AgreeForm } from './GuestWhatsApp.tsx';
+import { whatsAppRowOf } from './whatsAppConsent.ts';
 import { RemoveAsk, type Removing } from './GuestRemove.tsx';
 import { choiceLine, groupRefusal, listOpen } from './guestGroups.ts';
 import { type Copy, IconLead, Invitation } from './GuestInvitation.tsx';
 import { languageNameInSentence } from '../settings/organisationDetails.ts';
-import { type Replies, closedLine, decideBy } from './guestReplyBy.ts';
+import { type Replies, askAgainLine, closedLine, decideBy } from './guestReplyBy.ts';
 import { type InvitationEvent, whatsAppHref } from './whatsAppSend.ts';
 import {
   type CompanionNeeds,
@@ -166,7 +171,8 @@ type Pane =
   | { kind: 'notFound' }
   | { kind: 'guest'; tagged: TaggedGuest; gone?: boolean; recorded?: boolean }
   | { kind: 'edit'; tagged: TaggedGuest }
-  | { kind: 'record'; tagged: TaggedGuest };
+  | { kind: 'record'; tagged: TaggedGuest }
+  | { kind: 'whatsApp'; tagged: TaggedGuest };
 
 type Replace =
   { kind: 'none' } | { kind: 'asking'; busy: boolean } | { kind: 'failed' } | { kind: 'replaced' };
@@ -193,6 +199,9 @@ export function GuestColumn({
   invites,
   draft,
   flagged,
+  seatSection,
+  companionSeat,
+  onSendInvitation,
   onCopy,
   onLink,
   onReplace,
@@ -230,6 +239,11 @@ export function GuestColumn({
   draft: boolean;
   /** Someone who opened this guest's link pressed Tell them; only ever true for those who can add guests. */
   flagged: boolean;
+  /** sc-4025's Seat, under Reply; null without seating.read or anywhere to sit. */
+  seatSection: ReactNode;
+  companionSeat: ((id: string) => string) | null;
+  /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
+  onSendInvitation: (() => void) | null;
   /** The whole link; refused 409 on a phase that does not invite. */
   onCopy: () => Promise<string>;
   /** The same link, read for Send on WhatsApp's address before any press, so a refusal says nothing. */
@@ -263,11 +277,18 @@ export function GuestColumn({
   const [attempt, setAttempt] = useState(0);
   const editing = useRef(false);
   const missed = useRef(false);
+  const afterRead = useRef<string[] | null>(null);
+  const read = useEffectEvent(() => {
+    const keys = afterRead.current;
+
+    afterRead.current = null;
+    if (keys != null) focus(...keys);
+  });
   const shown = pane.kind !== 'loading';
   const showing = useEffectEvent(onShown);
 
   useEffect(() => {
-    editing.current = pane.kind === 'edit' || pane.kind === 'record';
+    editing.current = pane.kind === 'edit' || pane.kind === 'record' || pane.kind === 'whatsApp';
   });
 
   useEffect(() => {
@@ -282,8 +303,8 @@ export function GuestColumn({
     let current = true;
 
     api.guest(eventId, guestId).then(
-      (tagged) =>
-        current &&
+      (tagged) => {
+        if (!current) return;
         setPane((was) => ({
           kind: 'guest',
           tagged,
@@ -291,9 +312,11 @@ export function GuestColumn({
             was.kind === 'guest' &&
             was.recorded === true &&
             was.tagged.guest.id === tagged.guest.id,
-        })),
-      (error: unknown) =>
-        current &&
+        }));
+        read();
+      },
+      (error: unknown) => {
+        if (!current) return;
         setPane((was) =>
           error instanceof ApiError && error.status === 404
             ? was.kind === 'guest'
@@ -302,7 +325,9 @@ export function GuestColumn({
             : was.kind === 'guest'
               ? was
               : { kind: 'failed' },
-        ),
+        );
+        read();
+      },
     );
 
     return () => {
@@ -447,6 +472,43 @@ export function GuestColumn({
     );
   }
 
+  if (pane.kind === 'whatsApp') {
+    const back = (tagged: TaggedGuest): void => {
+      setPane({ kind: 'guest', tagged });
+      if (missed.current) {
+        missed.current = false;
+        setAttempt((n) => n + 1);
+      }
+    };
+
+    return (
+      <AgreeForm
+        key={pane.tagged.guest.id}
+        eventId={eventId}
+        tagged={pane.tagged}
+        focus={focus}
+        onCancel={() => {
+          back(pane.tagged);
+          focus('whatsapp-agree');
+        }}
+        onGone={() => {
+          setPane({ kind: 'notFound' });
+          focus('guest-heading');
+        }}
+        onStale={() => {
+          missed.current = true;
+          afterRead.current = ['whatsapp-opted-out', 'guest-heading'];
+          back(pane.tagged);
+        }}
+        onSaved={(tagged) => {
+          back(tagged);
+          onSaved(tagged.guest);
+          focus('whatsapp');
+        }}
+      />
+    );
+  }
+
   return (
     <GuestView
       guest={pane.tagged.guest}
@@ -463,6 +525,9 @@ export function GuestColumn({
       invites={invites}
       draft={draft}
       flagged={flagged}
+      seatSection={seatSection}
+      companionSeat={companionSeat}
+      onSendInvitation={onSendInvitation}
       onCopy={onCopy}
       onLink={onLink}
       onReplace={onReplace}
@@ -498,6 +563,10 @@ export function GuestColumn({
         setPane({ kind: 'edit', tagged: pane.tagged });
         focus('fullName');
       }}
+      onAgree={() => {
+        setPane({ kind: 'whatsApp', tagged: pane.tagged });
+        focus(`agree-${WHATSAPP_CONSENT_HOWS[0]}`);
+      }}
       backOnList={backOnList}
       onRemove={onRemove}
       onRemovedAlready={onRemovedAlready}
@@ -529,6 +598,9 @@ function GuestView({
   invites,
   draft,
   flagged,
+  seatSection,
+  companionSeat,
+  onSendInvitation,
   onCopy,
   onLink,
   onReplace,
@@ -540,6 +612,7 @@ function GuestView({
   onSentMarked,
   focus,
   onEdit,
+  onAgree,
   backOnList,
   onRemove,
   onRemovedAlready,
@@ -559,6 +632,10 @@ function GuestView({
   invites: boolean;
   draft: boolean;
   flagged: boolean;
+  seatSection: ReactNode;
+  companionSeat: ((id: string) => string) | null;
+  /** Send invitation (sc-3971): New message on the invitation to this guest; null without messages.manage. */
+  onSendInvitation: (() => void) | null;
   onCopy: () => Promise<string>;
   onLink: () => Promise<string>;
   onReplace: () => Promise<void>;
@@ -571,6 +648,8 @@ function GuestView({
   onSentMarked: () => void;
   focus: (...keys: string[]) => void;
   onEdit: () => void;
+  /** The guest agreed to WhatsApp (sc-3950): the column becomes its form. */
+  onAgree: () => void;
   backOnList: boolean;
   onRemove: (guest: GuestDetails) => Promise<void>;
   onRemovedAlready: () => void;
@@ -588,6 +667,10 @@ function GuestView({
   const [unmark, setUnmark] = useState<Unmark>({ kind: 'none' });
   const [reopening, setReopening] = useState<'busy' | 'failed' | null>(null);
   const [removing, setRemoving] = useState<Removing | null>(null);
+  const session = useSession();
+  const organisation = session.organisation;
+  // A guest's request is answered by an Owner or an Admin, whatever their role on the event (sc-30193).
+  const answers = can(session, 'organisation.manage');
   const shown: Removing | null =
     gone && removing?.kind === 'asking' && !removing.busy ? { kind: 'gone' } : removing;
   const notFound = useEffectEvent(onNotFound);
@@ -711,6 +794,7 @@ function GuestView({
   const names = guest.companions.map((one) => one.fullName);
   const optOuts = optOutLines(guest);
   const dayOf = (at: string) => replyDate(at, timeZone, dateLocale());
+  const whatsApp = optOuts.whatsApp == null ? whatsAppRowOf(t, guest, dayOf) : null;
   const replied =
     guest.repliedAt == null ? null : replyDate(guest.repliedAt, timeZone, dateLocale());
   const reply = shownReply(guest);
@@ -720,7 +804,8 @@ function GuestView({
   const reopens = manages && !notYet && replies.closedOn != null && guest.repliesReopened == null;
   const records = manages && !notYet && !draft && !reopens;
   const recordedBy = guest.replyRecorded;
-  const decides = decideBy(t, guest, replies.replyBy, dateLocale());
+  const decides =
+    askAgainLine(t, guest, dateLocale()) ?? decideBy(t, guest, replies.replyBy, dateLocale());
   const cardLine =
     closed ??
     (replied != null
@@ -891,9 +976,10 @@ function GuestView({
           )}
         </section>
       )}
+      {seatSection}
       <section className="desk-block" aria-labelledby={`${heading}-details`}>
         <Head level={3} title={<span id={`${heading}-details`}>{t('guestList.details')}</span>}>
-          {manages && (
+          {manages && guest.erased !== true && (
             <button type="button" className="desk-text" data-focus="edit" onClick={onEdit}>
               {t('guestList.edit')}
             </button>
@@ -940,12 +1026,30 @@ function GuestView({
                 />
               )}
               {optOuts.whatsApp != null && (
-                <li className="desk-row">
+                <li className="desk-row" tabIndex={-1} data-focus="whatsapp-opted-out">
                   <IconLead name="whatsApp" />
                   <RowWords
                     title={t('guestList.optedOutWhatsApp', { date: dayOf(optOuts.whatsApp) })}
                     lines={[t('guestList.onlyTheGuest')]}
                   />
+                </li>
+              )}
+              {whatsApp != null && (
+                <li className="desk-row gs-whatsapp" tabIndex={-1} data-focus="whatsapp">
+                  <IconLead name="whatsApp" />
+                  <div className="gs-row-words">
+                    <RowWords title={whatsApp.title} lines={[whatsApp.line]} />
+                    {whatsApp.agree && (
+                      <button
+                        type="button"
+                        className="desk-text gs-agree"
+                        data-focus="whatsapp-agree"
+                        onClick={onAgree}
+                      >
+                        {t('guestList.whatsAppGuestAgreed')}
+                      </button>
+                    )}
+                  </div>
                 </li>
               )}
               <li className={guest.language == null ? 'desk-row is-none' : 'desk-row'}>
@@ -994,6 +1098,7 @@ function GuestView({
                       ? t('guestList.heldCompanion')
                       : t('guestList.companionLine', { reply: t(REPLY_KEY[companion.state]) }),
                     ...(companion.arrival == null ? [] : [t('guestList.arrived')]),
+                    ...(companionSeat == null ? [] : [companionSeat(companion.id)]),
                   ]}
                 />
                 {companion.namedByGuest && (
@@ -1066,6 +1171,7 @@ function GuestView({
           markFailed={markFailed}
           send={sends && link != null ? whatsAppHref(guest, event, link) : null}
           asked={asked}
+          onSendInvitation={guest.walkIn === true ? null : onSendInvitation}
           onCopy={copied}
           onSend={() => {
             if (!notYet) return;
@@ -1090,6 +1196,17 @@ function GuestView({
         />
       ) : (
         <p className="gs-inset gs-read-only">{t('guestList.readOnlyInvited')}</p>
+      )}
+      {answers && organisation != null && (
+        <TheirData
+          organisationId={organisation.id}
+          organisation={organisation.name}
+          start={{ guest: guest.id }}
+          level={3}
+          onErased={() => {
+            if (guest.erased !== true) void onReadAgain().catch(() => undefined);
+          }}
+        />
       )}
       {shown != null && (
         <RemoveAsk
@@ -1874,6 +1991,7 @@ function EditForm({
         <LimitRefusalDialog
           refusal={limited}
           guestsAt={`/app/events/${eventId}/guests`}
+          eventId={eventId}
           onBack={() => setLimited(null)}
         />
       )}

@@ -350,10 +350,16 @@ describe('General at a desk (sc-30063)', () => {
       within(dialog).getByText('Type Ire Events exactly as shown to delete it.'),
     ).toBeDefined();
     expect(within(dialog).getByText(/^4 events, 512 guests and 8 members/u)).toBeDefined();
+    expect(
+      within(dialog).getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+    ).toBe('true');
     fireEvent.change(within(dialog).getByLabelText('Type Ire Events to confirm'), {
       target: { value: 'Ire Events' },
     });
     expect(within(dialog).getByText('That matches.')).toBeDefined();
+    expect(
+      within(dialog).getByRole('button', { name: 'Delete' }).getAttribute('aria-disabled'),
+    ).not.toBe('true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/demo/today'), WAIT);
   });

@@ -4,16 +4,20 @@ import * as Notifications from 'expo-notifications';
 import { AndroidImportance } from 'expo-notifications';
 import { type Href, router } from 'expo-router';
 import { useEffect } from 'react';
-import { t } from 'i18next';
-import { AppState, Platform } from 'react-native';
+import i18next, { t } from 'i18next';
+import { AppState, Dimensions, Platform } from 'react-native';
 
 import { api } from './api.ts';
 import { config } from './config.ts';
-import { appPlace } from './kit/notificationPlace.ts';
+import { CANT_MAKE_IT_ACTION, SHIFT_REMINDER_ACTIONS } from './kit/cantMakeIt.ts';
+import { appPlace, askingAt } from './kit/notificationPlace.ts';
+import { devicePush, type DevicePush } from './kit/pushDevice.ts';
+import { classifyLayout, isTablet } from './layout/classify.ts';
 import { openFromOutside } from './openSheets.ts';
 import { RUN_OF_SHOW_CHANNEL, openedFromCard } from './runOfShowCards.ts';
 
 const ASKED = 'soirely.pushAsked';
+const REFUSED = 'soirely.pushRefused';
 
 /** Run on every signed-in load: a push target ends with the session it was registered under (sc-3980). */
 export async function registerAppPush(): Promise<void> {
@@ -22,7 +26,16 @@ export async function registerAppPush(): Promise<void> {
   const { granted } = await Notifications.getPermissionsAsync();
   if (!granted) return;
 
-  // The API sends Event day pushes on this channel; its name follows the language at each load.
+  await nameThePushes();
+
+  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
+
+  await api.registerPushTarget({ kind: 'expo', address: data });
+}
+
+/** The words the phone shows for the app's pushes outside the app, in the app's language: set at each registration and again when the language changes (sc-112423). */
+async function nameThePushes(): Promise<void> {
+  // The API sends Event day pushes on this channel.
   if (Platform.OS === 'android') {
     await Notifications.setNotificationChannelAsync('event_day', {
       name: t('notificationSettings.category.event_day'),
@@ -35,10 +48,22 @@ export async function registerAppPush(): Promise<void> {
     });
   }
 
-  const { data } = await Notifications.getExpoPushTokenAsync({ projectId: config.easProjectId });
-
-  await api.registerPushTarget({ kind: 'expo', address: data });
+  // S3's one button (sc-112423): Face ID first when locked on an iPhone, as the run-of-show card's.
+  await Notifications.setNotificationCategoryAsync(SHIFT_REMINDER_ACTIONS, [
+    {
+      identifier: CANT_MAKE_IT_ACTION,
+      buttonTitle: t('myNight.cantMakeIt.press'),
+      options: { opensAppToForeground: true, isAuthenticationRequired: true },
+    },
+  ]);
 }
+
+async function renameThePushes(): Promise<void> {
+  if (!Device.isDevice || config.easProjectId == null) return;
+  if ((await Notifications.getPermissionsAsync()).granted) await nameThePushes();
+}
+
+i18next.on('languageChanged', () => void renameThePushes().catch(() => {}));
 
 /** A QA build asks on a simulator without a project id, so the banners can be tested there; only a device registers a token. */
 function canAsk(): boolean {
@@ -47,61 +72,87 @@ function canAsk(): boolean {
   return Device.isDevice && config.easProjectId != null;
 }
 
-/** Whether the bell offers push on this opening: the phone has not been asked, and the card has not shown here before. */
+/** Whether the bell offers push on this opening: the system's alert can still appear, and the card has had no answer here. */
 export async function pushAskDue(): Promise<boolean> {
   if (!canAsk()) return false;
 
-  const { status } = await Notifications.getPermissionsAsync();
-  if (status !== 'undetermined') return false;
+  const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (granted || !canAskAgain) return false;
 
   return (await AsyncStorage.getItem(ASKED).catch(() => null)) == null;
 }
 
-async function pushPermission(): Promise<{ blocked: boolean; granted: boolean }> {
-  if (!Device.isDevice && config.environment !== 'qa') return { blocked: false, granted: false };
+async function readDevicePush(): Promise<{ state: DevicePush; granted: boolean }> {
+  if (!Device.isDevice && config.environment !== 'qa') return { state: 'allowed', granted: false };
 
-  const { status, granted } = await Notifications.getPermissionsAsync();
+  const { granted, canAskAgain } = await Notifications.getPermissionsAsync();
+  if (granted) await AsyncStorage.removeItem(REFUSED).catch(() => {});
+  const refused = !granted && (await AsyncStorage.getItem(REFUSED).catch(() => null)) != null;
 
-  return { blocked: status === 'denied', granted };
+  return { state: devicePush({ granted, canAskAgain, refused, offers: canAsk() }), granted };
 }
 
+const followers = new Set<(allowedByAsk: boolean) => void>();
+let asking = false;
+
 /** Read again each time the app comes back, so push allowed in the phone's settings registers its token then rather than at the next cold start. */
-export function followPushBlocked(onBlocked: (blocked: boolean) => void): () => void {
+export function followDevicePush(onDevice: (state: DevicePush) => void): () => void {
   let stopped = false;
   let granted: boolean | null = null;
+  let reads = 0;
 
   const check = (): void => {
-    void pushPermission().then(
+    const read = ++reads;
+    void readDevicePush().then(
       (now) => {
-        if (stopped) return;
-        if (now.granted && granted === false) void registerAppPush().catch(() => {});
+        // The alert's own return to the app can start a read before its refusal is kept.
+        if (stopped || read !== reads) return;
+        if (now.granted && granted === false && !asking) void registerAppPush().catch(() => {});
         granted = now.granted;
-        onBlocked(now.blocked);
+        onDevice(now.state);
       },
       () => undefined,
     );
   };
 
+  const answered = (allowedByAsk: boolean): void => {
+    if (allowedByAsk) granted = true;
+    check();
+  };
+
   check();
+  followers.add(answered);
   const back = AppState.addEventListener('change', (state) => {
     if (state === 'active') check();
   });
 
   return () => {
     stopped = true;
+    followers.delete(answered);
     back.remove();
   };
 }
 
-/** Per device: the card shows on the first opening of the bell, and never again here. */
+/** Per device, on an answer only: a card spent unanswered leaves an iPhone no way to push, as iOS Settings has no row until the app asks (sc-110164). */
 export async function markPushAsked(): Promise<void> {
   await AsyncStorage.setItem(ASKED, new Date().toISOString()).catch(() => {});
 }
 
 /** Turn on: the OS alert, then the token once it is allowed. */
 export async function turnOnAppPush(): Promise<void> {
-  const { granted } = await Notifications.requestPermissionsAsync();
+  asking = true;
+  const { granted } = await Notifications.requestPermissionsAsync().finally(() => {
+    asking = false;
+  });
+  if (!granted) await AsyncStorage.setItem(REFUSED, new Date().toISOString()).catch(() => {});
+  followers.forEach((answered) => answered(granted));
   if (granted) await registerAppPush();
+}
+
+/** Settings › Notifications' Turn on push: it answers the bell's card too, whatever the alert says (sc-113227). */
+export async function turnOnPushFromSettings(): Promise<void> {
+  await markPushAsked();
+  await turnOnAppPush();
 }
 
 /** A push that arrives with the app open still shows, quietly: the bell counts the same item. A run-of-show card goes to the list alone (sc-66580). */
@@ -116,11 +167,13 @@ export function showPushInForeground(): void {
   });
 }
 
-/** The server sends the web's path; a place the app has no screen for opens the bell. */
+/** The server sends the web's path; a place the app has no screen for opens the bell. S3's Can't make it opens Your night asking (sc-112423). */
 export function pushedPlace(response: Notifications.NotificationResponse): Href {
   const place: unknown = response.notification.request.content.data?.place;
+  const tablet = isTablet(classifyLayout(Dimensions.get('screen')));
+  const opens = appPlace(typeof place === 'string' ? place : null, tablet) ?? '/notifications';
 
-  return appPlace(typeof place === 'string' ? place : null) ?? '/notifications';
+  return response.actionIdentifier === CANT_MAKE_IT_ACTION ? askingAt(opens) : opens;
 }
 
 let frames = 0;
@@ -129,7 +182,8 @@ let signedInAs: string | undefined;
 let held: Notifications.NotificationResponse | null = null;
 
 function openPushed(response: Notifications.NotificationResponse): void {
-  if (response.actionIdentifier !== Notifications.DEFAULT_ACTION_IDENTIFIER) return;
+  const action = response.actionIdentifier;
+  if (action !== Notifications.DEFAULT_ACTION_IDENTIFIER && action !== CANT_MAKE_IT_ACTION) return;
   if (signedInAs == null) {
     held = response;
     return;

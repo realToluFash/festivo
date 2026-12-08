@@ -132,10 +132,7 @@ function shownPerson(m: Messages, of: ReachedOf, person: NotReached): ReachPerso
 function toldPerson({ updated: _updated, ...person }: ReachPerson, time: string): ReachPerson {
   return {
     ...person,
-    lines: [
-      ...person.lines,
-      { mark: 'delivered', word: W.toldInPersonLine, reason: say.markedBy(READER, time) },
-    ],
+    lines: [...person.lines, { mark: 'delivered', word: say.markedToldLine(READER, time) }],
     fixes: [W.undo],
     offer: false,
   };

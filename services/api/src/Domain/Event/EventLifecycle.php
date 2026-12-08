@@ -5,9 +5,11 @@ declare(strict_types=1);
 namespace App\Domain\Event;
 
 use App\Audit\Auditor;
+use App\Domain\Billing\Interfaces\BillingReadOnlyInterface;
 use App\Domain\Billing\Interfaces\HardLimitsInterface;
 use App\Domain\Event\Interfaces\EventEndedInterface;
 use App\Domain\Event\Model\EventTransition;
+use App\Domain\Guest\Reminder\AnswerReminders;
 use App\Domain\Messaging\EventChanges\EventChangeRecorder;
 use App\Domain\Messaging\Model\EventDetails;
 use App\Entity\Event;
@@ -42,11 +44,13 @@ final readonly class EventLifecycle
     public function __construct(
         private EntityManagerInterface $entityManager,
         private HardLimitsInterface $hardLimits,
+        private BillingReadOnlyInterface $billingReadOnly,
         private Auditor $auditor,
         private ClockInterface $clock,
         private TranslatorInterface $translator,
         private EventChangeRecorder $eventChangeRecorder,
         private ThankYouEditor $thankYouEditor,
+        private AnswerReminders $answerReminders,
         #[AutowireIterator(EventEndedInterface::TAG)]
         private iterable $endedListeners,
     ) {
@@ -120,6 +124,7 @@ final readonly class EventLifecycle
                 default => null,
             };
             $this->entityManager->flush();
+            $this->answerReminders->plan($event);
 
             return $event;
         });
@@ -135,6 +140,7 @@ final readonly class EventLifecycle
                 ? null
                 : throw new ApiException(ErrorCode::EventHostRequired, $this->translator->trans('event.host_required')),
             EventGuard::PhaseAllows => $this->phaseOf($event, $now)->allows($action) ? null : throw $this->stateInvalid($event, $now),
+            EventGuard::BillingWritable => $this->billingReadOnly->requireNewWork($event->getOrganisation()),
             EventGuard::PlanLimit => $this->hardLimits->requireLiveRoom($event->getOrganisation()),
         };
     }

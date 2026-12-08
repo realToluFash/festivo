@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { RouterProvider, createMemoryRouter } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { __setConfig, config } from '../config.ts';
 import { routes } from '../routes/index.tsx';
@@ -339,6 +339,147 @@ describe('Course on the item form (sc-3898)', () => {
     fireEvent.click(button('Delete item…') as HTMLElement);
     fireEvent.click(button('Delete item') as HTMLElement);
     expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+  });
+
+  it(
+    'keeps the notice and says so under it when Dismiss fails, focus on Dismiss (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissOffline');
+      const notice = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+      const line = within(notice).getByRole('alert');
+      expect(line.textContent).toBe('Not dismissed. Check your connection and try again.');
+      expect(notice.getAttribute('aria-atomic')).toBe('false');
+      expect(document.activeElement).toBe(within(notice).getByRole('button', { name: 'Dismiss' }));
+    },
+  );
+
+  it(
+    'says to try again in a moment when the server refuses the Dismiss (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissRefused');
+      expect(screen.getByRole('alert').textContent).toBe('Not dismissed. Try again in a moment.');
+    },
+  );
+
+  it(
+    'fails once, then ends the notice and its line on the next press (sc-128276)',
+    SLOW,
+    async () => {
+      await open('dismissFails');
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBeTruthy();
+      expect(screen.getByText('Mains go out is no longer linked to a course.')).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+      expect(screen.queryByText('Not dismissed. Check your connection and try again.')).toBeNull();
+      expect(document.activeElement?.tagName).toBe('H2');
+    },
+  );
+
+  it(
+    'puts focus on the place picker, not a hidden table name, when the last notice goes at 320 px (sc-128276)',
+    SLOW,
+    async () => {
+      const laidOut = vi
+        .spyOn(HTMLElement.prototype, 'getClientRects')
+        .mockImplementation(function (this: HTMLElement) {
+          return (this.id === 'ro-picker' ? [new DOMRect()] : []) as unknown as DOMRectList;
+        });
+      try {
+        await open('dismissFails');
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+        expect(document.activeElement).toBe(document.getElementById('ro-picker'));
+      } finally {
+        laidOut.mockRestore();
+      }
+    },
+  );
+
+  it('shows the line only under the notice whose Dismiss failed (sc-128276)', SLOW, async () => {
+    await open('dismissTwo');
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    expect(within(dinner).queryByRole('alert')).toBeTruthy();
+    expect(within(mains).queryByRole('alert')).toBeNull();
+    fireEvent.click(within(dinner).getByRole('button', { name: 'Dismiss' }));
+    expect(document.getElementById('ro-unlinked-dinner')).toBeNull();
+    expect(document.activeElement).toBe(document.getElementById('ro-unlinked-mains-go-out'));
+  });
+
+  it('keeps each failed notice its own line (sc-134826)', SLOW, async () => {
+    await open('dismissTwoFails');
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    const mainsDismiss = within(mains).getByRole('button', { name: 'Dismiss' });
+    const dinnerDismiss = within(dinner).getByRole('button', { name: 'Dismiss' });
+    fireEvent.click(mainsDismiss);
+    const mainsLine = within(mains).getByRole('alert');
+    expect(mainsLine.textContent).toBe('Not dismissed. Try again in a moment.');
+    dinnerDismiss.focus();
+    fireEvent.click(dinnerDismiss);
+    expect(within(dinner).getByRole('alert').textContent).toBe(
+      'Not dismissed. Check your connection and try again.',
+    );
+    expect(within(mains).getByRole('alert')).toBe(mainsLine);
+    expect(screen.getAllByRole('alert')).toHaveLength(2);
+    expect(document.activeElement).toBe(dinnerDismiss);
+  });
+
+  it('reads a repeat failure with the same reason as a new line (sc-134826)', SLOW, async () => {
+    await open('dismissRefusedAgain');
+    const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+    const firstLine = within(mains).getByRole('alert');
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    const repeatLine = within(mains).getByRole('alert');
+    expect(repeatLine.textContent).toBe(firstLine.textContent);
+    expect(repeatLine).not.toBe(firstLine);
+    fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+    expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+  });
+
+  it(
+    'gives a notice pressed again one line, with the latest reason, and leaves the other (sc-134826)',
+    SLOW,
+    async () => {
+      await open('dismissTwoFailed');
+      const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+      const mains = document.getElementById('ro-unlinked-mains-go-out') as HTMLElement;
+      expect(document.activeElement).toBe(within(dinner).getByRole('button', { name: 'Dismiss' }));
+      expect(within(mains).getByRole('alert').textContent).toBe(
+        'Not dismissed. Try again in a moment.',
+      );
+      const dinnerLine = within(dinner).getByRole('alert');
+      fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+      expect(within(mains).getAllByRole('alert')).toHaveLength(1);
+      expect(within(mains).getByRole('alert').textContent).toBe(
+        'Not dismissed. Check your connection and try again.',
+      );
+      expect(within(dinner).getByRole('alert')).toBe(dinnerLine);
+      fireEvent.click(within(mains).getByRole('button', { name: 'Dismiss' }));
+      expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+      expect(within(dinner).getByRole('alert')).toBe(dinnerLine);
+    },
+  );
+
+  it('takes only its own line when a failed notice ends on a save (sc-134826)', SLOW, async () => {
+    await open('dismissTwoFailed');
+    fireEvent.click(document.getElementById('ro-open-mains') as HTMLElement);
+    expect(screen.queryByText('Not saved. What you entered is still here. Try again.')).toBeNull();
+    fireEvent.click(button('Save item') as HTMLElement);
+    expect(document.getElementById('ro-unlinked-mains-go-out')).toBeNull();
+    const dinner = document.getElementById('ro-unlinked-dinner') as HTMLElement;
+    expect(within(dinner).getByRole('alert').textContent).toBe(
+      'Not dismissed. Check your connection and try again.',
+    );
+  });
+
+  it('says nothing in an open item form when the Dismiss fails (sc-128276)', SLOW, async () => {
+    await open('dismissFormOpen');
+    expect(screen.queryByText('Not saved. What you entered is still here. Try again.')).toBeNull();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
   });
 
   it("holds a long course pill inside the Item column, as the desk's schedule does (sc-3898)", () => {

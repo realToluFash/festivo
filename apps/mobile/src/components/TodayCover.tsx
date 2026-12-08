@@ -40,7 +40,6 @@ import {
   capUnderTitle,
   fitWidest,
   labelStart,
-  wholeLineHeight,
   wordsIn,
 } from '../layout/textSize.ts';
 import { CAPSULE_HEIGHT, CAPSULE_LABEL, openerRoom } from '../layout/capsuleFit.ts';
@@ -335,7 +334,7 @@ function SearchGlass() {
 }
 
 /** The right end of the phone's and the upright iPad's top: Search, then the bell. */
-function SearchAndBell() {
+export function SearchAndBell() {
   const { search } = useTodayShell();
 
   if (!search) return <BellButton />;
@@ -437,11 +436,8 @@ export function Greeting({
             size={size}
             room={room}
             breakAfterHyphens
+            line={1.08}
             onDrawn={setDrawn}
-            style={[
-              look.style,
-              drawn != null && { lineHeight: wholeLineHeight(size, drawn, 1.08) },
-            ]}
           >
             {moment.hello}
           </CappedWholeWords>

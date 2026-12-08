@@ -81,12 +81,16 @@ describe('/demo/service-room (sc-4026)', () => {
     expect(within(first() as HTMLElement).getByText('Nothing waiting')).toBeTruthy();
   });
 
-  it('takes a request nobody has', async () => {
+  it('takes a request nobody has, which also offers Done', async () => {
     await open('reqNobody');
     const card = within(panel())
       .getByText('A high chair for seat 6, please.')
       .closest('li') as HTMLElement;
-    expect(within(card).queryByRole('button', { name: 'Done' })).toBeNull();
+    expect(
+      within(card)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['I’ll do it', 'Done', 'Decline']);
     fireEvent.click(within(card).getByRole('button', { name: 'I’ll do it' }));
     expect(within(card).getByText(/You’re on it/)).toBeTruthy();
     expect(within(card).getByRole('button', { name: 'Done' })).toBeTruthy();
@@ -132,25 +136,46 @@ describe('/demo/service-room (sc-4026)', () => {
   it('shows no buttons and no Alerts without service.manage', async () => {
     await open('noManage');
     expect(within(panel()).queryByRole('button', { name: /I’ll do it|Done|Decline/ })).toBeNull();
-    expect(screen.getByText('Handling requests on any table needs Run the service.')).toBeTruthy();
+    expect(
+      screen.getByText('Only someone who can run the floor handles requests on any table.'),
+    ).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Alerts' })).toBeNull();
   });
 
   it('opens on the list when the venue has no floor plan', async () => {
     await open('noPlan');
     expect(button('List')?.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByRole('list', { name: 'Sections' })).toBeNull();
+    expect(
+      screen.getByText('Tables show here once they’re added to the event’s seating plan.'),
+    ).toBeTruthy();
     fireEvent.click(button('Plan') as HTMLElement);
     expect(screen.getByText('No floor plan for this venue')).toBeTruthy();
     fireEvent.click(button('Show the list') as HTMLElement);
     expect(button('List')?.getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('puts the not-started bar in the header, Start service for a manager only, dashed offline', async () => {
+    await open('notStarted');
+    const header = () =>
+      screen.getByRole('heading', { level: 1, name: 'Service' }).closest('header') as HTMLElement;
+    expect(within(header()).getByText('Service hasn’t started')).toBeTruthy();
+    const start = () => within(header()).queryByRole('button', { name: 'Start service' });
+    expect(start()?.hasAttribute('aria-disabled')).toBe(false);
+
+    fireEvent.click(button('Go offline') as HTMLElement);
+    expect(start()?.getAttribute('aria-disabled')).toBe('true');
+
+    fireEvent.click(button('View without service.manage') as HTMLElement);
+    expect(within(header()).getByText('Service hasn’t started')).toBeTruthy();
+    expect(start()).toBeNull();
+  });
+
   it('draws every state', async () => {
     for (const state of [
       'notStarted',
       'loading',
-      'refreshing',
-      'unreachable',
       'panelHeld',
       'panelPaused',
       'earlier',

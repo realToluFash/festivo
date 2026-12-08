@@ -9,7 +9,6 @@ import { moneyLanguage } from '@soirely/domain';
 import { type ReactNode, type RefObject, useEffect, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router';
-
 import { Glyph } from '../../../components/Glyph.tsx';
 import {
   CardStep,
@@ -21,6 +20,7 @@ import {
 } from '../../../components/SettingsParts.tsx';
 import { dateLocale } from '../../../i18n/index.ts';
 import { meshFor } from '../../../mesh.ts';
+import { can, useSession } from '../../../session.ts';
 import { minorMoney, wholeMoney } from './budgetArea.ts';
 import { AmendInPlace } from './QuoteForms.tsx';
 import {
@@ -133,8 +133,12 @@ export function BudgetRow({
   return <div className={lit ? 'desk-row bt-row is-on' : 'desk-row bt-row'}>{inner}</div>;
 }
 
-export function Rows({ children }: { children: ReactNode }) {
-  return <ul className="desk-rows bt-rows">{children}</ul>;
+export function Rows({ children, label }: { children: ReactNode; label?: string }) {
+  return (
+    <ul className="desk-rows bt-rows" aria-label={label}>
+      {children}
+    </ul>
+  );
 }
 
 export function Block({
@@ -227,21 +231,29 @@ function DifferenceMark({ kind }: { kind: Difference }) {
 
 export function ReadOnlyLine() {
   const { t } = useTranslation();
+  const session = useSession();
 
   return (
     <div className="bt-plan-line" role="status">
       <p>{t('quotes.readOnlyLine')}</p>
+      {can(session, 'billing.manage') && (
+        <Link className="desk-text" to="/app/settings/plan-and-billing?plans=compare">
+          {t('quotes.seePlans')}
+        </Link>
+      )}
     </div>
   );
 }
 
-function AskInRow({
+export function AskInRow({
   question,
+  go,
   problem = null,
   onKeep,
   onGo,
 }: {
   question: string;
+  go?: string;
   problem?: string | null;
   onKeep: () => void;
   onGo: () => void;
@@ -258,12 +270,14 @@ function AskInRow({
   return (
     <div className="bt-ask" role="group" aria-label={question}>
       <p>{question}</p>
-      <button ref={first} type="button" className="desk-text" onClick={onKeep}>
-        {t('quotes.keep')}
-      </button>
-      <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
-        {t('budget.remove')}
-      </button>
+      <span className="bt-ask-acts">
+        <button ref={first} type="button" className="desk-text" onClick={onKeep}>
+          {t('quotes.keep')}
+        </button>
+        <button ref={again} type="button" className="desk-text is-red" onClick={onGo}>
+          {go ?? t('budget.remove')}
+        </button>
+      </span>
       {problem != null && (
         <p className="desk-error bt-ask-problem" role="alert">
           <Glyph name="alert" size={15} weight={2.2} />
@@ -836,15 +850,17 @@ function ScheduleRow({
           }
           lit={lit}
           end={
-            <>
-              {added && <Amount value={minorMoney(paid.amount, currency, locale)} />}
-              {writes && (
-                <button type="button" className="desk-text" onClick={onUndo}>
-                  <Glyph name="undo" size={16} weight={2.4} />
-                  {t('quotes.undo')}
-                </button>
-              )}
-            </>
+            added || writes ? (
+              <span className="bt-row-end">
+                {added && <Amount value={minorMoney(paid.amount, currency, locale)} />}
+                {writes && (
+                  <button type="button" className="desk-text" onClick={onUndo}>
+                    <Glyph name="undo" size={16} weight={2.4} />
+                    {t('quotes.undo')}
+                  </button>
+                )}
+              </span>
+            ) : undefined
           }
         />
       </li>

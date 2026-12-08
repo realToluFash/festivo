@@ -26,6 +26,7 @@ import {
 } from 'react';
 import {
   type LayoutChangeEvent,
+  Platform,
   Pressable,
   ScrollView,
   type ScrollViewInstance,
@@ -56,9 +57,10 @@ import { type Currencies, freshWalk } from '../kit/createWalk.ts';
 import { phonePillAlone } from '../kit/frameBand.ts';
 import { type Named, openerLabel, pillNames } from '../kit/pillNames.ts';
 import { EDGE_SWIPE_WIDTH, headerDrawsBack, stackSwipes } from '../kit/systemBack.ts';
-import { EVENT_PLACES, type EventPlace, MORE_PLACES, eventHref } from '../kit/eventNav.ts';
+import { EVENT_PLACES, type EventPlace, MORE_PLACES } from '../kit/eventNav.ts';
 import { useServerNow } from '../kit/serverNow.ts';
 import {
+  chosenHref,
   outsideGroups,
   outsideHref,
   outsideMore,
@@ -87,7 +89,8 @@ import {
 } from '../signedIn.ts';
 import { useSidebarEvents } from '../sidebarEvents.ts';
 import { FrameSwitch, switchByTap, useFrameSwitch } from '../tappedSwitch.ts';
-import { switcherFocusBack } from '../kit/focusBack.ts';
+import { PICK_FOCUS_STALE_MS, pickFocusStillDue, switcherFocusBack } from '../kit/focusBack.ts';
+import { lastSayMs, saidInFullMs } from '../kit/readOut.ts';
 import { tokens } from '../theme/tokens.ts';
 import { useTwoFactorStanding } from '../twoFactorStanding.ts';
 import { BellButton, BellInPane } from './BellButton.tsx';
@@ -130,13 +133,15 @@ import { ManagedBanner } from './ManagedBanner.tsx';
 import { OrgDropDown } from './OrgDropDown.tsx';
 import { AREA_GLYPH } from './areaGlyph.ts';
 import { stripRest } from './stripRest.ts';
-import { ReadOut } from './ReadOut.tsx';
+import { holdLastWords, moveThenLetNoticeGo, ReadsAloud, useReadOut } from './ReadOut.tsx';
 import { Row, RowList, TextAction } from './SummaryRows.tsx';
 import { OutsideEventsGroup, YourOrganisationsGroup } from './OutsideRows.tsx';
-import { Back, useBackWord } from './SettingsParts.tsx';
+import { Back, NameOrBack, useBackWord } from './SettingsParts.tsx';
 import { BodyTop, SETTLED_MS, useFocusOnAnswer, useWindowOrigin } from './Screen.tsx';
-import type { ScreenReaderTarget } from './screenReaderFocus.ts';
+import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { type TextHandle, Text, TitleCap } from './Text.tsx';
+import { titleAtTop } from '../kit/shownTitles.ts';
+import { useShownTitle } from './useShownTitle.ts';
 import { PageTitleDrawn, Title, useTitleCap } from './Title.tsx';
 import { PAGE_TITLE, pageTitle } from './topTitle.ts';
 import { TopPrimary, type TopPrimaryProps, usePrimaryLabel } from './TopPrimary.tsx';
@@ -144,6 +149,12 @@ import { ListTop, PortraitRow, PortraitTop, usePillRowWidths } from './ListTop.t
 import { barePhoneNameRoom, bareUprightNameRoom, rowMeasured } from '../layout/pillFit.ts';
 import { AccessPaused } from './AccessPaused.tsx';
 import { TwoFactorOverdue } from './TwoFactorOverdue.tsx';
+import {
+  FrameOverlay,
+  FrameOverlayHost,
+  useFrameOverlayShown,
+  useNewFrameOverlay,
+} from './FrameOverlay.tsx';
 import { type EdgeSwipeHandlers, EdgeSwipeStrip } from './useEdgeSwipeBack.ts';
 import { useSystemBack } from './useSystemBack.ts';
 import { WayBackToNone, useWayBackToNone } from './wayBackToNone.ts';
@@ -288,6 +299,7 @@ export function AppFrame({
   ownChrome = false,
   inEvent,
   untitled: bodyUntitled = false,
+  shownTitle = null,
   bareList = false,
   primary,
   underTitle,
@@ -315,6 +327,8 @@ export function AppFrame({
   inEvent?: InsideEvent | undefined;
   /** The body names the page itself (an event's Overview card, a member's own card in front of the list), so the frame draws no title (sc-30413, sc-37693). */
   untitled?: boolean;
+  /** The title an untitled page's body draws at its top, so an event opened over it names it on its ‹ (sc-108272). */
+  shownTitle?: string | null;
   /** The body alone in the Events frame, as the demo's ListFrame draws it: on a phone nothing above it, upright the pill, tabs and bell with no title (sc-1468, sc-80863). */
   bareList?: boolean;
   title: string;
@@ -328,7 +342,15 @@ export function AppFrame({
   ownChrome?: boolean;
   /** The page this one was opened from, drawn in the header where `headerDrawsBack` says, as Security's "Settings"; with `systemBack`, Android's Back runs it too. */
   back?:
-    | { label: string; onPress: () => void; systemBack?: boolean; off?: boolean; pill?: boolean }
+    | {
+        label: string;
+        onPress: () => void;
+        systemBack?: boolean;
+        off?: boolean;
+        pill?: boolean;
+        /** Read in place of `label` where the name will not sit whole, or alone where `label` is null: a screen with no title (sc-108272). */
+        orBack?: { place: string | null; plain: string };
+      }
     | undefined;
   /** On a tablet, the body draws this page's back, and is false while that back is off. */
   backInBody?: boolean;
@@ -398,6 +420,8 @@ export function AppFrame({
   );
   const [backHidden, setBackHidden] = useState(false);
   const [edgeSwipe, setEdgeSwipe] = useState<EdgeSwipeHandlers | undefined>(undefined);
+  const overlay = useNewFrameOverlay();
+  const overlaid = useFrameOverlayShown(overlay);
   const [backRow] = useState(() => backRowHiding(setBackHidden));
   useEffect(() => backRow.stop, [backRow]);
   const stackSwipe = stackSwipes(kind, back, backInBody, edgeSwipe != null);
@@ -508,13 +532,42 @@ export function AppFrame({
       : undefined;
   const closeSwitcher = useCallback(() => setChoosing(false), []);
   const openers = useRef(new Map<OpenerRef, boolean>());
-  const registerOpener = useCallback((opener: OpenerRef, primary: boolean) => {
-    openers.current.set(opener, primary);
-
-    return () => {
-      openers.current.delete(opener);
-    };
+  // A pick that took its opener away, as Today's pill under a page loading anew, sends focus to the opener drawn in its place once it is, after the notice is said (sc-46032).
+  const focusAwaits = useRef<PickFocus | null>(null);
+  const focusMoving = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (choosing || !inFront) {
+      focusAwaits.current?.letNoticeGo();
+      focusAwaits.current = null;
+      focusMoving.current?.();
+      focusMoving.current = null;
+    }
+  }, [choosing, inFront]);
+  const focusTo = useCallback((opener: OpenerRef, { saidUntil, letNoticeGo }: PickFocus) => {
+    focusMoving.current?.();
+    focusMoving.current = moveThenLetNoticeGo(
+      () => moveScreenReaderFocus(opener.current),
+      saidUntil,
+      SETTLED_MS,
+      letNoticeGo,
+    );
   }, []);
+  const registerOpener = useCallback(
+    (opener: OpenerRef, primary: boolean) => {
+      openers.current.set(opener, primary);
+      const awaiting = focusAwaits.current;
+      if (primary && awaiting != null) {
+        focusAwaits.current = null;
+        if (pickFocusStillDue(awaiting.saidUntil, Date.now())) focusTo(opener, awaiting);
+        else awaiting.letNoticeGo();
+      }
+
+      return () => {
+        openers.current.delete(opener);
+      };
+    },
+    [focusTo],
+  );
   // The opener moves when the window turns, or is drawn anew, as Today's sidebar head turned upright, so the drop-down follows it there.
   useEffect(() => {
     if (!choosing || switcherFrom == null) return;
@@ -619,15 +672,7 @@ export function AppFrame({
     );
   const switchedStyle = ownTop ? (switchedAt ?? styles.switchedUnderTitle) : styles.created;
   const switchedNotice =
-    switched == null ? null : inBody ? (
-      switchedRead && <ReadOut words={switched} />
-    ) : switchedRead ? (
-      <ReadOut style={switchedStyle} words={switched}>
-        {switchedWords}
-      </ReadOut>
-    ) : (
-      <View style={switchedStyle}>{switchedWords}</View>
-    );
+    switched == null || inBody ? null : <View style={switchedStyle}>{switchedWords}</View>;
   const bodySwitched =
     inBody && switched != null ? (
       <View style={kind === 'tabletLandscape' ? undefined : styles.switchedInBody}>
@@ -646,6 +691,7 @@ export function AppFrame({
   const paused = standIn === 'paused';
   const untitled = bodyUntitled || paused;
   const titleCap = useTitleCap(`${kind}|${untitled}|${title}`, PAGE_TITLE);
+  useShownTitle(titleAtTop({ title, untitled: bodyUntitled, shownTitle, paused }));
   // A page the frame draws no title for is capped only by a title its body draws, as an event area's (sc-67338).
   const cap = framed && (titleCap.drawn || !untitled) ? titleCap.cap : null;
   const named = pillNames(signedIn);
@@ -680,234 +726,276 @@ export function AppFrame({
   };
 
   return (
-    <WayBackToNone.Provider value={openedFromNone ? backToNone : null}>
-      <RegisterOpener.Provider value={registerOpener}>
-        <SwitcherOpenedBy.Provider value={choosing ? switcherFrom : null}>
-          <View
-            style={[styles.root, sideCard && side.chrome]}
-            importantForAccessibility={inFront ? 'auto' : 'no-hide-descendants'}
-          >
-            {sidebar && (
-              <FrameSidebar
-                current={current}
-                entries={entries}
-                inEvent={inEvent != null}
-                card={inEvent?.card}
-                up={inEvent?.up}
-                outside={inEvent?.outside?.id ?? null}
-                organisation={signedIn.organisation}
-                named={named}
-                waiting={count}
-                onSwitch={switchFromPill}
-                pill={pill}
-                cap={titleCap.cap}
-              />
-            )}
+    <ReadsAloud.Provider value={inFront}>
+      {/* Said here, not where the notice is drawn: a body that loads draws it anew, and each new mount would say it again (sc-46032). */}
+      <SaysOnce words={switchedRead ? switched : null} />
+      <WayBackToNone.Provider value={openedFromNone ? backToNone : null}>
+        <RegisterOpener.Provider value={registerOpener}>
+          <SwitcherOpenedBy.Provider value={choosing ? switcherFrom : null}>
             <View
-              style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+              style={[styles.root, sideCard && side.chrome]}
+              importantForAccessibility={inFront ? 'auto' : 'no-hide-descendants'}
             >
-              {framed && !ownTop && (
-                <View style={headerSides}>
-                  <FrameHeader {...header} />
-                </View>
+              {sidebar && (
+                <FrameSidebar
+                  current={current}
+                  entries={entries}
+                  inEvent={inEvent != null}
+                  card={inEvent?.card}
+                  up={inEvent?.up}
+                  outside={inEvent?.outside?.id ?? null}
+                  organisation={signedIn.organisation}
+                  named={named}
+                  waiting={count}
+                  onSwitch={switchFromPill}
+                  pill={pill}
+                  cap={titleCap.cap}
+                />
               )}
-              {ownTop && <FixedTop {...header} />}
-              {ownTop && top === 'stays' && (
-                <View style={sides}>
-                  <ScreenTop {...header} stays />
-                </View>
-              )}
-              <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
               <View
-                style={[
-                  styles.body,
-                  sides,
-                  (eventTabs || (floatingTabs && underTabs === 0)) && {
-                    paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
-                  },
-                ]}
-                onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
+                style={[styles.column, sideCard && side.card, sideCard && !sidebar && side.alone]}
+                accessibilityElementsHidden={overlaid}
+                importantForAccessibility={overlaid ? 'no-hide-descendants' : 'auto'}
               >
-                <BodyTop.Provider value={bodyTop}>
-                  <PageTitleDrawn.Provider value={titleCap.onDrawn}>
-                    <TitleCap.Provider value={cap}>
-                      {!ownTop && switchedNotice}
-                      <OpenSwitcher.Provider value={openSwitcher}>
-                        <StartOrganisation.Provider
-                          value={{ open: startOrganisation, managed: offer.managed }}
-                        >
-                          <OpenJoined.Provider value={openJoined}>
-                            <HideBack.Provider value={backRow.hide}>
-                              <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
-                                {standIn === 'paused' ? (
-                                  pausedCard
-                                ) : standIn === 'overdue' && signedIn.organisation != null ? (
-                                  <TwoFactorOverdue
-                                    organisation={signedIn.organisation.name}
-                                    others={signedIn.organisations.filter(
-                                      (other) => other.id !== signedIn.organisation?.id,
+                {framed && !ownTop && (
+                  <View style={headerSides}>
+                    <FrameHeader {...header} />
+                  </View>
+                )}
+                {ownTop && <FixedTop {...header} />}
+                {ownTop && top === 'stays' && (
+                  <View style={sides}>
+                    <ScreenTop {...header} stays />
+                  </View>
+                )}
+                <OfflineBand stale={standIn == null ? offline : null} inFront={inFront} />
+                <View
+                  style={[
+                    styles.body,
+                    sides,
+                    (eventTabs || (floatingTabs && underTabs === 0)) && {
+                      paddingBottom: phoneTabBarClearance(insets.bottom) + tokens.spaceMd,
+                    },
+                  ]}
+                  onLayout={(event) => setBodyTop(event.nativeEvent.layout.y)}
+                >
+                  <BodyTop.Provider value={bodyTop}>
+                    <PageTitleDrawn.Provider value={titleCap.onDrawn}>
+                      <TitleCap.Provider value={cap}>
+                        {!ownTop && switchedNotice}
+                        <OpenSwitcher.Provider value={openSwitcher}>
+                          <StartOrganisation.Provider
+                            value={{ open: startOrganisation, managed: offer.managed }}
+                          >
+                            <OpenJoined.Provider value={openJoined}>
+                              <HideBack.Provider value={backRow.hide}>
+                                <EdgeSwipeStrip.Provider value={setEdgeSwipe}>
+                                  <FrameOverlay.Provider value={overlay}>
+                                    {standIn === 'paused' ? (
+                                      pausedCard
+                                    ) : standIn === 'overdue' && signedIn.organisation != null ? (
+                                      <TwoFactorOverdue
+                                        organisation={signedIn.organisation.name}
+                                        others={signedIn.organisations.filter(
+                                          (other) => other.id !== signedIn.organisation?.id,
+                                        )}
+                                        answer={switchAnswer ?? lapsed}
+                                        headingRef={overdueHeading}
+                                        onTurnOn={() => router.navigate(SECTION_HREF.security)}
+                                        onSignOut={signOutHere}
+                                      />
+                                    ) : (
+                                      <FrameSwitch.Provider value={switchAnswer}>
+                                        <ScrolledTop.Provider
+                                          value={ownTop && top === 'scrolls' ? header : null}
+                                        >
+                                          <BodySwitched.Provider value={bodySwitched}>
+                                            <UnderTabsProvider value={underTabs}>
+                                              <BellInPane.Provider
+                                                value={sidebar && untitled && !bareList}
+                                              >
+                                                <PausedCard.Provider value={pausedCard}>
+                                                  {children}
+                                                </PausedCard.Provider>
+                                              </BellInPane.Provider>
+                                            </UnderTabsProvider>
+                                          </BodySwitched.Provider>
+                                        </ScrolledTop.Provider>
+                                      </FrameSwitch.Provider>
                                     )}
-                                    answer={switchAnswer ?? lapsed}
-                                    headingRef={overdueHeading}
-                                    onTurnOn={() => router.navigate(SECTION_HREF.security)}
-                                    onSignOut={signOutHere}
-                                  />
-                                ) : (
-                                  <FrameSwitch.Provider value={switchAnswer}>
-                                    <ScrolledTop.Provider
-                                      value={ownTop && top === 'scrolls' ? header : null}
-                                    >
-                                      <BodySwitched.Provider value={bodySwitched}>
-                                        <UnderTabsProvider value={underTabs}>
-                                          <BellInPane.Provider
-                                            value={sidebar && untitled && !bareList}
-                                          >
-                                            <PausedCard.Provider value={pausedCard}>
-                                              {children}
-                                            </PausedCard.Provider>
-                                          </BellInPane.Provider>
-                                        </UnderTabsProvider>
-                                      </BodySwitched.Provider>
-                                    </ScrolledTop.Provider>
-                                  </FrameSwitch.Provider>
-                                )}
-                              </EdgeSwipeStrip.Provider>
-                            </HideBack.Provider>
-                          </OpenJoined.Provider>
-                        </StartOrganisation.Provider>
-                      </OpenSwitcher.Provider>
-                    </TitleCap.Provider>
-                  </PageTitleDrawn.Provider>
-                </BodyTop.Provider>
+                                  </FrameOverlay.Provider>
+                                </EdgeSwipeStrip.Provider>
+                              </HideBack.Provider>
+                            </OpenJoined.Provider>
+                          </StartOrganisation.Provider>
+                        </OpenSwitcher.Provider>
+                      </TitleCap.Provider>
+                    </PageTitleDrawn.Provider>
+                  </BodyTop.Provider>
+                </View>
+                {floatingTabs && (
+                  <FrameTabBar current={current} organisation={signedIn.organisation} />
+                )}
+                {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
               </View>
-              {floatingTabs && (
-                <FrameTabBar current={current} organisation={signedIn.organisation} />
+              <FrameOverlayHost store={overlay} />
+              {edgeSwipe != null && (
+                <View
+                  style={styles.edgeSwipe}
+                  accessibilityElementsHidden
+                  importantForAccessibility="no-hide-descendants"
+                  {...edgeSwipe}
+                />
               )}
-              {eventTabs && inEvent != null && <TabBar inEvent={inEvent} />}
-            </View>
-            {edgeSwipe != null && (
-              <View
-                style={styles.edgeSwipe}
-                accessibilityElementsHidden
-                importantForAccessibility="no-hide-descendants"
-                {...edgeSwipe}
-              />
-            )}
-            {uprightMore && outsideHere != null && (
-              <OutsideYouSheet
-                here={outsideHere}
-                open={outsideMoreOpen}
-                opener={moreOpener}
-                name={t('eventNav.more')}
-                onClose={() => setOutsideMoreOpen(false)}
-              />
-            )}
-            {drop != null && (
-              <OrgDropDown
-                key={drop.visit}
-                session={switcherSession({
-                  organisations: signedIn.organisations,
-                  current: signedIn.pausedIn != null ? null : signedIn.organisation,
-                  waiting,
-                  answeredHere,
-                  offer,
-                  offerRefused,
-                  expanded,
-                  role: (role) => roleName(t, role),
-                })}
-                frame={drop.frame}
-                open={choosing}
-                back={switcherOpener}
-                email={email}
-                managed={managedRefusal(waiting, () => {
-                  closeSwitcher();
-                  setTimeout(() => router.push('/settings/account'), SETTLED_MS);
-                })}
-                events={switcherOutside(signedIn, now)}
-                onEvent={(eventId) => {
-                  closeSwitcher();
-                  router.push(eventHref(eventId));
-                }}
-                onClose={closeSwitcher}
-                onPick={(id) => {
-                  closeSwitcher();
-                  if (id !== signedIn.organisation?.id || signedIn.pausedIn != null) {
-                    const name = signedIn.organisations.find((known) => known.id === id)?.name;
-                    switchOrganisation(id, () => {
-                      if (name != null) setCreated({ id, name, takesFocus: false });
-                    });
+              {uprightMore && outsideHere != null && (
+                <OutsideYouSheet
+                  here={outsideHere}
+                  open={outsideMoreOpen}
+                  opener={moreOpener}
+                  name={t('eventNav.more')}
+                  onClose={() => setOutsideMoreOpen(false)}
+                />
+              )}
+              {drop != null && (
+                <OrgDropDown
+                  key={drop.visit}
+                  session={switcherSession({
+                    organisations: signedIn.organisations,
+                    current: signedIn.pausedIn != null ? null : signedIn.organisation,
+                    waiting,
+                    answeredHere,
+                    offer,
+                    offerRefused,
+                    expanded,
+                    role: (role) => roleName(t, role),
+                  })}
+                  frame={drop.frame}
+                  open={choosing}
+                  back={switcherOpener}
+                  email={email}
+                  managed={managedRefusal(waiting, () => {
+                    closeSwitcher();
+                    setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                  })}
+                  events={switcherOutside(signedIn, now)}
+                  onEvent={(eventId) => {
+                    closeSwitcher();
+                    router.push(chosenHref(eventId));
+                  }}
+                  onClose={closeSwitcher}
+                  onPick={(id) => {
+                    closeSwitcher();
+                    if (id !== signedIn.organisation?.id || signedIn.pausedIn != null) {
+                      const name = signedIn.organisations.find((known) => known.id === id)?.name;
+                      switchOrganisation(id, () => {
+                        if (name == null) return;
+                        const words = t('switcher.switched', { name });
+                        const saidUntil =
+                          Date.now() + lastSayMs(Platform.OS) + saidInFullMs(Platform.OS, words);
+                        const pick = {
+                          saidUntil,
+                          letNoticeGo: holdLastWords(saidUntil + PICK_FOCUS_STALE_MS - Date.now()),
+                        };
+                        setCreated({ id, name, takesFocus: false });
+                        setTimeout(() => {
+                          if (switcherOpener.current?.isConnected === true) {
+                            pick.letNoticeGo();
+                            return;
+                          }
+                          const drawn = [...openers.current]
+                            .filter(([opener]) => opener.current?.isConnected === true)
+                            .sort(([, a], [, b]) => Number(b) - Number(a))[0]?.[0];
+                          if (drawn == null) {
+                            focusAwaits.current?.letNoticeGo();
+                            focusAwaits.current = pick;
+                          } else focusTo(drawn, pick);
+                        }, SETTLED_MS);
+                      });
+                    }
+                  }}
+                  onCreate={() => {
+                    setToSheet(true);
+                    closeSwitcher();
+                    startOrganisation(switcherFrom ?? pill);
+                  }}
+                  onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
+                  onAnswer={(invite, yes) => {
+                    const invitation = waiting.invitations.find((known) => known.id === invite.id);
+                    if (invitation == null) return;
+                    setAnsweredHere((answered) => new Set(answered).add(invite.id));
+                    void waiting.answer(invitation, yes ? 'accept' : 'decline');
+                  }}
+                  onAsk={() => {
+                    setOfferRefused(false);
+                    return offer.ask().catch(() => setOfferRefused(true));
+                  }}
+                  onNotNow={() => {
+                    setExpanded(null);
+                    void offer.dismiss();
+                  }}
+                />
+              )}
+              {walking != null && (
+                <CreateWalkWindow
+                  key={`walk${walking.visit}`}
+                  opening={walking}
+                  open={creating}
+                  email={email}
+                  statusBar="dark"
+                  currencies={currencies}
+                  managedBanner={
+                    offer.managed == null ? undefined : (
+                      <ManagedBanner
+                        organisation={offer.managed.organisation.name}
+                        message={offer.managed.message}
+                        onChange={() => {
+                          setCreating(false);
+                          setTimeout(() => router.push('/settings/account'), SETTLED_MS);
+                        }}
+                        testID="createWalk.managed"
+                      />
+                    )
                   }
-                }}
-                onCreate={() => {
-                  setToSheet(true);
-                  closeSwitcher();
-                  startOrganisation(switcherFrom ?? pill);
-                }}
-                onExpand={(id) => setExpanded((open) => (open === id ? null : id))}
-                onAnswer={(invite, yes) => {
-                  const invitation = waiting.invitations.find((known) => known.id === invite.id);
-                  if (invitation == null) return;
-                  setAnsweredHere((answered) => new Set(answered).add(invite.id));
-                  void waiting.answer(invitation, yes ? 'accept' : 'decline');
-                }}
-                onAsk={() => {
-                  setOfferRefused(false);
-                  return offer.ask().catch(() => setOfferRefused(true));
-                }}
-                onNotNow={() => {
-                  setExpanded(null);
-                  void offer.dismiss();
-                }}
-              />
-            )}
-            {walking != null && (
-              <CreateWalkWindow
-                key={`walk${walking.visit}`}
-                opening={walking}
-                open={creating}
-                email={email}
-                statusBar="dark"
-                currencies={currencies}
-                managedBanner={
-                  offer.managed == null ? undefined : (
-                    <ManagedBanner
-                      organisation={offer.managed.organisation.name}
-                      message={offer.managed.message}
-                      onChange={() => {
-                        setCreating(false);
-                        setTimeout(() => router.push('/settings/account'), SETTLED_MS);
-                      }}
-                      testID="createWalk.managed"
-                    />
-                  )
-                }
-                create={(walk) =>
-                  createNewOrganisation(
-                    (organisation) => api.createOrganisation(organisation),
-                    walk,
-                  )
-                }
-                onCancel={() => setCreating(false)}
-                onCreated={(organisation) => {
-                  // In no organisation, what opened the walk goes with it, so it hands focus to the notice (sc-11173).
-                  const fromNone = signedIn.organisation == null;
-                  if (fromNone) walkBack.current = createdWords;
-                  setCreating(false);
-                  joinOrganisation(organisation);
-                  switchOrganisation(organisation.id);
-                  setCreated({
-                    id: organisation.id,
-                    name: organisation.name,
-                    takesFocus: fromNone,
-                  });
-                }}
-              />
-            )}
-          </View>
-        </SwitcherOpenedBy.Provider>
-      </RegisterOpener.Provider>
-    </WayBackToNone.Provider>
+                  create={(walk) =>
+                    createNewOrganisation(
+                      (organisation) => api.createOrganisation(organisation),
+                      walk,
+                    )
+                  }
+                  onCancel={() => setCreating(false)}
+                  onCreated={(organisation) => {
+                    // In no organisation, what opened the walk goes with it, so it hands focus to the notice (sc-11173).
+                    const fromNone = signedIn.organisation == null;
+                    if (fromNone) walkBack.current = createdWords;
+                    setCreating(false);
+                    joinOrganisation(organisation);
+                    switchOrganisation(organisation.id);
+                    setCreated({
+                      id: organisation.id,
+                      name: organisation.name,
+                      takesFocus: fromNone,
+                    });
+                  }}
+                />
+              )}
+            </View>
+          </SwitcherOpenedBy.Provider>
+        </RegisterOpener.Provider>
+      </WayBackToNone.Provider>
+    </ReadsAloud.Provider>
   );
+}
+
+/** A pick's focus move back to an opener, and the notice it holds until then (sc-110091). */
+interface PickFocus {
+  saidUntil: number;
+  letNoticeGo: () => void;
+}
+
+function SaysOnce({ words }: { words: string | null }) {
+  useReadOut(words, { last: true });
+
+  return null;
 }
 
 function backToNone(): void {
@@ -930,7 +1018,15 @@ interface FrameHeaderProps {
   titleRef: RefObject<TextHandle | null> | undefined;
   /** A tapped switch of organisation, which takes screen reader focus to the title. */
   switchAnswer: unknown;
-  back: { label: string; onPress: () => void; off?: boolean; pill?: boolean } | undefined;
+  back:
+    | {
+        label: string;
+        onPress: () => void;
+        off?: boolean;
+        pill?: boolean;
+        orBack?: { place: string | null; plain: string };
+      }
+    | undefined;
   backHidden: boolean;
   organisation: Membership | null;
   /** What the pill names: the organisation in use, or the paused one (sc-83881). */
@@ -1300,7 +1396,13 @@ function FrameHeader({
           untitled && styles.flushFoot,
         ]}
       >
-        {!bare && (
+        {bare ? (
+          back != null && (
+            <View style={styles.bareBackRow}>
+              <FrameBack back={back} cap={cap} besideShown={false} />
+            </View>
+          )
+        ) : (
           <View style={styles.titleRow}>
             <View style={styles.fill}>
               {back != null && !backHidden && (
@@ -1318,7 +1420,21 @@ function FrameHeader({
     );
   }
 
-  if (bare) return <View style={{ paddingTop: insets.top + tokens.spaceLg }} />;
+  // Held from outside over a screen of the app, ‹ in a row of its own above the card, with no bell (sc-113614).
+  if (bare)
+    return back == null ? (
+      <View style={{ paddingTop: insets.top + tokens.spaceLg }} />
+    ) : (
+      <View
+        style={[
+          styles.bareBackRow,
+          styles.bareBackPhone,
+          { paddingTop: insets.top + tokens.spaceXxs },
+        ]}
+      >
+        <FrameBack back={back} cap={cap} besideShown={false} />
+      </View>
+    );
   if (bareList) return <View style={{ height: insets.top }} />;
 
   // Inside an event, ‹ in its pill and the bell head the page; on Overview the event's card under them names it (sc-30413).
@@ -1413,13 +1529,23 @@ function FrameBack({
 }) {
   return (
     <TitleCap.Provider value={cap}>
-      <Back
-        label={back.label}
-        onPress={back.onPress}
-        off={back.off}
-        besideShown={besideShown}
-        testID="frame.back"
-      />
+      {back.orBack != null ? (
+        <NameOrBack
+          place={back.orBack.place}
+          plain={back.orBack.plain}
+          onPress={back.onPress}
+          besideShown={besideShown}
+          testID="frame.back"
+        />
+      ) : (
+        <Back
+          label={back.label}
+          onPress={back.onPress}
+          off={back.off}
+          besideShown={besideShown}
+          testID="frame.back"
+        />
+      )}
     </TitleCap.Provider>
   );
 }
@@ -2221,6 +2347,8 @@ const styles = StyleSheet.create({
     paddingBottom: tokens.spaceXl,
   },
   flushFoot: { paddingBottom: 0 },
+  bareBackRow: { flexDirection: 'row', alignItems: 'center', minHeight: tokens.sizeHit },
+  bareBackPhone: { paddingHorizontal: tokens.spaceXxl, paddingBottom: tokens.spaceLg },
   portraitHeader: {
     gap: tokens.spaceXl,
     paddingHorizontal: tokens.space4xl,

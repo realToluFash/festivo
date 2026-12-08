@@ -6,6 +6,7 @@ namespace App\Repository;
 
 use App\Entity\Event;
 use App\Entity\EventPerson;
+use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Enum\EventStatus;
@@ -15,7 +16,9 @@ use DateTimeZone;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
+use Psl\Iter;
 use Psl\Str;
+use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Uid\Uuid;
 
@@ -100,6 +103,59 @@ final class EventRepository extends ServiceEntityRepository
             ->setParameter('now', $now->setTimezone(new DateTimeZone('UTC')), 'datetime_immutable')
             ->getQuery()
             ->getSingleScalarResult();
+    }
+
+    /** @return list<Event> Live or Paused, begun and not yet at their end: what keeps the plan it began under (sc-97). */
+    public function findUnderwayIn(Uuid $organisationId, DateTimeImmutable $now): array
+    {
+        $now = $now->setTimezone(new DateTimeZone('UTC'));
+
+        return Type\vec(Type\instance_of(Event::class))->coerce($this->createQueryBuilder('e')
+            ->andWhere('e.organisation = :organisation')
+            ->andWhere('e.status IN (:active)')
+            ->andWhere('e.startsAtUtc <= :now')
+            ->andWhere('e.endsAtUtc > :now')
+            ->setParameter('organisation', $organisationId, 'uuid')
+            ->setParameter('active', [EventStatus::Live->value, EventStatus::Paused->value])
+            ->setParameter('now', $now, 'datetime_immutable')
+            ->getQuery()
+            ->getResult());
+    }
+
+    /**
+     * Of the events not yet finished, drafts included, the one with the most guests and companions, whatever their reply: People per event's row on Plan and billing (sc-3934).
+     *
+     * @return ?array{name: string, people: int}
+     */
+    public function findLargestUnfinishedIn(Organisation $organisation, DateTimeImmutable $now): ?array
+    {
+        $rows = $this->phaseIn($organisation, false, $now, null)
+            ->select('e.name AS name, COUNT(g.id) AS people')
+            ->leftJoin(Guest::class, 'g', 'WITH', 'g.event = e AND g.removedAt IS NULL')
+            ->groupBy('e.id, e.name')
+            ->orderBy('people', 'DESC')
+            ->addOrderBy('e.id', 'ASC')
+            ->setMaxResults(1)
+            ->getQuery()
+            ->getArrayResult();
+
+        return [] === $rows ? null : Type\shape(['name' => Type\string(), 'people' => Type\int()])->coerce($rows[0]);
+    }
+
+    /** Of the events not yet finished, drafts included, those holding more than `$people` guests and companions (sc-3935). */
+    public function countUnfinishedOver(Organisation $organisation, DateTimeImmutable $now, int $people): int
+    {
+        return Iter\count(
+            $this
+                ->phaseIn($organisation, false, $now, null)
+                ->select('e.id')
+                ->innerJoin(Guest::class, 'g', 'WITH', 'g.event = e AND g.removedAt IS NULL')
+                ->groupBy('e.id')
+                ->having('COUNT(g.id) > :people')
+                ->setParameter('people', $people)
+                ->getQuery()
+                ->getArrayResult(),
+        );
     }
 
     /** Of those {@see countActiveIn} counts, the one that closes first: its end frees a place (sc-3930). */

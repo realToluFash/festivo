@@ -10,8 +10,11 @@ type Opener = Parameters<PickerFocusBack['opening']>[0];
 const device = vi.hoisted(() => ({
   os: 'android',
   readerOn: true,
+  keysUp: false,
   focused: null as object | null,
   blurred: [] as object[],
+  letGo: [] as object[],
+  editableAgain: [] as object[],
   asked: [] as { answer: unknown; target: { current: unknown } }[],
 }));
 
@@ -21,10 +24,15 @@ vi.mock('react-native', () => ({
       return device.os;
     },
   },
+  Keyboard: { isVisible: () => device.keysUp },
   TextInput: { State: { currentlyFocusedInput: () => device.focused } },
 }));
 vi.mock('./keyboardWatch.ts', () => ({
   blurNatively: (field: object) => device.blurred.push(field),
+  letGoInert: (field: object) => {
+    device.letGo.push(field);
+    return () => device.editableAgain.push(field);
+  },
 }));
 vi.mock('./screenReaderFocus.ts', () => ({ useScreenReaderOn: () => device.readerOn }));
 vi.mock('./Screen.tsx', () => ({
@@ -39,6 +47,7 @@ vi.mock('react', () => {
   const slot = <T>(first: () => T): T => (hook.slots[hook.at++] ??= first()) as T;
   return {
     useRef: (value: unknown) => slot(() => ({ current: value })),
+    useEffect: (effect: () => void) => effect(),
     useState: (first: unknown) => {
       const state = slot(() => ({ value: typeof first === 'function' ? first() : first }));
       return [state.value, (next: unknown) => (state.value = next)];
@@ -48,9 +57,9 @@ vi.mock('react', () => {
 
 const { usePickerFocusBack: hooked } = await import('./pickerFocusBack.ts');
 
-function render(away: boolean) {
+function render(away: boolean, byItself = false, ownWindow = false) {
   hook.at = 0;
-  const back = hooked(away);
+  const back = hooked(away, byItself, ownWindow);
   const asked = device.asked.at(-1);
   if (asked == null) throw new Error('useFocusOnAnswer was not called');
 
@@ -63,7 +72,16 @@ const typedIn = { name: 'Event name' };
 describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-103322)', () => {
   beforeEach(() => {
     hook.slots = [];
-    Object.assign(device, { os: 'android', readerOn: true, focused: null, blurred: [], asked: [] });
+    Object.assign(device, {
+      os: 'android',
+      readerOn: true,
+      keysUp: false,
+      focused: null,
+      blurred: [],
+      letGo: [],
+      editableAgain: [],
+      asked: [],
+    });
   });
 
   it('asks for the move to the picker that was tapped once it is closed and gone, not before', () => {
@@ -120,6 +138,32 @@ describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-10332
     expect(device.blurred).toEqual([]);
   });
 
+  it('lets go of, at the close of a menu in its own window, the field focused with its keys down, TalkBack off, and makes it editable only once the menu is gone (sc-104924)', () => {
+    device.readerOn = false;
+    device.focused = typedIn;
+    render(true, false, true).back.opening(picker);
+    render(false, false, true).back.closing();
+
+    expect(device.letGo).toEqual([typedIn]);
+    expect(device.editableAgain).toEqual([]);
+
+    render(true, false, true);
+    render(true, false, true);
+    expect(device.editableAgain).toEqual([typedIn]);
+    expect(device.blurred).toEqual([]);
+  });
+
+  it('leaves a field whose keys were up at the tap focused, TalkBack off', () => {
+    device.readerOn = false;
+    device.keysUp = true;
+    device.focused = typedIn;
+    render(true, false, true).back.opening(picker);
+    render(false, false, true).back.closing();
+
+    expect(device.blurred).toEqual([]);
+    expect(device.letGo).toEqual([]);
+  });
+
   it('gives the opener a new key at each close under TalkBack, since TalkBack takes a hover only once on a view (qa4 #104048)', () => {
     const keys = [render(true).back.openerKey];
     for (let close = 0; close < 3; close++) {
@@ -140,6 +184,14 @@ describe('a picker hands TalkBack back to whatever opened it (sc-43908, sc-10332
     expect(render(true).back.openerKey).toBe(before);
   });
 
+  it('makes no move of its own when TalkBack is left to land on the picker (sc-107439)', () => {
+    render(true, true).back.opening(picker);
+    render(false, true).back.closing();
+
+    expect(render(true, true).asked.answer).toBeUndefined();
+    expect(render(true, true).back.openerKey).toBe(1);
+  });
+
   it('changes nothing on iOS', () => {
     device.os = 'ios';
     device.focused = typedIn;
@@ -156,7 +208,7 @@ describe('New event’s Type, Time zone and Currency sheet (sc-103322)', () => {
   const screen = readFileSync(join(import.meta.dirname, 'NewEvent.tsx'), 'utf8');
 
   it('hands TalkBack back to the picker once the sheet is gone, through every close', () => {
-    expect(screen).toContain('const listFocusBack = usePickerFocusBack(list == null);');
+    expect(screen).toContain('const listFocusBack = usePickerFocusBack(list == null, true);');
     expect(screen).toMatch(
       /const closeList = \(\) => \{\s*listFocusBack\.closing\(\);\s*setList\(null\);\s*\};/,
     );

@@ -44,6 +44,17 @@ describe('the web entrypoint', () => {
     expect(conf).toMatch(/location @no_link_card \{\s+return 204;\s+\}/);
   });
 
+  it("serves today's title when a payer's budget link card fails, and keeps /b/ out of search (sc-1300)", () => {
+    const conf = readFileSync('apps/web/nginx.conf', 'utf8');
+    const card = conf.slice(conf.indexOf('location = /_share-card'));
+
+    expect(card).toMatch(/proxy_set_header X-Budget-Share \$soirely_budget_share;/);
+    expect(card).toMatch(
+      /proxy_intercept_errors on;\s+error_page 400 403 404 429 500 502 503 504 = @no_link_card;/,
+    );
+    expect(conf).toMatch(/~\^\/b\/\s+"noindex, nofollow";/);
+  });
+
   it('writes a quote or backslash in a value into config.json as it was given', () => {
     const root = run({ SOIRELY_SCHEME: 'a"b\\c', SOIRELY_GOOGLE_CLIENT_ID: 'x"y' });
 
@@ -106,6 +117,27 @@ describe('the web entrypoint', () => {
 
     expect(policy).toMatch(/style-src 'self';/);
     expect(policy).toMatch(/font-src 'self';/);
+  });
+
+  it("lets Paddle's script and checkout frame in only where a client token is configured (sc-3934)", () => {
+    const none = readFileSync(join(run({}), 'headers.conf'), 'utf8');
+    const sandbox = readFileSync(
+      join(run({ SOIRELY_PADDLE_CLIENT_TOKEN: 'test_abc' }), 'headers.conf'),
+      'utf8',
+    );
+    const live = readFileSync(
+      join(run({ SOIRELY_PADDLE_CLIENT_TOKEN: 'live_abc' }), 'headers.conf'),
+      'utf8',
+    );
+
+    expect(none).not.toContain('paddle');
+    expect(none).toMatch(/script-src 'self'; style-src 'self';.*frame-src 'self';/);
+    expect(sandbox).toMatch(/script-src 'self' https:\/\/cdn\.paddle\.com;/);
+    expect(sandbox).toMatch(/frame-src 'self' https:\/\/sandbox-buy\.paddle\.com;/);
+    expect(live).toMatch(/frame-src 'self' https:\/\/buy\.paddle\.com;/);
+    expect(json(run({ SOIRELY_PADDLE_CLIENT_TOKEN: 'test_abc' }), 'config.json')).toMatchObject({
+      paddleClientToken: 'test_abc',
+    });
   });
 
   it('refuses to start on a control character, naming the variable', () => {

@@ -19,6 +19,7 @@ export type Handoff =
 export const PAGE_NEEDS = {
   guests: 'guests.read',
   menu: 'menu.read',
+  service: 'service.work',
   seating: 'seating.read',
   messages: 'messages.read',
   schedule: 'run_of_show.read',
@@ -41,6 +42,10 @@ export function handoffPage(pathname: string): HandoffPage | null {
   const roster = matchPath('/app/events/:eventId/staff/roster', pathname)?.params.eventId;
   if (roster != null)
     return { kind: 'event', eventId: roster, area: 'staff', needs: PAGE_NEEDS.staff };
+
+  const importing = matchPath('/app/events/:eventId/guests/import', pathname)?.params.eventId;
+  if (importing != null)
+    return { kind: 'event', eventId: importing, area: 'guests', needs: 'guests.manage' };
 
   const picks = matchPath('/app/events/:eventId/menu/picks', pathname)?.params.eventId;
   if (picks != null) return { kind: 'event', eventId: picks, area: 'menu', needs: PAGE_NEEDS.menu };

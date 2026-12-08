@@ -1,9 +1,38 @@
+import { tokens } from '../../theme/tokens.ts';
 import type { Chair, Item } from './SeatingSample.ts';
 
 /** A chair is 44 cm across; its centre sits 28 cm beyond a table's edge, a cocktail table's places 24 (seating-a-spec §2). */
 export const CHAIR_R = 22;
 const GAP_TABLE = 28;
 const GAP_COCKTAIL = 24;
+
+export const CARD_RING_STEP = 5;
+export const RING_BORDER = 3;
+export const PILL_W = 30;
+export const PILL_H = 22;
+export const PILL_STEP = 44;
+
+/** A Tables card rings four colleagues; from the fifth they are a +n on the fourth ring (sc-138508). */
+export const CARD_RINGS = 4;
+/** The room about a card: four rings deep, and half a pill more above for the pills on the fourth ring. */
+export const CARD_ROOM = CARD_RING_STEP * CARD_RINGS;
+export const CARD_ROOM_TOP = CARD_ROOM + PILL_H / 2;
+export const CARD_GAP = tokens.spaceXs;
+
+/** How far the k-th ring's outer edge reaches beyond the card. */
+export function cardRingReach(k: number): number {
+  return CARD_RING_STEP * (k + 1);
+}
+
+/** Card-relative top of the k-th ring's pill, centred on the ring's border. */
+export function cardPillTop(k: number): number {
+  return RING_BORDER / 2 - cardRingReach(k) - PILL_H / 2;
+}
+
+/** Card-relative left of the k-th colleague's pill, 14 px from inside the ring's border as the web's `.st-card-ring .st-who` measures it. */
+export function cardPillLeft(k: number): number {
+  return RING_BORDER + 14 + PILL_STEP * k - CARD_RING_STEP * (k + 1);
+}
 
 export interface Point {
   x: number;
@@ -119,6 +148,22 @@ export function bounds(it: Item): Point {
     x: Math.abs(e.x * Math.cos(a)) + Math.abs(e.y * Math.sin(a)),
     y: Math.abs(e.x * Math.sin(a)) + Math.abs(e.y * Math.cos(a)),
   };
+}
+
+/** As the API's FloorGeometry::inReadingOrder: a line holds the items whose centres sit within half the first one's depth of it, so tables a few centimetres out of line don't read in a zigzag. */
+export function inReadingOrder(items: readonly Item[]): Item[] {
+  const left = [...items].sort((a, b) => a.y - b.y || a.x - b.x);
+  const out: Item[] = [];
+
+  while (left.length > 0) {
+    const first = left[0]!;
+    const reach = bounds(first).y;
+    const line = left.filter((it) => Math.abs(it.y - first.y) <= reach);
+
+    out.push(...line.sort((a, b) => a.x - b.x));
+    for (const it of line) left.splice(left.indexOf(it), 1);
+  }
+  return out;
 }
 
 /** The room's margins inside its box, top, right, bottom, left: room for the floating tools, or only a frame once they sit outside it. */

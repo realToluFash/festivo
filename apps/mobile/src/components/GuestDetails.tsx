@@ -17,6 +17,11 @@ import { dateLocale } from '../i18n/index.ts';
 import { type GuestReplies, guestRepliedLine, guestReplyBy } from '../kit/replyBy.ts';
 import type { Shown } from '../kit/eventsList.ts';
 import { markOf } from '../kit/guestRows.ts';
+import {
+  type WhatsAppRowWords,
+  whatsAppReadingOf,
+  whatsAppRowWords,
+} from '../kit/whatsAppConsent.ts';
 import type { LayoutKind } from '../layout/useLayout.ts';
 import { tokens } from '../theme/tokens.ts';
 import { LineIcon } from './AccountCard.tsx';
@@ -86,13 +91,17 @@ export function GuestDetails({
   unmarkRef,
   recordRef,
   recordNotYetRef,
+  whatsAppRowRef,
+  agreeRef,
   onEdit,
   onMark,
   onCoverMark,
   onUnmark,
   onRecord,
+  onAgree,
   onBack,
   onRetry,
+  seat,
 }: {
   kind: LayoutKind;
   /** The event's colours under the card, once its phase is read. */
@@ -119,13 +128,18 @@ export function GuestDetails({
   unmarkRef: Ref<ViewInstance>;
   recordRef: Ref<ViewInstance>;
   recordNotYetRef: Ref<ViewInstance>;
+  whatsAppRowRef: Ref<ViewInstance>;
+  agreeRef: Ref<ViewInstance>;
   onEdit: () => void;
   onMark: () => void;
   onCoverMark: () => void;
   onUnmark: () => void;
   onRecord: () => void;
+  onAgree: () => void;
   onBack: () => void;
   onRetry: () => void;
+  /** The Seat card, over Details; null where Seating isn't offered. */
+  seat?: ReactNode;
 }) {
   const { t } = useTranslation();
   const scroll = useContext(ScreenScroll);
@@ -162,6 +176,8 @@ export function GuestDetails({
   const added = replyDate(guest.added.at, timeZone, locale);
   const optOuts = optOutLines(guest);
   const dayOf = (at: string) => replyDate(at, timeZone, locale);
+  const whatsAppReading = whatsAppReadingOf(guest);
+  const whatsApp = whatsAppReading == null ? null : whatsAppRowWords(whatsAppReading, t, dayOf);
   const group = guest.group?.name ?? null;
   const groupWords = group ?? t('guestGroups.noGroup');
   const after = guestReplyBy(guest, shown, replies, manages, timeZone, locale, t);
@@ -250,21 +266,18 @@ export function GuestDetails({
                   ),
                 },
               ]),
-          ...(optOuts.whatsApp == null
+          ...(whatsApp == null
             ? []
             : [
                 {
                   key: 'whatsApp',
                   inset: 40,
                   row: (
-                    <Row
-                      title={t('guestList.optedOutWhatsApp', { date: dayOf(optOuts.whatsApp) })}
-                      line={t('guestList.onlyTheGuest')}
-                      lead={<LineIcon name="chat" />}
-                      accessibilityLabel={`${t('guestList.optedOutWhatsApp', {
-                        date: dayOf(optOuts.whatsApp),
-                      })}, ${t('guestList.onlyTheGuest')}`}
-                      testID="guest.whatsApp.row"
+                    <WhatsAppRow
+                      words={whatsApp}
+                      rowRef={whatsAppRowRef}
+                      agreeRef={agreeRef}
+                      onAgree={onAgree}
                     />
                   ),
                 },
@@ -393,6 +406,7 @@ export function GuestDetails({
       {notice?.kind === 'refused' && <AlertLine text={notice.line} />}
       {notice?.kind === 'offline' && <AlertLine text={t('guestList.offlineRefused')} />}
       {notice?.kind === 'failed' && <AlertLine text={t('guestList.unmarkNotSaved')} />}
+      {seat}
       {guest.repliedAt != null && (
         <View>
           <BlockHead title={t('guestList.replyHeading')} />
@@ -569,6 +583,47 @@ function OptOutRow({ title, closes, testID }: { title: string; closes: boolean; 
   );
 }
 
+/** sc-3950: the agreement as the value, WhatsApp as the label; while none is in force, the host's way to record one under it. */
+function WhatsAppRow({
+  words,
+  rowRef,
+  agreeRef,
+  onAgree,
+}: {
+  words: WhatsAppRowWords;
+  rowRef: Ref<ViewInstance>;
+  agreeRef: Ref<ViewInstance>;
+  onAgree: () => void;
+}) {
+  const { t } = useTranslation();
+  const label = t('guestList.whatsApp');
+
+  return (
+    <View>
+      <Row
+        ref={rowRef}
+        title={words.title}
+        line={words.line}
+        lead={<LineIcon name="chat" />}
+        accessibilityLabel={[label, words.title, words.line === label ? null : words.line]
+          .filter(Boolean)
+          .join(', ')}
+        testID="guest.whatsApp.row"
+      />
+      {words.agree && (
+        <View style={styles.agree}>
+          <TextAction
+            ref={agreeRef}
+            label={t('guestList.whatsAppGuestAgreed')}
+            onPress={onAgree}
+            testID="guest.whatsApp.agree"
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
 function ValueRow({
   value,
   label,
@@ -655,6 +710,7 @@ const styles = StyleSheet.create({
   head: { minHeight: tokens.sizeHit, flexDirection: 'row', alignItems: 'center', gap: 10 },
   headTitle: { letterSpacing: -0.18, lineHeight: 18 * 1.25 },
   chose: { paddingLeft: 40, paddingBottom: tokens.spaceSm },
+  agree: { paddingLeft: 40, paddingBottom: tokens.spaceXs, alignItems: 'flex-start' },
   saved: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceSm },
   savedMark: { paddingTop: 1 },
   savedWords: { flex: 1, minWidth: 0, lineHeight: 21 },

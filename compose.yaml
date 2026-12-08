@@ -23,10 +23,11 @@ services:
       # The database name is named explicitly: pg_isready succeeds against the
       # cluster before the database itself is created on first boot.
       test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-soirely} -d ${POSTGRES_DB:-soirely}']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
-      start_period: 10s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   redis:
@@ -38,9 +39,11 @@ services:
       - redis-data:/data
     healthcheck:
       test: ['CMD', 'redis-cli', 'ping']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   mercure:
@@ -68,10 +71,11 @@ services:
       - mercure-config:/config
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost/healthz']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   api:
@@ -85,6 +89,7 @@ services:
       EVENT_STATES_FILE: /event-states.json
       QUIET_HOURS_FILE: /quiet-hours.json
       GUEST_LANGUAGE_FILE: /guest-language.json
+      GUEST_IMPORT_ROWS_FILE: /guest-import-rows.json
       ADDRESS_ENDPOINT: ${ADDRESS_ENDPOINT:-http://smocker:8080/nominatim}
       ADDRESS_USER_AGENT: ${ADDRESS_USER_AGENT}
       STORAGE_ENDPOINT: ${STORAGE_ENDPOINT}
@@ -102,28 +107,44 @@ services:
       MAIL_WEBHOOK_ALLOWED_RANGES: ${MAIL_WEBHOOK_ALLOWED_RANGES:-127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       DNS_TXT_ENDPOINT: ${DNS_TXT_ENDPOINT:-http://smocker:8080/dns-query}
       SMS_API_BASE: ${SMS_API_BASE:-http://smocker:8080}
-      SMS_ACCOUNT_SID: ${SMS_ACCOUNT_SID:-ACdevelopment00000000000000000000}
-      SMS_AUTH_TOKEN: ${SMS_AUTH_TOKEN:-development-token}
-      SMS_FROM: ${SMS_FROM:-+447700900999}
+      SMS_CODES_ACCOUNT_SID: ${SMS_CODES_ACCOUNT_SID:-ACcodes000000000000000000000000000}
+      SMS_CODES_AUTH_TOKEN: ${SMS_CODES_AUTH_TOKEN:-development-codes-token}
+      SMS_CODES_FROM: ${SMS_CODES_FROM:-+447700900998}
+      SMS_EVENTS_ACCOUNT_SID: ${SMS_EVENTS_ACCOUNT_SID:-ACevents00000000000000000000000000}
+      SMS_EVENTS_AUTH_TOKEN: ${SMS_EVENTS_AUTH_TOKEN:-development-events-token}
+      SMS_EVENTS_FROM: ${SMS_EVENTS_FROM:-+447700900999}
+      SMS_ALPHANUMERIC_SENDERS: ${SMS_ALPHANUMERIC_SENDERS-234=Soirely}
       WHATSAPP_ENABLED: ${WHATSAPP_ENABLED:-1}
       PHONE_CODES_SMS_ONLY_COUNTRIES: ${PHONE_CODES_SMS_ONLY_COUNTRIES:-US}
       WHATSAPP_API_BASE: ${WHATSAPP_API_BASE:-http://smocker:8080/whatsapp/v21.0}
       WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-development}
       WHATSAPP_ACCESS_TOKEN: ${WHATSAPP_ACCESS_TOKEN:-development-token}
       WHATSAPP_CODE_TEMPLATE: ${WHATSAPP_CODE_TEMPLATE:-soirely_code}
+      WHATSAPP_NOTICE_TEMPLATE: ${WHATSAPP_NOTICE_TEMPLATE:-soirely_host_message}
+      WHATSAPP_CUE_TEMPLATE: ${WHATSAPP_CUE_TEMPLATE:-soirely_cue_soon}
+      WHATSAPP_CUE_PLACE_TEMPLATE: ${WHATSAPP_CUE_PLACE_TEMPLATE:-soirely_cue_soon_place}
+      WHATSAPP_NOTICE_CATEGORY: ${WHATSAPP_NOTICE_CATEGORY:-utility}
       WHATSAPP_WEBHOOK_VERIFY_TOKEN: ${WHATSAPP_WEBHOOK_VERIFY_TOKEN:-development-verify-token}
       WHATSAPP_APP_SECRET: ${WHATSAPP_APP_SECRET:-development-app-secret}
       EXPO_PUSH_API_BASE: ${EXPO_PUSH_API_BASE:-http://smocker:8080/expo}
       EXPO_ACCESS_TOKEN: ${EXPO_ACCESS_TOKEN:-}
+      PADDLE_API_BASE: ${PADDLE_API_BASE:-http://smocker:8080/paddle}
+      PADDLE_API_KEY: ${PADDLE_API_KEY:-development-key}
+      PADDLE_WEBHOOK_SECRET: ${PADDLE_WEBHOOK_SECRET:-test-paddle-webhook-secret}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:support@soirely.com}
       VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-BBpYfItL5wn_y4dZQoAxhKNxQup_zKeE5dUv3zoDguW0AC4cono-vAc8oqOMJfhYH2f7FUUznnupcaK4l_yyV_g}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-sbAmiJbBNzz1IjLSMxtnbf8NDlZPnh4ew19FjP4XbZA}
-      OAUTH_GOOGLE_ISSUERS: ${OAUTH_GOOGLE_ISSUERS:-http://localhost:8089/google,http://oidc:8080/google}
-      OAUTH_GOOGLE_JWKS_URI: ${OAUTH_GOOGLE_JWKS_URI:-http://oidc:8080/google/jwks}
+      OAUTH_GOOGLE_ISSUERS: ${OAUTH_GOOGLE_ISSUERS:-http://localhost:8089/google,http://oidc:8080/google,https://accounts.google.com,accounts.google.com}
+      OAUTH_GOOGLE_JWKS_URI: ${OAUTH_GOOGLE_JWKS_URI:-http://oidc:8080/google/jwks,https://www.googleapis.com/oauth2/v3/certs}
       OAUTH_GOOGLE_CLIENT_IDS: ${OAUTH_GOOGLE_CLIENT_IDS:-soirely-web,soirely-app}
       OAUTH_GOOGLE_TOKEN_URI: ${OAUTH_GOOGLE_TOKEN_URI:-http://oidc:8080/google/token}
       OAUTH_GOOGLE_WEB_CLIENT_ID: ${OAUTH_GOOGLE_WEB_CLIENT_ID:-soirely-web}
       OAUTH_GOOGLE_WEB_CLIENT_SECRET: ${OAUTH_GOOGLE_WEB_CLIENT_SECRET:-development-secret}
+      # Android's Confirm it's you at the real Google (sc-135116): the testing web client's id and its secret above,
+      # which only a stack's environment holds. Google answers this stack's own API port, reached through adb reverse.
+      OAUTH_GOOGLE_RETURN_URI: ${OAUTH_GOOGLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/google/return}
+      OAUTH_GOOGLE_APP_TOKEN_URI: ${OAUTH_GOOGLE_APP_TOKEN_URI:-https://oauth2.googleapis.com/token}
+      OAUTH_GOOGLE_APP_CLIENT_ID: ${OAUTH_GOOGLE_APP_CLIENT_ID:-}
       OAUTH_APPLE_ISSUERS: ${OAUTH_APPLE_ISSUERS:-http://localhost:8089/apple,http://oidc:8080/apple,https://appleid.apple.com}
       OAUTH_APPLE_JWKS_URIS: ${OAUTH_APPLE_JWKS_URIS:-http://oidc:8080/apple/jwks,https://appleid.apple.com/auth/keys}
       OAUTH_APPLE_CLIENT_IDS: ${OAUTH_APPLE_CLIENT_IDS:-soirely-web,soirely-app,com.soirely.app,host.exp.Exponent}
@@ -135,6 +156,10 @@ services:
       # Must equal the return route the app sends Apple; defaults to this stack's own API port.
       OAUTH_APPLE_RETURN_URI: ${OAUTH_APPLE_RETURN_URI:-http://localhost:${API_PORT:-8080}/api/auth/oauth/apple/return}
       DEFAULT_URI: ${DEFAULT_URI:-http://localhost:${API_PORT:-8080}}
+      SSO_SERVICE_ORIGIN: ${SSO_SERVICE_ORIGIN:-http://localhost:${API_PORT:-8080}}
+      # The stack's own `oidc` is an identity provider an Owner can connect (dev only, sc-610): the API reaches it
+      # by its service name, a browser at the published port.
+      SSO_SANDBOX_ORIGINS: ${SSO_SANDBOX_ORIGINS:-http://oidc:8080=http://localhost:${OIDC_PORT:-8089}}
       CORS_WEB_ORIGIN: ${CORS_WEB_ORIGIN:-http://localhost:5173}
       WEBAUTHN_RP_ID: ${WEBAUTHN_RP_ID:-localhost}
       MINIMUM_APP_VERSION_IOS: ${MINIMUM_APP_VERSION_IOS:-}
@@ -147,6 +172,7 @@ services:
       MERCURE_PUBLIC_URL: ${MERCURE_PUBLIC_URL}
       MERCURE_PUBLISHER_KEY: ${MERCURE_PUBLISHER_KEY}
       MERCURE_SUBSCRIBER_KEY: ${MERCURE_SUBSCRIBER_KEY}
+      RENDER_URL: ${RENDER_URL}
       # The assistant. Defaults to the in-process stand-in, so the stack comes
       # up assisted without a provider account and nothing here is billable.
       ASSISTANT_ENABLED: ${ASSISTANT_ENABLED:-true}
@@ -175,6 +201,8 @@ services:
       - ./quiet-hours.json:/quiet-hours.json:ro
       # Which language a guest reads in, whose cases the clients test against too (sc-3790).
       - ./guest-language.json:/guest-language.json:ro
+      # Whether each row of a guest import is refused, whose cases the web tests against too (sc-3781).
+      - ./guest-import-rows.json:/guest-import-rows.json:ro
     ports:
       - '${API_PORT:-8080}:80'
     depends_on:
@@ -199,7 +227,7 @@ services:
       - >-
         trap 'exit 0' TERM INT;
         rm -f /app/var/notifications-worker.heartbeat;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:notifications:work --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -212,10 +240,11 @@ services:
         - CMD-SHELL
         - >-
           test $$(( $$(date +%s) - $$(stat -c %Y /app/var/notifications-worker.heartbeat) )) -lt 30
-      interval: 10s
+      interval: 60s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 120s
+      start_interval: 2s
     stop_grace_period: 10s
     restart: unless-stopped
 
@@ -229,7 +258,7 @@ services:
       - -c
       - >-
         trap 'exit 0' TERM INT;
-        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 2; done;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
         exec php bin/console app:service:heartbeat --time-limit=3600 --memory-limit=128
     labels:
       soirely.after-migrations: 'true'
@@ -245,11 +274,66 @@ services:
           'CMD-SHELL',
           "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^php bin/console app:service:heartbeat'",
         ]
-      interval: 10s
+      interval: 60s
       timeout: 3s
       retries: 3
-      start_period: 30s
+      start_period: 120s
+      start_interval: 2s
     stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Every line of services/api/config/crontab, the file production's scheduler reads, at its
+  # times (sc-135112). QA stacks turn it on with COMPOSE_PROFILES=scheduler (scripts/qa-env.mjs);
+  # a developer's stack adds the same line to its .env to run it too.
+  scheduler:
+    build: *api-build
+    environment: *api-environment
+    volumes: *api-volumes
+    profiles: [scheduler]
+    command:
+      - sh
+      - -c
+      - >-
+        trap 'exit 0' TERM INT;
+        until php bin/console doctrine:migrations:up-to-date --quiet; do sleep 15; done;
+        grep -E '^[[:space:]]*[^#[:space:]]' /app/config/crontab;
+        exec supercronic -json /app/config/crontab
+    labels:
+      soirely.after-migrations: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # Healthy once supercronic has replaced the shell that waits for migrations.
+      test: ['CMD-SHELL', "tr '\\0' ' ' < /proc/1/cmdline | grep -q '^supercronic '"]
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 120s
+      start_interval: 2s
+    stop_grace_period: 10s
+    restart: unless-stopped
+
+  # Turns the API's HTML into tagged PDFs (sc-5635). Internal: no published port, no volume,
+  # no secret, and it fetches nothing. The API reaches it by RENDER_URL on this network.
+  render:
+    build:
+      context: ./services/render
+    mem_limit: 512m
+    cpus: 1
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2).status == 200 else 1)
+      interval: 60s
+      timeout: 3s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # S3, locally.
@@ -280,10 +364,11 @@ services:
         - >-
           curl -sf http://localhost:4566/_localstack/health | grep -qE
           '"s3": ?"(available|running)"'
-      interval: 5s
+      interval: 60s
       timeout: 5s
-      retries: 20
-      start_period: 15s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # Creates the buckets and exits. Re-run after changing them:
@@ -372,6 +457,8 @@ services:
       SOIRELY_SCHEME: ${SOIRELY_SCHEME:-}
       # The API's SUPPORT_EMAIL, so a page that asks the API nothing names the same address.
       SOIRELY_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-support@soirely.com}
+      # Paddle's client-side token (sc-3933): unset, Update on plan and billing has no hosted page to open.
+      SOIRELY_PADDLE_CLIENT_TOKEN: ${PADDLE_CLIENT_TOKEN:-}
     ports:
       - '${WEB_PORT:-5173}:80'
     healthcheck:
@@ -383,10 +470,11 @@ services:
       # listens on IPv4 only, and the check failed forever against a container
       # serving perfectly well.
       test: ['CMD-SHELL', 'wget -qO- http://127.0.0.1/config.json | grep -q apiBaseUrl']
-      interval: 10s
+      interval: 60s
       timeout: 3s
-      retries: 5
-      start_period: 5s
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   # ── Local provider sinks ────────────────────────────────────────────────────
@@ -404,25 +492,44 @@ services:
       - '${MAILPIT_SMTP_PORT:-1025}:1025'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8025/readyz']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
   smocker:
     image: thiht/smocker:0.18.5
+    # The mocks live in memory and `smocker-init` does not run again when Docker
+    # restarts, so every start loads them here.
+    command:
+      - sh
+      - -c
+      - |
+        (
+          until wget -q --spider http://localhost:8081/version 2>/dev/null; do sleep 1; done
+          wget -q -O /dev/null --header 'Content-Type: application/x-yaml' \
+            --post-file /mocks/mocks.yml 'http://localhost:8081/mocks?reset=true' \
+            && echo 'Mocks loaded'
+        ) &
+        exec /opt/smocker
+    volumes:
+      - ./infra/smocker:/mocks:ro
     ports:
       - '${SMOCKER_MOCK_PORT:-8086}:8080'
       - '${SMOCKER_UI_PORT:-8088}:8081'
     healthcheck:
       test: ['CMD', 'wget', '--quiet', '--tries=1', '--spider', 'http://localhost:8081/version']
-      interval: 5s
+      interval: 60s
       timeout: 3s
-      retries: 10
+      retries: 3
+      start_period: 60s
+      start_interval: 2s
     restart: unless-stopped
 
-  # Loads the provider mock definitions, then exits. `docker compose up smocker-init`
-  # re-loads them after editing infra/smocker/mocks.yml.
+  # Reloads the provider mock definitions, then exits. `docker compose up smocker-init`
+  # after editing infra/smocker/mocks.yml.
   smocker-init:
     image: curlimages/curl:8.11.0
     depends_on:

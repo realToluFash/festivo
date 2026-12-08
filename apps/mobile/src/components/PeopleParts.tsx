@@ -1,12 +1,5 @@
 import { type ReactNode, type Ref, type RefObject, useEffect, useRef, useState } from 'react';
-import {
-  Keyboard,
-  Pressable,
-  StyleSheet,
-  View,
-  type ViewInstance,
-  useWindowDimensions,
-} from 'react-native';
+import { Pressable, StyleSheet, View, type ViewInstance, useWindowDimensions } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { addInTurn } from '../kit/addInTurn.ts';
@@ -15,6 +8,7 @@ import { toneOf } from '../kit/personFace.ts';
 import { type PickAnswer, RolePicks } from '../kit/rolePicks.ts';
 import { tokens } from '../theme/tokens.ts';
 import { Field, TextField } from './Field.tsx';
+import { putKeysAway } from './keyboardWatch.ts';
 import { Glyph } from './Glyph.tsx';
 import { ReadOut, readOut, useReadOut } from './ReadOut.tsx';
 import { addressParts, addressRuns, breakableEmail } from '../kit/addressBreaks.ts';
@@ -748,7 +742,7 @@ export function AddScreen<R extends string, T>({
           accent
           trail={<Glyph name="down" size={18} ink={tokens.colorAccentText} weight={2.3} />}
           onPress={() => {
-            Keyboard.dismiss();
+            putKeysAway();
             setPicking(true);
           }}
           accessibilityLabel={`${words.theirRole}: ${roleName}. ${roleMeans}`}

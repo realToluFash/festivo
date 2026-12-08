@@ -7,6 +7,7 @@ import { __setSessionState, type Session } from '../../../session.ts';
 import { membership } from '../../../test-memberships.ts';
 import { atWideWidth } from '../../../test-widths.ts';
 import { routes } from '../../index.tsx';
+import { onLink } from './auditLog.ts';
 
 function signedIn(organisation = membership()): void {
   const session: Session = {
@@ -52,7 +53,14 @@ function entry(id: string, overrides: Partial<AuditEntry> = {}): AuditEntry {
 
 const LIVE = entry('live', {
   what: 'Made Ireti at 40 live',
-  on: { name: 'Ireti at 40', eventId: 'evt_2', gone: false },
+  on: {
+    name: 'Ireti at 40',
+    eventId: 'evt_2',
+    gone: false,
+    kind: 'event',
+    section: null,
+    guestId: null,
+  },
   changes: ['Live: Off → On'],
 });
 const DOMAIN = entry('domain', {
@@ -79,7 +87,14 @@ const DELETED = entry('deleted', {
   day: '2026-10-06',
   time: '10:40',
   what: 'Deleted Bisi & Kola’s engagement',
-  on: { name: 'Bisi & Kola’s engagement', eventId: 'evt_9', gone: true },
+  on: {
+    name: 'Bisi & Kola’s engagement',
+    eventId: 'evt_9',
+    gone: true,
+    kind: 'event',
+    section: null,
+    guestId: null,
+  },
   action: 'event.deleted',
 });
 
@@ -624,5 +639,58 @@ describe('Data and control’s Audit log row (sc-611)', () => {
 
     const link = await screen.findByRole('link', { name: /Audit log/u });
     expect(within(link).getByText('Enterprise')).toBeDefined();
+  });
+});
+
+describe('Audit log’s On links (sc-71986)', () => {
+  const on = { name: 'Adaeze & Tunde’s wedding · Staff', eventId: 'evt_4', gone: false };
+
+  it('opens the event’s section, a guest on its Guests, and an organisation’s dish in Menu library', () => {
+    expect(onLink({ ...on, kind: 'section', section: 'staff', guestId: null })).toBe(
+      '/app/events/evt_4/staff',
+    );
+    expect(onLink({ ...on, kind: 'section', section: 'messages', guestId: null })).toBe(
+      '/app/events/evt_4/messages',
+    );
+    expect(onLink({ ...on, kind: 'section', section: 'service', guestId: null })).toBe(
+      '/app/events/evt_4/service',
+    );
+    expect(
+      onLink({ ...on, name: 'Dr Emeka Nwosu', kind: 'guest', section: null, guestId: 'g_1' }),
+    ).toBe('/app/events/evt_4/guests?guest=g_1');
+    expect(
+      onLink({
+        ...on,
+        name: 'Jollof rice',
+        eventId: null,
+        kind: 'dish',
+        section: null,
+        guestId: null,
+      }),
+    ).toBe('/app/menu-library');
+  });
+
+  it('links nothing that no longer exists', () => {
+    expect(
+      onLink({
+        name: 'A guest',
+        eventId: null,
+        gone: true,
+        kind: 'guest',
+        section: null,
+        guestId: null,
+      }),
+    ).toBeNull();
+    expect(
+      onLink({
+        ...on,
+        name: 'Jollof rice',
+        eventId: null,
+        gone: true,
+        kind: 'dish',
+        section: null,
+        guestId: null,
+      }),
+    ).toBeNull();
   });
 });

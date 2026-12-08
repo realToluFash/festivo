@@ -102,10 +102,19 @@ function person(id: string, fullName: string, job: string | null, shifts: string
     stationRemoved: null,
     leads: false,
     floorLead: false,
-    shifts: shifts.map(([sid, startsAt, endsAt]) => ({ id: sid, startsAt, endsAt })),
+    shifts: shifts.map(([sid, startsAt, endsAt]) => ({
+      id: sid,
+      startsAt,
+      endsAt,
+      cantMakeIt: false,
+    })),
     link: 'no_mobile',
     linkBy: null,
     linkAt: null,
+    linkText: null,
+    linkVia: null,
+    linkTextNotDeliveredAt: null,
+    textsStopped: false,
     briefing: 'none',
     briefingCopy: null,
     contactsErased: false,
@@ -135,6 +144,7 @@ const PLAN = {
       endsAt: '2030-11-15T01:00:00+01:00',
       needed: 2,
       people: ['st_sade'],
+      cantMakeIt: [],
     },
     {
       id: 'sh_mc',
@@ -143,6 +153,7 @@ const PLAN = {
       endsAt: '2030-11-14T20:00:00+01:00',
       needed: 1,
       people: ['st_ada'],
+      cantMakeIt: [],
     },
   ],
 };
@@ -200,6 +211,25 @@ describe('Jobs and shifts on the Staff page (sc-3908)', () => {
     expect(screen.getByText('Short 1 · 16:00 to 01:00')).toBeDefined();
     expect(screen.getByText('1 job is short at some point, 1 covered.')).toBeDefined();
     expect(screen.getByText('1 of 2 places filled')).toBeDefined();
+  });
+
+  it('keeps a person who can’t make it on their chip, marked, counts the place filled and Coverage one short (sc-112434)', async () => {
+    signedIn();
+    await onJobs({
+      'GET /api/events/ev_1/staff': () =>
+        json({
+          ...PLAN,
+          shifts: PLAN.shifts.map((one) =>
+            one.id === 'sh_mc' ? { ...one, cantMakeIt: ['st_ada'] } : one,
+          ),
+        }),
+    });
+
+    const chip = screen.getByText('Ada Nnaji, Can’t make it').closest('li');
+    expect(chip?.className).toBe('js-chip is-cant');
+    expect(chip?.querySelector('[aria-hidden="true"]')?.textContent).toBe('Ada NnajiCan’t make it');
+    expect(screen.getByText('Short 1 · 19:00 to 20:00')).toBeDefined();
+    expect(screen.getByText('1 of 1 place filled')).toBeDefined();
   });
 
   it('switches coverage to a table, one row per steady span', async () => {

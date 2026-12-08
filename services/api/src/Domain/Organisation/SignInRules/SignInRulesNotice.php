@@ -9,6 +9,7 @@ use App\Domain\Messaging\Model\EventTimes;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\User\Mail\UserMailer;
+use App\Entity\Organisation;
 use App\Entity\User;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\NotificationCategory;
@@ -33,6 +34,9 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
     /** Only to those without two-factor, when it was required alongside another change. */
     public const string DUE = 'due';
 
+    /** To the other Owners, when one signs in around required sign-on (sc-610). */
+    public const string BREAK_GLASS = 'break_glass';
+
     public function __construct(
         private SignInRulesMailer $signInRulesMailer,
         private SignInRules $signInRules,
@@ -46,15 +50,26 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
      *
      * @return array<string, mixed>
      */
-    public static function payload(string $email, string $organisation, User $by, array $changes, DateTimeImmutable $at, ?string $asked): array
+    public static function payload(string $email, Organisation $organisation, User $by, array $changes, DateTimeImmutable $at, ?string $asked): array
     {
         return [
             'email' => $email,
-            'organisation' => $organisation,
+            'organisation' => $organisation->getName(),
+            'organisationId' => $organisation->getId()->toRfc4122(),
             'by' => ['id' => $by->getId()->toRfc4122(), 'name' => $by->getName()],
             'changes' => $changes,
             'at' => $at->format(\DATE_ATOM),
             'asked' => $asked,
+        ];
+    }
+
+    /** @return array<string, mixed> */
+    public static function breakGlass(Organisation $organisation, User $by, string $provider, string $method, DateTimeImmutable $at, ?string $asked): array
+    {
+        return [
+            ...self::payload(self::BREAK_GLASS, $organisation, $by, [], $at, $asked),
+            'provider' => $provider,
+            'method' => $method,
         ];
     }
 
@@ -113,6 +128,11 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
         return false;
     }
 
+    public function isGuestMessage(): bool
+    {
+        return false;
+    }
+
     public function collapseKey(array $payload): ?string
     {
         return null;
@@ -126,7 +146,15 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
 
         $member = $this->entityManager->find(User::class, $recipient);
 
-        return null !== $member && !$this->signInRules->hasTwoFactor($member);
+        return null !== $member && $this->owes($member, self::shape($payload)['organisationId'] ?? null);
+    }
+
+    /** A notice queued before the payload named its organisation asks only whether they have two-factor. */
+    private function owes(User $member, ?string $organisationId): bool
+    {
+        return null === $organisationId
+            ? !$this->signInRules->hasTwoFactor($member)
+            : $this->signInRules->owesTwoFactor($member, Uuid::fromString($organisationId));
     }
 
     public function thread(array $payload): ?string
@@ -139,11 +167,24 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
         $notice = self::shape($payloads[0]);
         $member = $this->entityManager->find(User::class, $recipient->id) ?? throw new LogicException('A recipient is an account.');
         $at = new DateTimeImmutable($notice['at']);
+
+        if (self::BREAK_GLASS === $notice['email']) {
+            return $this->signInRulesMailer->breakGlass(
+                $member,
+                $recipient->locale,
+                $notice['organisation'],
+                $notice['by']['name'],
+                $notice['provider'] ?? '',
+                $notice['method'] ?? '',
+                $at,
+            );
+        }
+
         $changes = $notice['changes'];
         $twoFactorRequired = true === ($changes['everyoneNeedsTwoFactor'][1] ?? null);
         $toldOnce = $twoFactorRequired && ['everyoneNeedsTwoFactor'] === Vec\keys($changes);
 
-        if (self::DUE === $notice['email'] || ($toldOnce && !$this->signInRules->hasTwoFactor($member))) {
+        if (self::DUE === $notice['email'] || ($toldOnce && $this->owes($member, $notice['organisationId'] ?? null))) {
             return $this->signInRulesMailer->twoFactorDue(
                 $member,
                 $recipient->locale,
@@ -169,17 +210,20 @@ final readonly class SignInRulesNotice implements NotificationTypeInterface
     /**
      * @param array<string, mixed> $payload
      *
-     * @return array{email: string, organisation: string, by: array{id: string, name: string}, changes: array<string, array{0: mixed, 1: mixed}>, at: string, asked: ?string}
+     * @return array{email: string, organisation: string, organisationId?: string, by: array{id: string, name: string}, changes: array<string, array{0: mixed, 1: mixed}>, at: string, asked: ?string, provider?: string, method?: string}
      */
     private static function shape(array $payload): array
     {
         return Type\shape([
             'email' => Type\string(),
             'organisation' => Type\string(),
+            'organisationId' => Type\optional(Type\string()),
             'by' => Type\shape(['id' => Type\string(), 'name' => Type\string()]),
             'changes' => Type\dict(Type\string(), Type\shape([0 => Type\mixed(), 1 => Type\mixed()])),
             'at' => Type\string(),
             'asked' => Type\nullable(Type\string()),
+            'provider' => Type\optional(Type\string()),
+            'method' => Type\optional(Type\string()),
         ])->coerce($payload);
     }
 }

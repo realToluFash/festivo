@@ -14,7 +14,15 @@ enum DeliveryNotSentReason: string
     case Unsubscribed = 'unsubscribed';
     /** The guest stopped this organisation's texts or WhatsApp (sc-3969). */
     case OptedOut = 'opted_out';
+    /** The guest's number has no agreement to this organisation's WhatsApp in force (sc-110578). */
+    case NoWhatsAppConsent = 'no_whatsapp_consent';
     case ProviderBlocked = 'provider_blocked';
+    /** Held for credits 48 hours, or past the start of its event (sc-3946). */
+    case TooLate = 'too_late';
+    /** Its credits were set aside 24 hours before it could go, and given back (sc-127811). */
+    case StoppedAfter24Hours = 'stopped_after_24h';
+    /** A shift notice's text found no credits, and is never queued to go late (sc-96965). */
+    case NoCredits = 'no_credits';
     /** Out of retries. */
     case Failed = 'failed';
 }

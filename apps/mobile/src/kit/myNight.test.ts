@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+
 import type { MyNight } from '@soirely/api-client';
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
@@ -9,6 +11,7 @@ import {
   crossesMidnight,
   dietaryOf,
   headingOf,
+  myNightTitle,
   rowLineOf,
   scanHrefOf,
   nightButtonsOf,
@@ -31,11 +34,16 @@ const NIGHT: MyNight = {
   station: 'Section B',
   job: 'Waiter',
   shift: {
+    id: 'sh-1',
     job: 'Waiter',
     startsAt: '2026-11-28T17:00:00+01:00',
     endsAt: '2026-11-29T01:00:00+01:00',
+    cantMakeIt: false,
+    changeable: true,
   },
-  later: null,
+  later: [],
+  longEvent: false,
+  organisation: 'Lumen Feiras',
   lead: null,
   timing: [],
   doorsAt: '2026-11-28T19:00:00+01:00',
@@ -198,5 +206,22 @@ describe('Open Floor on Your night (sc-98893)', () => {
       { opens: 'floor', kind: 'primary' },
       { opens: 'whosHere', kind: 'secondary' },
     ]);
+  });
+});
+
+describe('myNightTitle', () => {
+  it("is the event's name once the night is shown", () => {
+    expect(myNightTitle({ kind: 'shown', night: NIGHT })).toBe('Adébáyọ̀ at 60');
+  });
+
+  it('is none while the night loads or once it is gone', () => {
+    expect(myNightTitle({ kind: 'loading' })).toBeNull();
+    expect(myNightTitle({ kind: 'gone' })).toBeNull();
+  });
+
+  it('is the title Your night says', () => {
+    expect(readFileSync('src/components/MyNightScreen.tsx', 'utf8')).toMatch(
+      /useShownTitle\(myNightTitle\(seen\)\)/,
+    );
   });
 });

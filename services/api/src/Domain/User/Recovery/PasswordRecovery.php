@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Domain\User\Recovery;
 
+use App\Domain\Organisation\SignInRules\BreakGlass;
 use App\Domain\Organisation\SignInRules\SignInRules;
 use App\Domain\User\Device\KnownDevices;
 use App\Domain\User\Model\SecondFactorAnswer;
@@ -49,6 +50,7 @@ final readonly class PasswordRecovery
         private Passkeys $passkeys,
         private SecondFactorCheck $secondFactorCheck,
         private SignInRules $signInRules,
+        private BreakGlass $breakGlass,
         private EntityManagerInterface $entityManager,
         private ClockInterface $clock,
     ) {
@@ -118,6 +120,15 @@ final readonly class PasswordRecovery
     public function reset(#[SensitiveParameter] string $token, #[SensitiveParameter] string $password, ?Request $request = null): SignInResult
     {
         $reset = $this->usable($token);
+        $user = $reset->getUser();
+
+        // A reset the rules refuse writes nothing: same password, same sessions, same link, no email.
+        $refusal = $this->signInRules->passwordRefusal($user);
+
+        if (null !== $refusal) {
+            throw $refusal;
+        }
+
         $violations = $this->newPasswordRules->violations($password);
 
         // A refused password leaves the link usable and the old password in place.
@@ -125,7 +136,6 @@ final readonly class PasswordRecovery
             throw ApiException::validation($violations);
         }
 
-        $user = $reset->getUser();
         $now = $this->clock->now();
 
         if ($this->asksForSecondFactor($user) && !$reset->hasPassedSecondFactor()) {
@@ -143,14 +153,8 @@ final readonly class PasswordRecovery
             $this->recoveryMailer->sendChanged($user, $now);
         });
 
-        // The password is set either way; it signs in only where a password sign-in would (sc-69).
-        $refusal = $this->signInRules->passwordRefusal($user);
-
-        if (null !== $refusal) {
-            throw $refusal;
-        }
-
         $tokens = $this->tokenIssuer->issueFor($user, $request);
+        $this->breakGlass->signedIn($user, null, false, $request);
         $this->entityManager->flush();
 
         if (null !== $request) {

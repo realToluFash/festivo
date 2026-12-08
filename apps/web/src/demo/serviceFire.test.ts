@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   FIRE_STATES,
   NOTHING_TICKED,
+  SERVER_SAYS,
   OFFLINE_BEFORE_LINE,
   OFFLINE_LINE,
   askNext,
@@ -19,11 +20,13 @@ import {
   pickCourse,
   pickScope,
   pressFire,
+  refusalTitle,
   prompting,
   scopeCount,
   seed,
   serveAll,
   serviceLine,
+  setRefusing,
   share,
   startService,
   step,
@@ -76,12 +79,21 @@ describe('serviceFire (sc-4009)', () => {
     let s = pickScope(openFire(seed('started')), 'choose');
     expect(toggle(s, 'Table 1')).toBe(s);
     expect(toggle(s, 'Table 14')).toBe(s);
+    expect(label(s)).toBe('Fire mains');
     const none = pressFire(s);
     expect(none.fire?.error).toBe(true);
     expect(none.say).toBe(NOTHING_TICKED);
     expect(none.tables).toBe(s.tables);
     s = toggle(s, 'Table 12');
     expect(label(s)).toBe('Fire mains at 1 table');
+  });
+
+  it('drops the count for a section already fired at every table, and changes nothing', () => {
+    const s = pickScope(openFire(seed('started')), 'A');
+    expect(label(s)).toBe('Fire mains');
+    const after = pressFire(s);
+    expect(after.say).toBe('Mains is already fired at every table in Section A. Nothing changed.');
+    expect(after.tables).toEqual(s.tables);
   });
 
   it('fires an earlier course only where it never was, and leaves the room where it is', () => {
@@ -180,5 +192,39 @@ describe('serviceFire (sc-4009)', () => {
 
   it('counts a table served once every guest due there is served', () => {
     expect(share(serveAll(seed('started')))).toEqual({ served: 10, of: 10 });
+  });
+
+  it('shows the server’s refusal where the press was made, and changes nothing it refused', () => {
+    const start = seed('refusedStart');
+    expect(start.phase).toBe('notStarted');
+    expect(start.refusal).toEqual({ at: 'start', course: 0, line: SERVER_SAYS.eventNotHappening });
+    expect(refusalTitle(start.refusal!)).toBe('Service was not started.');
+
+    const fire = seed('refusedFire');
+    expect(fire.fire).toBeNull();
+    expect(fired(fire, 'Table 15', 1)).toBeUndefined();
+    expect(fire.phase).toBe('ended');
+    expect(fire.refusal?.line).toBe(SERVER_SAYS.serviceEnded);
+    expect(refusalTitle(fire.refusal!)).toBe('Nothing was fired.');
+
+    expect(seed('refusedNext')).toMatchObject({ confirm: null, current: 1, phase: 'ended' });
+    expect(seed('refusedEnd').refusal?.at).toBe('end');
+
+    const t = seed('refusedThreshold');
+    expect(t.refusal).toEqual({ at: 'threshold', course: 2, line: SERVER_SAYS.courseFired });
+    expect(t.thresholds[2]).toBe(80);
+    expect(steppable(t)).toEqual([3]);
+    expect(refusalTitle(t.refusal!)).toBe('The threshold for dessert was not changed.');
+  });
+
+  it('refuses only the next press, and the next press that goes through clears the refusal', () => {
+    const s = startService(setRefusing(seed('notStarted'), true));
+    expect(s.refusing).toBe(false);
+    const again = startService(s);
+    expect(again.phase).toBe('on');
+    expect(again.refusal).toBeNull();
+    expect(
+      pressFire(pickScope(openFire(setRefusing(seed('started'), true)), 'choose')).fire?.error,
+    ).toBe(true);
   });
 });

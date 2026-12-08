@@ -1,0 +1,1212 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {
+  type FloorRead,
+  type FloorTable,
+  type GuestRequestRead,
+  type RoomAlertRead,
+  type RoomSection,
+  type RoomSort,
+  type RoomSortKey,
+  type RoomView,
+  type ServicePhase,
+  type ServicePlateRead,
+  PHASE_LOOK,
+  ariaSort,
+  hasOpenRequest,
+  listFormat,
+  openingView,
+  pressSort,
+  roomAlerts,
+  roomSections,
+  sortedRows,
+} from '@soirely/domain';
+import type { TFunction } from 'i18next';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  View,
+  type ViewInstance,
+  type ViewStyle,
+} from 'react-native';
+import Svg, { Circle, Defs, Text as SvgText } from 'react-native-svg';
+
+import { dateLocale } from '../i18n/index.ts';
+import {
+  type RequestLine,
+  headerWords,
+  heldItem,
+  onItWords,
+  peopleOf,
+  sectionName,
+} from '../kit/floorRequestWords.ts';
+import { KEY_FLAGGED, KEY_REQUEST, KEY_WORDS, keyLine } from '../kit/roomKey.ts';
+import { type RequestClosing, useFloor } from '../kit/useFloor.ts';
+import { tokens } from '../theme/tokens.ts';
+import { SecondaryButton } from './Buttons.tsx';
+import { ClosedRequests, RequestsPart } from './FloorRequests.tsx';
+import {
+  FlagWords,
+  HatchPattern,
+  Part,
+  SHAPE_OF_WORD,
+  type Shape,
+  ShapeMark,
+  WordLine,
+  itemsOf,
+  seatName,
+  stageSaid,
+  wordSaid,
+} from './FloorScreen.tsx';
+import { Glyph, type GlyphName } from './Glyph.tsx';
+import { useReadOut } from './ReadOut.tsx';
+import { StatusChip } from './StatusChip.tsx';
+import { moveScreenReaderFocus } from './screenReaderFocus.ts';
+import { Text } from './Text.tsx';
+import { blockName } from '../kit/blockName.ts';
+
+const VIEW_KEY = 'soirely.serviceRoom.view';
+
+const REREAD_MS = 30_000;
+
+const ALERT_GLYPH: Record<RoomAlertRead['kind'], GlyphName> = {
+  request: 'request',
+  behind: 'behind',
+  allergy: 'undo',
+};
+
+const hidden = {
+  accessibilityElementsHidden: true,
+  importantForAccessibility: 'no-hide-descendants',
+} as const;
+
+/** The whole sentence a screen reader reads for a tile or a row, each part its own catalogue entry. */
+function tableSaid(t: TFunction, table: FloorTable, request: boolean): string {
+  const parts = [
+    blockName(t, table),
+    ...(table.earlierCourse == null ? [] : [table.earlierCourse]),
+    ...(table.word === 'behind'
+      ? [t('service.room.behind'), t('service.room.said.minutes', { count: table.wait ?? 0 })]
+      : [t(`service.floor.word.${table.word}`)]),
+    ...(request ? [t('service.room.said.request')] : []),
+    t('service.floor.covers', { count: table.covers }),
+    ...(table.flagged.length > 0
+      ? [t('service.floor.flaggedSaid', { count: table.flagged.length })]
+      : []),
+  ];
+
+  return listFormat(dateLocale(), { type: 'unit', style: 'short' }).format(parts);
+}
+
+function alertTitle(t: TFunction, alert: RoomAlertRead): string {
+  if (alert.kind === 'behind')
+    return t('service.room.alerts.behind', { section: sectionName(t, alert.section) });
+
+  return t(`service.room.alerts.${alert.kind}`);
+}
+
+/** The view last chosen on this device (sc-4026); without it, Plan, or List with no floor plan. */
+function useChosenView(hasPlan: boolean): [RoomView, (view: RoomView) => void] {
+  const [stored, setStored] = useState<string | null>(null);
+  const [chosen, setChosen] = useState<RoomView | null>(null);
+
+  useEffect(() => {
+    let live = true;
+    AsyncStorage.getItem(VIEW_KEY)
+      .then((value) => {
+        if (live) setStored(value);
+      })
+      .catch(() => undefined);
+
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  function choose(view: RoomView): void {
+    setChosen(view);
+    AsyncStorage.setItem(VIEW_KEY, view).catch(() => undefined);
+  }
+
+  return [hasPlan ? (chosen ?? openingView(stored, hasPlan)) : 'list', choose];
+}
+
+/** Service's whole room on a tablet in landscape (sc-4026): the section cards over Plan or List, and beside them Alerts, or the open table's panel docked at the side. */
+export function ServiceWholeRoom({
+  eventId,
+  phase,
+  top,
+  contentStyle,
+}: {
+  eventId: string;
+  phase: ServicePhase;
+  /** Service's header and what sc-4009 shows under it, above the room. */
+  top: ReactNode;
+  contentStyle: StyleProp<ViewStyle>;
+}) {
+  const { t } = useTranslation();
+  const floor = useFloor(eventId);
+  const retry = useRef(floor.retry);
+
+  useEffect(() => {
+    retry.current = floor.retry;
+  });
+
+  useEffect(() => {
+    const timer = setInterval(() => retry.current(), REREAD_MS);
+
+    return () => clearInterval(timer);
+  }, []);
+
+  if (floor.seen.kind === 'loading')
+    return <Page top={top} contentStyle={contentStyle} docked={null} body={<Loading />} />;
+  if (floor.seen.kind !== 'shown')
+    return (
+      <Page
+        top={top}
+        contentStyle={contentStyle}
+        docked={null}
+        body={
+          <View accessibilityRole="alert" style={styles.notice}>
+            <Glyph name="alert" ink={tokens.colorInk} />
+            <Text size={15} weight="semibold" style={styles.grow}>
+              {t('service.floor.loadFailed')}
+            </Text>
+          </View>
+        }
+      />
+    );
+
+  return <Room read={floor.seen.floor} floor={floor} phase={phase} page={{ top, contentStyle }} />;
+}
+
+function Loading() {
+  const { t } = useTranslation();
+  const [view, choose] = useChosenView(true);
+
+  return (
+    <View style={styles.room}>
+      <Views view={view} onChoose={choose} />
+      <View accessible accessibilityLabel={t('service.room.loading')} testID="room.loading">
+        <View style={[styles.skeleton, { height: 88 }]} />
+        <View style={[styles.skeleton, { height: 360 }]} />
+      </View>
+    </View>
+  );
+}
+
+function Views({ view, onChoose }: { view: RoomView; onChoose: (view: RoomView) => void }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.views} accessibilityRole="tablist">
+      {(['plan', 'list'] as const).map((one) => (
+        <Pressable
+          key={one}
+          onPress={() => onChoose(one)}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: view === one }}
+          style={[styles.view, view === one && styles.viewOn]}
+          testID={`room.view.${one}`}
+        >
+          <Text size={15} weight={view === one ? 'bold' : 'semibold'}>
+            {t(`service.room.view.${one}`)}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+interface PageProps {
+  top: ReactNode;
+  contentStyle: StyleProp<ViewStyle>;
+  body: ReactNode;
+  docked: ReactNode;
+}
+
+function Page({ top, contentStyle, body, docked }: PageProps) {
+  return (
+    <View style={[styles.grow, styles.row]}>
+      <ScrollView style={styles.grow} contentContainerStyle={contentStyle} testID="service.room">
+        {top}
+        {body}
+      </ScrollView>
+      {docked}
+    </View>
+  );
+}
+
+type Floor = ReturnType<typeof useFloor>;
+
+interface Opened {
+  key: string;
+  top: string | null;
+}
+
+function Room({
+  read,
+  floor,
+  phase,
+  page,
+}: {
+  read: FloorRead;
+  floor: Floor;
+  phase: ServicePhase;
+  page: Omit<PageProps, 'body' | 'docked'>;
+}) {
+  const { t } = useTranslation();
+  const locale = dateLocale();
+  const sections = roomSections(read, locale);
+  const tables = sections.flatMap((section) => section.tables);
+  const hasPlan = tables.length > 0;
+  const [view, choose] = useChosenView(hasPlan);
+  const [open, setOpen] = useState<Opened | null>(null);
+  const [sort, setSort] = useState<RoomSort>({ key: 'table', reversed: false });
+  const [lines, setLines] = useState<Record<string, RequestLine>>({});
+  const [offline, setOffline] = useState(false);
+  const [say, setSay] = useState<string | null>(null);
+  const [said, setSaid] = useState(0);
+  const tiles = useRef(new Map<string, ViewInstance | null>());
+  const heading = useRef<ViewInstance | null>(null);
+  const focusTo = useRef<'panel' | string | null>(null);
+  const heard = useRef<Set<string> | null>(null);
+  const started = phase !== 'notStarted';
+  const alerts = read.manage && started ? roomAlerts(read) : [];
+  const openTable = tables.find((one) => one.key === open?.key) ?? null;
+  const online = floor.freshness.state !== 'noConnection';
+
+  useReadOut(say, { answer: said });
+
+  useEffect(() => {
+    const to = focusTo.current;
+    if (to == null) return;
+    focusTo.current = null;
+    moveScreenReaderFocus(to === 'panel' ? heading.current : (tiles.current.get(to) ?? null));
+  });
+
+  const alertIds = alerts.map((one) => one.id).join(' ');
+  useEffect(() => {
+    const ids = alertIds === '' ? [] : alertIds.split(' ');
+    const before = heard.current;
+    heard.current = new Set(ids);
+    if (before == null) return;
+    const fresh = alerts.find((one) => !before.has(one.id));
+    if (fresh != null) announce(alertTitle(t, fresh));
+    // Only a change in which alerts are listed is announced.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alertIds]);
+
+  function announce(words: string): void {
+    setSay(words);
+    setSaid((n) => n + 1);
+  }
+
+  function openPanel(key: string, top: string | null = null): void {
+    setOpen({ key, top });
+    focusTo.current = 'panel';
+  }
+
+  function closePanel(): void {
+    const key = open?.key ?? null;
+    setOpen(null);
+    focusTo.current = key;
+  }
+
+  function refusedOffline(): void {
+    setOffline(true);
+    announce(t('service.room.offline'));
+  }
+
+  function lineFor(id: string, line: RequestLine | null): void {
+    setOffline(false);
+    setLines(({ [id]: _, ...rest }) => (line == null ? rest : { ...rest, [id]: line }));
+  }
+
+  function closed(request: GuestRequestRead, answer: RequestClosing, said: string): void {
+    if (answer === 'offline') refusedOffline();
+    else if (answer === 'closed') {
+      lineFor(request.id, null);
+      announce(t(said, { words: request.words }));
+    } else if (answer === 'refused' || answer === 'failed') lineFor(request.id, 'closeFailed');
+    else if (answer !== 'blank') lineFor(request.id, answer);
+  }
+
+  const tileRef = (key: string) => (node: ViewInstance | null) => {
+    tiles.current.set(key, node);
+  };
+
+  const body = (
+    <View style={styles.room} testID="room">
+      {offline && !online && (
+        <View accessibilityRole="alert" style={styles.notice} testID="room.offline">
+          <Glyph name="wifiOff" ink={tokens.colorInk} />
+          <Text size={15} weight="semibold" style={styles.grow}>
+            {t('service.room.offline')}
+          </Text>
+        </View>
+      )}
+      <Views view={view} onChoose={choose} />
+      <View style={styles.columns}>
+        <View style={[styles.grow, styles.stack]}>
+          {hasPlan && <Sections sections={sections} />}
+          {view === 'plan' ? (
+            hasPlan ? (
+              <Plan
+                read={read}
+                sections={sections}
+                open={open?.key ?? null}
+                tileRef={tileRef}
+                onOpen={(key) => openPanel(key)}
+              />
+            ) : (
+              <View style={styles.card} testID="room.noPlan">
+                <Text size={20} weight="bold" accessibilityRole="header">
+                  {t('service.room.noPlan')}
+                </Text>
+                <View style={styles.start}>
+                  <SecondaryButton
+                    label={t('service.room.showList')}
+                    onPress={() => choose('list')}
+                    testID="room.showList"
+                  />
+                </View>
+              </View>
+            )
+          ) : hasPlan ? (
+            <List
+              read={read}
+              tables={sortedRows(tables, sort, locale)}
+              sort={sort}
+              open={open?.key ?? null}
+              tileRef={tileRef}
+              onSort={(key) => setSort(pressSort(sort, key))}
+              onOpen={(key) => openPanel(key)}
+            />
+          ) : (
+            <View style={styles.card} testID="room.noPlanList">
+              <Text size={20} weight="bold" accessibilityRole="header">
+                {t('service.room.noPlan')}
+              </Text>
+              <Text size={15} style={styles.secondary}>
+                {t('service.room.noPlanLine')}
+              </Text>
+            </View>
+          )}
+        </View>
+        {openTable == null && read.manage && (
+          <Alerts
+            alerts={alerts}
+            tables={tables}
+            read={read}
+            onGo={(alert) =>
+              openPanel(alert.table, alert.kind === 'request' ? alert.request : null)
+            }
+          />
+        )}
+      </View>
+    </View>
+  );
+
+  const docked =
+    openTable == null ? null : (
+      <View style={styles.docked} testID="room.docked">
+        <ScrollView contentContainerStyle={styles.dockedBody} keyboardShouldPersistTaps="handled">
+          <Panel
+            read={read}
+            table={openTable}
+            top={open?.top ?? null}
+            floor={floor}
+            lines={lines}
+            heading={heading}
+            onClose={closePanel}
+            onTake={(request) => {
+              void floor.takeRequest(request.id).then((answer) => {
+                if (answer === 'offline') refusedOffline();
+                else lineFor(request.id, answer === 'taken' ? null : answer);
+                if (answer === 'taken')
+                  announce(t('service.room.said.taken', { words: request.words }));
+              });
+            }}
+            onDone={(request) => {
+              void floor
+                .finishRequest(request.id)
+                .then((answer) => closed(request, answer, 'service.room.said.done'));
+            }}
+            onDecline={async (request, reason) => {
+              const answer = await floor.declineRequest(request.id, reason);
+              closed(request, answer, 'service.room.said.declined');
+
+              return answer;
+            }}
+            onRefused={(request, line) => {
+              if (line === 'offline') refusedOffline();
+              else lineFor(request.id, line);
+            }}
+          />
+        </ScrollView>
+      </View>
+    );
+
+  return <Page {...page} body={body} docked={docked} />;
+}
+
+function Sections({ sections }: { sections: readonly RoomSection[] }) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.sections}>
+      {sections.map((section) => {
+        const nobody = section.people.length === 0;
+        const name = sectionName(t, section);
+
+        return (
+          <View
+            key={section.id}
+            style={[styles.card, styles.section]}
+            testID={`room.section.${section.id}`}
+          >
+            <View style={[styles.tile, nobody && styles.tileNobody]} {...hidden}>
+              {nobody ? (
+                <Glyph name="userX" ink={tokens.colorInk} size={20} />
+              ) : (
+                <Text size={16} weight="bold" style={styles.accent} accessible={false}>
+                  {name.slice(-1)}
+                </Text>
+              )}
+            </View>
+            <View style={[styles.grow, styles.tight]}>
+              <Text size={15} weight="bold">
+                {nobody
+                  ? t('service.room.sectionNobody', { section: name })
+                  : t('service.room.sectionLine', {
+                      section: name,
+                      people: peopleOf(section.people, dateLocale()),
+                    })}
+              </Text>
+              <Text size={13} style={styles.secondary}>
+                {t('service.room.tables', { count: section.tables.length })}
+              </Text>
+              {section.behind && <BehindChip words={t('service.room.behind')} />}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function BehindChip({ words }: { words: string }) {
+  return (
+    <View style={styles.chip}>
+      <Glyph name="behind" ink={tokens.colorInk} size={13} />
+      <Text size={13} weight="semibold">
+        {words}
+      </Text>
+    </View>
+  );
+}
+
+function StateLine({ table, size = 13 }: { table: FloorTable; size?: number }) {
+  const { t } = useTranslation();
+  if (table.word === 'behind' && table.earlierCourse == null)
+    return <BehindChip words={wordSaid(t, table)} />;
+
+  return <WordLine shape={SHAPE_OF_WORD[table.word]} said={wordSaid(t, table)} size={size} />;
+}
+
+function Extras({ table, request }: { table: FloorTable; request: boolean }) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      {request && (
+        <View style={styles.wrap}>
+          <Glyph name="request" ink={tokens.colorInk} size={14} />
+          <Text size={13} weight="semibold">
+            {t('service.room.request')}
+          </Text>
+        </View>
+      )}
+      {table.flagged.length > 0 && (
+        <View style={styles.wrap}>
+          <Glyph name="flag" ink={tokens.colorBrokenText} size={14} />
+          <Text size={13} weight="semibold" style={styles.broken}>
+            {t('service.floor.flagged', { count: table.flagged.length })}
+          </Text>
+        </View>
+      )}
+    </>
+  );
+}
+
+/** One focusable button per table, in the plan's order; the app adds no key handling (Decided, 12 Nov). */
+function Plan({
+  read,
+  sections,
+  open,
+  tileRef,
+  onOpen,
+}: {
+  read: FloorRead;
+  sections: readonly RoomSection[];
+  open: string | null;
+  tileRef: (key: string) => (node: ViewInstance | null) => void;
+  onOpen: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <View style={styles.card} testID="room.plan">
+      <View style={styles.zones}>
+        {sections.map((section) => (
+          <View key={section.id} style={styles.zone}>
+            <Text size={12} weight="semibold" style={styles.label} {...hidden} accessible={false}>
+              {sectionName(t, section).toLocaleUpperCase(dateLocale())}
+            </Text>
+            <View style={styles.tiles}>
+              {section.tables.map((table) => {
+                const request = hasOpenRequest(read, table.key);
+
+                return (
+                  <Pressable
+                    key={table.key}
+                    ref={tileRef(table.key)}
+                    onPress={() => onOpen(table.key)}
+                    accessibilityRole="button"
+                    accessibilityLabel={tableSaid(t, table, request)}
+                    accessibilityState={{ expanded: open === table.key }}
+                    style={[styles.tableTile, open === table.key && styles.tableTileOn]}
+                    testID={`room.tile.${table.key}`}
+                  >
+                    <View style={styles.tileHead}>
+                      <Text size={15} weight="bold">
+                        {blockName(t, table)}
+                      </Text>
+                      <Text size={13} style={styles.secondary}>
+                        {table.covers}
+                      </Text>
+                    </View>
+                    <StateLine table={table} />
+                    <Extras table={table} request={request} />
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+        ))}
+      </View>
+      <View style={[styles.sep, styles.key]} {...hidden}>
+        <Text size={12} weight="semibold" style={styles.label} accessible={false}>
+          {t('service.room.key.title').toLocaleUpperCase(dateLocale())}
+        </Text>
+        <View style={styles.keyList}>
+          {KEY_WORDS.map((word) => (
+            <View key={word} style={styles.wrap}>
+              <ShapeMark shape={SHAPE_OF_WORD[word]} />
+              <Text size={13} accessible={false}>
+                {keyLine(t, word, read.room?.behindAfter)}
+              </Text>
+            </View>
+          ))}
+          <View style={styles.wrap}>
+            <Glyph name="request" ink={tokens.colorInk} size={14} />
+            <Text size={13} accessible={false}>
+              {t(KEY_REQUEST)}
+            </Text>
+          </View>
+          <View style={styles.wrap}>
+            <Glyph name="flag" ink={tokens.colorBrokenText} size={14} />
+            <Text size={13} style={styles.broken} accessible={false}>
+              {t(KEY_FLAGGED)}
+            </Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function List({
+  read,
+  tables,
+  sort,
+  open,
+  tileRef,
+  onSort,
+  onOpen,
+}: {
+  read: FloorRead;
+  tables: readonly FloorTable[];
+  sort: RoomSort;
+  open: string | null;
+  tileRef: (key: string) => (node: ViewInstance | null) => void;
+  onSort: (key: RoomSortKey) => void;
+  onOpen: (key: string) => void;
+}) {
+  const { t } = useTranslation();
+  const head = (key: RoomSortKey, flex: number) => {
+    const said = ariaSort(sort, key);
+    const word = t(`service.room.column.${key}`);
+
+    return (
+      <Pressable
+        onPress={() => onSort(key)}
+        accessibilityRole="button"
+        accessibilityLabel={
+          said === 'none' ? word : t(`service.room.said.sorted.${said}`, { column: word })
+        }
+        style={[styles.headCell, { flex }]}
+        testID={`room.sort.${key}`}
+      >
+        <Text size={12} weight="bold" style={styles.accent}>
+          {`${word}${said === 'none' ? '' : said === 'ascending' ? ' ↑' : ' ↓'}`}
+        </Text>
+      </Pressable>
+    );
+  };
+  const plain = (key: 'covers' | 'state' | 'onIt', flex: number) => (
+    <Text size={12} weight="bold" style={[styles.cell, styles.secondary, { flex }]}>
+      {t(`service.room.column.${key}`)}
+    </Text>
+  );
+
+  return (
+    <View style={styles.card} testID="room.list">
+      <View style={styles.listRow}>
+        {head('table', 1)}
+        {head('section', 1.1)}
+        {plain('covers', 0.7)}
+        {plain('state', 2)}
+        {head('wait', 1.1)}
+        {plain('onIt', 1.6)}
+      </View>
+      {tables.map((table) => {
+        const request = hasOpenRequest(read, table.key);
+
+        return (
+          <Pressable
+            key={table.key}
+            ref={tileRef(table.key)}
+            onPress={() => onOpen(table.key)}
+            accessibilityRole="button"
+            accessibilityLabel={tableSaid(t, table, request)}
+            accessibilityState={{ expanded: open === table.key }}
+            style={[styles.listRow, styles.sep, open === table.key && styles.tableTileOn]}
+            testID={`room.row.${table.key}`}
+          >
+            <Text size={14} weight="bold" style={[styles.cell, styles.accent, { flex: 1 }]}>
+              {blockName(t, table)}
+            </Text>
+            <Text size={14} style={[styles.cell, { flex: 1.1 }]}>
+              {sectionName(t, table.section)}
+            </Text>
+            <Text size={14} style={[styles.cell, { flex: 0.7 }]}>
+              {table.covers}
+            </Text>
+            <View style={[styles.cell, styles.tight, { flex: 2 }]}>
+              <StateLine table={table} />
+              <Extras table={table} request={request} />
+            </View>
+            <Text size={14} style={[styles.cell, { flex: 1.1 }]}>
+              {table.wait == null
+                ? t('service.room.nothingWaiting')
+                : t('service.room.minutes', { count: table.wait })}
+            </Text>
+            <Text size={14} style={[styles.cell, { flex: 1.6 }]}>
+              {table.people.length === 0
+                ? t('service.room.nobody')
+                : peopleOf(table.people, dateLocale())}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function Alerts({
+  alerts,
+  tables,
+  read,
+  onGo,
+}: {
+  alerts: readonly RoomAlertRead[];
+  tables: readonly FloorTable[];
+  read: FloorRead;
+  onGo: (alert: RoomAlertRead) => void;
+}) {
+  const { t } = useTranslation();
+  const nameOf = (key: string) => {
+    const table = tables.find((one) => one.key === key);
+
+    return table == null ? '' : blockName(t, table);
+  };
+  const guestOf = (id: string) =>
+    read.courses
+      .flatMap((course) => course.tables.flatMap((table) => table.guests))
+      .find((one) => one.id === id);
+  const sub = (alert: RoomAlertRead): string => {
+    if (alert.kind === 'behind')
+      return t('service.room.alerts.behindLine', { table: nameOf(alert.table), count: alert.wait });
+    if (alert.kind === 'request')
+      return t('service.room.alerts.requestLine', {
+        table: nameOf(alert.table),
+        words: alert.words,
+      });
+    const guest = guestOf(alert.guestId);
+
+    return t('service.room.alerts.allergyLine', {
+      table: nameOf(alert.table),
+      guest: guest == null ? '' : seatName(t, guest),
+    });
+  };
+
+  return (
+    <View style={[styles.card, styles.side]} testID="room.alerts">
+      <Text size={20} weight="bold" accessibilityRole="header">
+        {t('service.room.alerts.title')}
+      </Text>
+      {alerts.length === 0 ? (
+        <Text size={15} style={styles.secondary}>
+          {t('service.room.alerts.none')}
+        </Text>
+      ) : (
+        alerts.map((alert, at) => {
+          const guest = alert.kind === 'allergy' ? guestOf(alert.guestId) : undefined;
+
+          return (
+            <View
+              key={alert.id}
+              style={[styles.alert, at > 0 && styles.sep]}
+              testID={`room.alert.${alert.id}`}
+            >
+              <View
+                style={[styles.alertIcon, alert.kind === 'allergy' && styles.alertBroken]}
+                {...hidden}
+              >
+                <Glyph
+                  name={ALERT_GLYPH[alert.kind]}
+                  ink={alert.kind === 'allergy' ? tokens.colorBrokenText : tokens.colorInk}
+                />
+              </View>
+              <View style={[styles.grow, styles.tight]}>
+                <Text size={15} weight="bold">
+                  {alertTitle(t, alert)}
+                </Text>
+                <Text size={14} style={styles.secondary}>
+                  {sub(alert)}
+                </Text>
+                {guest != null && <FlagWords guest={guest} />}
+                <View style={styles.start}>
+                  <SecondaryButton
+                    label={t('service.room.alerts.go')}
+                    onPress={() => onGo(alert)}
+                    testID={`room.go.${alert.id}`}
+                  />
+                </View>
+              </View>
+            </View>
+          );
+        })
+      )}
+    </View>
+  );
+}
+
+/** The table's panel (sc-4026): it acts on requests and nothing else. */
+function Panel({
+  read,
+  table,
+  top,
+  floor,
+  lines,
+  heading,
+  onClose,
+  onTake,
+  onDone,
+  onDecline,
+  onRefused,
+}: {
+  read: FloorRead;
+  table: FloorTable;
+  top: string | null;
+  floor: Floor;
+  lines: Readonly<Record<string, RequestLine>>;
+  heading: React.RefObject<ViewInstance | null>;
+  onClose: () => void;
+  onTake: (request: GuestRequestRead) => void;
+  onDone: (request: GuestRequestRead) => void;
+  onDecline: (request: GuestRequestRead, reason: string) => Promise<RequestClosing>;
+  onRefused: (request: GuestRequestRead, line: RequestLine) => void;
+}) {
+  const { t } = useTranslation();
+  const course = read.courses.find((one) => one.course.id === table.courseId);
+  const courseName = (id: string) =>
+    read.courses.find((one) => one.course.id === id)?.course.name ?? '';
+
+  const owedLine = (plate: ServicePlateRead) => {
+    const last = plate.sentBack.at(-1);
+
+    return [
+      ...(plate.courseId === table.courseId ? [] : [courseName(plate.courseId)]),
+      t(`service.owed.${plate.owedReason ?? 'toFollow'}`),
+      ...(plate.owedReason === 'sentBack' && last != null
+        ? [t(`service.sentBack.${last.reason}`)]
+        : []),
+      itemsOf(plate, t),
+    ].join(' · ');
+  };
+
+  return (
+    <View style={styles.panel} testID={`room.panel.${table.key}`}>
+      <View style={styles.panelHead}>
+        <View ref={heading} accessible style={[styles.grow, styles.tight]}>
+          <Text size={24} weight="bold" accessibilityRole="header">
+            {blockName(t, table)}
+          </Text>
+          <StateLine table={table} size={15} />
+          <Text size={14} style={styles.secondary}>
+            {headerWords(t, table)}
+          </Text>
+        </View>
+        <SecondaryButton label={t('service.room.close')} onPress={onClose} testID="room.close" />
+      </View>
+
+      {table.flagged.length > 0 && (
+        <Part title={t('service.floor.flaggedGuests')}>
+          {table.flagged.map((guest) => (
+            <View key={guest.id} style={styles.tight}>
+              <Text size={15} weight="bold">
+                {seatName(t, guest)}
+              </Text>
+              <FlagWords guest={guest} />
+              {guest.order != null && (
+                <Text size={14} style={styles.secondary}>
+                  {`${itemsOf(guest.order, t)} · ${stageSaid(t, guest).said}`}
+                </Text>
+              )}
+              {guest.owed.map((plate) => (
+                <Text key={plate.id} size={14} style={styles.secondary}>
+                  {owedLine(plate)}
+                </Text>
+              ))}
+            </View>
+          ))}
+        </Part>
+      )}
+
+      <RequestsPart
+        read={read}
+        table={table}
+        freshness={floor.freshness}
+        phone={false}
+        lines={lines}
+        room={{ top, manage: read.manage }}
+        onTake={onTake}
+        onDone={onDone}
+        onDecline={onDecline}
+        onRefused={onRefused}
+      />
+
+      {table.trays.length > 0 && (
+        <Part title={t('service.floor.trays')}>
+          {table.trays.map((tray) => (
+            <View key={tray.id} style={styles.wrap}>
+              <Text size={14}>
+                {t('service.floor.tray', {
+                  waiter: tray.waiter,
+                  plates: t('service.floor.plates', { count: tray.plates }),
+                  stage: tray.stage == null ? '' : t(`service.stage.${tray.stage}`),
+                })}
+              </Text>
+              {tray.paused && (
+                <StatusChip
+                  look={PHASE_LOOK.paused}
+                  word={t('service.floor.trayPaused')}
+                  testID={`room.tray.${tray.id}.paused`}
+                />
+              )}
+            </View>
+          ))}
+        </Part>
+      )}
+
+      <Part title={t('service.floor.seats')}>
+        <SeatRing guests={table.guests} />
+        {table.guests.map((guest, at) => {
+          const stage = stageSaid(t, guest);
+          const held = guest.order?.held === true ? guest.order : null;
+          const readyIn = held?.holding
+            .map((key) => course?.items.find((one) => one.key === key)?.readyIn)
+            .find((n) => n != null);
+
+          return (
+            <View
+              key={guest.id}
+              style={[styles.seat, at > 0 && styles.sep]}
+              testID={`room.seat.${String(guest.seat)}`}
+            >
+              <View style={styles.seatHead}>
+                <Text size={15} weight="bold" style={styles.grow}>
+                  {guest.name == null
+                    ? t('service.floor.seat', { seat: guest.seat })
+                    : t('service.room.seatNamed', { seat: guest.seat, name: guest.name })}
+                </Text>
+                <View style={styles.wrap}>
+                  <ShapeMark shape={stage.shape} />
+                  <Text size={13} weight="semibold">
+                    {stage.said}
+                  </Text>
+                </View>
+              </View>
+              <FlagWords guest={guest} />
+              {guest.order != null && (
+                <Text size={14} style={styles.secondary}>
+                  {itemsOf(guest.order, t)}
+                </Text>
+              )}
+              {held != null && (
+                <Text size={14} style={styles.secondary}>
+                  {[
+                    held.holding
+                      .map((key) =>
+                        heldItem(
+                          t,
+                          course?.items.find((one) => one.key === key),
+                          key,
+                        ),
+                      )
+                      .join(', '),
+                    ...(readyIn == null ? [] : [t('service.readyIn', { minutes: readyIn })]),
+                    ...(held.choice == null ? [] : [t(`service.choice.${held.choice}`)]),
+                  ].join(' · ')}
+                </Text>
+              )}
+              {guest.owed.map((plate) => (
+                <Text key={plate.id} size={14} weight="semibold" style={styles.owed}>
+                  {owedLine(plate)}
+                </Text>
+              ))}
+            </View>
+          );
+        })}
+      </Part>
+
+      <ClosedRequests read={read} table={table} lines={lines} />
+
+      <View style={[styles.sep, styles.onIt]}>
+        <Text size={14}>{onItWords(t, table, dateLocale())}</Text>
+      </View>
+    </View>
+  );
+}
+
+const RING_FILL: Partial<Record<Shape, string>> = {
+  filled: tokens.colorAccent,
+  dot: tokens.colorAccentTintBorder,
+  hatched: 'url(#roomHatch)',
+};
+
+function SeatRing({ guests }: { guests: FloorTable['guests'] }) {
+  const { t } = useTranslation();
+  const c = 110;
+  const at = (i: number) => {
+    const angle = (i / guests.length) * Math.PI * 2 - Math.PI / 2;
+
+    return { x: c + Math.cos(angle) * 86, y: c + Math.sin(angle) * 86 };
+  };
+
+  return (
+    <View style={styles.ring} {...hidden}>
+      <Svg width={220} height={220}>
+        <Defs>
+          <HatchPattern id="roomHatch" ground={tokens.colorCard} />
+        </Defs>
+        <Circle cx={c} cy={c} r={52} fill={tokens.colorInset} stroke={tokens.colorBorder} />
+        {guests.map((guest, i) => {
+          const shape = stageSaid(t, guest).shape;
+          const { x, y } = at(i);
+          const fill = RING_FILL[shape] ?? tokens.colorCard;
+
+          return (
+            <Circle
+              key={`seat${guest.id}`}
+              cx={x}
+              cy={y}
+              r={17}
+              fill={fill}
+              stroke={shape === 'filled' || shape === 'dot' ? fill : tokens.colorInkTertiary}
+              strokeWidth={shape === 'ring' ? 3 : 1.5}
+              {...(shape === 'dashed' ? { strokeDasharray: '4 3' } : {})}
+            />
+          );
+        })}
+        {guests.map((guest, i) => {
+          const { x, y } = at(i);
+
+          return (
+            <SvgText
+              key={`n${guest.id}`}
+              x={x}
+              y={y + 5}
+              fontSize={13}
+              fontWeight="700"
+              textAnchor="middle"
+              fill={stageSaid(t, guest).shape === 'filled' ? tokens.colorCard : tokens.colorInk}
+            >
+              {String(guest.seat)}
+            </SvgText>
+          );
+        })}
+      </Svg>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  grow: { flex: 1, minWidth: 0 },
+  row: { flexDirection: 'row' },
+  room: { gap: tokens.spaceMd },
+  stack: { gap: tokens.spaceMd },
+  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  tight: { gap: 4 },
+  wrap: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 6 },
+  start: { alignSelf: 'flex-start' },
+  accent: { color: tokens.colorAccentText },
+  secondary: { color: tokens.colorInkSecondary },
+  broken: { color: tokens.colorBrokenText },
+  label: { color: tokens.colorInkSecondary, letterSpacing: 0.6 },
+  sep: { borderTopWidth: 1, borderTopColor: tokens.colorBorder },
+  card: {
+    gap: tokens.spaceSm,
+    padding: tokens.spaceLg,
+    borderRadius: tokens.radiusCardPhone,
+    borderWidth: 1,
+    borderColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  skeleton: { borderRadius: 24, backgroundColor: tokens.colorInset, marginBottom: tokens.spaceMd },
+  notice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 10,
+    padding: tokens.spaceMd,
+    borderRadius: 12,
+    backgroundColor: tokens.colorInset,
+  },
+  views: {
+    flexDirection: 'row',
+    alignSelf: 'flex-start',
+    gap: 4,
+    padding: 4,
+    borderRadius: 26,
+    backgroundColor: tokens.colorTrack,
+  },
+  view: {
+    minHeight: tokens.sizeHit,
+    paddingHorizontal: tokens.spaceLg,
+    borderRadius: 22,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  viewOn: { backgroundColor: tokens.colorCard },
+  side: { width: 320 },
+  sections: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  section: { flexDirection: 'row', flexGrow: 1, flexBasis: 170, padding: tokens.spaceMd },
+  tile: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorAccentTint,
+  },
+  tileNobody: {
+    borderWidth: 2,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorInkTertiary,
+    backgroundColor: tokens.colorCard,
+  },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 4,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 10,
+    backgroundColor: tokens.colorInset,
+  },
+  zones: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
+  zone: {
+    flexGrow: 1,
+    flexBasis: 260,
+    gap: tokens.spaceSm,
+    padding: tokens.spaceMd,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderStyle: 'dashed',
+    borderColor: tokens.colorControlBorder,
+  },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceSm },
+  tableTile: {
+    minWidth: 120,
+    flexGrow: 1,
+    minHeight: tokens.sizeHit,
+    gap: 4,
+    padding: tokens.spaceSm,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: tokens.colorControlBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  tableTileOn: { borderColor: tokens.colorAccent, backgroundColor: tokens.colorAccentTint },
+  tileHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: 6,
+  },
+  key: { paddingTop: tokens.spaceMd, gap: tokens.spaceSm },
+  keyList: { flexDirection: 'row', flexWrap: 'wrap', gap: tokens.spaceMd },
+  listRow: { flexDirection: 'row', alignItems: 'flex-start', minHeight: tokens.sizeHit, gap: 6 },
+  headCell: { minHeight: tokens.sizeHit, justifyContent: 'center' },
+  cell: { paddingVertical: 12 },
+  alert: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: tokens.spaceMd,
+    paddingVertical: 12,
+  },
+  alertIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: tokens.colorInset,
+  },
+  alertBroken: { backgroundColor: tokens.colorBrokenTint },
+  docked: {
+    width: 420,
+    borderLeftWidth: 1,
+    borderLeftColor: tokens.colorBorder,
+    backgroundColor: tokens.colorCard,
+  },
+  dockedBody: { padding: tokens.spaceLg, paddingTop: tokens.spaceXl },
+  panel: { gap: tokens.spaceLg },
+  panelHead: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceMd },
+  ring: { alignSelf: 'center' },
+  seat: { gap: 4, paddingVertical: 10 },
+  seatHead: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceSm },
+  owed: {
+    paddingLeft: tokens.spaceMd,
+    borderLeftWidth: 2,
+    borderLeftColor: tokens.colorControlBorder,
+  },
+  onIt: { paddingTop: tokens.spaceMd },
+});

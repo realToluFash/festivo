@@ -71,6 +71,29 @@ final class MoneyTest extends TestCase
         self::assertSame('12.500', self::money('en')->example('KWD'));
     }
 
+    /** @return iterable<string, array{int, string, string, string}> */
+    public static function shownAsTheWebDoes(): iterable
+    {
+        yield 'en pounds' => [2_500_000, 'GBP', 'en', '£25,000.00'];
+        yield 'en euros' => [123_450, 'EUR', 'en', '€1,234.50'];
+        yield 'en dollars without US' => [2_500_000, 'USD', 'en', '$25,000.00'];
+        yield 'es pounds' => [2_500_000, 'GBP', 'es', "25.000,00\u{a0}GBP"];
+        yield 'es four digits ungrouped' => [123_450, 'EUR', 'es', "1234,50\u{a0}€"];
+        yield 'fr pounds' => [2_500_000, 'GBP', 'fr', "25\u{202f}000,00\u{a0}£GB"];
+        yield 'fr euros' => [123_450, 'EUR', 'fr', "1\u{202f}234,50\u{a0}€"];
+        yield 'pt is European' => [2_500_000, 'GBP', 'pt', "25\u{a0}000,00\u{a0}£"];
+        yield 'pt four digits ungrouped' => [123_450, 'EUR', 'pt', "1234,50\u{a0}€"];
+        yield 'yen has no decimals' => [4500, 'JPY', 'en', '¥4,500'];
+    }
+
+    #[Test]
+    #[DataProvider('shownAsTheWebDoes')]
+    public function anAmountIsShownInTheLanguagesNumberLocale(int $minor, string $currency, string $locale, string $shown): void
+    {
+        self::assertSame($shown, Money::inLocale($minor, $currency, $locale));
+        self::assertSame($shown, self::money($locale)->shown($minor, $currency));
+    }
+
     private static function money(string $locale): Money
     {
         $translator = new Translator($locale);

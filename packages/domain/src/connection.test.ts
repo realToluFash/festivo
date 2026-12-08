@@ -171,6 +171,27 @@ describe('a load given the 20 s', () => {
     expect(outcome).toHaveBeenCalledWith(new Error('no answer'));
   });
 
+  it('aborts a load it was handed as a function when it gives up on it (sc-106642)', async () => {
+    vi.useFakeTimers();
+    let asked: AbortSignal | undefined;
+    const outcome = vi.fn();
+
+    answeredWithin(
+      (signal) => {
+        asked = signal;
+
+        return new Promise(() => {});
+      },
+      () => new Error('no answer'),
+    ).catch(outcome);
+    await vi.advanceTimersByTimeAsync(NO_ANSWER_MS - 1);
+    expect(asked?.aborted).toBe(false);
+
+    await vi.advanceTimersByTimeAsync(1);
+    expect(asked?.aborted).toBe(true);
+    expect(outcome).toHaveBeenCalledWith(new Error('no answer'));
+  });
+
   it('passes an answer or a failure on as it came', async () => {
     await expect(answeredWithin(Promise.resolve('loaded'), () => 'late')).resolves.toBe('loaded');
     await expect(answeredWithin(Promise.reject(new Error('503')), () => 'late')).rejects.toThrow(

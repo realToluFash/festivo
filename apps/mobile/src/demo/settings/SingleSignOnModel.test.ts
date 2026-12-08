@@ -36,7 +36,8 @@ import {
   testStarted,
   withSaved,
 } from './SingleSignOnModel.ts';
-import { atSsoDomain, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
+import { SAMPLE } from '../samples.ts';
+import { atSsoDomain, signInOutcome, signInSsoOf, ssoWayFor } from './SingleSignOnSignIn.ts';
 import { SSO_WORDS as W } from './SingleSignOnWords.ts';
 
 const AT = '10:42';
@@ -258,13 +259,28 @@ describe('signing in through the organisation’s provider', () => {
     expect(atSsoDomain('@ire.events')).toBe(false);
   });
 
-  it('hands over, refuses, or lets an owner past', () => {
+  it('hands over, and refuses only once an address has signed in another way', () => {
     expect(ssoWayFor(null, 'priya@ire.events', false)).toBe('password');
     expect(ssoWayFor('sso_handoff', 'ana@gmail.com', false)).toBe('password');
     expect(ssoWayFor('sso_handoff', 'priya@ire.events', false)).toBe('handoff');
     expect(ssoWayFor('sso_handoff', 'priya@ire.events', true)).toBe('password');
-    expect(ssoWayFor('sso_required', 'priya@ire.events', true)).toBe('required');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', false)).toBe('handoff');
     expect(ssoWayFor('sso_required', 'folake@ire.events', false)).toBe('handoff');
-    expect(ssoWayFor('sso_required', 'folake@ire.events', true)).toBe('breakGlass');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', true)).toBe('password');
+    expect(ssoWayFor('sso_required', 'folake@ire.events', true)).toBe('password');
+    expect(ssoWayFor('sso_required', 'priya@ire.events', true, true)).toBe('required');
+  });
+
+  it('checks the password before it refuses, so a wrong one says the same for everyone', () => {
+    for (const email of ['priya@ire.events', 'folake@ire.events', 'nobody@ire.events'])
+      expect(signInOutcome('sso_required', email, 'wrong')).toBe('wrong');
+    expect(signInOutcome('sso_required', 'ana@gmail.com', SAMPLE.password)).toBe('wrong');
+  });
+
+  it('refuses a member at the domain under required sign-on, never an owner', () => {
+    expect(signInOutcome('sso_required', 'priya@ire.events', SAMPLE.password)).toBe('refused');
+    expect(signInOutcome('sso_required', ' Folake@IRE.events ', SAMPLE.password)).toBe('signedIn');
+    expect(signInOutcome('sso_handoff', 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
+    expect(signInOutcome(null, 'priya@ire.events', SAMPLE.password)).toBe('signedIn');
   });
 });

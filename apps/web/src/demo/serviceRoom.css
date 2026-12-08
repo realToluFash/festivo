@@ -114,6 +114,17 @@
   font: var(--typeSmallStrong);
 }
 
+.sr-room-demo .sr-state,
+.sr-room-demo .sr-extra {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+
+.sr-room-demo :is(.sr-state, .sr-extra) > :is(.sr-shape, svg) {
+  flex: none;
+  margin-top: calc((1lh - 14px) / 2);
+}
+
 .sr-state[data-word='behind'] {
   padding: 0 var(--spaceSm);
   border-radius: var(--radiusPill);
@@ -432,14 +443,6 @@
   padding-top: var(--spaceMd);
   border-top: var(--borderCard);
   font: var(--typeSmall);
-}
-
-.sr-spinner {
-  width: 12px;
-  height: 12px;
-  border: 2px solid var(--colorTrack);
-  border-top-color: var(--colorAccent);
-  border-radius: 50%;
 }
 
 .sr-skeleton {

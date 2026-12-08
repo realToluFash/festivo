@@ -8,9 +8,9 @@ import { Text } from '../../components/Text.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from '../events/EventsModel.ts';
 import {
-  AS_OF,
   type BudgetModel,
   amountOf,
+  canSend,
   coverPart,
   linkWords,
   money,
@@ -36,7 +36,7 @@ import {
   MoneyRow,
   PageTitle,
   RingMark,
-  Strip,
+  StaleNotice,
 } from './BudgetParts.tsx';
 import { W, say } from './BudgetWords.ts';
 
@@ -80,15 +80,16 @@ export interface PayersProps {
   onPayer: (key: PayerKey) => void;
   onSend: (key: PayerKey) => void;
   onWashed: () => void;
+  onRetry: () => void;
 }
 
 /** sc-30200 on the iPhone: the payers' card, a row per payer with its link's state, read only. */
-export function PayersList({ m, event, locale, onPayer, onWashed }: PayersProps) {
+export function PayersList({ m, event, locale, onPayer, onWashed, onRetry }: PayersProps) {
   const list = m.payerList;
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const range = rangeOf(totals, (pence) => whole(pence, locale));
-  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} />;
+  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
   if (m.payers === 'noCosts')
     return (
@@ -107,13 +108,13 @@ export function PayersList({ m, event, locale, onPayer, onWashed }: PayersProps)
   return (
     <>
       <PayersTitle m={m} />
-      <PayersNotices m={m} />
+      <PayersNotices m={m} onRetry={onRetry} />
       {m.removed != null && <InfoLine text={say.removed(m.removed)} />}
       <PayersCard
         event={event}
         count={say.payers(list.length)}
         has={rangeOf(payers.has, (pence) => whole(pence, locale))}
-        line={say.hasAPayer(range, whole(payers.noPayer, locale), payers.noPayerCosts)}
+        line={say.outOfNoPayer(range, whole(payers.noPayer, locale), payers.noPayerCosts)}
       />
       <RowList
         items={list.map((payer) => {
@@ -158,18 +159,17 @@ function PayersTitle({ m }: { m: BudgetModel }) {
 }
 
 /** Not live and coming back, then what changed on the web: sc-93's strip and lines, on this view too. */
-function PayersNotices({ m }: { m: BudgetModel }) {
+function PayersNotices({ m, onRetry }: { m: BudgetModel; onRetry: () => void }) {
   return (
     <>
-      {m.link !== 'live' && <Strip words={say.asOf(AS_OF.time, AS_OF.minutes)} />}
-      {m.link === 'reconnecting' && <InfoLine text={W.reconnecting} glyph="refresh" status />}
+      <StaleNotice link={m.link} of="figures" onRetry={onRetry} />
       {m.news != null && <LiveLine words={m.news} />}
     </>
   );
 }
 
 /** Loading, never loaded, no payers, and no payers with no costs either: no figures and no zeros (sc-30200). */
-function PayersFirst({ m }: { m: BudgetModel }) {
+function PayersFirst({ m, onRetry }: { m: BudgetModel; onRetry: () => void }) {
   if (m.figures === 'loading')
     return (
       <>
@@ -189,7 +189,7 @@ function PayersFirst({ m }: { m: BudgetModel }) {
   return (
     <>
       <PayersTitle m={m} />
-      <PayersNotices m={m} />
+      <PayersNotices m={m} onRetry={onRetry} />
       {!m.costs && <Line text={W.noCostsLine} />}
       <Line text={W.noPayersLine} size={16} />
     </>
@@ -263,7 +263,7 @@ function PayerFigures({ m, keyOf, locale }: { m: BudgetModel; keyOf: PayerKey; l
 }
 
 /** A payer's page: their share as the card, Paid, Still to come, Covers, and the link's state. */
-export function PayerPage({ m, event, locale, keyOf }: PayersProps & { keyOf: PayerKey }) {
+export function PayerPage({ m, event, locale, keyOf, onRetry }: PayersProps & { keyOf: PayerKey }) {
   const payer = payerOf(keyOf, m.payerList);
   const share = shareOf(payer, m.lines, m.payerList);
   const fixed = share.settled === share.ifAll;
@@ -290,7 +290,7 @@ export function PayerPage({ m, event, locale, keyOf }: PayersProps & { keyOf: Pa
   return (
     <>
       <PageTitle title={payer.name} />
-      {m.link === 'offline' && <Strip words={say.asOf(AS_OF.time, AS_OF.minutes)} />}
+      <StaleNotice link={m.link} of="figures" onRetry={onRetry} />
       {m.failed === keyOf && <AlertBox text={W.notCreated} />}
       <PayerCard
         event={event}
@@ -301,7 +301,7 @@ export function PayerPage({ m, event, locale, keyOf }: PayersProps & { keyOf: Pa
       />
       <PayerFigures m={m} keyOf={keyOf} locale={locale} />
       <LinkLine link={m.links[keyOf]} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
-      {m.link === 'offline' && <InfoLine text={W.sendNeedsConnection} />}
+      {!canSend(m) && <InfoLine text={W.sendNeedsConnection} />}
     </>
   );
 }
@@ -323,7 +323,7 @@ export function SendAction({
   const first = link === 'notSent' || link === 'revoked';
   const label = m.longName ? `${LONG_NAME.send} ${name}` : first ? say.sendTo(name) : W.sendAgain;
 
-  if (m.link === 'offline') return null;
+  if (!canSend(m)) return null;
   if (first || busy)
     return (
       <PrimaryButton
@@ -347,20 +347,26 @@ export function SendAction({
 }
 
 /** The iPad: what has a payer and what has none, then a card per payer in two columns, Send in each card's foot. */
-export function PayersPad({ m, locale, onSend, onWashed }: PayersProps) {
+export function PayersPad({ m, locale, onSend, onWashed, onRetry }: PayersProps) {
   const { layout } = useShell();
   const big = useAccessibilitySizes();
   const list = m.payerList;
   const payers = payersOf(m.lines, list);
   const totals = totalsOf(m.lines);
   const gap = layout === 'landscape' ? tokens.space5xl : tokens.space3xl;
-  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} />;
+  if (m.figures !== 'shown' || m.payers === 'none') return <PayersFirst m={m} onRetry={onRetry} />;
 
   if (m.payers !== 'shown')
     return (
       <>
         <PageTitle title={W.whoIsPaying} />
         <Line text={W.noCostsLine} size={16} />
+        <RowList
+          items={list.map((payer) => ({
+            key: payer.key,
+            row: <MoneyRow title={payer.name} line={payer.note} />,
+          }))}
+        />
       </>
     );
 
@@ -368,7 +374,7 @@ export function PayersPad({ m, locale, onSend, onWashed }: PayersProps) {
     <>
       <PayersTitle m={m} />
       {m.removed != null && <InfoLine text={say.removed(m.removed)} />}
-      <PayersNotices m={m} />
+      <PayersNotices m={m} onRetry={onRetry} />
       <RowList
         items={[
           {
@@ -446,7 +452,10 @@ function PadCard({
               <Wash on={washes(m, 'payer') && m.washed.includes(keyOf)} onDone={onWashed}>
                 <MoneyRow
                   title={W.theirShare}
-                  line={unpriced > 0 ? say.notPriced(unpriced) : undefined}
+                  line={[
+                    ...(unpriced > 0 ? [say.notPricedLine(unpriced)] : []),
+                    share.settled === share.ifAll ? W.fixedShare : W.rangeLine,
+                  ].join(' ')}
                   value={rangeOf(share, (pence) => money(pence, locale))}
                   quiet
                 />
@@ -477,7 +486,7 @@ function PadCard({
       <View style={styles.foot}>
         {m.failed === keyOf && <AlertBox text={W.notCreated} />}
         <LinkLine link={link} locale={locale} passphrase={m.passphrase.includes(keyOf)} />
-        {m.link === 'offline' ? (
+        {!canSend(m) ? (
           <InfoLine text={W.sendNeedsConnection} />
         ) : first || busy ? (
           <PrimaryButton

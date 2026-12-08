@@ -1,4 +1,5 @@
 import {
+  CARD_RINGS,
   type Pad,
   type Point,
   type Room,
@@ -6,6 +7,7 @@ import {
   feetInches,
   filled,
   free,
+  inReadingOrder,
   metres,
   usable,
 } from './SeatingGeometry.ts';
@@ -104,6 +106,7 @@ export const SEATING_STATES = [
   'presenceSeatList',
   'presenceTwoTables',
   'presenceTwoList',
+  'presenceFiveTables',
   'presenceBothTables',
   'reconnecting',
   'left',
@@ -129,6 +132,11 @@ export const SEATING_STATES = [
   'tablesPicked',
   'list',
   'listOpen',
+  'listSwap',
+  'listChair',
+  'listRefused',
+  'listReadOnly',
+  'listShort',
   'print',
   'printPreparing',
   'printDone',
@@ -174,7 +182,6 @@ export type Ask =
 export type Pop =
   | { kind: 'short'; id: string }
   | { kind: 'swap'; id: string; chair: number }
-  | { kind: 'moveAll'; id: string }
   | { kind: 'addMenu' }
   | { kind: 'people' }
   | { kind: 'select'; field: 'Section' | 'Shape' | 'Rotation' };
@@ -198,6 +205,14 @@ export type Rings = Readonly<Record<string, readonly Choice[]>>;
 export function choicesOn(m: Seating, id: string): readonly Choice[] {
   if (m.presence === 'reconnecting') return [];
   return (m.rings[id] ?? []).filter((one) => !one.who.viewer);
+}
+
+/** What a Tables card draws for its colleagues: a ring for each of the first four, in the order they chose it, and how many more the fourth ring's +n counts (sc-138508). */
+export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[]; more: number } {
+  return {
+    rings: choices.slice(0, CARD_RINGS),
+    more: Math.max(0, choices.length - CARD_RINGS),
+  };
 }
 
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */
@@ -275,6 +290,8 @@ export interface Seating {
   snap: boolean;
   listTab: ListTab;
   listOpen: string | null;
+  /** Where a screen reader goes once the open row leaves its tab: the next row, the one before, or the tab's empty line (sc-138425). */
+  listFocus: { to: string; n: number } | null;
   tableFilter: string | null;
   trayOpen: boolean;
   search: string;
@@ -317,8 +334,33 @@ export function itemOf(m: Seating, id: string | null): Item | null {
   return m.items.find((it) => it.id === id) ?? null;
 }
 
+export const seatedId = (item: string, chair: number): string => `seat:${item}:${chair}`;
+
+export function seatOfPick(id: string | null): { item: string; chair: number } | null {
+  const [kind, item, chair] = (id ?? '').split(':');
+  return kind === 'seat' && item != null && chair != null ? { item, chair: Number(chair) } : null;
+}
+
+export const isPickedChair = (m: Seating, id: string, chair: number): boolean => {
+  const seat = seatOfPick(m.picked);
+  return seat?.item === id && seat.chair === chair;
+};
+
+export function swapLine(m: Seating, id: string, chair: number): string {
+  const who = itemOf(m, id)?.chairs[chair]?.who ?? '';
+  const seat = seatOfPick(m.picked);
+  const from = seat == null ? null : itemOf(m, seat.item);
+  return seat == null || from == null
+    ? say.swapLine(who)
+    : say.swapTo(who, from.name, seat.chair + 1);
+}
+
 export function partyOf(m: Seating, id: string | null): Party | null {
-  return m.tray.find((p) => p.id === id) ?? null;
+  const inTray = m.tray.find((p) => p.id === id);
+  const seat = seatOfPick(id);
+  if (inTray != null || seat == null || id == null) return inTray ?? null;
+  const who = itemOf(m, seat.item)?.chairs[seat.chair]?.who;
+  return who == null ? null : { id, lead: who, plus: 0, group: '', reply: null, companions: [] };
 }
 
 export const isTable = (it: Item): boolean => it.kind !== 'row' && it.kind !== 'single';
@@ -400,9 +442,11 @@ export function summaryLine(m: Seating, coming: number): string {
 export const withSpace = (items: readonly Item[]): Item[] => items.filter((it) => free(it) > 0);
 export const fullOnes = (items: readonly Item[]): Item[] => items.filter((it) => free(it) <= 0);
 
+/** The List, in the room's reading order rather than by section (sc-4016, 28 Nov). */
 export function listed(items: readonly Item[], tab: ListTab): Item[] {
-  if (tab === 'With space') return withSpace(items);
-  return tab === 'Full' ? fullOnes(items) : [...items];
+  const ordered = inReadingOrder(items);
+  if (tab === 'With space') return withSpace(ordered);
+  return tab === 'Full' ? fullOnes(ordered) : ordered;
 }
 
 /** Each section's row: its colour's name, its tables and its seats (sc-3998). */

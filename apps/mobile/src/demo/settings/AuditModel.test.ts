@@ -62,7 +62,7 @@ describe('the audit log’s states (sc-611)', () => {
 
     expect(days.map(({ heading, entries }) => [heading, entries.length])).toEqual([
       ['Today · Monday, Oct 19', 4],
-      ['Sunday, Oct 18', 7],
+      ['Sunday, Oct 18', 9],
       ['Saturday, Oct 17', 2],
       ['Friday, Oct 16', 5],
       ['Tuesday, Oct 6', 2],
@@ -95,7 +95,7 @@ describe('the audit log’s states (sc-611)', () => {
     expect(filtered(NO_FILTERS)).toBe(false);
   });
 
-  it('offers each menu’s choices, Marta Silva marked as left and the twelve types exactly', () => {
+  it('offers each menu’s choices, Marta Silva marked as left and the fourteen types exactly', () => {
     expect(menuChoices('person').map(({ word }) => word)).toEqual([
       'Anyone',
       'Folake Adeyemi',
@@ -112,6 +112,8 @@ describe('the audit log’s states (sc-611)', () => {
       'Guests',
       'Menu',
       'Seating',
+      'Messages',
+      'Service',
       'Schedule',
       'Staff',
       'Budget',
@@ -126,15 +128,45 @@ describe('the audit log’s states (sc-611)', () => {
     expect(auditStart('filter_event').menu).toBe('event');
   });
 
-  it('names the six event sections in every language as the event’s own tabs do (eventNav)', () => {
+  it('names the event sections in every language as the event’s own tabs do (eventNav)', () => {
     for (const [lang, catalogue] of Object.entries({ en, es, fr, pt })) {
       const nav = catalogue.eventNav;
       expect(
-        (['Guests', 'Menu', 'Seating', 'Schedule', 'Staff', 'Budget'] as const).map(
+        (['Guests', 'Menu', 'Seating', 'Messages', 'Schedule', 'Staff', 'Budget'] as const).map(
           (type) => TYPE_WORDS[lang as keyof typeof TYPE_WORDS][type],
         ),
-      ).toEqual([nav.guests, nav.menu, nav.seating, nav.schedule, nav.staff, nav.budget]);
+      ).toEqual([
+        nav.guests,
+        nav.menu,
+        nav.seating,
+        nav.messages,
+        nav.schedule,
+        nav.staff,
+        nav.budget,
+      ]);
     }
+    expect(
+      (['en', 'es', 'fr', 'pt'] as const).map((lang) => [
+        TYPE_WORDS[lang].Messages,
+        TYPE_WORDS[lang].Service,
+      ]),
+    ).toEqual([
+      ['Messages', 'Service'],
+      ['Mensajes', 'Servicio'],
+      ['Messages', 'Service'],
+      ['Mensagens', 'Serviço'],
+    ]);
+  });
+
+  it('files a message under Messages and a course fired under Service, never Guests or Schedule (sc-114856)', () => {
+    const actions = (type: AuditType) =>
+      matching({ ...NO_FILTERS, type }).map(({ action }) => action);
+
+    expect(actions('Messages')).toEqual(['guest_message.sent']);
+    expect(actions('Service')).toEqual(['service.fired']);
+    expect(actions('Guests')).not.toContain('guest_message.sent');
+    expect(actions('Schedule').some((action) => action.startsWith('service.'))).toBe(false);
+    expect(auditStart('filtered_service').filters.type).toBe('Service');
   });
 
   it('filters to Sign-in and security’s three, with Clear filters', () => {
@@ -187,8 +219,8 @@ describe('the audit log’s states (sc-611)', () => {
   });
 
   it('records the network address and device on sign-in and security, none before or by System', () => {
+    expect(detail('detail_signin')).not.toHaveProperty('On');
     expect(detail('detail_signin')).toMatchObject({
-      On: 'Ire Events’s sign-in rules',
       Changes: 'Everyone needs two-factor: Off → On',
       'Type and action': 'Sign-in and security · sign_in_rules.changed',
       'Network address': '203.0.113.17',
@@ -213,6 +245,8 @@ describe('the audit log’s states (sc-611)', () => {
       'Invités',
       'Menu',
       'Plan de table',
+      'Messages',
+      'Service',
       'Programme',
       'Équipe',
       'Budget',
@@ -224,6 +258,10 @@ describe('the audit log’s states (sc-611)', () => {
     expect(menuChoices('type', 'es').map(({ word }) => word)).toContain('Mesas');
     expect(menuChoices('type', 'pt').map(({ word }) => word)).toContain('Equipa');
     expect(buttonWords({ ...NO_FILTERS, type: 'Staff' }, 'fr-FR', 'fr').type).toBe('Équipe');
+    expect((['es', 'fr', 'pt'] as const).map((lang) => menuChoices('type', lang)[0]?.word)).toEqual(
+      ['Todos los tipos', 'Tous les types', 'Todos os tipos'],
+    );
+    expect(buttonWords(NO_FILTERS, 'fr-FR', 'fr').type).toBe('Tous les types');
   });
 
   it('files each new entry under its type by its code, every entry in one type (sc-71986)', () => {
@@ -264,6 +302,16 @@ describe('the audit log’s states (sc-611)', () => {
     expect(href('guestRemoved')).toBe('/demo/events/evt-wed-4?area=guests');
     expect(href('skipped')).toBe('/demo/events/evt-wed-4?area=schedule');
     expect(href('floorLead')).toBe('/demo/events/evt-wed-4?area=staff');
+    expect(href('messageSent')).toBe('/demo/events/evt-wed-4?area=messages');
+    expect(href('courseFired')).toBe('/demo/service-fire?state=started');
+    expect(detail('detail_message')).toMatchObject({
+      On: 'Adaeze & Tunde’s wedding · Messages',
+      'Type and action': 'Messages · guest_message.sent',
+    });
+    expect(detail('detail_service')).toMatchObject({
+      On: 'Adaeze & Tunde’s wedding · Service',
+      'Type and action': 'Service · service.fired',
+    });
     expect(href('seatMoved')).toBe('/demo/events/evt-wed-4?area=guests&state=guest');
     expect(guestOf(guestsStateOf('guest'))).toBe('emeka');
     expect(href('dish')).toBeUndefined();
@@ -279,7 +327,6 @@ describe('the audit log’s states (sc-611)', () => {
       'When',
       'Who',
       'What',
-      'On',
       'Changes',
       'Reason',
       'Type and action',

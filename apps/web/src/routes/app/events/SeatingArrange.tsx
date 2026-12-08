@@ -6,7 +6,7 @@ import {
   overlapping,
   readFloorPosition,
 } from '@soirely/domain';
-import { type PointerEvent as ReactPointerEvent, useId } from 'react';
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 import { Glyph } from '../../../components/Glyph.tsx';
@@ -114,36 +114,53 @@ export function SnapToGrid({ on, onChange }: { on: boolean; onChange: (on: boole
 }
 
 /** The save line, said to a screen reader as it changes (WCAG 2.2 4.1.3). */
-export function SaveLine({ state, onTryAgain }: { state: SaveState; onTryAgain: () => void }) {
+export function SaveLine({
+  state,
+  onTryAgain,
+  readOnly,
+  children,
+}: {
+  state: SaveState;
+  onTryAgain: () => void;
+  readOnly: boolean;
+  children?: ReactNode;
+}) {
   const { t } = useTranslation();
 
   return (
-    <div
-      className={`st-float st-top-right st-save is-${state === 'notSaved' ? 'not-saved' : state}`}
-      role="status"
-      aria-live="polite"
-    >
-      {state === 'saved' && <Mark kind="yes" />}
-      {state === 'saving' && <span className="st-turning" aria-hidden="true" />}
-      {state === 'retrying' && <Glyph name="alert" size={16} weight={2.2} />}
-      {state === 'notSaved' && (
-        <span className="st-no" aria-hidden="true">
-          <Glyph name="clear" size={10} weight={3.4} />
-        </span>
+    <div className="st-float st-top-right">
+      {!readOnly && (
+        <div
+          className={`st-save is-${state === 'notSaved' ? 'not-saved' : state}`}
+          role="status"
+          aria-live="polite"
+        >
+          {state === 'saved' && <Mark kind="yes" />}
+          {state === 'saving' && <span className="st-turning" aria-hidden="true" />}
+          {state === 'retrying' && <Glyph name="alert" size={16} weight={2.2} />}
+          {state === 'notSaved' && (
+            <span className="st-no" aria-hidden="true">
+              <Glyph name="clear" size={10} weight={3.4} />
+            </span>
+          )}
+          <span tabIndex={-1} data-said="save">
+            {t(
+              {
+                saved: 'seating.saved',
+                saving: 'seating.saving',
+                retrying: 'seating.retrying',
+                notSaved: 'seating.notSaved',
+              }[state],
+            )}
+          </span>
+          {state === 'notSaved' && (
+            <button type="button" className="desk-text" onClick={onTryAgain}>
+              {t('seating.tryAgain')}
+            </button>
+          )}
+        </div>
       )}
-      {t(
-        {
-          saved: 'seating.saved',
-          saving: 'seating.saving',
-          retrying: 'seating.retrying',
-          notSaved: 'seating.notSaved',
-        }[state],
-      )}
-      {state === 'notSaved' && (
-        <button type="button" className="desk-text" onClick={onTryAgain}>
-          {t('seating.tryAgain')}
-        </button>
-      )}
+      {children}
     </div>
   );
 }

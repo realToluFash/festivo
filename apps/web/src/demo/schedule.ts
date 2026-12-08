@@ -170,6 +170,10 @@ export const RW = {
   unlinked: (title: string) => `${title} is no longer linked to a course.`,
   unlinkedWhy: 'Its course was removed from the menu. The item keeps its title and time.',
   dismiss: 'Dismiss',
+  notDismissed: {
+    offline: 'Not dismissed. Check your connection and try again.',
+    refused: 'Not dismissed. Try again in a moment.',
+  },
 } as const;
 
 const item = (
@@ -679,14 +683,30 @@ export interface ScheduleStart {
   unrestored: string | null;
   picking: boolean;
   failed: Failure | null;
-  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | null;
+  focus: Field | 'limit' | 'conflict' | 'ask' | 'failed' | 'course' | 'move' | 'dismiss' | null;
   screens: ScreensStart | null;
+  cues: CuesStart | null;
   courses: Course[];
   menuRead: boolean;
   courseOpen: boolean;
   moveTo: string | null;
-  unlinked: string | null;
+  unlinked: string[];
+  notDismissed: NotDismissed[];
+  failsNext: DismissFailure[];
 }
+
+/** Why a Dismiss on a no-longer-linked notice did not go through (sc-128276). */
+export type DismissFailure = 'offline' | 'refused';
+
+/** A notice whose Dismiss failed, and why: its line shows under that notice only, until it ends (sc-134826). */
+export interface NotDismissed {
+  title: string;
+  why: DismissFailure;
+}
+
+/** Where Cue links opens (sc-3896). */
+export type CuesStart =
+  'list' | 'replace' | 'replaced' | 'refused' | 'loading' | 'failed' | 'replaceFailed';
 
 /** Where Show on a screen opens (sc-3897). */
 export type ScreensStart =
@@ -712,16 +732,43 @@ function start(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
     failed: null,
     focus: null,
     screens: null,
+    cues: null,
     courses: sampleCourses(),
     menuRead: true,
     courseOpen: false,
     moveTo: null,
-    unlinked: null,
+    unlinked: [],
+    notDismissed: [],
+    failsNext: [],
     ...over,
   };
 }
 
 const speeches = (): Item => sampleItems().find((one) => one.id === 'speeches') as Item;
+
+/** sc-3898's notices for Dinner and Mains go out, both courses gone from the menu. */
+function twoUnlinked(over: Partial<ScheduleStart> & { name: string }): ScheduleStart {
+  return start({
+    items: linkedItems().map((one) =>
+      one.id === 'mains' || one.id === 'dinner' ? { ...one, course: null } : one,
+    ),
+    courses: sampleCourses().filter((one) => one.id !== 'k1' && one.id !== 'k2'),
+    unlinked: ['Dinner', 'Mains go out'],
+    ...over,
+  });
+}
+
+/** sc-3898's notice for Mains go out, its Dismiss just failed (sc-128276). */
+function unlinkedFailed(name: string, why: DismissFailure): ScheduleStart {
+  return start({
+    name,
+    items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
+    courses: sampleCourses().filter((one) => one.id !== 'k2'),
+    unlinked: ['Mains go out'],
+    notDismissed: [{ title: 'Mains go out', why }],
+    focus: 'dismiss',
+  });
+}
 
 /** One word wider than the page can give it: the Owner field takes 120 characters (sc-63743). */
 function ownedBy(owner: string, name: string): ScheduleStart {
@@ -935,7 +982,59 @@ const STATES = {
       name: 'Main removed from the menu: Mains go out no longer linked',
       items: linkedItems().map((one) => (one.id === 'mains' ? { ...one, course: null } : one)),
       courses: sampleCourses().filter((one) => one.id !== 'k2'),
-      unlinked: 'Mains go out',
+      unlinked: ['Mains go out'],
+    }),
+  dismissOffline: () =>
+    unlinkedFailed('Dismiss with no connection: the notice stays and says so', 'offline'),
+  dismissRefused: () =>
+    unlinkedFailed('Dismiss refused by the server: the notice stays and says so', 'refused'),
+  dismissRefusedAgain: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss again: it is refused again, a new line that is read again, then goes through',
+        'refused',
+      ),
+      failsNext: ['refused'],
+    }),
+  dismissFails: () =>
+    start({
+      ...unlinkedFailed(
+        'Press Dismiss: it fails once with no connection, then goes through',
+        'offline',
+      ),
+      notDismissed: [],
+      failsNext: ['offline'],
+      focus: null,
+    }),
+  dismissTwo: () =>
+    twoUnlinked({
+      name: 'Two notices: the line only under the one whose Dismiss failed',
+      notDismissed: [{ title: 'Dinner', why: 'offline' }],
+      focus: 'dismiss',
+    }),
+  dismissTwoFailed: () =>
+    twoUnlinked({
+      name: 'Two notices, both Dismiss failed: each keeps its own line (press Mains go out’s Dismiss: it fails with no connection, then goes through)',
+      notDismissed: [
+        { title: 'Mains go out', why: 'refused' },
+        { title: 'Dinner', why: 'offline' },
+      ],
+      failsNext: ['offline'],
+      focus: 'dismiss',
+    }),
+  dismissTwoFails: () =>
+    twoUnlinked({
+      name: 'Press Dismiss on Mains go out (refused), then on Dinner (no connection): each keeps its own line, then presses go through',
+      failsNext: ['refused', 'offline'],
+    }),
+  dismissFormOpen: () =>
+    start({
+      ...unlinkedFailed(
+        'Dismiss failed with an item’s form open, at desktop width: the form says nothing',
+        'offline',
+      ),
+      panel: { kind: 'edit', id: 'speeches' },
+      form: formOf(speeches()),
     }),
   courseLongFr: () => longCourse(LONG_FR, 'A long course name, cut short on the row, in fr-FR'),
   courseLongPt: () => longCourse(LONG_PT, 'A long course name, cut short on the row, in pt-BR'),
@@ -963,6 +1062,21 @@ const STATES = {
   screensFailed: () => start({ name: 'The links did not load, with Try again', screens: 'failed' }),
   screensReplaceFailed: () =>
     start({ name: 'Replace link failed: the old link kept', screens: 'replaceFailed' }),
+  cues: () => start({ name: 'Cue links: a link for each owner', cues: 'list' }),
+  cuesReplace: () =>
+    start({ name: 'Replace link for Kemi Adebayo, asking first in the row', cues: 'replace' }),
+  cuesReplaced: () => start({ name: 'Kemi Adebayo’s cue link replaced', cues: 'replaced' }),
+  cuesRefused: () =>
+    start({ name: 'Copy refused by the browser: the link selected', cues: 'refused' }),
+  cuesLoading: () => start({ name: 'The cue links loading', cues: 'loading' }),
+  cuesFailed: () => start({ name: 'The cue links did not load, with Try again', cues: 'failed' }),
+  cuesReplaceFailed: () =>
+    start({ name: 'Replace link failed: Kemi Adebayo’s old link kept', cues: 'replaceFailed' }),
+  noOwners: () =>
+    start({
+      name: 'No item has an owner: no Cue links offered',
+      items: sampleItems().map((one) => ({ ...one, owner: null, role: null })),
+    }),
 } satisfies Record<string, () => ScheduleStart>;
 
 export type ScheduleStateName = keyof typeof STATES;
@@ -1033,6 +1147,26 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
           'courseUnlinked',
         ] as const
       ).map(link),
+      ...(
+        [
+          'dismissOffline',
+          'dismissRefused',
+          'dismissRefusedAgain',
+          'dismissFails',
+          'dismissTwo',
+          'dismissTwoFailed',
+          'dismissTwoFails',
+          'dismissFormOpen',
+        ] as const
+      ).map(link),
+      {
+        to: scheduleAt('dismissOffline'),
+        name: 'Dismiss failed at 320 CSS px: the line wraps under the notice (narrow the window)',
+      },
+      {
+        to: scheduleAt('dismissTwoFailed'),
+        name: 'Both Dismiss failed at 320 CSS px: each line wraps under its own notice (narrow the window)',
+      },
       { to: scheduleAt('courseLongFr', 'locale=fr-FR'), name: STATES.courseLongFr().name },
       { to: scheduleAt('courseLongPt', 'locale=pt-BR'), name: STATES.courseLongPt().name },
       {
@@ -1062,6 +1196,24 @@ export const SCHEDULE_PAGES: readonly { name: string; states: readonly DemoLink[
         'screensReplaceFailed',
       ] as const
     ).map(link),
+  },
+  {
+    name: 'Cue links: each owner’s own cues on their phone (sc-3896)',
+    states: [
+      ...(
+        [
+          'cues',
+          'cuesReplace',
+          'cuesReplaced',
+          'cuesRefused',
+          'cuesLoading',
+          'cuesFailed',
+          'cuesReplaceFailed',
+          'noOwners',
+        ] as const
+      ).map(link),
+      { to: scheduleAt('readOnly'), name: 'Read only: no Cue links, as no Show on a screen' },
+    ],
   },
   {
     name: 'At 40rem and under (narrow the window)',

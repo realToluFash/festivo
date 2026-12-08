@@ -88,6 +88,11 @@ export const FRENCH = {
   noticeBody:
     '[Adaeze Obi et Tunde Bakare vous ont envoyé un message à propos de Adaeze & Tunde’s wedding. Il est sur votre page.]',
   readOnYourPage: '[Le lire sur votre page]',
+  noticeFooter:
+    '[Pour répondre à Adaeze Obi et Tunde Bakare, répondez sur votre page. Cet e-mail ne peut pas recevoir de réponses.]',
+  dear: (greeting: string) => `[Bonjour ${greeting},]`,
+  stopEmails: '[Ne plus recevoir les e-mails envoyés par Ire Events]',
+  noticeLink: (label: string, url: string) => `${label} : ${url}`,
   noticeSms: (link: string) =>
     `[Adaeze Obi et Tunde Bakare : un nouveau message à propos de Adaeze & Tunde’s wedding. Lisez-le ici : ${link}]`,
 } as const;

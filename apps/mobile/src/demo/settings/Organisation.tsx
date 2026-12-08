@@ -1,15 +1,20 @@
-import { formattingLocale, type OrganisationDetails, organisationChanges } from '@soirely/domain';
+import {
+  formattingLocale,
+  type OrganisationDetails,
+  organisationChanges,
+  withCurrent,
+} from '@soirely/domain';
 import { getLocales } from 'expo-localization';
 import { router, useLocalSearchParams } from 'expo-router';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { type ScrollViewInstance, View, type ViewInstance } from 'react-native';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { type ScrollViewInstance, StyleSheet, View, type ViewInstance } from 'react-native';
 
 import { SeenBy } from './Frame.tsx';
 import { LEAVER, offeredFor, SAMPLE_LEADS, samplePeople } from './MembersSample.ts';
 import {
   DetailRows,
   type DetailsOpening,
-  DetailsScreen,
   FRESH_DETAILS,
   OrganisationCard,
 } from '../../components/OrganisationDetails.tsx';
@@ -35,7 +40,14 @@ import { SummaryPage } from './SummaryPage.tsx';
 import { SAMPLE } from '../samples.ts';
 import { ledEvents } from './MembersHandover.ts';
 import { HandoverAsk } from './MembersHandover.tsx';
+import { HANDOVER_WORDS } from './MembersHandoverWords.ts';
+import { CheckingAction, NotLoadedAsk, useLeadsCheck } from './LeadsChecking.tsx';
+import type { LeadsCheck } from './leadsCheck.ts';
+import { Ask, RowList, SectionHead } from '../../components/Summary.tsx';
+import { tokens } from '../../theme/tokens.ts';
 import { ProviderTransferScreen } from './ProviderTransfer.tsx';
+import { ZoneDetailsScreen } from './ZoneDetails.tsx';
+import { heldZoneName, ZONE_LISTS } from '../zoneRow/zoneRows.ts';
 
 /** The board's mismatch: Delete pressed with a lowercase e. */
 const MISTYPED = 'Ire events';
@@ -69,10 +81,22 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const pane = shell.layout === 'landscape';
   const locale = formattingLocale('en', getLocales()[0]?.languageTag);
   const calls = useMemo(() => sampleCalls(start, locale), [start, locale]);
-  const [details, setDetails] = useState<OrganisationDetails>(
-    start.currencyBlank ? { ...SAMPLE_DETAILS, currency: '' } : SAMPLE_DETAILS,
+  const [details, setDetails] = useState<OrganisationDetails>({
+    ...SAMPLE_DETAILS,
+    ...(start.currencyBlank && { currency: '' }),
+    ...(start.timezone != null && { timezone: start.timezone }),
+  });
+  const offered = useOrganisationChoices(SAMPLE_DETAILS);
+  const choices = useMemo(
+    () => ({
+      ...offered,
+      timezone: withCurrent(
+        ZONE_LISTS.en.map((zone) => zone.id),
+        details.timezone,
+      ).map((code) => ({ code, name: heldZoneName(code, ZONE_LISTS.en) })),
+    }),
+    [offered, details.timezone],
   );
-  const choices = useOrganisationChoices(SAMPLE_DETAILS);
   const [said, setSaid] = useState<CardSaid | null>(start.said);
   const [role, setRole] = useState(start.role);
   const [editing, setEditing] = useState(start.screen === 'details');
@@ -96,8 +120,17 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
   const owner = role === 'Owner';
   const handsOver = !owner && events.length > 0;
   const [leaveVisit, setLeaveVisit] = useState(0);
-  const [handingOver, setHandingOver] = useState(handsOver && start.ask === 'leave');
+  const [leaveOpen, setLeaveOpen] = useState(!owner && start.ask === 'leave');
+  const [leavingNow, setLeavingNow] = useState(false);
   const leaveRef = useRef<ViewInstance>(null);
+  const leaveCheck = useLeadsCheck(start.leaveCheck, () => {
+    setLeaveVisit((count) => count + 1);
+    setLeaveOpen(true);
+  });
+  const closeLeave = () => {
+    setLeaveVisit((count) => count + 1);
+    setLeaveOpen(false);
+  };
 
   useEffect(() => {
     if (said != null) scroll.current?.scrollTo({ y: 0, animated: true });
@@ -153,35 +186,35 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           />
         )}
         <View ref={transferOpener} collapsable={false}>
-          <OwnershipSection
-            organisation={ORGANISATION}
-            calls={calls}
-            owner={owner}
-            onlyOwner
-            candidates={CANDIDATES.map((member) => ({
-              id: member.initials,
-              name: member.name,
-              role: member.role,
-            }))}
-            via={start.transferVia ?? 'password'}
-            opening={{
-              screen:
-                start.screen === 'transfer' || start.screen === 'delete' ? start.screen : null,
-              ask:
-                (start.ask === 'leave' && !handsOver) || start.ask === 'onlyOwner'
-                  ? start.ask
-                  : null,
-              transfer: start.transferPicked ? { password: SAMPLE.password } : null,
-              mistyped: start.deleteMistyped ? MISTYPED : null,
-            }}
-            leaveRef={leaveRef}
-            onLeave={handsOver ? () => setHandingOver(true) : undefined}
-            onTransferred={(to) => {
-              setRole('Admin');
-              setSaid({ kind: 'transferred', to });
-            }}
-            onGone={() => router.replace('/demo/today')}
-          />
+          {owner ? (
+            <OwnershipSection
+              organisation={ORGANISATION}
+              calls={calls}
+              owner
+              onlyOwner
+              candidates={CANDIDATES.map((member) => ({
+                id: member.initials,
+                name: member.name,
+                role: member.role,
+              }))}
+              via={start.transferVia ?? 'password'}
+              opening={{
+                screen:
+                  start.screen === 'transfer' || start.screen === 'delete' ? start.screen : null,
+                ask: start.ask === 'onlyOwner' ? start.ask : null,
+                transfer: start.transferPicked ? { password: SAMPLE.password } : null,
+                mistyped: start.deleteMistyped ? MISTYPED : null,
+              }}
+              leaveRef={leaveRef}
+              onTransferred={(to) => {
+                setRole('Admin');
+                setSaid({ kind: 'transferred', to });
+              }}
+              onGone={() => router.replace('/demo/today')}
+            />
+          ) : (
+            <LeaveSection check={leaveCheck.check} leaveRef={leaveRef} onLeave={leaveCheck.tap} />
+          )}
         </View>
       </SummaryPage>
       {start.transferVia != null && (
@@ -189,6 +222,7 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           open={providerTransfer}
           provider={start.transferVia}
           twoFactor={start.transferTwoFactor}
+          startPicked={start.transferCodeStep ? (CANDIDATES[0]?.initials ?? null) : null}
           organisation={ORGANISATION.name}
           candidates={CANDIDATES.map((member) => ({
             id: member.initials,
@@ -204,10 +238,47 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
           }}
         />
       )}
+      {!owner && (
+        <NotLoadedAsk
+          open={leaveCheck.check === 'notLoaded'}
+          opener={leaveRef}
+          title={OWNERSHIP_WORDS.leaveTitle}
+          line={OWNERSHIP_WORDS.leaveBody}
+          failed={HANDOVER_WORDS.notLoaded(null)}
+          keep={{ label: OWNERSHIP_WORDS.stay, testID: 'organisation.leave.stay' }}
+          onKeep={leaveCheck.close}
+          onTryAgain={leaveCheck.tryAgain}
+          testID="organisation.leave"
+        />
+      )}
+      {!owner && !handsOver && (
+        <Ask
+          open={leaveOpen}
+          opener={leaveRef}
+          title={OWNERSHIP_WORDS.leaveTitle}
+          line={OWNERSHIP_WORDS.leaveBody}
+          keep={{ label: OWNERSHIP_WORDS.stay, testID: 'organisation.leave.stay', off: leavingNow }}
+          confirm={{
+            label: OWNERSHIP_WORDS.leave,
+            testID: 'organisation.leave.confirm',
+            removes: true,
+            busy: leavingNow ? HANDOVER_WORDS.busy.leave : undefined,
+            busyWords: HANDOVER_WORDS.busy.leave,
+          }}
+          onKeep={() => {
+            if (!leavingNow) closeLeave();
+          }}
+          onConfirm={() => {
+            if (leavingNow) return;
+            setLeavingNow(true);
+            setTimeout(() => router.replace('/demo/today'), SEND_MS);
+          }}
+        />
+      )}
       {handsOver && (
         <HandoverAsk
           key={`leave.${leaveVisit}`}
-          open={handingOver}
+          open={leaveOpen}
           opener={leaveRef}
           kind="leave"
           departing={null}
@@ -225,21 +296,19 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
             },
           }}
           start={leaveVisit === 0 ? start.leaving : null}
-          onKeep={() => {
-            setLeaveVisit((count) => count + 1);
-            setHandingOver(false);
-          }}
+          onKeep={closeLeave}
           onDone={() => router.replace('/demo/today')}
           testID="organisation.leave"
         />
       )}
       {manages && (
-        <DetailsScreen
+        <ZoneDetailsScreen
           key={editVisit}
           saved={details}
           choices={choices}
           open={editing}
           opening={opening}
+          zone={editVisit === 0 ? start.zone : null}
           opener={cardStep}
           onSave={(values) =>
             new Promise((resolve) => {
@@ -264,3 +333,46 @@ function OrganisationPage({ start, manages }: { start: OrganisationStart; manage
     </>
   );
 }
+
+/** A member's one step under Ownership and leaving, as the section draws it, with Leave checking on its own row. */
+function LeaveSection({
+  check,
+  leaveRef,
+  onLeave,
+}: {
+  check: LeadsCheck;
+  leaveRef: RefObject<ViewInstance | null>;
+  onLeave: () => void;
+}) {
+  const { t } = useTranslation();
+  const organisation = ORGANISATION.name;
+
+  return (
+    <View>
+      <SectionHead title={t('ownership.title')} />
+      <RowList
+        items={[
+          {
+            key: 'leave',
+            row: (
+              <View style={styles.step}>
+                <CheckingAction
+                  ref={leaveRef}
+                  label={t('ownership.leaveOpener', { organisation })}
+                  consequence={t('ownership.leaveNote', { organisation })}
+                  checking={check === 'checking' ? HANDOVER_WORDS.checking(null) : null}
+                  onPress={onLeave}
+                  testID="organisation.ownership.leave"
+                />
+              </View>
+            ),
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  step: { paddingVertical: tokens.spaceXs },
+});

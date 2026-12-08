@@ -1,10 +1,11 @@
 import type { LedEvent } from '@soirely/api-client';
+import { useFocusEffect } from 'expo-router';
 import {
   type ReactNode,
   type Ref,
   type RefObject,
+  useCallback,
   useEffect,
-  useLayoutEffect,
   useRef,
   useState,
 } from 'react';
@@ -23,20 +24,19 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api } from '../api.ts';
-import { firstFew } from '../kit/handover.ts';
+import { firstFew, type Taker, type Work, workOf } from '../kit/handover.ts';
 import { keyboardInWindow } from '../kit/keyboard.ts';
 import { SEARCH_ABOVE, startsAWord } from '../kit/orgSwitcher.ts';
-import { faceOf, type MemberFace } from '../kit/membersSummary.ts';
 import { meshFor } from '../kit/today.ts';
 import { useAccessibilitySizes } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
 import { EventThumb } from './EventThumb.tsx';
 import { Glyph } from './Glyph.tsx';
+import { answered, type LeadsCheck, left, tapped, triedAgain } from './leadsCheck.ts';
 import { Search } from './OrgDropDown.tsx';
 import { ReadOut, useReadOut } from './ReadOut.tsx';
-import { SETTLED_MS, useWindowOrigin } from './Screen.tsx';
+import { SETTLED_MS, WithWindowOrigin } from './Screen.tsx';
 import { moveScreenReaderFocus, type ScreenReaderTarget } from './screenReaderFocus.ts';
 import { Avatar } from './SettingsParts.tsx';
 import { useShellLayout } from './settingsShell.ts';
@@ -56,17 +56,6 @@ import { Text } from './Text.tsx';
 const FACE = 34;
 const LEAD_TILE = 40;
 
-export interface Taker {
-  id: string;
-  name: string;
-  face: MemberFace;
-}
-
-export type Work =
-  | { state: 'checking' }
-  | { state: 'notLoaded' }
-  | { state: 'loaded'; events: LedEvent[]; offered: Taker[]; viewer: string | null };
-
 export type Sending = 'asking' | 'sending' | 'failed' | 'refused';
 
 export interface PlainAsk {
@@ -82,62 +71,96 @@ export interface HandoverWords {
   verb: { label: string; testID: string; removes: boolean };
   busy: string;
   failed: string;
-  checking: string;
-  notLoaded: string;
 }
 
-/** The work list and whoever may take it, read each time the Ask opens: active members, never the one leaving (`self` when it is the viewer). */
-export function useWork(
+export interface LeadsWork {
+  check: LeadsCheck;
+  /** The list last read in full; null until the first is in. */
+  work: Work | null;
+  tap: () => void;
+  tryAgain: () => void;
+  /** The failed Ask's way back: nothing is read. */
+  close: () => void;
+  /** Reads the list again under the open Ask, which keeps the one it shows until the new one is in. */
+  reread: () => void;
+}
+
+/** The work list and whoever may take it, read on the opener's own row before its Ask opens: active members, never the one leaving. `onIn` opens the Ask whole once the list is in; going elsewhere, or to someone else, while it checks opens nothing (sc-120407). Leave (`self`) takes both from its own work list, which a member who may not read the members can read. */
+export function useLeadsCheck(
   organisation: string,
   departing: string | 'self',
-  load: () => Promise<LedEvent[]>,
-  active: boolean,
-): { work: Work; retry: () => void } {
-  const [work, setWork] = useState<Work>({ state: 'checking' });
-  const [asked, setAsked] = useState(0);
-  const loader = useRef(load);
-
-  useLayoutEffect(() => {
-    loader.current = load;
-  });
-
-  const [wasActive, setWasActive] = useState(active);
-  if (wasActive !== active) {
-    setWasActive(active);
-    if (active) setWork({ state: 'checking' });
-  }
+  {
+    asking,
+    onIn,
+    onLost,
+  }: {
+    asking: boolean;
+    onIn: () => void;
+    /** A reread under the open Ask failed: it closes, and the failed Ask opens. */
+    onLost: () => void;
+  },
+): LeadsWork {
+  const [check, setCheck] = useState<LeadsCheck>('idle');
+  const [work, setWork] = useState<Work | null>(null);
+  const now = useRef<LeadsCheck>('idle');
+  const asked = useRef(0);
+  const host = useRef({ asking, onIn, onLost });
 
   useEffect(() => {
-    if (!active) return;
-    let live = true;
+    host.current = { asking, onIn, onLost };
+  });
 
-    Promise.all([loader.current(), api.everyMember(organisation, 'active')])
-      .then(([events, members]) => {
-        if (!live) return;
-        const offered = members
-          .filter(
-            (one) =>
-              one.status === 'active' && (departing === 'self' ? !one.self : one.id !== departing),
-          )
-          .map((one) => ({ id: one.id, name: one.user.name, face: faceOf(one) }));
-        const viewer = members.find((one) => one.self)?.id ?? null;
-        setWork({ state: 'loaded', events, offered, viewer });
+  const move = useCallback((next: LeadsCheck) => {
+    now.current = next;
+    setCheck(next);
+  }, []);
+
+  const drop = useCallback(() => {
+    asked.current += 1;
+    move(left(now.current));
+  }, [move]);
+
+  useEffect(() => drop, [organisation, departing, drop]);
+  useFocusEffect(useCallback(() => drop, [drop]));
+
+  function read(underAsk: boolean): void {
+    asked.current += 1;
+    const ask = asked.current;
+
+    workOf(organisation, departing)
+      .then((loaded) => {
+        if (asked.current !== ask) return;
+        setWork(loaded);
+        const { check: next, opens } = answered(now.current, true);
+        move(next);
+        if (opens) host.current.onIn();
       })
       .catch(() => {
-        if (live) setWork({ state: 'notLoaded' });
+        if (asked.current !== ask) return;
+        if (!underAsk) {
+          move(answered(now.current, false).check);
+        } else if (host.current.asking) {
+          host.current.onLost();
+          move('notLoaded');
+        }
       });
+  }
 
-    return () => {
-      live = false;
-    };
-  }, [organisation, departing, asked, active]);
+  function start(next: LeadsCheck): void {
+    if (next === now.current) return;
+    move(next);
+    read(false);
+  }
 
   return {
+    check,
     work,
-    retry: () => {
-      setWork({ state: 'checking' });
-      setAsked((now) => now + 1);
+    tap: () => start(tapped(now.current)),
+    tryAgain: () => start(triedAgain(now.current)),
+    close: () => {
+      if (now.current === 'notLoaded') move('idle');
     },
+    reread: () => read(true),
   };
 }
 
@@ -147,7 +170,7 @@ function followKeys({ duration, easing }: KeyboardEvent): void {
 
 const stay = () => {};
 
-/** Members' one Ask with the handover in it (sc-614, A): who leads what, who takes them, what will move. Before the list is in it has its way back and no verb. */
+/** Members' one Ask with the handover in it (sc-614, A): who leads what, who takes them, what will move. It opens only once the list is in (sc-120407). */
 export function HandoverAsk({
   open,
   opener,
@@ -161,7 +184,6 @@ export function HandoverAsk({
   onPick,
   onKeep,
   onConfirm,
-  onRetry,
   testID,
 }: {
   open: boolean;
@@ -178,7 +200,6 @@ export function HandoverAsk({
   onPick: (to: string | null) => void;
   onKeep: () => void;
   onConfirm: () => void;
-  onRetry: () => void;
   testID: string;
 }) {
   const { t } = useTranslation();
@@ -189,21 +210,18 @@ export function HandoverAsk({
   const [query, setQuery] = useState('');
   const [cleared, setCleared] = useState(0);
   const [keys, setKeys] = useState<number | null>(null);
-  const origin = useWindowOrigin();
   const [centred, setCentred] = useState<number | null>(null);
   const [inAsk, setInAsk] = useState<Anchor | null>(null);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
   const windowSize = useRef({ width: windowWidth, height: windowHeight });
   const placedAt = useRef<number | null>(null);
   const button = useRef<ViewInstance>(null);
-  const layer = useRef<ViewInstance>(null);
+  const askOrigin = useRef(0);
   const field = useRef<TextInputInstance>(null);
   const pickedRow = useRef<ViewInstance>(null);
   const curve = useRef<KeyboardEvent | null>(null);
-  const loaded = work.state === 'loaded' ? work : null;
-  const offered = loaded?.offered ?? [];
-  const viewer = loaded?.viewer ?? null;
-  const count = loaded?.events.length ?? 0;
+  const { offered, viewer } = work;
+  const count = work.events.length;
   const busy = sending === 'sending';
   const searching = offered.length > SEARCH_ABOVE;
   const typed = searching ? query.trim() : '';
@@ -278,12 +296,10 @@ export function HandoverAsk({
   }
 
   function measureMenu(): void {
-    layer.current?.measureInWindow((_lx, layerTop) =>
-      button.current?.measureInWindow((x, y, width, height) => {
-        const top = y - layerTop - (placedAt.current ?? 0);
-        setInAsk({ x, width, top, y: top + height });
-      }),
-    );
+    button.current?.measureInWindow((x, y, width, height) => {
+      const top = y - askOrigin.current - (placedAt.current ?? 0);
+      setInAsk({ x, width, top, y: top + height });
+    });
   }
 
   useEffect(() => {
@@ -301,27 +317,6 @@ export function HandoverAsk({
     onPick(id);
     closeMenu();
   }
-
-  if (loaded == null)
-    return (
-      <Ask
-        open={open}
-        opener={opener}
-        title={words.title}
-        line={words.tail}
-        body={work.state === 'checking' ? <Checking words={words.checking} /> : undefined}
-        failed={work.state === 'notLoaded' ? words.notLoaded : null}
-        keep={words.keep}
-        confirm={
-          work.state === 'notLoaded'
-            ? { label: t('handover.tryAgain'), testID: `${testID}.tryAgain`, removes: false }
-            : null
-        }
-        onKeep={onKeep}
-        onConfirm={onRetry}
-        testID={testID}
-      />
-    );
 
   if (count === 0)
     return (
@@ -361,79 +356,85 @@ export function HandoverAsk({
       ? null
       : {
           layer: (
-            <View
-              ref={layer}
-              style={[StyleSheet.absoluteFill, inAsk == null && styles.unplaced]}
-              pointerEvents="box-none"
-              onLayout={placeMenu}
-            >
-              <MenuLayer
-                at={
-                  inAsk == null || askTop == null
-                    ? menuAt
-                    : {
-                        ...inAsk,
-                        y: askTop + inAsk.y + origin,
-                        top: askTop + inAsk.top + origin,
-                      }
-                }
-                onClose={closeMenu}
-                width={inAsk?.width ?? menuAt.width}
-                align="start"
-                below={tokens.spaceXs}
-                floor={keys == null ? null : keyboardInWindow(keys, origin) - tokens.spaceSm}
-                head={
-                  searching ? (
-                    <View style={styles.searchHead}>
-                      <Search
-                        key={cleared}
-                        start={query}
-                        typed={query}
-                        field={field}
-                        onTyped={setQuery}
-                        onClear={() => {
-                          setQuery('');
-                          setCleared((times) => times + 1);
-                        }}
-                        words={{ search: t('handover.search'), clear: t('handover.clearSearch') }}
-                        testID={`${testID}.search`}
+            <WithWindowOrigin>
+              {(origin) => (
+                <View
+                  style={[StyleSheet.absoluteFill, inAsk == null && styles.unplaced]}
+                  pointerEvents="box-none"
+                  onLayout={placeMenu}
+                >
+                  <MenuLayer
+                    at={
+                      inAsk == null || askTop == null
+                        ? menuAt
+                        : {
+                            ...inAsk,
+                            y: askTop + inAsk.y + origin,
+                            top: askTop + inAsk.top + origin,
+                          }
+                    }
+                    onClose={closeMenu}
+                    width={inAsk?.width ?? menuAt.width}
+                    align="start"
+                    below={tokens.spaceXs}
+                    floor={keys == null ? null : keyboardInWindow(keys, origin) - tokens.spaceSm}
+                    head={
+                      searching ? (
+                        <View style={styles.searchHead}>
+                          <Search
+                            key={cleared}
+                            start={query}
+                            typed={query}
+                            field={field}
+                            onTyped={setQuery}
+                            onClear={() => {
+                              setQuery('');
+                              setCleared((times) => times + 1);
+                            }}
+                            words={{
+                              search: t('handover.search'),
+                              clear: t('handover.clearSearch'),
+                            }}
+                            testID={`${testID}.search`}
+                          />
+                        </View>
+                      ) : undefined
+                    }
+                    testID={`${testID}.menu`}
+                  >
+                    {none && (
+                      <View style={styles.none}>
+                        <Text size={15} weight="medium" style={styles.noneWords}>
+                          {t('handover.noMatch', { organisation, typed })}
+                        </Text>
+                        <View style={styles.noneClear}>
+                          <TextAction
+                            label={t('handover.clearSearch')}
+                            onPress={() => {
+                              setQuery('');
+                              setCleared((times) => times + 1);
+                            }}
+                            testID={`${testID}.search.clearAll`}
+                          />
+                        </View>
+                      </View>
+                    )}
+                    {choices.map((id) => (
+                      <Choice
+                        key={id ?? 'nobody'}
+                        ref={id === to ? pickedRow : undefined}
+                        words={shown(id)}
+                        said={said(id)}
+                        face={<Face person={person(id)} />}
+                        on={id === to}
+                        onPress={() => pick(id)}
+                        testID={`${testID}.menu.${id ?? 'nobody'}`}
                       />
-                    </View>
-                  ) : undefined
-                }
-                testID={`${testID}.menu`}
-              >
-                {none && (
-                  <View style={styles.none}>
-                    <Text size={15} weight="medium" style={styles.noneWords}>
-                      {t('handover.noMatch', { organisation, typed })}
-                    </Text>
-                    <View style={styles.noneClear}>
-                      <TextAction
-                        label={t('handover.clearSearch')}
-                        onPress={() => {
-                          setQuery('');
-                          setCleared((times) => times + 1);
-                        }}
-                        testID={`${testID}.search.clearAll`}
-                      />
-                    </View>
-                  </View>
-                )}
-                {choices.map((id) => (
-                  <Choice
-                    key={id ?? 'nobody'}
-                    ref={id === to ? pickedRow : undefined}
-                    words={shown(id)}
-                    said={said(id)}
-                    face={<Face person={person(id)} />}
-                    on={id === to}
-                    onPress={() => pick(id)}
-                    testID={`${testID}.menu.${id ?? 'nobody'}`}
-                  />
-                ))}
-              </MenuLayer>
-            </View>
+                    ))}
+                  </MenuLayer>
+                </View>
+              )}
+            </WithWindowOrigin>
           ),
           onClose: closeMenu,
         };
@@ -456,7 +457,7 @@ export function HandoverAsk({
             onPress={() => anchorUnder(button, setMenuAt)}
             testID={`${testID}.taker`}
           />
-          <WillMove events={loaded.events} />
+          <WillMove events={work.events} />
           <Text size={15} weight="medium" style={[styles.secondary, styles.line]}>
             {words.tail}
           </Text>
@@ -482,6 +483,62 @@ export function HandoverAsk({
         if (!lifts) setCentred(top);
       }}
       over={menu}
+      origin={askOrigin}
+      testID={testID}
+    />
+  );
+}
+
+/** The list did not come: the failed line and Try again in the body, and only the way back in the row, so no verb lands where either was (sc-120407). */
+export function NotLoadedAsk({
+  open,
+  opener,
+  title,
+  line,
+  failed,
+  keep,
+  onKeep,
+  onTryAgain,
+  testID,
+}: {
+  open: boolean;
+  opener: RefObject<ScreenReaderTarget | null>;
+  title: string;
+  line: string;
+  failed: string;
+  keep: { label: string; testID: string };
+  onKeep: () => void;
+  onTryAgain: () => void;
+  testID: string;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <Ask
+      open={open}
+      opener={opener}
+      title={title}
+      line={line}
+      body={
+        <View style={styles.notIn}>
+          <ReadOut words={failed} interrupts accessibilityRole="alert" style={styles.failed}>
+            <View style={styles.failedMark}>
+              <Glyph name="alert" size={18} ink={tokens.colorInkSecondary} weight={2.2} />
+            </View>
+            <Text size={15} weight="medium" style={styles.failedWords}>
+              {failed}
+            </Text>
+          </ReadOut>
+          <TextAction
+            label={t('handover.tryAgain')}
+            onPress={onTryAgain}
+            testID={`${testID}.tryAgain`}
+          />
+        </View>
+      }
+      keep={keep}
+      confirm={null}
+      onKeep={onKeep}
       testID={testID}
     />
   );
@@ -690,10 +747,13 @@ export function LeadsNotIn({
 export function LeadsBlock({
   events,
   onHandOver,
+  checking,
   handRef,
 }: {
   events: readonly LedEvent[];
   onHandOver: (() => void) | null;
+  /** Hand over now checking who may take them before its Ask opens (sc-120407). */
+  checking: string | null;
   handRef: Ref<ViewInstance>;
 }) {
   const { t } = useTranslation();
@@ -707,6 +767,7 @@ export function LeadsBlock({
             ref={handRef}
             label={t('handover.handOverNow')}
             onPress={onHandOver}
+            checking={checking}
             testID="members.handOverNow"
           />
         )

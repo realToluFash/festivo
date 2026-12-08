@@ -14,6 +14,8 @@ import {
   owesSentBack,
   sectionsMoved,
   stageLeftBy,
+  undoStanding,
+  withAnsweredTaps,
   withKeptTaps,
 } from './serviceFloor.ts';
 import type { PlateStage } from './serviceStages.ts';
@@ -137,6 +139,21 @@ describe('inFloorOrder', () => {
 });
 
 describe('floorTables', () => {
+  it('reads the plan’s tables while the menu has no course (sc-4026)', () => {
+    const arrived = [guest(1, null, { noOrder: null }), guest(2, null)];
+    const toCome = [guest(1, null), guest(2, null)];
+    const read = floor([], {
+      tables: [table('Table 1', arrived), table('Table 2', toCome), table('Table 3', [])],
+    });
+
+    expect(floorTables(read).map((one) => [one.key, one.covers, one.courseId, one.word])).toEqual([
+      ['Table 1', 2, null, 'notFiredYet'],
+      ['Table 2', 2, null, 'notHereYet'],
+      ['Table 3', 0, null, 'notHereYet'],
+    ]);
+    expect(floorTables(floor([]))).toEqual([]);
+  });
+
   it('names an earlier course and counts its served and its open flags', () => {
     const allergic = { ...NO_FLAGS, allergens: ['peanuts'] };
     const starter = course('Starter', [
@@ -170,6 +187,29 @@ describe('floorTables', () => {
       ordered: 2,
     });
     expect(two!.flagged.map((g) => g.id)).toEqual(['g2']);
+  });
+
+  it('opens a table on its earlier course while an order of it is still to serve', () => {
+    const starter = course('Starter', [
+      table('Table 4', [guest(1, order('toServe')), guest(2, order('served'))]),
+    ]);
+    const mains = course('Mains', [
+      table('Table 4', [guest(1, order('toServe')), guest(2, order('toServe'))]),
+    ]);
+
+    expect(floorTables(floor([starter, mains]))[0]).toMatchObject({
+      courseId: 'Starter',
+      earlierCourse: 'Starter',
+      served: 1,
+      ordered: 2,
+    });
+
+    starter.tables[0]!.guests[0]!.order!.stage = 'dishing';
+
+    expect(floorTables(floor([starter, mains]))[0]).toMatchObject({
+      courseId: 'Mains',
+      earlierCourse: null,
+    });
   });
 
   it('reads "0 of 10 served" before anything is fired, never "0 of 0"', () => {
@@ -273,9 +313,26 @@ describe('the table’s view across courses', () => {
 
   it('keeps an owed plate from an earlier course under its guest, with its tray', () => {
     expect(four!.guests[0]!.owed).toEqual([sentBack]);
-    expect(four!.trays).toEqual([{ id: 't1', waiter: 'Bisi Lawal', plates: 1, stage: 'toServe' }]);
+    expect(four!.trays).toEqual([
+      { id: 't1', waiter: 'Bisi Lawal', plates: 1, stage: 'toServe', paused: false },
+    ]);
     // The mains order is not the plate that was sent back, so it can still be.
     expect(owesSentBack(four!.guests[0]!)).toBe(false);
+  });
+
+  it('says a tray its waiter paused is paused (sc-4026)', () => {
+    const paused = {
+      ...starter,
+      trays: [
+        {
+          ...starter.trays[0]!,
+          paused: { at: '2026-12-05T20:41:02Z', by: { id: 's1', name: 'Bisi Lawal' } },
+        },
+      ],
+    };
+    const [held] = floorTables(floor([paused, mains]));
+
+    expect(held!.trays[0]!.paused).toBe(true);
   });
 
   it('counts a flagged guest open on two courses once', () => {
@@ -350,6 +407,54 @@ describe('withKeptTaps', () => {
   });
 });
 
+describe('withAnsweredTaps', () => {
+  const read = floor([
+    course('Mains', [table('Table 1', [guest(1, order('served', { id: 'p1' }))])]),
+  ]);
+  const at = (f: FloorRead) => f.courses[0]!.tables[0]!.guests[0]!.order!;
+  const back = {
+    key: 'back',
+    kind: 'sendBack',
+    path: '/plates/p1/sent-back',
+    body: { reason: 'dropped' },
+    expected: { plates: { p1: 'served' as PlateStage } },
+    tappedAt: '2027-03-06T19:00:00Z',
+  };
+  const undo = {
+    key: 'undo',
+    kind: 'undo',
+    path: '/undo',
+    body: { subject: 'p1' },
+    reverses: { kind: 'sendBack' as const, was: null },
+    expected: { plates: { p1: 'toServe' as PlateStage } },
+    tappedAt: '2027-03-06T19:00:05Z',
+  };
+
+  it('shows an accepted send-back as made over a read from before it', () => {
+    expect(at(withAnsweredTaps(read, [back]))).toMatchObject({
+      stage: 'toServe',
+      sentBack: [{ reason: 'dropped' }],
+    });
+  });
+
+  it('leaves a read that already has the send-back as it is, so the plate is not sent back twice', () => {
+    const sent = withAnsweredTaps(read, [back]);
+
+    expect(withAnsweredTaps(sent, [back])).toEqual(sent);
+  });
+
+  it('shows an accepted Undo of it as Served, over a read from before either or from between them', () => {
+    expect(at(withAnsweredTaps(read, [back, undo]))).toMatchObject({
+      stage: 'served',
+      sentBack: [],
+    });
+    expect(at(withAnsweredTaps(withAnsweredTaps(read, [back]), [back, undo]))).toMatchObject({
+      stage: 'served',
+      sentBack: [],
+    });
+  });
+});
+
 describe('orderWaits', () => {
   const seat = (extra: Partial<ServiceOrderRead> = {}, owed: ServiceOrderRead[] = []) => ({
     ...guest(1, order('served', { id: 'p1', ...extra })),
@@ -372,5 +477,17 @@ describe('stageLeftBy', () => {
   it('is To serve after a send-back, and the unmoved stage after a choice', () => {
     expect(stageLeftBy(order('served'), { kind: 'sendBack', was: null })).toBe('toServe');
     expect(stageLeftBy(order('dishing'), { kind: 'choice', was: null })).toBe('dishing');
+  });
+});
+
+describe('undoStanding', () => {
+  const undo = { tapKey: 'tap-1' };
+
+  it('keeps the Undo for a step that was made', () => {
+    expect(undoStanding(undo, new Set(['tap-2']))).toBe(undo);
+  });
+
+  it('drops the Undo for a step the server refused or dropped', () => {
+    expect(undoStanding(undo, new Set(['tap-1']))).toBeNull();
   });
 });

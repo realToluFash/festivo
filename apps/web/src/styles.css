@@ -1384,8 +1384,11 @@ span {
   }
 }
 
-/* The reading column stops at 680, so a wider window leaves the room at the right. A column cap leaves out .dialog and .dialog-scrim, which are fixed to the window. */
-.settings-desk .settings-desk-page > * > :not(.account-header, .toast, .dialog, .dialog-scrim) {
+/* The reading column stops at 680, so a wider window leaves the room at the right. A column cap leaves out .dialog, .dialog-scrim and a page's layers, which are fixed to the window. */
+.settings-desk
+  .settings-desk-page
+  > :not(.desk-layers)
+  > :not(.account-header, .toast, .dialog, .dialog-scrim) {
   max-width: 42.5rem;
 }
 
@@ -2399,7 +2402,13 @@ span {
   margin-bottom: var(--space3xl);
 }
 
-[data-notice-landing] {
+[data-notice-landing],
+[data-control-landing] {
+  scroll-margin-block: var(--spaceLg);
+}
+
+/* A heading opening a page scrolls to rests where a notice does, its ring clear of the edge (sc-126196). */
+[data-arrival-landing] {
   scroll-margin-block: var(--spaceLg);
 }
 
@@ -3402,6 +3411,10 @@ span {
 .actions-pair.is-row {
   flex-direction: row;
   align-items: center;
+}
+
+.actions-pair.is-stacked {
+  flex-direction: column;
 }
 
 /* ── An invitation to join ────────────────────────────────────────────────── */
@@ -6366,6 +6379,10 @@ button.members-row {
   gap: var(--space3xl);
   width: 100%;
   max-width: 440px;
+}
+
+.auth-column-wide {
+  max-width: 960px;
 }
 
 .auth-column h1 {

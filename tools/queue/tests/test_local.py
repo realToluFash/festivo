@@ -55,6 +55,22 @@ class Checks(unittest.TestCase):
         self.found(now=DAY * 11, cache=40.0)
         self.assertFalse(today & {i["fingerprint"] for i in self.items()})
 
+    def stalled_items(self, now):
+        self.found(now=now)
+        return [i for i in self.items() if ":sync-stalled:" in i["fingerprint"]]
+
+    def test_a_stalled_sync_wakes_ops_once_and_a_whole_sync_ends_the_stall(self):
+        store.set_meta(self.db, "synced_ok_at", DAY)
+        self.assertEqual(self.stalled_items(DAY + 600), [])
+        first = self.stalled_items(DAY + 1000)
+        self.assertEqual(len(first), 1)
+        self.assertEqual([i["fingerprint"] for i in self.stalled_items(DAY + 5000)],
+                         [first[0]["fingerprint"]])
+        store.set_meta(self.db, "synced_ok_at", DAY + 6000)
+        self.assertEqual(self.stalled_items(DAY + 6060), [])
+        again = self.stalled_items(DAY + 6000 + 1000)
+        self.assertNotEqual(again[0]["fingerprint"], first[0]["fingerprint"])
+
     def disk_item(self, now):
         self.found(now=now, free=4.0)
         cli.refresh_work(self.db, now)
@@ -554,56 +570,3 @@ class Worktrees(unittest.TestCase):
         self.assertEqual(local.measure_litter(self.config, False, out),
                          {"worktrees": 2.0, "qa": 0.5})
         self.assertIsNone(local.measure_litter(self.config, False, self.root / "none"))
-
-
-class WakeDocker(unittest.TestCase):
-    def setUp(self):
-        self.db = store.connect(":memory:")
-        self.started, self.said = [], []
-
-    def wake(self, now=DAY, system="darwin", installed=True, answers=False):
-        app = mock.Mock(exists=lambda: installed)
-        return local.wake_docker(self.db, now, self.said.append, system=system, app=app,
-                                 answers=lambda: answers,
-                                 start=lambda: self.started.append(now))
-
-    def test_a_mac_whose_docker_is_down_starts_it_once_in_five_minutes(self):
-        self.assertTrue(self.wake(DAY))
-        self.assertFalse(self.wake(DAY + 60))
-        self.assertTrue(self.wake(DAY + local.WAKE_SECONDS))
-        self.assertEqual(self.started, [DAY, DAY + local.WAKE_SECONDS])
-        self.assertIn("started Docker Desktop", self.said[0])
-
-    def test_a_linux_machine_whose_docker_desktop_is_down_starts_it_too(self):
-        self.assertTrue(self.wake(system="linux"))
-        self.assertIn("started Docker Desktop", self.said[0])
-
-    def test_each_platform_probes_its_own_socket_and_starts_docker_its_own_way(self):
-        for system, sock, command in (
-                ("darwin", "~/.docker/run/docker.sock", ["open", "-a", "Docker"]),
-                ("linux", "~/.docker/desktop/docker.sock",
-                 ["systemctl", "--user", "start", "docker-desktop"])):
-            with self.subTest(system), \
-                    mock.patch("soirely_queue.local.docker_answers",
-                               return_value=False) as answers, \
-                    mock.patch("soirely_queue.local.open_docker") as start:
-                db = store.connect(":memory:")
-                self.assertTrue(local.wake_docker(db, DAY, self.said.append, system=system,
-                                                  app=mock.Mock(exists=lambda: True)))
-                answers.assert_called_once_with(sock)
-                start.assert_called_once_with(command)
-
-    def test_nothing_is_started_when_docker_answers_or_cannot_be_started_here(self):
-        self.assertFalse(self.wake(answers=True))
-        self.assertFalse(self.wake(system="win32"))
-        self.assertFalse(self.wake(installed=False))
-        self.assertEqual(self.started, [])
-
-    def test_a_start_that_fails_is_said_and_not_retried_at_once(self):
-        def refuse():
-            raise subprocess.CalledProcessError(1, ["open"])
-        app = mock.Mock(exists=lambda: True)
-        self.assertFalse(local.wake_docker(self.db, DAY, self.said.append, system="darwin",
-                                           app=app, answers=lambda: False, start=refuse))
-        self.assertIn("would not start", self.said[0])
-        self.assertFalse(self.wake(DAY + 60))

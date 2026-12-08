@@ -20,7 +20,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { focusChecked, focusRefused } from './Field.tsx';
-import { raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
+import { putKeysAway, raiseKeysOn, useKeysUp } from './keyboardWatch.ts';
 import { useSendingWords } from './ReadOut.tsx';
 import { SETTLED_MS } from './Screen.tsx';
 import {
@@ -63,7 +63,7 @@ import {
   typed,
   scrollsToPick,
 } from '../kit/createWalk.ts';
-import { Bars, NavAction, Progress, WalkButton, takingFocus } from './CreateWalkParts.tsx';
+import { Bars, NavAction, Progress, WalkButton } from './CreateWalkParts.tsx';
 import {
   Brings,
   type CardFrame,
@@ -74,8 +74,9 @@ import {
   WideCard,
 } from './CreateWalkSteps.tsx';
 import { AskLayer } from './AskLayer.tsx';
-import { noteOpenSheet, noteSheetSettled } from '../openSheets.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useLeaveAsk } from './useLeaveAsk.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const GROW_FROM = 0.96;
 const KEYS_AWAITED_MS = 5000;
@@ -196,26 +197,8 @@ export function CreateWalkWindow<Made>({
     onCancel,
   );
 
-  const closeRef = useRef(onCancel);
-  const creatingRef = useRef(creating);
-  useEffect(() => {
-    closeRef.current = onCancel;
-    creatingRef.current = creating;
-  });
   // A push or link closes the window, or waits for the creating it is in the middle of (sc-102662).
-  useEffect(
-    () =>
-      open
-        ? noteOpenSheet(
-            () => closeRef.current(),
-            () => creatingRef.current,
-          )
-        : undefined,
-    [open],
-  );
-  useEffect(() => {
-    if (!creating) noteSheetSettled();
-  }, [creating]);
+  useOpenSheet(open, onCancel, creating);
 
   useFocusBack(open || landed, opening.opener ?? nobody);
   useSendingWords(creating ? t('createOrganisation.creating') : undefined);
@@ -354,7 +337,7 @@ export function CreateWalkWindow<Made>({
       return;
     }
     holding.current = null;
-    Keyboard.dismiss();
+    putKeysAway();
     if (!phone && !reduced)
       LayoutAnimation.configureNext({
         duration: tokens.motionBase,
@@ -595,6 +578,7 @@ export function CreateWalkWindow<Made>({
       onDismiss={gone}
     >
       {Platform.OS === 'android' && <SilentWindowName />}
+      <EscapeAsBack />
       {phone ? (
         <KeyboardAvoidingView behavior="padding" style={[styles.fill, styles.screen]}>
           <View
@@ -652,12 +636,11 @@ export function CreateWalkWindow<Made>({
             <Pressable
               style={StyleSheet.absoluteFill}
               onPress={cancel}
-              {...takingFocus(!talkBack, creating ? undefined : cancel)}
               disabled={creating}
               accessibilityRole="button"
               accessibilityLabel={t('createOrganisation.cancel')}
               accessibilityState={{ disabled: creating }}
-              importantForAccessibility={unnamed ? 'no-hide-descendants' : 'auto'}
+              importantForAccessibility={talkBack ? 'no-hide-descendants' : 'auto'}
               testID="createWalk.scrim"
             />
           </Animated.View>

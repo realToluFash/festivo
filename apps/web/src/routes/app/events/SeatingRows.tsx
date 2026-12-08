@@ -1,5 +1,6 @@
 import {
   SEATING_LIMITS,
+  chosenBy,
   type SeatingPlan,
   type SeatingRow,
   type SeatingRowChanges,
@@ -25,7 +26,7 @@ import { currentLocale } from '../../../i18n/index.ts';
 import { Added, BackHead, Field, Line, type PlanApi, Said, Select } from './SeatingParts.tsx';
 import { Overlaps, PositionFields } from './SeatingArrange.tsx';
 import { ColleagueNote, ColleagueOutline } from './SeatingPresence.tsx';
-import { chosenBy, useRings } from './seatingPresence.ts';
+import { sayChosen, useRings } from './seatingRings.ts';
 import { placementOf } from './seatingItems.ts';
 import {
   CHAIRS_FROM_SCALE,
@@ -42,6 +43,7 @@ import {
 } from './seatingDraw.ts';
 import { outNameY } from './seatingFreeTags.ts';
 import { chairStateOf, freeAt, takenAt } from './seatingGuests.ts';
+import { NoteTag, namedWithNotes, useBrokenAt } from './SeatingNotes.tsx';
 import {
   ChairMark,
   type ChairTip,
@@ -120,6 +122,7 @@ export function RowDrawing({
   tinted = false,
   onChoose,
   onChair,
+  onChairSpace,
   onChairTip,
 }: {
   plan: SeatingPlan;
@@ -134,6 +137,7 @@ export function RowDrawing({
   tinted?: boolean;
   onChoose: () => void;
   onChair: (seat: number) => void;
+  onChairSpace?: (seat: number, repeat: boolean) => void;
   onChairTip?: (tip: ChairTip | null) => void;
 }) {
   const { t } = useTranslation();
@@ -147,6 +151,7 @@ export function RowDrawing({
   const r = CHAIR_RADIUS_CM * s;
   const section = sectionOf(plan, row);
   const rings = useRings(row.id);
+  const broken = useBrokenAt(row.id);
   const name = t('seating.rowName', { label: row.label });
   const box = (pad: number, className: string) => (
     <g transform={`translate(${f(cx)} ${f(cy)}) rotate(${row.rotation})`}>
@@ -195,6 +200,7 @@ export function RowDrawing({
             <circle
               className={pointer ? 'st-chair-hit' : 'st-chair-hit is-keys'}
               role="button"
+              data-chair={`${row.id}:${chair.seat}`}
               tabIndex={chosen || picking ? 0 : -1}
               aria-label={t('seating.rowSeatName', {
                 label: row.label,
@@ -222,7 +228,8 @@ export function RowDrawing({
                 if (event.key !== 'Enter' && event.key !== ' ') return;
                 event.preventDefault();
                 event.stopPropagation();
-                onChair(chair.seat);
+                if (event.key === ' ') onChairSpace?.(chair.seat, event.repeat);
+                else onChair(chair.seat);
               }}
             />
           )}
@@ -244,8 +251,13 @@ export function RowDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
-        section == null ? said : t('seating.inSection', { name: said, section: section.name }),
+        sayChosen(t),
+        currentLocale(),
+        namedWithNotes(
+          t,
+          section == null ? said : t('seating.inSection', { name: said, section: section.name }),
+          broken,
+        ),
         rings,
       )}
       aria-pressed={lit}
@@ -308,6 +320,11 @@ export function RowDrawing({
           pad={lit ? 10 : 2}
         />
       ))}
+      <NoteTag
+        x={cx + Math.max(ex * s, 16) * 0.72}
+        y={cy - Math.max(ey * s, 16) * 0.72 - 6}
+        broken={broken}
+      />
       {outside && box(6, 'st-overlap')}
       <FocusRing round={false} cx={cx} cy={cy} ex={ex * s} ey={ey * s} rotation={row.rotation} />
     </g>
@@ -340,6 +357,7 @@ export function SingleSeatDrawing({
   const r = Math.max(5, CHAIR_RADIUS_CM * s);
   const section = sectionOf(plan, seat);
   const rings = useRings(seat.id);
+  const broken = useBrokenAt(seat.id);
   const { state, guest } = chairStateOf(plan, seat.id, 1, seat.unusable);
   const said = t('seating.singleSeatName', {
     name: seat.name,
@@ -352,8 +370,13 @@ export function SingleSeatDrawing({
       role="button"
       tabIndex={0}
       aria-label={chosenBy(
-        t,
-        section == null ? said : t('seating.inSection', { name: said, section: section.name }),
+        sayChosen(t),
+        currentLocale(),
+        namedWithNotes(
+          t,
+          section == null ? said : t('seating.inSection', { name: said, section: section.name }),
+          broken,
+        ),
         rings,
       )}
       aria-pressed={chosen}
@@ -390,6 +413,11 @@ export function SingleSeatDrawing({
           pad={chosen ? 10 : 2}
         />
       ))}
+      <NoteTag
+        x={cx + Math.max(r, 16) * 0.72}
+        y={cy - Math.max(r, 16) * 0.72 - 6}
+        broken={broken}
+      />
       {outside && <circle className="st-overlap" cx={f(cx)} cy={f(cy)} r={f(r + 6)} />}
       <FocusRing round cx={cx} cy={cy} ex={r} ey={r} rotation={0} />
     </g>

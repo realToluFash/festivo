@@ -133,7 +133,11 @@ describe('Transfer ownership with Google or Apple (sc-22601)', () => {
       screen: null,
     });
     expect(organisationStart('transferApple', 'Owner').transferVia).toBe('apple');
-    expect(organisationStart('transferGoogleCode', 'Owner').transferTwoFactor).toBe(true);
+    expect(organisationStart('transferGoogleCode', 'Owner')).toMatchObject({
+      transferTwoFactor: true,
+      transferCodeStep: true,
+    });
+    expect(organisationStart('transferGoogle', 'Owner').transferCodeStep).toBe(false);
   });
 
   it('opens nothing for a member, who has no way to it', () => {

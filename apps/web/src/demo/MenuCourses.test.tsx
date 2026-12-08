@@ -589,3 +589,66 @@ describe('a course linked to a schedule item (sc-3898)', () => {
     },
   );
 });
+
+describe('Courses fired during service (sc-4009)', () => {
+  const line = (time: string) => `Fired at ${time}. This can’t change during service.`;
+  const id = (one: string) => document.getElementById(one);
+
+  it('takes away every door to a fired course’s items, and only those', SLOW, async () => {
+    await menu('firedMenu');
+
+    expect(within(card('Starter')).getByText(line('19:42'))).toBeTruthy();
+    expect(within(card('Main')).getByText(line('20:41'))).toBeTruthy();
+    expect(within(card('Dessert')).queryByText(/^Fired at/u)).toBeNull();
+    expect(id('mc-delete-k1')).toBeNull();
+    expect(id('mc-delete-k2')).toBeNull();
+    expect(id('mc-delete-k3')).toBeTruthy();
+    expect(id('mc-add-dish-k2')).toBeNull();
+    expect(id('mc-add-dish-k3')).toBeTruthy();
+    expect(id('mc-remove-k2-jollof')).toBeNull();
+    expect(id('mc-remove-k3-chinchin')).toBeTruthy();
+    expect(id('mc-chremove-c-two')).toBeNull();
+    expect(id('mc-chremove-c-side')).toBeTruthy();
+    expect(id('mc-addv-k2-coconut')).toBeNull();
+    expect(id('mc-addv-k2-jollof')).toBeTruthy();
+    expect(id('mc-vremove-v-fish')).toBeNull();
+    expect(id('mc-vedit-v-fish')).toBeTruthy();
+    expect(id('mc-edit-k2-coconut')).toBeTruthy();
+  });
+
+  it('reads a dish’s name only when the dish has no items', SLOW, async () => {
+    await menu('firedDishName');
+
+    const name = within(panel()).getByLabelText(LW.name);
+    expect(name).toHaveProperty('readOnly', true);
+    expect(name.getAttribute('aria-describedby')).toContain('lib-name-lock');
+    expect(within(panel()).getByText(line('19:42'))).toBeTruthy();
+    expect(within(panel()).getByLabelText(/^Description/u)).toHaveProperty('readOnly', false);
+
+    await menu('firedDishItems');
+    expect(within(panel()).getByLabelText(LW.name)).toHaveProperty('readOnly', false);
+    expect(within(panel()).queryByText(/^Fired at/u)).toBeNull();
+  });
+
+  it('locks a choice’s options when it is an item, and keeps its question', SLOW, async () => {
+    await menu('firedChoice');
+
+    expect(within(panel()).getByText(line('20:41'))).toBeTruthy();
+    expect(id('ch-add-option')).toBeNull();
+    expect(within(panel()).queryByRole('button', { name: /^Remove Plantain/u })).toBeNull();
+    for (const one of within(panel()).getAllByLabelText('Name'))
+      expect(one).toHaveProperty('readOnly', true);
+    expect(id('ch-question')).toHaveProperty('readOnly', false);
+
+    await menu('firedChoiceFree');
+    expect(id('ch-add-option')).toBeTruthy();
+    expect(within(panel()).queryByText(/^Fired at/u)).toBeNull();
+  });
+
+  it('reads a variant’s name only when the variants are an item', SLOW, async () => {
+    await menu('firedVariant');
+
+    expect(within(panel()).getByText(line('20:41'))).toBeTruthy();
+    expect(within(panel()).getByLabelText('Name')).toHaveProperty('readOnly', true);
+  });
+});

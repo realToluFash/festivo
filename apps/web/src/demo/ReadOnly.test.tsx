@@ -17,8 +17,9 @@ async function shown(state: string) {
   await screen.findByRole('heading', { level: 1 }, FIRST_LOAD);
 }
 
-const banner = () =>
-  screen.queryAllByRole('status').find((one) => one.classList.contains('ro-banner')) ?? null;
+const banner = () => document.querySelector<HTMLElement>('.ro-banner');
+const NOT_OPENED = 'The payment page did not open.';
+const NOT_CHANGED = 'Try again in a few minutes. Your payment method has not changed.';
 
 describe('a failed payment on the web (sc-3937)', () => {
   beforeEach(() => __setConfig({ ...tested, environment: 'development' }));
@@ -119,5 +120,56 @@ describe('a failed payment on the web (sc-3937)', () => {
   it('mails the read-only words with the button, and Paid without one', async () => {
     await shown('emailReadOnly');
     expect(screen.getByRole('link', { name: 'Update payment method' })).toBeDefined();
+  });
+
+  it.each(['pastDueNotOpened', 'readOnlyNotOpened'])(
+    'says in the %s banner when the payment page did not open, focus kept on Update payment method',
+    async (state) => {
+      await shown(state);
+      const words = banner()!.querySelector('.ro-banner-words')!.textContent;
+      const update = within(banner()!).getByRole('button', { name: 'Update payment method' });
+      update.focus();
+      fireEvent.click(update);
+
+      const alert = within(banner()!).getByRole('alert');
+      await within(alert).findByText(NOT_OPENED, {}, { timeout: 3000 });
+      expect(alert.textContent).toContain(NOT_CHANGED);
+      expect(within(alert).queryByRole('button')).toBeNull();
+      expect(document.activeElement).toBe(update);
+      expect(banner()!.querySelector('.ro-banner-words')!.textContent).toBe(words);
+
+      fireEvent.click(update);
+      expect(alert.textContent).toBe('');
+      expect(await within(alert).findByText(NOT_OPENED, {}, { timeout: 3000 })).toBeDefined();
+    },
+  );
+
+  it('says in the refusal when the payment page did not open, and Back clears it', async () => {
+    await shown('makeLiveNotOpened');
+    const dialog = screen.getByRole('dialog', { name: TITLE });
+    const update = within(dialog).getByRole('button', { name: 'Update payment method' });
+    update.focus();
+    fireEvent.click(update);
+
+    const alert = within(dialog).getByRole('alert');
+    await within(alert).findByText(NOT_OPENED, {}, { timeout: 3000 });
+    expect(alert.textContent).toContain(NOT_CHANGED);
+    expect(document.activeElement).toBe(update);
+    expect(within(dialog).getByText('Kept as a draft, with everything you entered.')).toBeDefined();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Back to the draft' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Make live' }));
+    expect(within(screen.getByRole('dialog', { name: TITLE })).getByRole('alert').textContent).toBe(
+      '',
+    );
+  });
+
+  it('opens the hosted page where it opens, with no lines', async () => {
+    await shown('pastDue');
+    vi.useFakeTimers();
+    fireEvent.click(within(banner()!).getByRole('button', { name: 'Update payment method' }));
+    act(() => vi.advanceTimersByTime(1000));
+
+    expect(within(banner()!).getByRole('alert').textContent).toBe('');
   });
 });

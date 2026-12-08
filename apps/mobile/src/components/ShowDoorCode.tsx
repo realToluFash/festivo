@@ -10,6 +10,7 @@ import { TURNS_WITH_THE_APP } from '../layout/orientations.ts';
 import { useLayout } from '../layout/useLayout.ts';
 import { useReducedMotion } from '../reducedMotion.ts';
 import { tokens } from '../theme/tokens.ts';
+import { useOpenSheet } from '../openSheets.ts';
 import { useModalOpen } from '../updateRequired.ts';
 import { AskLayer } from './AskLayer.tsx';
 import { type CodeAsk, useCodeAsk } from './useCodeAsk.ts';
@@ -21,6 +22,7 @@ import { useFocusBack, useWindowTurn } from './Sheet.tsx';
 import { TextAction } from './Summary.tsx';
 import { type TextHandle, Text } from './Text.tsx';
 import { useLitScreen } from './useLitScreen.ts';
+import { EscapeAsBack } from './EscapeAsBack.tsx';
 
 const SIZES = {
   phone: { qr: 300, code: 44, title: 17, top: 40, gap: 28, actions: tokens.space3xl },
@@ -37,6 +39,7 @@ export function ShowDoorCode({
   opener,
   onClose,
   onAnswer,
+  onOpenForm,
 }: {
   open: boolean;
   code: DoorCodeCard;
@@ -45,6 +48,8 @@ export function ShowDoorCode({
   opener: RefObject<ScreenReaderTarget | null>;
   onClose: () => void;
   onAnswer: (was: string, card: DoorCodeCard, kind: CodeAsk['kind']) => void;
+  /** Make a new code on a code naming a shift: the Ask opens Make a door code (sc-234). */
+  onOpenForm: (code: DoorCodeCard) => void;
 }) {
   const { t } = useTranslation();
   const size = SIZES[useLayout().kind];
@@ -52,13 +57,14 @@ export function ShowDoorCode({
   const insets = useSafeAreaInsets();
   const { shown, gone } = useWindowTurn(useModalOpen(open));
   const title = useRef<TextHandle>(null);
-  const ask = useCodeAsk(event.id, clock, onAnswer);
+  const ask = useCodeAsk(event.id, clock, onAnswer, onOpenForm);
   const count = countLine(code, clock, t);
   const asking = ask.asking?.open === true ? ask.props(code, t, 'door.show.ask') : null;
   const covered = asking != null;
 
   useLitScreen(shown);
   useFocusBack(open, opener);
+  useOpenSheet(open, onClose);
   useReadOut(count, { quietAtMount: true });
 
   useEffect(() => {
@@ -78,6 +84,7 @@ export function ShowDoorCode({
       onRequestClose={asking == null ? onClose : asking.onKeep}
       onDismiss={gone}
     >
+      <EscapeAsBack />
       <View
         style={[styles.screen, { paddingTop: insets.top }]}
         accessibilityViewIsModal

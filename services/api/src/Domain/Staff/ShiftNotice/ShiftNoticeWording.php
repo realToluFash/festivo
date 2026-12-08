@@ -8,10 +8,10 @@ use App\Domain\Staff\ShiftNotice\Model\ShiftChange;
 use App\Entity\Event;
 use App\Enum\ShiftChangeKind;
 use App\Locale\SupportedLocales;
+use App\Locale\TwoDigitHour;
 use DateTimeImmutable;
 use DateTimeZone;
 use IntlDateFormatter;
-use IntlDatePatternGenerator;
 use LogicException;
 use Psl\Iter;
 use Psl\Vec;
@@ -74,6 +74,18 @@ final readonly class ShiftNoticeWording
         };
     }
 
+    /**
+     * A shift's line as sc-4333 writes it: the start with its weekday, the end with its own only on another day.
+     *
+     * @return array{start: string, end: string}
+     */
+    public function span(Event $event, DateTimeImmutable $start, DateTimeImmutable $end, string $locale): array
+    {
+        $long = self::isLong($event);
+
+        return ['start' => $this->slot($start, null, $long, $locale), 'end' => $this->slot($end, $start, $long, $locale)];
+    }
+
     public function day(string $day, string $locale): string
     {
         return $this->formatted(new DateTimeImmutable($day, new DateTimeZone('UTC')), 'EEEEdMMM', $locale);
@@ -103,7 +115,7 @@ final readonly class ShiftNoticeWording
     private function formatted(DateTimeImmutable $wall, string $skeleton, string $locale): string
     {
         $dates = SupportedLocales::dates($locale);
-        $pattern = new IntlDatePatternGenerator($dates)->getBestPattern($skeleton) ?: 'EEEE HH:mm';
+        $pattern = TwoDigitHour::best($dates, $skeleton, 'EEEE HH:mm');
         $formatter = IntlDateFormatter::create($dates, IntlDateFormatter::NONE, IntlDateFormatter::NONE, new DateTimeZone('UTC'), null, $pattern);
 
         return $formatter?->format($wall) ?: $wall->format('l H:i');

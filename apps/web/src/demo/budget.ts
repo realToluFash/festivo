@@ -274,6 +274,22 @@ export const PAYMENTS: readonly Payment[] = [
   pay('p8', 'v4', 'Second instalment', 300000, '2026-11-09'),
 ];
 
+/** Stem & Petal, a second florist, quotes the aisle arch, which has no price yet: Flowers holds two quotes (sc-89). */
+export const STEM_QUOTE: EventQuote = {
+  vendorId: 'v12',
+  amount: 70000,
+  quotedOn: '2026-10-20',
+  number: 'SP-031',
+  covers: 'The aisle arch, in white and green',
+  lineIds: ['arch'],
+  earlier: null,
+};
+
+export const STEM_PAYMENTS: readonly Payment[] = [
+  pay('p11', 'v12', 'Deposit', 20000, '2026-10-20', '2026-10-20'),
+  pay('p12', 'v12', 'Balance', 50000, '2026-11-06'),
+];
+
 function pay(
   id: string,
   vendorId: string,

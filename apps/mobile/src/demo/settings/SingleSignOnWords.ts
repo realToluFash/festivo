@@ -103,7 +103,7 @@ export const SSO_WORDS = {
     title: (name: string) => `Require sign-on through ${name}?`,
     lines: (name: string) => [
       `${People} will sign in only through ${name}. A password, Google and Apple will be refused.`,
-      `Owners keep their own sign-in, so a broken provider cannot lock ${SSO_ORG} out. Every owner sign-in that skips ${name} is recorded and emailed to the other owners.`,
+      `Owners keep their own sign-in, so a broken provider cannot lock ${SSO_ORG} out. When an owner at ${SSO_DOMAIN} signs in without ${name}, it is recorded and emailed to the other owners.`,
     ],
     keep: 'Keep it optional',
     confirm: 'Require sign-on',
@@ -154,8 +154,6 @@ export const SSO_SIGN_IN_WORDS = {
   backTo: (name: string) => `Sign in through ${name}`,
   required: (name: string) => `${SSO_ORG} signs you in through ${name}.`,
   requiredLine: `A password, Google and Apple are not used for ${SSO_DOMAIN}.`,
-  breakGlass: (name: string) =>
-    `As an owner you keep your own sign-in, in case ${name} is down. This sign-in is recorded and emailed to the other owners.`,
   browserTitle: (name: string) => `Signing in through ${name}`,
   stop: 'Cancel',
   didNotWork: (name: string) =>

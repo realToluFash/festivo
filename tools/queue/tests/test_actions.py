@@ -7,7 +7,7 @@ import unittest
 from contextlib import redirect_stdout
 from unittest import mock
 
-from soirely_queue import actions, cli, github, roles, store, sync, text
+from soirely_queue import actions, cli, github, roles, store, sync, text, work
 
 STATES = {"1": "To Do", "2": "In Progress", "3": "In Review", "4": "Ready For QA",
           "5": "In QA", "6": "Passsed QA", "7": "Failed QA", "8": "Backlog", "9": "Done",
@@ -41,6 +41,8 @@ class FakeShortcut:
             self.raw[story_id]["moved_at"] = f"t{self.moves}"
         if "labels" in fields:
             self.raw[story_id]["labels"] = fields["labels"]
+        if "owner_ids" in fields:
+            self.raw[story_id]["owner_ids"] = fields["owner_ids"]
         if "description" in fields:
             self.raw[story_id]["description"] = fields["description"]
         self.raw[story_id]["updated_at"] = self.raw[story_id].get("updated_at", 0) + 1
@@ -221,6 +223,14 @@ class Writes(Base):
         self.assertEqual(self.state(1), "Ready For Dev")
         self.assertEqual(self.fake.comments, [])
 
+    def test_the_developer_on_the_mac_never_claims_a_story_without_the_xcode_label(self):
+        self.fake.add(1, "Ready For Dev", [])
+        with mock.patch("soirely_queue.machine.has_xcode", return_value=True), \
+                self.assertRaisesRegex(actions.Refused, "dev5 takes only needs xcode stories"):
+            actions.claim(self.as_("dev5"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "Ready For Dev")
+        self.assertEqual(self.fake.comments, [])
+
     def test_a_tester_without_xcode_never_takes_over_a_stale_claim_that_needs_ios(self):
         self.fake.add(1, "In QA", ["needs ios"])
         self.fake.comment(1, "QA claim: qa")
@@ -263,6 +273,68 @@ class Writes(Base):
         self.fake.raw[1]["moved_at"] = datetime.datetime.now(datetime.timezone.utc).isoformat()
         actions.claim(self.as_("qa3"), args(story="sc-1"))
         self.assertEqual(self.state(1), "In QA")
+
+    def held_story(self, state="Ready For QA", labels=(), owners=("member-1",)):
+        self.fake.add(1, state, labels)
+        self.fake.raw[1]["owner_ids"] = list(owners)
+
+    def unhold(self, role="pm", text="no person tests it"):
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            return actions.unhold(self.as_(role), args(story="sc-1", text=text))
+
+    def test_unhold_hands_a_person_s_story_to_the_agent_testers(self):
+        self.held_story("In QA", ["manual qa"], owners=("member-1", "other"))
+        self.fake.comment(1, "QA claim: @tester-one")
+        said = self.unhold()
+        self.assertEqual(said, "sc-1 is back in Ready For QA for the agent testers")
+        self.assertEqual(self.state(1), "Ready For QA")
+        self.assertEqual(self.fake.raw[1]["owner_ids"], ["other"])
+        self.assertNotIn("manual qa", self.labels(1))
+        self.assertEqual(self.fake.comments[-1],
+                         (1, "QA claim released: pm, no person tests it\n@tester-one"))
+        with mock.patch.object(actions.machine, "manual_testers", return_value=PEOPLE):
+            actions.claim(self.as_("qa2"), args(story="sc-1"))
+        self.assertEqual(self.state(1), "In QA")
+
+    def test_unhold_leaves_no_plan_for_any_tester(self):
+        self.held_story(labels=["manual qa"])
+        self.unhold()
+        released = store.story(self.db, 1)
+        self.assertEqual(work.plan_items([released], PEOPLE, "stack-mac"), [])
+
+    def test_unhold_on_a_label_alone_posts_the_first_line_only(self):
+        self.held_story(labels=["manual qa"], owners=())
+        self.unhold()
+        self.assertEqual(self.fake.comments[-1], (1, "QA claim released: pm, no person tests it"))
+
+    def test_unhold_refuses_other_states_unkept_stories_and_no_reason_in_that_order(self):
+        self.held_story("In Progress")
+        with self.assertRaisesRegex(actions.Refused, "sc-1 is In Progress: unhold takes a story "
+                                    "in Ready For QA or In QA"):
+            self.unhold(text="")
+        self.held_story(owners=())
+        with self.assertRaisesRegex(actions.Refused, "sc-1 is not kept for a person: nothing "
+                                    "changed"):
+            self.unhold(text="  ")
+        self.held_story()
+        with self.assertRaisesRegex(actions.Refused, "say why, with --text"):
+            self.unhold(text="  ")
+        self.assertEqual(self.fake.raw[1]["owner_ids"], ["member-1"])
+        self.assertEqual(self.fake.comments, [])
+
+    def test_unhold_a_second_time_is_refused(self):
+        self.held_story()
+        self.unhold()
+        with self.assertRaisesRegex(actions.Refused, "not kept for a person"):
+            self.unhold()
+
+    def test_only_pm_unholds(self):
+        self.held_story()
+        for role in ("qa", "dev", "lead"):
+            with self.assertRaisesRegex(actions.Refused,
+                                        f"{role} may not unhold: see `sq {role} help`"):
+                self.unhold(role)
+        self.assertEqual(self.fake.raw[1]["owner_ids"], ["member-1"])
 
     def test_only_the_claiming_tester_gives_a_story_back(self):
         self.fake.add(1, "Ready For QA")

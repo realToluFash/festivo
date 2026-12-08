@@ -11,6 +11,7 @@ import {
 import { PrimaryButton, QuietButton } from '../../../src/components/Buttons.tsx';
 import { withBoldText } from '../../../src/demo/boldText/BoldTextSwitch.tsx';
 import { DemoScreen, NavBar, finish, goBack, useInSheet } from '../../../src/demo/DemoScreen.tsx';
+import { GOOGLE_FAILED } from '../../../src/demo/googleChooser/googleChooser.ts';
 import {
   BreakGlass,
   SsoHandoff,
@@ -18,6 +19,7 @@ import {
 } from '../../../src/demo/settings/SingleSignOnHandoff.tsx';
 import {
   atSsoDomain,
+  signInOutcome,
   signInSsoOf,
   ssoWayFor,
 } from '../../../src/demo/settings/SingleSignOnSignIn.ts';
@@ -25,7 +27,6 @@ import { tap } from '../../../src/steps/haptics.ts';
 import { type FieldState, InsideField } from '../../../src/steps/InsideField.tsx';
 import { Heading, Says } from '../../../src/steps/Lines.tsx';
 import { emailLooksRight } from '../../../src/steps/rules.ts';
-import { SAMPLE } from '../../../src/demo/samples.ts';
 import { useShake } from '../../../src/steps/shake.ts';
 import { tokens } from '../../../src/theme/tokens.ts';
 
@@ -38,9 +39,11 @@ function SignIn() {
     after?: string;
     timedOut?: string;
     state?: string;
+    google?: string;
   }>();
   const sso = signInSsoOf(params.state);
   const [anotherWay, setAnotherWay] = useState(false);
+  const [ssoRefused, setSsoRefused] = useState(false);
   const inSheet = useInSheet();
   const [email, setEmail] = useState(params.email ?? '');
   const [password, setPassword] = useState(params.password ?? '');
@@ -49,7 +52,7 @@ function SignIn() {
   const emailField = useRef<TextInputInstance>(null);
   const passwordField = useRef<TextInputInstance>(null);
   const { shaken, shake } = useShake();
-  const way = ssoWayFor(sso, email, anotherWay);
+  const way = ssoWayFor(sso, email, anotherWay, ssoRefused);
   const handoffOpener = useRef<ViewInstance>(null);
   const handoff = useHandoff(handoffOpener, () => finish());
   const handsOff = way === 'handoff' || way === 'required';
@@ -74,7 +77,13 @@ function SignIn() {
     setBusy(true);
     setTimeout(() => {
       setBusy(false);
-      if (email.trim().toLowerCase() !== SAMPLE.email || password !== SAMPLE.password) {
+      const outcome = signInOutcome(sso, email, password);
+      if (outcome === 'refused') {
+        tap.wrong();
+        setSsoRefused(true);
+        return;
+      }
+      if (outcome === 'wrong') {
         tap.wrong();
         setWrong({
           field: 'password',
@@ -123,6 +132,7 @@ function SignIn() {
       {params.timedOut != null && (
         <Says words="That sign-in timed out. Sign in again to carry on." quiet />
       )}
+      {params.google === 'noPlay' && <Says words={`${GOOGLE_FAILED[0]}. ${GOOGLE_FAILED[1]}`} />}
       <Animated.View style={[styles.first, shaken]}>
         <InsideField
           ref={emailField}
@@ -130,6 +140,7 @@ function SignIn() {
           value={email}
           onChangeText={(text) => {
             setEmail(text);
+            setSsoRefused(false);
             if (wrong != null) setWrong(null);
           }}
           state={wrong?.field === 'email' && wrong.state === 'blank' ? 'blank' : 'plain'}
@@ -186,8 +197,8 @@ function SignIn() {
               testID="demo.forgot"
             />
           </View>
-          {(way === 'breakGlass' || (sso != null && anotherWay && atSsoDomain(email))) && (
-            <BreakGlass owner={way === 'breakGlass'} onBack={() => setAnotherWay(false)} />
+          {sso != null && anotherWay && atSsoDomain(email) && (
+            <BreakGlass onBack={() => setAnotherWay(false)} />
           )}
         </>
       )}

@@ -1,8 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { type Account } from '@soirely/api-client';
 import { RouterProvider, createMemoryRouter } from 'react-router';
 
+import { followAccount } from '../../../accountLanguage.ts';
 import { __setConfig, config } from '../../../config.ts';
+import { setLanguage } from '../../../i18n/index.ts';
 import { __setSessionState, type Session } from '../../../session.ts';
 import { OWNER_PERMISSIONS, membership } from '../../../test-memberships.ts';
 import { routes } from '../../index.tsx';
@@ -33,6 +36,28 @@ const EVENT = {
   concludedAt: null,
   createdAt: '2026-10-21T09:00:00+00:00',
   permissions: OWNER_PERMISSIONS,
+};
+
+const ACCOUNT: Account = {
+  id: 'acc_folake',
+  name: 'Folake Adeyemi',
+  businessName: null,
+  countryCode: null,
+  organisationCountry: null,
+  locale: null,
+  timezone: null,
+  verified: true,
+  complete: true,
+  needsOrganisation: false,
+  hasPassword: true,
+  twoFactorSetupPrompt: false,
+  colourScheme: null,
+  waitingFor: null,
+  providers: [],
+  emailAddresses: [],
+  phoneNumbers: [],
+  outsideEvents: [],
+  signedOutAt: null,
 };
 
 function signedIn(): void {
@@ -945,6 +970,223 @@ describe('Show on a screen (sc-3897)', () => {
   });
 });
 
+describe('Cue links (sc-3896)', () => {
+  const LINKS = {
+    links: [
+      { owner: 'Ebele Nwosu', token: 'tok_ebele', replacedAt: null },
+      { owner: 'Tunde', token: 'tok_tunde', replacedAt: null },
+    ],
+  };
+  const TUNDE = item('it_toasts', 'Toasts', '2030-11-15T20:00:00+00:00', '2030-11-15', {
+    ownerName: 'Tunde',
+  });
+  const withLinks = (more: Record<string, Answer> = {}) => ({
+    'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([DRINKS, PHOTOS, TUNDE]) }),
+    'GET /api/events/ev_1/cue-links': () => json(LINKS),
+    ...more,
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const said = () => document.querySelector('.ss-said')?.textContent;
+  const rowsOf = () =>
+    within(screen.getByRole('dialog', { name: 'Cue links' })).findAllByRole('listitem');
+
+  it('is offered only to those who manage the run of show', async () => {
+    await onSchedule(
+      withLinks(),
+      OWNER_PERMISSIONS.filter((one) => one !== 'run_of_show.manage'),
+    );
+    await screen.findByRole('link', { name: 'Run view' });
+
+    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('is not offered while no item has an owner', async () => {
+    await onSchedule({
+      'GET /api/events/ev_1/schedule': () => json({ schedule: schedule([PHOTOS]) }),
+    });
+    await screen.findByRole('button', { name: 'Show on a screen' });
+
+    expect(screen.queryByRole('button', { name: 'Cue links' })).toBeNull();
+  });
+
+  it('lists a link for each owner with Copy cue link, Preview as and Replace link', async () => {
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+
+    const dialog = screen.getByRole('dialog', { name: 'Cue links' });
+    await within(dialog).findByText(`${window.location.origin}/c/tok_tunde`);
+    expect(document.activeElement?.id).toBe('cl-title');
+    const rows = within(dialog).getAllByRole('listitem');
+    expect(rows.map((row) => within(row).getByRole('heading').textContent)).toEqual([
+      'Ebele Nwosu',
+      'Tunde',
+    ]);
+    expect(
+      within(rows[1]!).getByRole('link', { name: 'Preview as Tunde' }).getAttribute('href'),
+    ).toBe('/app/events/ev_1/schedule/cues/Tunde');
+    expect(within(rows[1]!).getByRole('button', { name: 'Copy cue link' })).toBeDefined();
+    expect(within(rows[1]!).getByRole('button', { name: 'Replace link' })).toBeDefined();
+  });
+
+  it('says the link was copied only once the clipboard took it', async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    await onSchedule(withLinks());
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Copy cue link' }));
+
+    await waitFor(() => expect(said()).toBe('Cue link for Tunde copied.'));
+    expect(writeText).toHaveBeenCalledWith(`${window.location.origin}/c/tok_tunde`);
+  });
+
+  it('asks in the row before replacing, then shows the new link and when it was replaced', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/replace': () =>
+          json({
+            links: [
+              LINKS.links[0],
+              { owner: 'Tunde', token: 'tok_new', replacedAt: '2030-11-15T17:25:00+00:00' },
+            ],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('button', { name: 'Replace link' }));
+
+    const ask = within(row).getByRole('group', { name: 'Replace the cue link for Tunde?' });
+    expect(
+      within(ask).getByText(
+        'A phone showing the old link changes within a minute to say the link does not work, with nothing about the event on it. Copy the new link and send it again.',
+      ),
+    ).toBeDefined();
+    expect(document.activeElement?.textContent).toBe('Keep this link');
+    fireEvent.click(within(ask).getByRole('button', { name: 'Replace link' }));
+
+    await within(row).findByText(`${window.location.origin}/c/tok_new`);
+    expect(within(row).getByText('Replaced at 17:25. The old link shows nothing.')).toBeDefined();
+    expect(said()).toBe('Cue link for Tunde replaced.');
+    expect(sent.find(({ line }) => line.endsWith('/replace'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('previews exactly what the owner’s link shows, in the member’s language, full width outside the shell', async () => {
+    const sent = await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () =>
+          json({
+            kind: 'cues',
+            eventId: 'ev_1',
+            name: 'Tunde',
+            locale: 'fr',
+            at: '2030-11-15T19:00:00+00:00',
+            role: null,
+            place: null,
+            left: 1,
+            on: {
+              id: 'it_toasts',
+              title: 'Toasts',
+              place: null,
+              note: null,
+              startsAt: '2030-11-15T20:00:00+00:00',
+            },
+            later: [],
+          }),
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    const row = (await rowsOf())[1]!;
+
+    fireEvent.click(within(row).getByRole('link', { name: 'Preview as Tunde' }));
+
+    expect(await screen.findByRole('heading', { name: 'Your cues, Tunde' })).toBeDefined();
+    expect(screen.queryByRole('navigation')).toBeNull();
+    expect(
+      screen.getByText(
+        'What Tunde sees on their cue link, in your language. Their phone shows it in theirs. Nothing here changes the event.',
+      ),
+    ).toBeDefined();
+    expect(
+      screen.getByText('Times move as the event moves. This screen stays on and stays bright.'),
+    ).toBeDefined();
+    expect(screen.getByRole('link', { name: 'Back to the schedule' }).getAttribute('href')).toBe(
+      '/app/events/ev_1/schedule',
+    );
+    expect(sent.find(({ line }) => line.endsWith('/preview'))?.body).toEqual({ owner: 'Tunde' });
+  });
+
+  it('opened directly, previews in the member’s saved language', async () => {
+    signedIn();
+    await followAccount({ ...ACCOUNT, locale: 'fr' });
+    await setLanguage(null);
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const line = `${init?.method ?? 'GET'} ${new URL(String(input)).pathname}`;
+      if (line === 'GET /api/events/ev_1') return json({ event: EVENT });
+
+      return line === 'POST /api/events/ev_1/cue-links/preview'
+        ? json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' })
+        : json({});
+    });
+
+    try {
+      render(
+        <RouterProvider
+          router={createMemoryRouter(routes, {
+            initialEntries: ['/app/events/ev_1/schedule/cues/Tunde'],
+          })}
+        />,
+      );
+
+      expect(await screen.findByRole('link', { name: 'Retour au programme' })).toBeDefined();
+      expect(
+        screen.getByText(
+          'Ce que Tunde voit avec son lien de consignes, dans votre langue. Son téléphone l’affiche dans la sienne. Rien ici ne modifie l’événement.',
+        ),
+      ).toBeDefined();
+    } finally {
+      await followAccount({ ...ACCOUNT, locale: null });
+      await setLanguage(null);
+    }
+  });
+
+  it('says in the frame when the preview did not load, and Try again loads it', async () => {
+    let asks = 0;
+    await onSchedule(
+      withLinks({
+        'POST /api/events/ev_1/cue-links/preview': () => {
+          asks += 1;
+
+          return asks === 1
+            ? problem('server.error', 500)
+            : json({ kind: 'ended', name: 'Tunde', locale: 'en', at: '2030-11-16T04:00:00+00:00' });
+        },
+      }),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Cue links' }));
+    fireEvent.click(within((await rowsOf())[1]!).getByRole('link', { name: 'Preview as Tunde' }));
+    const frame = await screen.findByRole('region', { name: 'Preview' });
+
+    await waitFor(() =>
+      expect(within(frame).getByRole('status').textContent).toBe('The preview did not load.'),
+    );
+    expect(screen.getByRole('link', { name: 'Back to the schedule' })).toBeDefined();
+
+    fireEvent.click(within(frame).getByRole('button', { name: 'Try again' }));
+
+    expect(within(frame).getByRole('status').textContent).toBe('Loading the preview…');
+    expect(
+      await within(frame).findByRole('heading', { name: 'No more cues today.' }),
+    ).toBeDefined();
+  });
+});
+
 const MENU = {
   menu: {
     courses: [
@@ -1093,6 +1335,371 @@ describe('A schedule item as a course (sc-3898)', () => {
       expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
     );
     expect(sent.some(({ line }) => line.startsWith('DELETE'))).toBe(true);
+  });
+
+  describe('where focus lands once a notice is dismissed (sc-128238)', () => {
+    const unlinked = (id: string, title: string, more: Record<string, unknown> = {}) =>
+      item(id, title, '2030-11-15T20:15:00+00:00', '2030-11-15', { courseNotice: true, ...more });
+    const ONE = unlinked('it_one', 'Starters out');
+    const TWO = unlinked('it_two', 'Mains go out');
+    const THREE = unlinked('it_three', 'Cake', { place: 'Garden' });
+
+    async function dismissing(shown: unknown[], gone: string, answer?: Answer) {
+      await onSchedule({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(shown) }),
+        [`DELETE /api/events/ev_1/schedule/items/${gone}/course-notice`]:
+          answer ??
+          (() =>
+            json({
+              schedule: schedule(
+                (shown as { id: string }[]).map((one) =>
+                  one.id === gone ? { ...one, courseNotice: false } : one,
+                ),
+              ),
+              itemId: gone,
+            })),
+      });
+      await screen.findAllByRole('button', { name: 'Dismiss' });
+    }
+
+    function dismissOn(title: string): HTMLElement {
+      const notice = screen
+        .getByText(`${title} is no longer linked to a course.`)
+        .closest('.ro-unlinked');
+      const button = within(notice as HTMLElement).getByRole('button', { name: 'Dismiss' });
+      button.focus();
+      fireEvent.click(button);
+      return button;
+    }
+
+    it('lands on the notice that was under it, read as its two lines, its Dismiss next', async () => {
+      await dismissing([ONE, TWO, THREE], 'it_two');
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(document.activeElement?.textContent).toBe(
+          'Cake is no longer linked to a course.Its course was removed from the menu. The item keeps its title and time.',
+        ),
+      );
+      const landed = document.activeElement as HTMLElement;
+      expect(landed.hasAttribute('data-notice-landing')).toBe(true);
+      expect(landed.nextElementSibling?.textContent).toBe('Dismiss');
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+    });
+
+    it('lands on the first place’s name below the lowest, and leaves the one above', async () => {
+      await dismissing([ONE, TWO], 'it_two');
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Main' })),
+      );
+      expect(document.activeElement?.hasAttribute('data-notice-landing')).toBe(true);
+      expect(screen.getByText('Starters out is no longer linked to a course.')).toBeDefined();
+    });
+
+    it('lands on the place picker where it stands in for the place names', async () => {
+      Object.defineProperty(HTMLElement.prototype, 'checkVisibility', {
+        configurable: true,
+        value(this: HTMLElement) {
+          return this.id === 'ro-picker';
+        },
+      });
+      try {
+        await dismissing([ONE, PHOTOS, THREE], 'it_three');
+        dismissOn('Cake');
+
+        const picker = screen.getByRole('button', { name: /^Place: / });
+        await waitFor(() => expect(document.activeElement).toBe(picker));
+        expect(picker.hasAttribute('data-control-landing')).toBe(true);
+        expect(picker.hasAttribute('data-notice-landing')).toBe(false);
+        expect(picker.tabIndex).toBe(0);
+
+        fireEvent.click(picker);
+        expect(picker.getAttribute('aria-expanded')).toBe('true');
+        expect(picker.hasAttribute('data-control-landing')).toBe(true);
+
+        picker.blur();
+        expect(picker.hasAttribute('data-control-landing')).toBe(false);
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, 'checkVisibility');
+      }
+    });
+
+    it('lands on Nothing scheduled yet on a day with no items', async () => {
+      await dismissing([ONE], 'it_one');
+      fireEvent.click(screen.getAllByRole('tab')[1] as HTMLElement);
+      await screen.findByRole('heading', { name: 'Nothing scheduled yet' });
+      dismissOn('Starters out');
+
+      await waitFor(() =>
+        expect(document.activeElement).toBe(
+          screen.getByRole('heading', { name: 'Nothing scheduled yet' }),
+        ),
+      );
+    });
+
+    it('moves no focus while the dismissal is on its way, nor when it fails', async () => {
+      let answer: (response: Response) => void = () => undefined;
+      await dismissing([ONE, TWO], 'it_one', () => new Promise((resolve) => (answer = resolve)));
+      const button = dismissOn('Starters out');
+
+      expect(document.activeElement).toBe(button);
+      await act(async () => answer(problem('server_error', 500)));
+
+      expect(screen.getByText('Starters out is no longer linked to a course.')).toBeDefined();
+      expect(document.activeElement).toBe(button);
+    });
+  });
+
+  describe('a Dismiss that does not go through (sc-128276)', () => {
+    const ONE = item('it_one', 'Starters out', '2030-11-15T19:15:00+00:00', '2030-11-15', {
+      courseNotice: true,
+    });
+    const TWO = item('it_two', 'Mains go out', '2030-11-15T20:15:00+00:00', '2030-11-15', {
+      courseNotice: true,
+    });
+    const OFFLINE: Answer = () => Promise.reject(new TypeError('Failed to fetch'));
+    const REFUSED: Answer = () => problem('server_error', 500);
+
+    async function failing(shown: unknown[], answers: Record<string, Answer>) {
+      await onSchedule({
+        'GET /api/events/ev_1/schedule': () => json({ schedule: schedule(shown) }),
+        ...answers,
+      });
+      await screen.findAllByRole('button', { name: 'Dismiss' });
+    }
+
+    const noticeOf = (title: string) =>
+      screen.getByText(`${title} is no longer linked to a course.`).closest('.ro-unlinked');
+
+    function dismissOn(title: string): HTMLElement {
+      const button = within(noticeOf(title) as HTMLElement).getByRole('button', {
+        name: 'Dismiss',
+      });
+      button.focus();
+      fireEvent.click(button);
+      return button;
+    }
+
+    it('says so under the notice with no connection, as an alert, focus kept on Dismiss', async () => {
+      await failing([ONE], {
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      const button = dismissOn('Starters out');
+
+      const line = await screen.findByRole('alert');
+      expect(line.textContent).toBe('Not dismissed. Check your connection and try again.');
+      expect(noticeOf('Starters out')?.contains(line)).toBe(true);
+      expect(line.closest('.ro-unlinked-words')).not.toBeNull();
+      expect(noticeOf('Starters out')?.getAttribute('aria-atomic')).toBe('false');
+      expect(document.activeElement).toBe(button);
+      expect(screen.queryByText(/^Not saved/)).toBeNull();
+    });
+
+    it('says to try again in a moment when the server refuses it', async () => {
+      await failing([ONE], {
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': REFUSED,
+      });
+      const button = dismissOn('Starters out');
+
+      expect((await screen.findByRole('alert')).textContent).toBe(
+        'Not dismissed. Try again in a moment.',
+      );
+      expect(screen.getByText('Starters out is no longer linked to a course.')).toBeDefined();
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('ends the notice and its line together once a press goes through', async () => {
+      let fails = true;
+      await failing([ONE], {
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': () =>
+          fails
+            ? problem('server_error', 500)
+            : json({ schedule: schedule([{ ...ONE, courseNotice: false }]), itemId: 'it_one' }),
+      });
+      dismissOn('Starters out');
+      await screen.findByText('Not dismissed. Try again in a moment.');
+      fails = false;
+      dismissOn('Starters out');
+
+      await waitFor(() =>
+        expect(screen.queryByText('Starters out is no longer linked to a course.')).toBeNull(),
+      );
+      expect(screen.queryByText(/^Not dismissed/)).toBeNull();
+      await waitFor(() =>
+        expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Main' })),
+      );
+    });
+
+    it('shows the line under the notice whose Dismiss failed, and only there', async () => {
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+
+      const line = await screen.findByRole('alert');
+      expect(noticeOf('Mains go out')?.contains(line)).toBe(true);
+      expect(noticeOf('Starters out')?.querySelector('.ro-not-dismissed')).toBeNull();
+      expect(screen.getAllByText(/^Not dismissed/)).toHaveLength(1);
+    });
+
+    it('keeps a failed line under its notice when another notice is dismissed', async () => {
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': () =>
+          json({
+            schedule: schedule([ONE, { ...TWO, courseNotice: false }]),
+            itemId: 'it_two',
+          }),
+      });
+      dismissOn('Starters out');
+      await screen.findByText('Not dismissed. Check your connection and try again.');
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
+      );
+      const line = screen.getByText('Not dismissed. Check your connection and try again.');
+      expect(noticeOf('Starters out')?.contains(line)).toBe(true);
+    });
+
+    it('keeps each failed line under its own notice, the first not read again', async () => {
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': REFUSED,
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+      const first = await screen.findByText('Not dismissed. Try again in a moment.');
+      const button = dismissOn('Starters out');
+
+      const second = await screen.findByText('Not dismissed. Check your connection and try again.');
+      expect(noticeOf('Starters out')?.contains(second)).toBe(true);
+      expect(noticeOf('Mains go out')?.contains(first)).toBe(true);
+      expect(screen.getByText('Not dismissed. Try again in a moment.')).toBe(first);
+      expect(screen.getAllByRole('alert')).toHaveLength(2);
+      expect(document.activeElement).toBe(button);
+    });
+
+    it('replaces only the pressed notice’s line on a repeat failure, as a new line', async () => {
+      let why: Answer = REFUSED;
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': (body, init) =>
+          why(body, init),
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+      const first = await screen.findByText('Not dismissed. Try again in a moment.');
+      dismissOn('Starters out');
+      const other = await screen.findByText('Not dismissed. Check your connection and try again.');
+
+      dismissOn('Mains go out');
+      await waitFor(() =>
+        expect(screen.getByText('Not dismissed. Try again in a moment.')).not.toBe(first),
+      );
+      expect(noticeOf('Mains go out')?.querySelectorAll('.ro-not-dismissed')).toHaveLength(1);
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBe(other);
+
+      why = OFFLINE;
+      dismissOn('Mains go out');
+      await waitFor(() =>
+        expect(noticeOf('Mains go out')?.textContent).toContain(
+          'Not dismissed. Check your connection and try again.',
+        ),
+      );
+      expect(noticeOf('Mains go out')?.querySelectorAll('.ro-not-dismissed')).toHaveLength(1);
+      expect(noticeOf('Starters out')?.querySelector('.ro-not-dismissed')).toBe(other);
+    });
+
+    it('ends one notice and its line on a press that goes through, the other line kept', async () => {
+      let fails = true;
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': () =>
+          fails
+            ? problem('server_error', 500)
+            : json({
+                schedule: schedule([ONE, { ...TWO, courseNotice: false }]),
+                itemId: 'it_two',
+              }),
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+      });
+      dismissOn('Mains go out');
+      await screen.findByText('Not dismissed. Try again in a moment.');
+      dismissOn('Starters out');
+      const other = await screen.findByText('Not dismissed. Check your connection and try again.');
+      fails = false;
+      dismissOn('Mains go out');
+
+      await waitFor(() =>
+        expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
+      );
+      expect(screen.queryByText('Not dismissed. Try again in a moment.')).toBeNull();
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBe(other);
+    });
+
+    it('leaves an open item form saying nothing, with two dismissals failed', async () => {
+      await failing([ONE, TWO, DRINKS], {
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': REFUSED,
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Welcome drinks' }));
+      const form = (await screen.findByRole('button', { name: 'Save item' })).closest('.ro-panel');
+      dismissOn('Mains go out');
+      await screen.findByText('Not dismissed. Try again in a moment.');
+      const button = dismissOn('Starters out');
+
+      await screen.findByText('Not dismissed. Check your connection and try again.');
+      expect(screen.getAllByRole('alert')).toHaveLength(2);
+      expect(form?.textContent).not.toMatch(/Not dismissed/);
+      expect(screen.queryByText(/^Not saved/)).toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+
+    async function bothLinesThen(answers: Record<string, Answer>) {
+      await failing([ONE, TWO], {
+        'DELETE /api/events/ev_1/schedule/items/it_two/course-notice': REFUSED,
+        'DELETE /api/events/ev_1/schedule/items/it_one/course-notice': OFFLINE,
+        ...answers,
+      });
+      dismissOn('Mains go out');
+      await screen.findByText('Not dismissed. Try again in a moment.');
+      dismissOn('Starters out');
+      return screen.findByText('Not dismissed. Check your connection and try again.');
+    }
+
+    it('ends a notice and its line when its item is saved, the other line kept', async () => {
+      const other = await bothLinesThen({
+        'PUT /api/events/ev_1/schedule/items/it_two': () =>
+          json({
+            schedule: schedule([ONE, { ...TWO, courseNotice: false }]),
+            itemId: 'it_two',
+          }),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Mains go out' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Save item' }));
+
+      await waitFor(() =>
+        expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull(),
+      );
+      expect(screen.queryByText('Not dismissed. Try again in a moment.')).toBeNull();
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBe(other);
+      expect(noticeOf('Starters out')?.contains(other)).toBe(true);
+    });
+
+    it('ends a notice and its line when its item is deleted, the other line kept', async () => {
+      const other = await bothLinesThen({
+        'DELETE /api/events/ev_1/schedule/items/it_two': () => json({ schedule: schedule([ONE]) }),
+      });
+      fireEvent.click(screen.getByRole('button', { name: 'Mains go out' }));
+      fireEvent.click(await screen.findByRole('button', { name: 'Delete item…' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Delete item' }));
+
+      await screen.findByText('Mains go out deleted.');
+      expect(screen.queryByText('Mains go out is no longer linked to a course.')).toBeNull();
+      expect(screen.queryByText('Not dismissed. Try again in a moment.')).toBeNull();
+      expect(screen.getByText('Not dismissed. Check your connection and try again.')).toBe(other);
+      expect(noticeOf('Starters out')?.contains(other)).toBe(true);
+    });
   });
 
   it('shows no notice without run_of_show.manage', async () => {

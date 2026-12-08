@@ -1,0 +1,18 @@
+appId: host.exp.Exponent
+---
+- setOrientation: PORTRAIT
+- openLink: ${METRO_URL}/--/settings/plan
+- extendedWaitUntil:
+    visible:
+      id: 'plan.line'
+    timeout: 30000
+- waitForAnimationToEnd
+- takeScreenshot: plan-PORTRAIT-product
+- setOrientation: LANDSCAPE_LEFT
+- waitForAnimationToEnd
+- extendedWaitUntil:
+    visible:
+      id: 'plan.line'
+    timeout: 30000
+- takeScreenshot: plan-LANDSCAPE_LEFT-product
+- setOrientation: PORTRAIT

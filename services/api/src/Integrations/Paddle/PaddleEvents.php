@@ -4,11 +4,16 @@ declare(strict_types=1);
 
 namespace App\Integrations\Paddle;
 
+use App\Domain\Billing\Contract\ContractPayments;
+use App\Domain\Billing\Credits\PackPayments;
 use App\Domain\Billing\Model\ChangedBy;
-use App\Domain\Billing\SubscriptionChanger;
+use App\Domain\Billing\ProviderStates;
 use App\Entity\BillingAccount;
+use App\Entity\Subscription;
 use App\Enum\PaymentMethodType;
+use App\Repository\BillingAccountMoveRepository;
 use App\Repository\SubscriptionRepository;
+use Closure;
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,6 +21,7 @@ use Psl\Iter;
 use Psl\Str;
 use Psl\Type;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Component\Uid\Uuid;
 
 /** Its id is stored in the same transaction as what it changes, so a repeat changes nothing and a failed event leaves nothing for the retry to trip over. */
@@ -26,16 +32,35 @@ final readonly class PaddleEvents
         'subscription.activated',
         'subscription.updated',
         'subscription.past_due',
+        'subscription.paused',
         'subscription.canceled',
         'subscription.resumed',
     ];
 
+    /** Each changes what Tax and invoices lists (sc-3940). */
+    private const array TRANSACTION_EVENTS = [
+        'transaction.billed',
+        'transaction.paid',
+        'transaction.completed',
+        'transaction.past_due',
+        'transaction.payment_failed',
+        'transaction.canceled',
+        'transaction.updated',
+    ];
+
     public function __construct(
         private EntityManagerInterface $entityManager,
+        private ContractPayments $contractPayments,
         private SubscriptionRepository $subscriptionRepository,
-        private SubscriptionChanger $subscriptionChanger,
+        private ProviderStates $providerStates,
         private PaddleSubscriptions $paddleSubscriptions,
+        private PaddleInvoices $paddleInvoices,
+        /** @var Closure(): PaddleApi only a refund reads Paddle, so a webhook builds none otherwise */
+        #[AutowireServiceClosure(PaddleApi::class)]
+        private Closure $paddleApi,
         private ClockInterface $clock,
+        private PackPayments $packPayments,
+        private BillingAccountMoveRepository $billingAccountMoveRepository,
     ) {
     }
 
@@ -61,10 +86,21 @@ final readonly class PaddleEvents
                 return false;
             }
 
-            if (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
+            if (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type']) && null !== self::contractOf($event['data'])) {
+                $this->contractInvoice($event['event_id'], $occurredAt, $event['data']);
+            } elseif (Iter\contains(self::SUBSCRIPTION_EVENTS, $event['event_type'])) {
                 $this->subscription($event['event_id'], $event['event_type'], $occurredAt, $event['data']);
-            } elseif ('transaction.completed' === $event['event_type']) {
-                $this->paymentMethod($event['data']);
+            } elseif (Iter\contains(self::TRANSACTION_EVENTS, $event['event_type'])) {
+                $this->pack($event['event_type'], $occurredAt, $event['data']);
+
+                if ('transaction.completed' === $event['event_type']) {
+                    $this->paymentMethod($event['data']);
+                    $this->paid($event['event_id'], $occurredAt, $event['data']);
+                }
+
+                $this->invoice($event['data']);
+            } elseif (Str\starts_with($event['event_type'], 'adjustment.')) {
+                $this->refund($event['event_id'], $occurredAt, $event['data']);
             }
 
             return true;
@@ -80,11 +116,109 @@ final readonly class PaddleEvents
             return;
         }
 
-        $this->subscriptionChanger->apply(
+        $this->providerStates->apply(
             $this->subscriptionRepository->findCurrentOf($organisationId),
             $state,
             ChangedBy::provider($eventId, $occurredAt),
         );
+    }
+
+    /** A pack's transaction is marked by its count (sc-3932): paid or completed adds the credits of the purchase Soirely opened for it, once, and a failed payment is said in the buyer's tab. */
+    private function pack(string $type, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['credits' => Type\optional(Type\positive_int())], true))),
+        ], true)->coerce($data);
+
+        if (null === ($transaction['custom_data']['credits'] ?? null)) {
+            return;
+        }
+
+        if ('transaction.paid' === $type || 'transaction.completed' === $type) {
+            $this->packPayments->paid($transaction['id'], $occurredAt);
+        } elseif ('transaction.payment_failed' === $type) {
+            $this->packPayments->failed($transaction['id'], $occurredAt);
+        }
+    }
+
+    /** A payment-method change Paddle completes at no charge pays nothing (Transactions, `origin`). */
+    private function paid(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $transaction = Type\shape([
+            'subscription_id' => Type\optional(Type\nullable(Type\string())),
+            'origin' => Type\optional(Type\nullable(Type\string())),
+        ], true)->coerce($data);
+        $subscriptionRef = $transaction['subscription_id'] ?? null;
+        $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
+
+        if (null === $subscription || 'subscription_payment_method_change' === ($transaction['origin'] ?? null)) {
+            return;
+        }
+
+        $this->providerStates->paid($subscription, ChangedBy::provider($eventId, $occurredAt));
+    }
+
+    /** @return bool whether the listed invoice took it */
+    private function invoice(mixed $data): bool
+    {
+        $subscriptionRef = Type\shape(['subscription_id' => Type\optional(Type\nullable(Type\string()))], true)->coerce($data)['subscription_id'] ?? null;
+        $subscription = $this->subscriptionOf($subscriptionRef, $data);
+
+        if (null === $subscription || !$this->paddleInvoices->record($this->payerOf($subscription), $data, $subscription->getOrganisation())) {
+            return false;
+        }
+
+        $this->entityManager->flush();
+
+        return true;
+    }
+
+    /** An adjustment carries only its own totals, so the transaction is read again for what is left to pay. */
+    private function refund(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        $adjustment = Type\shape([
+            'action' => Type\string(),
+            'status' => Type\string(),
+            'transaction_id' => Type\string(),
+        ], true)->coerce($data);
+
+        if ('refund' !== $adjustment['action'] || 'approved' !== $adjustment['status']) {
+            return;
+        }
+
+        $transaction = ($this->paddleApi)()->transaction($adjustment['transaction_id']);
+
+        if (null === self::contractOf($transaction)) {
+            $this->invoice($transaction);
+        } else {
+            $this->contractInvoice($eventId, $occurredAt, $transaction);
+        }
+    }
+
+    /** A contract's invoice, paid by bank transfer: its listed invoice takes the provider's word, and the standing reads that (sc-118532). What is owed is the balance after any payment (Transactions, `details.totals.balance`). */
+    private function contractInvoice(string $eventId, DateTimeImmutable $occurredAt, mixed $data): void
+    {
+        if (!$this->invoice($data)) {
+            return;
+        }
+
+        $transaction = Type\shape([
+            'id' => Type\string(),
+            'details' => Type\optional(Type\nullable(Type\shape([
+                'totals' => Type\optional(Type\nullable(Type\shape(['balance' => Type\optional(Type\string())], true))),
+            ], true))),
+        ], true)->coerce($data);
+        $balance = $transaction['details']['totals']['balance'] ?? null;
+
+        $this->contractPayments->apply($transaction['id'], null === $balance ? null : Type\int()->coerce($balance), ChangedBy::provider($eventId, $occurredAt));
+    }
+
+    private static function contractOf(mixed $data): ?string
+    {
+        return Type\shape([
+            'custom_data' => Type\optional(Type\nullable(Type\shape(['contract_id' => Type\optional(Type\string())], true))),
+        ], true)->coerce($data)['custom_data']['contract_id'] ?? null;
     }
 
     private static function organisationOf(mixed $data): ?Uuid
@@ -99,11 +233,26 @@ final readonly class PaddleEvents
     /** By the transaction's own subscription or organisation, never its customer: one founder's email is the customer of each organisation they found. */
     private function accountOf(?string $subscriptionRef, mixed $data): ?BillingAccount
     {
+        $subscription = $this->subscriptionOf($subscriptionRef, $data);
+
+        return null === $subscription ? null : $this->payerOf($subscription);
+    }
+
+    /** A join due by now is the joining account's, though the renewal is not carried out yet (sc-3944). */
+    private function payerOf(Subscription $subscription): BillingAccount
+    {
+        $move = $this->billingAccountMoveRepository->findOf($subscription);
+        $due = $move?->getDueAt();
+
+        return null !== $move && $move->isJoin() && null !== $due && $due <= $this->clock->now() ? $move->getBillingAccount() : $subscription->getBillingAccount();
+    }
+
+    private function subscriptionOf(?string $subscriptionRef, mixed $data): ?Subscription
+    {
         $organisationId = self::organisationOf($data);
         $subscription = null === $subscriptionRef ? null : $this->subscriptionRepository->findOneBy(['externalRef' => $subscriptionRef]);
-        $subscription ??= null === $organisationId ? null : $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]);
 
-        return $subscription?->getBillingAccount();
+        return $subscription ?? (null === $organisationId ? null : $this->subscriptionRepository->findOneBy(['organisation' => $organisationId]));
     }
 
     /** Paddle gives a card's details only for a card, and a wallet's name alone (Transactions, `payments[].method_details`). */

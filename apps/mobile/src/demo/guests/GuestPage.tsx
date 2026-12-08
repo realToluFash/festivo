@@ -155,11 +155,14 @@ export function GuestPage({
     event.phase === 'paused' ? W.pausedLine : event.phase === 'finished' ? W.finishedLine : null;
   const invitation = invitationWords(g, locale);
   const readOnly = (
-    <View style={styles.readOnly} testID="guest.readOnly">
-      <Text size={15} weight="medium" style={[styles.secondary, styles.lines]}>
-        {W.readOnlyInvited}
-      </Text>
-    </View>
+    <Text
+      size={15}
+      weight="medium"
+      style={[styles.secondary, styles.lines]}
+      testID="guest.readOnly"
+    >
+      {W.readOnlyInvited}
+    </Text>
   );
   const kind = g.kind === 'walkin' ? 'walkin' : g.kind;
   const replied = g.kind === 'coming' || g.kind === 'maybe' || g.kind === 'notcoming';

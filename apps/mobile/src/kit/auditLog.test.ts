@@ -19,6 +19,7 @@ import {
   loadRefused,
   menuChoices,
   NO_PICKS,
+  onHref,
   picked,
   rangeWords,
   rememberedEntry,
@@ -39,7 +40,14 @@ const entry = (over: Partial<AuditEntry> & Pick<AuditEntry, 'id' | 'at' | 'day'>
   when: 'Monday, Oct 19, 2026, 10:05:18 WAT',
   who: { kind: 'person', name: 'Folake Adeyemi', email: 'folake@ire.events' },
   what: 'Made Ireti at 40 live',
-  on: { name: 'Ireti at 40', eventId: 'evt-ireti', gone: false },
+  on: {
+    name: 'Ireti at 40',
+    eventId: 'evt-ireti',
+    gone: false,
+    kind: 'event',
+    section: null,
+    guestId: null,
+  },
   changes: [],
   recorded: [],
   type: 'events',
@@ -134,11 +142,19 @@ describe('filters', () => {
     ]);
   });
 
-  it('words the six types', () => {
+  it('words the fourteen types, in order (sc-71986, sc-114856)', () => {
     expect(menuChoices(t, 'type', PAGE).map((one) => one.word)).toEqual([
       'All types',
       'Events',
       'Event access',
+      'Guests',
+      'Menu',
+      'Seating',
+      'Messages',
+      'Service',
+      'Schedule',
+      'Staff',
+      'Budget',
       'Members and invitations',
       'Sign-in and security',
       'Organisation',
@@ -221,7 +237,7 @@ describe('an entry', () => {
     expect(rows.find((row) => row.key === 'who')?.value).toBe('Folake Adeyemi · folake@ire.events');
     expect(rows.find((row) => row.key === 'on')).toMatchObject({
       value: 'Ireti at 40',
-      eventId: 'evt-ireti',
+      href: '/events/evt-ireti',
     });
     expect(rows.find((row) => row.key === 'kind')).toMatchObject({
       label: 'Type and action',
@@ -237,12 +253,56 @@ describe('an entry', () => {
         id: 'deleted',
         at: '2026-10-06T09:40:35Z',
         day: '2026-10-06',
-        on: { name: 'Bisi & Kola’s engagement', eventId: 'e-bisi', gone: true },
+        on: {
+          name: 'Bisi & Kola’s engagement',
+          eventId: 'e-bisi',
+          gone: true,
+          kind: 'event',
+          section: null,
+          guestId: null,
+        },
       }),
     ).find((row) => row.key === 'on');
 
     expect(on?.value).toBe('Bisi & Kola’s engagement · no longer exists');
-    expect(on?.eventId).toBeUndefined();
+    expect(on?.href).toBeUndefined();
+  });
+
+  it('opens an event’s section, a guest’s details, and no dish (sc-71986)', () => {
+    const on = { name: 'Adaeze & Tunde’s wedding · Staff', eventId: 'e-wed', gone: false };
+
+    expect(onHref({ ...on, kind: 'section', section: 'staff', guestId: null })).toBe(
+      '/events/e-wed?area=staff',
+    );
+    expect(onHref({ ...on, kind: 'section', section: 'messages', guestId: null })).toBe(
+      '/events/e-wed?area=messages',
+    );
+    expect(onHref({ ...on, kind: 'section', section: 'service', guestId: null })).toBe(
+      '/events/e-wed/floor?tab=service',
+    );
+    expect(
+      onHref({ ...on, name: 'Dr Emeka Nwosu', kind: 'guest', section: null, guestId: 'g-1' }),
+    ).toBe('/events/e-wed?area=guests&guest=g-1');
+    expect(
+      onHref({
+        ...on,
+        name: 'Jollof rice',
+        eventId: null,
+        kind: 'dish',
+        section: null,
+        guestId: null,
+      }),
+    ).toBeNull();
+    expect(
+      onHref({
+        name: 'A guest',
+        eventId: null,
+        gone: true,
+        kind: 'guest',
+        section: null,
+        guestId: null,
+      }),
+    ).toBeNull();
   });
 
   it('adds changes, network address and device only when present', () => {

@@ -65,10 +65,6 @@ export function fieldLines(email: string, password: string): FieldLines {
   return lines;
 }
 
-export function samplePair(email: string, password: string): boolean {
-  return email.trim().toLowerCase() === SAMPLE.email && password === SAMPLE.password;
-}
-
 /** The refusal count after one more, and when sign-in opens again if that one locked it. */
 export function refuse(
   refusals: number,
@@ -321,6 +317,19 @@ export const TWO_FACTOR_PAGES: { name: string; states: { name: string; to: strin
       { name: 'Ended', to: twoFactorAt('ended') },
       { name: 'Cancelled', to: twoFactorAt('cancelled') },
       { name: 'Replaced', to: twoFactorAt('replaced') },
+      { name: 'Contact Soirely support, on opening', to: twoFactorAt('nobody') },
+      {
+        name: 'Contact Soirely support, Send the codes refused',
+        to: twoFactorAt('nobody', 'refused-send'),
+      },
+      {
+        name: 'Contact Soirely support, Ask to get back in refused',
+        to: twoFactorAt('nobody', 'refused-ask'),
+      },
+      {
+        name: 'Contact Soirely support, refused with no id',
+        to: twoFactorAt('nobody', 'refused-send-no-id'),
+      },
     ],
   },
   {

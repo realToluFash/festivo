@@ -13,19 +13,20 @@ import socket
 import subprocess
 import sys
 
-from . import roles
+from . import roles, runtimes
 
 HERE = pathlib.Path(__file__).resolve().parent
 EXAMPLE = HERE.parent / "agents.example.json"
 MODELS = HERE.parent / "models.json"
 SETTINGS = ("model", "effort", "inboxEffort", "inboxBatch", "memoryMax", "maxRuntime",
-            "maxBudgetUsd", "wakeEvery", "workers")
+            "maxBudgetUsd", "wakeEvery", "workers", "runtime")
 SIZE = re.compile(r"^\d+[KMG]$")
 RUNTIME = re.compile(r"^(\d+)(m|h)$")
 # Claude Code's own default folder, which keeps its account file beside it, not inside.
 CLAUDE_DEFAULT = pathlib.Path("~/.claude").expanduser()
 # Under everything in agents.json: a worker is never left without a time limit.
-BUILT_IN = {"maxRuntime": "90m", "wakeEvery": "3m", "workers": 1}
+BUILT_IN = {"maxRuntime": "90m", "wakeEvery": "3m", "workers": 1,
+            "runtime": runtimes.CLAUDE}
 # What every worker on the machine may use between them, the systemd slice's MemoryMax.
 SLICE_MEMORY = "16G"
 
@@ -281,6 +282,38 @@ def account(folder):
     return email
 
 
+def codex_home(config, role):
+    """The Codex home a role's workers run under, and so the ChatGPT login: the role's own
+    `codexHome`, then the machine's, or None. `check` refuses a Codex role with neither."""
+    own = (config.get("roles", {}).get(role) or {}).get("codexHome")
+    return expand(own or config.get("codexHome"))
+
+
+def codex_env(folder):
+    """The environment a home's Codex runs in: no Claude token, and never `sq web`'s."""
+    env = {key: value for key, value in os.environ.items()
+           if not key.startswith(TOKEN) and key not in (WEB_TOKEN, "CLAUDE_CONFIG_DIR")}
+    env["CODEX_HOME"] = str(folder)
+    return env
+
+
+def codex_account(folder):
+    """Whether a login is kept in the Codex home, as a label for the run log, or None. The
+    login's file is looked for and never read, so it names no email."""
+    return "ChatGPT login" if (folder / "auth.json").is_file() else None
+
+
+def uses_codex(config):
+    """Whether any role listed on this machine is set to run on Codex."""
+    return any(settings(config, role).get("runtime") == runtimes.CODEX
+               for role in config.get("roles") or {} if role in roles.ROLES)
+
+
+def run_folder(config, role, runtime):
+    """The folder holding the account a role's workers run under."""
+    return codex_home(config, role) if runtime == runtimes.CODEX else claude_dir(config, role)
+
+
 def settings(config, role):
     """The built-in floor, then `defaults`, then the role's own starting values in `ROLES`
     (the testers' larger memory), then the role's entry in the file. A null is not set,
@@ -322,6 +355,14 @@ def minutes(runtime):
 def setting_problems(values, known, where):
     problems = []
     model, effort = values.get("model"), values.get("effort")
+    engine = values.get("runtime") or runtimes.CLAUDE
+    if engine not in runtimes.NAMES:
+        problems.append(f"{where}: runtime {engine!r} is not one of "
+                        f"{', '.join(runtimes.NAMES)}")
+    elif model in known and model_runtime(known, model) != engine:
+        problems.append(f"{where}: model {model} runs on {model_runtime(known, model)}, but "
+                        f"runtime is {engine}; set the role's model to one of "
+                        f"{', '.join(m for m in known if model_runtime(known, m) == engine)}")
     if not model:
         problems.append(f"{where}: no model; the default belongs in defaults.model")
     elif model not in known:
@@ -356,7 +397,14 @@ def setting_problems(values, known, where):
     if budget is not None and (isinstance(budget, bool) or not isinstance(budget, (int, float))
                                or budget <= 0):
         problems.append(f"{where}: maxBudgetUsd {budget!r} is not a positive number")
+    elif budget is not None and engine == runtimes.CODEX:
+        problems.append(f"{where}: maxBudgetUsd is set, but Codex reports a run's tokens only "
+                        "as it ends, so no run can be stopped on its spend; set it to null")
     return problems
+
+
+def model_runtime(known, model):
+    return known[model].get("runtime", runtimes.CLAUDE)
 
 
 def manual_testers(config=None):
@@ -421,7 +469,12 @@ def no_login(folder):
             f"role should use, or set {token_name(folder)} in the env file")
 
 
-def check(config, known=None, logged_in=account):
+def no_codex_login(folder):
+    return (f"no Codex login in {folder}: run CODEX_HOME={folder} codex login with the "
+            "ChatGPT account this role should use")
+
+
+def check(config, known=None, logged_in=account, codex_logged_in=codex_account):
     """`(errors, refused, ready)`: errors stop every role, refused names each role that
     cannot run and why, ready holds each runnable role's merged settings."""
     known = known or models()
@@ -470,6 +523,10 @@ def check(config, known=None, logged_in=account):
         if problems:
             refused[role] = "; ".join(problems)
             continue
+        if values["runtime"] == runtimes.CODEX and role == "ux":
+            refused[role] = ("runtime is codex, but ux draws on the design board, which "
+                             "Codex cannot")
+            continue
         if (values.get("workers") or 1) > 1 and role not in roles.PARALLEL:
             refused[role] = (f"workers is {values['workers']}, but {role} keeps one stack, so "
                              f"runs one worker; only {', '.join(roles.PARALLEL)} run more")
@@ -482,6 +539,18 @@ def check(config, known=None, logged_in=account):
         if place and not place.exists():
             refused[role] = f"no checkout at {place}"
             continue
+        if values["runtime"] == runtimes.CODEX:
+            folder = codex_home(config, role)
+            if not folder:
+                refused[role] = (f"runtime is codex, but {path()} has no codexHome for it: "
+                                 "the Codex home its workers sign in under, the role's own "
+                                 "or the machine's")
+                continue
+            if not codex_logged_in(folder):
+                refused[role] = no_codex_login(folder)
+                continue
+            ready[role] = values
+            continue
         folder = claude_dir(config, role)
         if folder and not logged_in(folder):
             refused[role] = no_login(folder)
@@ -490,11 +559,18 @@ def check(config, known=None, logged_in=account):
     return errors, refused, ready
 
 
+def reads_board(role):
+    """A `background` role reads the design board, with the Artifact tool only Claude has."""
+    return bool(roles.ROLES[role].get("background"))
+
+
 def price_note(role, model, config, known=None):
     """A line when a role runs dearer than the default, so the choice is always deliberate."""
     known = known or models()
     default = (config.get("defaults") or {}).get("model")
     if model == default or model not in known or default not in known:
+        return None
+    if not (known[model].get("usdPerMillion") and known[default].get("usdPerMillion")):
         return None
     ratio = known[model]["usdPerMillion"]["output"] / known[default]["usdPerMillion"]["output"]
     if ratio <= 1:

@@ -27,6 +27,7 @@ import {
   flowAt,
   freshFlow,
   signedOut,
+  signedOutOnCode,
   JOAO,
   phoneTitle,
   REDEEM_STATES,
@@ -85,6 +86,8 @@ describe('joining, every state (spec §5)', () => {
       'provider-only-apple': 'providerOnly',
       'provider-only-both': 'providerOnly',
       in: 'in',
+      'in-shift-full': 'in',
+      'in-shift-over': 'in',
       'event-in': 'inside',
       'event-in-view': 'inside',
       'people-in': 'peopleIn',
@@ -302,6 +305,18 @@ describe('a name and a number, then the phone code (sc-4235)', () => {
     });
     expect(flowAt('signed-out')).toEqual(signedOut());
     expect(flowAt('enter').signedOut).toBe(false);
+  });
+
+  it('signs out of Join as onto the same code, name and number empty, saying Signed out. (sc-108230)', () => {
+    const code = flowAt('join-as').code;
+    expect(signedOutOnCode(code)).toMatchObject({
+      step: 'event',
+      code,
+      signedOut: true,
+      name: '',
+      number: '',
+      keys: null,
+    });
   });
 });
 

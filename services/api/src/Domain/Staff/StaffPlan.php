@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Domain\Staff;
 
 use App\Audit\Auditor;
+use App\Domain\Staff\Absence\ShiftAbsences;
 use App\Domain\Staff\Briefing\FinishedBriefings;
 use App\Domain\Staff\Model\ShiftDetails;
 use App\Domain\Staff\ShiftNotice\ShiftNotices;
@@ -71,6 +72,7 @@ final readonly class StaffPlan
         private ShiftNotices $shiftNotices,
         private TranslatorInterface $translator,
         private ShiftAttendanceRepository $shiftAttendanceRepository,
+        private ShiftAbsences $shiftAbsences,
     ) {
     }
 
@@ -209,6 +211,7 @@ final readonly class StaffPlan
                 throw new ApiException(ErrorCode::StaffShiftWorked, 'staff.shift_worked', parameters: ['{name}' => $person->getFullName()]);
             }
             $shift->setPeople(Vec\filter($shift->getPeople(), static fn (StaffMember $one): bool => $one !== $person));
+            $this->shiftAbsences->clear($shift, $person);
             $this->audit(self::UNASSIGNED, 'StaffShift', $shift, $by, ['person' => [$person->getId()->toRfc4122(), null]]);
             $this->told($person);
 
@@ -218,6 +221,8 @@ final readonly class StaffPlan
 
     public function release(StaffMember $person): void
     {
+        $this->shiftAbsences->clearAll($person);
+
         foreach ($this->staffShiftRepository->findOfPerson($person) as $shift) {
             $shift->setPeople(Vec\filter($shift->getPeople(), static fn (StaffMember $one): bool => $one !== $person));
         }

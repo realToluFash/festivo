@@ -103,7 +103,8 @@ export function CalendarFeed({
   return (
     <CentredDialog
       open={open}
-      onClose={close}
+      onClose={onClose}
+      held={resetting}
       opener={opener}
       width={upright ? 560 : 600}
       testID="calendarFeed.sheet"

@@ -1,26 +1,26 @@
-import { router, useLocalSearchParams, type Href } from 'expo-router';
-import { type RefObject, useEffect, useRef, useState } from 'react';
+import { Redirect, router, useLocalSearchParams, type Href } from 'expo-router';
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ViewInstance } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { DestructiveButton, QuietButton, SecondaryButton } from '../../components/Buttons.tsx';
 import { OnOffSwitch } from '../../components/OnOffSwitch.tsx';
 import { useReadOut } from '../../components/ReadOut.tsx';
 import { Sheet } from '../../components/Sheet.tsx';
-import { Text } from '../../components/Text.tsx';
+import { Text, type TextHandle } from '../../components/Text.tsx';
 import { moveScreenReaderFocus } from '../../components/screenReaderFocus.ts';
-import { useLayout } from '../../layout/useLayout.ts';
 import { DemoOnly } from '../../steps/Lines.tsx';
 import { tokens } from '../../theme/tokens.ts';
-import { goBack } from '../DemoScreen.tsx';
 import { Glyph } from '../queue/QueueParts.tsx';
+import { Glyph as Mark } from '../../components/Glyph.tsx';
 import {
   AUTO_KEYS,
   AW,
+  CLOCK,
   type AutoKey,
   type AutoState,
   type AutoStateName,
   EVENT,
+  NO_SWITCH,
   SAID_WORDS,
   autoStateOf,
   confirmOff,
@@ -30,28 +30,48 @@ import {
   press,
   publish,
   rowOf,
-  seed,
 } from './AutomaticModel.ts';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 
-const CLOCK = ['M12 22a10 10 0 1 1 0-20 10 10 0 0 1 0 20z', 'M12 7v5l3 2'];
-const CHEVRON = ['m9 6 6 6-6 6'];
-const ALL_MESSAGES = `/demo/events/${SAMPLE_EVENT_ID}/messages` as Href;
 const REPLY_BY = '/demo/events/evt-draft-4?state=replyByEmpty' as Href;
 
+/** /demo/automatic-messages (sc-3974): the card opens from the Messages list's Automatic messages row (#107681), so this opens Messages there: on its own page under the event's ‹ Messages, bell and tabs on a phone and in tablet portrait, in the pane in landscape (#128920). */
 export function AutomaticRoute() {
   const params = useLocalSearchParams<{ state?: string }>();
-  const state = autoStateOf(params.state);
 
-  return <Automatic key={state} start={state} />;
+  return <Redirect href={automaticInMessages(autoStateOf(params.state))} />;
 }
+
+export const automaticInMessages = (state: AutoStateName): Href =>
+  `/demo/events/${SAMPLE_EVENT_ID}?area=messages&state=${AUTO_INBOX[state] ?? 'inUse'}&auto=${state}` as Href;
+
+/** The Messages state the card's state stands in: a draft event, or reading without messages.manage. */
+const AUTO_INBOX: Partial<Record<AutoStateName, string>> = {
+  draft: 'closedDraft',
+  publishLate: 'closedDraft',
+  viewOnly: 'noManage',
+};
 
 type Apply = (next: AutoState, focus?: AutoKey | null) => void;
 
-function Automatic({ start }: { start: AutoStateName }) {
-  const insets = useSafeAreaInsets();
-  const wide = useLayout().kind === 'tabletLandscape';
-  const [s, setS] = useState<AutoState>(() => seed(start));
+/** The Automatic messages card with its turn-off confirm: its own page under the event's ‹ Messages, or the right-hand pane in landscape. Without messages.manage the switches show On or Off and cannot be pressed. */
+export function AutomaticCard({
+  s,
+  onChange,
+  manage,
+  wide,
+  pushed = false,
+  headRef,
+}: {
+  s: AutoState;
+  onChange: (next: AutoState) => void;
+  manage: boolean;
+  /** Landscape: the confirm docks on the right. */
+  wide: boolean;
+  /** On its own page, headed by its name and the event's, as the product's. */
+  pushed?: boolean;
+  headRef?: RefObject<TextHandle | null>;
+}) {
   const [said, setSaid] = useState(0);
   const switches = {
     reminders: useRef<ViewInstance | null>(null),
@@ -70,70 +90,60 @@ function Automatic({ start }: { start: AutoStateName }) {
 
   const apply: Apply = (next, focus = null) => {
     focusTo.current = focus;
-    setS(next);
+    onChange(next);
     setSaid((n) => n + 1);
   };
 
   const draft = draftLine(s);
-  const all = <AllMessages wide={wide} />;
-  const card = <Card s={s} apply={apply} switches={switches} />;
-  const demo = (
-    <DemoOnly title="Demo only">
-      <Text size={14} style={styles.secondary}>
-        {`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}” ${SAID_WORDS.proposed}.`}
-      </Text>
-      {draft != null && (
-        <SecondaryButton
-          label="Publish the event"
-          onPress={() => apply(publish(s), 'reminders')}
-          testID="auto.publish"
-        />
-      )}
-    </DemoOnly>
-  );
 
   return (
-    <View style={[styles.page, { paddingTop: insets.top }]}>
-      <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyWide]}>
-        <Pressable
-          onPress={goBack}
-          accessibilityRole="button"
-          style={styles.back}
-          testID="auto.back"
-        >
-          <Text size={15} weight="semibold" style={styles.accent}>
-            Back
-          </Text>
-        </Pressable>
-        <View style={styles.header}>
-          <Text size={30} weight="bold" accessibilityRole="header">
-            {AW.title}
-          </Text>
-          <View style={styles.eventLine}>
-            <Text size={15} weight="medium" style={styles.secondary}>
-              {EVENT}
+    <>
+      <Body pushed={pushed} wide={wide}>
+        {pushed && (
+          <View style={styles.header}>
+            <Text ref={headRef} size={30} weight="bold" accessibilityRole="header">
+              {AW.heading}
             </Text>
-            <Phase draft={draft != null} />
-          </View>
-        </View>
-        {wide ? (
-          <View style={styles.columns}>
-            <View style={styles.left}>
-              {all}
-              {demo}
+            <View style={styles.eventLine}>
+              <Text size={15} weight="medium" style={styles.secondary}>
+                {EVENT}
+              </Text>
+              <Phase draft={draft != null} />
             </View>
-            <View style={styles.pane}>{card}</View>
           </View>
-        ) : (
-          <>
-            {all}
-            {card}
-            {demo}
-          </>
         )}
-      </ScrollView>
+        <Card s={s} apply={apply} switches={switches} manage={manage} titled={!pushed} />
+        <DemoOnly title="Demo only">
+          <Text size={14} style={styles.secondary}>
+            {`Read out as a switch settles: “${SAID_WORDS.isOn}” and “${SAID_WORDS.isOff}” ${SAID_WORDS.proposed}.`}
+          </Text>
+          {!manage && (
+            <Text size={14} style={styles.secondary}>
+              {`Without messages.manage, under the heading: “${NO_SWITCH}”`}
+            </Text>
+          )}
+          {draft != null && manage && (
+            <SecondaryButton
+              label="Publish the event"
+              onPress={() => apply(publish(s), 'reminders')}
+              testID="auto.publish"
+            />
+          )}
+        </DemoOnly>
+      </Body>
       <TurnOff s={s} apply={apply} wide={wide} switches={switches} />
-    </View>
+    </>
+  );
+}
+
+/** Pushed, the page scrolls in the event's frame, under its ‹ Messages, bell and tabs; in the pane it scrolls on its own. */
+function Body({ pushed, wide, children }: { pushed: boolean; wide: boolean; children: ReactNode }) {
+  if (pushed) return <View style={styles.bodyPushed}>{children}</View>;
+
+  return (
+    <ScrollView contentContainerStyle={[styles.body, wide && styles.bodyPane]}>
+      {children}
+    </ScrollView>
   );
 }
 
@@ -148,34 +158,22 @@ function Phase({ draft }: { draft: boolean }) {
   );
 }
 
-/** On the phone a single row that opens the list; on a tablet the card it heads. */
-function AllMessages({ wide }: { wide: boolean }) {
-  const open = () => router.push(ALL_MESSAGES);
-
-  return (
-    <Pressable
-      onPress={open}
-      accessibilityRole="link"
-      accessibilityLabel={`${AW.allMessages}. ${AW.allMessagesLine}`}
-      style={[styles.card, styles.allRow, wide && styles.allWide]}
-      testID="auto.all"
-    >
-      <View style={styles.grow}>
-        <Text size={18} weight="bold">
-          {AW.allMessages}
-        </Text>
-        <Text size={14} style={styles.secondary}>
-          {AW.allMessagesLine}
-        </Text>
-      </View>
-      <Glyph paths={CHEVRON} ink={tokens.colorInkSecondary} side={18} />
-    </Pressable>
-  );
-}
-
 type Switches = Record<AutoKey, RefObject<ViewInstance | null>>;
 
-function Card({ s, apply, switches }: { s: AutoState; apply: Apply; switches: Switches }) {
+function Card({
+  s,
+  apply,
+  switches,
+  manage,
+  titled,
+}: {
+  s: AutoState;
+  apply: Apply;
+  switches: Switches;
+  manage: boolean;
+  /** In the pane the card's own heading names it; on its own screen the screen's title does. */
+  titled: boolean;
+}) {
   const draft = draftLine(s);
 
   if (s.loading)
@@ -204,9 +202,21 @@ function Card({ s, apply, switches }: { s: AutoState; apply: Apply; switches: Sw
 
   return (
     <View style={styles.card} testID="auto.card">
-      <Text size={20} weight="bold" accessibilityRole="header">
-        {AW.heading}
-      </Text>
+      {titled && (
+        <Text size={20} weight="bold" accessibilityRole="header">
+          {AW.heading}
+        </Text>
+      )}
+      {!manage && (
+        <View style={styles.why} testID="auto.why">
+          <View style={styles.whyMark}>
+            <Mark name="info" size={16} ink={tokens.colorInkSecondary} weight={2.2} />
+          </View>
+          <Text size={14} weight="medium" style={[styles.grow, styles.secondary]}>
+            {NO_SWITCH}
+          </Text>
+        </View>
+      )}
       {draft != null && (
         <View style={styles.inset}>
           <View style={styles.ring} />
@@ -216,7 +226,7 @@ function Card({ s, apply, switches }: { s: AutoState; apply: Apply; switches: Sw
         </View>
       )}
       {AUTO_KEYS.map((key) => (
-        <Row key={key} s={s} k={key} apply={apply} switches={switches} />
+        <Row key={key} s={s} k={key} apply={apply} switches={switches} manage={manage} />
       ))}
       <Text size={14} style={styles.secondary}>
         {AW.footer}
@@ -230,11 +240,13 @@ function Row({
   k,
   apply,
   switches,
+  manage,
 }: {
   s: AutoState;
   k: AutoKey;
   apply: Apply;
   switches: Switches;
+  manage: boolean;
 }) {
   const row = rowOf(s, k);
 
@@ -249,8 +261,8 @@ function Row({
             on={row.shownOn}
             words={{ on: AW.on, off: AW.off }}
             label={row.name}
-            hint={row.when}
-            disabled={!row.live}
+            hint={manage ? row.when : `${NO_SWITCH} ${row.when}`}
+            disabled={!row.live || !manage}
             onChange={() => {
               const next = press(s, k);
               apply(next, next.confirm == null ? k : null);
@@ -345,15 +357,11 @@ function TurnOff({
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: tokens.colorPage },
   body: { gap: tokens.spaceLg, padding: tokens.spaceLg, paddingBottom: tokens.space3xl },
-  bodyWide: { paddingHorizontal: tokens.space3xl },
-  back: { alignSelf: 'flex-start', minHeight: 44, justifyContent: 'center' },
+  bodyPane: { paddingHorizontal: 0, paddingTop: 22 },
+  bodyPushed: { gap: tokens.spaceLg },
   header: { gap: tokens.spaceXs },
   eventLine: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: tokens.spaceSm },
-  columns: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXl },
-  left: { flex: 1, gap: tokens.spaceLg },
-  pane: { width: 460 },
   card: {
     gap: tokens.spaceMd,
     padding: tokens.spaceLg,
@@ -362,8 +370,6 @@ const styles = StyleSheet.create({
     borderRadius: tokens.radiusCardPhone,
     backgroundColor: tokens.colorCard,
   },
-  allRow: { flexDirection: 'row', alignItems: 'center', minHeight: 44 },
-  allWide: { paddingVertical: tokens.spaceXl },
   row: {
     gap: tokens.spaceSm,
     paddingTop: tokens.spaceLg,
@@ -413,9 +419,10 @@ const styles = StyleSheet.create({
   boneInset: { width: '100%', height: 44 },
   sheet: { gap: tokens.spaceMd, padding: tokens.spaceXl },
   sheetActions: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
+  why: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
+  whyMark: { paddingTop: 1 },
   grow: { flex: 1 },
   secondary: { color: tokens.colorInkSecondary },
-  accent: { color: tokens.colorAccent },
   accentText: { color: tokens.colorAccentText },
   figures: { fontVariant: ['tabular-nums'] },
 });

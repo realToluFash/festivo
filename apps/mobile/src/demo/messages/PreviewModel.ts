@@ -4,7 +4,7 @@ import {
   LANGUAGE_NAMES_FR,
   LANGUAGE_NAMES_IN_SENTENCE,
 } from '../settings/OrganisationWords.ts';
-import { DAYS, EVENT, HOSTS, type Token } from './MessagesSample.ts';
+import { DAYS, EVENT, HOSTS, ORG, PREVIEW, type Token } from './MessagesSample.ts';
 import { W, say } from './MessagesWords.ts';
 import { FRENCH, PREVIEW_PEOPLE, type PreviewKey, type PreviewPerson } from './PreviewSample.ts';
 import { PW, sayPreview } from './PreviewWords.ts';
@@ -19,6 +19,8 @@ export interface Previewing {
   held: boolean;
   /** It could not be filled in (offline, a timeout, a server error): Try again fills it in for the same guest. */
   failed?: boolean;
+  /** The offline band is up, so its Try again is the screen's only one (sc-124562). `back`: its next press finds the connection. */
+  offline?: Offline;
   /** The preview answers 404 for them: removed from the guest list while the host writes, or a companion. */
   gone?: readonly PreviewKey[];
   /** Out of Preview as, once the preview found they are no longer a guest. */
@@ -27,6 +29,11 @@ export interface Previewing {
   goneSaid?: PreviewKey;
   /** Nobody was left in Preview as: the preview closed, and Preview is not offered. */
   nobodyLeft?: string;
+}
+
+export interface Offline {
+  unanswered: number;
+  back: boolean;
 }
 
 /** B's preview was Kwame Mensah's, and it still opens on him. */
@@ -49,7 +56,8 @@ const STARTS: Partial<Record<string, Partial<Previewing>>> = {
   previewGreetAs: { who: 'bisi' },
   previewChose: { who: 'camille' },
   previewLoading: { who: 'camille', filling: true, held: true },
-  previewFailed: { who: 'camille', failed: true },
+  previewFailed: { who: 'camille', failed: true, offline: { unanswered: 0, back: false } },
+  previewFailedNoBand: { who: 'camille', failed: true },
   previewGone: {
     who: 'amaka',
     gone: ['camille', 'lucia'],
@@ -98,13 +106,45 @@ export function retried(now: Previewing): Previewing {
   return { ...kept, filling: true };
 }
 
+/** While the band is up the alert has no Try again, whatever made the preview fail: the band's is the one. */
+export function alertTriesAgain(now: Previewing): boolean {
+  return now.failed === true && now.offline == null;
+}
+
+/** The connection is back: the band goes, and a preview that failed is filled in again for the same person. */
+export function connectionBack(now: Previewing): Previewing {
+  const { offline: _band, ...kept } = now;
+
+  return kept.failed === true ? retried(kept) : kept;
+}
+
+/** The connection drops after the preview failed online: the band comes, and the alert's Try again goes. */
+export function connectionDropped(now: Previewing): Previewing {
+  return { ...now, offline: { unanswered: 0, back: false } };
+}
+
+/** The connection is back but nothing has asked yet: the band stays until its Try again is pressed. */
+export function connectionFoundNext(now: Previewing): Previewing {
+  return now.offline == null ? now : { ...now, offline: { ...now.offline, back: true } };
+}
+
+/** The band's Try again: with the connection back, one press does it all; still offline, nothing changes but the read-out. */
+export function bandTried(now: Previewing): Previewing {
+  if (now.offline == null) return now;
+  if (now.offline.back) return connectionBack(now);
+
+  return { ...now, offline: { ...now.offline, unanswered: now.offline.unanswered + 1 } };
+}
+
 /** Preview as's people: those in To, A to Z, without anyone the preview found is no longer a guest. */
 export function previewAsLeft(now: Previewing): readonly PreviewPerson[] {
   return PREVIEW_AS.filter((person) => !(now.dropped ?? []).includes(person.key));
 }
 
-/** Once filled in: the page, or for someone no longer a guest (the 404), the first person left, A to Z, filled in next. */
-export function filledIn(now: Previewing): Previewing {
+/** Once filled in: the page, or for someone no longer a guest (the 404), the first person left, A to Z, filled in next. Still offline, it fails for whoever it was. */
+export function filledIn(was: Previewing): Previewing {
+  if (was.offline != null && !was.offline.back) return { ...was, filling: false, failed: true };
+  const { offline: _band, ...now } = was;
   if (!(now.gone ?? []).includes(now.who)) return { ...now, filling: false };
   const dropped = [...(now.dropped ?? []), now.who];
   const next = PREVIEW_AS.find((person) => !dropped.includes(person.key));
@@ -184,6 +224,16 @@ export function typedBraces(text: string): boolean {
   return /\{[^{}]*\}/u.test(text.replace(TOKEN_RUN, ''));
 }
 
+/** Each token's line once, in the order it first stands, then the braces line while typed braces stand: the field says its lines, so they are not a stop of their own. */
+export function fieldHint(named: readonly string[], braces: boolean): string | undefined {
+  const lines = [
+    ...named.map((token) => `${say.tokenName(token)}.`),
+    ...(braces ? [PW.braces] : []),
+  ];
+
+  return lines.length > 0 ? lines.join(' ') : undefined;
+}
+
 export function languageLine(person: PreviewPerson, reader: Reader = 'en'): string {
   const language = languageNameInSentence(person.language, reader);
   if (person.from === 'chose') return sayPreview.chose(language);
@@ -206,23 +256,30 @@ export function previewLines(text: string, person: PreviewPerson): string[] {
   ];
 }
 
+/** The email notice as sent: plain text, its links written out as "label: url" lines (GuestMessageNotice), so no button. */
 export function noticeFor(person: PreviewPerson): {
   subject: string;
   body: string;
   button: string;
+  text: string;
 } {
-  if (person.language === 'fr')
-    return {
-      subject: FRENCH.noticeSubject,
-      body: FRENCH.noticeBody,
-      button: FRENCH.readOnYourPage,
-    };
+  const french = person.language === 'fr';
+  const subject = french ? FRENCH.noticeSubject : say.noticeSubject(EVENT, HOSTS);
+  const body = french ? FRENCH.noticeBody : say.noticeBody(HOSTS, EVENT);
+  const button = french ? FRENCH.readOnYourPage : W.readOnYourPage;
+  const footer = french ? FRENCH.noticeFooter : say.noticeFooter(HOSTS);
+  const dear = french ? FRENCH.dear : say.dear;
+  const link = french ? FRENCH.noticeLink : say.noticeLink;
+  const stopEmails = french ? FRENCH.stopEmails : say.stopEmails(ORG);
+  const text = [
+    dear(greetingFor(person)),
+    body,
+    link(button, PREVIEW.page),
+    footer,
+    link(stopEmails, PREVIEW.stopEmails),
+  ].join('\n\n');
 
-  return {
-    subject: say.noticeSubject(EVENT, HOSTS),
-    body: say.noticeBody(HOSTS, EVENT),
-    button: W.readOnYourPage,
-  };
+  return { subject, body, button, text };
 }
 
 /** Outside English, the bracketed stand-in. */

@@ -20,6 +20,7 @@ use App\Entity\OrganisationDomain;
 use App\Entity\OwnerClaim;
 use App\Entity\Role;
 use App\Entity\User;
+use App\Enum\AuditType;
 use App\Enum\ErrorCode;
 use App\Enum\MembershipChannel;
 use App\Enum\MembershipStatus;
@@ -111,6 +112,14 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertResponseStatusCodeSame(409);
         self::assertSame(ErrorCode::OwnerClaimManaged->type(), $body['type'] ?? null);
         self::assertSame('ire.events is managed by another organisation. Contact Soirely support.', $body['detail'] ?? null);
+
+        $rows = self::service(EntityManagerInterface::class)->getRepository(AuditEntry::class)->findBy(['correlationId' => $body['correlationId'] ?? null]);
+        self::assertCount(1, $rows, 'support finds the refusal by its reference');
+        self::assertSame(OwnerClaimHandler::REFUSED_MANAGED, $rows[0]->getAction());
+        self::assertTrue($organisation->getId()->equals($rows[0]->getOrganisationId() ?? self::fail('no organisation')));
+        self::assertTrue($administrator->getId()->equals($rows[0]->getActorId() ?? self::fail('no person')));
+        self::assertSame(['domain' => [null, 'ire.events']], $rows[0]->getChanges());
+        self::assertFalse(AuditType::isListed(OwnerClaimHandler::REFUSED_MANAGED), 'a refusal changed nothing, so the Audit log and its export leave it out');
     }
 
     #[Test]
@@ -591,6 +600,9 @@ final class OwnerClaimTest extends ApiTestCase
         self::assertSame(['told' => true], $body['withdrawn'] ?? null);
         $mails = $this->mailsTitled('Bisi withdrew their claim to own Ìrè Events. Nobody became the owner');
         self::assertEqualsCanonicalizing(['bisi@ire.events', 'kemi@ire.events', 'folake@okafor.family'], Vec\map($mails, self::to(...)), 'the suspended owner included');
+        $html = (string) ($mails[0] ?? self::fail('No withdrawal email.'))->getHtmlBody();
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;[^"]*">Bisi withdrew their claim to own Ìrè Events\\. Nobody became the owner\\.<\\/h1>/u', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">Claimant: Bisi/u', $html, 'the preview skips the heading line');
         self::assertCount(0, $this->mailsTitled('stopped'));
         self::assertNull(self::service(OwnerClaimRepository::class)->findStopIn($organisation), 'the way stays open');
     }
@@ -677,7 +689,7 @@ final class OwnerClaimTest extends ApiTestCase
         $london = $this->passesAt($organisation, $other);
 
         self::assertSame($lagos['at'], $london['at']);
-        self::assertStringEndsWith(' WAT', $lagos['written']);
+        self::assertStringEndsWith(' GMT+1', $lagos['written']);
         self::assertMatchesRegularExpression('/ (GMT|BST)$/', $london['written']);
     }
 

@@ -378,3 +378,37 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.js-chip.is-cant {
+  border-color: var(--colorAttentionText);
+}
+
+.js-chip-words {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spaceXxs) var(--spaceXs);
+}
+
+.js-cant {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--spaceXxs);
+  color: var(--colorAttentionText);
+}
+
+.js-demo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--spaceSm) var(--spaceLg);
+  padding: var(--spaceLg) var(--spaceXl);
+  border: 2px dashed var(--colorFieldBorder);
+  border-radius: var(--radiusInset);
+  background: var(--colorInset);
+}
+
+.js-demo p {
+  margin: 0;
+}

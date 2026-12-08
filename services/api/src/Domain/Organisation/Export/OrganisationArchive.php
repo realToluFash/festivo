@@ -31,7 +31,7 @@ final readonly class OrganisationArchive
         'organisation' => <<<'SQL'
             SELECT o.id, o.name, o.country_code, o.currency, o.timezone, o.contact_address, o.locale,
                    o.provider_sign_in_only, o.inactivity_timeout_days, o.administrators_need_two_factor,
-                   o.created_at
+                   o.sso_required_since, o.created_at
               FROM organisations o
              WHERE o.id = :organisation
             SQL,
@@ -146,12 +146,21 @@ final readonly class OrganisationArchive
         'seating_tables' => <<<'SQL'
             SELECT t.id, p.event_id, t.plan_id, t.section_id, t.name, t.shape, t.seats, t.end_seats,
                    array_to_string(ARRAY(SELECT json_array_elements_text(t.unusable_seats)), ', ') AS unusable_seats,
+                   array_to_string(ARRAY(SELECT json_array_elements_text(t.wheelchair_spaces)), ', ') AS wheelchair_spaces,
                    t.width_cm, t.length_cm, t.x_cm, t.y_cm, t.rotation
               FROM seating_tables t
               JOIN seating_plans p ON p.id = t.plan_id
               JOIN events ev ON ev.id = p.event_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, p.event_id, t.name_key, t.id
+            SQL,
+        'seating_features' => <<<'SQL'
+            SELECT f.id, p.event_id, f.plan_id, f.kind, f.name, f.shape, f.width_cm, f.length_cm, f.x_cm, f.y_cm, f.rotation
+              FROM seating_features f
+              JOIN seating_plans p ON p.id = f.plan_id
+              JOIN events ev ON ev.id = p.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, p.event_id, f.kind, f.name, f.id
             SQL,
         'seating_rows' => <<<'SQL'
             SELECT r.id, p.event_id, r.plan_id, r.section_id, r.label, r.seats,
@@ -178,6 +187,17 @@ final readonly class OrganisationArchive
               JOIN guests g ON g.id = a.guest_id
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND g.removed_at IS NULL
              ORDER BY ev.starts_at_utc, a.event_id, a.place_id, a.seat
+            SQL,
+        'seating_notes' => <<<'SQL'
+            SELECT n.id, n.event_id, n.guest_id, n.other_guest_id, n.kind
+              FROM seating_notes n
+              JOIN events ev ON ev.id = n.event_id
+              JOIN guests g ON g.id = n.guest_id
+              JOIN guests o ON o.id = n.other_guest_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+               AND g.removed_at IS NULL AND o.removed_at IS NULL
+               AND g.full_name <> '' AND o.full_name <> ''
+             ORDER BY ev.starts_at_utc, n.event_id, n.id
             SQL,
         'menu_courses' => <<<'SQL'
             SELECT c.id, c.event_id, c.position, c.name, c.served_at AS served_time, c.guests_choose, c.skippable
@@ -387,6 +407,13 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
              ORDER BY ev.starts_at_utc, m.event_id, m.id
             SQL,
+        'cost_ceilings' => <<<'SQL'
+            SELECT c.id, c.event_id, c.category, c.amount_minor, ev.currency AS amount_currency, c.created_at, c.updated_at
+              FROM budget_ceilings c
+              JOIN events ev ON ev.id = c.event_id
+             WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL
+             ORDER BY ev.starts_at_utc, c.event_id, c.category NULLS FIRST, c.id
+            SQL,
         'quotes' => <<<'SQL'
             SELECT q.id, e.event_id, e.vendor_id, q.covers, q.amount_minor, ev.currency AS amount_currency,
                    q.quoted_on, q.reference, q.superseded_at, q.created_at
@@ -421,13 +448,48 @@ final readonly class OrganisationArchive
              WHERE ev.organisation_id = :organisation AND ev.deleted_at IS NULL AND b.removed_at IS NULL
              ORDER BY ev.starts_at_utc, b.event_id, pp.line_id, pp.id
             SQL,
+        'budget_templates' => <<<'SQL'
+            SELECT t.id, t.name, t.type, t.currency, t.created_at, t.updated_at
+              FROM budget_templates t
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id
+            SQL,
+        'budget_template_lines' => <<<'SQL'
+            SELECT l.id, l.template_id, l.label, l.category, l.basis, l.price_minor,
+                   CASE WHEN l.price_minor IS NOT NULL THEN t.currency END AS price_currency,
+                   l.markup_tenths, l.client_price_minor,
+                   CASE WHEN l.client_price_minor IS NOT NULL THEN t.currency END AS client_price_currency
+              FROM budget_template_lines l
+              JOIN budget_templates t ON t.id = l.template_id
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id, l.id
+            SQL,
+        'budget_template_markups' => <<<'SQL'
+            SELECT m.id, m.template_id, m.category, m.markup_tenths
+              FROM budget_template_markups m
+              JOIN budget_templates t ON t.id = m.template_id
+             WHERE t.organisation_id = :organisation
+             ORDER BY LOWER(t.name), t.id, m.category NULLS FIRST
+            SQL,
+        'single_sign_on' => <<<'SQL'
+            SELECT CASE p.standing WHEN 'current' THEN 'newest_saved' ELSE 'still_signing_people_in' END AS which,
+                   p.name, p.protocol, p.saved_at, p.switched_on_at,
+                   p.metadata_url AS saml_metadata_url, p.metadata_file_name AS saml_metadata_file_name,
+                   p.saml_entity_id, p.saml_sign_on_url,
+                   (SELECT string_agg(c.certificate, ', ' ORDER BY c.position)
+                      FROM jsonb_array_elements_text(p.saml_certificates) WITH ORDINALITY AS c (certificate, position)) AS saml_certificates,
+                   p.oidc_issuer, p.oidc_client_id, p.oidc_authorization_endpoint, p.oidc_token_endpoint, p.oidc_jwks_uri
+              FROM organisation_sso_providers p
+             WHERE p.organisation_id = :organisation
+             ORDER BY p.standing
+            SQL,
     ];
 
     /** Columns holding a date and time, written in UTC as `2026-11-05T14:20:07Z`. */
     private const array TIMES = [
         'created_at', 'proved_at', 'joined_at', 'expires_at', 'accepted_at', 'declined_at', 'revoked_at',
         'asked_at', 'starts_at', 'ends_at', 'replied_at', 'shared_at', 'archived_at', 'started_at', 'ended_at', 'updated_at',
-        'superseded_at', 'recorded_at',
+        'superseded_at', 'recorded_at', 'sso_required_since', 'saved_at', 'switched_on_at',
     ];
 
     private const array ROLES = [

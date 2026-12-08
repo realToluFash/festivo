@@ -5,23 +5,37 @@ declare(strict_types=1);
 namespace App\Tests\Functional\Messaging;
 
 use App\Deletion\Pruner;
+use App\Domain\Billing\Credits\PackPayments;
+use App\Domain\Billing\Meter\Command\ReleaseExpiredReservationsCommand;
+use App\Domain\Billing\Meter\Model\MeteredUse;
+use App\Domain\Billing\Meter\UsageMeter;
+use App\Domain\Messaging\Backoff;
 use App\Domain\Messaging\Channel\EmailSender;
+use App\Domain\Messaging\GuestMessages\GuestSuppressions;
+use App\Domain\Messaging\Mail\MemberEmailHtml;
 use App\Domain\Messaging\Model\Recipient;
 use App\Domain\Messaging\Model\RenderedNotification;
 use App\Domain\Messaging\NotificationWorker;
 use App\Domain\Messaging\Webhook\MailWebhook;
 use App\Domain\Organisation\OrganisationFounder;
 use App\Domain\User\UserRegistrar;
+use App\Domain\User\Verification\RecordingTextMessageSender;
+use App\Entity\CreditPackPurchase;
 use App\Entity\Guest;
 use App\Entity\Membership;
 use App\Entity\Organisation;
 use App\Entity\Role;
+use App\Entity\Subscription;
 use App\Entity\User;
 use App\Enum\EventRole;
+use App\Enum\GuestChannel;
+use App\Enum\GuestSuppressionReason;
 use App\Enum\MembershipStatus;
 use App\Enum\NotificationAudienceKind;
 use App\Enum\SeededRole;
+use App\Enum\UsageKind;
 use App\Tests\ApiTestCase;
+use App\Tests\Double\AnsweringTextMessageSender;
 use App\Tests\Double\Messaging\RecordingEmailSender;
 use App\Tests\Traits\OnboardsAccounts;
 use App\Tests\Traits\PutsPeopleOnEvents;
@@ -33,10 +47,15 @@ use PHPUnit\Framework\Attributes\Test;
 use Psl\Dict;
 use Psl\Iter;
 use Psl\Json;
+use Psl\Math;
 use Psl\Str;
 use Psl\Type;
 use Psl\Vec;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+use Symfony\Component\Console\Input\ArrayInput;
+use Symfony\Component\Console\Output\NullOutput;
+use Symfony\Component\Console\Style\SymfonyStyle;
+use Symfony\Component\HttpClient\Response\MockResponse;
 use Symfony\Component\Mailer\Envelope;
 use Symfony\Component\Mailer\Exception\TransportException;
 use Symfony\Component\Mailer\MailerInterface;
@@ -66,6 +85,7 @@ final class GuestMessagesTest extends ApiTestCase
         $this->owner = $this->account('owner@ire.events');
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ìrè Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
+        $this->setCredits(100000);
         $this->eventId = $this->live("Amara & Tobi's wedding");
     }
 
@@ -81,6 +101,529 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(['email' => 1], $sent['queued']);
         self::assertSame(['email' => 1], $sent['notSent']);
         self::assertSame([['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'not_sent', 'no_address']], $this->states(Type\string()->coerce($sent['id'])));
+    }
+
+    #[Test]
+    public function aChannelItDoesNotKnowIsRefusedByName(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['email', 'telegram']]);
+
+        self::assertSame(422, $this->statusCode(), Json\encode($sent));
+        self::assertSame(['channels'], $this->paths($sent['violations'] ?? null));
+        self::assertStringContainsString('“telegram” is not a way to tell guests. Use email, sms or whatsapp.', Json\encode($sent));
+        self::assertStringContainsString('"code":"channel_unknown"', Json\encode($sent));
+        self::assertSame(0, $this->messageCount());
+    }
+
+    #[Test]
+    public function aKeyReusedWithAnotherChannelListIsRefused(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $body = ['audience' => 'all', 'message' => 'Hello', 'channels' => ['email']];
+
+        $this->as($this->owner, 'POST', $this->messages(), $body, 'key-channels');
+        self::assertSame(202, $this->statusCode());
+
+        $refused = $this->as($this->owner, 'POST', $this->messages(), ['channels' => ['email', 'sms']] + $body, 'key-channels');
+
+        self::assertSame(422, $this->statusCode(), Json\encode($refused));
+        self::assertSame('https://soirely.com/errors/idempotency_key_reused', $refused['type'] ?? null);
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
+    public function nothingTickedSendsNoDeliveriesAndIsNotRefused(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => []]);
+
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        self::assertSame([], $sent['queued']);
+        self::assertStringContainsString('"queued":{}', (string) $this->client->getResponse()->getContent());
+        self::assertStringContainsString('"notSent":{}', (string) $this->client->getResponse()->getContent());
+        self::assertSame([], $this->states(Type\string()->coerce($sent['id'])));
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
+    public function theCheckCountsTextsBesideEmailAndNamesWhoTheyCantReach(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+
+        self::assertSame(200, $this->statusCode(), Json\encode($check));
+        self::assertSame(2, $check['people']);
+        self::assertSame(2, $check['toldByEmail']);
+        self::assertSame(1, $check['toldByTexts']);
+        self::assertSame([['name' => 'Kemi Bello', 'reason' => 'no_address']], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($check['cantBeToldByTexts']), static fn (array $row): array => ['name' => $row['name'], 'reason' => $row['reason']]));
+
+        $smsOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+
+        self::assertSame(0, $smsOnly['toldByEmail']);
+        self::assertSame(['Kemi Bello'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($smsOnly['cantBeTold']), static fn (array $row): mixed => $row['name']));
+    }
+
+    #[Test]
+    public function textsGoFromTheSenderOfEachNumbersCountryAndOnlyTheFirstCarriesTheStopLine(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:20:00+00:00'));
+
+        $first = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($first));
+        self::assertSame(['sms' => 2], $first['queued']);
+        $this->work();
+        $this->send(['audience' => 'all', 'message' => 'Dinner is at eight now.', 'channels' => ['sms']]);
+        $this->work();
+
+        $texts = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertCount(4, $texts);
+        $byNumber = [];
+
+        foreach ($texts as $text) {
+            $byNumber[$text['to']][] = $text;
+        }
+
+        self::assertSame('Soirely', $byNumber['+2348031234567'][0]['from']);
+        self::assertSame('+447700900999', $byNumber['+447700900123'][0]['from']);
+        self::assertStringContainsString("\nStop texts: ", $byNumber['+2348031234567'][0]['body']);
+        self::assertStringNotContainsString('Reply STOP', $byNumber['+2348031234567'][0]['body']);
+        self::assertStringEndsWith("\nReply STOP to opt out.", $byNumber['+447700900123'][0]['body']);
+        self::assertStringNotContainsString(
+            'STOP',
+            $byNumber['+2348031234567'][1]['body'] . $byNumber['+447700900123'][1]['body'],
+        );
+        self::assertStringStartsWith('Funmi Adeyemi:', $byNumber['+447700900123'][0]['body']);
+    }
+
+    /** @return iterable<string, array{int, string, ?string}> */
+    public static function finalRefusals(): iterable
+    {
+        yield 'a code with no words' => [400, '{"code":21211,"status":400}', '21211'];
+        yield 'no code in the body' => [403, 'Forbidden', null];
+    }
+
+    #[Test]
+    #[DataProvider('finalRefusals')]
+    public function aTextTwilioRefusesForGoodReadsFailedAtOnceAndUsesNoCredits(int $status, string $body, ?string $code): void
+    {
+        $this->changeMobile($this->add('Oliver Grant', null), '+447700900123');
+        $this->answerTextsWith(new MockResponse($body, ['http_code' => $status]));
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([['Oliver Grant', 'bounced', 'no_reason_given']], $this->states($id));
+        self::assertSame($code, $this->deliveries($id)[0]['code']);
+        self::assertSame(1, $this->attempts($id));
+        self::assertSame(100000, $this->creditsFree());
+    }
+
+    /** @return iterable<string, array{array{http_code?: int, error?: string}, string}> */
+    public static function passingRefusals(): iterable
+    {
+        yield 'too many requests' => [['http_code' => 429], '{"code":20429,"status":429}'];
+        yield 'a fault at the provider' => [['http_code' => 503], ''];
+        yield 'no answer' => [['error' => 'Idle timeout reached'], ''];
+    }
+
+    /** @param array{http_code?: int, error?: string} $answer */
+    #[Test]
+    #[DataProvider('passingRefusals')]
+    public function aTextWithNoFinalAnswerIsTriedAgainAndThenReadsFailedWithNoCode(array $answer, string $body): void
+    {
+        $this->changeMobile($this->add('Oliver Grant', null), '+447700900123');
+        $this->answerTextsWith(...Vec\map(Vec\range(1, Backoff::ATTEMPTS), static fn (): MockResponse => new MockResponse($body, $answer)));
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([['Oliver Grant', 'queued', null]], $this->states($id));
+
+        foreach (Vec\range(2, Backoff::ATTEMPTS) as $attempt) {
+            self::mockTime(new DateTimeImmutable('2026-11-21T13:20:00+00:00')->modify(Str\format('+%d hours', $attempt - 1)));
+            $this->work();
+        }
+
+        self::assertSame([['Oliver Grant', 'bounced', 'no_reason_given']], $this->states($id));
+        self::assertNull($this->deliveries($id)[0]['code']);
+        self::assertSame(Backoff::ATTEMPTS, $this->attempts($id));
+        self::assertSame(100000, $this->creditsFree());
+    }
+
+    #[Test]
+    public function aTextDueAtNightWaitsUntilNineInTheRecipientsTime(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(['sms' => 1], $sent['queued']);
+        $this->work();
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function twoTextsHeldForTheNightCarryTheStopLineOnlyOnTheFirst(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        self::mockTime(new DateTimeImmutable('2026-11-21T21:00:00+00:00'));
+        $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::mockTime(new DateTimeImmutable('2026-11-21T22:00:00+00:00'));
+        $this->send(['audience' => 'all', 'message' => 'Dinner is at eight now.', 'channels' => ['sms']]);
+        $this->work();
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+
+        $texts = self::service(RecordingTextMessageSender::class)->sent;
+        self::assertCount(2, $texts);
+        self::assertSame(1, \substr_count($texts[0]['body'] . $texts[1]['body'], 'Reply STOP to opt out.'));
+    }
+
+    #[Test]
+    public function theCheckSaysHowManyTextsWaitForTheMorning(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->add('Kemi Bello', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->changeMobile($emeka, '+2348031234567');
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $night = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(2, $night['textsWaiting'], Json\encode($night));
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:30:00+00:00'));
+        $day = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(0, $day['textsWaiting']);
+
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:30:00+00:00'));
+        $emailOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        self::assertSame(0, $emailOnly['textsWaiting']);
+    }
+
+    #[Test]
+    public function theCheckSaysWhatTextsCostInCreditsAndWhatIsLeft(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(1000);
+        $cost = Type\int()->coerce($this->smsPreview($emeka)['parts']) * 62 + Type\int()->coerce($this->smsPreview($oliver)['parts']) * 9;
+
+        $texts = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+
+        self::assertSame(['used' => $cost, 'after' => 1000 - $cost], $texts['credits'], Json\encode($texts));
+        self::assertSame(0, $texts['textsHeld']);
+
+        $emailOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        self::assertSame(['used' => 0, 'after' => 1000], $emailOnly['credits']);
+
+        $nothing = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => []]);
+        self::assertNull($nothing['credits']);
+    }
+
+    #[Test]
+    public function aSendWhoseCreditsCoverSomeTextsHoldsTheRestAndSendsThemInOrderOnceCreditsReturn(): void
+    {
+        $first = $this->add('Emeka Nwosu', null);
+        $second = $this->add('Ngozi Eze', null);
+        $this->changeMobile($first, '+2348031234567');
+        $this->changeMobile($second, '+2348037654321');
+        $this->setCredits(Type\int()->coerce($this->smsPreview($first)['parts']) * 62);
+
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(1, $check['textsHeld'], Json\encode($check));
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(202, $this->statusCode(), Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame(['Emeka Nwosu', 'Ngozi Eze'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['name']));
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'queued', null]], $this->states($id));
+        self::assertSame([null, 'credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T13:21:30+00:00'));
+        $this->work();
+
+        self::assertCount(2, self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Ngozi Eze', 'sent', null]], $this->states($id));
+    }
+
+    #[Test]
+    public function aSendTheCreditsPartCoverSendsEachTextTheyStillCoverInTheOrderItsGuestWasAddedAndHoldsTheOneTheyDoNot(): void
+    {
+        [$nigerian, $british, $portuguese] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123', 'Rita Sousa' => '+351912345678']);
+        [$naira, $pound, $euro] = [$this->textCost($nigerian, 62), $this->textCost($british, 9), $this->textCost($portuguese, 8)];
+        $this->setCredits($pound + $euro + 10);
+        self::assertGreaterThan($pound + $euro + 10, $naira);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(['sms' => 1, 'whatsapp' => 0, 'guests' => 1], $sent['held'], Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        self::assertSame(['+447700900123', '+351912345678'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null], ['Rita Sousa', 'sent', null]], $this->states($id));
+        self::assertSame(10, $this->creditsFree());
+        self::assertSame([['Emeka Nwosu', 'sms', $id]], $this->waiting());
+    }
+
+    #[Test]
+    public function aSendWhoseOnlyQueuedTextsWaitForCreditsHasSettled(): void
+    {
+        [$nigerian, $british] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123']);
+        $this->setCredits($this->textCost($british, 9) + 1);
+        self::assertGreaterThan($this->textCost($british, 9) + 1, $this->textCost($nigerian, 62));
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . $id)['message'] ?? null);
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Oliver Grant', 'sent', null]], $this->states($id));
+        self::assertSame([false, false, 1, 2], [$shown['sending'], $listed[0]['sending'], $listed[0]['reached'], $listed[0]['deliveries']]);
+    }
+
+    #[Test]
+    public function theOrderNotThePriceDecidesWhichTextsGo(): void
+    {
+        [$british, $first, $second] = $this->textedGuests(['Oliver Grant' => '+447700900123', 'Rita Sousa' => '+351912345678', 'Joao Silva' => '+351912345679']);
+        [$pound, $euro] = [$this->textCost($british, 9), $this->textCost($first, 8)];
+        self::assertSame($euro, $this->textCost($second, 8));
+        $this->setCredits($pound + $euro - 1);
+
+        $sent = $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        self::assertSame(['sms' => 2, 'whatsapp' => 0, 'guests' => 2], $sent['held'], Json\encode($sent));
+        $id = Type\string()->coerce($sent['id']);
+        $this->work();
+
+        self::assertSame(['+447700900123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Rita Sousa', 'sms', $id], ['Joao Silva', 'sms', $id]], $this->waiting());
+    }
+
+    #[Test]
+    public function creditsThatArriveSendWhatTheyCoverInTheOrderHeldAndLeaveAnEarlierDearerTextFirstInLine(): void
+    {
+        [$nigerian, $british] = $this->textedGuests(['Emeka Nwosu' => '+2348031234567', 'Oliver Grant' => '+447700900123']);
+        $pound = $this->textCost($british, 9);
+        self::assertGreaterThan($pound + 32, $this->textCost($nigerian, 62));
+        $this->setCredits(0);
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'sms', $id], ['Oliver Grant', 'sms', $id]], $this->waiting());
+
+        $subscription = self::em()->getRepository(Subscription::class)->findOneBy(['organisation' => $this->organisation]) ?? self::fail('no subscription');
+        self::em()->persist(new CreditPackPurchase('txn_pack', $subscription->getBillingAccount(), $subscription->getOrganisation(), null, $pound + 32, new DateTimeImmutable('2026-11-21T13:20:00+00:00')));
+        self::em()->flush();
+        self::service(PackPayments::class)->paid('txn_pack', new DateTimeImmutable('2026-11-21T13:20:10+00:00'));
+        $this->work();
+
+        self::assertSame(['+447700900123'], Vec\map(self::service(RecordingTextMessageSender::class)->sent, static fn (array $text): string => $text['to']));
+        self::assertSame([['Emeka Nwosu', 'sms', $id]], $this->waiting());
+        self::assertSame(32, $this->creditsFree());
+    }
+
+    #[Test]
+    public function aTextHeldForCreditsFor48HoursIsRecordedNotSentTooLate(): void
+    {
+        $guest = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($guest, '+2348031234567');
+        $this->setCredits(0);
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+
+        self::mockTime(new DateTimeImmutable('2026-11-23T13:25:00+00:00'));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'not_sent', 'too_late']], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    /** sc-127811: a text whose credits were set aside 24 hours before it could go is stopped, its credits come back, and sending it again is a new send. */
+    #[Test]
+    public function aTextWhoseHoldIsReleasedAfter24HoursIsNotSentAndSendingItAgainWaitsForCredits(): void
+    {
+        $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($guest, '+2348031234567');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['email', 'sms']])['id']);
+        $this->work();
+
+        $this->setCredits(62 * 3);
+        $hold = self::service(UsageMeter::class)->reserve($this->organisation->getId(), new MeteredUse(UsageKind::Sms, 3, 'NG'));
+        $connection = self::em()->getConnection();
+        $connection->executeStatement("UPDATE notification_deliveries SET usage_reservation_id = ? WHERE channel = 'sms' AND status = 'pending'", [$hold->reservationId->toRfc4122()]);
+        $free = $this->creditsFree();
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T13:21:00+00:00'));
+        self::service(ReleaseExpiredReservationsCommand::class)(new SymfonyStyle(new ArrayInput([]), new NullOutput()));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'sent', null], ['Emeka Nwosu', 'not_sent', 'stopped_after_24h']], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame($free + $hold->credits(), $this->creditsFree());
+        self::assertSame(62 * 3, $this->creditsFree(), 'the balance is unchanged by the stopped text');
+
+        $this->setCredits(0);
+        $again = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($again));
+        self::assertSame(['credits'], Vec\map($this->deliveries($again), static fn (array $row): mixed => $row['held']));
+    }
+
+    #[Test]
+    public function thePreviewCountsTheTextTheGuestWouldGet(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $oliver = $this->add('Oliver Grant', null);
+        $kemi = $this->add('Kemi Bello', 'kemi@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->changeMobile($oliver, '+447700900123');
+
+        $nigerian = $this->smsPreview($emeka);
+        $british = $this->smsPreview($oliver);
+
+        self::assertStringContainsString("\nStop texts: ", $nigerian['text']);
+        self::assertStringNotContainsString('Reply STOP', $nigerian['text']);
+        self::assertStringEndsWith("\nReply STOP to opt out.", $british['text']);
+        self::assertTrue($nigerian['firstText']);
+        self::assertFalse($nigerian['unicode']);
+        self::assertGreaterThan(Str\length($nigerian['text']), $nigerian['characters'], 'The count carries the signed stop link, not the preview\'s "…".');
+        self::assertSame(self::partsOf($british['characters']), $british['parts']);
+        self::assertSame(self::partsOf($nigerian['characters']), $nigerian['parts']);
+
+        $this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']]);
+        $this->work();
+        $again = $this->smsPreview($oliver);
+        self::assertFalse($again['firstText']);
+        self::assertStringNotContainsString('STOP', $again['text']);
+        self::assertSame($british['characters'] - Str\length("\nReply STOP to opt out."), $again['characters']);
+        self::assertSame(self::partsOf($again['characters']), $again['parts']);
+
+        self::assertSame(200, $this->statusCode());
+        $kemiNotices = $this->as($this->owner, 'GET', $this->messages() . '/preview/' . $kemi);
+        self::assertSame(['email'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($kemiNotices['notices']), static fn (array $notice): mixed => $notice['channel']));
+    }
+
+    /** GSM-7: 160 characters in one text, 153 in each part of a longer one. */
+    private static function partsOf(int $characters): int
+    {
+        return $characters <= 160 ? 1 : (int) Math\ceil($characters / 153);
+    }
+
+    /** @return array<string, mixed> */
+    private function smsPreview(string $guestId): array
+    {
+        $body = $this->as($this->owner, 'GET', $this->messages() . '/preview/' . $guestId);
+        self::assertSame(200, $this->statusCode(), Json\encode($body));
+
+        foreach (Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($body['notices']) as $notice) {
+            if ('sms' === $notice['channel']) {
+                return $notice;
+            }
+        }
+
+        self::fail('The preview has no text.');
+    }
+
+    #[Test]
+    public function aTextGoesAtOnceAt23WhileTheEventIsHappeningNow(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($emeka, '+2348031234567');
+
+        // 22:00 UTC is 23:00 in Lagos, inside the event (16:00 to 02:00 Lagos time on the day).
+        self::mockTime(new DateTimeImmutable('2030-11-14T22:00:00+00:00'));
+        $live = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(1, $live['toldByTexts'], Json\encode($live));
+        self::assertSame(0, $live['textsWaiting']);
+
+        $this->send(['audience' => 'all', 'message' => 'The cake is out.', 'channels' => ['sms']]);
+        $this->work();
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aTextSentAfterTheEventStartedAndHeldForCreditsIsStillWaitingAMinuteLater(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T20:00:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'The cake is out.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T20:01:30+00:00'));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aTextSentBeforeTheEventStartedAndHeldForCreditsIsRecordedNotSentTooLateOnceItStarts(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->setCredits(0);
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T14:00:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Doors open soon.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame([['Emeka Nwosu', 'queued', null]], $this->states($id));
+
+        self::mockTime(new DateTimeImmutable('2030-11-14T15:01:00+00:00'));
+        $this->work();
+
+        self::assertSame([['Emeka Nwosu', 'not_sent', 'too_late']], $this->states($id));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function theCheckListsOnlyGuestsNoTickedChannelReaches(): void
+    {
+        $kemi = $this->add('Kemi Bello', null);
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Zed Nobody', null);
+        $this->changeMobile($kemi, '+2348031234567');
+
+        $both = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['email', 'sms']]);
+        self::assertSame(
+            [['name' => 'Zed Nobody', 'reasons' => [['channel' => 'email', 'reason' => 'no_address'], ['channel' => 'sms', 'reason' => 'no_address']]]],
+            Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($both['cantBeTold']), static fn (array $guest): array => ['name' => $guest['name'], 'reasons' => $guest['reasons']]),
+            Json\encode($both),
+        );
+
+        $textsOnly = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all', 'channels' => ['sms']]);
+        self::assertSame(['Emeka Nwosu', 'Zed Nobody'], Vec\sort(Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($textsOnly['cantBeTold']), static fn (array $guest): mixed => $guest['name'])));
     }
 
     #[Test]
@@ -220,6 +763,103 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame('See you soon', $listed[0]['firstLine']);
     }
 
+    /** @return iterable<string, array{string, int}> */
+    public static function waits(): iterable
+    {
+        yield 'for credits' => ['2026-11-21T13:20:00+00:00', 0];
+        yield 'for the morning' => ['2026-11-21T23:00:00+00:00', 100000];
+    }
+
+    #[Test]
+    #[DataProvider('waits')]
+    public function aTextStillWaitingWhenItsNumberTextsStopIsNeverSent(string $sentAt, int $credits): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits($credits);
+        self::mockTime(new DateTimeImmutable($sentAt));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        self::service(GuestSuppressions::class)->stopTextsEverywhere('+447700900123');
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:01:00+00:00'));
+        $this->work();
+
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([['Oliver Grant', 'not_sent', 'opted_out']], $this->states($id));
+        self::assertSame(100000, $this->creditsFree());
+    }
+
+    #[Test]
+    public function aHeldTextWhoseCreditsReturnAtNightStopsReadingHeldAndGoesAtNine(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(0);
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+        $this->work();
+
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+        self::assertSame([null], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+        self::assertSame(100000, $this->creditsFree());
+
+        self::mockTime(new DateTimeImmutable('2026-11-22T09:00:00+00:00'));
+        $this->work();
+        self::assertCount(1, self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aTextWaitingForTheMorningReadsHeldOnlyWhileTheCreditsDoNotCoverIt(): void
+    {
+        $oliver = $this->add('Oliver Grant', null);
+        $this->changeMobile($oliver, '+447700900123');
+        $this->setCredits(0);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:00:00+00:00'));
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Dinner starts at seven.', 'channels' => ['sms']])['id']);
+        $this->work();
+        self::assertSame(['credits'], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+
+        $this->setCredits(100000);
+        self::mockTime(new DateTimeImmutable('2026-11-21T23:01:30+00:00'));
+        $this->work();
+
+        self::assertSame([null], Vec\map($this->deliveries($id), static fn (array $row): mixed => $row['held']));
+        self::assertSame([], self::service(RecordingTextMessageSender::class)->sent);
+    }
+
+    #[Test]
+    public function aMessageNamesTheChannelsItWentByAndCountsEachGuestOnce(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['sms', 'email']]);
+        $this->work();
+
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame([['email', 'sms'], 1, 2], [$listed[0]['channels'], $listed[0]['reached'], $listed[0]['deliveries']]);
+
+        $shown = Type\dict(Type\string(), Type\mixed())->coerce($this->as($this->owner, 'GET', $this->messages() . '/' . Type\string()->coerce($listed[0]['id']))['message']);
+        self::assertSame([['email', 'sms'], 1], [$shown['channels'], $shown['reached']]);
+        self::assertSame(['email', 'sms', 'email', 'sms'], Vec\map(Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($shown['deliveries']), static fn (array $row): mixed => $row['channel']));
+    }
+
+    #[Test]
+    public function aMessageSentByTextAloneIsNotNamedEmail(): void
+    {
+        $emeka = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->changeMobile($emeka, '+2348031234567');
+        $this->send(['audience' => 'all', 'message' => 'Hello', 'channels' => ['sms']]);
+
+        $listed = Type\vec(Type\dict(Type\string(), Type\mixed()))->coerce($this->as($this->owner, 'GET', $this->messages())['messages']);
+        self::assertSame(['sms'], $listed[0]['channels']);
+    }
+
     #[Test]
     public function allMessagesCountsWhoItReached(): void
     {
@@ -265,6 +905,43 @@ final class GuestMessagesTest extends ApiTestCase
         $kept = Type\vec(Type\string())->coerce(self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions'));
         self::assertCount(1, $kept);
         self::assertNotSame(\hash('sha256', 'emeka@example.test'), $kept[0]);
+    }
+
+    #[Test]
+    public function anImportedAddressOnTheSuppressionListStaysOnItAndItsNextMessageIsNotMade(): void
+    {
+        $guest = $this->add('Emeka Nwosu', 'emeka@example.test');
+        $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
+        $this->work();
+        $this->complain($first);
+        $this->as($this->owner, 'DELETE', '/api/events/' . $this->eventId . '/guests/' . $guest);
+        $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/' . $guest . '/erasure');
+        self::assertSame(204, $this->statusCode());
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Email, 'ada@example.test', GuestSuppressionReason::OptedOut);
+        self::service(GuestSuppressions::class)->suppress($this->organisation->getId(), GuestChannel::Texts, '+2348031234567', GuestSuppressionReason::OptedOut);
+        $kept = self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions ORDER BY address_hash');
+
+        $imported = $this->as($this->owner, 'POST', '/api/events/' . $this->eventId . '/guests/import', ['rows' => [
+            ['row' => 2, 'fullName' => 'Emeka Nwosu', 'email' => 'Emeka@example.test'],
+            ['row' => 3, 'fullName' => 'Ada Obi', 'email' => 'ada@example.test'],
+            ['row' => 4, 'fullName' => 'Kemi Bello', 'mobile' => ['countryCode' => 'NG', 'number' => '+2348031234567']],
+        ]], 'import-1');
+        self::assertSame(201, $this->statusCode(), Json\encode($imported));
+        self::assertSame($kept, self::service(Connection::class)->fetchFirstColumn('SELECT address_hash FROM guest_suppressions ORDER BY address_hash'));
+
+        $second = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Two', 'channels' => ['email', 'sms']])['id']);
+
+        self::assertSame(
+            [
+                ['Ada Obi', 'not_sent', 'no_address'],
+                ['Ada Obi', 'not_sent', 'opted_out'],
+                ['Emeka Nwosu', 'not_sent', 'complained'],
+                ['Emeka Nwosu', 'not_sent', 'no_address'],
+                ['Kemi Bello', 'not_sent', 'no_address'],
+                ['Kemi Bello', 'not_sent', 'opted_out'],
+            ],
+            Vec\sort($this->states($second)),
+        );
     }
 
     #[Test]
@@ -341,7 +1018,7 @@ final class GuestMessagesTest extends ApiTestCase
             {
                 throw new TransportException('Expected response code "250" but got code "406", with message "406 You tried to send to a recipient that has been marked as inactive."', 406);
             }
-        }, 'notices@soirely.test');
+        }, 'notices@soirely.test', self::service(MemberEmailHtml::class));
         $first = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'One'])['id']);
         $this->work();
         $sender->through = null;
@@ -541,6 +1218,19 @@ final class GuestMessagesTest extends ApiTestCase
     }
 
     #[Test]
+    public function aGuestListChangedBetweenTheCheckAndTheSendGoesToWhoeverMatchesWhenItGoes(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $check = $this->as($this->owner, 'POST', $this->messages() . '/check', ['audience' => 'all']);
+        $this->add('Kemi Bello', 'kemi@example.test');
+
+        $id = Type\string()->coerce($this->send(['audience' => 'all', 'message' => 'Hello'])['id']);
+
+        self::assertSame(1, $check['people']);
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'queued', null]], $this->states($id));
+    }
+
+    #[Test]
     public function aFollowUpGoesToWhomTheFirstMessageWentNotToGuestsAddedSince(): void
     {
         $this->add('Emeka Nwosu', 'emeka@example.test');
@@ -574,6 +1264,69 @@ final class GuestMessagesTest extends ApiTestCase
         self::assertSame(1, (int) self::service(Connection::class)->fetchOne("SELECT COUNT(*) FROM audit_entries WHERE action = 'guest_message.sent'"));
     }
 
+    #[Test]
+    public function aRetryWithTheSameKeyAnswersAsTheFirstSendAndSendsNothingTwice(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->add('Kemi Bello', null);
+        $first = $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Dinner starts at seven.'], 'try-7f3a');
+        $this->add('Tolu Ade', 'tolu@example.test');
+
+        $again = $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Dinner starts at seven.'], 'try-7f3a');
+
+        self::assertSame(202, $this->statusCode(), Json\encode($again));
+        self::assertSame($first, $again);
+        self::assertSame(1, $this->messageCount());
+        self::assertSame([['Emeka Nwosu', 'queued', null], ['Kemi Bello', 'not_sent', 'no_address']], $this->states(Type\string()->coerce($first['id'])));
+    }
+
+    #[Test]
+    public function theSameKeyOnADifferentMessageIsRefusedAndNothingIsSent(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Dinner starts at sevn.'], 'try-7f3a');
+
+        $again = $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Dinner starts at seven.'], 'try-7f3a');
+
+        self::assertSame(422, $this->statusCode(), Json\encode($again));
+        self::assertSame(1, $this->messageCount());
+    }
+
+    #[Test]
+    public function anotherKeySendsAgain(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Hello'], 'one');
+        $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Hello'], 'two');
+
+        self::assertSame(2, $this->messageCount());
+    }
+
+    #[Test]
+    public function aKeyIsTheSendersOwn(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+        $planner = $this->member('planner@ire.events', EventRole::CanEdit);
+
+        $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Hello'], 'same');
+        $this->as($planner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Hello'], 'same');
+
+        self::assertSame(202, $this->statusCode());
+        self::assertSame(2, $this->messageCount());
+    }
+
+    #[Test]
+    public function aKeyOver100CharactersIsRefusedAndNothingIsSent(): void
+    {
+        $this->add('Emeka Nwosu', 'emeka@example.test');
+
+        $this->as($this->owner, 'POST', $this->messages(), ['audience' => 'all', 'message' => 'Hello'], Str\repeat('k', 101));
+
+        self::assertSame(400, $this->statusCode());
+        self::assertSame(0, $this->messageCount());
+    }
+
     /**
      * @param array<string, mixed> $body
      *
@@ -588,6 +1341,16 @@ final class GuestMessagesTest extends ApiTestCase
     private function toGuests(): array
     {
         return Vec\filter(self::service(RecordingEmailSender::class)->sent, static fn (array $sent): bool => NotificationAudienceKind::Guest === $sent['recipient']->kind);
+    }
+
+    private function answerTextsWith(MockResponse ...$answers): void
+    {
+        self::service(AnsweringTextMessageSender::class)->answerWith(...$answers);
+    }
+
+    private function attempts(string $messageId): int
+    {
+        return Type\int()->coerce(self::service(Connection::class)->fetchOne('SELECT attempts FROM notification_deliveries WHERE source_id = :id', ['id' => $messageId]));
     }
 
     private function deliveryOf(string $messageId): string
@@ -660,6 +1423,61 @@ final class GuestMessagesTest extends ApiTestCase
         self::em()->flush();
     }
 
+    private function changeMobile(string $guestId, string $mobile): void
+    {
+        self::em()->clear();
+        $guest = self::em()->find(Guest::class, $guestId) ?? self::fail('no guest');
+        $guest->setMobile($mobile);
+        self::em()->flush();
+    }
+
+    /**
+     * @param array<string, string> $numbers each guest's mobile, by name, added in this order
+     *
+     * @return list<string>
+     */
+    private function textedGuests(array $numbers): array
+    {
+        $ids = [];
+
+        foreach ($numbers as $name => $number) {
+            $id = $this->add($name, null);
+            $this->changeMobile($id, $number);
+            $ids[] = $id;
+        }
+
+        return $ids;
+    }
+
+    private function textCost(string $guestId, int $perPart): int
+    {
+        return Type\int()->coerce($this->smsPreview($guestId)['parts']) * $perPart;
+    }
+
+    /** @return list<array{0: ?string, 1: string, 2: ?string}> Waiting for credits, as its rows read: who, the channel and the message */
+    private function waiting(): array
+    {
+        $held = Type\vec(Type\shape(['guestName' => Type\nullable(Type\string()), 'channel' => Type\string(), 'messageId' => Type\nullable(Type\string())], true))->coerce($this->as($this->owner, 'GET', $this->messages() . '/waiting')['held'] ?? null);
+
+        return Vec\map($held, static fn (array $row): array => [$row['guestName'], $row['channel'], $row['messageId']]);
+    }
+
+    private function setCredits(int $credits): void
+    {
+        self::em()->getConnection()->executeStatement(
+            'UPDATE billing_accounts SET credit_balance = ? WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$credits, $this->organisation->getId()->toRfc4122()],
+        );
+    }
+
+    private function creditsFree(): int
+    {
+        return Type\int()->coerce(self::em()->getConnection()->fetchOne(
+            'SELECT credit_balance - credits_held FROM billing_accounts WHERE id = (SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?)',
+            [$this->organisation->getId()->toRfc4122()],
+        ));
+    }
+
     private function messages(): string
     {
         return '/api/events/' . $this->eventId . '/messages';
@@ -708,14 +1526,14 @@ final class GuestMessagesTest extends ApiTestCase
      *
      * @return array<string, mixed>
      */
-    private function as(User $user, string $method, string $path, ?array $body = null): array
+    private function as(User $user, string $method, string $path, ?array $body = null, ?string $key = null): array
     {
         $who = self::em()->find(User::class, $user->getId()) ?? self::fail('no user');
         $this->client->request($method, $path, server: [
             'CONTENT_TYPE' => 'application/json',
             'HTTP_AUTHORIZATION' => 'Bearer ' . self::service(JWTTokenManagerInterface::class)->create($who),
             'HTTP_ACCEPT_LANGUAGE' => 'en',
-        ], content: match ($body) {
+        ] + (null === $key ? [] : ['HTTP_IDEMPOTENCY_KEY' => $key]), content: match ($body) {
             null => null,
             [] => '{}',
             default => Json\encode($body),

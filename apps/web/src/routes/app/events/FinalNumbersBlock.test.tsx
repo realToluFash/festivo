@@ -304,9 +304,13 @@ describe('Final numbers due and the copies (sc-30812)', () => {
     ).toBeDefined();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Download PDF' }));
 
+    const line = await screen.findByText('Given to the kitchen. A copy is kept on this page.');
+    expect(line.closest('.kitchen-said')?.getAttribute('role')).toBe('status');
     expect(
-      await screen.findByText('Given to the kitchen. A copy is kept on this page.'),
-    ).toBeDefined();
+      within(screen.getByRole('region', { name: 'Final numbers' })).queryByText(
+        'Given to the kitchen. A copy is kept on this page.',
+      ),
+    ).toBeNull();
     expect(screen.queryByRole('alertdialog')).toBeNull();
     expect(sent).toContain(GIVE);
     expect(
@@ -464,9 +468,78 @@ describe('Changes since the latest copy (sc-30692)', () => {
       await screen.findByText('Given to the kitchen. A copy is kept on this page.'),
     ).toBeDefined();
     expect(
-      await screen.findByRole('region', { name: 'No changes since Friday, Nov 8 at 09:30.' }),
+      screen.getByRole('region', { name: 'No changes since Friday, Nov 8 at 09:30.' }),
     ).toBeDefined();
     expect(sent).toContain(GIVE);
+  });
+
+  it('keeps the dialog on Making the PDF until the line and the card appear together', async () => {
+    let release: () => void = () => undefined;
+    const reread = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let given = false;
+    onSheet({
+      [SHEET]: async () => {
+        if (given) await reread;
+
+        return json(
+          withFinal({
+            ...NONE,
+            copies: COPIES,
+            changes: given ? { since: '2030-11-08T09:30:00+01:00', lines: [] } : CHANGES,
+          }),
+        );
+      },
+      [GIVE]: () => {
+        given = true;
+
+        return pdf('sheet.pdf');
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Give the changes…' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Download PDF' }),
+    );
+
+    await waitFor(() => expect(given).toBe(true));
+    await waitFor(() =>
+      expect(within(screen.getByRole('alertdialog')).getByText('Making the PDF')).toBeDefined(),
+    );
+    expect(screen.queryByText('Given to the kitchen. A copy is kept on this page.')).toBeNull();
+
+    release();
+    await screen.findByText('Given to the kitchen. A copy is kept on this page.');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(
+      screen.getByRole('region', { name: 'No changes since Friday, Nov 8 at 09:30.' }),
+    ).toBeDefined();
+  });
+
+  it('still says it was given, and keeps the old lines, when the re-read fails', async () => {
+    let given = false;
+    onSheet({
+      [SHEET]: () =>
+        given
+          ? new Response('{}', { status: 503, headers: { 'Content-Type': 'application/json' } })
+          : json(withFinal({ ...NONE, copies: COPIES, changes: CHANGES })),
+      [GIVE]: () => {
+        given = true;
+
+        return pdf('sheet.pdf');
+      },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Give the changes…' }));
+    fireEvent.click(
+      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Download PDF' }),
+    );
+
+    await screen.findByText('Given to the kitchen. A copy is kept on this page.');
+    expect(screen.queryByRole('alertdialog')).toBeNull();
+    expect(screen.queryByRole('region', { name: /^No changes since/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Give the changes…' })).toBeDefined();
   });
 
   it('says when nothing has changed, with no action', async () => {

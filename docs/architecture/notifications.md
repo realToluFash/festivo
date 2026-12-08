@@ -264,8 +264,10 @@ The prod crontab runs it hourly, at a quarter past.
 `POST /api/webhooks/mail` takes the provider's reports (sc-4332). Postmark signs nothing, so
 the request needs the basic-auth credentials in `MAIL_WEBHOOK_SECRET` (`user:password`) and
 a client address inside `MAIL_WEBHOOK_ALLOWED_RANGES` (CIDRs, commas); either unset refuses
-every report with a 401. The email carries its delivery id as `X-PM-Metadata-delivery`,
-which Postmark returns as `Metadata.delivery`. Delivered, Bounced (hard bounces only) and
+every report with a 401. The email carries its delivery id as Postmark metadata (a
+`MetadataHeader`, which the Postmark transport sends as `Metadata.delivery` and Postmark
+returns the same way), and goes on one of three message streams, Account, Notifications or
+Guests (`MailStream`, sc-557, `docs/ops/mail-credentials.md`). Delivered, Bounced (hard bounces only) and
 Complained go on the delivery's `provider_report`, whose status stays Sent, and a milder
 report never replaces a worse one. A hard bounce or a complaint adds the address to
 `email_suppressions`: from then on a non-security email to it is recorded Cancelled with

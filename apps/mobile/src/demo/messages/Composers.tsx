@@ -18,6 +18,7 @@ import {
 import { FieldError, TextField, type TextFieldProps } from '../../components/Field.tsx';
 import { Glyph } from '../../components/Glyph.tsx';
 import { Text } from '../../components/Text.tsx';
+import { MeasuredWords } from '../../components/Title.tsx';
 import { tokens } from '../../theme/tokens.ts';
 import { Pill } from '../../components/SettingsParts.tsx';
 import { TextAction } from '../../components/Summary.tsx';
@@ -34,6 +35,8 @@ import {
   whatsAppLine,
 } from './MessagesModel.ts';
 import { formatCount, piecesOf } from './MessagesSample.ts';
+import { fieldHint, typedBraces } from './PreviewModel.ts';
+import { PW } from './PreviewWords.ts';
 import { keepWhole, outsideToken, tokenText } from './TokenText.ts';
 import { ChannelReach, InsteadLine } from './WhatsAppParts.tsx';
 import { CHANNEL_IN_LINE, CHANNEL_WORD, type ChannelKey, W, say } from './MessagesWords.ts';
@@ -74,6 +77,23 @@ export function SendButton({
   );
 }
 
+/** A follow-up's To, the first message's audience: the chip with no mark, and nothing to open. */
+export function FixedToChip({ text, ref }: { text: string; ref?: Ref<ViewInstance> | undefined }) {
+  return (
+    <View
+      ref={ref}
+      style={styles.toChip}
+      accessible
+      accessibilityLabel={`${W.to}, ${text}`}
+      testID="messages.to"
+    >
+      <Text size={14} weight="semibold" accessible={false} style={[styles.accent, styles.figures]}>
+        {text}
+      </Text>
+    </View>
+  );
+}
+
 /** To's chip: the group and how many it reaches, with a mark that says it opens a choice. */
 export function ToChip({
   text,
@@ -111,16 +131,19 @@ export function ChannelTick({
   channel,
   on,
   onPress,
+  off = false,
   testID,
 }: {
   channel: ChannelKey;
   on: boolean;
   onPress: () => void;
+  off?: boolean;
   testID: string;
 }) {
   return (
     <Pressable
       onPress={onPress}
+      disabled={off}
       style={({ pressed }) => [
         styles.tick,
         on ? styles.tickOn : styles.tickOff,
@@ -128,7 +151,7 @@ export function ChannelTick({
       ]}
       accessibilityRole="checkbox"
       accessibilityLabel={CHANNEL_WORD[channel]}
-      accessibilityState={{ checked: on }}
+      accessibilityState={{ checked: on, disabled: off }}
       testID={testID}
     >
       {on && <Glyph name="tick" size={15} ink={tokens.colorAccentText} weight={2.8} />}
@@ -171,20 +194,7 @@ export function ToHead({
           </Text>
         </View>
         {locked ? (
-          <View
-            style={styles.toChip}
-            accessible
-            accessibilityLabel={`${W.to}, ${toChip(draft.to, draft.zero)}`}
-          >
-            <Text
-              size={14}
-              weight="semibold"
-              accessible={false}
-              style={[styles.accent, styles.figures]}
-            >
-              {toChip(draft.to, draft.zero)}
-            </Text>
-          </View>
+          <FixedToChip ref={toRef} text={toChip(draft.to, draft.zero)} />
         ) : (
           <ToChip ref={toRef} text={toChip(draft.to, draft.zero)} onPress={onTo} open={picking} />
         )}
@@ -242,9 +252,12 @@ export function NewComposer({
   previewOff,
   onSend,
   editing,
+  held = false,
 }: {
   draft: Draft;
   tools?: boolean;
+  /** sc-134695: read in full ink, not typed in, while Soirely answers the check. */
+  held?: boolean;
   autoFocus?: boolean;
   locale?: string;
   subjectRef?: RefObject<TextInputInstance | null>;
@@ -262,6 +275,10 @@ export function NewComposer({
   editing?: { onChangeWhen: () => void; onSave: () => void } | undefined;
 }) {
   const [focused, setFocused] = useState(0);
+  const [room, setRoom] = useState<number | null>(null);
+  const [needs, setNeeds] = useState<number | null>(null);
+  // Beside Send only on one line; otherwise under the row whole, so no word breaks (sc-32077).
+  const pageLineBeside = room == null || needs == null || needs <= room;
   const on = draft.body.trim() !== '';
   const most = (count: number) => new Intl.NumberFormat(locale).format(count);
   const subjectOver = draft.over.includes('subject');
@@ -277,6 +294,7 @@ export function NewComposer({
         <TextField
           {...focus}
           ref={subjectRef}
+          submitting={held}
           wrong={subjectOver}
           value={draft.subject}
           onChangeText={onSubject}
@@ -300,6 +318,7 @@ export function NewComposer({
         wrong={bodyOver}
         text={draft.body}
         fieldRef={bodyRef}
+        submitting={held}
         onText={onBody}
         onCaret={onCaret}
         placeholder={W.writeToGuests}
@@ -315,6 +334,19 @@ export function NewComposer({
       {bodyOver && (
         <View style={styles.bodyError}>
           <FieldError message={say.messageTooLong(most(MESSAGE_MOST))} />
+        </View>
+      )}
+      {typedBraces(draft.body) && (
+        <View style={styles.bodyError}>
+          <Text
+            size={tokens.typeSmall.size}
+            style={[styles.secondary, styles.bracesWords]}
+            accessible={false}
+            importantForAccessibility="no"
+            testID="messages.braces"
+          >
+            {PW.braces}
+          </Text>
         </View>
       )}
       {tools && (
@@ -335,10 +367,15 @@ export function NewComposer({
           />
           {editing == null ? (
             <>
-              <View style={styles.grow}>
-                <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
-                  {W.goesOnTheirPage}
-                </Text>
+              <View
+                style={styles.grow}
+                onLayout={(event) => setRoom(event.nativeEvent.layout.width)}
+              >
+                {pageLineBeside && (
+                  <Text size={13} weight="medium" style={[styles.secondary, styles.goes]}>
+                    {W.goesOnTheirPage}
+                  </Text>
+                )}
               </View>
               <SendButton ref={sendRef} on={on} onPress={onSend} testID="messages.send" />
             </>
@@ -363,6 +400,24 @@ export function NewComposer({
             </>
           )}
         </View>
+      )}
+      {tools && editing == null && !pageLineBeside && (
+        <Text
+          size={13}
+          weight="medium"
+          style={[styles.secondary, styles.goes]}
+          testID="messages.goesUnder"
+        >
+          {W.goesOnTheirPage}
+        </Text>
+      )}
+      {tools && editing == null && (
+        <MeasuredWords
+          words={[W.goesOnTheirPage]}
+          size={13}
+          weight="medium"
+          onWidth={(_, width) => setNeeds(width)}
+        />
       )}
       {tools && previewOff != null && (
         <View style={styles.previewOff} testID="messages.previewOff">
@@ -436,9 +491,7 @@ function TokenField({
         if (from !== start || to !== end) field.current?.setSelection(from, to);
         onCaret?.(to);
       }}
-      accessibilityHint={
-        named.length > 0 ? named.map((token) => `${say.tokenName(token)}.`).join(' ') : undefined
-      }
+      accessibilityHint={fieldHint(named, typedBraces(text))}
     >
       {pieces.map((piece, at) =>
         piece.token ? (
@@ -593,6 +646,7 @@ export function MiniComposer({
   placeholder,
   off = false,
   reason,
+  locked = false,
   onOpen,
 }: {
   to: string;
@@ -600,6 +654,8 @@ export function MiniComposer({
   off?: boolean;
   /** Why nothing can be sent from this event, shown over the composer it turns off. */
   reason?: string | null | undefined;
+  /** Write a follow-up under a sent message: To is the first message's audience and does not open. */
+  locked?: boolean;
   onOpen: (picking: boolean) => void;
 }) {
   const closed = reason != null;
@@ -611,7 +667,11 @@ export function MiniComposer({
         <Text size={13.5} weight="semibold" style={styles.secondary}>
           {W.to}
         </Text>
-        <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        {locked ? (
+          <FixedToChip text={to} />
+        ) : (
+          <ToChip text={to} off={off || closed} onPress={() => onOpen(true)} />
+        )}
       </View>
       <View style={styles.miniRow}>
         <Pressable
@@ -771,6 +831,7 @@ const styles = StyleSheet.create({
   tools: { flexDirection: 'row', alignItems: 'center', gap: 18 },
   previewOff: { flexDirection: 'row', alignItems: 'flex-start', gap: tokens.spaceXs },
   previewOffWords: { lineHeight: 13.5 * 1.45 },
+  bracesWords: { lineHeight: tokens.typeSmall.size * tokens.typeSmall.lineHeight },
   // A phone has no room for Insert, Preview, Change when and Save in one row, so Save goes under them whole.
   toolsWrap: { flexWrap: 'wrap', rowGap: 0 },
   saveAt: { flexShrink: 0, marginLeft: 'auto' },

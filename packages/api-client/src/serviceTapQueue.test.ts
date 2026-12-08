@@ -1,9 +1,12 @@
+import { type TapRefusal, createServiceFreshness, undoStanding } from '@soirely/domain';
 import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from './problem.ts';
 import {
   type KeptServiceTap,
   asKeptServiceTaps,
+  goneAfter,
+  hearServiceTaps,
   keepServiceTap,
   keptServiceTap,
   memoryServiceTapStore,
@@ -108,7 +111,13 @@ describe('sending kept taps', () => {
     });
 
     expect(keys).toEqual(['k1', 'k2']);
-    expect(sent).toEqual({ refused: [], dropped: [], left: [], refetch: true });
+    expect(sent).toEqual({
+      accepted: [tap('k1'), tap('k2')],
+      refused: [],
+      dropped: [],
+      left: [],
+      refetch: true,
+    });
   });
 
   it('sends each tap once when a second send starts while the first runs', async () => {
@@ -125,8 +134,14 @@ describe('sending kept taps', () => {
     ]);
 
     expect(keys).toEqual(['k1', 'k2']);
-    expect(first).toEqual({ refused: [], dropped: [], left: [], refetch: true });
-    expect(second).toEqual({ refused: [], dropped: [], left: [], refetch: false });
+    expect(first).toEqual({
+      accepted: [tap('k1'), tap('k2')],
+      refused: [],
+      dropped: [],
+      left: [],
+      refetch: true,
+    });
+    expect(second).toEqual({ accepted: [], refused: [], dropped: [], left: [], refetch: false });
   });
 
   it('drops a refused tap with its lines, and still sends the ones after it', async () => {
@@ -161,6 +176,7 @@ describe('sending kept taps', () => {
         ],
       },
     ]);
+    expect(sent.accepted).toEqual([onPlate('k2', 'p9')]);
     expect(sent.left).toEqual([]);
     expect(sent.refetch).toBe(true);
   });
@@ -174,12 +190,40 @@ describe('sending kept taps', () => {
       });
 
       expect(sent).toEqual({
+        accepted: [],
         refused: [],
         dropped: [],
         left: [tap('k1'), tap('k2')],
         refetch: false,
       });
     }
+  });
+
+  it("turns the view's strip to No connection on no answer, a 5xx or a 401, and not on a 409 or a 429 (sc-106642)", async () => {
+    const strip = async (failure: unknown) => {
+      const freshness = createServiceFreshness({ read: async () => 'on' });
+      freshness.start('on');
+      freshness.message('heartbeat');
+      freshness.waiting(1);
+      const send = vi.fn<(one: KeptServiceTap) => Promise<void>>().mockResolvedValue(undefined);
+      send.mockRejectedValueOnce(failure);
+
+      await sendServiceTaps(memoryServiceTapStore([tap('k1')]), send, {
+        wait: async () => undefined,
+        freshness,
+      });
+      freshness.stop();
+
+      return freshness.state().state;
+    };
+
+    expect(await strip(new TypeError('Failed to fetch'))).toBe('noConnection');
+    expect(await strip(refused(503, 'unavailable'))).toBe('noConnection');
+    expect(await strip(refused(401, 'unauthenticated'))).toBe('noConnection');
+    expect(await strip(refused(409, 'stage_changed', { changed: [] }))).toBe('connected');
+    expect(await strip(refused(429, 'too_many_attempts', {}, { 'Retry-After': '1' }))).toBe(
+      'connected',
+    );
   });
 
   it('waits out a 429 for its Retry-After and sends the same tap again with the same key', async () => {
@@ -374,5 +418,92 @@ describe('sending kept taps', () => {
       expect(sentKeys).toEqual(['first', 'free']);
       expect(await store.load()).toEqual([]);
     });
+  });
+});
+
+describe('every view on the store hearing a send', () => {
+  const changed = [
+    { plateId: 'p1', guestId: 'g1', table: '4', stage: 'served', onTray: true, by: 'Ifeoma Nduka' },
+  ];
+
+  it("tells every view on the event's store a refused tap's line, whichever view sent it, beside the lines already shown", async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    const floor: TapRefusal[] = [{ kind: 'undoExpired' }];
+    const station: TapRefusal[] = [];
+    hearServiceTaps(store, (sent) => floor.push(...sent.refused.flatMap((one) => one.lines)));
+    hearServiceTaps(store, (sent) => station.push(...sent.refused.flatMap((one) => one.lines)));
+
+    await sendServiceTaps(store, async () => {
+      throw refused(409, 'service_changed', { changed });
+    });
+
+    expect(floor).toEqual([{ kind: 'undoExpired' }, expect.objectContaining({ kind: 'stageNow' })]);
+    expect(station).toEqual([expect.objectContaining({ kind: 'stageNow' })]);
+  });
+
+  it('sends each tap once and tells each view once when two views send together', async () => {
+    const store = memoryServiceTapStore([tap('k1'), tap('k2')]);
+    const reached: string[] = [];
+    const told = { floor: 0, station: 0 };
+    hearServiceTaps(store, () => (told.floor += 1));
+    hearServiceTaps(store, () => (told.station += 1));
+    const send = async (one: KeptServiceTap) => {
+      await Promise.resolve();
+      reached.push(one.key);
+    };
+
+    await Promise.all([sendServiceTaps(store, send), sendServiceTaps(store, send)]);
+
+    expect(reached).toEqual(['k1', 'k2']);
+    expect(told).toEqual({ floor: 1, station: 1 });
+  });
+
+  it('tells a view nothing once it has left', async () => {
+    const store = memoryServiceTapStore([tap('k1')]);
+    const told = vi.fn();
+    const leave = hearServiceTaps(store, told);
+    leave();
+
+    await sendServiceTaps(store, async () => ({}));
+
+    expect(told).not.toHaveBeenCalled();
+  });
+});
+
+describe("a step's Undo once its kept tap is answered (sc-126043)", () => {
+  const refuse = (key: string) => async (one: KeptServiceTap) => {
+    if (one.key === key) throw refused(409, 'service_changed', { changed: [] });
+  };
+  const undo = (tapKey: string) => ({ subject: 'p1', tapKey });
+
+  it('goes when its tap is refused, and when its tap is dropped with a refused one on its plate', async () => {
+    const store = memoryServiceTapStore([onPlate('sendBack', 'p1'), onPlate('after', 'p1')]);
+
+    const gone = goneAfter(new Set(), await sendServiceTaps(store, refuse('sendBack')));
+
+    expect(undoStanding(undo('sendBack'), gone)).toBeNull();
+    expect(undoStanding(undo('after'), gone)).toBeNull();
+  });
+
+  it('stays when its tap is accepted, or when the refused tap was on another plate', async () => {
+    const store = memoryServiceTapStore([onPlate('other', 'p9'), onPlate('mine', 'p1')]);
+
+    const gone = goneAfter(new Set(), await sendServiceTaps(store, refuse('other')));
+
+    expect(undoStanding(undo('mine'), gone)).toEqual(undo('mine'));
+  });
+
+  it('stays gone once later taps are answered', async () => {
+    const first = goneAfter(
+      new Set(),
+      await sendServiceTaps(memoryServiceTapStore([onPlate('k', 'p1')]), refuse('k')),
+    );
+
+    const later = goneAfter(
+      first,
+      await sendServiceTaps(memoryServiceTapStore([onPlate('next', 'p2')]), async () => ({})),
+    );
+
+    expect(undoStanding(undo('k'), later)).toBeNull();
   });
 });

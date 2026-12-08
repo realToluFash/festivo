@@ -1020,7 +1020,13 @@ describe('a browser never holds the refresh token', () => {
 
     expect([saved.plan, saved.subscription]).toEqual([
       'enterprise',
-      { status: 'past_due', periodEnd: '2026-12-18T00:00:00+00:00' },
+      {
+        status: 'past_due',
+        invoiced: false,
+        periodEnd: '2026-12-18T00:00:00+00:00',
+        retryAt: null,
+        readOnlyAt: null,
+      },
     ]);
   });
 
@@ -2198,6 +2204,25 @@ describe("the account's time zone", () => {
       },
     ]);
     expect(headers).toEqual(['Africa/Lagos']);
+  });
+
+  test('asks for the list in a language other than the device’s when one is named', async () => {
+    const languages: (string | null)[] = [];
+    const client = new ApiClient({
+      baseUrl: () => 'http://api.test',
+      tokens: store('live', null),
+      locale: () => 'en-GB',
+      fetch: async (_url, init) => {
+        languages.push(new Headers(init?.headers).get('Accept-Language'));
+
+        return json({ timezones: [] });
+      },
+    });
+
+    await client.timezones('fr');
+    await client.timezones();
+
+    expect(languages).toEqual(['fr', 'en-GB']);
   });
 
   test('sends the zone and language on the request that makes the account, and on sign-in', async () => {
@@ -4085,6 +4110,31 @@ describe("the guest's calendar on their page (sc-3627)", () => {
     expect((await answering(older).guestPage('tok')).onTheDay).toBe(false);
   });
 
+  test('reads when a Not sure yet guest may be asked again, leaving out an option it does not know', async () => {
+    const askAgain = {
+      state: 'question',
+      on: null,
+      options: [
+        { key: 'week', on: '2030-10-22' },
+        { key: 'someday', on: '2030-10-23' },
+        { key: 'never', on: null },
+      ],
+      replyBy: true,
+    };
+    const { askAgain: _omitted, ...older } = { ...PAGE, askAgain };
+
+    expect((await answering({ ...PAGE, askAgain }).guestPage('tok')).askAgain).toEqual({
+      state: 'question',
+      on: null,
+      options: [
+        { key: 'week', on: '2030-10-22' },
+        { key: 'never', on: null },
+      ],
+      replyBy: true,
+    });
+    expect((await answering(older).guestPage('tok')).askAgain).toBeNull();
+  });
+
   test('refuses a feed that is not a path', async () => {
     await expect(
       answering({ ...PAGE, calendarFeed: 'https://elsewhere.test/x.ics' }).guestPage('tok'),
@@ -4105,6 +4155,41 @@ describe("the guest's calendar on their page (sc-3627)", () => {
         calendarFeed: null,
       }).guestPage('tok'),
     ).rejects.toThrow(/GuestPageController/);
+  });
+
+  test("reads whether WhatsApp is offered, and an older API's silence as not (sc-3950)", async () => {
+    const offered = { ...PAGE, whatsApp: { offered: true } };
+
+    expect((await answering(offered).guestPage('tok')).whatsApp).toEqual({ offered: true });
+    expect((await answering(PAGE).guestPage('tok')).whatsApp).toEqual({ offered: false });
+  });
+
+  test('sends the WhatsApp words with the answer only when given (sc-3950)', async () => {
+    const sent: unknown[] = [];
+    const client = new ApiClient({
+      baseUrl: () => 'https://api.soirely.test/',
+      fetch: async (_input, init) => {
+        sent.push(JSON.parse(String(init?.body)));
+
+        return new Response(JSON.stringify(PAGE), {
+          status: 200,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      },
+    });
+    const whatsApp = {
+      label: 'Send me updates on WhatsApp',
+      line: 'Soirely sends them.',
+      language: 'en',
+    };
+
+    await client.sendGuestAnswer('tok', 'coming');
+    await client.sendGuestAnswer('tok', 'coming', [], null, [], false, whatsApp);
+
+    expect(sent).toEqual([
+      { token: 'tok', answer: 'coming' },
+      { token: 'tok', answer: 'coming', whatsApp },
+    ]);
   });
 });
 
@@ -4178,6 +4263,17 @@ describe('door codes (sc-72)', () => {
     expiresAt: '2026-11-14T23:30:00+00:00',
     stoppedAt: null,
     createdAt: '2026-11-07T16:00:00+00:00',
+    shift: null,
+  };
+  const WAITER = {
+    id: '018f3a4c-7b2e-7c3d-9e1f-2a3b4c5d6e80',
+    job: 'Waiter',
+    level: 'can_work_floor',
+    startsAt: '2026-11-14T18:00:00+00:00',
+    endsAt: '2026-11-15T01:00:00+00:00',
+    places: 8,
+    taken: 5,
+    status: 'open',
   };
   const OPENED = {
     role: 'can_view',
@@ -4231,8 +4327,18 @@ describe('door codes (sc-72)', () => {
     const sent: { path: string; body: unknown; auth: string | null }[] = [];
 
     expect(
-      await client(json({ doorCodes: [CARD] }), store('live', null), sent).doorCodes('e1'),
-    ).toEqual([CARD]);
+      await client(
+        json({
+          doorCodes: [CARD, { ...CARD, shift: { ...WAITER, status: 'full' } }],
+          shifts: [WAITER],
+        }),
+        store('live', null),
+        sent,
+      ).doorCodes('e1'),
+    ).toEqual({
+      codes: [CARD, { ...CARD, shift: { ...WAITER, status: 'full' } }],
+      shifts: [WAITER],
+    });
     expect(
       await client(json({ doorCode: CARD }, 201), store('live', null), sent).makeDoorCode('e1', {
         role: 'can_check_in',
@@ -4262,9 +4368,16 @@ describe('door codes (sc-72)', () => {
 
   test('refuses a card in a shape it does not know', async () => {
     await expect(
-      client(json({ doorCodes: [{ ...CARD, status: 'paused' }] }), store('live', null)).doorCodes(
-        'e1',
-      ),
+      client(
+        json({ doorCodes: [{ ...CARD, status: 'paused' }], shifts: [] }),
+        store('live', null),
+      ).doorCodes('e1'),
+    ).rejects.toThrow(/DoorCodesController/);
+    await expect(
+      client(
+        json({ doorCodes: [CARD], shifts: [{ ...WAITER, status: 'gone' }] }),
+        store('live', null),
+      ).doorCodes('e1'),
     ).rejects.toThrow(/DoorCodesController/);
   });
 

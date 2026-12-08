@@ -14,6 +14,12 @@ export const MORE_PLACES: readonly EventPlace[] = EVENT_PLACES.filter(
 /** The route param an event's screen reads its area from, so choosing one replaces it and adds nothing to Back. */
 export const EVENT_AREA = 'area';
 
+/** The route param Messages opens one conversation from: the Invitation conversation after Make live's Send them (sc-3971). */
+export const EVENT_MESSAGE = 'message';
+
+/** The route param Budget opens Who is paying from, as `payers` (sc-30200). */
+export const BUDGET_OPENS = 'budget';
+
 /** The route param Guests opens its filter menu's choice from (sc-3786). */
 export const GUESTS_FILTER = 'filter';
 
@@ -22,6 +28,15 @@ export const FROM_HAPPENING_NOW = 'now';
 
 export function areaOf(param: string | undefined): EventPlace {
   return EVENT_PLACES.find((place) => place === param) ?? 'overview';
+}
+
+/** The areas an event leaves out of its nav for a member without their read permission. */
+export function hiddenPlaces(permissions: readonly string[]): EventPlace[] {
+  return [
+    ...(permissions.includes('staff.read') ? [] : (['staff'] as const)),
+    ...(permissions.includes('seating.read') ? [] : (['seating'] as const)),
+    ...(permissions.includes('budget.read') ? [] : (['budget'] as const)),
+  ];
 }
 
 /** Back from any area returns to the page on Overview, however many were chosen on the way; from Overview it leaves the event. */
@@ -68,3 +83,6 @@ export function guestsHref(eventId: string, filter: string): `/events/${string}`
 export function changeDatesHref(eventId: string): `/events/${string}` {
   return `/events/${encodeURIComponent(eventId)}/edit?${EDIT_AT_PARAM}=starts&${EDIT_LEAVES}=1`;
 }
+
+/** The route param the Budget opens Everything due from: a reminder's Everything due on <event> (sc-102309). */
+export const OPENS_DUE = 'due';

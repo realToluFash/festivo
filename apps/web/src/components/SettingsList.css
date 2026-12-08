@@ -127,6 +127,10 @@
   background: color-mix(in srgb, var(--optionBlue) 55%, var(--optionTeal));
 }
 
+.desk-tile.is-billing {
+  background: color-mix(in srgb, var(--optionAmber) 60%, var(--optionGreen));
+}
+
 .desk-sections {
   margin: 0;
   padding: 0;

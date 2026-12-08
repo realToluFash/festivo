@@ -119,6 +119,8 @@ describe('the guest list reads the plan (sc-4025)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Assign a table' }, WAIT);
     const field = within(dialog).getByRole('combobox', { name: 'Table' });
 
+    expect(field.getAttribute('aria-expanded')).toBe('false');
+    expect(within(dialog).queryAllByRole('option')).toHaveLength(0);
     fireEvent.change(field, { target: { value: 'table 4' } });
     fireEvent.keyDown(field, { key: 'Enter' });
     expect(
@@ -127,7 +129,7 @@ describe('the guest list reads the plan (sc-4025)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Assign table' }));
 
     await waitFor(() => expect(said()).toContain('Seated 6 at Table 4.'), WAIT);
-    expect(said()).toContain('Not seated: Ifeanyi Okafor’s party (4), not enough room.');
+    expect(said()).toContain('Not seated: Ifeanyi Okafor (party of 4), not enough room.');
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     await waitFor(
       () => expect(said()).toContain('Undone. 6 people are back where they were.'),
@@ -199,6 +201,14 @@ describe('the guest list reads the plan (sc-4025)', () => {
 
     expect(within(details).getByText('No seat yet')).toBeTruthy();
     expect(within(details).getByRole('link', { name: 'Choose a seat' })).toBeTruthy();
+  });
+
+  it('offers no Choose a seat to a guest who is not coming', SLOW, async () => {
+    await open('detailsNotComing');
+    const details = screen.getByRole('region', { name: 'Camille Dubois, details' });
+
+    expect(within(details).getByText('No seat yet')).toBeTruthy();
+    expect(within(details).queryByRole('link', { name: 'Choose a seat' })).toBeNull();
   });
 
   it('shows nothing of seating before the plan has a table, then shows it live', SLOW, async () => {

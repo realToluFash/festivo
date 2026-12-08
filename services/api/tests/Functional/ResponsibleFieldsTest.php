@@ -6,7 +6,9 @@ namespace App\Tests\Functional;
 
 use App\Domain\Organisation\Handover\ResponsibleFields;
 use App\Entity\AuditExport;
+use App\Entity\BudgetShareLink;
 use App\Entity\CalendarFeed;
+use App\Entity\CreditPackPurchase;
 use App\Entity\DoorCode;
 use App\Entity\DoorCodeRedemption;
 use App\Entity\EmailAddress;
@@ -14,8 +16,13 @@ use App\Entity\EventChange;
 use App\Entity\EventMute;
 use App\Entity\EventPerson;
 use App\Entity\Guest;
+use App\Entity\GuestDataExport;
+use App\Entity\GuestErasure;
+use App\Entity\GuestImport;
 use App\Entity\GuestMessage;
 use App\Entity\GuestReplyLook;
+use App\Entity\GuestRequest;
+use App\Entity\GuestWhatsAppConsent;
 use App\Entity\Invitation;
 use App\Entity\JoinOfferDismissal;
 use App\Entity\KitchenCopy;
@@ -32,6 +39,8 @@ use App\Entity\PasskeyChallenge;
 use App\Entity\PasswordResetToken;
 use App\Entity\PasswordSetCode;
 use App\Entity\PhoneNumber;
+use App\Entity\PlateChange;
+use App\Entity\PlatesPerTrip;
 use App\Entity\ProviderIdentity;
 use App\Entity\PushTarget;
 use App\Entity\RecoveryCode;
@@ -39,6 +48,7 @@ use App\Entity\RefreshToken;
 use App\Entity\ScheduledPayment;
 use App\Entity\ScheduleItem;
 use App\Entity\SchedulePress;
+use App\Entity\SeatingFeature;
 use App\Entity\SeatingPlan;
 use App\Entity\SeatingRow;
 use App\Entity\SeatingSeat;
@@ -46,12 +56,17 @@ use App\Entity\SeatingSection;
 use App\Entity\SeatingTable;
 use App\Entity\ServiceFiring;
 use App\Entity\ServiceItem;
+use App\Entity\ServiceRun;
 use App\Entity\ServiceStep;
 use App\Entity\ServiceTap;
 use App\Entity\ServiceTray;
 use App\Entity\SignInProof;
+use App\Entity\SsoAttempt;
+use App\Entity\SsoHandoff;
+use App\Entity\StaffLinkText;
 use App\Entity\StaffMember;
 use App\Entity\StaffRate;
+use App\Entity\SupportGrant;
 use App\Entity\TwoFactorChallenge;
 use App\Entity\TwoFactorFactor;
 use App\Entity\TwoFactorRecovery;
@@ -77,14 +92,16 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
 
     private const string ROSTER = 'a place on a staff roster, which is working a shift, not running anything (Decided, 21 Oct)';
 
-    private const string ON_THE_NIGHT = "a waiter's tray on the night, which ends with the service";
+    private const string ON_THE_NIGHT = "a waiter's tray or a guest's request on the night, which ends with the service";
 
     private const string REQUEST = 'who asked for it: a request answered or not, not something to look after';
 
     /** Every other field naming a person, and why it is not work a departing member hands over. */
     private const array NOT_WORK = [
         AuditExport::class . '::askedBy' => self::REQUEST,
+        BudgetShareLink::class . '::createdBy' => self::HISTORY,
         CalendarFeed::class . '::user' => self::ACCOUNT,
+        CreditPackPurchase::class . '::openedBy' => self::HISTORY,
         DoorCode::class . '::madeBy' => self::HISTORY,
         DoorCodeRedemption::class . '::user' => self::WHO_JOINED,
         EmailAddress::class . '::user' => self::ACCOUNT,
@@ -96,8 +113,16 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         Guest::class . '::arrivedBy' => self::HISTORY,
         Guest::class . '::invitedBy' => self::HISTORY,
         Guest::class . '::removedBy' => self::HISTORY,
+        GuestDataExport::class . '::askedBy' => self::REQUEST,
+        GuestErasure::class . '::askedBy' => self::REQUEST,
+        GuestImport::class . '::importedBy' => self::HISTORY,
+        GuestMessage::class . '::cancelledBy' => self::HISTORY,
         GuestMessage::class . '::createdBy' => self::HISTORY,
         GuestReplyLook::class . '::user' => self::ACCOUNT,
+        GuestRequest::class . '::raisedBy' => self::HISTORY,
+        GuestRequest::class . '::closedBy' => self::HISTORY,
+        GuestRequest::class . '::takenBy' => self::ON_THE_NIGHT,
+        GuestWhatsAppConsent::class . '::recordedBy' => self::HISTORY,
         Invitation::class . '::acceptedBy' => self::HISTORY,
         Invitation::class . '::invitedBy' => self::HISTORY,
         JoinOfferDismissal::class . '::user' => self::ACCOUNT,
@@ -117,6 +142,8 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         PasswordResetToken::class . '::user' => self::ACCOUNT,
         PasswordSetCode::class . '::user' => self::ACCOUNT,
         PhoneNumber::class . '::user' => self::ACCOUNT,
+        PlateChange::class . '::madeBy' => self::HISTORY,
+        PlatesPerTrip::class . '::waiter' => self::ON_THE_NIGHT,
         ProviderIdentity::class . '::user' => self::ACCOUNT,
         PushTarget::class . '::user' => self::ACCOUNT,
         RecoveryCode::class . '::user' => self::ACCOUNT,
@@ -125,6 +152,7 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SchedulePress::class . '::pressedBy' => self::HISTORY,
         ScheduledPayment::class . '::cancelledBy' => self::HISTORY,
         ScheduledPayment::class . '::paidBy' => self::HISTORY,
+        SeatingFeature::class . '::changedBy' => self::HISTORY,
         SeatingPlan::class . '::changedBy' => self::HISTORY,
         SeatingRow::class . '::changedBy' => self::HISTORY,
         SeatingSeat::class . '::changedBy' => self::HISTORY,
@@ -132,16 +160,23 @@ final class ResponsibleFieldsTest extends FunctionalTestCase
         SeatingTable::class . '::changedBy' => self::HISTORY,
         ServiceFiring::class . '::firedBy' => self::HISTORY,
         ServiceItem::class . '::changedBy' => self::HISTORY,
+        ServiceRun::class . '::endedBy' => self::HISTORY,
+        ServiceRun::class . '::startedBy' => self::HISTORY,
         ServiceStep::class . '::by' => self::HISTORY,
         ServiceTap::class . '::by' => self::HISTORY,
         ServiceTray::class . '::waiter' => self::ON_THE_NIGHT,
         SignInProof::class . '::user' => self::ACCOUNT,
+        SsoAttempt::class . '::startedBy' => self::REQUEST,
+        SsoHandoff::class . '::user' => self::ACCOUNT,
         StaffMember::class . '::account' => self::ROSTER,
         StaffMember::class . '::briefCopyBy' => self::HISTORY,
         StaffMember::class . '::linkBy' => self::HISTORY,
+        StaffLinkText::class . '::beforeBy' => self::HISTORY,
+        StaffLinkText::class . '::sentBy' => self::HISTORY,
         StaffMember::class . '::member' => self::ROSTER,
         StaffMember::class . '::walkOnBy' => self::HISTORY,
         StaffRate::class . '::setBy' => self::HISTORY,
+        SupportGrant::class . '::user' => self::ACCOUNT,
         TwoFactorChallenge::class . '::user' => self::ACCOUNT,
         TwoFactorFactor::class . '::user' => self::ACCOUNT,
         TwoFactorRecovery::class . '::decidedBy' => self::HISTORY,

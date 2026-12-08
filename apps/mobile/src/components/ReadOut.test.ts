@@ -25,12 +25,17 @@ vi.mock('react-native', () => ({
 const { readOut } = await import('./ReadOut.tsx');
 const { scrollLaidOut } = await import('./keyboardWatch.ts');
 
+// Each test starts long after the last, so what TalkBack was saying then is said in full (sc-110091).
+let clock = Date.now();
+
 const form = {};
 const behind = {};
 
 describe('words handed over as the keys go down wait for them on Android (sc-43907)', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    clock += 3_600_000;
+    vi.setSystemTime(clock);
     native.announce.mockClear();
     native.hidden.clear();
   });

@@ -66,6 +66,7 @@ describe('the briefing on the web (sc-3917)', () => {
     const dialog = await screen.findByRole('dialog');
     await wait(ISSUE_MS);
     expect(within(dialog).getByText('Credits after sending: 1,345.')).toBeTruthy();
+    expect(within(dialog).queryByText(/in usage/)).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Send the briefing to 3' }));
     await wait(ISSUE_MS);
     expect(screen.getByText('Sent to 3.')).toBeTruthy();
@@ -220,6 +221,37 @@ describe('the briefing on the web (sc-3917)', () => {
     const roster = screen.getByRole('table', { name: 'Roster' });
     expect(briefing.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(card.compareDocumentPosition(roster) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it.each([
+    'sideRules',
+    'sideRulesEdit',
+    'sidePreview',
+    'sideCopy',
+    'sideErased',
+    'sideRulesLong',
+  ] as const)(
+    'keeps Reminder the day before between the card and the Roster with a Briefing panel docked in %s (sc-102774)',
+    async (state) => {
+      await open(state);
+      const briefing = screen.getByRole('region', { name: BW.card });
+      const card = screen.getByRole('region', { name: NW.card });
+      const roster = screen.getByRole('table', { name: 'Roster' });
+      expect(
+        briefing.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+      expect(card.compareDocumentPosition(roster) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    },
+  );
+
+  it('opens House rules from the Briefing card beside a 40-character name (sc-102774)', async () => {
+    await open('sideRulesLong');
+    expect(screen.getByRole('region', { name: BW.card })).toBeTruthy();
+    expect(
+      within(screen.getByRole('table', { name: 'Roster' })).getByText(
+        'Oluwatimilehinoluwadamilareoluwaseunfunmi',
+      ),
+    ).toBeTruthy();
   });
 
   it('offers Add credits to billing.manage when the reminder’s credits fall short, opening Plan and billing (sc-4333)', async () => {

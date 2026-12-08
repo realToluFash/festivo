@@ -23,11 +23,14 @@ use App\Tests\ApiTestCase;
 use App\Tests\Double\RefusingRateLimiterFactory;
 use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Psl\Iter;
 use Psl\Json;
 use Psl\Regex;
+use Psl\Str;
 use Psl\Type;
+use Psl\Vec;
 use SensitiveParameter;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Mailer\EventListener\MessageLoggerListener;
@@ -232,6 +235,51 @@ final class PasswordRecoveryTest extends ApiTestCase
         $changed = $this->lastEmail();
         self::assertSame('Votre mot de passe Soirely a été changé', $changed->getSubject());
         self::assertMatchesRegularExpression('/\b(janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)\b/', (string) $changed->getTextBody(), 'the date in French too');
+    }
+
+    #[Test]
+    #[DataProvider('locales')]
+    public function theLinkIsOneButtonNamedByTheHeadingInEveryLanguage(string $locale, string $words, string $colon, string $body, string $expiry, string $ignore): void
+    {
+        $this->account('folake@example.com');
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $locale);
+
+        $this->requestLink('folake@example.com');
+        $email = $this->lastEmail();
+        $address = Regex\first_match((string) $email->getTextBody(), '/\\S+reset-password\\?token=[0-9a-f]+/')[0] ?? '';
+
+        self::assertSame(
+            [$words, $body, $words . $colon . ' ' . $address, $expiry, $ignore],
+            Vec\take(Str\split((string) $email->getTextBody(), "\n\n"), 5),
+        );
+        $html = (string) $email->getHtmlBody();
+        self::assertSame(1, \substr_count($html, 'class="button"'));
+        self::assertStringContainsString('<a href="' . \htmlspecialchars($address, \ENT_QUOTES | \ENT_HTML5) . '"', $html);
+        self::assertStringContainsString('>' . $words . '</a>', $html);
+    }
+
+    #[Test]
+    #[DataProvider('locales')]
+    public function itsHeadingLineTakesTheHeadingLookAndThePreviewSkipsIt(string $locale, string $words, string $colon, string $body): void
+    {
+        $this->account('folake@example.com');
+        $this->client->setServerParameter('HTTP_ACCEPT_LANGUAGE', $locale);
+
+        $this->requestLink('folake@example.com');
+        $html = (string) $this->lastEmail()->getHtmlBody();
+
+        self::assertSame(1, \substr_count($html, '<h1'));
+        self::assertMatchesRegularExpression('/<h1 class="heading" style="[^"]*font-size:26px;line-height:32px;font-weight:bold;[^"]*">' . \preg_quote($words, '/') . '<\/h1>/u', $html);
+        self::assertMatchesRegularExpression('/<div aria-hidden="true" style="display:none;[^"]*">' . \preg_quote(\htmlspecialchars($body, \ENT_QUOTES | \ENT_HTML5), '/') . '&#847;/u', $html);
+    }
+
+    /** @return iterable<string, array{string, string, string, string, string, string}> */
+    public static function locales(): iterable
+    {
+        yield 'en' => ['en', 'Set a new password', ':', 'Somebody asked to reset the password for this Soirely account.', 'It works for 10 minutes, and only once.', 'If you did not ask, ignore this email. Your password stays as it is.'];
+        yield 'es' => ['es', 'Establezca una nueva contraseña', ':', 'Alguien ha pedido restablecer la contraseña de esta cuenta de Soirely.', 'Funciona durante 10 minutos, y solo una vez.', 'Si no lo ha pedido, ignore este correo. Su contraseña no cambia.'];
+        yield 'fr' => ['fr', 'Choisissez un nouveau mot de passe', "\u{a0}:", 'Quelqu’un a demandé à réinitialiser le mot de passe de ce compte Soirely.', 'Il fonctionne pendant 10 minutes, et une seule fois.', 'Si vous n’avez rien demandé, ignorez cet e-mail. Votre mot de passe ne change pas.'];
+        yield 'pt' => ['pt', 'Defina uma nova palavra-passe', ':', 'Alguém pediu para repor a palavra-passe desta conta Soirely.', 'Funciona durante 10 minutos, e só uma vez.', 'Se não pediu, ignore este e-mail. A sua palavra-passe mantém-se.'];
     }
 
     /** Either budget spent refuses with a time, and says nothing about whether the address has an account. */

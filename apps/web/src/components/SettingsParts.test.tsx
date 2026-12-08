@@ -132,6 +132,20 @@ describe('a card step', () => {
   });
 });
 
+describe('a dialog’s buttons (sc-136204)', () => {
+  it('wrap a long name inside the button, while a fitted pair keeps its verb to its own rules', () => {
+    const css = readFileSync(join(import.meta.dirname, 'SettingsParts.css'), 'utf8');
+    const rule =
+      /^\.desk-ask-pair:not\(\.is-fit\) > \.desk-text,\n\.desk-ask-pair > \.desk-text\.desk-ask-keep \{([^}]*)\}/mu.exec(
+        css,
+      )?.[1] ?? '';
+
+    expect(rule).toContain('min-width: 0;');
+    expect(rule).toContain('white-space: normal;');
+    expect(rule).toContain('overflow-wrap: anywhere;');
+  });
+});
+
 describe('p6 on a summary card (sc-77292)', () => {
   type Line = { top: number; bottom: number; right: number };
 
@@ -308,6 +322,14 @@ describe('Enter in a dialog field runs its verb (sc-76360)', () => {
 
   it('presses the verb', () => {
     const onConfirm = open();
+
+    fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
+
+    expect(onConfirm).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['date', 'time'])('presses the verb from a %s field', (type) => {
+    const onConfirm = open({}, <input aria-label="Name" type={type} />);
 
     fireEvent.keyDown(screen.getByLabelText('Name'), { key: 'Enter' });
 

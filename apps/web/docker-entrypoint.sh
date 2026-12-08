@@ -32,6 +32,7 @@ APPLE_AUTHORIZE_URL="$(json_string SOIRELY_APPLE_AUTHORIZE_URL "${SOIRELY_APPLE_
 APPLE_CLIENT_ID="$(json_string SOIRELY_APPLE_CLIENT_ID "${SOIRELY_APPLE_CLIENT_ID:-}")"
 SCHEME="$(json_string SOIRELY_SCHEME "${SOIRELY_SCHEME:-}")"
 SUPPORT_ADDRESS="$(json_string SOIRELY_SUPPORT_EMAIL "${SOIRELY_SUPPORT_EMAIL:-support@soirely.com}")"
+PADDLE_CLIENT_TOKEN="$(json_string SOIRELY_PADDLE_CLIENT_TOKEN "${SOIRELY_PADDLE_CLIENT_TOKEN:-}")"
 
 ROOT="${SOIRELY_WEB_ROOT:-/usr/share/nginx/html}"
 TARGET="$ROOT/config.json"
@@ -50,7 +51,8 @@ cat > "$TARGET" <<JSON
     "clientId": ${APPLE_CLIENT_ID}
   },
   "scheme": ${SCHEME},
-  "supportAddress": ${SUPPORT_ADDRESS}
+  "supportAddress": ${SUPPORT_ADDRESS},
+  "paddleClientToken": ${PADDLE_CLIENT_TOKEN}
 }
 JSON
 
@@ -157,9 +159,28 @@ if [ -n "$STORAGE_ORIGIN" ]; then
     IMG="$IMG $STORAGE_ORIGIN"
 fi
 
+# The payment provider's hosted page (sc-3933, sc-3934) is Paddle.js and the
+# checkout frame it opens, the one third party the page loads, and only where a
+# client token is configured. A test_ token is Paddle's sandbox.
+SCRIPT="'self'"
+STYLE="'self'"
+FRAME="'self'"
+case "${SOIRELY_PADDLE_CLIENT_TOKEN:-}" in
+    '') ;;
+    test_*) PADDLE_BUY="https://sandbox-buy.paddle.com" ;;
+    *) PADDLE_BUY="https://buy.paddle.com" ;;
+esac
+if [ -n "${PADDLE_BUY:-}" ]; then
+    SCRIPT="$SCRIPT https://cdn.paddle.com"
+    STYLE="$STYLE https://cdn.paddle.com"
+    IMG="$IMG https://cdn.paddle.com"
+    FRAME="$FRAME $PADDLE_BUY"
+fi
+
 HEADERS="${SOIRELY_HEADERS_FILE:-/etc/nginx/soirely-security-headers.conf}"
 
-# The page loads nothing from a third party, its fonts included (sc-80882).
+# The page loads nothing from a third party, its fonts included (sc-80882),
+# but for the payment provider's above.
 #
 # style-src has no 'unsafe-inline'. That also governs inline style attributes,
 # so a `style={{…}}` prop anywhere in apps/web stops rendering — the eslint rule
@@ -169,7 +190,7 @@ HEADERS="${SOIRELY_HEADERS_FILE:-/etc/nginx/soirely-security-headers.conf}"
 # so it belongs on the terminator, where the max-age commitment is visible next
 # to the certificate it depends on.
 cat > "$HEADERS" <<CONF
-add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src ${IMG}; connect-src ${CONNECT}; manifest-src 'self'; worker-src 'self'" always;
+add_header Content-Security-Policy "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'; script-src ${SCRIPT}; style-src ${STYLE}; font-src 'self'; frame-src ${FRAME}; img-src ${IMG}; connect-src ${CONNECT}; manifest-src 'self'; worker-src 'self'" always;
 add_header X-Content-Type-Options "nosniff" always;
 add_header Referrer-Policy \$soirely_referrer_policy always;
 add_header X-Robots-Tag \$soirely_robots always;

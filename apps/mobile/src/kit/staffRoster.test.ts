@@ -11,6 +11,7 @@ import {
   offersMarkSent,
   offersReplace,
   rowLine,
+  staffLinkTitle,
   trailLine,
 } from './staffRoster.ts';
 
@@ -34,16 +35,26 @@ const entry = (over: Partial<StaffEntry> = {}): StaffEntry => ({
   leads: false,
   floorLead: false,
   shifts: [
-    { id: 'sh_1', startsAt: '2030-11-14T17:00:00+01:00', endsAt: '2030-11-15T00:00:00+01:00' },
+    {
+      id: 'sh_1',
+      startsAt: '2030-11-14T17:00:00+01:00',
+      endsAt: '2030-11-15T00:00:00+01:00',
+      cantMakeIt: false,
+    },
   ],
   link: 'none',
   linkBy: null,
   linkAt: null,
+  linkText: null,
+  linkVia: null,
+  linkTextNotDeliveredAt: null,
+  textsStopped: false,
   briefing: 'none',
   briefingCopy: null,
   contactsErased: false,
   notice: null,
   inApp: false,
+  noticeReach: 'none',
   ...over,
 });
 
@@ -65,11 +76,13 @@ describe('the Staff list’s rows (sc-77903)', () => {
               id: 'sh_2',
               startsAt: '2030-11-15T12:00:00+01:00',
               endsAt: '2030-11-15T16:00:00+01:00',
+              cantMakeIt: false,
             },
             {
               id: 'sh_1',
               startsAt: '2030-11-14T17:00:00+01:00',
               endsAt: '2030-11-15T00:00:00+01:00',
+              cantMakeIt: false,
             },
           ],
         }),
@@ -112,6 +125,18 @@ describe('one person’s link screen (sc-77903)', () => {
     expect(trailLine(t, entry(), 'en-GB')).toBeNull();
   });
 
+  it('says Sent by, not Marked as sent by, when a text made it Link sent (sc-77904)', () => {
+    const sent = {
+      link: 'sent',
+      linkBy: 'Amara Nwosu',
+      linkAt: '2030-11-14T19:12:00+01:00',
+    } as const;
+    expect(trailLine(t, entry({ ...sent, linkVia: 'text' }), 'en-GB')).toBe(
+      'Sent by Amara Nwosu · 19:12',
+    );
+    expect(trailLine(t, entry(sent), 'en-GB')).toBe('Marked as sent by Amara Nwosu · 19:12');
+  });
+
   it('asks whether it was sent after a share that reads Shared, and not on Link sent or Link opened', () => {
     expect(asksAfterShare(entry(SHARED))).toBe(true);
     expect(asksAfterShare(entry({ link: 'sent' }))).toBe(false);
@@ -146,5 +171,19 @@ describe('one person’s link screen (sc-77903)', () => {
       'There is nothing to share or copy: their number went 30 days after the event.',
     );
     expect(helpLine(t, 'shared')).toBe('It opens their own shift, from 12 hours before it starts.');
+  });
+});
+
+describe('the title at a staff link’s top (sc-110944)', () => {
+  it('is the person’s full name once the link is read, removed or not', () => {
+    expect(staffLinkTitle({ kind: 'shown', entry: entry() }, true)).toBe('Kunle Ajayi');
+    expect(staffLinkTitle({ kind: 'removed', entry: entry() }, true)).toBe('Kunle Ajayi');
+  });
+
+  it('is none while it loads, after it fails, or for somebody not on the staff', () => {
+    expect(staffLinkTitle({ kind: 'loading' }, false)).toBeNull();
+    expect(staffLinkTitle({ kind: 'shown', entry: entry() }, false)).toBeNull();
+    expect(staffLinkTitle({ kind: 'failed' }, true)).toBeNull();
+    expect(staffLinkTitle({ kind: 'notOnStaff' }, true)).toBeNull();
   });
 });

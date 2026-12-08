@@ -15,7 +15,13 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { useTranslation } from 'react-i18next';
 
 import { FocusEdge, useHeld, useRevealed } from '../components/Field.tsx';
-import { fieldFocused, fieldLeft, focusOwed } from '../components/focusedField.ts';
+import {
+  fieldFocused,
+  fieldLeft,
+  fieldTyped,
+  focusedTextMoved,
+  focusOwed,
+} from '../components/focusedField.ts';
 import { Text } from '../components/Text.tsx';
 import { UnseenName } from '../components/UnseenName.tsx';
 import {
@@ -80,10 +86,12 @@ export function InsideField({
   const holding = useHeld(submitting, value, defaultValue, (text) => {
     setTyped(text);
     onChangeText?.(text);
+    fieldTyped();
   });
   const labelLine = LABEL_SMALL * 1.35 * fontScale;
   const [labelHeight, setLabelHeight] = useState(LABEL_LARGE * 1.3 * fontScale);
   const restingHeight = Math.max(HEIGHT - 2, labelHeight + 2 * tokens.spaceSm);
+  const textTop = tokens.spaceSm + Math.max(labelLine, (labelHeight * LABEL_SMALL) / LABEL_LARGE);
   const box = useRef<ViewInstance>(null);
   const [focusesItself] = useState(rest.autoFocus === true);
 
@@ -94,6 +102,8 @@ export function InsideField({
 
     return () => fieldLeft(mounted);
   }, []);
+
+  useEffect(() => focusedTextMoved(box.current, textTop), [textTop]);
 
   useEffect(() => {
     const run = glide(lift, raised ? 1 : 0, tokens.motionFast);
@@ -114,7 +124,7 @@ export function InsideField({
   return (
     <View
       ref={box}
-      onFocus={() => fieldFocused(box.current)}
+      onFocus={() => fieldFocused(box.current, textTop)}
       onBlur={() => fieldLeft(box.current)}
       style={[styles.box, state === 'blank' && styles.blank]}
     >
@@ -139,8 +149,7 @@ export function InsideField({
             styles.input,
             {
               minHeight: restingHeight,
-              paddingTop:
-                tokens.spaceSm + Math.max(labelLine, (labelHeight * LABEL_SMALL) / LABEL_LARGE),
+              paddingTop: textTop,
             },
             password && styles.inputBeside,
           ],

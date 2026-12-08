@@ -11,13 +11,15 @@ import {
   changedSinceOpening,
   draftRowOf,
   endRefusalOf,
+  type LiveOffer,
   type LiveQuestion,
   liveAlertOf,
   pauseRefusalOf,
   refusalOf,
   toldOf,
 } from './makeLive.ts';
-import { LIVE, W, sayLive } from '../demo/events/EventsWords.ts';
+import { LIVE, W, liveCounted, sayLive } from '../demo/events/EventsWords.ts';
+import { W as MW } from '../demo/messages/MessagesWords.ts';
 import en from '../i18n/locales/en.json';
 
 const STARTS = '2026-11-14T16:00:00+01:00';
@@ -52,6 +54,13 @@ describe('draftRowOf', () => {
   it('says the end has passed, with no Make live, once it has', () => {
     expect(draftRowOf({ status: 'draft', startsAt: STARTS, endsAt: ENDS }, AFTER, true)).toEqual({
       line: 'endPassed',
+      offersMakeLive: false,
+    });
+  });
+
+  it('tells somebody without it who can change the dates, once the end has passed', () => {
+    expect(draftRowOf({ status: 'draft', startsAt: STARTS, endsAt: ENDS }, AFTER, false)).toEqual({
+      line: 'endPassedReader',
       offersMakeLive: false,
     });
   });
@@ -193,6 +202,102 @@ describe('Make live’s alert (sc-48601)', () => {
       host: null,
       hostsNow: { line: 'eventLive.hostsNow', names: ['Bisi Akindele', 'Kola Mensah'] },
     });
+  });
+});
+
+describe('Make live’s offer to send the invitations (sc-3971)', () => {
+  const t: Translate = (key: string, values?: Record<string, string | number>) =>
+    values == null ? key : `${key} ${JSON.stringify(values)}`;
+  const event = { name: 'Ada at 40', hosts: ['Bisi Akindele'] };
+  const offer: LiveOffer = {
+    kind: 'offer',
+    check: {} as LiveOffer['check'],
+    count: 11,
+    reached: 10,
+    key: 'k1',
+    sending: false,
+    failed: false,
+  };
+
+  it('asks for every guest Not yet invited, says the event is live and where later is', () => {
+    expect(liveAlertOf(offer, event, t, true)).toMatchObject({
+      turn: 'offer',
+      title: 'eventLive.offerTitle {"count":11}',
+      line: 'eventLive.isLive {"name":"Ada at 40"}',
+      later: 'eventLive.later {"count":11}',
+      failedLast: null,
+      keep: { label: 'eventLive.notYet', off: false },
+      confirm: { label: 'eventLive.sendThem {"count":11}', busy: undefined },
+    });
+  });
+
+  it('reads Sending… and keeps Not yet waiting while it sends', () => {
+    expect(liveAlertOf({ ...offer, sending: true }, event, t, true)).toMatchObject({
+      keep: { off: true },
+      confirm: { busy: 'eventLive.sending' },
+    });
+  });
+
+  it('keeps the offer, with Not sent last, after a send that did not arrive', () => {
+    expect(liveAlertOf({ ...offer, failed: true }, event, t, true)).toMatchObject({
+      turn: 'offer',
+      failedLast: 'eventLive.notSent',
+      confirm: { label: 'eventLive.sendThem {"count":11}' },
+    });
+  });
+
+  it('gives the reason with Close alone, and later, when nobody can be reached', () => {
+    expect(liveAlertOf({ kind: 'stopped', why: 'nobody', count: 2 }, event, t, true)).toMatchObject(
+      {
+        title: 'eventLive.cannotTitle {"count":2}',
+        reason: 'eventLive.nobody {"count":2}',
+        later: 'eventLive.later {"count":2}',
+        keep: { label: 'eventLive.close' },
+        confirm: null,
+      },
+    );
+  });
+
+  it('says the role no longer sends after a 403, with no line about later', () => {
+    expect(
+      liveAlertOf({ kind: 'stopped', why: 'forbidden', count: 11 }, event, t, true),
+    ).toMatchObject({ reason: 'eventLive.forbidden', later: null, confirm: null });
+  });
+
+  it.each([1, 11])(
+    'says the event is not available after a 404, to %i, with Close alone and no line about later (sc-125680)',
+    (count) => {
+      expect(
+        liveAlertOf({ kind: 'stopped', why: 'notAvailable', count }, event, t, true),
+      ).toMatchObject({
+        turn: 'stopped',
+        title: `eventLive.cannotTitle {"count":${count}}`,
+        line: 'eventLive.isLive {"name":"Ada at 40"}',
+        reason: 'eventMessages.failDeleted',
+        later: null,
+        failedLast: null,
+        keep: { label: 'eventLive.close' },
+        confirm: null,
+      });
+      expect(en.eventMessages.failDeleted).toBe(MW.sendRefusedDeleted);
+    },
+  );
+
+  it('words the offer as the demo has it', () => {
+    expect(en.eventLive.offerTitle_other.replace(', number', '')).toBe(
+      'Send invitations to {{count}} guests now?',
+    );
+    expect(liveCounted('offerTitle', 11)).toBe('Send invitations to 11 guests now?');
+    expect(liveCounted('send', 1)).toBe(en.eventLive.sendThem_one);
+    expect(liveCounted('send', 2)).toBe(en.eventLive.sendThem_other);
+    expect(liveCounted('cannotTitle', 2)).toBe(en.eventLive.cannotTitle_other);
+    expect(liveCounted('later', 2)).toBe(en.eventLive.later_other);
+    expect(liveCounted('later', 1)).toBe(en.eventLive.later_one);
+    expect(liveCounted('queued', 10)).toBe('Invitations queued. Sending to 10 guests now.');
+    expect(en.eventLive.sending).toBe(LIVE.sending);
+    expect(en.eventLive.notSent).toBe(LIVE.notSent);
+    expect(en.eventLive.forbidden).toBe(LIVE.forbidden);
+    expect(en.eventLive.isLive.replace('{{name}}', 'Ada')).toBe(sayLive.isLive('Ada'));
   });
 });
 

@@ -20,7 +20,7 @@ describe('a demo settings page’s back speaks its locale (sc-30410, #33288)', (
     expect(summaryPage).toMatch(/back === undefined \? \{ onPress: shell\.toSettings \} : back/u);
     expect(summaryPage).toMatch(/<Back \{\.\.\.backTo\} \/>/u);
     expect(parts).toMatch(/const place = label \?\? t\('settings\.title'\);/u);
-    expect(parts).toMatch(/accessibilityLabel=\{t\('frame\.backTo', \{ place \}\)\}/u);
+    expect(parts).toMatch(/accessibilityLabel=\{heard \?\? t\('frame\.backTo', \{ place \}\)\}/u);
   });
 
   it('gives the person page’s back the translated Members', () => {

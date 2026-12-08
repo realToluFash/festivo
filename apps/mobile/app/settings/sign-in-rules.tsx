@@ -1,5 +1,5 @@
-import type { SignInRulesPage } from '@soirely/api-client';
-import { roleName } from '@soirely/domain';
+import type { SignInRulesPage, SingleSignOnPage } from '@soirely/api-client';
+import { roleName, ssoLiveOf } from '@soirely/domain';
 import { router } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -20,6 +20,7 @@ import { PausedSettingsSection } from '../../src/components/PausedSettings.tsx';
 import { Screen } from '../../src/components/Screen.tsx';
 import { SettingsSplit, useBackToSettings } from '../../src/components/SettingsList.tsx';
 import { StandChanges, StandRules } from '../../src/components/SignInRulesStand.tsx';
+import { SingleSignOnRow } from '../../src/components/SingleSignOnRow.tsx';
 import {
   CardSays,
   FailedBlock,
@@ -124,6 +125,26 @@ function SignInRules() {
     if (alone && load.kind === 'loaded' && load.tapped) moveScreenReaderFocus(heading.current);
   }, [alone, load]);
 
+  const manages = organisation?.permissions.includes('organisation.manage') === true;
+  const [sso, setSso] = useState<SingleSignOnPage | null>(null);
+
+  useEffect(() => {
+    if (organisationId == null || !manages) return;
+    let live = true;
+
+    // The rules stand on their own: without this answer the page only lacks the single sign-on section.
+    api.singleSignOn(organisationId).then(
+      (page) => {
+        if (live) setSso(page);
+      },
+      () => undefined,
+    );
+
+    return () => {
+      live = false;
+    };
+  }, [organisationId, manages, attempt, refresh]);
+
   const title = t('settings.signInRules');
   const refreshingWords = refreshing ? <Refreshing testID="signInRules.refreshing" /> : null;
   const locale = dateLocale();
@@ -166,7 +187,10 @@ function SignInRules() {
       setsRules: held.includes('organisation.manage'),
       linked: page.ownProvider && linked != null ? PROVIDER_NAMES[linked] : null,
     };
-    const rows = whereYouStand(t, rules, viewer, locale, now);
+    const exempt = rules.everyoneNeedsTwoFactor && sso != null && ssoLiveOf(sso) != null;
+    const rows = whereYouStand(t, rules, viewer, locale, now).map((row) =>
+      exempt && row.key === 'twoFactor' ? { ...row, line: `${row.line}\n${t('sso.exempt')}` } : row,
+    );
     const card = rulesCard(t, rows, viewer);
 
     return (
@@ -191,6 +215,7 @@ function SignInRules() {
         <Section title={t('signInRules.stand.whereTitle')} foot={standFoot(t, rules)}>
           <StandRules rules={rows.map((rule) => ({ ...rule, label: ruleLabel(t, rule) }))} />
         </Section>
+        {sso != null && <SingleSignOnRow page={sso} organisation={organisation} />}
         <Section
           title={t('signInRules.stand.changedTitle')}
           foot={
