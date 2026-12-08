@@ -11,6 +11,8 @@ export interface PlanSubscriber {
 export interface ColleagueChoice {
   userId: string;
   chosen: { kind: 'table' | 'row' | 'seat'; id: string; chair: number | null } | null;
+  /** When the API first heard this choice, so one told again keeps its place; null for nothing chosen, or from an API that does not say. */
+  since?: string | null;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -54,13 +56,14 @@ export function asPlanSubscribers(raw: unknown, topic: string): PlanSubscriber[]
 export function asColleagueChoice(raw: unknown): ColleagueChoice | null {
   if (!isRecord(raw) || typeof raw['userId'] !== 'string' || !('chosen' in raw)) return null;
   const { userId, chosen } = raw;
-  if (chosen === null) return { userId, chosen: null };
+  const since = typeof raw['since'] === 'string' ? raw['since'] : null;
+  if (chosen === null) return { userId, chosen: null, since: null };
   if (!isRecord(chosen)) return null;
   const { kind, id, chair } = chosen;
   if (kind !== 'table' && kind !== 'row' && kind !== 'seat') return null;
   if (typeof id !== 'string') return null;
 
-  return { userId, chosen: { kind, id, chair: typeof chair === 'number' ? chair : null } };
+  return { userId, chosen: { kind, id, chair: typeof chair === 'number' ? chair : null }, since };
 }
 
 /** True for the room's numbers as the API publishes them on the seating topic (sc-103): a nudge for consumers of the numbers, not a plan, so the plan's readers ignore it. */
