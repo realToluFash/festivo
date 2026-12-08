@@ -271,6 +271,67 @@ describe('New enquiry (sc-31226)', () => {
     ).toBe(false);
   });
 
+  it('keeps What they have in mind as typed when Save is refused for a missing contact', async () => {
+    signedIn();
+    answering((path) =>
+      path === '/api/orgs/org_1/enquiries/assignees'
+        ? { status: 200, body: { assignees: [] } }
+        : null,
+    );
+    at('/app/enquiries/new');
+
+    fireEvent.change(await screen.findByLabelText('Client’s name'), {
+      target: { value: 'Ama Mensah' },
+    });
+    fireEvent.change(screen.getByLabelText(/What they have in mind/u), {
+      target: { value: 'Garden wedding\nabout 120 guests' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save enquiry' }));
+
+    await screen.findByText('Add a phone or an email, so you can reach the client.');
+    expect((screen.getByLabelText(/What they have in mind/u) as HTMLTextAreaElement).value).toBe(
+      'Garden wedding\nabout 120 guests',
+    );
+  });
+
+  it('keeps What they have in mind as typed when the API refuses a past date', async () => {
+    signedIn();
+    answering((path, _url, init) => {
+      if (path === '/api/orgs/org_1/enquiries/assignees')
+        return { status: 200, body: { assignees: [] } };
+      if (path === '/api/orgs/org_1/enquiries' && init?.method === 'POST')
+        return {
+          status: 422,
+          body: {
+            type: 'https://soirely.com/errors/validation_failed',
+            title: 'Validation failed',
+            status: 422,
+            violations: [{ propertyPath: 'date', message: 'The date has passed.' }],
+          },
+        };
+
+      return null;
+    });
+    at('/app/enquiries/new');
+
+    fireEvent.change(await screen.findByLabelText('Client’s name'), {
+      target: { value: 'Ama Mensah' },
+    });
+    fireEvent.change(screen.getByLabelText(/^Email/u), {
+      target: { value: 'ama@example.com' },
+    });
+    fireEvent.change(screen.getByLabelText(/What they have in mind/u), {
+      target: { value: 'Naming ceremony in the garden' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save enquiry' }));
+
+    expect(await screen.findByText('The date has passed.')).toBeTruthy();
+    expect((screen.getByLabelText(/What they have in mind/u) as HTMLTextAreaElement).value).toBe(
+      'Naming ceremony in the garden',
+    );
+    expect((screen.getByLabelText(/^Email/u) as HTMLInputElement).value).toBe('ama@example.com');
+  });
+
   it('keeps a Member’s form free of Assigned to', async () => {
     signedIn(MEMBER);
     answering(() => null);
