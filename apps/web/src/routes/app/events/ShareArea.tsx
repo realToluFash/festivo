@@ -390,12 +390,14 @@ function Field({
   id,
   label,
   help,
+  helpLang,
   error,
   children,
 }: {
   id: string;
   label: string;
   help?: string;
+  helpLang?: string | undefined;
   error?: string | undefined;
   children: ReactNode;
 }) {
@@ -406,7 +408,7 @@ function Field({
       </label>
       <div className={error == null ? 'desk-box' : 'desk-box is-wrong'}>{children}</div>
       {help != null && (
-        <p id={`${id}-help`} className="desk-help">
+        <p id={`${id}-help`} className="desk-help" lang={helpLang}>
           {help}
         </p>
       )}
@@ -522,6 +524,7 @@ function CreateForm({
         id={at('ends')}
         label={t('shareLinks.endsOn')}
         help={zone.t('shareLinks.endsOnHelp', { zone: zone.city })}
+        helpLang={zone.lang}
         error={problems.endsOn}
       >
         <input
