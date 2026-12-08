@@ -4,6 +4,7 @@ import {
   type OrganisationEvent,
   type Payer,
   type PayerLine,
+  type PayerSending,
   type RealtimeSubscription,
   type SplitTyped,
   realtimeTopic,
@@ -74,6 +75,8 @@ import { Amount, Block, CoverCard, Rows } from './QuoteParts.tsx';
 import { budgetPath, payersPath } from './quotesArea.ts';
 import { useHubTopics } from './useHubTopics.ts';
 import { MovedHere } from './MovedHere.tsx';
+import { PayerSend } from './PayerSend.tsx';
+import { sendingLine } from './payerSend.ts';
 import '../../../components/SettingsParts.css';
 import '../../../components/eventsDesk.css';
 import '../../../components/eventPage.css';
@@ -187,7 +190,14 @@ export function PayersArea({ event }: { event: OrganisationEvent }) {
   const { layers, covered, setHost } = useDeskLayers();
   const stale = useOwnOfflineNotice();
   const answeredAgain = useAnsweredAgain();
+  const [gone, setGone] = useState(0);
+  const [sent, setSent] = useState<
+    Readonly<Record<string, { read: PayerSending; now: PayerSending }>>
+  >({});
   const home = budgetPath(event.id);
+  // What Send just shared holds only until the next read, which then says the same or newer.
+  const sendingOf = ({ id, sending }: Payer): PayerSending | null =>
+    sending == null ? null : sent[id]?.read === sending ? sent[id].now : sending;
   const source = useMemo(
     (): PayersSource => ({
       read: () => api.payers(event.id),
@@ -216,9 +226,35 @@ export function PayersArea({ event }: { event: OrganisationEvent }) {
       home={home}
       titleTail={[t('budget.title'), event.name]}
       offline={stale}
-      again={answeredAgain}
+      again={answeredAgain + gone}
       topics={topics}
       subscribe={() => api.budgetSubscription(event.id)}
+      extra={{
+        rowLine: (payer) => {
+          const sending = sendingOf(payer);
+
+          return sending == null ? null : sendingLine(t, sending, event.timeZone, dateLocale());
+        },
+        renderPane: (payer) => {
+          const sending = sendingOf(payer);
+
+          return sending == null ? null : (
+            <PayerSend
+              key={payer.id}
+              eventId={event.id}
+              eventName={event.name}
+              timeZone={event.timeZone}
+              payer={payer}
+              sending={sending}
+              onSent={(now) => {
+                const read = payer.sending;
+                if (read != null) setSent((was) => ({ ...was, [payer.id]: { read, now } }));
+              }}
+              onGone={() => setGone((n) => n + 1)}
+            />
+          );
+        },
+      }}
       renderCard={(label, children) => (
         <CoverCard event={event} label={label}>
           {children}

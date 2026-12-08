@@ -6823,7 +6823,19 @@
     "amountWrong": "Introduza um valor superior a 0, como {{example}}.",
     "tooMuch": "Os valores fixos somam {{sum}}, mais do que {{least}}, o mínimo que isto pode custar. Reduza-os para caberem.",
     "leave": "Deixar sem pagador",
-    "stale": "Algo mudou enquanto isto estava aberto, por isso nada foi guardado. Os custos são mostrados como estão agora."
+    "stale": "Algo mudou enquanto isto estava aberto, por isso nada foi guardado. Os custos são mostrados como estão agora.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+    "opened_many": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Tarifas da equipa",

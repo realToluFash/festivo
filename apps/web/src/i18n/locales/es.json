@@ -6823,7 +6823,19 @@
     "amountWrong": "Escriba un importe mayor que 0, como {{example}}.",
     "tooMuch": "Los importes fijos suman {{sum}}, más que {{least}}, lo mínimo que puede costar. Redúzcalos para que quepan.",
     "leave": "Dejar sin pagador",
-    "stale": "Algo ha cambiado mientras esto estaba abierto, así que no se ha guardado nada. Los costes se muestran como están ahora."
+    "stale": "Algo ha cambiado mientras esto estaba abierto, así que no se ha guardado nada. Los costes se muestran como están ahora.",
+    "sendTo": "Send to {{name}}",
+    "sendAgain": "Send again",
+    "sendAgainTo": "Send again to {{name}}",
+    "sending": "Sending…",
+    "notSent": "Not sent yet.",
+    "sentNotOpened": "Sent, not opened yet.",
+    "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+    "opened_other": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+    "opened_many": "Opened {{count}} times. Last on {{day}} at {{time}}.",
+    "asksPassphrase": "{{line}} Asks for a passphrase.",
+    "notCreated": "The link was not created, so nothing has been sent. Try again.",
+    "message": "Your share of {{event}}, kept up to date."
   },
   "staffRates": {
     "title": "Tarifas del personal",
