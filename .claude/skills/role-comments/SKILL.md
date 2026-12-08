@@ -1,6 +1,6 @@
 ---
 name: role-comments
-description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [bm] [lead] [ops] [cd] [l10n], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
+description: How the roles talk to each other on a Shortcut story — a comment addressed with [pm] [qa] [qa2] [qa3] [ux] [dev] [dev2] [dev3] [dev4] [dev5] [bm] [lead] [ops] [cd] [l10n], answered in its own thread, and the inbox routine every role runs to find what is waiting on it. Use when a role needs something from another, and at the start of every /soirely-* run.
 user-invocable: false
 ---
 
@@ -18,6 +18,7 @@ anybody reading the story later can see what was asked and what was decided.
 | `[dev2]` | `/soirely-developer dev2`   | the same, on a story labelled `dev2`                              |
 | `[dev3]` | `/soirely-developer dev3`   | the same, on a story labelled `dev3`                              |
 | `[dev4]` | `/soirely-developer dev4`   | the same, on a story labelled `dev4`                              |
+| `[dev5]` | `/soirely-developer dev5`   | the same, on a story labelled `dev5`                              |
 | `[qa]`   | `/soirely-qa-tester`        | what was tested, a finding, a re-test: tester 1, or QA in general |
 | `[qa2]`  | `/soirely-qa-tester qa2`    | a finding or a re-test from tester 2's report                     |
 | `[qa3]`  | `/soirely-qa-tester qa3`    | a finding or a re-test from tester 3's report                     |

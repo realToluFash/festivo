@@ -172,6 +172,10 @@ const PAST_DUE = { start: '2026-11-26', end: '2026-12-25', renews: '2026-12-26' 
 export function sampleOf(state: AState): Sample {
   const free = { plan: 'free', usage: FREE_USE, balance: 50, method: null } as const;
   if (baStartOf(state).here === ORGS.acme.id) return FROM_ACME;
+  if (baStartOf(state).here === ORGS.ireti.id)
+    return state === 'ba-free-left-self'
+      ? { ...BASE, ...free }
+      : { ...BASE, plan: 'free', usage: FREE_USE };
   switch (state) {
     case 'a-yearly':
       return { ...BASE, period: 'year', renews: '2027-11-02' };
