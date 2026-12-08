@@ -1,4 +1,5 @@
 import {
+  CARD_RINGS,
   type Pad,
   type Point,
   type Room,
@@ -105,6 +106,7 @@ export const SEATING_STATES = [
   'presenceSeatList',
   'presenceTwoTables',
   'presenceTwoList',
+  'presenceFiveTables',
   'presenceBothTables',
   'reconnecting',
   'left',
@@ -203,6 +205,14 @@ export type Rings = Readonly<Record<string, readonly Choice[]>>;
 export function choicesOn(m: Seating, id: string): readonly Choice[] {
   if (m.presence === 'reconnecting') return [];
   return (m.rings[id] ?? []).filter((one) => !one.who.viewer);
+}
+
+/** What a Tables card draws for its colleagues: a ring for each of the first four, in the order they chose it, and how many more the fourth ring's +n counts (sc-138508). */
+export function cardMarks(choices: readonly Choice[]): { rings: readonly Choice[]; more: number } {
+  return {
+    rings: choices.slice(0, CARD_RINGS),
+    more: Math.max(0, choices.length - CARD_RINGS),
+  };
 }
 
 /** ", chosen by Priya Shah and Ana Souza, seat 2 chosen by Julien Moreau", what a marked card, row or room item adds to its name. */

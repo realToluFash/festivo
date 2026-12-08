@@ -9,11 +9,13 @@ import {
   partySize,
 } from './SeatingModel.ts';
 import {
+  ABOVE_FOUR,
   ANA,
   COLOURS,
   FOLAKE,
   type Item,
   JULIEN,
+  NEXT_FOUR,
   NGOZI,
   PRIYA,
   ROOM,
@@ -537,6 +539,17 @@ function tablet(state: SeatingState, b: Seating): Seating {
       return { ...b, view: 'Tables', people: FIVE, rings: TWO };
     case 'presenceTwoList':
       return { ...b, view: 'List', listTab: 'All', people: FIVE, rings: TWO };
+    case 'presenceFiveTables':
+      return {
+        ...b,
+        view: 'Tables',
+        people: [...FIVE, ...NEXT_FOUR, ...ABOVE_FOUR],
+        rings: {
+          t9: FIVE.map((who) => ({ who })),
+          t10: NEXT_FOUR.map((who) => ({ who })),
+          t6: ABOVE_FOUR.map((who) => ({ who })),
+        },
+      };
     case 'presenceBothTables':
       return chosen(b, 't7', { view: 'Tables', rings: { t7: [{ who: PRIYA }] }, people: BOTH });
     case 'reconnecting':

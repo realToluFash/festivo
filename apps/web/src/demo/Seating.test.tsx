@@ -1656,6 +1656,23 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
     expect(card('Table 2').getAttribute('aria-label')).not.toMatch(/chosen by/u);
   });
 
+  it(
+    'rings four colleagues on a card and counts the fifth as +1, naming all five',
+    SLOW,
+    async () => {
+      await seating('presenceFiveTables');
+      const table = card('Table 4');
+
+      expect(ringsOn(table)).toEqual(['PS', 'AS', 'JM', 'TB+1']);
+      expect(table.closest('li')?.querySelector('.st-who.is-more')?.textContent).toBe('+1');
+      expect(table.getAttribute('aria-label')).toMatch(
+        /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      expect(ringsOn(card('Table 3'))).toEqual(['DR', 'BC', 'ML', 'HI']);
+      expect(ringsOn(card('Table 6'))).toEqual(['LF', 'SR', 'YT', 'AH']);
+    },
+  );
+
   it('marks a colleague’s seat on the card and on its drawing', SLOW, async () => {
     await seating('presenceSeatTables');
     const table = card('Table 9');

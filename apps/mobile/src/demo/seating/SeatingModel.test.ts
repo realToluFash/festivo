@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 
 import { type Action, LIST_EMPTY, reduce, tight, readRoom } from './SeatingActs.ts';
 import {
+  CARD_GAP,
+  CARD_ROOM,
+  CARD_ROOM_TOP,
   CHAIR_HIT,
+  cardPillTop,
+  cardRingReach,
   CHAIR_R,
   PILL_W,
   cardPillLeft,
@@ -46,6 +51,7 @@ import {
   SEATING_STATES,
   type Seating,
   accName,
+  cardMarks,
   chairChosenWords,
   choicesOn,
   editable,
@@ -92,7 +98,7 @@ const item = (m: Seating, id: string) => {
 
 describe('the states', () => {
   it('are seating-a-spec §6’s, by the names both demos use', () => {
-    expect(SEATING_STATES).toHaveLength(120);
+    expect(SEATING_STATES).toHaveLength(121);
     expect(new Set(SEATING_STATES).size).toBe(SEATING_STATES.length);
     expect(SEATING_STATES.slice(0, 5)).toEqual([
       'plan',
@@ -1314,6 +1320,50 @@ describe('a colleague’s choice on Tables and the List (sc-60717)', () => {
       expect([list.view, list.listTab, list.listOpen]).toEqual(['List', 'All', 't9']);
       expect(startOf('presenceTwoList', layout).listTab).toBe('All');
     }
+  });
+
+  it('ring four of five colleagues on Table 9 and count the fifth, the screen reader naming each', () => {
+    for (const layout of ['landscape', 'portrait'] as const) {
+      const m = startOf('presenceFiveTables', layout);
+      expect(m.view).toBe('Tables');
+      const nine = cardMarks(choicesOn(m, 't9'));
+      expect(nine.rings.map((one) => one.who.name)).toEqual([
+        'Priya Shah',
+        'Ana Souza',
+        'Julien Moreau',
+        'Tom Baker',
+      ]);
+      expect(nine.more).toBe(1);
+      expect(accName(m, item(m, 't9'))).toMatch(
+        /, chosen by Priya Shah, Ana Souza, Julien Moreau, Tom Baker and Ngozi Eze$/u,
+      );
+      for (const id of ['t6', 't10']) {
+        const four = cardMarks(choicesOn(m, id));
+        expect([four.rings.length, four.more]).toEqual([4, 0]);
+      }
+    }
+  });
+
+  it('count seven as four rings and +3, and give the fifth a ring when one of the first four clears', () => {
+    const m = startOf('presenceFiveTables', 'landscape');
+    const five = choicesOn(m, 't9');
+    const seven = [...five, ...choicesOn(m, 't10').slice(0, 2)];
+    expect(cardMarks(seven).more).toBe(3);
+    const cleared = cardMarks(five.filter((one) => one.who.name !== 'Ana Souza'));
+    expect(cleared.rings.map((one) => one.who.name)).toEqual([
+      'Priya Shah',
+      'Julien Moreau',
+      'Tom Baker',
+      'Ngozi Eze',
+    ]);
+    expect(cleared.more).toBe(0);
+  });
+
+  it('keep two full cards’ rings and pills apart, side by side and row above row', () => {
+    const fourth = cardRingReach(3);
+    expect(2 * fourth).toBeLessThan(2 * CARD_ROOM + CARD_GAP);
+    const pillsAbove = -cardPillTop(3);
+    expect(fourth + pillsAbove).toBeLessThan(CARD_ROOM + CARD_ROOM_TOP + CARD_GAP);
   });
 
   it('keep each colleague in the order they chose it', () => {
