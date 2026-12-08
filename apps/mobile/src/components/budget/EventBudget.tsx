@@ -404,7 +404,7 @@ export function EventBudget({
   );
 
   const bar =
-    phone && openPayer != null && sends.live && sends.sendingOf(openPayer) != null ? (
+    phone && openPayer != null && ['first', 'again'].includes(sends.offer(openPayer)) ? (
       <View
         style={[styles.sendBar, { bottom: underTabs + tokens.spaceMd }]}
         onLayout={(layout) => setBarHeight(layout.nativeEvent.layout.height)}

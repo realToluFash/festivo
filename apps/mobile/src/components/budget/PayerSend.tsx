@@ -1,10 +1,12 @@
 import { ApiError, type Payer, type PayerSending } from '@soirely/api-client';
+import { sendingLine, sendingOf } from '@soirely/domain';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Share, StyleSheet, View } from 'react-native';
 
 import { api } from '../../api.ts';
-import { sendingLine, sendingOf, sendsFirst } from '../../kit/payerSending.ts';
+import { type SendOffer, sendGoesOut, sendOffer } from '../../kit/payerSends.ts';
+import { payersWords } from '../../kit/payersView.ts';
 import { tokens } from '../../theme/tokens.ts';
 import { PrimaryButton, SecondaryButton } from '../Buttons.tsx';
 import { ShapeMark } from '../Summary.tsx';
@@ -19,6 +21,7 @@ export interface PayerSends {
   locale: string;
   /** Null for anyone who may not send a link. */
   sendingOf: (payer: Payer) => PayerSending | null;
+  offer: (payer: Payer) => SendOffer;
   busy: (payer: Payer) => boolean;
   failed: (payer: Payer) => boolean;
   send: (payer: Payer) => void;
@@ -49,7 +52,7 @@ export function usePayerSends({
 
   const send = (payer: Payer) => {
     const read = payer.sending;
-    if (!live || sending != null || read == null) return;
+    if (!sendGoesOut(read, live, sending != null) || read == null) return;
     setSending(payer.id);
     setFailed(null);
     api.sendToPayer(eventId, payer.id).then(
@@ -69,13 +72,16 @@ export function usePayerSends({
     );
   };
 
+  // What Send just shared holds only until the next read, which then says the same or newer.
+  const shown = ({ id, sending: read }: Payer): PayerSending | null =>
+    read == null ? null : sent[id]?.read === read ? sent[id].now : read;
+
   return {
     live,
     timeZone,
     locale,
-    // What Send just shared holds only until the next read, which then says the same or newer.
-    sendingOf: ({ id, sending: read }) =>
-      read == null ? null : sent[id]?.read === read ? sent[id].now : read,
+    sendingOf: shown,
+    offer: (payer) => sendOffer(shown(payer), live, sending === payer.id),
     busy: (payer) => sending === payer.id,
     failed: (payer) => failed === payer.id,
     send,
@@ -84,7 +90,7 @@ export function usePayerSends({
 
 export function SendLine({ sends, sending }: { sends: PayerSends; sending: PayerSending }) {
   const { t } = useTranslation();
-  const words = sendingLine(t, sending, sends.timeZone, sends.locale);
+  const words = sendingLine(payersWords(t), sending, sends.timeZone, sends.locale);
   if (words == null) return null;
   const kind = sending.state === 'never' ? 'ended' : sending.state === 'sent' ? 'notyet' : 'yes';
 
@@ -109,8 +115,8 @@ export function SendFoot({ sends, payer }: { sends: PayerSends; payer: Payer }) 
     <View style={styles.foot}>
       {sends.failed(payer) && <AlertBox text={t('eventBudget.payers.notCreated')} />}
       <SendLine sends={sends} sending={sending} />
-      {sends.live ? (
-        <SendButton sends={sends} payer={payer} sending={sending} />
+      {sends.offer(payer) !== 'offline' ? (
+        <SendButton sends={sends} payer={payer} />
       ) : (
         <InfoLine text={t('eventBudget.payers.needsConnection')} />
       )}
@@ -128,35 +134,35 @@ export function SendState({ sends, payer }: { sends: PayerSends; payer: Payer })
     <>
       {sends.failed(payer) && <AlertBox text={t('eventBudget.payers.notCreated')} />}
       <SendLine sends={sends} sending={sending} />
-      {!sends.live && <InfoLine text={t('eventBudget.payers.needsConnection')} />}
+      {sends.offer(payer) === 'offline' && (
+        <InfoLine text={t('eventBudget.payers.needsConnection')} />
+      )}
     </>
   );
 }
 
 /** The phone's bottom action on a payer's page, above the tab bar: the first send is the page's one primary, Send again secondary; a long name wraps in full. */
 export function SendBar({ sends, payer }: { sends: PayerSends; payer: Payer }) {
-  const sending = sends.sendingOf(payer);
-  if (sending == null || !sends.live) return null;
+  const offer = sends.offer(payer);
+  if (offer === 'none' || offer === 'offline') return null;
 
-  return <SendButton sends={sends} payer={payer} sending={sending} stacked />;
+  return <SendButton sends={sends} payer={payer} stacked />;
 }
 
 function SendButton({
   sends,
   payer,
-  sending,
   stacked = false,
 }: {
   sends: PayerSends;
   payer: Payer;
-  sending: PayerSending;
   stacked?: boolean;
 }) {
   const { t } = useTranslation();
   const busy = sends.busy(payer);
   const testID = `budget.send.${payer.id}`;
 
-  if (sendsFirst(sending) || busy) {
+  if (sends.offer(payer) === 'first') {
     const label = busy
       ? t('eventBudget.payers.sending')
       : t('eventBudget.payers.sendTo', { name: payer.name });
