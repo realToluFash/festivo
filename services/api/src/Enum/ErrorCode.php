@@ -110,6 +110,10 @@ enum ErrorCode: string
     case AudienceNameTaken = 'audience_name_taken';
     case AudiencesFull = 'audiences_full';
     case GuestArrived = 'guest_arrived';
+    case GuestErased = 'guest_erased';
+    case CoveredRecordsChanged = 'covered_records_changed';
+    case ContactRequired = 'contact_required';
+    case ContactInvalid = 'contact_invalid';
     case CheckInClosed = 'check_in_closed';
     case StaffNumberShared = 'staff_number_shared';
     case StaffJobStaffed = 'staff_job_staffed';
@@ -278,6 +282,8 @@ enum ErrorCode: string
 
             self::AssistantRefused, self::IdempotencyKeyReused => 422,
             self::AuditExportTooMany, self::SeatingNoteInvalid => 422,
+            self::ContactRequired, self::ContactInvalid => 422,
+            self::GuestErased, self::CoveredRecordsChanged => 409,
             self::LevelNotAllowedForCode => 422,
             self::PlateStageInvalid, self::PlateEmpty, self::TableNothingToServe, self::TrayCheckIncomplete, self::UndoExpired, self::ServiceChanged, self::RequestNotTaken, self::RequestNotClosed, self::DishNotForGuest => 409,
             self::EventNotHappening, self::ServiceNotStarted, self::ServiceEnded, self::ServiceNoMenu, self::ServiceLastCourse, self::CourseFired => 409,

@@ -719,5 +719,11 @@
     "billing.account.nothing_waiting": "Cette organisation ne va pas rejoindre ce compte. Rien n’a été modifié.",
     "billing.account.only_organisation": "Cette organisation est désormais la seule de ce compte : il n’y en a pas d’autre dont elle puisse se séparer pour payer. Rien n’a été modifié.",
     "billing.account.already_staying": "Cette organisation va déjà rester sur ce compte. Rien n’a été modifié.",
-    "billing.account.paid_separately": "Cette organisation paie déjà séparément. Pour la faire payer de nouveau ici, utilisez Ajouter une organisation. Rien n’a été modifié."
+    "billing.account.paid_separately": "Cette organisation paie déjà séparément. Pour la faire payer de nouveau ici, utilisez Ajouter une organisation. Rien n’a été modifié.",
+    "their_data.contact_required": "Enter their email address or mobile number.",
+    "their_data.contact_invalid": "Enter an email address, or a mobile number with its country code.",
+    "their_data.covered_records_changed": "The records this covers have changed. Check them, then ask again.",
+    "their_data.guest_erased": "This guest has been erased, so nothing of theirs can change.",
+    "their_data.export_used": "This download has been used or has expired.",
+    "guest.erased_name": "Erased guest"
 }
