@@ -32,7 +32,6 @@ const DRAW_HEIGHT = 132;
 const DRAW_MOST = 0.45;
 const SWATCH = 12;
 const CARD_RADIUS = tokens.spaceXxl;
-/** Every card keeps the room for three colleagues' rings and their pills, so a choice arriving live only paints (sc-60717). */
 const NO_RINGS: readonly ColleagueRing[] = [];
 
 function sectionOrder(plan: SeatingPlan, row: ListRow): number {
