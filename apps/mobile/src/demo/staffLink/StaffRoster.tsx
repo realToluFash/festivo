@@ -55,7 +55,7 @@ const RETRY_MS = 1200;
 
 type Phase = 'loading' | 'failed' | 'ready';
 
-/** The event's Staff in the app (sc-77903): the roster to read, in sc-3906's order, each person opening their own link, with sc-3917's briefing on it on a tablet, or sc-4333's reminder card and shift notices with it on every layout. */
+/** The event's Staff in the app (sc-77903): the roster to read, in sc-3906's order, each person opening their own link, with sc-3917's briefing on it, and sc-4333's reminder card and shift notices with it on every layout. */
 export function StaffRoster({
   state,
   briefing = null,

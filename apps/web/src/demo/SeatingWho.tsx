@@ -8,7 +8,14 @@ import {
   say,
 } from './seating.ts';
 import { A4, LETTER } from './printParts.ts';
-import { SAMPLE_PAPER_EVENT, headLineOf, headRowsTaken, usePaperEvent } from './paperEvent.ts';
+import {
+  SAMPLE_PAPER_EVENT,
+  type PaperEvent,
+  footLineOf,
+  headLineOf,
+  rowsTaken,
+  usePaperEvent,
+} from './paperEvent.ts';
 import { PaperFoot, PaperHead, Sheet } from './SeatingPrint.tsx';
 import type { Paper } from './seatingSeed.ts';
 import { type WhoLine, WHO_ROWS, whoPages, whoSitsWhere } from './whoSitsWhere.ts';
@@ -58,7 +65,11 @@ export function WhoDocument({
   const letter = paper.endsWith('Letter');
   const size = letter ? LETTER : A4;
   const lines = whoSitsWhere(plan, [...sampleTray(), ...tray], readerLocale());
-  const taken = headRowsTaken(headLineOf(event), headLineOf(SAMPLE_PAPER_EVENT));
+  const linesOf = (one: PaperEvent) => ({
+    head: headLineOf(one),
+    foot: footLineOf(one, SW.whoSitsWhere),
+  });
+  const taken = rowsTaken(linesOf(event), linesOf(SAMPLE_PAPER_EVENT));
   const pages = whoPages(lines, WHO_ROWS[letter ? 'Letter' : 'A4'] - taken);
   const { seated, coming } = planSummary(plan, tray);
   const count = say(SW.whoSeatedOf, { seated, coming });
