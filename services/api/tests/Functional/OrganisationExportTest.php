@@ -131,6 +131,7 @@ final class OrganisationExportTest extends ApiTestCase
     /** Every table the archive does not read, and why: a new table fails the test below until it is in one or the other. */
     private const array NEVER = [
         'assistant_interactions' => "the assistant's interaction log",
+        'assistant_tool_calls' => "the assistant's tool call log (sc-79)",
         'audit_entries' => 'the audit log, which Settings > Audit log exports (sc-611)',
         'audit_exports' => "Soirely's own records",
         'billing_account_moves' => "billing: Soirely's own records, the terms it sells on (pm, 19 Nov)",
