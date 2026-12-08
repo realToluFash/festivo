@@ -108,6 +108,42 @@ final class UsageRaceTest extends FunctionalTestCase
         );
     }
 
+    /** sc-136460: the channel settles a month-old handed-off hold in full after the 30-day release read it and before it took the lock, so the release finds nothing left and leaves it. */
+    #[Test]
+    public function aHoldSettledInFullWhileTheThirtyDayReleaseWaitsOnItsLockIsLeftAsItIs(): void
+    {
+        $hold = $this->holdOneSmsPastItsTwentyFourHours();
+        $elsewhere = DriverManager::getConnection(self::em()->getConnection()->getParams());
+        $elsewhere->executeStatement("UPDATE usage_reservations SET reserved_at = reserved_at - INTERVAL '31 days', handed_off_at = reserved_at - INTERVAL '30 days' WHERE id = ?", [$hold]);
+        $elsewhere->beginTransaction();
+        $elsewhere->executeQuery('SELECT 1 FROM billing_accounts WHERE id = ? FOR UPDATE', [$this->accountId()]);
+
+        $release = self::startOn(self::HAND_OFF, 'release-handed-off', (string) (\microtime(true) + 15));
+        $deadline = \microtime(true) + 45;
+
+        while (0 === (int) $elsewhere->fetchOne("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND query LIKE '%FROM billing_accounts%FOR UPDATE%' AND pid <> pg_backend_pid()")) {
+            if (\microtime(true) > $deadline) {
+                $elsewhere->rollBack();
+                self::fail('the release never came to wait on the account lock');
+            }
+
+            \usleep(50_000);
+            $elsewhere->executeQuery('SELECT pg_stat_clear_snapshot()');
+        }
+
+        $elsewhere->executeStatement('UPDATE billing_accounts SET credit_balance = credit_balance - 62, credits_held = credits_held - 62 WHERE id = ?', [$this->accountId()]);
+        $elsewhere->executeStatement('UPDATE usage_reservations SET credit_units_held = 0, included_held = 0 WHERE id = ?', [$hold]);
+        $elsewhere->commit();
+
+        self::assertSame('kept', self::answer($release));
+        self::assertNull($elsewhere->fetchOne('SELECT released_at FROM usage_reservations WHERE id = ?', [$hold]));
+        self::assertSame(
+            ['credit_balance' => 0, 'credits_held' => 0],
+            Type\shape(['credit_balance' => Type\int(), 'credits_held' => Type\int()])->coerce($elsewhere->fetchAssociative('SELECT credit_balance, credits_held FROM billing_accounts WHERE id = ?', [$this->accountId()])),
+        );
+        $elsewhere->close();
+    }
+
     private function holdOneSmsPastItsTwentyFourHours(): string
     {
         $out = \shell_exec(\escapeshellcmd('php ' . self::SETUP) . ' 2>/dev/null');
