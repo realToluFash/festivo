@@ -37,7 +37,7 @@ final readonly class CreditLineReader
         ]))->coerce($this->connection->fetchAllAssociative(
             <<<'SQL'
                 WITH lines AS (
-                    SELECT e.id::text AS key, e.kind, e.credits::bigint AS credits, e.occurred_at AS at, NULL::text AS channel, NULL::bigint AS units
+                    SELECT e.id::text AS line_key, e.kind, e.credits::bigint AS credits, e.occurred_at AS written_at, NULL::text AS channel, NULL::bigint AS units
                     FROM credit_ledger_entries e
                     WHERE e.billing_account_id = :account AND e.kind IN ('bought', 'included', 'lapsed', 'refunded', 'granted')
                     UNION ALL
@@ -48,10 +48,10 @@ final readonly class CreditLineReader
                     WHERE e.billing_account_id = :account AND e.kind = 'used' AND u.kind IN ('whatsapp', 'sms', 'ai_request')
                     GROUP BY u.kind, day.local
                 )
-                SELECT key, kind, credits::int AS credits, to_char(at, 'YYYY-MM-DD"T"HH24:MI:SS') AS at, channel, units::int AS units
+                SELECT line_key AS key, kind, credits::int AS credits, to_char(written_at, 'YYYY-MM-DD"T"HH24:MI:SS') AS at, channel, units::int AS units
                 FROM lines
-                WHERE credits <> 0 AND (CAST(:before_at AS timestamp) IS NULL OR (at, key) < (CAST(:before_at AS timestamp), CAST(:before_key AS text)))
-                ORDER BY at DESC, key DESC
+                WHERE credits <> 0 AND (CAST(:before_at AS timestamp) IS NULL OR (written_at, line_key) < (CAST(:before_at AS timestamp), CAST(:before_key AS text)))
+                ORDER BY written_at DESC, line_key DESC
                 LIMIT :take
                 SQL,
             [

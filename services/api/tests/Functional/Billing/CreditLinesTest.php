@@ -48,7 +48,6 @@ final class CreditLinesTest extends ApiTestCase
         $this->organisation = self::service(OrganisationFounder::class)->found($this->owner, 'Ire Events', 'NG', 'Africa/Lagos');
         self::em()->flush();
         $this->account = Uuid::fromString(Type\string()->coerce(self::em()->getConnection()->fetchOne('SELECT billing_account_id FROM subscriptions WHERE organisation_id = ?', [$this->organisation->getId()->toRfc4122()])));
-        self::em()->getConnection()->executeStatement('DELETE FROM included_credit_grants');
         $this->ledger(CreditLedgerKind::Granted, 10_000, '2026-11-01T08:00:00Z');
     }
 
@@ -70,9 +69,9 @@ final class CreditLinesTest extends ApiTestCase
         self::assertSame([
             ['used:whatsapp:2026-11-26', 'used', -6, '2026-11-26T14:00:00+00:00', 'whatsapp', 2],
             [null, 'bought', 5000, '2026-11-26T11:00:00+00:00', null, null],
-            ['used:whatsapp:2026-11-25', 'used', -240, '2026-11-24T23:30:00+00:00', 'whatsapp', 80],
             ['used:sms:2026-11-25', 'used', -54, '2026-11-25T10:00:00+00:00', 'sms', 6],
             ['used:ai_request:2026-11-25', 'used', -4, '2026-11-25T09:00:00+00:00', 'ai_request', 2],
+            ['used:whatsapp:2026-11-25', 'used', -240, '2026-11-24T23:30:00+00:00', 'whatsapp', 80],
             ['used:whatsapp:2026-11-24', 'used', -120, '2026-11-24T09:00:00+00:00', 'whatsapp', 40],
             [null, 'granted', 10_000, '2026-11-01T08:00:00+00:00', null, null],
         ], self::lines($credits['lines']), 'the 23:30 UTC sends are 25 Nov in Lagos; email and the 0-credit lapse make no line');
@@ -83,7 +82,7 @@ final class CreditLinesTest extends ApiTestCase
     public function theCardHasTenLinesAndThePageFiftyAtATimeEachAfterTheLastShown(): void
     {
         foreach (Vec\range(1, 60) as $day) {
-            $this->ledger(CreditLedgerKind::Bought, $day, (new DateTimeImmutable('2026-09-01T12:00:00Z'))->modify('+' . $day . ' days')->format(\DATE_ATOM));
+            $this->ledger(CreditLedgerKind::Bought, $day, (new DateTimeImmutable('2026-11-01T12:00:00Z'))->modify('+' . $day . ' days')->format(\DATE_ATOM));
         }
         $this->signIn($this->owner);
 
