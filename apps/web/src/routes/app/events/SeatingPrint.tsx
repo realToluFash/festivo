@@ -26,7 +26,6 @@ const DOCUMENTS: readonly { key: Document; name: string; line: string }[] = [
   { key: 'who-sits-where', name: 'who', line: 'whoLine' },
 ];
 
-/** Print (sc-4024, sc-5031): Paper size, opening on the size usual in the organisation's country (sc-127585), then each document with its own button; a PDF is made on the server and saved as it arrives. */
 const EXTENSIONS: Record<string, string> = {
   'application/pdf': 'pdf',
   'application/zip': 'zip',
@@ -39,6 +38,7 @@ function typeOfName(file: string | null): string | null {
   return Object.entries(EXTENSIONS).find(([, one]) => one === extension)?.[0] ?? null;
 }
 
+/** Print (sc-4024, sc-5031): Paper size, opening on the size usual in the organisation's country (sc-127585), then each document with its own button; a PDF is made on the server and saved as it arrives. */
 export function SeatingPrint({ eventId, readOnly }: { eventId: string; readOnly: boolean }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
