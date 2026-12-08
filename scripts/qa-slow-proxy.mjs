@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 
 export function holds(method, url, pattern, held = 'GET', query) {
-  if (method !== held) return false;
+  if (held !== '*' && method !== held) return false;
   const { pathname, search } = new URL(url, 'http://proxy');
   return pattern.test(pathname) && (query === undefined || query.test(search.slice(1)));
 }
@@ -84,7 +84,7 @@ export function startProxy({
 }
 
 const usage =
-  'usage: node scripts/qa-slow-proxy.mjs --target <api url> [--delay ms] [--status code] [--body file.json] [--method GET|POST|…] [--path regex] [--query regex] [--drop "METHOD path-regex"] [--port n] [--host addr]';
+  'usage: node scripts/qa-slow-proxy.mjs --target <api url> [--delay ms] [--status code] [--body file.json] [--method GET|POST|…|*] [--path regex] [--query regex] [--drop "METHOD path-regex"] [--port n] [--host addr]';
 
 export class UsageError extends Error {}
 

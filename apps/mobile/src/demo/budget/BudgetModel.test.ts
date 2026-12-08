@@ -43,6 +43,7 @@ import {
   referenceTooLong,
   reminderRows,
   reminderSheet,
+  roomSharedWords,
   shareOf,
   startOf,
   stillToCome,
@@ -555,6 +556,15 @@ describe('Due now (sc-1331): one tap each, no total', () => {
 });
 
 describe('Who is paying (sc-30200): every share adds up', () => {
+  it('hears Has a payer once, and Their share as two sentences', () => {
+    expect(say.outOfNoPayer('£19,730 to £23,060', '£900', 4)).toBe(
+      'Out of £19,730 to £23,060. £900 across 4 costs has no payer yet.',
+    );
+    expect([say.notPricedLine(1), W.rangeLine].join(' ')).toMatch(
+      /^1 cost not priced yet\. The lower/,
+    );
+  });
+
   it('splits the range between the payers and no payer yet', () => {
     const totals = totalsOf();
     const payers = payersOf();
@@ -635,13 +645,11 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(cardThing(ledgerFor('nothing_due'), totals, m.ceilings)).toEqual({ kind: 'nothing' });
   });
 
-  it('takes another person’s ceiling as it arrives, washing what it moved', () => {
+  it('takes a ceiling set elsewhere as it arrives, washing what it moved with no sentence', () => {
     const totals = totalsOf();
     const set = startOf('ceiling_live_set', REMOVED_PAYER);
-    const words = say.ceilingChanged('Julien Moreau', '£24,000', 'close');
     const changed = reduce(startOf('ceiling_live_changed', REMOVED_PAYER), {
       type: 'ceilingChanged',
-      words,
     });
     const cleared = ceilingsAfter('cleared');
 
@@ -649,7 +657,8 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
     expect(wholeState(ceilingsAfter('set'), totals)).toBe('overIf');
     expect(changed).toMatchObject({
       wash: 'ceiling',
-      news: words,
+      news: null,
+      told: null,
       ceilingLive: null,
       showLive: true,
     });
@@ -660,9 +669,6 @@ describe('the gaps of 8 Nov: refusals, ceilings and the reminder on the Budget t
       washes(changed, 'payer'),
     ]).toEqual([false, true, false]);
     expect(wholeState(changed.ceilings, totals)).toBe('close');
-    expect(words).toBe(
-      'Julien Moreau changed the whole event’s ceiling to £24,000, so it is now Close.',
-    );
     expect(wholeState(cleared, totals)).toBeNull();
     expect(categoryState('Catering', LINES, cleared)).toBeNull();
   });
@@ -725,7 +731,7 @@ describe('the gaps of 8 Nov on Who is paying (sc-30200, sc-1300)', () => {
   it('re-splits Room hire from the web and washes the two shares it moved', () => {
     const live = reduce(startOf('payers_live', REMOVED_PAYER), {
       type: 'payersChanged',
-      words: say.whoPaysChanged('Julien Moreau', 'Room hire'),
+      words: roomSharedWords('en-GB'),
     });
     const share = (key: 'obi' | 'bakare') =>
       shareOf(payerOf(key, live.payerList), live.lines, live.payerList);
@@ -736,7 +742,7 @@ describe('the gaps of 8 Nov on Who is paying (sc-30200, sc-1300)', () => {
       false,
       true,
     ]);
-    expect(live.news).toBe('Julien Moreau changed who pays for Room hire.');
+    expect(live.news).toBe('Mr and Mrs Obi’s share went down by £3,150.00.');
     expect(share('obi')).toEqual({ settled: 747000, ifAll: 913500 });
     expect(share('bakare')).toEqual({ settled: 747000, ifAll: 913500 });
     expect(payersOf(live.lines, live.payerList).has).toEqual(payersOf().has);
