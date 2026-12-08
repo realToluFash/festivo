@@ -11,9 +11,9 @@ import { Glyph as Paths } from '../queue/QueueParts.tsx';
 import { AW, CLOCK, SENT_WORDS } from './AutomaticModel.ts';
 import type { Parts } from './Conversation.tsx';
 import { autoSentHead, autoSentOf as sentOf } from './AutoSentBoth.ts';
-import { DeliveryMark } from './MessageMarks.tsx';
 import { SAMPLE_EVENT_ID } from './MessagesSample.ts';
 import { CHANNEL_WORD, say } from './MessagesWords.ts';
+import { ReachLineRow } from './ReachLineRow.tsx';
 import { Legend, ReachBar } from './Stream.tsx';
 
 /** Automatic messages' lead: the group tile's Confetti with a clock where the group mark sits. */
@@ -135,34 +135,35 @@ function Deliveries({ sum, both }: { sum: string; both: boolean }) {
           <Text size={14} weight="bold" accessibilityRole="header">
             {say.section(group.word, group.people.length)}
           </Text>
-          {group.people.map((person) => (
-            <View
-              key={person.name}
-              style={styles.person}
-              accessible
-              accessibilityLabel={[
-                person.name,
-                ...person.lines.flatMap((line) => [line.word, line.reason]),
-              ]
-                .filter(Boolean)
-                .join(', ')}
-            >
-              <Avatar initials={person.initials} side={40} tone={0} />
-              <View style={styles.grow}>
-                <Text size={15} weight="semibold" accessible={false}>
-                  {person.name}
-                </Text>
-                {person.lines.map((line) => (
-                  <View key={line.word} style={styles.line}>
-                    <DeliveryMark mark={line.mark} side={14} />
-                    <Text size={13.5} weight="medium" accessible={false} style={styles.lineText}>
-                      {line.reason == null ? line.word : `${line.word} · ${line.reason}`}
+          <View>
+            {group.people.map((person, index) => (
+              <View key={person.name}>
+                {index > 0 && <View style={styles.hairline} />}
+                <View
+                  style={styles.person}
+                  accessible
+                  accessibilityLabel={[
+                    person.name,
+                    ...person.lines.flatMap((line) => [line.word, line.reason]),
+                  ]
+                    .filter(Boolean)
+                    .join(', ')}
+                >
+                  <Avatar initials={person.initials} side={40} tone={4} />
+                  <View style={styles.grow}>
+                    <Text size={16} weight="semibold" accessible={false} wholeLines={1.3}>
+                      {person.name}
                     </Text>
+                    <View style={styles.lines}>
+                      {person.lines.map((line) => (
+                        <ReachLineRow key={line.word} line={line} grouped />
+                      ))}
+                    </View>
                   </View>
-                ))}
+                </View>
               </View>
-            </View>
-          ))}
+            ))}
+          </View>
         </View>
       ))}
     </>
@@ -187,13 +188,13 @@ const styles = StyleSheet.create({
   group: { gap: tokens.spaceSm, marginTop: tokens.spaceSm },
   person: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: tokens.spaceMd,
-    minHeight: 44,
+    alignItems: 'flex-start',
+    gap: tokens.spaceLg,
+    paddingVertical: tokens.spaceLg,
   },
-  grow: { flex: 1 },
-  line: { flexDirection: 'row', alignItems: 'center', gap: tokens.spaceXs, flexWrap: 'wrap' },
-  lineText: { color: tokens.colorInkSecondary, flexShrink: 1 },
+  grow: { flex: 1, minWidth: 0 },
+  lines: { gap: tokens.spaceXs, marginTop: tokens.spaceXs },
+  hairline: { height: 1, marginLeft: 52, backgroundColor: tokens.colorBorder },
   bone: { borderRadius: tokens.radiusPill, backgroundColor: tokens.colorInset },
   boneSum: { width: '40%', height: 24 },
   boneBar: { width: '100%', height: 12 },

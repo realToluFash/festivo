@@ -20,6 +20,7 @@ import { FocusedScreen, TextAction } from '../../components/Summary.tsx';
 import { BigButton } from './CheckCard.tsx';
 import { WhyNot } from './Composers.tsx';
 import { DeliveryMark, MessageGlyph } from './MessageMarks.tsx';
+import { ReachLineRow } from './ReachLineRow.tsx';
 import type { FixKind } from './MessagesModel.ts';
 import { type ReachView, type ReachPerson, isEmail, isPhone } from './Reach.ts';
 import type { TrySmsView } from './TrySms.ts';
@@ -207,38 +208,7 @@ function Person({
         </Text>
         <View style={styles.lines}>
           {person.lines.map((line) => (
-            <View
-              key={line.word}
-              style={styles.reachLine}
-              accessible
-              accessibilityLabel={[line.word, line.reason].filter(Boolean).join(', ')}
-            >
-              <View style={styles.markAt}>
-                <DeliveryMark mark={line.mark} side={15} />
-              </View>
-              <View style={styles.lineWords}>
-                <Text
-                  size={14}
-                  weight="semibold"
-                  accessible={false}
-                  wholeLines={1.4}
-                  style={line.reason == null && styles.roomy}
-                >
-                  {line.word}
-                </Text>
-                {line.reason != null && (
-                  <Text
-                    size={14}
-                    weight="medium"
-                    accessible={false}
-                    wholeLines={1.4}
-                    style={[styles.secondary, styles.roomy]}
-                  >
-                    {`· ${line.reason}`}
-                  </Text>
-                )}
-              </View>
-            </View>
+            <ReachLineRow key={line.word} line={line} />
           ))}
         </View>
         {person.updated != null && (
@@ -583,12 +553,10 @@ const styles = StyleSheet.create({
     gap: tokens.spaceLg,
     paddingVertical: tokens.spaceLg,
   },
-  lines: { gap: tokens.spaceXxs, marginTop: tokens.spaceXs },
+  lines: { gap: tokens.spaceXs, marginTop: tokens.spaceXs },
   reachLine: { flexDirection: 'row', alignItems: 'flex-start', gap: 7 },
   markAt: { paddingTop: tokens.spaceHair },
   updated: { marginTop: tokens.spaceSm },
-  lineWords: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', columnGap: tokens.spaceXxs },
-  roomy: { flexGrow: 1 },
   fixes: {
     flexDirection: 'row',
     flexWrap: 'wrap',

@@ -22,11 +22,9 @@ import { tokens } from '../../theme/tokens.ts';
 import type { Shown } from '../events/EventsModel.ts';
 import {
   type BudgetModel,
-  type CeilingLive,
   type Ceilings,
   type Ledger,
   type Totals,
-  ceilingsAfter,
   cardThing,
   amountOf,
   canMark,
@@ -50,7 +48,6 @@ import {
 } from './BudgetModel.ts';
 import {
   CEILINGS,
-  COLLEAGUE,
   GUESTS,
   HEADS_IF_ALL_COME,
   LEAD,
@@ -685,22 +682,6 @@ export function liveWords(lines: readonly CostLine[], locale: string): string {
     rate,
     money(Math.abs(after - before), locale),
     after >= before,
-  );
-}
-
-/** sc-90 live: what another person did to the ceilings on the web, in the web demo's words. */
-export function ceilingNews(
-  live: CeilingLive,
-  locale: string,
-  totals: Totals = totalsOf(),
-): string {
-  const after = ceilingsAfter(live).whole;
-  if (live === 'cleared' || after == null) return say.ceilingsCleared(COLLEAGUE);
-  if (live === 'set') return say.ceilingSet(COLLEAGUE, whole(after, locale));
-  return say.ceilingChanged(
-    COLLEAGUE,
-    whole(after, locale),
-    ceilingState(after, totals.settled, totals.ifAll),
   );
 }
 

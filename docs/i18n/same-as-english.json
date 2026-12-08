@@ -117,7 +117,8 @@
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
     "web:budgetTemplates.typeGroup.gala",
-    "web:budgetTemplates.typeGroup.baby_shower"
+    "web:budgetTemplates.typeGroup.baby_shower",
+    "mobile:eventBudget.category.catering"
   ],
   "fr": [
     "mobile:seating.summaryTables_one",
@@ -399,7 +400,8 @@
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
     "web:budgetTemplates.typeGroup.gala",
-    "web:budgetTemplates.typeGroup.baby_shower"
+    "web:budgetTemplates.typeGroup.baby_shower",
+    "mobile:eventBudget.category.transport"
   ],
   "pt": [
     "messagesCounts:invitation.email.from",
@@ -525,6 +527,7 @@
     "mobile:eventMessages.held.lineWhatsApp",
     "mobile:eventMessages.held.lineBoth",
     "web:pricing.subject",
-    "web:budgetTemplates.typeGroup.gala"
+    "web:budgetTemplates.typeGroup.gala",
+    "mobile:eventBudget.category.catering"
   ]
 }

@@ -182,10 +182,9 @@ function openedOf(state: string): string | null {
 
 const LIVE_WORDS: Readonly<Record<string, string>> = {
   live_heads: '2 more guests said yes, so the settled total went up by £180.',
-  ceiling_live_set: 'Julien Moreau set a ceiling of £22,000 for the whole event.',
-  ceiling_live_changed:
-    'Julien Moreau changed the whole event’s ceiling to £24,000, so it is now Close.',
-  ceiling_live_cleared: 'Julien Moreau cleared the ceilings.',
+  ceiling_live_set: 'The ceiling for the whole event was set in another tab at £22,000.',
+  ceiling_live_changed: 'The ceiling for the whole event was changed in another tab to £24,000.',
+  ceiling_live_cleared: 'The ceilings were cleared in another tab.',
   margin_live: 'Julien Moreau changed Photography’s markup to 25%, so the margin went up by £240.',
 };
 

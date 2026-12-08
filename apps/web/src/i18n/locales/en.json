@@ -2010,7 +2010,7 @@
     "unverified": "Unverified",
     "primary": "Primary",
     "primaryPhone": "Primary",
-    "sendCode": "Send a code",
+    "verify": "Verify…",
     "makePrimary": "Make primary",
     "makePrimaryPhone": "Make primary",
     "remove": "Remove",
@@ -7708,10 +7708,6 @@
       "lineWhatsApp": "WhatsApp · {{count, number}}",
       "lineBoth": "SMS · {{sms, number}}, WhatsApp · {{whatsapp, number}}",
       "fromAutomatic": "Automatic · {{name}}",
-      "sms_one": "{{count, number}} SMS message is waiting for credits. The email was sent.",
-      "sms_other": "{{count, number}} SMS messages are waiting for credits. The emails were sent.",
-      "whatsApp_one": "{{count, number}} WhatsApp message is waiting for credits. The email was sent.",
-      "whatsApp_other": "{{count, number}} WhatsApp messages are waiting for credits. The emails were sent.",
       "smsAlone_one": "{{count, number}} SMS message is waiting for credits.",
       "smsAlone_other": "{{count, number}} SMS messages are waiting for credits.",
       "whatsAppAlone_one": "{{count, number}} WhatsApp message is waiting for credits.",
@@ -8706,7 +8702,7 @@
       "refused": {
         "add403": "Only someone who manages billing in both organisations can add {{organisation}} here. Nothing has changed.",
         "add409": "{{organisation}} is already on or joining a billing account. Nothing has changed.",
-        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it can’t join this account. Nothing has changed.",
+        "add409Contract": "{{organisation}} is now paid by invoice under a contract, so it cannot join this account. Nothing has changed.",
         "leave403": "Only someone who manages billing in {{organisation}} or in an organisation on this account can do this. Nothing has changed.",
         "leave409": "{{organisation}} is the only organisation on this account now, so it has no other to pay separately from. Nothing has changed."
       },
