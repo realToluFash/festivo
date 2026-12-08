@@ -1128,7 +1128,6 @@ final class NotificationWorker implements StopsReleasedInterface
             ['codeTypes' => ArrayParameterType::STRING],
         );
 
-        // A removed person's number and name outlive their roster entry only until nothing of the removal is left to send: each delivery carries its own address.
         $this->connection->executeStatement(
             <<<'SQL'
                 UPDATE scheduled_notifications s
