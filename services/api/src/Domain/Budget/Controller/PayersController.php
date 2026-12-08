@@ -14,6 +14,7 @@ use App\Entity\User;
 use App\Enum\ErrorCode;
 use App\Enum\Permission;
 use App\Enum\PlanFeature;
+use App\Http\Access\Interfaces\MembershipDirectoryInterface;
 use App\Http\Access\InThisEvent;
 use App\Http\Access\Policy\InEvent;
 use App\Http\Exception\ApiException;
@@ -33,6 +34,7 @@ final readonly class PayersController
         private EventRepository $eventRepository,
         private PayerEditor $payerEditor,
         private PayersSerialiser $payersSerialiser,
+        private MembershipDirectoryInterface $membershipDirectory,
     ) {
     }
 
@@ -40,7 +42,9 @@ final readonly class PayersController
     #[InEvent(Permission::BudgetRead)]
     public function payers(string $eventId): JsonResponse
     {
-        return new JsonResponse($this->payersSerialiser->payers($this->event($eventId)));
+        $event = $this->event($eventId);
+
+        return new JsonResponse($this->payersSerialiser->payers($event, $this->sends($event)));
     }
 
     /** Refused `payer_limit` with 20 on the event, and `validation_failed` on `name` or `note`. */
@@ -61,7 +65,7 @@ final readonly class PayersController
         $event = $this->event($eventId);
         $this->payerEditor->choose($event, Input::body($request, SplitRules::sent()), $this->user());
 
-        return new JsonResponse($this->payersSerialiser->payers($event));
+        return new JsonResponse($this->payersSerialiser->payers($event, $this->sends($event)));
     }
 
     #[Route('/api/events/{eventId}/budget/payers/{payerId}', name: 'budget_payers_change', methods: ['PUT'])]
@@ -91,6 +95,12 @@ final readonly class PayersController
         $payer = $this->payerEditor->putBack($this->event($eventId), $payerId, $this->user());
 
         return new JsonResponse(['payer' => PayersSerialiser::payer($payer)]);
+    }
+
+    /** Send to a payer makes a share link, so only budget.manage reads its state (sc-1300). */
+    private function sends(Event $event): bool
+    {
+        return true === $this->membershipDirectory->grantsOnEvent($this->user(), $event->getOrganisation()->getId(), $event->getId())?->holds(Permission::BudgetManage);
     }
 
     private function event(string $id): Event

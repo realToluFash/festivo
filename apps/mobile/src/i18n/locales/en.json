@@ -5386,7 +5386,19 @@
       "removed": "{{name}} is no longer a payer on this event.",
       "liveDown": "{{name}}’s share went down by {{amount}}.",
       "liveUp": "{{name}}’s share went up by {{amount}}.",
-      "noCosts": "{{noCosts}}. {{onComputer}}"
+      "noCosts": "{{noCosts}}. {{onComputer}}",
+      "sendTo": "Send to {{name}}",
+      "sendAgain": "Send again",
+      "sendAgainTo": "Send again to {{name}}",
+      "sending": "Sending…",
+      "notSent": "Not sent yet.",
+      "sentNotOpened": "Sent, not opened yet.",
+      "opened_one": "Opened once. Last on {{day}} at {{time}}.",
+      "opened_other": "Opened {{count, number}} times. Last on {{day}} at {{time}}.",
+      "asksPassphrase": "{{line}} Asks for a passphrase.",
+      "notCreated": "The link was not created, so nothing has been sent. Try again.",
+      "needsConnection": "Sending a link needs a connection.",
+      "message": "Your share of {{event}}, kept up to date."
     },
     "reminder": {
       "loading": "Loading the payments…",

@@ -11,6 +11,7 @@ use App\Domain\Budget\Model\SplitLine;
 use App\Domain\Budget\Model\SplitPiece;
 use App\Domain\Budget\PayerShares;
 use App\Domain\Budget\QuantityResolver;
+use App\Domain\Budget\Share\PayerSends;
 use App\Entity\Event;
 use App\Entity\Payer;
 use App\Entity\PayerPart;
@@ -38,12 +39,18 @@ final readonly class PayersSerialiser
         private ScheduledPaymentRepository $scheduledPaymentRepository,
         private QuantityResolver $quantityResolver,
         private EventEntitlements $eventEntitlements,
+        private PayerSends $payerSends,
     ) {
     }
 
-    /** @return array<string, mixed> */
-    public function payers(Event $event): array
+    /**
+     * Each payer's `sending` is their link's state for whoever may send it (sc-1300), and null for anyone else.
+     *
+     * @return array<string, mixed>
+     */
+    public function payers(Event $event, bool $sending): array
     {
+        $states = $sending ? $this->payerSends->states($event) : [];
         $currency = $event->getCurrency();
         $money = static fn (Number $minor): string => Money::written($minor, $currency);
         $range = static fn (Number $low, Number $high): array => ['confirmed' => $money($low), 'potential' => $money($high)];
@@ -64,11 +71,12 @@ final readonly class PayersSerialiser
             'hasPayer' => $range($sum($with, false), $sum($with, true)),
             'noPayer' => [...$range($sum($without, false), $sum($without, true)), 'costs' => Iter\count($without), 'paid' => $money($shares->noPayerPaidMinor)],
             'next' => null === $next ? null : ['id' => $next->cost->line->getId()->toRfc4122(), 'label' => $next->cost->line->getLabel()],
-            'payers' => Vec\map($shares->payers, static function (PayerShare $share) use ($money, $range, $paidShown): array {
+            'payers' => Vec\map($shares->payers, static function (PayerShare $share) use ($money, $range, $paidShown, $sending, $states): array {
                 $still = static fn (Number $end): Number => $end->compare($share->paidMinor) > 0 ? $end->sub($share->paidMinor) : new Number(0);
 
                 return [
                     ...self::payer($share->payer),
+                    'sending' => $sending ? $states[$share->payer->getId()->toRfc4122()] ?? PayerSends::never() : null,
                     'share' => $range($share->confirmedMinor, $share->potentialMinor),
                     'notPriced' => Iter\count(Vec\filter($share->covers, static fn (SplitPiece $piece): bool => $piece->line->isNotPriced())),
                     'paid' => $paidShown ? $money($share->paidMinor) : null,
